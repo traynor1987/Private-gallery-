@@ -10,7 +10,9 @@ import org.junit.Test
 
 /** Controlled test identity only; actual Main Home admission and Hidden capability refresh. */
 class HomeNavigation1710Test {
- @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+ private val compose=createAndroidComposeRule<MainActivity>()
+ @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain
+  .outerRule(IsolatedHomeStorageRule()).around(compose)
  @Test fun homeRequiresAuthenticationAndSurvivesHiddenPresentationRevocation() {
   val activity=compose.activity
   assertTrue(BuildConfig.DEBUG)

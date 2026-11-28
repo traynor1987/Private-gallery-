@@ -17,7 +17,9 @@ import uk.co.traynor.privategallery.core.home.*
 import uk.co.traynor.privategallery.ui.*
 
 class NovaNavigation17101Test {
- @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+ private val compose=createAndroidComposeRule<MainActivity>()
+ @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain
+  .outerRule(IsolatedHomeStorageRule()).around(compose)
  @Test fun authenticatedExistingInstallStartsAtNovaHomeAndAppRootReturnsHome() {
   val activity=compose.activity
   val state=ViewModelProvider(activity)[ProtectedSessionState::class.java]
