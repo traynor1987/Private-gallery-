@@ -5,7 +5,10 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -19,8 +22,11 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.hidden.*
 import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
+import uk.co.traynor.privategallery.core.ui.AppNavigationDestination
+import uk.co.traynor.privategallery.home2.IntegratedHome
 
 class HiddenVaultIntegrationTest {
     @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
@@ -283,32 +289,100 @@ class HiddenVaultIntegrationTest {
         compose.onNodeWithContentDescription("disposable.png").assertDoesNotExist()
     }
 
-    private fun switchesThrough(destination:uk.co.traynor.privategallery.core.ui.AppNavigationDestination) {
+    private fun switchesThrough(destination: AppNavigationDestination) {
         seedPhoto()
-        val shown=mutableStateOf(true)
-        val visible=mutableStateOf(true)
-        val session=HiddenSession(android.os.SystemClock::elapsedRealtime)
-        var exited:uk.co.traynor.privategallery.core.ui.AppNavigationDestination?=null
+        val hidden = HiddenVaultState().apply { select() }
+        val session = hidden.session
+        val shown = mutableStateOf(true)
+        val home = mutableStateOf(false)
+        var exited: AppNavigationDestination? = null
+        fun outside(route: AppNavigationDestination) {
+            hidden.outside()
+            home.value = false
+            exited = route
+        }
+        val actions = NovaSecurityActions(
+            home = { hidden.outside(); home.value = true },
+            lock = hidden::lock,
+            panic = hidden::leave,
+            space = "Hidden Space",
+        )
         try {
-            compose.setContent {MaterialTheme {if(shown.value)HiddenVaultDialog(context,externalSession=session,showEntry=visible.value,
-                onNavigateOutside={exited=it;visible.value=false},onDismiss={shown.value=false})}}
+            compose.setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalNovaSecurityActions provides actions) {
+                        if (shown.value) HiddenVaultDialog(
+                            context, externalSession = session, showEntry = hidden.visible,
+                            onAuthenticationChanged = { hidden.authenticated = it },
+                            onBrowseDeviceGallery = { outside(AppNavigationDestination.GALLERY) },
+                            onNavigateOutside = ::outside,
+                            onDismiss = { shown.value = false },
+                        )
+                        if (home.value) {
+                            val homeAccess = remember { mutableStateOf<EvidenceAccess?>(null) }
+                            // Capture Home authority after the departing media presentation retires.
+                            DisposableEffect(hidden) {
+                                val access = EvidenceAccess.hidden(context, session) { hidden.selected && hidden.authenticated }
+                                homeAccess.value = access
+                                onDispose { access.close() }
+                            }
+                            homeAccess.value?.let { access ->
+                                IntegratedHome(
+                                    access, visible = true,
+                                    onLaunch = { app ->
+                                        outside(when (app) {
+                                            "browser-v1" -> AppNavigationDestination.BROWSER
+                                            "native-settings" -> AppNavigationDestination.SETTINGS
+                                            else -> error("Unexpected Hidden Home app: $app")
+                                        })
+                                    },
+                                    onLock = hidden::lock, onPanic = hidden::leave, onSwitch = null, apps = null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             unlock()
-            listOf("Gallery","Vault","Browser","Settings").forEach {compose.onNodeWithText(it,substring=false).assertIsDisplayed()}
-            compose.onNodeWithText("TEST ONLY",substring=true).assertIsDisplayed()
-            compose.onNodeWithText(destination.label,substring=false).performClick()
-            compose.runOnIdle {assertTrue(shown.value);assertTrue(session.isUnlocked);assertEquals(destination,exited)}
+            val authentication = compose.runOnIdle { session.authentication() }
+            compose.onNodeWithText("TEST ONLY", substring = true).assertIsDisplayed()
+            if (destination == AppNavigationDestination.GALLERY) {
+                compose.onNodeWithContentDescription("Add media").assertIsDisplayed().performClick()
+            } else {
+                compose.onNodeWithTag("nova-home").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("hidden-workspace-pager").assertIsDisplayed()
+                compose.onNodeWithContentDescription("disposable.png").assertDoesNotExist()
+                compose.onNodeWithTag("open-apps").performClick()
+                val browser = destination == AppNavigationDestination.BROWSER
+                compose.onNodeWithTag("drawer-search").performTextInput(if (browser) "Browser V1" else "Settings")
+                val app = if (browser) "app-browser-v1" else "app-native-settings"
+                compose.onNode(hasTestTag(app) and hasAnyAncestor(hasTestTag("drawer-sheet")))
+                    .assertIsDisplayed().performClick()
+            }
+            compose.runOnIdle {
+                assertEquals(destination, exited)
+                assertTrue(shown.value)
+                assertFalse(hidden.visible)
+                assertTrue(session.isAuthenticationCurrent(authentication))
+            }
             compose.onNodeWithContentDescription("disposable.png").assertDoesNotExist()
-            compose.runOnIdle {visible.value=true}
-            compose.waitUntil(30_000){compose.onAllNodesWithContentDescription("disposable.png").fetchSemanticsNodes().isNotEmpty()}
+            compose.runOnIdle { hidden.select() }
+            compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("disposable.png").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("passcode-indicator").assertDoesNotExist()
             compose.onNodeWithContentDescription("Lock Vault").performClick()
-            compose.runOnIdle {assertTrue(shown.value);assertFalse(session.isUnlocked)}
+            compose.runOnIdle {
+                assertTrue(shown.value)
+                assertFalse(session.isUnlocked)
+                assertFalse(session.isAuthenticationCurrent(authentication))
+            }
             compose.onNodeWithTag("passcode-indicator").assertIsDisplayed()
-        } finally {session.lock()}
+            compose.onNodeWithContentDescription("disposable.png").assertDoesNotExist()
+        } finally { session.lock() }
     }
-    @Test fun galleryNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(uk.co.traynor.privategallery.core.ui.AppNavigationDestination.GALLERY)
-    @Test fun browserNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(uk.co.traynor.privategallery.core.ui.AppNavigationDestination.BROWSER)
-    @Test fun settingsNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(uk.co.traynor.privategallery.core.ui.AppNavigationDestination.SETTINGS)
+
+    @Test fun galleryNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(AppNavigationDestination.GALLERY)
+    @Test fun browserNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(AppNavigationDestination.BROWSER)
+    @Test fun settingsNavigationRetainsAuthenticationButHidesHiddenMedia() = switchesThrough(AppNavigationDestination.SETTINGS)
 
     @Test fun expiredBackgroundGraceRequiresFreshPinAndKeepsEncryptedMedia() {
         seedPhoto()
