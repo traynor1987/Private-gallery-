@@ -43,11 +43,10 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     fun consume(){if(consumed.compareAndSet(false,true))request.source.onConsumed()}
     fun current()=alive.get() && request.current()
-    fun wipe(bitmap:Bitmap){if(!bitmap.isRecycled){bitmap.eraseColor(0);bitmap.recycle()}}
-    fun releaseMemory(){synchronized(memoryGate){alive.set(false);ownedBitmaps.forEach(::wipe);ownedBitmaps.clear()}}
+    fun releaseMemory(){synchronized(memoryGate){alive.set(false);ownedBitmaps.forEach(::clearScreenshotPreview);ownedBitmaps.clear()}}
     fun decodeOwned(bytes:ByteArray):Bitmap {
         val bitmap=decodeScreenshotPreview(bytes)
-        synchronized(memoryGate){if(!alive.get()){wipe(bitmap);error("Screenshot review closed")};ownedBitmaps.add(bitmap)}
+        synchronized(memoryGate){if(!alive.get()){clearScreenshotPreview(bitmap);error("Screenshot review closed")};ownedBitmaps.add(bitmap)}
         return bitmap
     }
     fun dismiss(){releaseMemory();preview=null;request.cancel(receipt.get());consume();close()}
@@ -70,7 +69,7 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
                     try {decodeOwned(bytes)}finally{bytes.fill(0)}
                 }
             }}
-            if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);wipe(it)}};dismiss();return@withContext}
+            if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);clearScreenshotPreview(it)}};dismiss();return@withContext}
             result.onSuccess {preview=it}.onFailure {message="The captured image could not be validated. Cancel and try again."}
             busy=false
         }
@@ -90,8 +89,8 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
                         val bytes=request.read(id)
                         try {decodeOwned(bytes)}finally{bytes.fill(0)}
                     }}
-                    if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);wipe(it)}};dismiss();return@launch}
-                    result.onSuccess {bitmap ->preview?.let {synchronized(memoryGate){ownedBitmaps.remove(it);wipe(it)}};preview=bitmap;viewing=true}
+                    if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);clearScreenshotPreview(it)}};dismiss();return@launch}
+                    result.onSuccess {bitmap ->preview?.let {synchronized(memoryGate){ownedBitmaps.remove(it);clearScreenshotPreview(it)}};preview=bitmap;viewing=true}
                         .onFailure {message="The saved screenshot is unavailable. Open this authenticated Vault to view it."}
                     busy=false
                 }
@@ -107,6 +106,11 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
             }
         }){Text("Save screenshot")}},
         dismissButton={if(!saved)TextButton(onClick=::dismiss){Text("Cancel")}})
+}
+
+// Compose may still draw the previous bitmap until its pending frame is replaced.
+internal fun clearScreenshotPreview(bitmap: Bitmap) {
+    bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
 }
 
 private fun java.io.InputStream.readBytesBounded():ByteArray {

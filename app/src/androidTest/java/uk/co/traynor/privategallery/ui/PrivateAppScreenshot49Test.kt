@@ -109,6 +109,25 @@ class PrivateAppScreenshot49Test {
    assertArrayEquals(png,repo.readForViewing(unchanged))
   }finally{compose.runOnIdle{request=null};compose.waitForIdle();png.fill(0);key.fill(0);root.deleteRecursively()}
  }
+ @Test fun retired_preview_draws_only_erased_pixels_in_pending_frame() {
+  val preview = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+  val frame = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+  try {
+   preview.eraseColor(android.graphics.Color.BLUE)
+   val canvas = android.graphics.Canvas(frame)
+   canvas.drawBitmap(preview, 0f, 0f, null)
+   assertEquals(android.graphics.Color.BLUE, frame.getPixel(0, 0))
+   clearScreenshotPreview(preview)
+   frame.eraseColor(android.graphics.Color.TRANSPARENT)
+   canvas.drawBitmap(preview, 0f, 0f, null)
+   val pixels = IntArray(4)
+   frame.getPixels(pixels, 0, 2, 0, 0, 2, 2)
+   assertArrayEquals(IntArray(4), pixels)
+  } finally {
+   frame.recycle()
+   preview.recycle()
+  }
+ }
  @Test fun disposing_while_saved_image_read_is_in_flight_wipes_late_bytes_without_reopening() {
   val bitmap=Bitmap.createBitmap(12,8,Bitmap.Config.ARGB_8888).apply{eraseColor(android.graphics.Color.GREEN)}
   val png=java.io.ByteArrayOutputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it);it.toByteArray()};bitmap.recycle()
