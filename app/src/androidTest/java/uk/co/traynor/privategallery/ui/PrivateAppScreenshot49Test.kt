@@ -35,8 +35,18 @@ class PrivateAppScreenshot49Test {
   val original=(VaultImportCoordinator(repo).acquire(VaultImportSource("ordinary.png","image/png",{png.inputStream()},sourceReference="content://synthetic/original")) as ImportResult.Imported).item
   var request by mutableStateOf<PrivateAppScreenshotRequest?>(null)
   var consumed=0;var reads=0;var receipt:String?=null;var live=true
+  val sourceOpened = java.util.concurrent.atomic.AtomicBoolean(false)
+  val sourceClosed = java.util.concurrent.atomic.AtomicBoolean(false)
   fun capture()=PrivateAppScreenshotRequest(
-   VaultImportSource("browser-screenshot.png","image/png",{png.inputStream()},vaultOnly=true,createDistinctCopy=true,onConsumed={consumed++}),
+   VaultImportSource("browser-screenshot.png","image/png",{
+    sourceOpened.set(true)
+    object : java.io.ByteArrayInputStream(png) {
+     override fun close() {
+      super.close()
+      sourceClosed.set(true)
+     }
+    }
+   },vaultOnly=true,createDistinctCopy=true,onConsumed={consumed++}),
    "Primary Space",{live},
    {source,done ->done(runCatching {
     val item=(VaultImportCoordinator(repo).acquire(source) as ImportResult.Imported).item
@@ -46,15 +56,22 @@ class PrivateAppScreenshot49Test {
   try {
    compose.setContent{PrivateGalleryTheme{request?.let{owned ->PrivateAppScreenshotReview(owned){if(request===owned)request=null}}}}
    compose.runOnIdle{request=capture()}
-   try {
-   compose.waitUntil(5000){compose.onAllNodesWithContentDescription("Protected screenshot preview").fetchSemanticsNodes().isNotEmpty()}
-  } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
-   val mounted = compose.onAllNodesWithText("Review screenshot").fetchSemanticsNodes().size
-   val invalid = compose.onAllNodesWithText("The captured image could not be validated. Cancel and try again.").fetchSemanticsNodes().size
-   throw AssertionError("Missing synthetic preview: mounted=$mounted invalidImage=$invalid consumed=$consumed", timeout)
-  }
+   // Cold Activity startup, dialog attachment and IO decoding advance on different clocks.
    compose.onNodeWithText("Review screenshot").assertIsDisplayed()
    assertProtectedDialog()
+   val preview = compose.onNodeWithContentDescription("Protected screenshot preview")
+   val invalidImage = compose.onNodeWithText("The captured image could not be validated. Cancel and try again.")
+   try {
+    compose.waitUntil(30_000) {
+     preview.isDisplayed() || invalidImage.isDisplayed() || consumed != 0
+    }
+   } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+    val saveEnabled = compose.onAllNodes(hasText("Save screenshot") and isEnabled()).fetchSemanticsNodes().size
+    throw AssertionError("Preview did not appear: source opened=${sourceOpened.get()}, stream closed=${sourceClosed.get()}, enabled save buttons=$saveEnabled, consumed=$consumed", timeout)
+   }
+   invalidImage.assertDoesNotExist()
+   compose.runOnIdle { assertEquals(0, consumed) }
+   preview.assertIsDisplayed()
    assertEquals(listOf(original.id),repo.items().map{it.id})
    compose.onNodeWithText("Cancel").performClick()
    compose.runOnIdle{assertEquals(1,consumed);assertEquals(listOf(original.id),repo.items().map{it.id});request=capture()}
