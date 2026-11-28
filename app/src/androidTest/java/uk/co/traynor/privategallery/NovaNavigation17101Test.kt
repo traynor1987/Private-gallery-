@@ -25,7 +25,7 @@ class NovaNavigation17101Test {
   val key=ByteArray(32){71}
   try {
    compose.runOnIdle {state.key=key;state.session.unlock();state.homePrimaryAuthentication=null;state.homeVisible=false;route.value=Route.VAULT}
-   compose.waitUntil(15000){compose.onAllNodesWithTag("private-home1710").fetchSemanticsNodes().isNotEmpty()}
+   compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
    compose.onNodeWithText("Primary Space").assertExists()
    for(app in listOf(HomeLayout.Shortcut.GALLERY,HomeLayout.Shortcut.VAULT,HomeLayout.Shortcut.FAVOURITES,
        HomeLayout.Shortcut.COLLECTIONS,HomeLayout.Shortcut.RECENTLY_DELETED,HomeLayout.Shortcut.SETTINGS,HomeLayout.Shortcut.EVIDENCE_LOCKER)) {
@@ -34,11 +34,13 @@ class NovaNavigation17101Test {
      assertEquals("Reuse existing authorised feature route",NovaNavigation.route(app),route.value.name)
     }
     compose.waitUntil(15000){compose.onAllNodesWithContentDescription("Nova Home").fetchSemanticsNodes().isNotEmpty()}
-    compose.onNodeWithTag("private-home1710").assertDoesNotExist()
+    compose.onNodeWithTag("preview-home").assertDoesNotExist()
+   compose.onNodeWithTag("private-home1710").assertDoesNotExist()
     compose.onNodeWithContentDescription("Nova Home").performClick()
-    compose.onNodeWithTag("private-home1710").assertExists()
+    compose.onNodeWithTag("preview-home").assertExists()
    }
    compose.runOnIdle{activity.rememberNovaCollectionPosition("test-position");assertEquals("test-position",activity.novaCollectionPosition());activity.lockNovaSpace();activity.returnPrivateHome();assertNull(activity.novaCollectionPosition())}
+   compose.onNodeWithTag("preview-home").assertDoesNotExist()
    compose.onNodeWithTag("private-home1710").assertDoesNotExist()
   } finally {compose.runOnIdle{state.hidden.leave();state.key=null;state.session.lock();route.value=Route.LOCK};key.fill(0)}
  }

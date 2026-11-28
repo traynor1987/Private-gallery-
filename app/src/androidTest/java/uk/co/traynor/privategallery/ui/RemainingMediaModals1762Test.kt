@@ -135,7 +135,7 @@ class RemainingMediaModals1762Test {
         compose.runOnIdle {assertEquals(2,confirmations);fixture=3}
         scrollToEnd();capture(theme,3);action("Close");action("Retry").performClick()
         compose.runOnIdle {assertEquals(1,retries);fixture=4}
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(collections.last().name))
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(collections.lastIndex)
         capture(theme,4);action(collections.last().name).performClick()
         compose.runOnIdle {assertEquals("collection-299",chosen);fixture=5}
         scrollToEnd();capture(theme,5);action("Close").performClick()
