@@ -62,15 +62,18 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
     }
     LaunchedEffect(request) {while(isActive){delay(100);if(!current()){dismiss();break}}}
     LaunchedEffect(request) {
-        val result=withContext(Dispatchers.IO){runCatching {
-            request.source.openStream().use {input ->
-                val bytes=input.readBytesBounded()
-                try {decodeOwned(bytes)}finally{bytes.fill(0)}
-            }
-        }}
-        if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);wipe(it)}};dismiss();return@LaunchedEffect}
-        result.onSuccess {preview=it}.onFailure {message="The captured image could not be validated. Cancel and try again."}
-        busy=false
+        // The secure dialog has its own window. Deliver IO completion on the UI looper.
+        withContext(Dispatchers.Main.immediate) {
+            val result=withContext(Dispatchers.IO){runCatching {
+                request.source.openStream().use {input ->
+                    val bytes=input.readBytesBounded()
+                    try {decodeOwned(bytes)}finally{bytes.fill(0)}
+                }
+            }}
+            if(!current()){result.getOrNull()?.let {synchronized(memoryGate){ownedBitmaps.remove(it);wipe(it)}};dismiss();return@withContext}
+            result.onSuccess {preview=it}.onFailure {message="The captured image could not be validated. Cancel and try again."}
+            busy=false
+        }
     }
     GalleryAlertDialog(properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest=::dismiss,
         title={Text(if(viewing)"Saved screenshot" else if(saved)"Screenshot saved" else "Review screenshot")},
@@ -82,7 +85,7 @@ internal fun PrivateAppScreenshotReview(request:PrivateAppScreenshotRequest,onCl
             if(saved && !viewing)TextButton(enabled=!busy,onClick={
                 busy=true;message=""
                 val id=receipt.get() ?: return@TextButton
-                scope.launch {
+                scope.launch(Dispatchers.Main.immediate) {
                     val result=withContext(Dispatchers.IO){runCatching {
                         val bytes=request.read(id)
                         try {decodeOwned(bytes)}finally{bytes.fill(0)}

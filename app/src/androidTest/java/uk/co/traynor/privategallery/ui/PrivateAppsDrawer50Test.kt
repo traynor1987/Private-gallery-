@@ -90,8 +90,13 @@ class PrivateAppsDrawer50Test {
    compose.waitUntil(5000){!store.read().apps.single{it.id()==alpha.id()}.pinned()}
    action("Alpha","Edit")
    compose.onNodeWithTag("private-app-name").performTextReplacement("Renamed")
-   compose.onNodeWithText("Save").performClick()
-   compose.waitUntil(5000){store.read().apps.any{it.name()=="Renamed"}}
+   compose.onNodeWithTag("private-app-name").assert(
+    SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("Renamed"))
+   )
+   compose.onNodeWithText("Save").assertIsEnabled().performClick()
+   // Wait for the completed UI update before independently decrypting the saved catalog.
+   compose.waitUntil(5000){compose.onNodeWithContentDescription("App actions for Renamed").isDisplayed()}
+   assertEquals("Renamed", store.read().apps.single{it.id()==alpha.id()}.name())
    action("Renamed","App Settings")
    compose.onNodeWithText("Private app settings").assertIsDisplayed()
    compose.onNodeWithTag("private-app-address-toggle").performClick()
