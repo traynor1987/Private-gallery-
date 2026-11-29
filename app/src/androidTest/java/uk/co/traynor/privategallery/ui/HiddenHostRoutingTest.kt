@@ -185,8 +185,11 @@ class HiddenHostRoutingTest {
                 val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply {isAccessible=true}.get(compose.activity) as MutableState<Route>
                 route.value=Route.GALLERY
             }
-            compose.onNodeWithText("Phone Gallery").assertDoesNotExist()
-            compose.onNodeWithText("Primary Space").assertDoesNotExist()
+            // The header identifies the current space. Only Hidden Gallery exposes source chips.
+            val sourceChip = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+            compose.onNode(hasText("Phone Gallery") and sourceChip).assertDoesNotExist()
+            compose.onNode(hasText("Primary Space") and sourceChip).assertDoesNotExist()
+            compose.runOnIdle { assertFalse(state.hidden.selected); assertTrue(state.primaryGallery) }
             compose.onNodeWithContentDescription("Vault menu").assertDoesNotExist()
             compose.onNodeWithContentDescription("Gallery menu").assertIsDisplayed()
             compose.runOnIdle {assertTrue(state.session.isUnlocked)}

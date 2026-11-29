@@ -48,6 +48,8 @@ if [[ ${VERIFY_FRESH_FIXTURES:-false} == true ]]; then
     run_cases professional_ui "$ns.ui.ProfessionalUiTest" || failed=1
     run_cases landscape_modals "$ns.ui.RemainingMediaModals1762Test" || failed=1
     run_cases diagnostics "$ns.ui.BrowserRuntimeDiagnosticsTest#clearingCurrentTraceRetainsClearlySeparatedPreviousFatalEvidence" || failed=1
+    run_cases hidden_host_routing "$ns.ui.HiddenHostRoutingTest#primaryGalleryIsOriginalPhoneGalleryEvenWithStaleSourceSelection,$ns.ui.HiddenHostRoutingTest#authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode,$ns.ui.HiddenHostRoutingTest#foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs" || failed=1
+    run_cases screenshot_recreation "$ns.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn" || failed=1
     run_cases gallery_video "$ns.core.media.PrivateVideoPlayerTest#galleryContentUriPlaybackAndCleanup" || failed=1
     run_cases authenticated_home "$ns.HomeNavigation1710Test,$ns.NovaNavigation17101Test,$ns.NovaBrowserApps17102Test" || failed=1
     run_cases launcher "$ns.LauncherWorkspace70Test#directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome" || failed=1
