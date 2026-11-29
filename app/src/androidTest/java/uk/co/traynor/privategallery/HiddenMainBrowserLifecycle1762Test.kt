@@ -213,7 +213,27 @@ class HiddenMainBrowserLifecycle1762Test {
             // Leave without clearing cookies. Hidden Home selects each transport independently.
             returnToHiddenHome(first)
             launchHiddenBrowser(scenario, state, Shortcut.TOR_BROWSER)
-            waitFor("Production Tor-only child after WireGuard release",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.TOR_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(false to true)}==true}
+            // The owner can retire before the timeout. Preserve the sequence of admission
+            // states without logging URLs, capability tokens, cookies or fixture data.
+            var previousAdmission = ""
+            waitFor("Production Tor-only child after WireGuard release", 120) {
+                var owner: HiddenBrowserRuntime? = null
+                var admission = ""
+                instrumentation.runOnMainSync {
+                    owner = activity.hiddenBrowserOwner
+                    admission = "root=${state.homeFeatureRoot} home=${state.homeVisible} " +
+                        "destination=${state.hidden.destination} lifecycle=${activity.lifecycle.currentState} " +
+                        "owner=${owner?.mode} stage=${owner?.status} detail=${owner?.detail?.take(160)} " +
+                        "wireGuard=${engine?.state} sinkReleased=${HiddenTorIsolationService.released()}"
+                }
+                if (admission != previousAdmission) {
+                    android.util.Log.i("MainNative1762", "Tor admission $admission")
+                    previousAdmission = admission
+                }
+                owner?.mode == HiddenConnectionPolicy.Mode.TOR_ONLY && broker(activity)?.let {
+                    it.active && it.childIsAlive() && it.childSecuritySnapshot() == (false to true)
+                } == true
+            }
             assertFalse("Tor switch releases the previous WireGuard transport",engine!!.ownsTunnel)
             val tor=checkNotNull(broker(activity));assertNotEquals(firstToken,tor.token)
             assertFalse("Old VPN authority cannot survive new mode admission",first.valid())
