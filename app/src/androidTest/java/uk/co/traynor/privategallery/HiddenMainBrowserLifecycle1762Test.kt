@@ -30,8 +30,11 @@ class HiddenMainBrowserLifecycle1762Test {
         }
         assertTrue(message,satisfied)
     }
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private val compose = androidx.compose.ui.test.junit4.createEmptyComposeRule()
+    private val notice = uk.co.traynor.privategallery.ui.BrowserNoticeFixture(hidden = true)
     @get:org.junit.Rule
-    val noticeRule: org.junit.rules.TestRule = uk.co.traynor.privategallery.ui.BrowserNoticeFixture(hidden = true)
+    val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(notice).around(compose)
 
     private fun launchHiddenBrowser(scenario: ActivityScenario<MainActivity>, state: ProtectedSessionState) {
         scenario.onActivity { activity ->
@@ -43,18 +46,8 @@ class HiddenMainBrowserLifecycle1762Test {
             assertFalse(state.hidden.visible)
             assertEquals(HiddenConnectionPolicy.Mode.VPN_ONLY, activity.novaHiddenBrowserMode)
         }
-        val notice = uk.co.traynor.privategallery.ui.BrowserBetaAcknowledgement(instrumentation.targetContext, hidden = true)
-        if (!notice.accepted()) {
-            waitFor("Hidden Browser beta notice accepts a real user action") {
-                val automation = instrumentation.uiAutomation
-                automation.clearCache()
-                var node = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Continue to Beta")
-                    ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == "Continue to Beta" } ?: return@waitFor false
-                while (!node.isClickable) node = node.parent ?: return@waitFor false
-                node.isEnabled && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-            }
-            waitFor("Hidden Browser records the notice acknowledgement") { notice.accepted() }
-        }
+        // The beta notice is a scrollable Compose surface hosted by this ActivityScenario.
+        notice.enter(compose)
     }
     @Test fun realMainToNativeChildThenHomeAppliesIndependentLockPolicies() {
         val config=InstrumentationRegistry.getArguments().getString("hiddenVpnConfig")

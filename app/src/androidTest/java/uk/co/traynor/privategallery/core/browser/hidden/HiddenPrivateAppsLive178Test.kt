@@ -507,7 +507,11 @@ class HiddenPrivateAppsLive178Test {
             try {assertArrayEquals("Encrypted download contains exact controlled document payload",
                 "Private Apps document download fixture 178\n".toByteArray(Charsets.UTF_8),downloadedBytes)
             }finally{downloadedBytes.fill(0)}
-            assertNull("Downloaded encrypted item has no public source URI",downloaded.sourceUri)
+            // HiddenRepository records the download category without retaining the source URL.
+            assertEquals("Only the opaque download marker is retained", "hidden-browser-download-v1", downloaded.sourceUri)
+            val reference = android.net.Uri.parse(checkNotNull(downloaded.sourceUri))
+            assertNull("Downloaded encrypted item has no source URI scheme", reference.scheme)
+            assertNull("Downloaded encrypted item has no source authority", reference.authority)
             assertTrue("Download reached the real controlled origin",requestCount(events(),documentPath)>beforeDownload)
             root.walkTopDown().filter{it.isFile}.forEach {file ->
                 val bytes=file.readBytes()
