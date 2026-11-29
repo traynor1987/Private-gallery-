@@ -2,6 +2,11 @@ package uk.co.traynor.privategallery
 
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -195,6 +200,23 @@ class HiddenMainBrowserLifecycle1762Test {
             val first=checkNotNull(broker(activity));val firstToken=first.token
             assertEquals(true to true,first.childSecuritySnapshot())
             navigate("http://fixture.invalid/cookie");waitFor("VPN cookie response"){nodes().any{it.text?.toString()=="cookie set"}}
+            fun openFromReturnedHome(label: String, appId: String, expected: HiddenConnectionPolicy.Mode) {
+                // A resumed Activity and a cleared feature root precede Home's first frame.
+                // Exercise the rendered, authenticated launcher before observing the native child.
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("open-apps").fetchSemanticsNodes().any()
+                }
+                compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("drawer-search").performTextReplacement(label)
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                compose.onNodeWithTag("app-$appId").assertIsDisplayed().performClick()
+                compose.waitForIdle()
+                instrumentation.runOnMainSync {
+                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
+                    assertFalse(state.hidden.visible)
+                    assertEquals(expected, activity.novaHiddenBrowserMode)
+                }
+            }
             fun returnToHiddenHome(child: HiddenVpnBrowserBroker) {
                 click("Nova Home") { !child.valid() && !child.childIsAlive() }
                 waitFor("Authenticated Hidden Home resumes before selecting another browser") {
@@ -212,7 +234,7 @@ class HiddenMainBrowserLifecycle1762Test {
                 broker(activity) === first && first.valid() && first.childIsAlive())
             // Leave without clearing cookies. Hidden Home selects each transport independently.
             returnToHiddenHome(first)
-            launchHiddenBrowser(scenario, state, Shortcut.TOR_BROWSER)
+            openFromReturnedHome("Tor Browser", "hidden-tor", HiddenConnectionPolicy.Mode.TOR_ONLY)
             // The owner can retire before the timeout. Preserve the sequence of admission
             // states without logging URLs, capability tokens, cookies or fixture data.
             var previousAdmission = ""
@@ -242,7 +264,7 @@ class HiddenMainBrowserLifecycle1762Test {
             navigate(checkNotNull(onion).trimEnd('/')+"/script-probe")
             waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
             returnToHiddenHome(tor)
-            launchHiddenBrowser(scenario, state, Shortcut.BROWSER)
+            openFromReturnedHome("Browser V1", "browser-v1", HiddenConnectionPolicy.Mode.VPN_ONLY)
             waitFor("Fresh production VPN child",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.VPN_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val lastBroker=checkNotNull(broker(activity));assertNotEquals(firstToken,lastBroker.token);assertNotEquals(tor.token,lastBroker.token)
             assertEquals(true to true,lastBroker.childSecuritySnapshot())
