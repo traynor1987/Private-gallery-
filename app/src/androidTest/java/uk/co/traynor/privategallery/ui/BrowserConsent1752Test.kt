@@ -132,7 +132,7 @@ class BrowserConsent1752Test {
     }
     /** Inject real Android touch events, using CSS-to-view scale and actual screen origin. */
     private fun tap(id: String) {
-        val point=org.json.JSONArray(js("JSON.stringify((function(){var e=document.getElementById('$id');e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth]})())").let {org.json.JSONTokener(it).nextValue() as String})
+        val point=org.json.JSONArray(js("JSON.stringify((function(){var e=document.getElementById('$id');var r=e.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});r=e.getBoundingClientRect()}return [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth]})())").let {org.json.JSONTokener(it).nextValue() as String})
         var x=0f;var y=0f
         compose.runOnIdle {
             val view=session.activeWebView();val location=IntArray(2);view.getLocationOnScreen(location)
@@ -147,6 +147,18 @@ class BrowserConsent1752Test {
         }
         instrumentation.waitForIdleSync()
     }
+    /** A WebView click can reach the renderer after Android's main queue becomes idle. */
+    private fun tapConsentControl(id: String) {
+        js("""
+            window.fixtureTrustedClick = null;
+            document.getElementById('$id').addEventListener('click', function(event) {
+                if (event.isTrusted) window.fixtureTrustedClick = event.currentTarget.id;
+            }, {once: true});
+        """.trimIndent())
+        tap(id)
+        compose.waitUntil(5000) { js("window.fixtureTrustedClick === '$id'") == "true" }
+    }
+
     private fun verify(dark: Boolean, transformed: Boolean) {
         mount();load(dark,transformed)
         compose.waitUntil(10000) {compose.runOnIdle {session.activeWebView().isAttachedToWindow && session.activeWebView().width>0 && session.activeWebView().height>0}}
@@ -190,9 +202,10 @@ class BrowserConsent1752Test {
             try {java.io.File(output,"modal.png").outputStream().use {frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}
             finally {frame.recycle()}
         }}
-        tap("accept")
+        assertEquals("false",js("document.getElementById('agreed').checked"))
+        tapConsentControl("accept")
         assertEquals("true",js("document.getElementById('consent').open"))
-        tap("agreed")
+        tapConsentControl("agreed")
         assertEquals("true",js("document.getElementById('agreed').checked"))
         tap("accept")
         compose.waitUntil(5000){js("document.getElementById('consent').open")=="false"}
