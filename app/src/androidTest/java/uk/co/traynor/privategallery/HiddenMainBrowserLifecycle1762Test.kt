@@ -9,6 +9,7 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import uk.co.traynor.privategallery.core.browser.hidden.*
+import uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut
 import uk.co.traynor.privategallery.core.security.AutoLockTimeout
 import uk.co.traynor.privategallery.core.vpn.*
 import uk.co.traynor.privategallery.ui.HiddenPreferences
@@ -36,15 +37,22 @@ class HiddenMainBrowserLifecycle1762Test {
     @get:org.junit.Rule
     val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(notice).around(compose)
 
-    private fun launchHiddenBrowser(scenario: ActivityScenario<MainActivity>, state: ProtectedSessionState) {
+    private fun launchHiddenBrowser(
+        scenario: ActivityScenario<MainActivity>,
+        state: ProtectedSessionState,
+        shortcut: Shortcut = Shortcut.BROWSER
+    ) {
         scenario.onActivity { activity ->
             assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
-            activity.returnPrivateHome()
-            val shortcut = uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.BROWSER
             MainActivity::class.java.getDeclaredMethod("launchHomeShortcut", shortcut.javaClass)
                 .apply { isAccessible = true }.invoke(activity, shortcut)
             assertFalse(state.hidden.visible)
-            assertEquals(HiddenConnectionPolicy.Mode.VPN_ONLY, activity.novaHiddenBrowserMode)
+            val expectedMode = when (shortcut) {
+                Shortcut.BROWSER -> HiddenConnectionPolicy.Mode.VPN_ONLY
+                Shortcut.TOR_BROWSER -> HiddenConnectionPolicy.Mode.TOR_ONLY
+                else -> error("Expected a Hidden browser shortcut")
+            }
+            assertEquals(expectedMode, activity.novaHiddenBrowserMode)
         }
         // The beta notice is a scrollable Compose surface hosted by this ActivityScenario.
         notice.enter(compose)
@@ -77,6 +85,7 @@ class HiddenMainBrowserLifecycle1762Test {
                     engine!!.connect(imported.profile)
                 }
                 waitFor("Main-owned WireGuard peer handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
+                scenario.onActivity { it.returnPrivateHome() }
                 launchHiddenBrowser(scenario, state)
                 waitFor("Production Runtime launches the real native browser",120){activity.hiddenBrowserOwner?.interactiveActivityActive==true}
                 waitFor("Main has actually stopped for its authenticated child") {activity.lifecycle.currentState==androidx.lifecycle.Lifecycle.State.CREATED}
@@ -120,7 +129,7 @@ class HiddenMainBrowserLifecycle1762Test {
                 target!=null
             }
             val window=checkNotNull(target).windowId
-            // Destructive confirmation kills its own accessibility Binder. A false/dead
+            // Leaving the native child kills its own accessibility Binder. A false/dead
             // ACTION_CLICK reply can therefore accompany a successful switch. Dispatch it
             // once, then require observed capability revocation and actual process death.
             var dispatched=false
@@ -136,6 +145,16 @@ class HiddenMainBrowserLifecycle1762Test {
                     runCatching {fresh.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)}
                     completed()
                 } else fresh.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            }
+        }
+        fun scrollToSetting(label: String) {
+            waitFor("Visible browser setting '$label'") {
+                val window = nodes()
+                if (window.none { it.contentDescription?.toString() == "Back to Browser" }) return@waitFor false
+                if (window.any { it.isVisibleToUser && it.text?.toString() == label }) return@waitFor true
+                window.firstOrNull { it.isScrollable && it.isVisibleToUser }
+                    ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                false
             }
         }
         fun navigate(url:String) {
@@ -169,16 +188,31 @@ class HiddenMainBrowserLifecycle1762Test {
                 controller.select(imported.profile);engine!!.connect(imported.profile)
             }
             waitFor("Initial Main-owned VPN handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
+            scenario.onActivity { it.returnPrivateHome() }
             launchHiddenBrowser(scenario, state)
             // Admission can be active before the child claims its Binder and finishes setup.
             waitFor("Production VPN child",120){broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val first=checkNotNull(broker(activity));val firstToken=first.token
             assertEquals(true to true,first.childSecuritySnapshot())
             navigate("http://fixture.invalid/cookie");waitFor("VPN cookie response"){nodes().any{it.text?.toString()=="cookie set"}}
-            click("Browser settings");click("Tor Only")
-            click("Keep current mode")
-            assertTrue("Cancelled native mode change retains the old VPN capability",first.valid())
-            click("Tor Only");click("Close tabs and switch") {!first.valid() && !first.childIsAlive()}
+            fun returnToHiddenHome(child: HiddenVpnBrowserBroker) {
+                click("Nova Home") { !child.valid() && !child.childIsAlive() }
+                waitFor("Authenticated Hidden Home resumes before selecting another browser") {
+                    activity.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED &&
+                        state.homeFeatureRoot == null && state.hidden.selected && state.hidden.authenticated &&
+                        state.hidden.session.isUnlocked && !HiddenVpnBrowserBroker.hasDedicatedProcess(context)
+                }
+            }
+            click("Browser settings")
+            scrollToSetting("Clear browsing data and close")
+            click("Clear browsing data and close")
+            click("Cancel")
+            click("Back to Browser")
+            assertTrue("Cancelling session closure retains the original VPN capability and child",
+                broker(activity) === first && first.valid() && first.childIsAlive())
+            // Leave without clearing cookies. Hidden Home selects each transport independently.
+            returnToHiddenHome(first)
+            launchHiddenBrowser(scenario, state, Shortcut.TOR_BROWSER)
             waitFor("Production Tor-only child after WireGuard release",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.TOR_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(false to true)}==true}
             assertFalse("Tor switch releases the previous WireGuard transport",engine!!.ownsTunnel)
             val tor=checkNotNull(broker(activity));assertNotEquals(firstToken,tor.token)
@@ -187,7 +221,8 @@ class HiddenMainBrowserLifecycle1762Test {
             assertEquals(false to true,tor.childSecuritySnapshot())
             navigate(checkNotNull(onion).trimEnd('/')+"/script-probe")
             waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
-            click("Browser settings");click("VPN Only");click("Close tabs and switch") {!tor.valid() && !tor.childIsAlive()}
+            returnToHiddenHome(tor)
+            launchHiddenBrowser(scenario, state, Shortcut.BROWSER)
             waitFor("Fresh production VPN child",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.VPN_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val lastBroker=checkNotNull(broker(activity));assertNotEquals(firstToken,lastBroker.token);assertNotEquals(tor.token,lastBroker.token)
             assertEquals(true to true,lastBroker.childSecuritySnapshot())
