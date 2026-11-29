@@ -3,6 +3,8 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && ( "${GITHUB_REF:-}" == refs/heads/release/1.7.6.2-ui-browser-polish || "${GITHUB_REF:-}" == refs/heads/release/1.7.7-recently-deleted || "${GITHUB_REF:-}" == refs/heads/release/1.7.8-private-apps || "${GITHUB_REF:-}" == refs/heads/release/1.7.9-evidence-locker || "${GITHUB_REF:-}" == refs/heads/release/1.7.10-private-home ||
   ( "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_EVENT_NAME:-}" == push &&
     "${GITHUB_WORKFLOW:-}" == "Hidden Space Android 17" && "${GITHUB_REF:-}" == refs/heads/main ) ||
+  ( "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- &&\
+    "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos99-reproduce.yml@refs/heads/feature/novaos2-wave-a && "${GITHUB_REF:-}" == refs/heads/feature/novaos2-wave-a ) ||
   ( "${GITHUB_EVENT_NAME:-}" == pull_request && ( "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-space-apps || "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-workspace-ux ) && "${GITHUB_BASE_REF:-}" == main ) ) ]] || bash scripts/verify_novaos99_full_context.sh
 # Dedicated disposable runner only. No production VPN configuration or signing credentials.
 umask 077

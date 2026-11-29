@@ -1,0 +1,134 @@
+name: Build 99 isolated failure reproduction
+on:
+  push:
+    branches: [feature/novaos2-wave-a]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[build99-small-batches]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Validate frozen Build 99 source
+        run: |
+          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app
+          mkdir -p app/build/full99
+          git rev-parse HEAD > app/build/full99/source-sha.txt
+          git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build99-command-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Build and check exact-source debug artifacts
+        run: |
+          bash scripts/prime_gradle95_ci.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
+          python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          python3 scripts/verify_local_ai_distribution.py "$apk"
+          python3 scripts/verify_hidden_tor_distribution.py "$apk" app/build/full99/tor-distribution.json
+          python3 scripts/verify_evidence179_distribution.py "$apk" x86_64 app/build/full99/ocr-distribution.json
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/full99/debug-alignment.txt
+          sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > app/build/full99/debug-inputs.sha256
+      - name: Start disposable security fixtures
+        id: fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools tcpdump iptables python3-cryptography python3-venv tor curl
+          python3 -m venv "$RUNNER_TEMP/build99-fixture-python"
+          "$RUNNER_TEMP/build99-fixture-python/bin/python" -m pip install --disable-pip-version-check cryptography==50.0.2
+          echo "$RUNNER_TEMP/build99-fixture-python/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/build99-fixture-python/bin:$PATH"
+          bash scripts/setup_hidden_vpn_fixture1762.sh
+          python3 scripts/ci_onion_probe.py --evidence179
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Prepare small batches
+        run: |
+          cat > "$RUNNER_TEMP/reproduce.sh" <<'BATCH'
+          set -euo pipefail
+          out=app/build/build99-reproduction
+          mkdir -p "$out"
+          git rev-parse HEAD HEAD^{tree} HEAD:app > "$out/source.txt"
+          bash scripts/verify_android17_device.sh "$out"
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          config=/data/local/tmp/hidden-vpn1762.conf
+          adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
+          adb shell chmod 600 "$config"
+          failed=0
+          batch() {
+            local label=$1 selection=$2 result=0
+            local reports=app/build/outputs/androidTest-results/connected
+            adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+            [[ $(adb shell pm clear uk.co.traynor.privategallery.hiddenprototype | tr -d '\r') == Success ]]
+            rm -rf "$reports"
+            bash scripts/run_android_instrumentation_with_diagnostics.sh \
+              "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
+              "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
+              -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
+              -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true || result=$?
+            mkdir -p "$out/$label"
+            if [[ -d "$reports" ]]; then
+              cp -a "$reports/." "$out/$label/"
+              python3 scripts/verify_selected_android1762.py "$out/$label" "$selection" || result=1
+            else
+              result=1
+            fi
+            printf '%s\n' "$result" > "$out/$label/status.txt"
+            if ((result != 0)); then failed=1; fi
+          }
+          batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
+          batch screenshot 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
+          batch lifecycle 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainToNativeChildThenHomeAppliesIndependentLockPolicies'
+          batch private-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          batch private-tor 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          exit "$failed"
+          BATCH
+      - name: Run six cases on API 37
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build99-full
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash "$RUNNER_TEMP/reproduce.sh"
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: |
+          if [[ -f app/build/evidence179/capture-start.json ]]; then
+            bash scripts/cleanup_evidence179_routes.sh
+          else
+            status=0
+            python3 scripts/ci_onion_probe.py --stop || status=1
+            bash scripts/cleanup_hidden_vpn_fixture1762.sh || status=1
+            exit "$status"
+          fi
+      - name: Upload isolated results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build99-isolated-results
+          if-no-files-found: error
+          path: app/build/build99-reproduction
