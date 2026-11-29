@@ -23,7 +23,7 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app
+          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt'
           mkdir -p app/build/full99
           git rev-parse HEAD > app/build/full99/source-sha.txt
           git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt

@@ -30,8 +30,31 @@ class HiddenMainBrowserLifecycle1762Test {
         }
         assertTrue(message,satisfied)
     }
-    private fun route(activity:MainActivity,value:Route) {
-        MainActivity::class.java.getDeclaredMethod("setRoute",Route::class.java).apply{isAccessible=true}.invoke(activity,value)
+    @get:org.junit.Rule
+    val noticeRule: org.junit.rules.TestRule = uk.co.traynor.privategallery.ui.BrowserNoticeFixture(hidden = true)
+
+    private fun launchHiddenBrowser(scenario: ActivityScenario<MainActivity>, state: ProtectedSessionState) {
+        scenario.onActivity { activity ->
+            assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
+            activity.returnPrivateHome()
+            val shortcut = uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.BROWSER
+            MainActivity::class.java.getDeclaredMethod("launchHomeShortcut", shortcut.javaClass)
+                .apply { isAccessible = true }.invoke(activity, shortcut)
+            assertFalse(state.hidden.visible)
+            assertEquals(HiddenConnectionPolicy.Mode.VPN_ONLY, activity.novaHiddenBrowserMode)
+        }
+        val notice = uk.co.traynor.privategallery.ui.BrowserBetaAcknowledgement(instrumentation.targetContext, hidden = true)
+        if (!notice.accepted()) {
+            waitFor("Hidden Browser beta notice accepts a real user action") {
+                val automation = instrumentation.uiAutomation
+                automation.clearCache()
+                var node = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Continue to Beta")
+                    ?.firstOrNull { it.isVisibleToUser && it.text?.toString() == "Continue to Beta" } ?: return@waitFor false
+                while (!node.isClickable) node = node.parent ?: return@waitFor false
+                node.isEnabled && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            waitFor("Hidden Browser records the notice acknowledgement") { notice.accepted() }
+        }
     }
     @Test fun realMainToNativeChildThenHomeAppliesIndependentLockPolicies() {
         val config=InstrumentationRegistry.getArguments().getString("hiddenVpnConfig")
@@ -61,13 +84,7 @@ class HiddenMainBrowserLifecycle1762Test {
                     engine!!.connect(imported.profile)
                 }
                 waitFor("Main-owned WireGuard peer handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
-                scenario.onActivity{
-                    // Match production scoped-vault navigation: dismiss its presentation first.
-                    state.hidden.outside()
-                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
-                    assertFalse(state.hidden.visible)
-                    route(it,Route.BROWSER)
-                }
+                launchHiddenBrowser(scenario, state)
                 waitFor("Production Runtime launches the real native browser",120){activity.hiddenBrowserOwner?.interactiveActivityActive==true}
                 waitFor("Main has actually stopped for its authenticated child") {activity.lifecycle.currentState==androidx.lifecycle.Lifecycle.State.CREATED}
                 assertTrue("Child handoff must retain independent Hidden auth",state.hidden.session.isUnlocked)
@@ -159,13 +176,7 @@ class HiddenMainBrowserLifecycle1762Test {
                 controller.select(imported.profile);engine!!.connect(imported.profile)
             }
             waitFor("Initial Main-owned VPN handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
-            scenario.onActivity{
-                    // Match production scoped-vault navigation: dismiss its presentation first.
-                    state.hidden.outside()
-                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
-                    assertFalse(state.hidden.visible)
-                    route(it,Route.BROWSER)
-                }
+            launchHiddenBrowser(scenario, state)
             // Admission can be active before the child claims its Binder and finishes setup.
             waitFor("Production VPN child",120){broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val first=checkNotNull(broker(activity));val firstToken=first.token

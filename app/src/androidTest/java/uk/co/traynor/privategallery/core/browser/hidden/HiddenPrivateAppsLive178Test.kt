@@ -433,7 +433,7 @@ class HiddenPrivateAppsLive178Test {
             assertFalse("App toolbar starts collapsed",visible("App home"))
             click("Expand app controls")
             waitFor("Launched Private App has actual dedicated controls") {
-                visible("App home") && visible("Private app settings") && visible("Private Apps library")
+                visible("App home") && visible("Private app settings") && visible("Exit App")
             }
             if(!torMode) {
                 waitFor("Screenshot fixture has finished the original app document") {
@@ -553,7 +553,7 @@ class HiddenPrivateAppsLive178Test {
             }
             assertTrue("Document transfer preserves the authenticated immutable child",checkNotNull(broker).valid())
             val beforeReopen=requestCount(events(),requestPath)
-            click("Private Apps library")
+            click("Exit App")
             waitFor("App remains in library before authenticated reopen"){visible("Renamed owned fixture")}
             click("Renamed owned fixture")
             waitFor("Reopening existing app still requires fresh separate PIN"){visible("Unlock saved app")}
@@ -561,7 +561,7 @@ class HiddenPrivateAppsLive178Test {
             waitFor("Existing app returns without start-page reload"){visible("Expand app controls") || visible("Collapse app controls")}
             assertEquals("Reopen selects the active app rather than loading its start URL",beforeReopen,requestCount(events(),requestPath))
             if(visible("Expand app controls"))click("Expand app controls")
-            click("Private Apps library")
+            click("Exit App")
             waitFor("Launched app remains owned") { visible("Renamed owned fixture") }
             click("App actions for Renamed owned fixture");click("Remove")
             click("Remove app")
