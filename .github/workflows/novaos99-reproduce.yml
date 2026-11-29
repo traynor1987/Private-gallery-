@@ -6,7 +6,9 @@ permissions:
   contents: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[build99-small-batches]')
+    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]'))
+    env:
+      TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -91,14 +93,18 @@ jobs:
             printf '%s\n' "$result" > "$out/$label/status.txt"
             if ((result != 0)); then failed=1; fi
           }
-          batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
-          batch screenshot 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
-          batch lifecycle 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainToNativeChildThenHomeAppliesIndependentLockPolicies'
-          batch private-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          if [[ "$TOR_PAIR_ONLY" == true ]]; then
+            batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
+          else
+            batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
+            batch screenshot 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
+            batch lifecycle 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainToNativeChildThenHomeAppliesIndependentLockPolicies'
+            batch private-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          fi
           batch private-tor 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
           exit "$failed"
           BATCH
-      - name: Run six cases on API 37
+      - name: Run selected isolated cases on API 37
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
@@ -129,6 +135,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build99-isolated-results
+          name: ${{ env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction
