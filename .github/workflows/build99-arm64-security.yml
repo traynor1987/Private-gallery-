@@ -1,0 +1,63 @@
+name: Build 99 ARM64 control authentication and native deadline
+on:
+  push:
+    branches: [ci/build99-tor-connector-verification]
+    paths: ['.github/workflows/build99-arm64-security.yml', 'scripts/tests/Arm64TorSecurityTest.kt', 'scripts/tests/*arm64*security*', 'scripts/tests/*arm64*deadline*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: contains(github.event.head_commit.message, '[tor-arm64-security]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5948c45f60454b6c5aeaa7d990b2dd8b4ca14fd1, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: verifier, persist-credentials: false, sparse-checkout: scripts/tests}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Build frozen app and separate ARM64 test probe
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 5634fa3126f7880e75133d94b0d8ce7dfd7c19bb
+          test "$(git -C verifier rev-parse HEAD)" = "$GITHUB_SHA"
+          echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-arm64-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "ndk;30.0.16248370" "emulator"
+          bash verifier/scripts/tests/build-arm64-deadline-test.sh verifier
+          test -z "$(git status --porcelain -- app/src/main app/build.gradle.kts app/libs)"
+          bash scripts/prime_gradle95_ci.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          sudo chmod 666 /dev/kvm
+      - name: Exercise ARM64 native deadline, authenticated Tor process and network sink
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build99-arm64-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: python3 verifier/scripts/tests/run-arm64-security.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build99-arm64-auth-isolation-deadline
+          path: app/build/arm64-security
+          if-no-files-found: error
+          retention-days: 30
