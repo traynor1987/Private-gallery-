@@ -2,7 +2,7 @@ name: Build 99 integrated ARM64 JNI check
 on:
   push:
     branches: [ci/build99-tor-connector-verification]
-    paths: ['.github/workflows/build99-tor-arm64-runtime.yml']
+    paths: ['.github/workflows/build99-tor-arm64-runtime.yml', 'scripts/tests/TorArm64TimingListener.kt']
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,21 @@ jobs:
             ~/.gradle/wrapper
           key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: privacy1751-${{ runner.os }}-
-      - name: Build the exact integrated APK and instrumented tests
+      - uses: actions/checkout@v4
+        with: { path: timing-driver, persist-credentials: false, sparse-checkout: scripts/tests/TorArm64TimingListener.kt, sparse-checkout-cone-mode: false }
+      - name: Add diagnostic listener to the test APK
+        run: |
+          cp timing-driver/scripts/tests/TorArm64TimingListener.kt app/src/androidTest/java/uk/co/traynor/privategallery/
+          python3 - <<'PY_DRIVER'
+          from pathlib import Path
+          p = Path('scripts/verify_build99_arm64_runtime.py')
+          code = p.read_text()
+          name = 'uk.co.traynor.privategallery.TorConnectorArm64Witness'
+          assert code.count(name) == 1
+          p.write_text(code.replace(name, name + ',uk.co.traynor.privategallery.TorArm64TimingListener'))
+          PY_DRIVER
+          git diff --exit-code HEAD -- app/src/main app/build.gradle.kts app/libs
+      - name: Build the frozen app with supplemental test instrumentation
         run: |
           mkdir -p app/build/arm64-diagnostic
           git rev-parse HEAD HEAD^{tree} > app/build/arm64-diagnostic/source.txt
