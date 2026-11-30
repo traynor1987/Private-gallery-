@@ -64,7 +64,7 @@ jobs:
         if: env.TOR_CANDIDATE == 'true'
         uses: actions/checkout@v4
         with:
-          ref: 77070f0cd8a0ddbd4e47210ce9072b7a56a4d390
+          ref: 88480466fbcf68f21f97db7358d4f7d4871598e2
           path: candidate-harness
           persist-credentials: false
       - name: Stage reproducible candidate for this debug job only
@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$TOR_PAIR_ONLY" = true
-          test "$(git -C candidate-harness rev-parse HEAD)" = 77070f0cd8a0ddbd4e47210ce9072b7a56a4d390
+          test "$(git -C candidate-harness rev-parse HEAD)" = 88480466fbcf68f21f97db7358d4f7d4871598e2
           git diff --exit-code 738d4033d726691514052e0d6e1a931391a8b3ca HEAD -- app scripts
           echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
           python3 scripts/verify_sanctuary_browser_scope.py
@@ -95,6 +95,11 @@ jobs:
           mkdir -p app/build/build99-reproduction
           git -C candidate-harness rev-parse HEAD HEAD^{tree} "HEAD:$testsrc" > app/build/build99-reproduction/candidate-harness.txt
           sha256sum "$testsrc" > app/build/build99-reproduction/candidate-test.sha256
+          src=app/src/androidTest/java/uk/co/traynor/privategallery
+          for test in HiddenMainBrowserLifecycle1762Test.kt core/browser/hidden/HiddenPrivateAppsLive178Test.kt core/browser/hidden/TorCandidateAddressField.kt; do
+            cp "candidate-harness/$src/$test" "$src/$test"
+            sha256sum "$src/$test" >> app/build/build99-reproduction/candidate-ui-tests.sha256
+          done
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
@@ -187,6 +192,33 @@ jobs:
               batch candidate-jni 'uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen'
             fi
             batch control-socket 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens'
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+              test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+              observe_focus() {
+                date -u +%FT%TZ
+                adb shell dumpsys window displays | awk '
+                  /mCurrentFocus=|mFocusedApp=/ {
+                    key = /mCurrentFocus=/ ? "focus" : "app"
+                    owner = "other"
+                    if (/Application Not Responding/) owner = "system-anr"
+                    else if (/HiddenVpnBrowserActivity/) owner = "hidden-browser"
+                    else if (/MainActivity/ && /privategallery/) owner = "nova-main"
+                    else if (/ComponentActivity/ && /privategallery/) owner = "test-parent"
+                    else if (/com.android.systemui|NotificationShade|Keyguard/) owner = "system-ui"
+                    else if (/nexuslauncher/) owner = "system-launcher"
+                    else if (/=null/) owner = "none"
+                    print key, owner
+                  }'
+                adb shell dumpsys power | awk '/^[[:space:]]*mWakefulness=/ {print $1; exit}'
+              }
+              observe_focus > "$out/foreground-before.txt"
+              adb shell input keyevent KEYCODE_WAKEUP
+              adb shell wm dismiss-keyguard
+              (while true; do observe_focus; sleep 2; done) > "$out/foreground-during.txt" &
+              observer=$!
+              trap 'kill "$observer" 2>/dev/null || true' EXIT
+            fi
             batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
           else
             batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
