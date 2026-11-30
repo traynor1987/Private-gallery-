@@ -1,0 +1,719 @@
+{
+  "verified_date_utc": "2026-11-30",
+  "platform": "Android 17 / API 37 x86_64 emulator",
+  "scope": "Isolated debug dependency and verification only",
+  "sha256": {
+    "patch_sha256": "178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b",
+    "upstream_jni_c_sha256": "56b2ada79bc967114b4d4867153b42d742ee480bc9a771de277480a156bbeab0",
+    "patched_jni_c_sha256": "6b082dbad4a46b5b7efb85db0147c09825d8414a635ccbab19b5920d7fb72050",
+    "publisher_aar_sha256": "28ff2bb6d4d42eabe57183dedd7a97fce77e8ce4b6f5af6fa03993b3ca054edd",
+    "candidate_debug_aar_sha256": "ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b",
+    "candidate_libtor_x86_64_sha256": "6a31759d6ee8f8a1d727bd943ba4322d2bbd4cf31cf53eac0ed873e575d252bd",
+    "protected_service_sha256": "dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee"
+  },
+  "native_build": {
+    "run": 46459904555,
+    "attempt": 1,
+    "jobs": {
+      "first": 141992941298,
+      "second": 141992940817,
+      "comparison": 141995001753
+    },
+    "provenance_archives": [
+      {
+        "id": 15398531830,
+        "sha256": "18149bf85aa2511c3963cba3e7b403cda6bfced75e5ef22ba47651666dbd749c",
+        "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46459904555/artifacts/15398531830"
+      },
+      {
+        "id": 15396944724,
+        "sha256": "d23ee72918363326f6285025e40f099c26ddea90cad1e57ba1437258dd197aef",
+        "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46459904555/artifacts/15396944724"
+      }
+    ],
+    "input_archive": {
+      "id": 15397034607,
+      "sha256": "2b6673acb918879cdd23ef98a51f9e7fcf8aaa3f0657fe053e7f34a9bde09d79",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46459904555/artifacts/15397034607"
+    },
+    "matching_records": {
+      "deadline.txt": [
+        "Deadline crossed in retry wait: ETIMEDOUT, no new attempt, failed fd closed.",
+        "Deadline crossed on successful connect: late fd rejected and closed.",
+        "On-time success: nonblocking connect, blocking close-on-exec fd for control authentication."
+      ],
+      "dependency.sha256": [
+        "ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b  tor-candidate.aar"
+      ],
+      "gitlinks.txt": [
+        "e4f87f8d13541779756f4907c6957d2a000653da external/elf-cleaner (e4f87f8)",
+        " 79ddfb460847999b807cba76d04e73891f29c6ee external/libevent (79ddfb4)",
+        " 45e844fa2a14ec92d146bd8f5778ac130b6625fb external/openssl (45e844f)",
+        " 4a522a3ca491c6c04d4a44cb006b92101c42efc1 external/tor (4a522a3)",
+        " da607da739fa6047df13e66a2af6b8bec7c2a498 external/zlib (da607da)",
+        " f8745da6ff1ad1e7bab384bd1f9d742439278e99 external/zstd (f8745da)"
+      ],
+      "jni-export.txt": [
+        "4176: 00000000002ecbdc   985 FUNC    GLOBAL DEFAULT    13 Java_org_torproject_jni_TorService_prepareFileDescriptor"
+      ],
+      "libtor-x86_64.sha256": [
+        "6a31759d6ee8f8a1d727bd943ba4322d2bbd4cf31cf53eac0ed873e575d252bd"
+      ],
+      "toolchain.txt": [
+        "upstream=0340ba1609cb73e663e202a316d083803e399db4",
+        "publisher=5fdb8dbcfe98d1b7e027e2f99bc086709870b005",
+        "ndk=30.0.16248370",
+        "runner=20261122.23.1"
+      ],
+      "verification-source.txt": [
+        "b2b27bb98b9400f977aa71afbfb3d6ce6e3412ad",
+        "a88b4cd430c87510b5bf6455a70009be2b12b957"
+      ]
+    }
+  },
+  "feature_candidate": {
+    "run": 46460447157,
+    "attempt": 2,
+    "job": 141997811342,
+    "artifact": {
+      "id": 15399573160,
+      "sha256": "aec915cfc63c10553e4b8a113b313f7ad2f29ed811965f0abcdef1c197254a22",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46460447157/artifacts/15399573160"
+    },
+    "source": [
+      "eb957bc208c5fa9cef9b007317561c956c7a58be",
+      "36a572cd83e1d0661f61f90502e9017a19d2ef58"
+    ],
+    "api": "37",
+    "jvm": {
+      "tests": 795,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android_result": [
+      "OK (33 tests)"
+    ],
+    "process_restart": [
+      "source=eb957bc208c5fa9cef9b007317561c956c7a58be",
+      "api=37",
+      "old_pid=7068",
+      "new_pid=7117",
+      "result=PASS"
+    ],
+    "guardian": [
+      "Android 17 visual checkpoint: 1/1 PASS",
+      "Android 17 visual checkpoint: 1/1 PASS"
+    ],
+    "identity": {
+      "commit": "eb957bc208c5fa9cef9b007317561c956c7a58be",
+      "candidate_build_run": "46459904555",
+      "candidate_aar_sha256": "ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b",
+      "apk_sha256": "8da19d82a70f67d767a757886287fe98ba658b622c8f20980012cbce713406d6",
+      "emulator_libtor_sha256": "6a31759d6ee8f8a1d727bd943ba4322d2bbd4cf31cf53eac0ed873e575d252bd"
+    },
+    "identity_archive": {
+      "id": 15399937804,
+      "sha256": "a5f1caf8995d03ec97087f95ae3f5ced8a05c912368389845e1c7e04db21aa35",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46460447157/artifacts/15399937804"
+    }
+  },
+  "feature_pr_head": {
+    "run": 46470342995,
+    "attempt": 1,
+    "job": 142030175397,
+    "artifact": {
+      "id": 15403872398,
+      "sha256": "82def7f6eb60dc96505810cf47cbbe472c3d600bffa81f3713116c8bf4d57ac3",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46470342995/artifacts/15403872398"
+    },
+    "source": [
+      "395d0927c2b8b3b2bb48048d1917683358e1bada",
+      "d1c6f1c92e164772ac9c82d515718be76b3ab746"
+    ],
+    "api": "37",
+    "jvm": {
+      "tests": 795,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "android_result": [
+      "OK (33 tests)"
+    ],
+    "process_restart": [
+      "source=395d0927c2b8b3b2bb48048d1917683358e1bada",
+      "api=37",
+      "old_pid=6624",
+      "new_pid=6673",
+      "result=PASS"
+    ],
+    "guardian": [
+      "Android 17 visual checkpoint: 1/1 PASS",
+      "Android 17 visual checkpoint: 1/1 PASS"
+    ]
+  },
+  "live_pair": {
+    "run": 46470343399,
+    "attempt": 1,
+    "job": 142030176499,
+    "artifact": {
+      "id": 15404910610,
+      "sha256": "ca6bb86f1a15e2cdfbaad694dbb142e43d5b307e57ef11f7cf6d7e4f96cc5376",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46470343399/artifacts/15404910610"
+    },
+    "archive_metadata": {
+      "source.txt": [
+        "395d0927c2b8b3b2bb48048d1917683358e1bada",
+        "d1c6f1c92e164772ac9c82d515718be76b3ab746",
+        "6d916ee30361db9c4eac5030a80c22033f7e4d55"
+      ],
+      "candidate-harness.txt": [
+        "88480466fbcf68f21f97db7358d4f7d4871598e2",
+        "d8d7732b6254bb8007eb34bfb4c0c1b4f343b9ac",
+        "82965829026edd8868c29becde1b8bfca74c2024"
+      ],
+      "identity.json": {
+        "commit": "395d0927c2b8b3b2bb48048d1917683358e1bada",
+        "candidate_build_run": "46459904555",
+        "candidate_aar_sha256": "ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b",
+        "apk_sha256": "56e5054be8c691d2c19ae1c7108c08daf3e2de1e2eb06c6ef21c779ce5adbc38",
+        "emulator_libtor_sha256": "6a31759d6ee8f8a1d727bd943ba4322d2bbd4cf31cf53eac0ed873e575d252bd"
+      },
+      "sdk.txt": [
+        "37"
+      ],
+      "publication.json": {
+        "first_ack": {
+          "elapsed_ms": 13100,
+          "directories": 16,
+          "outstanding": 15
+        },
+        "ready": true,
+        "failures": 0,
+        "directories": 16,
+        "outstanding_uploads": 0,
+        "elapsed_ms": 16961,
+        "utc_ns": 1796059055844292325
+      }
+    },
+    "staged_test_hashes": [
+      "e9d20c519a74a20e3f23bc3b9e7ff10cec75a1849d04afe09cacab899d84ae4a  app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt",
+      "40b3e45fe27cc6bde9ba0b8c81e6f092324d0fc22e0a847dc00d6963acff366e  app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt",
+      "463d74505b625eccc857a557c225406426dc1f3b437a9059ea5387c35b5a6ebb  app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/TorCandidateAddressField.kt"
+    ],
+    "cases": {
+      "candidate-jni": {
+        "junit_path": "candidate-jni/debug/TEST-build99-full(AVD) - 17-_app-.xml",
+        "junit_sha256": "61690961e659772e97e1f9eaa2d3708413e512d98fab1604dd0563b756b8304d",
+        "junit_xml": "<?xml version='1.0' encoding='UTF-8' ?>\r\n<testsuites tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"1.107\" timestamp=\"2026-11-30T17:23:05\" hostname=\"localhost\">\r\n  <testsuite name=\"uk.co.traynor.privategallery.TorConnectorCandidateTest\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.117\" timestamp=\"2026-11-30T17:23:05\" hostname=\"localhost\">\r\n    <properties>\r\n      <property name=\"device\" value=\"build99-full(AVD) - 17\" />\r\n      <property name=\"flavor\" value=\"\" />\r\n      <property name=\"project\" value=\":app\" />\r\n    </properties>\r\n    <testcase name=\"realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen\" classname=\"uk.co.traynor.privategallery.TorConnectorCandidateTest\" time=\"0.117\" />\r\n  </testsuite>\r\n</testsuites>",
+        "batch_exit": 0,
+        "refusal_observation": "11-30 17:23:03.892  4998  5013 I TorConnectorCandidate: Persistent refusal 105ms; JNI retry sleep observed; same inode accepted"
+      },
+      "control-socket": {
+        "junit_path": "control-socket/debug/TEST-build99-full(AVD) - 17-_app-.xml",
+        "junit_sha256": "1fa93d0526b2d12a74abca7b4a170db30ca52d3df9cb646eb7a6181b78f4aa4a",
+        "junit_xml": "<?xml version='1.0' encoding='UTF-8' ?>\r\n<testsuites tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.944\" timestamp=\"2026-11-30T17:23:15\" hostname=\"localhost\">\r\n  <testsuite name=\"uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"0.064\" timestamp=\"2026-11-30T17:23:15\" hostname=\"localhost\">\r\n    <properties>\r\n      <property name=\"device\" value=\"build99-full(AVD) - 17\" />\r\n      <property name=\"flavor\" value=\"\" />\r\n      <property name=\"project\" value=\":app\" />\r\n    </properties>\r\n    <testcase name=\"readableSocketRefusesUntilTheSameEndpointListens\" classname=\"uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test\" time=\"0.064\" />\r\n  </testsuite>\r\n</testsuites>",
+        "batch_exit": 0
+      },
+      "lifecycle-switch": {
+        "junit_path": "lifecycle-switch/debug/TEST-build99-full(AVD) - 17-_app-.xml",
+        "junit_sha256": "32ff877e6e809379b9405ec7d58e1b415cc51dd3a6630d5a76b07aeb14be7677",
+        "junit_xml": "<?xml version='1.0' encoding='UTF-8' ?>\r\n<testsuites tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"71.052\" timestamp=\"2026-11-30T17:24:34\" hostname=\"localhost\">\r\n  <testsuite name=\"uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"69.105\" timestamp=\"2026-11-30T17:24:34\" hostname=\"localhost\">\r\n    <properties>\r\n      <property name=\"device\" value=\"build99-full(AVD) - 17\" />\r\n      <property name=\"flavor\" value=\"\" />\r\n      <property name=\"project\" value=\":app\" />\r\n    </properties>\r\n    <testcase name=\"realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies\" classname=\"uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test\" time=\"69.105\" />\r\n  </testsuite>\r\n</testsuites>",
+        "batch_exit": 0,
+        "origin_receipt_sha256": "66bf47c8eb7ceb26f233a92b8dea263cce2814df152cb172ef5bfb3e14f2685b",
+        "origin_receipt": {
+          "path": "/script-probe",
+          "begin_utc_ns": 1796059397324662705,
+          "end_utc_ns": 1796059474885519845,
+          "fixture_gets": 1,
+          "events": [
+            {
+              "path": "/script-probe",
+              "phase": "received",
+              "pid": 4308,
+              "request": 820526879493,
+              "utc_ns": 1796059449670686319
+            },
+            {
+              "path": "/script-probe",
+              "phase": "written",
+              "pid": 4308,
+              "request": 820526879493,
+              "sha256": "5494e1b646a7931609dc8eeb4857c76e8bab5d3336709d8e27aac0ea8c944bc0",
+              "size": 86,
+              "status": 200,
+              "utc_ns": 1796059449670989255
+            }
+          ],
+          "readiness_gets": 0,
+          "readiness_events": [],
+          "observer_installed": true
+        },
+        "independent_http_check": {
+          "path": "/script-probe",
+          "observed": 1,
+          "matched_fixture_bodies": 1,
+          "all_match": true,
+          "expected_bytes": 86,
+          "expected_sha256": "5494e1b646a7931609dc8eeb4857c76e8bab5d3336709d8e27aac0ea8c944bc0",
+          "root_gets": 0
+        },
+        "control_observer_accounting": "events=38 dropped=0 ignored=0 readerAlive=false",
+        "fixture_control_events": [
+          "elapsedMs=288 phase=subscribed",
+          "elapsedMs=288 phase=mode_switch_navigation",
+          "elapsedMs=2988 STREAM id=60 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=2989 HS_DESC status=REQUESTED fixture=true",
+          "elapsedMs=5699 HS_DESC status=RECEIVED fixture=true",
+          "elapsedMs=5700 CIRC id=16 status=BUILT PURPOSE=HS_CLIENT_REND HS_STATE=HSCR_CONNECTING fixture=true",
+          "elapsedMs=5919 CIRC id=14 status=EXTENDED PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_CONNECTING fixture=true",
+          "elapsedMs=5919 CIRC id=14 status=BUILT PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_CONNECTING fixture=true",
+          "elapsedMs=7197 STREAM id=60 status=SENTCONNECT circuit=16 fixture=true",
+          "elapsedMs=7808 STREAM id=60 status=SUCCEEDED circuit=16 fixture=true",
+          "elapsedMs=8956 STREAM id=60 status=CLOSED circuit=16 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=8973 STREAM id=63 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=8974 STREAM id=63 status=SENTCONNECT circuit=16 fixture=true"
+        ],
+        "socket_errors": [
+          "11-30 17:24:09.888  5556  6175 I HiddenTorSocket: phase=socks_connect cause=EOFException"
+        ]
+      },
+      "private-tor": {
+        "junit_path": "private-tor/debug/TEST-build99-full(AVD) - 17-_app-.xml",
+        "junit_sha256": "62d5197ffe274f39a43ae3c437cfd594bcc7c04abcda08d45c8560ebf01460bc",
+        "junit_xml": "<?xml version='1.0' encoding='UTF-8' ?>\r\n<testsuites tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"165.901\" timestamp=\"2026-11-30T17:27:30\" hostname=\"localhost\">\r\n  <testsuite name=\"uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\" time=\"163.429\" timestamp=\"2026-11-30T17:27:30\" hostname=\"localhost\">\r\n    <properties>\r\n      <property name=\"device\" value=\"build99-full(AVD) - 17\" />\r\n      <property name=\"flavor\" value=\"\" />\r\n      <property name=\"project\" value=\":app\" />\r\n    </properties>\r\n    <testcase name=\"torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess\" classname=\"uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test\" time=\"163.429\" />\r\n  </testsuite>\r\n</testsuites>",
+        "batch_exit": 0,
+        "origin_receipt_sha256": "e6a3c343e165b6417503e394f5875fe809b071dc16abac61984e777025870199",
+        "origin_receipt": {
+          "path": "/interactive",
+          "begin_utc_ns": 1796059477389947522,
+          "end_utc_ns": 1796059651455234621,
+          "fixture_gets": 7,
+          "events": [
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 878286309763,
+              "utc_ns": 1796059507430116499
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 878286309763,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059507430414978
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 882789495475,
+              "utc_ns": 1796059511933302541
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 882789495475,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059511933592748
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 897636742361,
+              "utc_ns": 1796059526780550248
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 897636742361,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059526780922689
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 925168654206,
+              "utc_ns": 1796059554312460842
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 925168654206,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059554312718620
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 968856460126,
+              "utc_ns": 1796059598000266201
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 968856460126,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059598000528055
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 997985216225,
+              "utc_ns": 1796059627129023512
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 997985216225,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059627129388972
+            },
+            {
+              "path": "/interactive",
+              "phase": "received",
+              "pid": 4308,
+              "request": 1012579542514,
+              "utc_ns": 1796059641723348780
+            },
+            {
+              "path": "/interactive",
+              "phase": "written",
+              "pid": 4308,
+              "request": 1012579542514,
+              "sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+              "size": 1005,
+              "status": 200,
+              "utc_ns": 1796059641723582351
+            }
+          ],
+          "readiness_gets": 3,
+          "readiness_events": [
+            {
+              "path": "/",
+              "phase": "received",
+              "pid": 4308,
+              "request": 870746202011,
+              "utc_ns": 1796059499890009538
+            },
+            {
+              "path": "/",
+              "phase": "written",
+              "pid": 4308,
+              "request": 870746202011,
+              "sha256": "c7f84a1c0189b5f4d88fc209e7b4210f07a381a1f23d183fba185ba947e87826",
+              "size": 81,
+              "status": 200,
+              "utc_ns": 1796059499890299855
+            },
+            {
+              "path": "/",
+              "phase": "received",
+              "pid": 4308,
+              "request": 890208809651,
+              "utc_ns": 1796059519352616467
+            },
+            {
+              "path": "/",
+              "phase": "written",
+              "pid": 4308,
+              "request": 890208809651,
+              "sha256": "c7f84a1c0189b5f4d88fc209e7b4210f07a381a1f23d183fba185ba947e87826",
+              "size": 81,
+              "status": 200,
+              "utc_ns": 1796059519352928777
+            },
+            {
+              "path": "/",
+              "phase": "received",
+              "pid": 4308,
+              "request": 1005323432477,
+              "utc_ns": 1796059634467238722
+            },
+            {
+              "path": "/",
+              "phase": "written",
+              "pid": 4308,
+              "request": 1005323432477,
+              "sha256": "c7f84a1c0189b5f4d88fc209e7b4210f07a381a1f23d183fba185ba947e87826",
+              "size": 81,
+              "status": 200,
+              "utc_ns": 1796059634467477571
+            }
+          ],
+          "observer_installed": true
+        },
+        "independent_http_check": {
+          "path": "/interactive",
+          "observed": 7,
+          "matched_fixture_bodies": 7,
+          "all_match": true,
+          "expected_bytes": 1005,
+          "expected_sha256": "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130",
+          "root_gets": 3
+        },
+        "control_observer_accounting": "events=336 dropped=0 ignored=0 readerAlive=false",
+        "fixture_control_events": [
+          "elapsedMs=1 phase=subscribed",
+          "elapsedMs=1 phase=private_app_open",
+          "elapsedMs=2369 STREAM id=53 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=2371 HS_DESC status=REQUESTED fixture=true",
+          "elapsedMs=3484 HS_DESC status=RECEIVED fixture=true",
+          "elapsedMs=3484 CIRC id=13 status=BUILT PURPOSE=HS_CLIENT_REND HS_STATE=HSCR_CONNECTING fixture=true",
+          "elapsedMs=3799 CIRC id=11 status=EXTENDED PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_CONNECTING fixture=true",
+          "elapsedMs=3800 CIRC id=11 status=BUILT PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_CONNECTING fixture=true",
+          "elapsedMs=4106 CIRC id=11 status=CLOSED PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_DONE REASON=FINISHED fixture=true",
+          "elapsedMs=4693 STREAM id=53 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=5356 STREAM id=53 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=6199 STREAM id=53 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=12103 STREAM id=57 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=12103 STREAM id=57 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=12624 STREAM id=57 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=13501 STREAM id=57 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=13592 STREAM id=59 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=13592 STREAM id=59 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=14264 STREAM id=59 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=15007 STREAM id=59 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=16837 STREAM id=60 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=16837 STREAM id=60 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=17418 STREAM id=60 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=18027 STREAM id=60 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=18093 STREAM id=61 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=18093 STREAM id=61 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=18589 STREAM id=61 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=19162 STREAM id=61 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=19215 STREAM id=62 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=19216 STREAM id=62 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=19692 STREAM id=62 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=20362 STREAM id=62 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=24289 STREAM id=63 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=24289 STREAM id=63 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=24880 STREAM id=63 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=25599 STREAM id=63 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=31801 STREAM id=65 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=31802 STREAM id=65 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=32287 STREAM id=65 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=32810 STREAM id=65 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=32994 STREAM id=67 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=32994 STREAM id=67 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=33498 STREAM id=67 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=34023 STREAM id=67 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=34769 STREAM id=68 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=34769 STREAM id=68 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=35283 STREAM id=68 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=36041 STREAM id=68 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=36804 STREAM id=69 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=36804 STREAM id=69 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=37291 STREAM id=69 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=38041 STREAM id=69 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=46707 STREAM id=70 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=46707 STREAM id=70 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=47375 STREAM id=70 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=48083 STREAM id=70 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=48304 STREAM id=71 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=48305 STREAM id=71 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=49025 STREAM id=71 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=49794 STREAM id=71 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=51240 STREAM id=72 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=51243 STREAM id=72 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=51665 STREAM id=72 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=52253 STREAM id=72 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=52369 STREAM id=73 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=52370 STREAM id=73 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=53099 STREAM id=73 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=53775 STREAM id=73 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=53967 STREAM id=74 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=53968 STREAM id=74 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=54518 STREAM id=74 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=55050 STREAM id=74 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=55151 STREAM id=75 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=55151 STREAM id=75 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=55669 STREAM id=75 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=56302 STREAM id=75 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=56429 STREAM id=76 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=56430 STREAM id=76 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=57045 STREAM id=76 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=57493 STREAM id=76 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=57644 STREAM id=77 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=57646 STREAM id=77 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=58165 STREAM id=77 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=58596 STREAM id=77 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=58697 STREAM id=78 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=58697 STREAM id=78 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=59140 STREAM id=79 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=59140 STREAM id=79 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=59159 STREAM id=78 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=59638 STREAM id=79 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=59816 STREAM id=78 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=59921 STREAM id=80 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=59924 STREAM id=80 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=60467 STREAM id=79 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=60534 STREAM id=81 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=60534 STREAM id=81 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=60626 STREAM id=80 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=60972 STREAM id=81 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=61356 STREAM id=80 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=61418 STREAM id=82 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=61418 STREAM id=82 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=61494 STREAM id=81 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=61987 STREAM id=82 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=62656 STREAM id=82 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=73424 STREAM id=83 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=73424 STREAM id=83 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=74030 STREAM id=83 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=74710 STREAM id=83 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=84369 STREAM id=84 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=84369 STREAM id=84 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=84822 STREAM id=84 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=85594 STREAM id=84 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=86392 STREAM id=85 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=86392 STREAM id=85 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=86934 STREAM id=85 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=87582 STREAM id=85 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=87834 STREAM id=86 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=87837 STREAM id=86 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=88315 STREAM id=86 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=89122 STREAM id=86 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=89901 STREAM id=87 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=89903 STREAM id=87 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=90441 STREAM id=87 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=91253 STREAM id=87 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=91274 STREAM id=88 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=91274 STREAM id=88 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=91728 STREAM id=88 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=92327 STREAM id=88 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=92331 STREAM id=89 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=92331 STREAM id=89 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=92979 STREAM id=89 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=93701 STREAM id=89 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=96619 STREAM id=90 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=96623 STREAM id=90 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=97282 STREAM id=90 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=98009 STREAM id=90 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=98018 STREAM id=91 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=98018 STREAM id=91 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=98730 STREAM id=91 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=99530 STREAM id=91 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=101333 STREAM id=92 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=101333 STREAM id=92 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=102036 STREAM id=92 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=102769 STREAM id=92 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=102806 STREAM id=93 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=102806 STREAM id=93 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=102813 STREAM id=94 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=102814 STREAM id=94 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=103374 STREAM id=93 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=103374 STREAM id=94 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=104084 STREAM id=93 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=104194 STREAM id=95 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=104195 STREAM id=95 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=104248 STREAM id=94 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=104939 STREAM id=95 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=105576 STREAM id=95 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=105645 STREAM id=97 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=105645 STREAM id=97 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=106146 STREAM id=97 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=106781 STREAM id=97 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=110002 STREAM id=98 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=110003 STREAM id=98 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=110193 STREAM id=99 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=110193 STREAM id=99 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=110524 STREAM id=98 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=110675 STREAM id=99 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=111235 STREAM id=98 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=111236 STREAM id=100 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=111237 STREAM id=100 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=111579 STREAM id=99 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=111808 STREAM id=100 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=112668 STREAM id=100 status=CLOSED circuit=13 REASON=DONE fixture=true",
+          "elapsedMs=112769 STREAM id=101 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=112769 STREAM id=101 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=113481 STREAM id=101 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=114230 STREAM id=101 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=114230 STREAM id=102 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=114231 STREAM id=102 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=114708 STREAM id=102 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=115324 STREAM id=102 status=CLOSED circuit=13 REASON=DONE fixture=true",
+          "elapsedMs=115326 STREAM id=103 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=115326 STREAM id=103 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=115803 STREAM id=103 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=116522 STREAM id=103 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=126519 STREAM id=104 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=126519 STREAM id=104 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=127041 STREAM id=104 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=127739 STREAM id=104 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=132141 STREAM id=105 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=132142 STREAM id=105 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=132636 STREAM id=105 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=133155 STREAM id=105 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=133312 STREAM id=106 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=133313 STREAM id=106 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=134032 STREAM id=106 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=134969 STREAM id=106 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=135100 STREAM id=107 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=135101 STREAM id=107 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=135705 STREAM id=107 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=136516 STREAM id=107 status=CLOSED circuit=13 REASON=DONE fixture=true",
+          "elapsedMs=139496 STREAM id=108 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=139496 STREAM id=108 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=139986 STREAM id=108 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=140808 STREAM id=108 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=146572 STREAM id=110 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=146573 STREAM id=110 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=147246 STREAM id=110 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=147816 STREAM id=110 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true",
+          "elapsedMs=147855 STREAM id=112 status=NEW circuit=0 PURPOSE=USER fixture=true",
+          "elapsedMs=147856 STREAM id=112 status=SENTCONNECT circuit=13 fixture=true",
+          "elapsedMs=148392 STREAM id=112 status=SUCCEEDED circuit=13 fixture=true",
+          "elapsedMs=149125 STREAM id=112 status=CLOSED circuit=13 REASON=END REMOTE_REASON=DONE fixture=true"
+        ],
+        "socket_errors": []
+      }
+    }
+  },
+  "earlier_live_runs": [
+    {
+      "id": 15395619834,
+      "sha256": "5f1e4e04dc583091cde0139f5e00af24d97000cdbbb9146490a4f2585a93cda9",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46454385150/artifacts/15395619834"
+    },
+    {
+      "id": 15399948047,
+      "sha256": "f9de629235f6673300d668e8be2ab0ebb5a3c6f7b5b37481b960bc35c8185768",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46460664592/artifacts/15399948047"
+    },
+    {
+      "id": 15401368108,
+      "sha256": "943392ff88189dbe17f32f715022a25bff4c1d8649c4b706ea348cc28e5e041b",
+      "url": "https://github.com/traynor1987/Private-gallery-/actions/runs/46464591482/artifacts/15401368108"
+    }
+  ],
+  "full_security_for_review_head": {
+    "run": 46470343420,
+    "conclusion": "skipped"
+  }
+}
