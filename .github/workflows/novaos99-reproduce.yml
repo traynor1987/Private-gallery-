@@ -10,7 +10,7 @@ jobs:
     if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
       TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
-      BUILD_RUN: '46451622775'
+      BUILD_RUN: '46459904555'
       GROUPED_REGRESSIONS: ${{ contains(github.event.head_commit.message, '[build99-grouped-regressions]') }}
       VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
@@ -64,7 +64,7 @@ jobs:
         if: env.TOR_CANDIDATE == 'true'
         uses: actions/checkout@v4
         with:
-          ref: 7d768063579cc93b19447ddf6e6e97be6eb222f6
+          ref: eb957bc208c5fa9cef9b007317561c956c7a58be
           path: candidate-harness
           persist-credentials: false
       - name: Stage reproducible candidate for this debug job only
@@ -74,19 +74,19 @@ jobs:
         run: |
           set -euo pipefail
           test "$TOR_PAIR_ONLY" = true
-          test "$(git -C candidate-harness rev-parse HEAD)" = 7d768063579cc93b19447ddf6e6e97be6eb222f6
+          test "$(git -C candidate-harness rev-parse HEAD)" = eb957bc208c5fa9cef9b007317561c956c7a58be
           git diff --exit-code 738d4033d726691514052e0d6e1a931391a8b3ca HEAD -- app scripts
           echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
           python3 scripts/verify_sanctuary_browser_scope.py
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
-          test "$(jq -r .head_sha <<< "$run")" = 060088ff2a03cc37d2b59054f3557bed99c96a6f
+          test "$(jq -r .head_sha <<< "$run")" = b2b27bb98b9400f977aa71afbfb3d6ce6e3412ad
           test "$(jq -r .run_attempt <<< "$run")" = 1
           test "$(jq -r .conclusion <<< "$run")" = success
           mkdir -p "$RUNNER_TEMP/candidate-input"
           cd "$RUNNER_TEMP/candidate-input"
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name emulator-only-unsigned-tor-dependency
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'candidate-provenance-*'
-          echo 'cbc57fd5ab75b85064ff4ea0a32e6629efb61a0393fb09684da1fdfb54cf1d69  tor-candidate.aar' | sha256sum -c
+          echo 'ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b  tor-candidate.aar' | sha256sum -c
           bash "$GITHUB_WORKSPACE/candidate-harness/scripts/tests/install-tor-review.sh"
           cd "$GITHUB_WORKSPACE"
           testsrc=app/src/androidTest/java/uk/co/traynor/privategallery/TorConnectorCandidateTest.kt
@@ -122,6 +122,7 @@ jobs:
           echo "$RUNNER_TEMP/build99-fixture-python/bin" >> "$GITHUB_PATH"
           export PATH="$RUNNER_TEMP/build99-fixture-python/bin:$PATH"
           bash scripts/setup_hidden_vpn_fixture1762.sh
+          if [[ "$TOR_CANDIDATE" == true ]]; then python3 candidate-harness/scripts/tests/candidate-origin.py stage; fi
           python3 scripts/ci_onion_probe.py --evidence179
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
@@ -144,6 +145,9 @@ jobs:
             adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
             [[ $(adb shell pm clear uk.co.traynor.privategallery.hiddenprototype | tr -d '\r') == Success ]]
             rm -rf "$reports"
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              python3 candidate-harness/scripts/tests/candidate-origin.py begin "$label" "$out/$label"
+            fi
             bash scripts/run_android_instrumentation_with_diagnostics.sh \
               "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
               "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
@@ -155,6 +159,9 @@ jobs:
               python3 scripts/verify_selected_android1762.py "$out/$label" "$selection" || result=1
             else
               result=1
+            fi
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              python3 candidate-harness/scripts/tests/candidate-origin.py end "$label" "$out/$label" || result=1
             fi
             printf '%s\n' "$result" > "$out/$label/status.txt"
             if ((result != 0)); then failed=1; fi
