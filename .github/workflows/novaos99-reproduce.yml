@@ -6,8 +6,9 @@ permissions:
   contents: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
+      GROUPED_REGRESSIONS: ${{ contains(github.event.head_commit.message, '[build99-grouped-regressions]') }}
       VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
     runs-on: ubuntu-24.04
@@ -94,6 +95,15 @@ jobs:
             printf '%s\n' "$result" > "$out/$label/status.txt"
             if ((result != 0)); then failed=1; fi
           }
+          if [[ "$GROUPED_REGRESSIONS" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell wm dismiss-keyguard
+            batch returned-home 'uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#rendered_original_version_sequence_opens_only_the_independent_hidden_pin_entry,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#ordinary_switch_never_enters_hidden_for_any_persisted_discovery_or_concealment_flag,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#authenticated_hidden_exit_remains_available_without_a_primary_entry_path,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#intent_extras_and_activity_restoration_cannot_recreate_hidden_entry,uk.co.traynor.privategallery.HiddenHomeNavigation67Test#hiddenVaultHomeReacquiresRevokedPresentationAndSurvivesBackground,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
+            batch privacy-window 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#disabledNativeThreeFingerCannotPanic,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#floatingQuickLockWorksWithGestureDisabledAndReturnsNeutral,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#backgroundRequiresExplicitReopenWithoutAutomaticDecode,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#temporaryProtectionNeverClearsOriginallySecureDialog,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#genuineCorruptedMediaIsNotPrivacyCovered,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
+            batch picker-resume 'uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverDarkEveryCapabilityAndSaveConsentRequiresExplicitChoice,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverLightFindRetainsQueryAndKeyboardSearchUntilExplicitClose,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#landscapeDarkInternalMediaKeepsExitUsableWhenNetworkingIsDenied,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverLightExternalNavigationPlansKeepCancelSeparateFromOpen,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverDarkPermissionBackDismissDeniesWithoutGrant,uk.co.traynor.privategallery.ui.BrowserPermissionOwnership1762Test#ownedDevicePickerSurvivesActualStopAndDefersEarlyResultUntilResume'
+            exit "$failed"
+          fi
           if [[ "$VPN_NAVIGATION_ONLY" == true ]]; then
             adb shell date -u > "$out/device-time.txt"
             date -u > "$out/runner-time.txt"
@@ -154,6 +164,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction
