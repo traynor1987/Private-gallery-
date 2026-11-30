@@ -1,0 +1,20 @@
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('recordTorIntegrationClasspath') {
+        doLast {
+            def evidence = new File(gradle.rootProject.projectDir, '../evidence')
+            for (name in ['debugUnitTestRuntimeClasspath', 'debugRuntimeClasspath', 'releaseRuntimeClasspath']) {
+                def components = app.configurations.getByName(name).incoming.resolutionResult.allComponents
+                def modules = components.collect { it.moduleVersion?.toString() }.findAll { it }.toSorted()
+                new File(evidence, name + '.txt').text = modules.join('\n') + '\n'
+                println(name + ' ' + modules.findAll { it.contains('kotlin-stdlib:') || it.contains('kotlinx-coroutines-core-jvm:') })
+            }
+        }
+    }
+    app.tasks.named('testDebugUnitTest', Test).configure {
+        testLogging {
+            events 'started', 'passed', 'failed', 'standardError'
+            exceptionFormat 'full'
+        }
+    }
+}

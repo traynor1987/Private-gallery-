@@ -1,0 +1,75 @@
+name: Build 99 Tor integration JVM runtime comparison
+on:
+  push:
+    branches: [ci/build99-tor-connector-verification]
+    paths: ['.github/workflows/build99-tor-runtime-compare.yml', 'scripts/tests/build99-tor-runtime-compare.gradle']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: contains(github.event.head_commit.message, '[tor-runtime-compare]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [publisher, integration, implicit-stdlib]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: driver }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: project
+          ref: ${{ matrix.input == 'publisher' && '395d0927c2b8b3b2bb48048d1917683358e1bada' || 'ec4f6ced96c8c9002d92285332bdba274158aede' }}
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('project/**/*.gradle*', 'project/gradle/libs.versions.toml', 'project/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Resolve and compile the original JVM regression
+        working-directory: project
+        env:
+          INPUT: ${{ matrix.input }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../evidence
+          git rev-parse HEAD HEAD^{tree} > ../evidence/source.txt
+          if [[ "$INPUT" == implicit-stdlib ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          path = Path('app/build.gradle.kts')
+          original = path.read_text()
+          line = '  implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")\n'
+          assert original.count(line) == 1
+          path.write_text(original.replace(line, ''))
+          PY
+          fi
+          git diff -- app/build.gradle.kts > ../evidence/diagnostic-gradle.diff
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-tor-diagnostic-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
+          bash scripts/prime_gradle95_ci.sh
+          ./gradlew --init-script ../driver/scripts/tests/build99-tor-runtime-compare.gradle :app:recordTorIntegrationClasspath :app:compileDebugUnitTestJavaWithJavac -Pkotlin.incremental=false --no-daemon --console=plain
+      - name: Exercise the unmodified cancellation and wipe assertions
+        working-directory: project
+        run: |
+          set -euo pipefail
+          status=0
+          timeout --kill-after=15s 210s ./gradlew --init-script ../driver/scripts/tests/build99-tor-runtime-compare.gradle :app:testDebugUnitTest --tests uk.co.traynor.privategallery.core.editor.AiEditPipelineTest.timeoutCancelsProviderAndWipesRequest -Pkotlin.incremental=false --no-daemon --console=plain | tee ../evidence/test.log || status=$?
+          echo "$status" > ../evidence/test-exit.txt
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tor-jvm-${{ matrix.input }}
+          path: |
+            evidence
+            project/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
