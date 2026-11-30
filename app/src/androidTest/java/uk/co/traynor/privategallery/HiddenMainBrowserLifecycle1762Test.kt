@@ -186,7 +186,9 @@ class HiddenMainBrowserLifecycle1762Test {
             scenario.onActivity{main ->
                 activity=main;state=ViewModelProvider(main)[ProtectedSessionState::class.java];observedMain=main;observedState=state
                 state.session.setTimeout(AutoLockTimeout.MINUTES_5);state.session.unlock()
-                assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){23}))
+                // This scenario opens the same persisted Hidden Home as HiddenHomeNavigation67Test.
+                val hiddenHomeKey = ByteArray(32) { HIDDEN_HOME_TEST_KEY_BYTE }
+                assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(), hiddenHomeKey))
                 state.hidden.select(Route.BROWSER);state.hidden.authenticated=true
                 engine=MainActivity::class.java.getDeclaredMethod("getWireGuardEngine").apply{isAccessible=true}.invoke(main) as WireGuardVpnEngine
                 val controller=MainActivity::class.java.getDeclaredMethod("getBrowserVpnController").apply{isAccessible=true}.invoke(main) as BrowserVpnController
