@@ -198,7 +198,8 @@ class HiddenMainBrowserLifecycle1762Test {
             }
         }
         fun navigate(url:String) {
-            waitFor("Native address field") {nodes().firstOrNull{it.isEditable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,url)})==true}
+            val field = TorCandidateAddressField(automation, context)
+            waitFor("Native address field contains the complete controlled URL") { field.enter(url) }
             click("Go")
         }
         fun broker(activity:MainActivity):HiddenVpnBrowserBroker? = activity.hiddenBrowserOwner?.let {owner ->
@@ -298,8 +299,12 @@ class HiddenMainBrowserLifecycle1762Test {
             assertFalse("Old VPN authority cannot survive new mode admission",first.valid())
             assertFalse("Old VPN child is dead before Tor admission",first.childIsAlive())
             assertEquals(false to true,tor.childSecuritySnapshot())
-            navigate(checkNotNull(onion).trimEnd('/')+"/script-probe")
-            waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
+            val fixture = java.net.URI(checkNotNull(onion))
+            TorControlDiagnostics(context, checkNotNull(fixture.host)).use { events ->
+                events.mark("mode_switch_navigation")
+                navigate(fixture.toString().trimEnd('/')+"/script-probe")
+                waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
+            }
             returnToHiddenHome(tor)
             openFromReturnedHome("Browser V1", "browser-v1", HiddenConnectionPolicy.Mode.VPN_ONLY)
             waitFor("Fresh production VPN child",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.VPN_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
