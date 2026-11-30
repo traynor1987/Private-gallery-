@@ -8,7 +8,7 @@ git rev-parse HEAD HEAD^{tree} > "$output/verification-source.txt"
 upstream=0340ba1609cb73e663e202a316d083803e399db4
 publisher=5fdb8dbcfe98d1b7e027e2f99bc086709870b005
 ndk=30.0.16248370
-echo 'b34080ab76c79f0a44f8591029fcc921ca3a652cf980c35f8387163471199010  docs/novaos2/review/tor-control-connect.patch' | sha256sum -c
+echo '178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b  docs/novaos2/review/tor-control-connect-deadline.patch' | sha256sum -c
 echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
 git init -q "$root"
 git -C "$root" remote add origin https://github.com/guardianproject/tor-android.git
@@ -21,10 +21,14 @@ test "$(git -C "$root/external/tor" rev-parse HEAD)" = 4a522a3ca491c6c04d4a44cb0
 source_file=src/feature/api/org_torproject_jni_TorService.c
 cd "$root/external/tor"
 echo "56b2ada79bc967114b4d4867153b42d742ee480bc9a771de277480a156bbeab0  $source_file" | sha256sum -c
-git apply --check "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect.patch"
-git apply "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect.patch"
+git apply --check "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect-deadline.patch"
+git apply "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect-deadline.patch"
 test "$(git diff --name-only)" = "$source_file"
-echo "2c399b3fb0a277b6d9af824bdf9fa2c71bcb2558892c32562c5d9a8c5e541724  $source_file" | sha256sum -c
+echo "6b082dbad4a46b5b7efb85db0147c09825d8414a635ccbab19b5920d7fb72050  $source_file" | sha256sum -c
+# Test the exact connector extracted from the patched, hash-verified source.
+sed -n '/^#define CONTROL_CONNECT_BUDGET_NS/,/^JNIEXPORT jobject JNICALL/{ /^JNIEXPORT jobject JNICALL/!p; }' "$source_file" > "$RUNNER_TEMP/connector.inc"
+cc -std=c11 -D_GNU_SOURCE -Wall -Werror -I"$RUNNER_TEMP" "$GITHUB_WORKSPACE/scripts/tests/tor-connector-deadline.c" -o "$RUNNER_TEMP/deadline-check"
+"$RUNNER_TEMP/deadline-check" "$RUNNER_TEMP/deadline-socket" | tee "$output/deadline.txt"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
 grep -Eq "^Pkg.Revision *= *$ndk$" "$ANDROID_NDK_HOME/source.properties"
