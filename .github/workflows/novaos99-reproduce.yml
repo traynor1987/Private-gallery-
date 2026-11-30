@@ -6,8 +6,9 @@ permissions:
   contents: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
+      VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -93,6 +94,13 @@ jobs:
             printf '%s\n' "$result" > "$out/$label/status.txt"
             if ((result != 0)); then failed=1; fi
           }
+          if [[ "$VPN_NAVIGATION_ONLY" == true ]]; then
+            adb shell date -u > "$out/device-time.txt"
+            date -u > "$out/runner-time.txt"
+            openssl x509 -in "$RUNNER_TEMP/private-gallery-vpn1762/fixture.crt" -noout -dates -ext subjectAltName > "$out/fixture-certificate.txt"
+            batch native-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnLive1762Test#nativeChildPostsFormsUploadsAndRevokesOnOwnedVpn'
+            exit "$failed"
+          fi
           if [[ "$TOR_PAIR_ONLY" == true ]]; then
             batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
           else
@@ -131,10 +139,18 @@ jobs:
             bash scripts/cleanup_hidden_vpn_fixture1762.sh || status=1
             exit "$status"
           fi
+      - name: Preserve VPN fixture observations
+        if: always() && env.VPN_NAVIGATION_ONLY == 'true' && steps.fixtures.outcome == 'success'
+        run: |
+          out=app/build/build99-reproduction/native-vpn
+          mkdir -p "$out"
+          cp app/build/hidden-vpn1762/{events.jsonl,packets.txt,handshakes.txt} "$out/"
+          additional=app/build/outputs/connected_android_test_additional_output
+          if [[ -d "$additional" ]]; then cp -a "$additional" "$out/ui-evidence"; fi
       - name: Upload isolated results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction
