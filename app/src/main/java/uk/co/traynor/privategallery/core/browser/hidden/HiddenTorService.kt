@@ -16,9 +16,7 @@ class HiddenTorService : TorService() {
         const val RENEW = STATUS + 2
         const val BOOTSTRAP = STATUS + 3
         const val UNIX_READY = STATUS + 4
-        const val CONTROL_REFUSED = STATUS + 5
     }
-    @Volatile private var startupControlRefused = false
     private var initialized=false
     private var isolated=false
     private var isolatedSocketPath:String?=null
@@ -53,18 +51,6 @@ class HiddenTorService : TorService() {
         } catch(error:android.system.ErrnoException) {
             if(error.errno!=android.system.OsConstants.ENOENT)throw error
         }
-        if (isolated) {
-            val receiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(context: android.content.Context, event: Intent) {
-                    if (event.`package` == packageName &&
-                        event.getStringExtra(TorService.EXTRA_SERVICE_PACKAGE_NAME) == packageName &&
-                        event.getStringExtra(Intent.EXTRA_TEXT) == control.path + " open: Connection refused" &&
-                        torControlConnection == null) startupControlRefused = true
-                }
-            }
-            registerReceiver(receiver, android.content.IntentFilter(TorService.ACTION_ERROR),
-                android.content.Context.RECEIVER_NOT_EXPORTED)
-        }
         torrc.writeText(config)
         super.onCreate()
     }
@@ -84,10 +70,6 @@ class HiddenTorService : TorService() {
                     reply?.writeNoException(); reply?.writeInt(if (ready && !isolated) socksPort else 0)
                 }
                 UNIX_READY -> {reply?.writeNoException();reply?.writeInt(if(isolated && getInfo("status/circuit-established")=="1" && rawSocksListeners().let {listeners ->listeners.contains(checkNotNull(isolatedSocketPath)) && listeners.trim().split(' ').all {it.trim('"').startsWith("unix:")}})1 else 0)}
-                CONTROL_REFUSED -> {
-                    reply?.writeNoException()
-                    reply?.writeInt(if (isolated && startupControlRefused && torControlConnection == null) 1 else 0)
-                }
                 BOOTSTRAP -> {
                     val progress = Regex("PROGRESS=([0-9]{1,3})").find(getInfo("status/bootstrap-phase").orEmpty())
                         ?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0,100) ?: 0
