@@ -33,7 +33,9 @@ sudo apt-get install -qq autoconf automake autopoint gettext libtool pkg-config
 cd "$root"
 make -C external -f build-tools
 # The external Makefile has ordered configure prerequisites. Parallelize sub-makes only.
-V=0 APP_ABI=x86_64 make -C external "MAKE=make -j$(nproc)"
+for target in test-setup zlib-build-stamp zstd-build-stamp openssl-build-stamp libevent-build-stamp tor-build-stamp PREBUILD_SHARED_LIBRARY; do
+    V=0 APP_ABI=x86_64 make -C external -j"$(nproc)" "$target"
+done
 so="$root/external/lib/x86_64/libtor.so"
 test -s "$so"
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms -W "$so" | grep 'Java_org_torproject_jni_TorService_prepareFileDescriptor' > "$output/jni-export.txt"
