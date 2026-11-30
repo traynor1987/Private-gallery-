@@ -26,6 +26,10 @@ internal class HiddenTorConnection(private val context: Context,private val isol
     }
     fun alive(): Boolean = !closed.get() && remote?.isBinderAlive == true
     fun unixReady():Boolean = !closed.get() && remote?.let {runCatching {transaction(it,HiddenTorService.UNIX_READY){p->p.readInt()==1}}.getOrDefault(false)}==true
+    fun startupControlRefused(): Boolean {
+        val binder = remote ?: return false
+        return !closed.get() && transaction(binder, HiddenTorService.CONTROL_REFUSED) { it.readInt() == 1 }
+    }
     fun port(): Int {
         if (closed.get()) return 0
         val binder = remote ?: return 0

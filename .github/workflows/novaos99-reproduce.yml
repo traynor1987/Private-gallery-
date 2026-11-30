@@ -27,7 +27,11 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
+          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt' ':!app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' ':!app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorConnection.kt' ':!app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenBrowserRuntime.kt'
+          # Bind the pre-admission Tor startup repair to exact source blobs.
+          test "$(git rev-parse HEAD:app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt)" = d9e7ec7cd0f04a9756d2b4f3bdc90285a6bc7972
+          test "$(git rev-parse HEAD:app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorConnection.kt)" = 8a6335a53961093c47387404c3832a7bd598fa2c
+          test "$(git rev-parse HEAD:app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenBrowserRuntime.kt)" = c45bf5526a6525503060f4c27d554c14afdc19f9
           # Pin the reviewed picker fixture while retaining the frozen app comparison.
           test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt)" = 9fbdfde344f9d0833d26d5cfe7a99839da29f5f7
           mkdir -p app/build/full99

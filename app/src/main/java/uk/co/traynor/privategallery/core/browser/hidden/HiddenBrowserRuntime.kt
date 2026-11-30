@@ -118,10 +118,34 @@ internal class HiddenBrowserRuntime(
                         detail="Establishing deny-all DNS and network boundary"
                         var network=torIsolation?.network()
                         while(network==null) {check(authorized());delay(100);network=torIsolation?.network()}
-                        pinnedVpn=network
+                        val isolationNetwork = checkNotNull(network)
+                        pinnedVpn = isolationNetwork
                         val config=checkNotNull(torIsolation).configuration(torRouteOwner);torConfiguration=config
                         tor=HiddenTorConnection(activity.applicationContext,config).also {it.start()}
+                        var startupRetried = false
                         while(tor?.unixReady()!=true) {
+                            if (tor?.startupControlRefused() == true) {
+                                check(!startupRetried && authorized() && policy.canEstablish(epoch))
+                                startupRetried = true
+                                android.util.Log.i("HiddenTorStartup", "Local control socket refused before admission; restarting the bound Tor process once")
+                                tor?.close()
+                                tor = null
+                                while (HiddenTorIsolationService.hasTorProcess(activity)) {
+                                    check(authorized() && torIsolation?.network() == isolationNetwork)
+                                    delay(50)
+                                }
+                                check(authorized() && policy.canEstablish(epoch) && torIsolation?.network() == isolationNetwork)
+                                // The dead process may have left its socket in this route's private directory.
+                                val socket = java.io.File(config.unixPath)
+                                check(socket.canonicalFile == socket.absoluteFile)
+                                try {
+                                    check(android.system.OsConstants.S_ISSOCK(android.system.Os.lstat(socket.path).st_mode))
+                                    android.system.Os.unlink(socket.path)
+                                } catch (error: android.system.ErrnoException) {
+                                    if (error.errno != android.system.OsConstants.ENOENT) throw error
+                                }
+                                tor = HiddenTorConnection(activity.applicationContext, config).also { it.start() }
+                            }
                             check(authorized());detail="Tor bootstrap ${withContext(Dispatchers.IO){tor?.bootstrapProgress() ?: 0}}%";delay(500)
                         }
                         check(authorized());check(policy.ready(epoch,true,false))
