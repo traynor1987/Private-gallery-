@@ -4,10 +4,13 @@ on:
     branches: [feature/novaos2-wave-a]
 permissions:
   contents: read
+  actions: read
 jobs:
   reproduce:
     if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
+      TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
+      BUILD_RUN: '46451622775'
       GROUPED_REGRESSIONS: ${{ contains(github.event.head_commit.message, '[build99-grouped-regressions]') }}
       VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
@@ -57,10 +60,50 @@ jobs:
             scripts/tests/tor_control_connect_review.c -o "$fixture/check"
           mkdir -p app/build/build99-reproduction
           "$fixture/check" "$fixture/control" | tee app/build/build99-reproduction/proposed-connector-host.txt
+      - name: Retrieve pinned candidate test harness
+        if: env.TOR_CANDIDATE == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: 7d768063579cc93b19447ddf6e6e97be6eb222f6
+          path: candidate-harness
+          persist-credentials: false
+      - name: Stage reproducible candidate for this debug job only
+        if: env.TOR_CANDIDATE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$TOR_PAIR_ONLY" = true
+          test "$(git -C candidate-harness rev-parse HEAD)" = 7d768063579cc93b19447ddf6e6e97be6eb222f6
+          git diff --exit-code 738d4033d726691514052e0d6e1a931391a8b3ca HEAD -- app scripts
+          echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
+          python3 scripts/verify_sanctuary_browser_scope.py
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+          test "$(jq -r .head_sha <<< "$run")" = 060088ff2a03cc37d2b59054f3557bed99c96a6f
+          test "$(jq -r .run_attempt <<< "$run")" = 1
+          test "$(jq -r .conclusion <<< "$run")" = success
+          mkdir -p "$RUNNER_TEMP/candidate-input"
+          cd "$RUNNER_TEMP/candidate-input"
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name emulator-only-unsigned-tor-dependency
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'candidate-provenance-*'
+          echo 'cbc57fd5ab75b85064ff4ea0a32e6629efb61a0393fb09684da1fdfb54cf1d69  tor-candidate.aar' | sha256sum -c
+          bash "$GITHUB_WORKSPACE/candidate-harness/scripts/tests/install-tor-review.sh"
+          cd "$GITHUB_WORKSPACE"
+          testsrc=app/src/androidTest/java/uk/co/traynor/privategallery/TorConnectorCandidateTest.kt
+          test ! -e "$testsrc"
+          cp "candidate-harness/$testsrc" "$testsrc"
+          mkdir -p app/build/build99-reproduction
+          git -C candidate-harness rev-parse HEAD HEAD^{tree} "HEAD:$testsrc" > app/build/build99-reproduction/candidate-harness.txt
+          sha256sum "$testsrc" > app/build/build99-reproduction/candidate-test.sha256
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
+          if [[ "$TOR_CANDIDATE" == true ]]; then ./gradlew :app:resolvePublisherTorReference --console=plain; fi
           ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          if [[ "$TOR_CANDIDATE" == true ]]; then
+            python3 candidate-harness/scripts/tests/verify-tor-candidate-package.py
+            cp app/build/candidate/identity.json app/build/build99-reproduction/
+          fi
           apk=app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
           python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
@@ -133,6 +176,9 @@ jobs:
             exit "$failed"
           fi
           if [[ "$TOR_PAIR_ONLY" == true ]]; then
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              batch candidate-jni 'uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen'
+            fi
             batch control-socket 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens'
             batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
           else
