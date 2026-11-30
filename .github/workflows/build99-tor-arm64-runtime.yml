@@ -9,7 +9,11 @@ jobs:
   verify:
     if: contains(github.event.head_commit.message, '[tor-integrated-arm64]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        scheduling: [original, one-nanosecond]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,16 +30,26 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - uses: actions/checkout@v4
         with: { path: timing-driver, persist-credentials: false, sparse-checkout: scripts/tests/TorArm64TimingListener.kt, sparse-checkout-cone-mode: false }
-      - name: Add diagnostic listener to the test APK
+      - name: Record the JNI worker timer slack and measure the deadline at the Java boundary
+        env:
+          SCHEDULING: ${{ matrix.scheduling }}
         run: |
-          cp timing-driver/scripts/tests/TorArm64TimingListener.kt app/src/androidTest/java/uk/co/traynor/privategallery/
           python3 - <<'PY_DRIVER'
           from pathlib import Path
-          p = Path('scripts/verify_build99_arm64_runtime.py')
+          import os
+          p = Path('app/src/androidTest/java/uk/co/traynor/privategallery/TorConnectorCandidateTest.kt')
           code = p.read_text()
-          name = 'uk.co.traynor.privategallery.TorConnectorArm64Witness'
-          assert code.count(name) == 1
-          p.write_text(code.replace(name, name + ',uk.co.traynor.privategallery.TorArm64TimingListener'))
+          before = '                val start = SystemClock.elapsedRealtime()'
+          measure = '                val slackFile = File("/proc/thread-self/timerslack_ns")\n'
+          if os.environ['SCHEDULING'] == 'one-nanosecond':
+              measure += '                slackFile.writeText("1")\n'
+          measure += '                val slack = slackFile.readText().trim()\n'
+          assert code.count(before) == 1
+          code = code.replace(before, measure + before)
+          after = '                val elapsed = SystemClock.elapsedRealtime() - start'
+          detail = 'android.os.Bundle().apply { putString("torArm64Scheduling", "tid=${Process.myTid()} slack_ns=$slack elapsed_ms=$elapsed errno=${failure.message?.substringAfterLast(" open: ")}") }'
+          code = code.replace(after, after + '\n                InstrumentationRegistry.getInstrumentation().sendStatus(2, ' + detail + ')')
+          p.write_text(code)
           PY_DRIVER
           git diff --exit-code HEAD -- app/src/main app/build.gradle.kts app/libs
       - name: Build the frozen app with supplemental test instrumentation
@@ -70,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build99-integrated-arm64-runtime
+          name: build99-arm64-scheduling-${{ matrix.scheduling }}
           path: app/build/arm64-diagnostic
           if-no-files-found: error
           retention-days: 14
