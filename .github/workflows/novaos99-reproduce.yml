@@ -144,7 +144,10 @@ jobs:
         run: |
           out=app/build/build99-reproduction/native-vpn
           mkdir -p "$out"
-          cp app/build/hidden-vpn1762/{events.jsonl,packets.txt,handshakes.txt} "$out/"
+          fixture=app/build/hidden-vpn1762
+          tcpdump -nn -tt -q -r "$fixture/traffic.pcap" > "$out/packets.txt"
+          test -s "$out/packets.txt"
+          cp "$fixture/events.jsonl" "$fixture/handshakes.txt" "$out/"
           additional=app/build/outputs/connected_android_test_additional_output
           if [[ -d "$additional" ]]; then cp -a "$additional" "$out/ui-evidence"; fi
       - name: Upload isolated results
