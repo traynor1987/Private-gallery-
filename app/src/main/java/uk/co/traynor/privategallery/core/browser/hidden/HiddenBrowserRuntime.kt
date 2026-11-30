@@ -140,7 +140,7 @@ internal class HiddenBrowserRuntime(
                                 check(socket.canonicalFile == socket.absoluteFile)
                                 try {
                                     check(android.system.OsConstants.S_ISSOCK(android.system.Os.lstat(socket.path).st_mode))
-                                    android.system.Os.unlink(socket.path)
+                                    check(socket.delete()) { "Stale Tor SOCKS socket could not be removed" }
                                 } catch (error: android.system.ErrnoException) {
                                     if (error.errno != android.system.OsConstants.ENOENT) throw error
                                 }
