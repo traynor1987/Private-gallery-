@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# x86_64 verification dependency only. Build from upstream gitlinks on a clean hosted runner.
+set -euo pipefail
+root="$RUNNER_TEMP/tor-android-source"
+output="$GITHUB_WORKSPACE/candidate-evidence"
+mkdir -p "$output"
+git rev-parse HEAD HEAD^{tree} > "$output/verification-source.txt"
+upstream=0340ba1609cb73e663e202a316d083803e399db4
+publisher=5fdb8dbcfe98d1b7e027e2f99bc086709870b005
+ndk=30.0.16248370
+echo 'b34080ab76c79f0a44f8591029fcc921ca3a652cf980c35f8387163471199010  docs/novaos2/review/tor-control-connect.patch' | sha256sum -c
+echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
+git init -q "$root"
+git -C "$root" remote add origin https://github.com/guardianproject/tor-android.git
+git -C "$root" fetch --quiet --depth=1 origin "$upstream"
+git -C "$root" checkout -q --detach "$upstream"
+git -C "$root" submodule update --init --depth=1 --jobs=4
+git -C "$root" submodule status > "$output/gitlinks.txt"
+if grep -Eq '^[-+U]' "$output/gitlinks.txt"; then exit 1; fi
+test "$(git -C "$root/external/tor" rev-parse HEAD)" = 4a522a3ca491c6c04d4a44cb006b92101c42efc1
+source_file=src/feature/api/org_torproject_jni_TorService.c
+cd "$root/external/tor"
+echo "56b2ada79bc967114b4d4867153b42d742ee480bc9a771de277480a156bbeab0  $source_file" | sha256sum -c
+git apply --check "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect.patch"
+git apply "$GITHUB_WORKSPACE/docs/novaos2/review/tor-control-connect.patch"
+test "$(git diff --name-only)" = "$source_file"
+echo "2c399b3fb0a277b6d9af824bdf9fa2c71bcb2558892c32562c5d9a8c5e541724  $source_file" | sha256sum -c
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
+grep -Eq "^Pkg.Revision *= *$ndk$" "$ANDROID_NDK_HOME/source.properties"
+sudo apt-get -q update
+sudo apt-get install -qq autoconf automake autopoint gettext libtool pkg-config
+cd "$root"
+make -C external -f build-tools
+# The external Makefile has ordered configure prerequisites. Parallelize sub-makes only.
+V=0 APP_ABI=x86_64 make -C external "MAKE=make -j$(nproc)"
+so="$root/external/lib/x86_64/libtor.so"
+test -s "$so"
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms -W "$so" | grep 'Java_org_torproject_jni_TorService_prepareFileDescriptor' > "$output/jni-export.txt"
+url="https://raw.githubusercontent.com/guardianproject/gpmaven/$publisher/info/guardianproject/tor-android/0.4.9.14/tor-android-0.4.9.14.aar"
+curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/publisher.aar"
+echo "28ff2bb6d4d42eabe57183dedd7a97fce77e8ce4b6f5af6fa03993b3ca054edd  $RUNNER_TEMP/publisher.aar" | sha256sum -c
+python3 "$GITHUB_WORKSPACE/scripts/tests/tor-candidate-package.py" "$RUNNER_TEMP/publisher.aar" "$so" "$RUNNER_TEMP/tor-candidate.aar"
+cd "$RUNNER_TEMP"
+sha256sum tor-candidate.aar > "$output/dependency.sha256"
+sha256sum "$so" | cut -d' ' -f1 > "$output/libtor-x86_64.sha256"
+printf '%s\n' "upstream=$upstream" "publisher=$publisher" "ndk=$ndk" "runner=$ImageVersion" > "$output/toolchain.txt"

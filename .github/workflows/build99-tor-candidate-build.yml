@@ -1,0 +1,46 @@
+name: Build 99 isolated Tor candidate dependency
+on:
+  push:
+    branches: [ci/build99-tor-connector-verification]
+    paths: ['.github/workflows/build99-tor-candidate-build.yml', 'scripts/tests/build-tor-candidate.sh', 'scripts/tests/tor-candidate-package.py']
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [first, second]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - run: bash scripts/tests/build-tor-candidate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-provenance-${{ matrix.copy }}
+          path: candidate-evidence
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: success() && matrix.copy == 'first'
+        with:
+          name: emulator-only-unsigned-tor-dependency
+          path: ${{ runner.temp }}/tor-candidate.aar
+          if-no-files-found: error
+          retention-days: 1
+  reproducibility:
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: candidate-provenance-*, path: receipts}
+      - run: |
+          set -euo pipefail
+          for record in dependency.sha256 libtor-x86_64.sha256 gitlinks.txt verification-source.txt; do
+            cmp "receipts/candidate-provenance-first/$record" "receipts/candidate-provenance-second/$record"
+            cat "receipts/candidate-provenance-first/$record"
+          done
