@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scheduling: [original, one-nanosecond]
+        scheduling: [original, junit-runner]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - uses: actions/checkout@v4
         with: { path: timing-driver, persist-credentials: false, sparse-checkout: scripts/tests/TorArm64TimingListener.kt, sparse-checkout-cone-mode: false }
-      - name: Record the JNI worker timer slack and measure the deadline at the Java boundary
+      - name: Compare refusal timing on the JUnit runner and its timeout worker
         env:
           SCHEDULING: ${{ matrix.scheduling }}
         run: |
@@ -39,13 +39,12 @@ jobs:
           import os
           p = Path('app/src/androidTest/java/uk/co/traynor/privategallery/TorConnectorCandidateTest.kt')
           code = p.read_text()
+          if os.environ['SCHEDULING'] == 'junit-runner':
+              assert code.count('@Test(timeout = 5000)') == 1
+              code = code.replace('@Test(timeout = 5000)', '@Test')
           before = '                val start = SystemClock.elapsedRealtime()'
-          measure = '                val slackFile = File("/proc/thread-self/timerslack_ns")\n'
-          if os.environ['SCHEDULING'] == 'one-nanosecond':
-              measure += '                slackFile.writeText("1")\n'
-          measure += '                val slack = slackFile.readText().trim()\n'
-          assert code.count(before) == 1
-          code = code.replace(before, measure + before)
+          prefix = '                val slack = runCatching { File("/proc/${Process.myTid()}/timerslack_ns").readText().trim() }.getOrDefault("unavailable")'
+          code = code.replace(before, prefix + '\n' + before)
           after = '                val elapsed = SystemClock.elapsedRealtime() - start'
           detail = 'android.os.Bundle().apply { putString("torArm64Scheduling", "tid=${Process.myTid()} slack_ns=$slack elapsed_ms=$elapsed errno=${failure.message?.substringAfterLast(" open: ")}") }'
           code = code.replace(after, after + '\n                InstrumentationRegistry.getInstrumentation().sendStatus(2, ' + detail + ')')
