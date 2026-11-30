@@ -50,6 +50,9 @@ def serve(root, tls=False):
     from hidden_tor_fixture1762 import handler_class
     Handler = handler_class(http.server.BaseHTTPRequestHandler, root, payload)
 
+    if os.environ.get("NOVAOS99_ORIGIN_RECEIPTS") == "true":
+        from build99_tor_origin import observe
+        Handler = observe(Handler, root)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -237,6 +240,10 @@ HiddenServicePort 80 127.0.0.1:{port}
             command(f'SETCONF HiddenServiceDir="{root / "service"}" HiddenServiceVersion=3 HiddenServicePort="80 127.0.0.1:{port}" HiddenServicePort="443 127.0.0.1:{tls_port}"')
         command("SETEVENTS HS_DESC")
         command("SETCONF DisableNetwork=0")
+        batch = None
+        if os.environ.get("NOVAOS99_ORIGIN_RECEIPTS") == "true":
+            from build99_tor_origin import PublicationBatch
+            batch = PublicationBatch()
         published = False
         while time.monotonic() < deadline:
             line = reader.readline().decode().strip()
@@ -245,8 +252,12 @@ HiddenServicePort 80 127.0.0.1:{port}
             hostname_path = root / "service" / "hostname"
             if hostname_path.exists():
                 hostname = hostname_path.read_text().strip()
-                if line.startswith("650 HS_DESC UPLOADED ") and hostname.removesuffix(".onion") in line:
-                    published = True
+                if batch is not None:
+                    published = batch.observe(line, hostname.removesuffix(".onion"))
+                else:
+                    if line.startswith("650 HS_DESC UPLOADED ") and hostname.removesuffix(".onion") in line:
+                        published = True
+                if published:
                     break
         if not published:
             raise RuntimeError("Real onion descriptor was not published")

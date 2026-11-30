@@ -7,7 +7,10 @@ from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 
+from build99_tor_origin import (PATHS as TOR_ORIGINS, PRIVATE_APPS, PRIVATE_APP_RESULT, REFUSALS,
+                                validate as validate_origin, validate_private_apps_result)
 from verify_android17_media_environment import validate as validate_media
 from verify_release1711_gate import restart_cases
 
@@ -108,6 +111,44 @@ def passed_one(path):
     require(not re.search(r"(?m)^INSTRUMENTATION_STATUS_CODE: -[1-4]\s*$", text), f"Instrumentation failed in {path}")
 
 
+def sha256_file(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def integrated_tor_binary_evidence(build, source, apk, provenance_path):
+    out = build / "full99"
+    provenance = json.loads(provenance_path.read_text())
+    native = provenance["native_sha256"]
+    abis = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+    require(re.fullmatch(r"[a-f0-9]{64}", provenance["aar_sha256"]) and set(native) == abis
+            and all(re.fullmatch(r"[a-f0-9]{64}", h) for h in native.values()),
+            "Incomplete all-ABI Tor build provenance")
+    distribution = json.loads((out / "tor-distribution.json").read_text())
+    expected = {f"lib/{abi}/libtor.so": native[abi] for abi in abis}
+    with zipfile.ZipFile(apk) as package:
+        entries = [p for p in package.namelist() if p.startswith("lib/") and p.endswith("/libtor.so")]
+        require(sorted(entries) == sorted(expected), "Incomplete or duplicate packaged Tor ABI")
+        actual = {p: hashlib.sha256(package.read(p)).hexdigest() for p in entries}
+    require(actual == expected == distribution["apk_native_sha256"], "Packaged Tor library differs from provenance")
+    require(distribution["source_native_sha256"] == {f"jni/{abi}/libtor.so": native[abi] for abi in abis}
+            and distribution["aar_sha256"] == provenance["aar_sha256"], "Resolved Tor AAR differs from provenance")
+    proof = out / "arm64/verified.json"
+    arm = json.loads(proof.read_text())
+    provenance_hash = sha256_file(provenance_path)
+    require(arm["source"] == source and arm["sdk"] == 37 and arm["result"] == "PASS"
+            and arm["test"] in REFUSALS and arm["test"].startswith(PACKAGE + ".TorConnectorCandidateTest#")
+            and arm["package_primary_abi"] == arm["process"]["abi"] == "arm64-v8a"
+            and arm["process"]["elf_machine"] == 183 and arm["process"]["process_64_bit"] is True
+            and arm["arm64_16k_load_segments"] > 0 and arm["process"]["libtor_sha256"] == native["arm64-v8a"]
+            and arm["installed_apk_sha256"] == sha256_file(apk)
+            and arm["installed_test_apk_sha256"] == sha256_file(build / "outputs/apk/androidTest/debug/app-debug-androidTest.apk")
+            and arm["aar_sha256"] == provenance["aar_sha256"] and arm["provenance_sha256"] == provenance_hash,
+            "Missing exact-build ARM64 runtime evidence")
+    return dict(tor_aar_sha256=provenance["aar_sha256"], arm64_libtor_sha256=native["arm64-v8a"],
+                arm64_runtime_receipt_sha256=sha256_file(proof), tor_provenance_sha256=provenance_hash)
+
+
 def verify(build, source, tree):
     require(re.fullmatch(r"[a-f0-9]{40}", source) and re.fullmatch(r"[a-f0-9]{40}", tree), "Bad source identity")
     out = build / "full99"
@@ -129,6 +170,21 @@ def verify(build, source, tree):
     broad = xml_cases(out / "broad-results")
     exact_cases(broad, inventory - excluded, "Broad Android")
     require(TOR_CONTROL_CASES <= broad, "Missing Tor bootstrap, natural CONNECT timeout or revocation assertion")
+    require(REFUSALS | set(TOR_ORIGINS) <= broad, "Missing integrated JNI refusal or live Tor case")
+    origin_gets = {}
+    for report in (out / "broad-results").glob("batch-*/origin-receipt.json"):
+        record = json.loads(report.read_text())
+        case = record["case"]
+        require(case in TOR_ORIGINS and case not in origin_gets, "Unexpected or duplicate Tor origin receipt")
+        exact_cases(xml_cases(report.parent), {case}, "Controlled Tor case")
+        origin_gets[case] = validate_origin(record, case)
+        if case == PRIVATE_APPS:
+            validate_private_apps_result(report.parent / PRIVATE_APP_RESULT)
+    exact_cases(set(origin_gets), set(TOR_ORIGINS), "Controlled Tor origin receipts")
+    publication = json.loads((out / "tor-publication.json").read_text())
+    require(publication["ready"] is True and publication["outstanding_uploads"] == 0
+            and publication["failures"] == 0 and publication["directories"] >= 2,
+            "Missing complete Tor fixture publication")
     browser_bootstrap = [
         path.read_text()
         for path in (out / "broad-results").rglob("logcat-*HiddenTorBootstrapTest-*.txt")
@@ -187,6 +243,9 @@ def verify(build, source, tree):
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
     same_text(routes / "apk-sha256.txt", f"{digest}  {apk}")
     receipt = dict(source_sha=source, source_tree=tree, version_code=99, api_level=37, decision="PASS",
+                   tor_origin_completed_gets=origin_gets, tor_refusal_cases=sorted(REFUSALS),
+                   **integrated_tor_binary_evidence(build, source, apk,
+                       Path(__file__).resolve().parents[1] / "docs/novaos2/review/tor-release-provenance.json"),
                    android_cases=len(inventory), broad_cases=len(broad), jvm_cases=len(jvm),
                    debug_apk_sha256=digest, backup_restart_boundaries=backup_boundaries,
                    owned_route_cases=len(evidence_cases), guardian_checkpoints=len(GUARDIAN_REPORTS))

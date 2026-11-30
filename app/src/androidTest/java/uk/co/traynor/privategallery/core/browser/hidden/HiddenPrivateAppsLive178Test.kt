@@ -283,37 +283,9 @@ class HiddenPrivateAppsLive178Test {
                 // A bootstrapped Tor daemon is not an established onion circuit. Warm the
                 // controlled origin through the real child WebView before bounded metadata
                 // discovery; do not inject responses or retry a failed discovery into green.
-                fun addressField()=nodes().firstOrNull {it.isEditable && it.isVisibleToUser && it.isEnabled}
-                var touched=false
-                var focusBounds:android.graphics.Rect?=null
+                val field = TorCandidateAddressField(automation, context)
                 waitFor("Native Tor address is focused and publishes the complete controlled origin") {
-                    val field=addressField() ?: return@waitFor false
-                    if(!field.isFocused) {
-                        if(!touched) {
-                            val rect=android.graphics.Rect();field.getBoundsInScreen(rect)
-                            val root=automation.rootInActiveWindow ?: return@waitFor false
-                            val window=android.graphics.Rect();root.getBoundsInScreen(window)
-                            if(field.windowId!=root.windowId || rect.isEmpty || !window.contains(rect)) {
-                                focusBounds=null;return@waitFor false
-                            }
-                            val stable=focusBounds==rect
-                            focusBounds=android.graphics.Rect(rect)
-                            if(!stable)return@waitFor false
-                            val down=SystemClock.uptimeMillis()
-                            for(action in intArrayOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
-                                val event=android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,rect.exactCenterX(),rect.exactCenterY(),0)
-                                event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                                try {assertTrue("Address focus touch delivered",automation.injectInputEvent(event,true))}finally{event.recycle()}
-                            }
-                            touched=true
-                        }
-                        return@waitFor false
-                    }
-                    if(field.text?.toString()!=launchUrl)field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,launchUrl)
-                    })
-                    val fresh=addressField()
-                    fresh?.isFocused==true && fresh.text?.toString()==launchUrl
+                    field.enter(launchUrl)
                 }
                 click("Go")
                 try {
@@ -722,14 +694,17 @@ class HiddenPrivateAppsLive178Test {
                 val (network, config) = checkNotNull(isolation).awaitFixtureRoute(allowed::get)
                 scenario.onActivity { tor = HiddenTorConnection(context, config).also { it.start() } }
                 waitFor("Packaged Tor reaches authenticated app-private Unix SOCKS", 120) { tor?.unixReady() == true }
-                exercise(scenario, network, HiddenConnectionPolicy.Mode.TOR_ONLY, {
-                    allowed.get() && tor?.unixReady() == true && isolation?.network() == network
-                }, config.unixPath, "http://$host/interactive", "Tor native fixture") {
-                    HiddenTorSockets.open(config.unixPath, host, 80).use { stream ->
-                        stream.output.write("GET /evidence HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
-                        stream.output.flush()
-                        val body=FixtureHttpResponse178.read(stream.input)
-                        JSONObject(body).getJSONArray("events")
+                TorControlDiagnostics(context, host).use { events ->
+                    events.mark("private_app_open")
+                    exercise(scenario, network, HiddenConnectionPolicy.Mode.TOR_ONLY, {
+                        allowed.get() && tor?.unixReady() == true && isolation?.network() == network
+                    }, config.unixPath, "http://$host/interactive", "Tor native fixture") {
+                        HiddenTorSockets.open(config.unixPath, host, 80).use { stream ->
+                            stream.output.write("GET /evidence HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
+                            stream.output.flush()
+                            val body=FixtureHttpResponse178.read(stream.input)
+                            JSONObject(body).getJSONArray("events")
+                        }
                     }
                 }
             }

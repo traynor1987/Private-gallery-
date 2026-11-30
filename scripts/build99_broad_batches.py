@@ -3,10 +3,13 @@ from collections import defaultdict
 from pathlib import Path
 import sys
 
+from build99_tor_origin import PATHS as TOR_ORIGINS, REFUSALS
 from verify_novaos99_full_evidence import PACKAGE, discovered_cases, fixture_selectors, manifest_cases
 
-# These two methods explicitly require an unused, unconfigured fixture workspace.
+# These methods require a fresh app workspace. Each live Tor case owns its origin measurement window.
 FRESH = {
+    *TOR_ORIGINS,
+    *REFUSALS,
     f"{PACKAGE}.LauncherWorkspace70Test#directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome",
     f"{PACKAGE}.PrimaryGalleryDeviceRepair1762Test#seededPrimaryGallerySurvivesHiddenNavigationAndRevokesOnLock",
 }

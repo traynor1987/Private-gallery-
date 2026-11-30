@@ -28,6 +28,7 @@ trap cleanup EXIT
 bash scripts/verify_android17_device.sh "$out"
 adb shell wm size 1200x1800
 adb shell wm density 160
+adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 # The Android SystemUI fullscreen tutorial legitimately revokes protected playback focus.
 # Match the acknowledged first-use state of the API 37 comparison on this disposable AVD.
@@ -36,6 +37,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 python3 scripts/verify_android17_media_environment.py "$out/media-before.json"
 python3 scripts/ci_emulator_storage.py "$out/storage-before.json" --avd build99-full --require-budget
 sha256sum --check "$out/debug-inputs.sha256"
+python3 scripts/verify_build99_arm64_runtime.py docs/novaos2/review/tor-release-provenance.json "$out/arm64"
 adb install --no-streaming -r "$debug"
 adb install --no-streaming -r "$tests"
 adb shell am instrument -w -r -e log true "$runner" > "$out/discovery.txt"
@@ -65,6 +67,11 @@ for selection in "${selections[@]}"; do
     [[ $(adb shell pm clear "$app_id" | tr -d '\r') == Success ]]
     rm -rf "$reports" "$additional"
     status=0
+    python3 scripts/build99_tor_origin.py begin "$selection" "$dest"
+    if [[ -f "$dest/origin-begin.json" ]]; then
+        adb shell input keyevent KEYCODE_WAKEUP
+        adb shell wm dismiss-keyguard
+    fi
     bash scripts/run_android_instrumentation_with_diagnostics.sh \
         "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
         "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
@@ -72,6 +79,7 @@ for selection in "${selections[@]}"; do
         -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true \
         -Pandroid.enableAdditionalTestOutput=true || status=$?
     if [[ -d "$reports" ]]; then cp -a "$reports/." "$dest/"; else status=1; fi
+    python3 scripts/build99_tor_origin.py end "$selection" "$dest" || status=1
     printf '%s\n' "$status" > "$dest/gradle-status.txt"
     if ((status != 0)); then broad_status=1; fi
 done

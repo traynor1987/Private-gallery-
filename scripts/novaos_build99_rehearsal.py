@@ -2,10 +2,12 @@
 """Authorize the exact Build 99 pre-merge, receipt-only original-key rehearsal."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -28,6 +30,31 @@ MARKER = ".novaos-build99-rehearsal-authorization"
 WORKFLOW = ".github/workflows/novaos-build99-protected.yml"
 DEVELOPMENT = ".github/workflows/novaos2-api37.yml"
 FULL_SECURITY = ".github/workflows/novaos99-full.yml"
+TOR_AAR = "app/libs/tor-android-0.4.9.14-nova99.aar"
+TOR_PROVENANCE = "docs/novaos2/review/tor-release-provenance.json"
+TOR_PATCH = "docs/novaos2/review/tor-control-connect-deadline.patch"
+TOR_SERVICE = "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt"
+TOR_PATCH_SHA256 = "178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b"
+TOR_SERVICE_SHA256 = "dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee"
+# Admission pins are stored on the independently reviewed controls branch.
+TOR_AAR_SHA256 = "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2"
+TOR_PROVENANCE_SHA256 = "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643"
+TOR_ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+TOR_PUBLISHER = b'  implementation("info.guardianproject:tor-android:0.4.9.14")'
+TOR_DEPENDENCIES = b'''  implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))
+  implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+  implementation("info.guardianproject:jtorctl:0.4.5.7")
+  implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")'''
+APP_PACKAGE = "uk.co.traynor.privategallery"
+TOR_LIFECYCLE = APP_PACKAGE + ".HiddenMainBrowserLifecycle1762Test"
+JNI_REFUSAL = APP_PACKAGE + ".TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
+TOR_REFUSALS = {JNI_REFUSAL, TOR_LIFECYCLE + "#readableSocketRefusesUntilTheSameEndpointListens"}
+TOR_LIVE_CASES = {
+    TOR_LIFECYCLE + "#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies":
+        ("/script-probe", 86, "5494e1b646a7931609dc8eeb4857c76e8bab5d3336709d8e27aac0ea8c944bc0"),
+    APP_PACKAGE + ".core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess":
+        ("/interactive", 1005, "63fbe86f43a3405641fcd8f593d95f74d9232cc8d01740c8c1f2567385336130"),
+}
 CONTROL_CHANGES = {
     WORKFLOW, "scripts/novaos_build99_rehearsal.py", "scripts/run_build99_upgrade.sh",
     "scripts/novaos_build99_production.py", "scripts/rehearse_in_app_update85.py",
@@ -136,19 +163,75 @@ def verify_candidate(approved):
     verify_candidate_configuration(candidate, tree)
 
 
+def regular_blob(revision, path):
+    entry = git("ls-tree", revision, "--", path)
+    require(entry.startswith("100644 blob ") and entry.endswith("\t" + path),
+            f"Expected a regular tracked file at {revision}:{path}")
+    return subprocess.check_output(["git", "cat-file", "blob", f"{revision}:{path}"])
+
+
+def verify_build_inputs(candidate):
+    baseline_build = regular_blob(BASELINE, "app/build.gradle.kts")
+    require(baseline_build.count(TOR_PUBLISHER) == 1, "Reviewed Tor dependency anchor differs")
+    expected_build = baseline_build.replace(b"versionCode = 97", b"versionCode = 99", 1).replace(
+        b'versionName = "1.7.51"', b'versionName = "2.0.0"', 1,
+    ).replace(TOR_PUBLISHER, TOR_DEPENDENCIES, 1)
+    require(regular_blob(candidate, "app/build.gradle.kts") == expected_build,
+            "Candidate configuration differs from the reviewed version and Tor dependencies")
+    # These paths can change which code runs during the build with the signing key.
+    protected = (
+        "gradlew", "gradlew.bat", "gradle", "buildSrc", "build-logic", "app/buildSrc",
+        "app/libs", "build", "app/build", ".gradle", "app/.gradle", ".kotlin", "app/.kotlin",
+        "scripts/prepare_evidence179_model.sh", "app/src/main/assets/evidence179/model-manifest.json",
+        ":(glob)**/*.gradle", ":(glob)**/*.gradle.kts", ":(glob)**/*.gradle.dcl", ":(glob)**/gradle.properties",
+        ":(glob)**/local.properties", ":(glob)**/gradle.lockfile", ":(glob)**/lint.xml",
+        ":(glob)**/.gitattributes", ":(glob)**/.gitmodules", ":(glob)**/.lfsconfig", ":(glob,icase)**/*.aar",
+        ":(glob,icase)**/*.jar", ":(glob)**/jniLibs/**",
+        ":(exclude,literal)app/build.gradle.kts", f":(exclude,literal){TOR_AAR}",
+    )
+    require(git("diff", "--no-renames", "--name-only", BASELINE, candidate, "--", *protected) == "",
+            "Candidate changes executable Gradle controls or dependency pins")
+    # In particular, candidate-controlled source links must never resolve into the signer's files.
+    links = [
+        [entry for entry in git("ls-tree", "-r", revision).splitlines() if entry.startswith(("120000 ", "160000 "))]
+        for revision in (BASELINE, candidate)
+    ]
+    require(links[0] == links[1], "Candidate changes a symlink or gitlink in the signing worktree")
+    for path, pinned in ((TOR_AAR, TOR_AAR_SHA256), (TOR_PROVENANCE, TOR_PROVENANCE_SHA256)):
+        require(sha(pinned, 64) and hashlib.sha256(regular_blob(candidate, path)).hexdigest() == pinned,
+                f"Candidate differs from independently reviewed SHA-256 for {path}")
+
+
+def verify_tor_package(apk, source):
+    aar = source / TOR_AAR
+    provenance = source / TOR_PROVENANCE
+    require(digest(aar) == TOR_AAR_SHA256 and digest(provenance) == TOR_PROVENANCE_SHA256,
+            "Signed candidate Tor input differs from its protected digest")
+    native = json.loads(provenance.read_bytes())["native_sha256"]
+    require(set(native) == TOR_ABIS, "Tor provenance ABI set differs")
+    with zipfile.ZipFile(aar) as upstream, zipfile.ZipFile(apk) as package:
+        for archive, prefix in ((upstream, "jni"), (package, "lib")):
+            expected = {f"{prefix}/{abi}/libtor.so": abi for abi in TOR_ABIS}
+            actual = [name for name in archive.namelist() if name.rsplit("/", 1)[-1] == "libtor.so"]
+            require(sorted(actual) == sorted(expected), "Missing, duplicate or unexpected native Tor entry")
+            for name, abi in expected.items():
+                with archive.open(name) as library:
+                    require(hashlib.file_digest(library, "sha256").hexdigest() == native[abi],
+                            f"Native Tor library differs for {prefix}/{abi}")
+    return {"apk_sha256": digest(apk), "aar_sha256": TOR_AAR_SHA256,
+            "provenance_sha256": TOR_PROVENANCE_SHA256, "native_sha256": native}
+
+
 def verify_candidate_configuration(candidate, tree):
     require(sha(candidate) and sha(tree) and git("rev-parse", candidate + "^{tree}") == tree,
             "Candidate tree differs")
-    baseline_build = git("show", f"{BASELINE}:app/build.gradle.kts")
-    expected_build = baseline_build.replace("versionCode = 97", "versionCode = 99", 1).replace(
-        'versionName = "1.7.51"', 'versionName = "2.0.0"', 1,
-    )
-    require(git("show", f"{candidate}:app/build.gradle.kts") == expected_build,
-            "Candidate configuration differs from the reviewed API 37 version bump")
-    require(git("diff", "--name-only", BASELINE, candidate, "--", "gradlew", "gradlew.bat",
-                "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradle",
-                "gradle.lockfile", "app/gradle.lockfile") == "",
-            "Candidate changes executable Gradle controls or dependency pins")
+    verify_build_inputs(candidate)
+    for path, checksum in ((TOR_PATCH, TOR_PATCH_SHA256), (TOR_SERVICE, TOR_SERVICE_SHA256)):
+        require(hashlib.sha256(regular_blob(candidate, path)).hexdigest() == checksum,
+                f"Protected Tor source differs at {path}")
+    require(git("diff", "--name-only", BASELINE, candidate, "--", "app/src/main/java/uk/co/traynor/privategallery/core/guardian",
+                "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianSafeNotifications.kt",
+                "app/src/main/res/values/guardian_notifications.xml") == "", "Guardian notification pipeline changed")
     require(api("releases/latest")["tag_name"] == "v1.7.51"
             and api("git/ref/tags/v1.7.51")["object"]["sha"] == BASELINE
             and not any(item["ref"] == "refs/tags/v2.0.0" for item in api("git/matching-refs/tags/v2.0.0")),
@@ -197,6 +280,71 @@ def verify_full_reports(path, approved):
                 and report_from(archive, "full99/source-sha.txt").strip() == approved["candidate"]
                 and report_from(archive, "full99/source-tree.txt").strip() == approved["candidate_tree"],
                 "Full Android 17 security receipt does not match the frozen Build 99 tree")
+        verify_integrated_tor(archive, report, approved["candidate"])
+
+
+def verify_integrated_tor(archive, report, candidate):
+    provenance_bytes = regular_blob(candidate, TOR_PROVENANCE)
+    require(hashlib.sha256(provenance_bytes).hexdigest() == TOR_PROVENANCE_SHA256 == report["tor_provenance_sha256"],
+            "Full security provenance differs from the independently reviewed source")
+    provenance = json.loads(provenance_bytes)
+    native = provenance["native_sha256"]
+    distribution = json.loads(report_from(archive, "full99/tor-distribution.json"))
+    require(distribution["aar_sha256"] == provenance["aar_sha256"] == report["tor_aar_sha256"] == TOR_AAR_SHA256
+            and set(native) == TOR_ABIS
+            and distribution["source_native_sha256"] == {f"jni/{abi}/libtor.so": h for abi, h in native.items()}
+            and distribution["apk_native_sha256"] == {f"lib/{abi}/libtor.so": h for abi, h in native.items()},
+            "Full security APK or dependency differs from the reviewed Tor libraries")
+    arm_text = report_from(archive, "full99/arm64/verified.json")
+    arm = json.loads(arm_text)
+    process = arm["process"]
+    require(hashlib.sha256(arm_text.encode()).hexdigest() == report["arm64_runtime_receipt_sha256"]
+            and arm["source"] == candidate and arm["result"] == "PASS" and arm["sdk"] == 37
+            and arm["test"] == JNI_REFUSAL and arm["package_primary_abi"] == process["abi"] == "arm64-v8a"
+            and arm["arm64_16k_load_segments"] > 0 and process["process_64_bit"] is True and process["elf_machine"] == 183
+            and process["libtor_sha256"] == native["arm64-v8a"] == report["arm64_libtor_sha256"]
+            and arm["provenance_sha256"] == TOR_PROVENANCE_SHA256 and arm["aar_sha256"] == TOR_AAR_SHA256
+            and sha(arm["installed_apk_sha256"], 64) and arm["installed_apk_sha256"] == report["debug_apk_sha256"]
+            and sha(arm["installed_test_apk_sha256"], 64)
+            and report_from(archive, "full99/debug-inputs.sha256").splitlines() == [
+                arm["installed_apk_sha256"] + "  app/build/outputs/apk/debug/app-debug.apk",
+                arm["installed_test_apk_sha256"] + "  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+            ], "ARM64 Android 17 execution or exact installed input differs")
+    gets = report["tor_origin_completed_gets"]
+    require(gets.keys() == TOR_LIVE_CASES.keys() and all(type(n) is int and n > 0 for n in gets.values())
+            and report["tor_refusal_cases"] == sorted(TOR_REFUSALS),
+            "Both genuine Tor origins and both control refusal regressions must pass")
+    verify_origin_reports(archive, gets)
+
+
+def verify_origin_reports(archive, gets):
+    measured = {}
+    for entry in archive.infolist():
+        if not re.search(r"(?:^|/)full99/broad-results/batch-[^/]+/origin-receipt\.json$", entry.filename):
+            continue
+        record = json.loads(archive.read(entry))
+        case = record["case"]
+        require(case in TOR_LIVE_CASES and case not in measured, "Unexpected or duplicate Tor origin receipt")
+        path, size, body_hash = TOR_LIVE_CASES[case]
+        require(record["path"] == path and record["observer_installed"] is True, "Wrong controlled onion origin")
+        received, completed = set(), set()
+        for e in record["events"]:
+            key = e["pid"], e["request"]
+            require(e["path"] == path and record["begin_utc_ns"] <= e["utc_ns"] <= record["end_utc_ns"],
+                    "Tor origin event occurred outside its live case")
+            if e["phase"] == "received":
+                require(key not in received, "Duplicate controlled GET")
+                received.add(key)
+            elif e["phase"] == "written":
+                require(key in received and key not in completed and e["status"] == 200
+                        and e["size"] == size and e["sha256"] == body_hash, "Wrong controlled Tor response")
+                completed.add(key)
+        require(len(received) == record["fixture_gets"], "Controlled onion request ledger differs")
+        measured[case] = len(completed)
+    require(measured == gets, "Missing or inconsistent raw controlled onion receipts")
+    publication = json.loads(report_from(archive, "full99/tor-publication.json"))
+    require(publication["ready"] is True and publication["outstanding_uploads"] == publication["failures"] == 0
+            and publication["directories"] >= 2, "Incomplete controlled onion service publication receipt")
 
 
 def verify_regressions(approved, output):
@@ -412,6 +560,9 @@ def main():
         task = tasks.add_parser(name)
         task.add_argument("path", type=Path)
         task.add_argument("tools", type=Path)
+        if name == "candidate":
+            task.add_argument("--source", required=True, type=Path)
+            task.add_argument("--tor-receipt", required=True, type=Path)
     marker = tasks.add_parser("marker")
     marker.add_argument("parent")
     marker.add_argument("candidate")
@@ -426,7 +577,11 @@ def main():
     elif args.task == "baseline":
         fetch_baseline(args.path, args.tools)
     elif args.task == "candidate":
-        print(inspect(args.path, args.tools, CODE, VERSION))
+        apk_hash = inspect(args.path, args.tools, CODE, VERSION)
+        receipt = verify_tor_package(args.path, args.source)
+        require(apk_hash == receipt["apk_sha256"], "Signed APK differs during Tor verification")
+        write_json(args.tor_receipt, receipt)
+        print(apk_hash)
     else:
         print(json.dumps(marker_for(args.parent, args.candidate, json.loads(args.evidence.read_text())), indent=2))
 

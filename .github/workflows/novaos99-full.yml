@@ -19,6 +19,8 @@ jobs:
   full_security:
     needs: focused_regressions
     name: Full Android 17 security
+    env:
+      NOVAOS99_ORIGIN_RECEIPTS: "true"
     if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
     runs-on: ubuntu-24.04
     # At 150 minutes the last run had executed 986/1151 broad cases;

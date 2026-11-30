@@ -148,7 +148,8 @@ jobs:
         run: |
           root="$RUNNER_TEMP/novaos99"
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          python3 scripts/novaos_build99_rehearsal.py candidate "$root/candidate.apk" "$tools" > "$root/receipts/candidate-sha256.txt"
+          python3 scripts/novaos_build99_rehearsal.py candidate "$root/candidate.apk" "$tools" \
+            --source "$root/source" --tor-receipt "$root/receipts/tor-distribution.json" > "$root/receipts/candidate-sha256.txt"
           python3 scripts/verify_signed_upgrade1711.py "$root/compiled-instrumentation.apk" "$root/instrumentation.apk"
           "$tools/apksigner" verify --min-sdk-version 24 --verbose --print-certs "$root/instrumentation.apk" > "$root/receipts/instrumentation-signature.txt"
           grep -Fx 'Number of signers: 1' "$root/receipts/instrumentation-signature.txt"
