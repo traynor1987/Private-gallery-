@@ -16,7 +16,7 @@ def observe(handler, root):
 
     class ObservedHandler(handler):
         def do_GET(self):
-            if self.path not in PATHS.values():
+            if self.path not in (*PATHS.values(), "/"):
                 return super().do_GET()
             self.request_number = time.monotonic_ns()
             self.record("received")
@@ -29,7 +29,7 @@ def observe(handler, root):
                 out.write(json.dumps(event, sort_keys=True) + "\n")
 
         def send_bytes(self, status, body, *args, **kwargs):
-            if self.path not in PATHS.values() or self.command != "GET":
+            if self.path not in (*PATHS.values(), "/") or self.command != "GET":
                 return super().send_bytes(status, body, *args, **kwargs)
             try:
                 result = super().send_bytes(status, body, *args, **kwargs)
@@ -42,6 +42,48 @@ def observe(handler, root):
     return ObservedHandler
 
 
+class PublicationBatch:
+    """Track actual Tor HS_DESC uploads from this ephemeral onion service only."""
+    def __init__(self):
+        self.announced = {}
+        self.first_ack = None
+        self.start = time.monotonic_ns()
+        self.failures = 0
+
+    def observe(self, line, address):
+        fields = line.split()
+        if len(fields) < 6 or fields[:2] != ["650", "HS_DESC"] or fields[3] != address:
+            return False
+        action, directory = fields[2], fields[5].split("~")[0].split("=")[0]
+        if directory == "UNKNOWN":
+            return False
+        if action == "UPLOAD":
+            self.announced[directory] = self.announced.get(directory, 0) + 1
+        elif action == "UPLOADED" and self.announced.get(directory, 0) > 0:
+            self.announced[directory] -= 1
+            if self.first_ack is None:
+                self.first_ack = {"elapsed_ms": (time.monotonic_ns()-self.start)//1000000,
+                                  "directories": len(self.announced), "outstanding": sum(self.announced.values())}
+        elif action == "FAILED" and directory in self.announced:
+            self.failures += 1
+            # The control protocol has no descriptor ID on UPLOADED. A failed
+            # upload cannot safely be matched to a later acknowledgement.
+            self.save(False)
+            raise RuntimeError("Controlled onion directory rejected a fixture upload")
+        else:
+            return False
+        ready = self.first_ack is not None and len(self.announced) >= 2 and not any(self.announced.values())
+        self.save(ready)
+        return ready
+
+    def save(self, ready):
+        receipt = Path("app/build/build99-reproduction/publication.json")
+        receipt.parent.mkdir(parents=True, exist_ok=True)
+        receipt.write_text(json.dumps(dict(first_ack=self.first_ack, ready=ready, failures=self.failures,
+              directories=len(self.announced), outstanding_uploads=sum(self.announced.values()),
+              elapsed_ms=(time.monotonic_ns()-self.start)//1000000, utc_ns=time.time_ns())))
+
+
 def stage():
     # Decorate only the two disposable HTTP servers. Preserve their bind address,
     # TLS, response handler, descriptor publication, and independent client checks.
@@ -50,7 +92,13 @@ def stage():
     anchor = "    Handler = handler_class(http.server.BaseHTTPRequestHandler, root, payload)"
     if source.count(anchor) != 1:
         raise ValueError("Unexpected fixture handler")
-    target.write_text(source.replace(anchor, anchor + "\n    from candidate_origin import observe\n    Handler = observe(Handler, root)"))
+    source = source.replace(anchor, anchor + "\n    from candidate_origin import observe\n    Handler = observe(Handler, root)")
+    first_upload = 'if line.startswith("650 HS_DESC UPLOADED ") and hostname.removesuffix(".onion") in line:'
+    setup = "        published = False"
+    if source.count(first_upload) != 1 or source.count(setup) != 1:
+        raise ValueError("Unexpected onion publication loop")
+    target.write_text(source.replace(setup, setup + "\n        from candidate_origin import PublicationBatch\n        batch = PublicationBatch()")
+                      .replace(first_upload, 'if batch.observe(line, hostname.removesuffix(".onion")):'))
     Path("scripts/candidate_origin.py").write_bytes(Path(__file__).read_bytes())
 
 
@@ -78,7 +126,8 @@ def capture(phase, label, directory):
     received = {(e['pid'], e['request']) for e in events if e['phase'] == 'received'}
     completed = {(e['pid'], e['request']) for e in events if e['phase'] == 'written' and e['status'] == 200 and e['size'] > 0}
     receipt = dict(path=path, begin_utc_ns=begin["utc_ns"], end_utc_ns=time.time_ns(),
-                   fixture_gets=hits, events=events, observer_installed=True)
+                   fixture_gets=hits, events=events, readiness_gets=sum(e.get("method") == "GET" and e.get("path") == "/" for e in native),
+                   readiness_events=[e for e in trace if e["path"] == "/"], observer_installed=True)
     (directory / "origin-receipt.json").write_text(json.dumps(receipt, indent=2))
     if hits == 0 or len(received) != hits or not completed or not completed <= received:
         raise SystemExit("Missing matching controlled HTTP GET and completed 200 response")
