@@ -80,6 +80,7 @@ class TorConnectorCandidateTest {
                     val fd = task.get(1, TimeUnit.SECONDS)
                     try {
                         // A byte sent to this FD must reach this exact filesystem listener.
+                        assertEquals(0, Os.fcntlInt(fd, OsConstants.F_GETFL, 0) and OsConstants.O_NONBLOCK)
                         val peer = Os.accept(server.fileDescriptor, null)
                         try {
                             assertEquals(1, Os.write(fd, byteArrayOf(0x37), 0, 1))
