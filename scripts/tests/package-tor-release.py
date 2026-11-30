@@ -1,4 +1,5 @@
 """Package the reviewed native inputs into the unchanged publisher AAR envelope."""
+import copy
 import hashlib
 import json
 import os
@@ -94,6 +95,30 @@ def package(root, copy, publisher, destination):
     (destination / "provenance.json").write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
 
 
+def compare_receipts(assemblies, destination):
+    records = {}
+    canonical = []
+    for name in ("first", "second"):
+        receipt = assemblies / f"build99-assembly-{name}" / "provenance.json"
+        record = json.loads(receipt.read_text())
+        normalized = copy.deepcopy(record)
+        for abi in normalized["abis"].values():
+            # Git's decoration and the hosted image label describe the worker.
+            # Both raw records are retained. Compare exact gitlinks, compiler, ABI,
+            # source, deadline, and native hashes independently of those labels.
+            abi["toolchain"] = [v for v in abi["toolchain"] if not v.startswith("runner=")]
+            abi["gitlinks"] = [line.split()[:2] for line in abi["gitlinks"]]
+        canonical.append(normalized)
+        records[name] = record["abis"]
+    assert canonical[0] == canonical[1], "Independent source or binary identities differ"
+    combined = canonical[0]
+    combined["independent_native_builds"] = records
+    destination.write_text(json.dumps(combined, sort_keys=True, indent=2) + "\n")
+
+
 if __name__ == "__main__":
-    root, copy, publisher, destination = sys.argv[1:]
-    package(Path(root), copy, Path(publisher), Path(destination))
+    if sys.argv[1] == "--compare":
+        compare_receipts(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        root, copy_label, publisher, destination = sys.argv[1:]
+        package(Path(root), copy_label, Path(publisher), Path(destination))

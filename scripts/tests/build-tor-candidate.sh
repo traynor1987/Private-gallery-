@@ -40,7 +40,15 @@ cd "$root"
 make -C external -f build-tools
 # The external Makefile has ordered configure prerequisites. Parallelize sub-makes only.
 for target in test-setup zlib-build-stamp zstd-build-stamp openssl-build-stamp libevent-build-stamp tor-build-stamp PREBUILD_SHARED_LIBRARY; do
-    V=0 APP_ABI="$abi" make -C external -j"$(nproc)" "$target"
+    package_options=()
+    if [[ "$abi" == x86 && "$target" == PREBUILD_SHARED_LIBRARY ]]; then
+        input=external/tor/src/app/tor
+        file "$input"
+        # file(1) spells EM_386 as either i386 or 80386 across host releases.
+        python3 -c 'import struct, sys; h = open(sys.argv[1], "rb").read(20); assert h[:6] == b"\x7fELF\x01\x01" and struct.unpack_from("<HH", h, 16) == (3, 3), h' "$input"
+        package_options+=(GREP_CHECK=386)
+    fi
+    V=0 APP_ABI="$abi" make -C external -j"$(nproc)" "${package_options[@]}" "$target"
 done
 so="$root/external/lib/$abi/libtor.so"
 test -s "$so"

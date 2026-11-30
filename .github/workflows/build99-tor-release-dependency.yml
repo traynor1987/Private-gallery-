@@ -50,6 +50,8 @@ jobs:
     needs: assemble
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
         with: {pattern: 'build99-assembly-*', path: assemblies}
       - name: Require complete archive and provenance equality
@@ -58,9 +60,15 @@ jobs:
           first=assemblies/build99-assembly-first
           second=assemblies/build99-assembly-second
           cmp "$first/tor-android-build99.aar" "$second/tor-android-build99.aar"
-          cmp "$first/provenance.json" "$second/provenance.json"
+          python3 scripts/tests/package-tor-release.py --compare assemblies provenance.json
           test "$(sha256sum "$first/tor-android-build99.aar" | cut -d' ' -f1)" = "$(jq -r .aar_sha256 "$first/provenance.json")"
-          cat "$first/provenance.json"
+          cat provenance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build99-independent-provenance
+          path: provenance.json
+          if-no-files-found: error
+          retention-days: 7
   retain:
     needs: compare
     runs-on: ubuntu-24.04
@@ -69,12 +77,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: {name: build99-assembly-first, path: release-input}
+      - uses: actions/download-artifact@v4
+        with: {name: build99-independent-provenance, path: comparison}
       - name: Retain the verified AAR as a Git blob for the integration commit
         working-directory: release-input
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          cp ../comparison/provenance.json provenance.json
           aar=tor-android-build99.aar
           expected=$(jq -er .git_blob_sha provenance.json)
           test "$(git hash-object "$aar")" = "$expected"
