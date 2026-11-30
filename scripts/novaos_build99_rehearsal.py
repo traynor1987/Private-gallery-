@@ -41,10 +41,10 @@ TOR_AAR_SHA256 = "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101
 TOR_PROVENANCE_SHA256 = "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643"
 TOR_ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 TOR_PUBLISHER = b'  implementation("info.guardianproject:tor-android:0.4.9.14")'
+# Kotlin adds its matching standard library just as it did for the published dependency.
 TOR_DEPENDENCIES = b'''  implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))
   implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
-  implementation("info.guardianproject:jtorctl:0.4.5.7")
-  implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")'''
+  implementation("info.guardianproject:jtorctl:0.4.5.7")'''
 APP_PACKAGE = "uk.co.traynor.privategallery"
 TOR_LIFECYCLE = APP_PACKAGE + ".HiddenMainBrowserLifecycle1762Test"
 JNI_REFUSAL = APP_PACKAGE + ".TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
