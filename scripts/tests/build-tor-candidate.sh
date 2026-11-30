@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# x86_64 verification dependency only. Build from upstream gitlinks on a clean hosted runner.
+# The default is the original x86_64 candidate. An explicit ABI builds one release input.
 set -euo pipefail
+abi=${1:-x86_64}
+case "$abi" in arm64-v8a|armeabi-v7a|x86|x86_64) ;; *) exit 2 ;; esac
 root="$RUNNER_TEMP/tor-android-source"
 output="$GITHUB_WORKSPACE/candidate-evidence"
 mkdir -p "$output"
@@ -38,11 +40,19 @@ cd "$root"
 make -C external -f build-tools
 # The external Makefile has ordered configure prerequisites. Parallelize sub-makes only.
 for target in test-setup zlib-build-stamp zstd-build-stamp openssl-build-stamp libevent-build-stamp tor-build-stamp PREBUILD_SHARED_LIBRARY; do
-    V=0 APP_ABI=x86_64 make -C external -j"$(nproc)" "$target"
+    V=0 APP_ABI="$abi" make -C external -j"$(nproc)" "$target"
 done
-so="$root/external/lib/x86_64/libtor.so"
+so="$root/external/lib/$abi/libtor.so"
 test -s "$so"
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms -W "$so" | grep 'Java_org_torproject_jni_TorService_prepareFileDescriptor' > "$output/jni-export.txt"
+if [[ $# -gt 0 ]]; then
+    # Every release ABI gets its own fresh checkout, NDK, work directory and evidence.
+    cp "$so" "$output/libtor.so"
+    "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h -l -d -W "$so" > "$output/elf.txt"
+    (cd "$output" && sha256sum libtor.so > libtor.sha256)
+    printf '%s\n' "abi=$abi" "upstream=$upstream" "publisher=$publisher" "tor=$(git -C external/tor rev-parse HEAD)" "ndk=$ndk" "runner=$ImageVersion" > "$output/toolchain.txt"
+    exit 0
+fi
 url="https://raw.githubusercontent.com/guardianproject/gpmaven/$publisher/info/guardianproject/tor-android/0.4.9.14/tor-android-0.4.9.14.aar"
 curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/publisher.aar"
 echo "28ff2bb6d4d42eabe57183dedd7a97fce77e8ce4b6f5af6fa03993b3ca054edd  $RUNNER_TEMP/publisher.aar" | sha256sum -c

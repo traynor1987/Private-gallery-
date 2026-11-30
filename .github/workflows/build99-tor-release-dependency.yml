@@ -1,0 +1,90 @@
+name: Build 99 approved Tor release dependency
+on:
+  push:
+    branches: [ci/build99-tor-connector-verification]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: contains(github.event.head_commit.message, '[tor-release-abis]')
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [first, second]
+        abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - run: bash scripts/tests/build-tor-candidate.sh "${{ matrix.abi }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build99-native-${{ matrix.copy }}-${{ matrix.abi }}
+          path: candidate-evidence
+          if-no-files-found: error
+          retention-days: 7
+  assemble:
+    needs: native
+    strategy:
+      matrix:
+        copy: [first, second]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'build99-native-${{ matrix.copy }}-*', path: native-input}
+      - run: |
+          curl --fail --silent --show-error --location --retry 3 https://raw.githubusercontent.com/guardianproject/gpmaven/5fdb8dbcfe98d1b7e027e2f99bc086709870b005/info/guardianproject/tor-android/0.4.9.14/tor-android-0.4.9.14.aar -o publisher.aar
+          python3 scripts/tests/package-tor-release.py native-input "${{ matrix.copy }}" publisher.aar assembly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build99-assembly-${{ matrix.copy }}
+          path: assembly
+          if-no-files-found: error
+          retention-days: 7
+  compare:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'build99-assembly-*', path: assemblies}
+      - name: Require complete archive and provenance equality
+        run: |
+          set -euo pipefail
+          first=assemblies/build99-assembly-first
+          second=assemblies/build99-assembly-second
+          cmp "$first/tor-android-build99.aar" "$second/tor-android-build99.aar"
+          cmp "$first/provenance.json" "$second/provenance.json"
+          test "$(sha256sum "$first/tor-android-build99.aar" | cut -d' ' -f1)" = "$(jq -r .aar_sha256 "$first/provenance.json")"
+          cat "$first/provenance.json"
+  retain:
+    needs: compare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: build99-assembly-first, path: release-input}
+      - name: Retain the verified AAR as a Git blob for the integration commit
+        working-directory: release-input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          aar=tor-android-build99.aar
+          expected=$(jq -er .git_blob_sha provenance.json)
+          test "$(git hash-object "$aar")" = "$expected"
+          test "$(sha256sum "$aar" | cut -d' ' -f1)" = "$(jq -er .aar_sha256 provenance.json)"
+          python3 -c 'import base64,json;print(json.dumps(dict(encoding="base64",content=base64.b64encode(open("tor-android-build99.aar","rb").read()).decode())))' |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha > blob-sha.txt
+          test "$(cat blob-sha.txt)" = "$expected"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build99-tor-release-dependency
+          path: release-input
+          if-no-files-found: error
+          retention-days: 30
