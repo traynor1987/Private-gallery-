@@ -64,7 +64,7 @@ jobs:
         if: env.TOR_CANDIDATE == 'true'
         uses: actions/checkout@v4
         with:
-          ref: eb957bc208c5fa9cef9b007317561c956c7a58be
+          ref: 77070f0cd8a0ddbd4e47210ce9072b7a56a4d390
           path: candidate-harness
           persist-credentials: false
       - name: Stage reproducible candidate for this debug job only
@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$TOR_PAIR_ONLY" = true
-          test "$(git -C candidate-harness rev-parse HEAD)" = eb957bc208c5fa9cef9b007317561c956c7a58be
+          test "$(git -C candidate-harness rev-parse HEAD)" = 77070f0cd8a0ddbd4e47210ce9072b7a56a4d390
           git diff --exit-code 738d4033d726691514052e0d6e1a931391a8b3ca HEAD -- app scripts
           echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
           python3 scripts/verify_sanctuary_browser_scope.py
