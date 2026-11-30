@@ -81,7 +81,6 @@ dependencies {
   implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))
   implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
   implementation("info.guardianproject:jtorctl:0.4.5.7")
-  implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")
   implementation(libs.androidx.core)
   implementation(libs.activity.compose)
   implementation(platform(libs.compose.bom))

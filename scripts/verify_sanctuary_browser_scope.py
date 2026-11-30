@@ -201,8 +201,7 @@ expected = expected.replace(
     '  implementation("info.guardianproject:tor-android:0.4.9.14")',
     '  implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))\n'
     '  implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")\n'
-    '  implementation("info.guardianproject:jtorctl:0.4.5.7")\n'
-    '  implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")',
+    '  implementation("info.guardianproject:jtorctl:0.4.5.7")',
     1,
 )
 assert (ROOT / build_file).read_text() == expected, "Unexpected production package or build configuration change"
