@@ -27,7 +27,9 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt'
+          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
+          # Pin the reviewed picker fixture while retaining the frozen app comparison.
+          test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt)" = 9fbdfde344f9d0833d26d5cfe7a99839da29f5f7
           mkdir -p app/build/full99
           git rev-parse HEAD > app/build/full99/source-sha.txt
           git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
