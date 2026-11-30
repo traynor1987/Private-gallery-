@@ -112,6 +112,41 @@ class HiddenMainBrowserLifecycle1762Test {
             mode.edit().apply{if(oldMode==null)remove("mode")else putString("mode",oldMode)}.commit()
         }
     }
+    // A disposable filesystem socket demonstrates the control connector's timing
+    // boundary. Only the separate live cases can attest Tor admission and onion traffic.
+    @Test fun readableSocketRefusesUntilTheSameEndpointListens() {
+        val directory = java.nio.file.Files.createTempDirectory(instrumentation.targetContext.cacheDir.toPath(), "tc")
+        val endpoint = directory.resolve("c").toFile()
+        val address = android.net.LocalSocketAddress(endpoint.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM)
+        try {
+            android.net.LocalSocket().use { listener ->
+                listener.bind(address)
+                val before = android.system.Os.lstat(endpoint.path)
+                assertTrue(android.system.OsConstants.S_ISSOCK(before.st_mode))
+                assertEquals(android.os.Process.myUid(), before.st_uid)
+                assertTrue(endpoint.canRead())
+                android.net.LocalSocket().use { client ->
+                    val failure = assertThrows(java.io.IOException::class.java) { client.connect(address) }
+                    val refused = generateSequence<Throwable>(failure) { it.cause }.any {
+                        (it is android.system.ErrnoException && it.errno == android.system.OsConstants.ECONNREFUSED) ||
+                            it.message.orEmpty().contains(android.system.Os.strerror(android.system.OsConstants.ECONNREFUSED))
+                    }
+                    assertTrue("Expected a real refusal on the readable, bound socket: " + failure, refused)
+                }
+                android.system.Os.listen(listener.fileDescriptor, 1)
+                assertEquals(before.st_ino, android.system.Os.lstat(endpoint.path).st_ino)
+                android.net.LocalSocket().use { client ->
+                    client.connect(address)
+                    assertEquals(android.os.Process.myPid(), client.peerCredentials.pid)
+                    assertEquals(android.os.Process.myUid(), client.peerCredentials.uid)
+                }
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(endpoint.toPath())
+            java.nio.file.Files.delete(directory)
+        }
+    }
+
     @Test fun realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies() {
         val config=InstrumentationRegistry.getArguments().getString("hiddenVpnConfig")
         val onion=InstrumentationRegistry.getArguments().getString("hiddenOnionProbeUrl")

@@ -38,6 +38,25 @@ jobs:
           ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Verify proposed socket retry on a disposable Linux endpoint
+        if: env.TOR_PAIR_ONLY == 'true'
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          proposal=docs/novaos2/review/tor-control-connect.patch
+          curl --fail --silent --show-error --location --output "$fixture/original.c" \
+            https://raw.githubusercontent.com/bitmold/tor/4a522a3ca491c6c04d4a44cb006b92101c42efc1/src/feature/api/org_torproject_jni_TorService.c
+          echo "56b2ada79bc967114b4d4867153b42d742ee480bc9a771de277480a156bbeab0  $fixture/original.c" | sha256sum --check
+          patch --fuzz=0 --output "$fixture/reviewed.c" "$fixture/original.c" "$proposal"
+          echo "2c399b3fb0a277b6d9af824bdf9fa2c71bcb2558892c32562c5d9a8c5e541724  $fixture/reviewed.c" | sha256sum --check
+          sed -n '/^open_control_socket(const struct sockaddr_un \*addr)$/,/^}$/p' "$fixture/reviewed.c" > "$fixture/body"
+          test -s "$fixture/body"
+          { echo 'static int'; cat "$fixture/body"; } > "$fixture/control_connector.inc"
+          cc -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -I"$fixture" \
+            scripts/tests/tor_control_connect_review.c -o "$fixture/check"
+          mkdir -p app/build/build99-reproduction
+          "$fixture/check" "$fixture/control" | tee app/build/build99-reproduction/proposed-connector-host.txt
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
@@ -114,6 +133,7 @@ jobs:
             exit "$failed"
           fi
           if [[ "$TOR_PAIR_ONLY" == true ]]; then
+            batch control-socket 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens'
             batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
           else
             batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
