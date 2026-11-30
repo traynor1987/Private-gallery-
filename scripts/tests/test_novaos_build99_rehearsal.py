@@ -1,8 +1,13 @@
+from contextlib import chdir
+from copy import deepcopy
+import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import warnings
 import zipfile
 
 import novaos_build99_rehearsal as gate
@@ -77,6 +82,134 @@ class Build99RehearsalTests(unittest.TestCase):
         self.git_responses[("diff", "--name-only", gate.CONTROL_BASE, self.parent)] += "\napp/build.gradle.kts"
         with self.assertRaisesRegex(ValueError, "outside the reviewed release controls"):
             self.authorize(self.env, self.event, self.approval)
+
+    def test_signing_build_admits_only_the_pinned_dependency_and_reviewed_gradle_change(self):
+        baseline_build = gate.regular_blob(gate.BASELINE, "app/build.gradle.kts")
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            gate.git("init", "-q")
+            gate.git("config", "user.name", "Build 99 control test")
+            gate.git("config", "user.email", "release-test@example.invalid")
+            build = Path("app/build.gradle.kts")
+            build.parent.mkdir()
+            build.write_bytes(baseline_build)
+            gate.git("add", ".")
+            gate.git("commit", "-qm", "baseline")
+            base = gate.git("rev-parse", "HEAD")
+            build.write_bytes(baseline_build.replace(b"versionCode = 97", b"versionCode = 99")
+                              .replace(b'"1.7.51"', b'"2.0.0"').replace(gate.TOR_PUBLISHER, gate.TOR_DEPENDENCIES))
+            aar, proof = Path(gate.TOR_AAR), Path(gate.TOR_PROVENANCE)
+            for path in (aar, proof):
+                path.parent.mkdir(parents=True)
+                path.write_text(path.name)
+            gate.git("add", ".")
+            gate.git("commit", "-qm", "reviewed dependencies")
+            good = gate.git("rev-parse", "HEAD")
+            with patch.object(gate, "BASELINE", base), patch.object(gate, "TOR_AAR_SHA256", gate.digest(aar)), \
+                    patch.object(gate, "TOR_PROVENANCE_SHA256", gate.digest(proof)):
+                gate.verify_build_inputs(good)
+                for path, error in (
+                    (aar, "independently reviewed"), (proof, "independently reviewed"),
+                    (build, "configuration differs"), (Path("app/libs/new.aar"), "Gradle controls"),
+                    (Path("other/new.AAR"), "Gradle controls"), (Path("buildSrc/src/Loader.java"), "Gradle controls"),
+                    (Path("scripts/prepare_evidence179_model.sh"), "Gradle controls"),
+                    (Path("app/.gitattributes"), "Gradle controls"),
+                    (Path("app/src/main/assets/newlink"), "symlink or gitlink"),
+                ):
+                    with self.subTest(path=path):
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        if path.name == "newlink":
+                            path.symlink_to("/outside")
+                        else:
+                            path.write_bytes(b"different")
+                        gate.git("add", "-f", str(path))
+                        gate.git("commit", "-qm", "unexpected change")
+                        with self.assertRaisesRegex(ValueError, error):
+                            gate.verify_build_inputs(gate.git("rev-parse", "HEAD"))
+                        gate.git("reset", "--hard", good)
+
+    def test_signed_tor_distribution_requires_every_reviewed_binary_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            aar, proof, apk = root / gate.TOR_AAR, root / gate.TOR_PROVENANCE, root / "release.apk"
+            aar.parent.mkdir(parents=True)
+            proof.parent.mkdir(parents=True)
+            hashes = {abi: hashlib.sha256(abi.encode()).hexdigest() for abi in gate.TOR_ABIS}
+            proof.write_text(json.dumps({"native_sha256": hashes}))
+            with zipfile.ZipFile(aar, "w") as archive:
+                for abi in hashes:
+                    archive.writestr(f"jni/{abi}/libtor.so", abi.encode())
+            with patch.object(gate, "TOR_AAR_SHA256", gate.digest(aar)), \
+                    patch.object(gate, "TOR_PROVENANCE_SHA256", gate.digest(proof)):
+                for scenario in ("good", "missing", "duplicate", "extra", "wrong"):
+                    with self.subTest(scenario=scenario), zipfile.ZipFile(apk, "w") as archive:
+                        for abi in hashes:
+                            if abi == "arm64-v8a" and scenario == "missing":
+                                continue
+                            payload = "other" if abi == "arm64-v8a" and scenario == "wrong" else abi
+                            archive.writestr(f"lib/{abi}/libtor.so", payload.encode())
+                        if scenario == "extra":
+                            archive.writestr("assets/libtor.so", b"other")
+                        if scenario == "duplicate":
+                            with warnings.catch_warnings():
+                                warnings.simplefilter("ignore", UserWarning)
+                                archive.writestr("lib/arm64-v8a/libtor.so", b"arm64-v8a")
+                    if scenario == "good":
+                        self.assertEqual(gate.verify_tor_package(apk, root)["native_sha256"], hashes)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Tor entry|Tor library differs"):
+                            gate.verify_tor_package(apk, root)
+
+    def test_full_receipt_binds_installed_arm64_inputs_and_both_live_responses(self):
+        native = {abi: hashlib.sha256(abi.encode()).hexdigest() for abi in gate.TOR_ABIS}
+        aar = "5" * 64
+        provenance = json.dumps({"native_sha256": native, "aar_sha256": aar}).encode()
+        proof_sha = hashlib.sha256(provenance).hexdigest()
+        arm = {"source": self.source, "test": gate.JNI_REFUSAL, "result": "PASS", "sdk": 37,
+               "package_primary_abi": "arm64-v8a", "arm64_16k_load_segments": 4, "installed_apk_sha256": "1" * 64,
+               "installed_test_apk_sha256": "2" * 64, "provenance_sha256": proof_sha, "aar_sha256": aar,
+               "process": {"abi": "arm64-v8a", "process_64_bit": True, "elf_machine": 183,
+                           "libtor_sha256": native["arm64-v8a"]}}
+        report = {"tor_aar_sha256": aar, "tor_provenance_sha256": proof_sha, "arm64_libtor_sha256": native["arm64-v8a"],
+                  "debug_apk_sha256": "1" * 64, "tor_refusal_cases": sorted(gate.TOR_REFUSALS),
+                  "tor_origin_completed_gets": dict.fromkeys(gate.TOR_LIVE_CASES, 1)}
+        distribution = {"aar_sha256": aar, "source_native_sha256": {f"jni/{abi}/libtor.so": h for abi, h in native.items()},
+                        "apk_native_sha256": {f"lib/{abi}/libtor.so": h for abi, h in native.items()}}
+        with patch.object(gate, "TOR_AAR_SHA256", aar), patch.object(gate, "TOR_PROVENANCE_SHA256", proof_sha), \
+                patch.object(gate, "regular_blob", return_value=provenance):
+            for scenario in ("good", "abi", "wrong-installed", "refusal", "missing-origin", "wrong-body", "unpublished"):
+                with self.subTest(scenario=scenario):
+                    arm_case, summary = deepcopy(arm), deepcopy(report)
+                    if scenario == "abi":
+                        arm_case["process"]["elf_machine"] = 62
+                    if scenario == "wrong-installed":
+                        arm_case["installed_test_apk_sha256"] = "4" * 64
+                    if scenario == "refusal":
+                        summary["tor_refusal_cases"].pop()
+                    arm_text = json.dumps(arm_case) + "\n"
+                    summary["arm64_runtime_receipt_sha256"] = hashlib.sha256(arm_text.encode()).hexdigest()
+                    memory = io.BytesIO()
+                    with zipfile.ZipFile(memory, "w") as archive:
+                        archive.writestr("full99/arm64/verified.json", arm_text)
+                        archive.writestr("full99/tor-distribution.json", json.dumps(distribution))
+                        archive.writestr("full99/debug-inputs.sha256", "1" * 64 + "  app/build/outputs/apk/debug/app-debug.apk\n"
+                                         + "2" * 64 + "  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
+                        archive.writestr("full99/tor-publication.json", json.dumps(
+                            {"ready": scenario != "unpublished", "outstanding_uploads": 0, "failures": 0, "directories": 2}))
+                        for i, (case, (path, size, digest)) in enumerate(gate.TOR_LIVE_CASES.items()):
+                            if scenario == "missing-origin" and i == 0:
+                                continue
+                            point = {"pid": 5, "request": 8, "path": path, "utc_ns": 10}
+                            receipt = {"case": case, "path": path, "observer_installed": True, "fixture_gets": 1,
+                                       "begin_utc_ns": 2, "end_utc_ns": 12, "events": [
+                                           dict(point, phase="received"), dict(point, phase="written", status=200, size=size,
+                                                sha256="0" * 64 if scenario == "wrong-body" else digest)]}
+                            archive.writestr(f"full99/broad-results/batch-{i}/origin-receipt.json", json.dumps(receipt))
+                    with zipfile.ZipFile(memory) as archive:
+                        if scenario == "good":
+                            gate.verify_integrated_tor(archive, summary, self.source)
+                        else:
+                            with self.assertRaises(ValueError):
+                                gate.verify_integrated_tor(archive, summary, self.source)
 
     def test_run_attempt_mismatch_and_missing_full_receipt_prevent_authorization(self):
         with tempfile.TemporaryDirectory() as directory:
