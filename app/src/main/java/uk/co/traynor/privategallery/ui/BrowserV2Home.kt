@@ -326,12 +326,6 @@ internal fun BrowserV2Home(
     val chromeTarget = !ui.webVideoView && (ui.chromeVisible || controlsPinned)
     val chromeFraction by animateFloatAsState(if (chromeTarget) 1f else 0f, tween(220), label = "Browser controls")
     val chromeAnimating by rememberUpdatedState(chromeFraction != if (chromeTarget) 1f else 0f)
-    SideEffect {
-        if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i(
-            "Build99BrowserScroll",
-            "compose target=$chromeTarget fraction=$chromeFraction animating=$chromeAnimating visible=${ui.chromeVisible}",
-        )
-    }
     LaunchedEffect(controlsPinned) { if (controlsPinned) { scrollChrome.reveal(); ui.chromeVisible = true } }
     val latestSave by rememberUpdatedState(onSaveToVault)
     val latestFullscreenChanged by rememberUpdatedState(onFullscreenChanged)
@@ -549,16 +543,11 @@ internal fun BrowserV2Home(
                 ui.permissionTabId=tab;ui.permissionDocumentRevision=document;ui.revision++
             }
             override fun onUserScroll(deltaY: Int, atTop: Boolean) {
-                if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i(
-                    "Build99BrowserScroll",
-                    "listener delta=$deltaY atTop=$atTop pinned=$controlsPinned animating=$chromeAnimating visible=${ui.chromeVisible}",
-                )
                 if (session.privateApp(session.tabs.activeTab.id)?.appStyle() == true) return
                 val accessibility = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
                 if (controlsPinned || accessibility?.isTouchExplorationEnabled == true) {
                     latestScrollChrome.reveal(); ui.chromeVisible = true
                 } else if (!chromeAnimating) ui.chromeVisible = latestScrollChrome.onScroll(deltaY, atTop)
-                if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i("Build99BrowserScroll", "listener-result visible=${ui.chromeVisible}")
             }
             override fun onMessage(value: BrowserMessage) {
                 ui.message = when (value) {

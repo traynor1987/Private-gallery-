@@ -38,6 +38,8 @@ class BrowserPolishTest {
         assertTrue("bar must clip progressively", middle > 0 && middle < full)
         compose.runOnIdle { fraction = 0f }
         compose.onNodeWithTag("animated-bar").assertDoesNotExist()
+        compose.runOnIdle { fraction = 1f }
+        compose.onNodeWithTag("animated-bar").assertIsDisplayed()
     }
 
     @Test fun systemBackAtBrowserRootReturnsToGallery() {

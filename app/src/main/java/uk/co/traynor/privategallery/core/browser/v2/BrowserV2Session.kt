@@ -548,9 +548,6 @@ class BrowserV2Session(
 
     @Suppress("ClickableViewAccessibility")
     private fun observePageGestures(tabId: String, page: WebView) {
-        fun trace(value: String) {
-            if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i("Build99BrowserScroll", value)
-        }
         var drag: BrowserPageDrag? = null
         var dragDocument = 0L
         var dragWidth = 0
@@ -564,16 +561,13 @@ class BrowserV2Session(
             return drag
         }
         fun trackFinger(event: MotionEvent) {
-            val moved = currentDrag()?.move(event.rawX, event.rawY) == true
-            trace("touch action=${event.actionMasked} moved=$moved rawY=${event.rawY} scrollY=${page.scrollY} uptime=${SystemClock.uptimeMillis()}")
-            if (moved) {
+            if (currentDrag()?.move(event.rawX, event.rawY) == true) {
                 // The top-edge and accessibility policies also apply on a stationary page.
                 listener.onUserScroll(0, page.scrollY <= 0)
             }
         }
         page.setOnScrollChangeListener { _, _, y, _, oldY ->
             val matched = currentDrag()?.consumeScroll(y - oldY, SystemClock.uptimeMillis()) ?: 0
-            trace("scroll oldY=$oldY y=$y delta=${y - oldY} matched=$matched active=${drag != null} uptime=${SystemClock.uptimeMillis()}")
             if (matched != 0) listener.onUserScroll(matched, y <= 0)
         }
         page.setOnTouchListener { _, event ->
@@ -584,7 +578,6 @@ class BrowserV2Session(
                     dragWidth = page.width
                     dragHeight = page.height
                     drag = BrowserPageDrag(event.rawX, event.rawY, ViewConfiguration.get(page.context).scaledTouchSlop)
-                    trace("down rawY=${event.rawY} scrollY=${page.scrollY} document=$dragDocument size=${dragWidth}x$dragHeight uptime=${SystemClock.uptimeMillis()}")
                     probe?.inputStarted()
                 }
                 MotionEvent.ACTION_MOVE -> trackFinger(event)
@@ -596,21 +589,16 @@ class BrowserV2Session(
                 MotionEvent.ACTION_UP -> {
                     trackFinger(event)
                     val released = currentDrag()
-                    trace("up scrollY=${page.scrollY} released=${released != null} pending=${released?.hasPendingTravel()} uptime=${SystemClock.uptimeMillis()}")
                     if (released != null && released.hasPendingTravel()) {
                         // The touch listener runs before WebView handles UP. Allow its final
                         // compositor update, bounded by the finger distance still unreported.
                         val expiresAt = released.release(SystemClock.uptimeMillis())
-                        val retire = Runnable {
-                            trace("retire same=${drag === released} scrollY=${page.scrollY} uptime=${SystemClock.uptimeMillis()} expires=$expiresAt")
-                            if (drag === released) drag = null
-                        }
+                        val retire = Runnable { if (drag === released) drag = null }
                         pageHandler.postAtTime(retire, expiresAt)
                         page.post {
                             if (currentDrag() !== released || SystemClock.uptimeMillis() >= expiresAt) return@post
                             page.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
                                 override fun onComplete(requestId: Long) {
-                                    trace("visual-complete same=${drag === released} scrollY=${page.scrollY} uptime=${SystemClock.uptimeMillis()} expires=$expiresAt")
                                     if (drag === released) page.postOnAnimation(retire)
                                 }
                             })
