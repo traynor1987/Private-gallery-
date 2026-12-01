@@ -152,7 +152,14 @@ class BrowserPolishTest {
             compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
         } catch (failure: ComposeTimeoutException) {
             val position = compose.runOnIdle { "peak=$peak y=${view.scrollY} reverse=$reverseTravel required=$threshold" }
-            throw AssertionError("Reverse swipe $position toolbarNodes=${toolbar.fetchSemanticsNodes().size}", failure)
+            val unmergedToolbar = compose.onAllNodesWithTag("browser-v2-toolbar", useUnmergedTree = true).fetchSemanticsNodes().size
+            val unmergedBookmarks = compose.onAllNodesWithContentDescription("Bookmarks", useUnmergedTree = true).fetchSemanticsNodes().size
+            val semantics = compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 6)
+            throw AssertionError(
+                "Reverse swipe $position toolbarNodes=${toolbar.fetchSemanticsNodes().size} " +
+                    "unmergedToolbar=$unmergedToolbar unmergedBookmarks=$unmergedBookmarks\n$semantics",
+                failure,
+            )
         } finally {
             compose.runOnIdle { view.viewTreeObserver.removeOnScrollChangedListener(observer) }
         }
