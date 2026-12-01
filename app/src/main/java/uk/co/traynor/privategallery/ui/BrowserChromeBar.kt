@@ -6,18 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.roundToInt
 
-/** Both bars share one animation clock; retain their composition while sliding them out. */
+/** Both bars share one animation clock; retain full-size controls while sliding them out. */
 @Composable
 internal fun BrowserChromeBar(fraction: Float, top: Boolean, content: @Composable () -> Unit) {
-    val visibleFraction = fraction.coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth()
-        .then(if (visibleFraction <= 0f) Modifier.clearAndSetSemantics { } else Modifier)
-        .clipToBounds().layout { measurable, constraints ->
+    if (fraction <= 0f) return
+    Box(Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
         val child = measurable.measure(constraints.copy(minHeight = 0))
-        val visibleHeight = (child.height * visibleFraction).roundToInt()
+        val visibleHeight = (child.height * fraction).roundToInt()
         layout(child.width, visibleHeight) {
             child.placeRelative(0, if (top) visibleHeight - child.height else 0)
         }

@@ -324,8 +324,9 @@ internal fun BrowserV2Home(
     val controlsPinned by rememberUpdatedState(ui.addressFocused || ui.overflow || ui.tabSwitcher || ui.bookmarksOpen || ui.historyOpen || ui.settingsOpen || ui.findOpen || ui.webVideoView || ui.fullscreen != null || connectionPresentation.blocked)
     fun openSettings() { if (browserSettings != null) ui.settingsOpen = true else onOpenBrowserSettings() }
     val chromeTarget = !ui.webVideoView && (ui.chromeVisible || controlsPinned)
-    val chromeFraction by animateFloatAsState(if (chromeTarget) 1f else 0f, tween(220), label = "Browser controls")
-    val chromeAnimating by rememberUpdatedState(chromeFraction != if (chromeTarget) 1f else 0f)
+    val chromeTargetValue = if (chromeTarget) 1f else 0f
+    val chromeFraction = animateFloatAsState(chromeTargetValue, tween(220), label = "Browser controls")
+    val latestChromeTargetValue by rememberUpdatedState(chromeTargetValue)
     LaunchedEffect(controlsPinned) { if (controlsPinned) { scrollChrome.reveal(); ui.chromeVisible = true } }
     val latestSave by rememberUpdatedState(onSaveToVault)
     val latestFullscreenChanged by rememberUpdatedState(onFullscreenChanged)
@@ -547,7 +548,7 @@ internal fun BrowserV2Home(
                 val accessibility = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
                 if (controlsPinned || accessibility?.isTouchExplorationEnabled == true) {
                     latestScrollChrome.reveal(); ui.chromeVisible = true
-                } else if (!chromeAnimating) ui.chromeVisible = latestScrollChrome.onScroll(deltaY, atTop)
+                } else if (chromeFraction.value == latestChromeTargetValue) ui.chromeVisible = latestScrollChrome.onScroll(deltaY, atTop)
             }
             override fun onMessage(value: BrowserMessage) {
                 ui.message = when (value) {
@@ -882,7 +883,7 @@ internal fun BrowserV2Home(
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             if(!novaCovered && ui.fullscreen==null && !ui.webVideoView)uk.co.traynor.privategallery.ui.status.NovaSystemStatus(enabled=!novaInteractionBlocked())
             if (acceptanceProbeEnabled) AcceptanceProbeLabel("BROWSER_V2_ROOT", Color(0xFF00A000))
-            if(ui.fullscreen==null && !ui.webVideoView && showBrowserChrome)BrowserChromeBar(if(appStyle)1f else chromeFraction, top = true) { Column(
+            if(ui.fullscreen==null && !ui.webVideoView && showBrowserChrome)BrowserChromeBar(if(appStyle)1f else chromeFraction.value, top = true) { Column(
                 Modifier.fillMaxWidth()
                     .then(if (acceptanceProbeEnabled) Modifier.background(Color(0xFF0000CC)) else Modifier)
                     .onGloballyPositioned { coordinates ->
@@ -967,7 +968,7 @@ internal fun BrowserV2Home(
                     PrivateAppLoading(checkNotNull(activePrivateApp))
                 if (acceptanceProbeEnabled) AcceptanceProbeLabel("CONTENT_HOST", Color(0xFFFFD800))
             }
-            if(!appStyle && ui.fullscreen==null && !ui.webVideoView)BrowserChromeBar(chromeFraction, top = false) {
+            if(!appStyle && ui.fullscreen==null && !ui.webVideoView)BrowserChromeBar(chromeFraction.value, top = false) {
                 if(!appStyle)BrowserNavigationToolbar(!connectionPresentation.blocked && active.canGoBack,!connectionPresentation.blocked && active.canGoForward,session.tabs.tabs.count {session.privateApp(it.id)==null},
                     session::goBackActive,session::goForwardActive,{ui.bookmarksOpen=true},{ui.tabSwitcher=true},::openSettings,{ui.overflow=true})
             }
