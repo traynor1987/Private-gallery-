@@ -68,6 +68,7 @@ class HiddenLibraryParcelPressure1762Test {
         return result
     }
     private fun click(text: String) {
+        var lastWindow: Int? = null
         waitFor("Visible actionable '$text'") {
             fun find(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
                 if (node == null) return false
@@ -75,12 +76,19 @@ class HiddenLibraryParcelPressure1762Test {
                     var target: android.view.accessibility.AccessibilityNodeInfo? = node
                     while (target != null && !target.isClickable) target = target.parent
                     target?.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
-                    return target?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+                    val accepted = target?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+                    if (accepted) android.util.Log.i("HiddenLibraryNav", "accepted=$text window=${node.windowId} textMatch=${node.text?.toString() == text} descriptionMatch=${node.contentDescription?.toString() == text}")
+                    return accepted
                 }
                 repeat(node.childCount) { if (find(node.getChild(it))) return true }
                 return false
             }
-            find(automation.rootInActiveWindow)
+            val root = automation.rootInActiveWindow ?: return@waitFor false
+            if (root.windowId != lastWindow) {
+                lastWindow = root.windowId
+                android.util.Log.i("HiddenLibraryNav", "seek=$text window=${root.windowId}")
+            }
+            find(root)
         }
     }
     private fun ciphertext(root: File): Map<String, ByteArray> = root.walkTopDown()

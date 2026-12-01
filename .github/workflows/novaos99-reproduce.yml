@@ -1,5 +1,10 @@
 name: Build 99 isolated failure reproduction
 on:
+  workflow_call:
+    inputs:
+      final_four:
+        type: boolean
+        required: true
   push:
     branches: [feature/novaos2-wave-a]
 permissions:
@@ -7,8 +12,10 @@ permissions:
   actions: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
+      FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
+      FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
       TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
       BUILD_RUN: '46459904555'
       GROUPED_REGRESSIONS: ${{ contains(github.event.head_commit.message, '[build99-grouped-regressions]') }}
@@ -30,9 +37,19 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
-          # Pin the reviewed picker fixture while retaining the frozen app comparison.
-          test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt)" = 9fbdfde344f9d0833d26d5cfe7a99839da29f5f7
+          if [[ "$FINAL_FOUR" == true ]]; then
+            test "$TOR_CANDIDATE" = false
+            python3 scripts/verify_sanctuary_browser_scope.py
+            echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
+            echo '178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b  docs/novaos2/review/tor-control-connect-deadline.patch' | sha256sum -c
+            if [[ "$FOUR_ORIGINAL" == true ]]; then
+              git diff --exit-code 5948c45f60454b6c5aeaa7d990b2dd8b4ca14fd1 HEAD -- app ':!app/src/androidTest'
+            fi
+          else
+            git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
+            # Pin the reviewed picker fixture while retaining the frozen app comparison.
+            test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt)" = 9fbdfde344f9d0833d26d5cfe7a99839da29f5f7
+          fi
           mkdir -p app/build/full99
           git rev-parse HEAD > app/build/full99/source-sha.txt
           git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
@@ -128,13 +145,14 @@ jobs:
           export PATH="$RUNNER_TEMP/build99-fixture-python/bin:$PATH"
           bash scripts/setup_hidden_vpn_fixture1762.sh
           if [[ "$TOR_CANDIDATE" == true ]]; then python3 candidate-harness/scripts/tests/candidate-origin.py stage; fi
-          python3 scripts/ci_onion_probe.py --evidence179
+          if [[ "$FINAL_FOUR" != true ]]; then python3 scripts/ci_onion_probe.py --evidence179; fi
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Prepare small batches
         run: |
           cat > "$RUNNER_TEMP/reproduce.sh" <<'BATCH'
           set -euo pipefail
+          if [[ "$FINAL_FOUR" == true ]]; then exec bash scripts/run_build99_final_four.sh; fi
           out=app/build/build99-reproduction
           mkdir -p "$out"
           git rev-parse HEAD HEAD^{tree} HEAD:app > "$out/source.txt"
@@ -252,7 +270,7 @@ jobs:
             bash scripts/cleanup_evidence179_routes.sh
           else
             status=0
-            python3 scripts/ci_onion_probe.py --stop || status=1
+            if [[ "$FINAL_FOUR" != true ]]; then python3 scripts/ci_onion_probe.py --stop || status=1; fi
             bash scripts/cleanup_hidden_vpn_fixture1762.sh || status=1
             exit "$status"
           fi
@@ -271,6 +289,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction

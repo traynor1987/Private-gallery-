@@ -115,18 +115,55 @@ class BrowserPolishTest {
         }
         compose.waitUntil(10000) { var ready = false; compose.runOnIdle { ready = view.contentHeight > 5000 && !session.tabs.activeTab.loading }; ready }
         val parent = view.parent
-        // A script/programmatic scroll must not hide controls.
-        compose.runOnIdle { view.scrollTo(0, 300) }
-        compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
-        // Compose batches a whole gesture without intervening frames. WebView scroll offsets
-        // arrive asynchronously from Chromium, so exercise native input at real gesture cadence.
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
-            .perform(androidx.test.espresso.action.ViewActions.swipeUp())
-        compose.waitUntil(5000) { compose.runOnIdle { view.scrollY > 300 } }
-        compose.onNodeWithTag("browser-v2-toolbar").assertDoesNotExist()
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
-            .perform(androidx.test.espresso.action.ViewActions.swipeDown())
-        compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
-        compose.runOnIdle { assertSame(view, session.activeWebView()); assertSame(parent, view.parent); session.destroyAll() }
+        val stopTrace = compose.runOnIdle {
+            val window = compose.activity.window
+            val previous = checkNotNull(window.callback)
+            val started = android.os.SystemClock.uptimeMillis()
+            val samples = ArrayList<String>()
+            fun record(message: String) {
+                if (samples.size < 256) samples.add("${android.os.SystemClock.uptimeMillis() - started}ms $message")
+            }
+            val accessibility = view.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            record("start pageY=${view.scrollY} density=${view.resources.displayMetrics.density} exploration=${accessibility?.isTouchExplorationEnabled}")
+            var downX = 0f
+            var downY = 0f
+            window.callback = object : android.view.Window.Callback by previous {
+                override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        downX = event.rawX
+                        downY = event.rawY
+                    }
+                    val action = android.view.MotionEvent.actionToString(event.action)
+                    record("before $action eventMs=${event.eventTime - started} pointers=${event.pointerCount} dx=${(event.rawX - downX).toInt()} dy=${(event.rawY - downY).toInt()} pageY=${view.scrollY} webFocus=${view.hasFocus()}")
+                    val handled = previous.dispatchTouchEvent(event)
+                    record("after $action pageY=${view.scrollY} handled=$handled")
+                    return handled
+                }
+            }
+            view.setOnScrollChangeListener { _, _, y, _, oldY -> record("native oldY=$oldY pageY=$y") }
+            val close: () -> Unit = {
+                window.callback = previous
+                view.setOnScrollChangeListener(null)
+                samples.forEach { android.util.Log.i("ToolbarBaseline", it) }
+            }
+            close
+        }
+        try {
+            // A script/programmatic scroll must not hide controls.
+            compose.runOnIdle { view.scrollTo(0, 300) }
+            compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+            // Compose batches a whole gesture without intervening frames. WebView scroll offsets
+            // arrive asynchronously from Chromium, so exercise native input at real gesture cadence.
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
+                .perform(androidx.test.espresso.action.ViewActions.swipeUp())
+            compose.waitUntil(5000) { compose.runOnIdle { view.scrollY > 300 } }
+            compose.onNodeWithTag("browser-v2-toolbar").assertDoesNotExist()
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
+                .perform(androidx.test.espresso.action.ViewActions.swipeDown())
+            compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+            compose.runOnIdle { assertSame(view, session.activeWebView()); assertSame(parent, view.parent); session.destroyAll() }
+        } finally {
+            compose.runOnIdle { stopTrace() }
+        }
     }
 }

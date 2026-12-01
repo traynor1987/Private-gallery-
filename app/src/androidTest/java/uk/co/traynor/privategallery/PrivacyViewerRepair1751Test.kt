@@ -45,8 +45,43 @@ class PrivacyViewerRepair1751Test {
   val image=Bitmap.createBitmap(80,80,Bitmap.Config.ARGB_8888)
   return try {ByteArrayOutputStream().use {image.compress(Bitmap.CompressFormat.JPEG,90,it);it.toByteArray()}} finally {image.recycle()}
  }
- private fun assertNormalWindow() {
-  compose.waitUntil(3000){!compose.activity.privacyCoverVisible() && compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0}
+ private fun recreationPolicyState(stage:String):String {
+  val observed=compose.activity
+  var summary=""
+  compose.activityRule.scenario.onActivity { activity ->
+   fun field(name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(activity)
+   val owner=androidx.lifecycle.ViewModelProvider(activity)[ProtectedSessionState::class.java]
+   val route=(field("route\$delegate") as State<*>).value as Route
+   val windows=field("privacyWindows") as PrivacyWindowTracker
+   val flags=activity.window.attributes.flags
+   val decor=activity.window.decorView
+   val decorFlags=(decor.layoutParams as? WindowManager.LayoutParams)?.flags
+   val storedAllowed=activity.getSharedPreferences("private-gallery-settings",0).getString("allow-screenshots",null)=="true"
+   val protectedPages=(field("protectedPages") as Set<*>).size
+   val permissionWindows=(field("permissionWindows") as Set<*>).size
+   val recovery=listOf("primary","hidden").any { domain ->
+    uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore(activity.noBackupFilesDir,domain).ids().isNotEmpty()
+   }
+   summary="stage=$stage ruleIsCurrent=${observed===activity} ruleSecure=${observed.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0} " +
+    "ruleCovered=${observed.privacyCoverVisible()} flags=${flags.toString(16)} decorFlags=${decorFlags?.toString(16)} " +
+    "secure=${flags and WindowManager.LayoutParams.FLAG_SECURE!=0} covered=${activity.privacyCoverVisible()} " +
+    "route=$route retainedRoute=${owner.route} lifecycle=${activity.lifecycle.currentState} " +
+    "decorFocus=${decor.hasWindowFocus()} ownedFocus=${windows.hasFocus()} attached=${decor.isAttachedToWindow} " +
+    "primaryUnlocked=${owner.session.isUnlocked} primaryKeyPresent=${owner.key!=null} hiddenSelected=${owner.hidden.selected} " +
+    "homeVisible=${owner.homeVisible} storedAllowed=$storedAllowed protectedPages=$protectedPages permissionWindows=$permissionWindows " +
+    "externalRecoveryPending=$recovery"
+  }
+  android.util.Log.i("PGPrivacyRecreate",summary)
+  return summary
+ }
+ private fun assertNormalWindow(stage:String?=null) {
+  try {
+   compose.waitUntil(3000){!compose.activity.privacyCoverVisible() && compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0}
+  } catch(failure:androidx.compose.ui.test.ComposeTimeoutException) {
+   if(stage==null)throw failure
+   throw AssertionError(recreationPolicyState(stage),failure)
+  }
+  if(stage!=null)recreationPolicyState(stage)
   compose.runOnIdle {
   assertFalse("Owned UI must not activate the native privacy curtain",compose.activity.privacyCoverVisible())
   assertEquals("Screenshots explicitly enabled must remain enabled",0,compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
@@ -275,13 +310,13 @@ class PrivacyViewerRepair1751Test {
     @Suppress("UNCHECKED_CAST") val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as MutableState<Route>
     route.value=Route.VAULT;setTimeout(activity,uk.co.traynor.privategallery.core.security.AutoLockTimeout.MINUTES_5);activity.returnPrivateHome()
    }
-   assertNormalWindow()
+   assertNormalWindow("before-recreate")
    compose.activityRule.scenario.recreate()
-   assertNormalWindow()
+   assertNormalWindow("after-recreate")
    compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
    compose.activityRule.scenario.onActivity {activity->assertTrue(activity.privacyCoverVisible());assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)}
    compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-   assertNormalWindow()
+   assertNormalWindow("after-resume")
   }finally{
    compose.runOnIdle {
     val activity=compose.activity;val state=androidx.lifecycle.ViewModelProvider(activity)[ProtectedSessionState::class.java]
