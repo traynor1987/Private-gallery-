@@ -12,10 +12,9 @@ permissions:
   actions: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-protection-audit]') || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]'))
     env:
-      PROTECTION_AUDIT: ${{ contains(github.event.head_commit.message, '[build99-protection-audit]') }}
-      FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-protection-audit]') || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
+      FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
       FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
       TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
       BUILD_RUN: '46459904555'
@@ -43,9 +42,6 @@ jobs:
             python3 scripts/verify_sanctuary_browser_scope.py
             echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
             echo '178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b  docs/novaos2/review/tor-control-connect-deadline.patch' | sha256sum -c
-            if [[ "$PROTECTION_AUDIT" == true ]]; then
-              git diff --exit-code d7b983002ac7999f516d8c55c5490170897775a1 HEAD -- app ':!app/src/androidTest'
-            fi
             if [[ "$FOUR_ORIGINAL" == true ]]; then
               git diff --exit-code 5948c45f60454b6c5aeaa7d990b2dd8b4ca14fd1 HEAD -- app ':!app/src/androidTest'
             fi
@@ -293,6 +289,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.PROTECTION_AUDIT == 'true' && 'build99-working-feature-audit' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction

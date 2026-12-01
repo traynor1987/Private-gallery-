@@ -2,6 +2,14 @@
 
 Wave A contains the shared foundation, Themes Studio and Control Centre 2.0. The draft integration branch is `feature/novaos2-wave-a`. Its merge parents identify the exact Themes and Control Centre revisions, and the draft PR links evidence for the integration tree. Build 98 and the later NovaOS 2.0 waves retain their independent branches.
 
+## Working-feature protection
+
+The published Build 97 behaviour is the baseline for Guardian notification interception and replacement, Dual Messenger separation, Hidden Vault and Browser, Primary Gallery, Sanctuary, the home layout, App Library, permanent dock, encrypted storage, Tor, WireGuard and the in-app updater. Wave A may change the presentation and entry points required for Themes Studio and Control Centre. Existing layouts, stored data, authentication and transport protections must survive those integrations.
+
+For a failure outside Wave A, record the exact source, original assertion and observable effect. Compare against the signed baseline and isolate the application, test fixture or emulator condition. Keep a test correction with its fixture. A production fix needs evidence of the defect, the smallest change that addresses it, and a regression that exercises the intended behaviour. Preserve the prior result and identify any physical Fold behaviour still awaiting acceptance. [Build 99 audit and receipts](https://github.com/traynor1987/Private-gallery-/pull/87#issuecomment-7314075568)
+
+The final candidate still requires its own mandatory Android 17 suite, protected populated upgrade and original signing identity. Historical component receipts establish provenance and guide diagnosis. The existing release verifier decides whether a receipt can grant release approval.
+
 ## Recovered baseline
 
 | Source | Recovered evidence |

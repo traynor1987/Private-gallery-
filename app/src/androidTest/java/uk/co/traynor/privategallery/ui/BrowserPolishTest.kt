@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.ui
 
+import android.view.ViewTreeObserver
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.requiredSize
@@ -130,13 +131,31 @@ class BrowserPolishTest {
             compose.runOnIdle { view.scrollY - beforeUp >= threshold } && toolbar.fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithTag("browser-v2-toolbar").assertDoesNotExist()
-        val beforeDown = compose.runOnIdle { view.scrollY }
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
-            .perform(androidx.test.espresso.action.ViewActions.swipeDown())
-        compose.waitUntil(5000) {
-            compose.runOnIdle { view.scrollY == 0 || beforeDown - view.scrollY >= threshold } && toolbar.fetchSemanticsNodes().size == 1
+        // The first swipe can still be flinging when the reverse gesture begins. Observe
+        // real page offsets, independently of the app's touch and scroll listeners.
+        var peak = compose.runOnIdle { view.scrollY }
+        var reverseTravel = 0
+        fun observePosition() {
+            val y = view.scrollY
+            peak = maxOf(peak, y)
+            reverseTravel = maxOf(reverseTravel, peak - y)
         }
-        compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+        val observer = ViewTreeObserver.OnScrollChangedListener { observePosition() }
+        compose.runOnIdle { view.viewTreeObserver.addOnScrollChangedListener(observer) }
+        try {
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
+                .perform(androidx.test.espresso.action.ViewActions.swipeDown())
+            compose.waitUntil(5000) {
+                compose.runOnIdle { observePosition(); view.scrollY == 0 || reverseTravel >= threshold } &&
+                    toolbar.fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+        } catch (failure: ComposeTimeoutException) {
+            val position = compose.runOnIdle { "peak=$peak y=${view.scrollY} reverse=$reverseTravel required=$threshold" }
+            throw AssertionError("Reverse swipe $position toolbarNodes=${toolbar.fetchSemanticsNodes().size}", failure)
+        } finally {
+            compose.runOnIdle { view.viewTreeObserver.removeOnScrollChangedListener(observer) }
+        }
         compose.runOnIdle { assertSame(view, session.activeWebView()); assertSame(parent, view.parent); session.destroyAll() }
     }
 }
