@@ -229,6 +229,8 @@ class HiddenVpnBrowserActivity:ComponentActivity() {
         val prefix=if(kind=="Bookmarks")"bookmark" else "history"
         libraryTitles=libraryItems.indices.map {state.optJSONArray(prefix+"Titles")?.optString(it).orEmpty()}
         libraryTimes=libraryItems.indices.map {state.optJSONArray(prefix+"Times")?.optLong(it,0) ?: 0L}
+        // A toolbar action can arrive before the Settings dialog takes focus. Back returns to the browser.
+        menu=false
         libraryKind=kind
     }
     private fun live():Boolean = !ended.get() && runCatching {call(HiddenVpnBrowserBroker.CHECK,read={parcel ->

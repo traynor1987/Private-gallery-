@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
@@ -17,6 +18,9 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import java.io.ByteArrayOutputStream
+import java.util.UUID
+import uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore
+import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
 import uk.co.traynor.privategallery.ui.*
 import uk.co.traynor.privategallery.core.ui.MediaViewerSource
 
@@ -50,7 +54,7 @@ class PrivacyViewerRepair1751Test {
   var summary=""
   compose.activityRule.scenario.onActivity { activity ->
    fun field(name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(activity)
-   val owner=androidx.lifecycle.ViewModelProvider(activity)[ProtectedSessionState::class.java]
+   val owner=ViewModelProvider(activity)[ProtectedSessionState::class.java]
    val route=(field("route\$delegate") as State<*>).value as Route
    val windows=field("privacyWindows") as PrivacyWindowTracker
    val flags=activity.window.attributes.flags
@@ -60,7 +64,7 @@ class PrivacyViewerRepair1751Test {
    val protectedPages=(field("protectedPages") as Set<*>).size
    val permissionWindows=(field("permissionWindows") as Set<*>).size
    val recovery=listOf("primary","hidden").any { domain ->
-    uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore(activity.noBackupFilesDir,domain).ids().isNotEmpty()
+    ExternalEditRecoveryStore(activity.noBackupFilesDir,domain).ids().isNotEmpty()
    }
    summary="stage=$stage ruleIsCurrent=${observed===activity} ruleSecure=${observed.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0} " +
     "ruleCovered=${observed.privacyCoverVisible()} flags=${flags.toString(16)} decorFlags=${decorFlags?.toString(16)} " +
@@ -295,6 +299,15 @@ class PrivacyViewerRepair1751Test {
   compose.onNodeWithText("This image could not be displayed safely.").assertExists()
   compose.onNodeWithText("Preview hidden").assertDoesNotExist()
  }
+ private fun openPrimaryHome(activity:MainActivity,key:ByteArray):Long {
+  val owner=ViewModelProvider(activity)[ProtectedSessionState::class.java]
+  owner.key=key;owner.session.unlock()
+  @Suppress("UNCHECKED_CAST")
+  val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as MutableState<Route>
+  route.value=Route.VAULT
+  activity.returnPrivateHome()
+  return owner.session.captureAuthenticationEpoch()
+ }
  @Test fun screenshotPreferenceSurvivesRecreationAndBackgroundReturn() {
   val settings=compose.activity.getSharedPreferences("private-gallery-settings",0)
   val previousTimeout=settings.getString("auto-lock-timeout",null)
@@ -304,15 +317,20 @@ class PrivacyViewerRepair1751Test {
   }
   try {
    // Exercise the production foreground-commit composition and an explicitly configured grace period.
-   compose.runOnIdle {
-    val activity=compose.activity;val state=androidx.lifecycle.ViewModelProvider(activity)[ProtectedSessionState::class.java]
-    state.key=key;state.session.unlock()
-    @Suppress("UNCHECKED_CAST") val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as MutableState<Route>
-    route.value=Route.VAULT;setTimeout(activity,uk.co.traynor.privategallery.core.security.AutoLockTimeout.MINUTES_5);activity.returnPrivateHome()
+   val authentication=compose.runOnIdle {
+    val activity=compose.activity
+    setTimeout(activity,uk.co.traynor.privategallery.core.security.AutoLockTimeout.MINUTES_5)
+    openPrimaryHome(activity,key)
    }
    assertNormalWindow("before-recreate")
    compose.activityRule.scenario.recreate()
    assertNormalWindow("after-recreate")
+   compose.activityRule.scenario.onActivity { activity ->
+    val owner=ViewModelProvider(activity)[ProtectedSessionState::class.java]
+    assertTrue("Recreated Home requires the same Primary authority",owner.session.isAuthenticationCurrent(authentication))
+    assertArrayEquals(key,owner.key)
+    assertTrue("The authenticated Home must be visible",owner.homeVisible)
+   }
    compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
    compose.activityRule.scenario.onActivity {activity->assertTrue(activity.privacyCoverVisible());assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)}
    compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
@@ -324,6 +342,40 @@ class PrivacyViewerRepair1751Test {
     setTimeout(activity,uk.co.traynor.privategallery.core.security.AutoLockPreference.decode(previousTimeout))
    }
    settings.edit().apply{if(previousTimeout==null)remove("auto-lock-timeout")else putString("auto-lock-timeout",previousTimeout)}.commit();key.fill(0)
+  }
+ }
+ @Test fun pendingHiddenRecoveryRequiresProtectedCredentialsAfterRecreation() {
+  val activity=compose.activity
+  val configured=PinVaultKeyStore(activity).isConfigured
+  val store=ExternalEditRecoveryStore(activity.noBackupFilesDir,"hidden")
+  val receipt=UUID.randomUUID().toString()
+  val primaryKey=ByteArray(32){55}
+  val recoveryKey=ByteArray(32){56}
+  try {
+   compose.runOnIdle {openPrimaryHome(activity,primaryKey)}
+   assertNormalWindow("before-pending-recovery")
+   store.write(receipt,"recreation-fixture","","",false,recoveryKey)
+   compose.activityRule.scenario.recreate()
+   compose.activityRule.scenario.onActivity { current ->
+    assertNotSame("Android must replace the original Activity",activity,current)
+    val owner=ViewModelProvider(current)[ProtectedSessionState::class.java]
+    assertFalse("Pending recovery requires fresh Primary authentication",owner.session.isUnlocked)
+    assertNull(owner.key)
+    assertFalse(owner.hidden.session.isUnlocked)
+    assertFalse(owner.hidden.selected)
+   }
+   if(configured)compose.onNodeWithTag("enter-novaos").performClick()
+   compose.onNodeWithText(if(configured)"Enter passcode" else "Set up NovaOS").assertIsDisplayed()
+   compose.waitUntil(3000){compose.activity.window.decorView.hasWindowFocus()}
+   compose.runOnIdle {
+    val current=compose.activity
+    assertFalse("The credential screen itself must be visible",current.privacyCoverVisible())
+    assertTrue("Credential entry must stay secure after recreation",current.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+    assertEquals("true",current.getSharedPreferences("private-gallery-settings",0).getString("allow-screenshots",null))
+    assertTrue("Recovery remains pending until acknowledged",store.file(receipt).isFile)
+   }
+  } finally {
+   primaryKey.fill(0);recoveryKey.fill(0);store.acknowledge(receipt)
   }
  }
  @Test fun passcodeEntryRemainsProtectedWhenOrdinaryScreenshotsAreAllowed() {

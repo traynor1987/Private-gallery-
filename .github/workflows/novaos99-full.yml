@@ -11,7 +11,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  final_four:
+    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/novaos99-reproduce.yml
+    with:
+      final_four: true
   focused_regressions:
+    needs: final_four
     if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
     uses: ./.github/workflows/novaos99-compare.yml
     with:

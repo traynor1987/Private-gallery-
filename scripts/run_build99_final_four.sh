@@ -67,9 +67,10 @@ case_run editor-then-recreation "$editor,$privacy" || failed=1
 # Exercise the preceding screenshot-lifecycle methods from the failing release batch, on one installation.
 case_run privacy-lifecycle "$ns.PrivacyViewerRepair1751Test" || failed=1
 if [[ "$FOUR_ORIGINAL" != true ]]; then
-    case_run gallery-storage "$ns.CollectionDialogs1762Test,$ns.core.vault.VaultDocumentRepositoryTest,$ns.core.hidden.HiddenRepositoryTest#encryptedSortAndDatesSurviveReconcileAndEmptyVaultInitialization,$ns.core.hidden.HiddenRepositoryTest#primaryCiphertextMetadataAndFavouriteRemainByteForByteUnchanged,$ns.core.hidden.HiddenRestoreAccessTest#collectionCoversPinsAndBulkMembershipRemainIndependentAcrossRestart" || failed=1
+    case_run gallery-storage "$ns.CollectionDialogs1762Test,$ns.ui.GalleryPagingStabilityTest,$ns.core.vault.VaultDocumentRepositoryTest,$ns.core.hidden.HiddenRepositoryTest#encryptedSortAndDatesSurviveReconcileAndEmptyVaultInitialization,$ns.core.hidden.HiddenRepositoryTest#primaryCiphertextMetadataAndFavouriteRemainByteForByteUnchanged,$ns.core.hidden.HiddenRestoreAccessTest#collectionCoversPinsAndBulkMembershipRemainIndependentAcrossRestart" || failed=1
     case_run hidden-privacy "$ns.core.browser.hidden.HiddenBrowserIsolationTest,$ns.ui.HiddenBrowserCapturePolicy1762Test,$ns.core.browser.hidden.HiddenLibraryParcelPressure1762Test" || failed=1
     case_run browser-behavior "$ns.ui.BrowserPolishTest" || failed=1
+    case_run launcher-guardian "$ns.launcher.LauncherHomeLibraryPager73UiTest#coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock,$ns.launcher.LauncherHomeLibraryPager73UiTest#foldGuardianDisplaysTheRealPanicSnapshotAndCanBeDisabled,$ns.launcher.GuardianInbox77UiTest#privateInboxStartsLockedEvenWhenArchiveContainsMessages" || failed=1
     # Use the same cover and inner sizes as the existing Hidden Space verification.
     adb shell wm density 320
     adb shell wm size 720x1600
