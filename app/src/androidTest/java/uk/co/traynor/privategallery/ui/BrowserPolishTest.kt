@@ -151,6 +151,7 @@ class BrowserPolishTest {
             }
             compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
         } catch (failure: ComposeTimeoutException) {
+            // Capture both trees so a query false negative is distinguishable from missing UI.
             val position = compose.runOnIdle { "peak=$peak y=${view.scrollY} reverse=$reverseTravel required=$threshold" }
             val unmergedToolbar = compose.onAllNodesWithTag("browser-v2-toolbar", useUnmergedTree = true).fetchSemanticsNodes().size
             val unmergedBookmarks = compose.onAllNodesWithContentDescription("Bookmarks", useUnmergedTree = true).fetchSemanticsNodes().size
