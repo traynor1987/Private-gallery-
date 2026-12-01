@@ -62,7 +62,12 @@ class BrowserVideoAssistantTest {
             val original = compose.runOnIdle { session.activeWebView() }
             compose.onNodeWithContentDescription("More").performClick()
             compose.onNodeWithText("Play in NovaOS").performClick()
-            compose.onNodeWithContentDescription("Exit video view").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) {
+                runCatching {
+                    compose.onNodeWithContentDescription("Exit video view").assertIsDisplayed()
+                }.isSuccess
+            }
+            compose.onNodeWithContentDescription("Exit video view").performClick()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithContentDescription("Exit video view").fetchSemanticsNodes().isEmpty() &&
                     compose.runOnIdle { compose.activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
