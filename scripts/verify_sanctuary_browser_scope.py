@@ -114,7 +114,7 @@ for path, replacements in CODE81_BACKUP_WIRING.items():
 # Audited main-promotion adaptations retain the installed encryption format.
 CODE81_EXACT_ADAPTERS = {
     # Build 99 observes native page-scroll callbacks on the current Primary WebView only.
-    f"{CORE}/browser/v2/BrowserV2Session.kt": "ad628f0f0b92941b9928fddcee02dfba782b4276e2fc527453c7c0627e596bfc",
+    f"{CORE}/browser/v2/BrowserV2Session.kt": "ffc0594a675a0848e2f870aaebbd75e038ce136361b778421701708c09d5a7b1",
     f"{CORE}/browser/v2/BrowserPageDrag.java": "f7f2c1affdc5a1e0a00d5d86d1b2ffc971d185bc519b04aff0370fced8acdac6",
     f"{CORE}/browser/v2/BrowserV2FatalCrashCapture.kt": "aedb8e170870d07b4507d9bac6aa9e24eaf6f85379f4d136059174e95fe38d47",
     f"{CORE}/browser/BrowserAcceptanceDebugConsole.kt": "745cfd76252583242988b64ed5508ea5420e5d73f9bc4bb2abd1ebe1a60c708b",

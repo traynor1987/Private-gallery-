@@ -543,11 +543,16 @@ internal fun BrowserV2Home(
                 ui.permissionTabId=tab;ui.permissionDocumentRevision=document;ui.revision++
             }
             override fun onUserScroll(deltaY: Int, atTop: Boolean) {
+                if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i(
+                    "Build99BrowserScroll",
+                    "listener delta=$deltaY atTop=$atTop pinned=$controlsPinned animating=$chromeAnimating visible=${ui.chromeVisible}",
+                )
                 if (session.privateApp(session.tabs.activeTab.id)?.appStyle() == true) return
                 val accessibility = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
                 if (controlsPinned || accessibility?.isTouchExplorationEnabled == true) {
                     latestScrollChrome.reveal(); ui.chromeVisible = true
                 } else if (!chromeAnimating) ui.chromeVisible = latestScrollChrome.onScroll(deltaY, atTop)
+                if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i("Build99BrowserScroll", "listener-result visible=${ui.chromeVisible}")
             }
             override fun onMessage(value: BrowserMessage) {
                 ui.message = when (value) {
