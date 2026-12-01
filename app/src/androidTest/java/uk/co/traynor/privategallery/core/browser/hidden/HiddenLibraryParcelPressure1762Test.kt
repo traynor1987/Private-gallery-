@@ -50,13 +50,13 @@ class HiddenLibraryParcelPressure1762Test {
         assertTrue((library.bookmarks() + library.history()).all { it.length == 2048 })
         return library
     }
-    private fun waitFor(message: String, seconds: Int = 30, predicate: () -> Boolean) {
+    private fun waitFor(message: String, seconds: Int = 30, context: () -> String = { "" }, predicate: () -> Boolean) {
         val deadline = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             if (predicate()) return
             Thread.sleep(100)
         }
-        assertTrue(message, predicate())
+        assertTrue(message + context(), predicate())
     }
     private fun nodes(root: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> {
         val result = mutableListOf<AccessibilityNodeInfo>()
@@ -71,10 +71,15 @@ class HiddenLibraryParcelPressure1762Test {
     private fun labels(nodes: List<AccessibilityNodeInfo>) = nodes.flatMap {
         listOfNotNull(it.text?.toString(), it.contentDescription?.toString())
     }
+    private fun activeRoot(): AccessibilityNodeInfo? {
+        // Compose can replace a Settings label without replacing its Android window.
+        automation.clearCache()
+        return automation.rootInActiveWindow
+    }
     private fun windowWith(message: String, vararg expected: String): Int {
         var id = -1
         waitFor(message) {
-            val root = automation.rootInActiveWindow ?: return@waitFor false
+            val root = activeRoot() ?: return@waitFor false
             if (root.packageName != instrumentation.targetContext.packageName) return@waitFor false
             val visible = labels(nodes(root).filter { it.isVisibleToUser })
             if (!expected.all { it in visible }) return@waitFor false
@@ -86,14 +91,18 @@ class HiddenLibraryParcelPressure1762Test {
     }
     private fun returnedToBrowser(browser: Int, closed: String, entry: String) {
         assertEquals(browser, windowWith("$closed Back restored the browser toolbar", "Nova Home", "Browser settings"))
-        val current = labels(nodes(automation.rootInActiveWindow))
+        val current = labels(nodes(activeRoot()))
         assertFalse("$closed dialog removed", entry in current || "Back to Browser" in current)
         assertFalse("Hidden library unavailable." in current)
     }
     private fun click(label: String, window: Int, icon: Boolean = false) {
         var target: AccessibilityNodeInfo? = null
-        waitFor("Visible actionable '$label' in its owning window") {
-            val root = automation.rootInActiveWindow ?: return@waitFor false
+        waitFor("Visible actionable '$label' in its owning window", context = {
+            val root = activeRoot()
+            val options = labels(nodes(root)).filter { it == "Desktop layout off" || it == "Desktop layout on" }
+            " (expected window $window, active ${root?.windowId}, desktop rows $options)"
+        }) {
+            val root = activeRoot() ?: return@waitFor false
             if (root.windowId != window) return@waitFor false
             val tree = nodes(root)
             var control = tree.firstOrNull {
@@ -111,6 +120,7 @@ class HiddenLibraryParcelPressure1762Test {
             false
         }
         assertTrue("One '$label' click was accepted", checkNotNull(target).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        android.util.Log.i("HiddenLibraryNav", "Accepted $label in window $window")
     }
     private fun ciphertext(root: File): Map<String, ByteArray> = root.walkTopDown()
         .filter { it.isFile }.associate { it.relativeTo(root).path to it.readBytes() }
@@ -214,14 +224,14 @@ class HiddenLibraryParcelPressure1762Test {
                 click("Bookmarks", openSettings())
                 val bookmark = url("bookmark", 49)
                 val bookmarks = windowWith("Maximum bookmarks response reaches actual child", "Bookmarks", "Back to Browser", bookmark)
-                assertFalse("Hidden library unavailable." in labels(nodes(automation.rootInActiveWindow)))
+                assertFalse("Hidden library unavailable." in labels(nodes(activeRoot())))
                 click("Back to Browser", bookmarks, icon = true)
                 returnedToBrowser(browser, "Bookmarks", bookmark)
 
                 click("History", openSettings())
                 val visit = url("history", 99)
                 val history = windowWith("Maximum history response reaches actual child", "History", "Back to Browser", visit)
-                assertFalse("Hidden library unavailable." in labels(nodes(automation.rootInActiveWindow)))
+                assertFalse("Hidden library unavailable." in labels(nodes(activeRoot())))
                 click("Back to Browser", history, icon = true)
                 returnedToBrowser(browser, "History", visit)
 

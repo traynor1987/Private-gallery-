@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reproduce the four failed methods on the real disposable VPN fixture, then run them in one process.
 set -euo pipefail
-out=app/build/build99-reproduction
+out="$PWD/app/build/build99-reproduction"
 package=uk.co.traynor.privategallery.hiddenprototype
 ns=uk.co.traynor.privategallery
 config=/data/local/tmp/hidden-vpn1762.conf
@@ -53,7 +53,45 @@ privacy="$ns.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationA
 hidden="$ns.core.browser.hidden.HiddenLibraryParcelPressure1762Test#maximalLibraryTraversesActualClaimedChildBinderWithoutTransactionTooLarge"
 toolbar="$ns.ui.BrowserPolishTest#realPageScrollHidesThenRevealsChromeWithoutRecreatingWebView"
 four="$gallery,$privacy,$hidden,$toolbar"
+editor="$ns.ExternalEditingLifecycle176Test#explicitEditorReturnRenewsOnlyUiAndOldHiddenIoStaysRevoked"
 failed=0
+if [[ "${PROTECTION_AUDIT:-false}" == true ]]; then
+    case_run candidate-hidden "$hidden" || failed=1
+    case_run candidate-four "$four" || failed=1
+
+    # Compare against the authentic Build 97 source in a disposable checkout. Only
+    # instrumentation files are overlaid. These observations cannot satisfy a release gate.
+    candidate=$PWD
+    baseline=6b7f1bbe40db3f213ff087833f37e05954e1c792
+    original=acda0237e33a01250e61b3cf70632135849de939
+    reference="$RUNNER_TEMP/build97-feature-reference"
+    test_root=app/src/androidTest/java/uk/co/traynor/privategallery
+    test "$(git rev-parse 'refs/tags/v1.7.51^{commit}')" = "$baseline"
+    git worktree add --detach "$reference" "$baseline"
+    cd "$reference"
+    for file in CollectionDialogs1762Test.kt PrivacyViewerRepair1751Test.kt ExternalEditingLifecycle176Test.kt core/browser/hidden/HiddenLibraryParcelPressure1762Test.kt; do
+        git show "$original:$test_root/$file" > "$test_root/$file"
+    done
+    for file in ui/BrowserNoticeFixture.kt ui/BrowserPolishTest.kt; do
+        cp "$candidate/$test_root/$file" "$test_root/$file"
+    done
+    git diff --exit-code "$baseline" -- . ':!app/src/androidTest'
+    git rev-parse HEAD 'HEAD^{tree}' HEAD:app/src/main > "$out/build97-source.txt"
+    sha256sum "$test_root/CollectionDialogs1762Test.kt" "$test_root/PrivacyViewerRepair1751Test.kt" \
+        "$test_root/ExternalEditingLifecycle176Test.kt" "$test_root/core/browser/hidden/HiddenLibraryParcelPressure1762Test.kt" \
+        "$test_root/ui/BrowserNoticeFixture.kt" "$test_root/ui/BrowserPolishTest.kt" > "$out/build97-harness.sha256"
+    ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pkotlin.incremental=false --console=plain
+    sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$out/build97-apks.sha256"
+    test "$(python3 scripts/debug_apk_identity1762.py "$apk")" = "$package"
+    case_run build97-four "$four" || failed=1
+    case_run build97-editor-recreation "$editor,$privacy" || failed=1
+    adb shell wm density 320
+    adb shell wm size 720x1600
+    case_run build97-toolbar-cover "$toolbar" || failed=1
+    adb shell wm size 1768x2208
+    case_run build97-toolbar-inner "$toolbar" || failed=1
+    exit "$failed"
+fi
 case_run gallery "$gallery" || failed=1
 case_run screenshot "$privacy" || failed=1
 case_run hidden-settings "$hidden" || failed=1
@@ -62,7 +100,6 @@ case_run together "$four" || failed=1
 
 # A preceding batch-7 test opens a synthetic external editor. Exercise its teardown and
 # the screenshot-eligible recreation in the same app sandbox as the release suite.
-editor="$ns.ExternalEditingLifecycle176Test#explicitEditorReturnRenewsOnlyUiAndOldHiddenIoStaysRevoked"
 case_run editor-then-recreation "$editor,$privacy" || failed=1
 # Exercise the preceding screenshot-lifecycle methods from the failing release batch, on one installation.
 case_run privacy-lifecycle "$ns.PrivacyViewerRepair1751Test" || failed=1
