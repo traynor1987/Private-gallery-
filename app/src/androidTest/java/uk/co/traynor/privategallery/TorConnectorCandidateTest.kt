@@ -59,6 +59,7 @@ class TorConnectorCandidateTest {
                 assertTrue("Persistent refusal samples ${refusalSamples.joinToString()}ms", elapsed in 95..1500)
 
                 val tid = AtomicInteger()
+                val recoveryStart = SystemClock.elapsedRealtime()
                 val task = FutureTask {
                     tid.set(Process.myTid())
                     connect(endpoint.toString())
@@ -70,7 +71,7 @@ class TorConnectorCandidateTest {
                     // For this bound, never-listening socket, connect returns ECONNREFUSED.
                     // The only sleep in the reviewed native loop is its post-refusal poll.
                     var observed = false
-                    while (!task.isDone && SystemClock.elapsedRealtime() - start < 2500) {
+                    while (!task.isDone && SystemClock.elapsedRealtime() - recoveryStart < 2500) {
                         val id = tid.get()
                         if (id != 0 && worker.stackTrace.any {
                             it.className == TorService::class.java.name && it.methodName == method.name && it.isNativeMethod
