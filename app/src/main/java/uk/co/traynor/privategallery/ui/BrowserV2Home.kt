@@ -326,6 +326,12 @@ internal fun BrowserV2Home(
     val chromeTarget = !ui.webVideoView && (ui.chromeVisible || controlsPinned)
     val chromeFraction by animateFloatAsState(if (chromeTarget) 1f else 0f, tween(220), label = "Browser controls")
     val chromeAnimating by rememberUpdatedState(chromeFraction != if (chromeTarget) 1f else 0f)
+    SideEffect {
+        if (BuildConfig.HIDDEN_PROTOTYPE) android.util.Log.i(
+            "Build99BrowserScroll",
+            "compose target=$chromeTarget fraction=$chromeFraction animating=$chromeAnimating visible=${ui.chromeVisible}",
+        )
+    }
     LaunchedEffect(controlsPinned) { if (controlsPinned) { scrollChrome.reveal(); ui.chromeVisible = true } }
     val latestSave by rememberUpdatedState(onSaveToVault)
     val latestFullscreenChanged by rememberUpdatedState(onFullscreenChanged)
