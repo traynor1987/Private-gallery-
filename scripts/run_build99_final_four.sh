@@ -23,6 +23,28 @@ adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
 adb shell chmod 600 "$config"
 trap 'adb shell rm -f "$config" >/dev/null' EXIT
 
+prepare_focused_launcher() {
+    local dest=$1
+    local state="$dest/preflight-window.txt"
+    local power="$dest/preflight-power.txt"
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
+    adb shell input keyevent KEYCODE_HOME
+    for observation in {1..30}; do
+        adb shell dumpsys window displays > "$state"
+        adb shell dumpsys power > "$power"
+        if grep -Eq 'mCurrentFocus=.*com\.google\.android\.apps\.nexuslauncher' "$state" &&
+            ! grep -Eq 'Application Not Responding' "$state" &&
+            grep -Eq 'mWakefulness=Awake' "$power"; then
+            printf 'observations=%s\nresult=focused-launcher\n' "$observation" > "$dest/preflight-receipt.txt"
+            return
+        fi
+        sleep 1
+    done
+    printf 'observations=30\nresult=focus-unavailable\n' > "$dest/preflight-receipt.txt"
+    return 1
+}
+
 case_run() {
     local name=$1 selection=$2 status=0
     local dest="$out/$name"
@@ -32,18 +54,34 @@ case_run() {
     echo "$selection" > "$dest/selection.txt"
     adb install --no-streaming -r "$apk" || return 1
     [[ $(adb shell pm clear "$package" | tr -d '\r') == Success ]] || return 1
+    # connectedDebugAndroidTest leaves an instrumentation transition behind on some API 37
+    # AVD boots. Start each independent case from a recorded, focused Home frame so a
+    # fail-closed app window is not mistaken for an application privacy or input failure.
+    prepare_focused_launcher "$dest" || return 1
     rm -rf "$reports" app/build/outputs/connected_android_test_additional_output
+    (
+        while true; do
+            date -u +%FT%TZ
+            adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+            sleep 1
+        done
+    ) > "$dest/focus-during.txt" &
+    local focus_observer=$!
     ./gradlew :app:connectedDebugAndroidTest --console=plain \
         "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
         "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
         -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
         -Pandroid.enableAdditionalTestOutput=true || status=$?
+    kill "$focus_observer" 2>/dev/null || true
+    wait "$focus_observer" 2>/dev/null || true
     if [[ -d "$reports" ]]; then
         cp -a "$reports/." "$dest/" || return 1
         python3 scripts/verify_selected_android1762.py "$dest" "$selection" > "$dest/accounting.txt" || status=1
     else
         status=1
     fi
+    adb shell dumpsys window displays > "$dest/window-after.txt" || status=1
+    adb shell dumpsys power > "$dest/power-after.txt" || status=1
     echo "$status" > "$dest/status.txt"
     return "$status"
 }
