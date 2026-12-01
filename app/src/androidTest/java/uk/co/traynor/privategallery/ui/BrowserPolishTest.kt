@@ -121,14 +121,15 @@ class BrowserPolishTest {
         compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
         val threshold = (48 * view.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val beforeUp = compose.runOnIdle { view.scrollY }
-        val toolbar = compose.onAllNodesWithTag("browser-v2-toolbar")
+        // Compose Test 1.7.6 caches IDs per collection. Revealing the bar creates a new node.
+        fun toolbarNodes() = compose.onAllNodesWithTag("browser-v2-toolbar").fetchSemanticsNodes()
         // Compose batches a whole gesture without intervening frames. WebView scroll offsets
         // arrive asynchronously from Chromium, so exercise native input at real gesture cadence.
         androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
             .perform(androidx.test.espresso.action.ViewActions.swipeUp())
         // Require the actual 48 dp gesture and the completed Compose transition in the same budget.
         compose.waitUntil(5000) {
-            compose.runOnIdle { view.scrollY - beforeUp >= threshold } && toolbar.fetchSemanticsNodes().isEmpty()
+            compose.runOnIdle { view.scrollY - beforeUp >= threshold } && toolbarNodes().isEmpty()
         }
         compose.onNodeWithTag("browser-v2-toolbar").assertDoesNotExist()
         // The first swipe can still be flinging when the reverse gesture begins. Observe
@@ -147,7 +148,7 @@ class BrowserPolishTest {
                 .perform(androidx.test.espresso.action.ViewActions.swipeDown())
             compose.waitUntil(5000) {
                 compose.runOnIdle { observePosition(); view.scrollY == 0 || reverseTravel >= threshold } &&
-                    toolbar.fetchSemanticsNodes().size == 1
+                    toolbarNodes().size == 1
             }
             compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
         } catch (failure: ComposeTimeoutException) {
@@ -157,7 +158,7 @@ class BrowserPolishTest {
             val unmergedBookmarks = compose.onAllNodesWithContentDescription("Bookmarks", useUnmergedTree = true).fetchSemanticsNodes().size
             val semantics = compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 6)
             throw AssertionError(
-                "Reverse swipe $position toolbarNodes=${toolbar.fetchSemanticsNodes().size} " +
+                "Reverse swipe $position toolbarNodes=${toolbarNodes().size} " +
                     "unmergedToolbar=$unmergedToolbar unmergedBookmarks=$unmergedBookmarks\n$semantics",
                 failure,
             )

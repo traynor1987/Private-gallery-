@@ -113,9 +113,8 @@ for path, replacements in CODE81_BACKUP_WIRING.items():
 # the archive reader compatibility and the new, stricter Files import limit.
 # Audited main-promotion adaptations retain the installed encryption format.
 CODE81_EXACT_ADAPTERS = {
-    # Build 99 observes native page-scroll callbacks on the current Primary WebView only.
-    f"{CORE}/browser/v2/BrowserV2Session.kt": "ad628f0f0b92941b9928fddcee02dfba782b4276e2fc527453c7c0627e596bfc",
-    f"{CORE}/browser/v2/BrowserPageDrag.java": "f7f2c1affdc5a1e0a00d5d86d1b2ffc971d185bc519b04aff0370fced8acdac6",
+    # The Primary WebView session is byte-identical to the published Build 97 source.
+    f"{CORE}/browser/v2/BrowserV2Session.kt": "a52918b90fda24c24205aaf488403627c0da4ff490675ba7acd25b3a7a3c9010",
     f"{CORE}/browser/v2/BrowserV2FatalCrashCapture.kt": "aedb8e170870d07b4507d9bac6aa9e24eaf6f85379f4d136059174e95fe38d47",
     f"{CORE}/browser/BrowserAcceptanceDebugConsole.kt": "745cfd76252583242988b64ed5508ea5420e5d73f9bc4bb2abd1ebe1a60c708b",
     f"{CORE}/browser/BrowserDiagnosticPrivacy.kt": "3d5625ce4a7d6a5c3e626841ee8232695806a5adb1a674e56a0b2d8c38d30777",
