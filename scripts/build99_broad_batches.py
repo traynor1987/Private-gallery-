@@ -12,6 +12,11 @@ FRESH = {
     *REFUSALS,
     f"{PACKAGE}.LauncherWorkspace70Test#directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome",
     f"{PACKAGE}.PrimaryGalleryDeviceRepair1762Test#seededPrimaryGallerySurvivesHiddenNavigationAndRevokesOnLock",
+    f"{PACKAGE}.core.browser.hidden.HiddenNativePresentation1762Test#nativeChildUsesParentThemeAndHiddenCapturePolicyWithoutCrossProcessPreferenceRead",
+    f"{PACKAGE}.core.browser.hidden.HiddenRuntimeFailureTest#revokedNativeAuthorityClosesStalledUnixPeerAndDeniesReuse",
+    f"{PACKAGE}.core.browser.hidden.HiddenTorRelayPolicy1762Test#relayRequiresSecretNumericPublicTargetAndSuccessfulProtectBeforeAnyConnect",
+    f"{PACKAGE}.ui.AiEditorProfessionalTest#bothSourcesCanBeReplacedWithoutChangingExactPromptAndResultCanBeDiscarded",
+    f"{PACKAGE}.ui.MediaExperience175Test#zoomedPanCannotChangePhotoAndFitSwipePreservesSnapshotOrder",
 }
 
 

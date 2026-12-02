@@ -61,6 +61,12 @@ for selection in "${selections[@]}"; do
     batch=$((batch + 1))
     dest="$out/broad-results/batch-$batch"
     mkdir -p "$dest"
+    # Each batch starts from one canonical API 37 viewport and foreground state.
+    # Individual presentation tests may resize or rotate the disposable AVD.
+    adb shell wm size 1200x1800
+    adb shell wm density 160
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
     # AGP uninstalls its packages after a connected run. Prove a fresh debug
     # sandbox even after interrupted or previously installed fixture sessions.
     adb install --no-streaming -r "$debug"
