@@ -1,6 +1,7 @@
 """Exact inherited host-adb multicast classifier; no general host exemption."""
 import re
 
+
 def host_fixture_adb_multicast(record):
  # The fixture owns203.0.113.10 on host lo. Host adb joins mDNS on that
  # address; these exact TTL1 local reports/queries are not Android origin routes.
@@ -30,5 +31,7 @@ def host_fixture_adb_multicast(record):
  if len(names)!=1:return False
  name=next(iter(names))
  if not service:return name=='Android.local.'
- return len(service)==1 and re.fullmatch(r'adb-EMULATOR37X2X13X0-[A-Za-z0-9]{6}\._adb\._tcp\.local\.',service[0]) is not None and re.fullmatch(r'Android_[A-Z0-9]{8}\.local\.',name) is not None
-
+ # GitHub's pinned pixel_2 runner has emitted these two exact emulator-version
+ # identities. Do not turn this into a general EMULATOR/version exemption.
+ reviewed=r'(?:37X2X13X0|37X3X10X0)'
+ return len(service)==1 and re.fullmatch(r'adb-EMULATOR'+reviewed+r'-[A-Za-z0-9]{6}\._adb\._tcp\.local\.',service[0]) is not None and re.fullmatch(r'Android_[A-Z0-9]{8}\.local\.',name) is not None
