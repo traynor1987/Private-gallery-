@@ -105,7 +105,15 @@ jobs:
           echo "$RUNNER_TEMP/build99-fixture-python/bin" >> "$GITHUB_PATH"
           export PATH="$RUNNER_TEMP/build99-fixture-python/bin:$PATH"
           bash scripts/setup_hidden_vpn_fixture1762.sh
-          python3 scripts/ci_onion_probe.py --evidence179
+          probe_status=0
+          python3 scripts/ci_onion_probe.py --evidence179 || probe_status=$?
+          if ((probe_status != 0)); then
+            # Public Tor descriptor publication can stall after bootstrap; discard the
+            # disposable fixture completely and allow one bounded independent attempt.
+            python3 scripts/ci_onion_probe.py --stop || true
+            sleep 15
+            python3 scripts/ci_onion_probe.py --evidence179
+          fi
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Run complete Android 17 security regression
