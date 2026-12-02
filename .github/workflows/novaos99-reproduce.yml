@@ -12,7 +12,7 @@ permissions:
   actions: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]') || contains(github.event.head_commit.message, '[build99-transfer-history]'))
     env:
       FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
       FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
@@ -22,6 +22,7 @@ jobs:
       VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
       FIVE_FAILURES: ${{ contains(github.event.head_commit.message, '[build99-five-failures]') }}
+      TRANSFER_HISTORY: ${{ contains(github.event.head_commit.message, '[build99-transfer-history]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -38,7 +39,7 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true ]]; then
+          if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true || "$TRANSFER_HISTORY" == true ]]; then
             test "$TOR_CANDIDATE" = false
             python3 scripts/verify_sanctuary_browser_scope.py
             echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
@@ -190,6 +191,14 @@ jobs:
             printf '%s\n' "$result" > "$out/$label/status.txt"
             if ((result != 0)); then failed=1; fi
           }
+          if [[ "$TRANSFER_HISTORY" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            batch transfer-history 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
+            exit "$failed"
+          fi
           if [[ "$FIVE_FAILURES" == true ]]; then
             adb shell wm size 1200x1800
             adb shell wm density 160
@@ -303,6 +312,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.FIVE_FAILURES == 'true' && 'build99-five-failure-results' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.TRANSFER_HISTORY == 'true' && 'build99-transfer-history-result' || env.FIVE_FAILURES == 'true' && 'build99-five-failure-results' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: app/build/build99-reproduction
