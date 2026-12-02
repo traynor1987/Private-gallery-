@@ -22,7 +22,7 @@ jobs:
       VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
       TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
       FIVE_FAILURES: ${{ contains(github.event.head_commit.message, '[build99-five-failures]') }}
-      TRANSFER_HISTORY: ${{ contains(github.event.head_commit.message, '[build99-transfer-history]') }}
+      TRANSFER_HISTORY: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-transfer-history]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -138,6 +138,7 @@ jobs:
           sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > app/build/full99/debug-inputs.sha256
       - name: Start disposable security fixtures
         id: fixtures
+        if: env.TRANSFER_HISTORY != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq wireguard-tools tcpdump iptables python3-cryptography python3-venv tor curl
@@ -148,6 +149,8 @@ jobs:
           bash scripts/setup_hidden_vpn_fixture1762.sh
           if [[ "$TOR_CANDIDATE" == true ]]; then python3 candidate-harness/scripts/tests/candidate-origin.py stage; fi
           if [[ "$FINAL_FOUR" != true ]]; then python3 scripts/ci_onion_probe.py --evidence179; fi
+      - name: Check emulator acceleration
+        run: |
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Prepare small batches
@@ -160,9 +163,17 @@ jobs:
           git rev-parse HEAD HEAD^{tree} HEAD:app > "$out/source.txt"
           bash scripts/verify_android17_device.sh "$out"
           adb shell settings put secure immersive_mode_confirmations confirmed
-          config=/data/local/tmp/hidden-vpn1762.conf
-          adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
-          adb shell chmod 600 "$config"
+          network_args=()
+          if [[ "$TRANSFER_HISTORY" != true ]]; then
+            config=/data/local/tmp/hidden-vpn1762.conf
+            adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
+            adb shell chmod 600 "$config"
+            network_args=(
+              "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config"
+              -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid
+              -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true
+            )
+          fi
           failed=0
           batch() {
             local label=$1 selection=$2 result=0
@@ -175,9 +186,7 @@ jobs:
             fi
             bash scripts/run_android_instrumentation_with_diagnostics.sh \
               "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
-              "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
-              -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
-              -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true || result=$?
+              "${network_args[@]}" || result=$?
             mkdir -p "$out/$label"
             if [[ -d "$reports" ]]; then
               cp -a "$reports/." "$out/$label/"
