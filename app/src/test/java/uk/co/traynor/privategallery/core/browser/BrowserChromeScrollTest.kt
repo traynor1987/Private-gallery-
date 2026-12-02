@@ -4,6 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BrowserChromeScrollTest {
+    @Test fun asynchronousWebViewOffsetsMatchOnlyVerticalFingerTravel() {
+        uk.co.traynor.privategallery.core.browser.v2.BrowserPageDragChecks.verify()
+    }
+
     @Test fun stationaryFramesAndSubthresholdMovementPreserveChromeState() {
         val chrome = BrowserChromeScroll(48)
         assertTrue(chrome.onScroll(47, false))
