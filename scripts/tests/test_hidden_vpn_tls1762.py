@@ -24,7 +24,14 @@ class HiddenVpnTlsFixtureTest(unittest.TestCase):
    anchor_public=trusted.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
    self.assertEqual(leaf_public,private_public)
    self.assertNotEqual(leaf_public,anchor_public)
- def test_public_fixture_trust_cannot_enter_release_or_tor_domains(self):
+   anchor_usage=trusted.extensions.get_extension_for_class(x509.KeyUsage).value
+   self.assertTrue(anchor_usage.key_cert_sign);self.assertTrue(anchor_usage.crl_sign)
+   self.assertEqual(x509.SubjectKeyIdentifier.from_public_key(trusted.public_key()).digest,trusted.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value.digest)
+   leaf_usage=leaf.extensions.get_extension_for_class(x509.KeyUsage).value
+   self.assertTrue(leaf_usage.digital_signature);self.assertFalse(leaf_usage.key_cert_sign)
+   self.assertEqual(x509.AuthorityKeyIdentifier.from_issuer_public_key(trusted.public_key()).key_identifier,leaf.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier).value.key_identifier)
+   subprocess.run(['openssl','verify','-x509_strict','-CAfile',str(anchor),str(Path(folder)/'fixture.crt')],check=True)
+ def test_public_fixture_trust_stays_out_of_release_and_inside_debug_fixture_domains(self):
   main=Path('app/src/main/res/xml/hidden_network_security.xml').read_text()
   self.assertNotIn('hidden_vpn_fixture_ca',main);self.assertNotIn('fixture.invalid',main)
   # Follow the manifest-selected resource, not an unused similarly named XML.
@@ -33,7 +40,8 @@ class HiddenVpnTlsFixtureTest(unittest.TestCase):
   self.assertTrue(selected.startswith('@xml/'))
   root=ET.parse(Path('app/src/debug/res/xml')/(selected.split('/')[-1]+'.xml')).getroot()
   config=[item for item in root.findall('domain-config') if item.find('trust-anchors') is not None]
-  self.assertEqual(1,len(config))
-  self.assertEqual(['fixture.invalid'],[node.text for node in config[0].findall('domain')])
+  domains={node.text for item in config for node in item.findall('domain')}
+  self.assertEqual({'onion','fixture.invalid'},domains)
+  self.assertTrue(all(any(cert.get('src')=='@raw/hidden_vpn_fixture_ca' for cert in item.find('trust-anchors').findall('certificates')) for item in config))
 
 if __name__=='__main__':unittest.main()

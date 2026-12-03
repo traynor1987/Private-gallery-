@@ -45,7 +45,7 @@ preflight_build_plugins() (
         cat "$log"
         if ((attempt == 5)) ||
             ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" ||
-            ! grep -Eq "Could not (GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/[^']+'\. Received status code 429 from server" "$log"; then
+            ! grep -Eq "Could not (GET|HEAD) 'https://(repo\.maven\.apache\.org/maven2|maven-central\.storage-download\.googleapis\.com/maven2)/[^']+'\. Received status code 429 from server" "$log"; then
             exit "$status"
         fi
         echo "Maven Central rate-limited plugin resolution (attempt $attempt). Retrying in $((15 * attempt)) seconds."
