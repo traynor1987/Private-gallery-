@@ -35,7 +35,7 @@ sudo iptables -I FORWARD -o pg1762 -d 10.91.0.2/32 -j ACCEPT
 sudo iptables -t nat -A POSTROUTING -s 10.91.0.2/32 ! -o pg1762 -j MASQUERADE
 forward_dns=$(awk '/^nameserver / {print $2;exit}' /etc/resolv.conf)
 [[ "$forward_dns" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
-/usr/bin/python3 scripts/create_hidden_vpn_fixture_tls1762.py "$fixture_root"
+/usr/bin/python3 scripts/create_hidden_vpn_fixture_tls1762.py "$fixture_root" --trusted-ca app/src/debug/res/raw/hidden_vpn_fixture_ca.crt
 sudo python3 scripts/hidden_vpn_fixture1762.py --evidence "$evidence" --forward-dns "$forward_dns" --tls-cert "$fixture_root/fixture.crt" --tls-key "$fixture_root/fixture.key" > "$evidence/fixture.log" 2>&1 &
 server_pid=$!
 printf '%s\n' "$server_pid" > "$fixture_root/server.pid"

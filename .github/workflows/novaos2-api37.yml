@@ -43,10 +43,10 @@ jobs:
             # Resolve the build plugins before running any compile or test task.
             log=$(mktemp)
             trap 'rm -f -- "$log"' EXIT
-            for attempt in 1 2 3; do
+            for attempt in 1 2 3 4 5; do
               if ./gradlew help --no-daemon --console=plain > "$log" 2>&1; then break; else status=$?; fi
               cat "$log"
-              if (( attempt == 3 )) || ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" ||
+              if (( attempt == 5 )) || ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" ||
                  ! grep -Eq "Could not (GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/[^']+'\. Received status code 429 from server" "$log"; then
                 exit "$status"
               fi
