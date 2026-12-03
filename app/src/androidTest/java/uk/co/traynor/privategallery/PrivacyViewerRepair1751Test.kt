@@ -191,9 +191,22 @@ class PrivacyViewerRepair1751Test {
     })
     dialog!!.show()
    }
-   assertNormalWindow()
+   // Android temporarily protects both windows during the native focus handoff.
+   compose.waitUntil(5000) {
+    compose.runOnUiThread {
+     val activity = compose.activity
+     dialog?.window?.decorView?.hasWindowFocus() == true &&
+      !activity.window.decorView.hasWindowFocus() &&
+      !activity.privacyCoverVisible() &&
+      activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0
+    }
+   }
    compose.runOnIdle {
     val decor=checkNotNull(dialog!!.window).decorView
+    assertTrue("The owned dialog must have received native focus", decor.hasWindowFocus())
+    assertFalse("Owned UI must not activate the native privacy curtain", compose.activity.privacyCoverVisible())
+    assertEquals("Screenshots explicitly enabled must remain enabled", 0,
+     compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
     val bitmap=Bitmap.createBitmap(decor.width,decor.height,Bitmap.Config.ARGB_8888)
     try {
      decor.draw(android.graphics.Canvas(bitmap))
