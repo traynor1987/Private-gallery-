@@ -550,7 +550,8 @@ class HiddenPrivateAppsLive178Test {
             waitFor("Survivor can be saved after bounded redundant discovery",60) {
                 visible("Install as Private Web App") || visible("Add as Private Website")
             }
-            if (visible("Install as Private Web App")) click("Install as Private Web App")
+            val secondPublicPwaDiscovery = visible("Install as Private Web App")
+            if (secondPublicPwaDiscovery) click("Install as Private Web App")
             else click("Add as Private Website")
             waitFor("Survivor committed before revocation") {
                 visible("Persisted survivor") && selected.read().apps.singleOrNull()?.name() == "Persisted survivor"
@@ -589,7 +590,9 @@ class HiddenPrivateAppsLive178Test {
             check(output.isDirectory || output.mkdirs())
             File(output, "private-apps-${if (torMode) "tor" else "vpn"}178-result.json").writeText(
                 JSONObject().put("mode", mode.name).put("real_child", true).put("catalogue_crud", true)
-                    .put("public_pwa_discovery",true).put("owner_isolation", true).put("origin_observed_launch", true).put("dedicated_controls", true)
+                    .put("public_pwa_discovery",true).put("second_public_pwa_discovery", secondPublicPwaDiscovery)
+                    .put("second_saved_as_website_fallback", !secondPublicPwaDiscovery)
+                    .put("owner_isolation", true).put("origin_observed_launch", true).put("dedicated_controls", true)
                     .put("separate_hidden_pin_reauthentication",true).put("wrong_pin_and_cancel_no_origin_request",true)
                     .put("document_download_encrypted_payload_verified",true).put("document_native_chooser_confirmed",true)
                     .put("document_upload_origin_hash_verified",true)
@@ -721,3 +724,4 @@ class HiddenPrivateAppsLive178Test {
         }
     }
 }
+

@@ -94,6 +94,7 @@ jobs:
             python3 scripts/verify_sanctuary_browser_scope.py
             PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
             PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_build99_broad_batches.py
+            PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py
             node --test scripts/tests/*.test.cjs
           } 2>&1 | tee app/build/full99/host-security.txt
       - name: Start disposable security fixtures
@@ -167,3 +168,4 @@ jobs:
             app/build/home2-evidence/launcher-process-70
             app/build/home2-evidence/backup-restart62
             app/build/test-results/testDebugUnitTest
+

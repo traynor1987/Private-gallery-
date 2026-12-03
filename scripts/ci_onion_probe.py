@@ -29,7 +29,7 @@ def guard():
 def stop(root):
     evidence = Path("app/build/acceptance-diagnostics/onion-fixture")
     evidence.mkdir(parents=True, exist_ok=True)
-    for name in ("fixture.log", "client.log", "client-readiness.txt", "backend-requests.txt", "fixture-health.txt", "interactive-events.jsonl", "evidence179-events.jsonl", "evidence179-ready", "evidence179-tls-readiness.json", "fixture.crt", "fixture-ca.crt"):
+    for name in ("fixture.log", "client.log", "client-readiness.txt", "client-readiness-attempt-1.txt", "client-recovery.txt", "backend-requests.txt", "fixture-health.txt", "interactive-events.jsonl", "evidence179-events.jsonl", "evidence179-ready", "evidence179-tls-readiness.json", "fixture.crt", "fixture-ca.crt"):
         if (root / name).exists():
             shutil.copyfile(root / name, evidence / name)
     outcomes={}
@@ -111,6 +111,38 @@ def retrieve_exact(root, hostname, expected, port, poll, report):
     raise RuntimeError("Controlled onion not retrievable by an independent Tor client")
 
 
+def recover_independent_retrieval(root, hostname, expected):
+    """Replace one stalled owned client without retrying an app assertion."""
+    readiness = root / "client-readiness.txt"
+    if readiness.exists():
+        shutil.copyfile(readiness, root / "client-readiness-attempt-1.txt")
+    outcome = processes179.stop_file(root / "client.identity.json")
+    if outcome != "stopped":
+        raise RuntimeError("Independent fixture Tor client recovery refused: " + outcome)
+    for name in ("client.identity.json", "client.pid", "client.port"):
+        (root / name).unlink(missing_ok=True)
+    shutil.rmtree(root / "client", ignore_errors=True)
+    receipt = root / "client-recovery.txt"
+    receipt.write_text("reason=independent-client-unreachable\nmaximum_restarts=1\n")
+    try:
+        verify_independent_retrieval(root, hostname, expected)
+    except Exception:
+        with receipt.open("a") as output:
+            output.write("retry=FAIL\n")
+        raise
+    with receipt.open("a") as output:
+        output.write("retry=PASS\n")
+
+
+def retrieve_with_one_client_recovery(root, hostname, expected, port, report):
+    try:
+        retrieve_exact(root, hostname, expected, port, lambda: None, report)
+    except RuntimeError as error:
+        if str(error) != "Controlled onion not retrievable by an independent Tor client":
+            raise
+        recover_independent_retrieval(root, hostname, expected)
+
+
 def retrieve_tls(root, hostname):
     """Exact HTTPS through independent socks5h; ordinary CA and hostname validation."""
     if re.fullmatch(r'[a-z2-7]{56}\.onion', hostname) is None:
@@ -153,7 +185,9 @@ def verify_fixture(root, phase):
     hostname = (root / "service/hostname").read_text().strip()
     expected = (root / "response").read_text()
     report = root / "client-readiness.txt"
-    retrieve_exact(root, hostname, expected, int((root / "client.port").read_text()), lambda: None, report)
+    retrieve_with_one_client_recovery(
+        root, hostname, expected, int((root / "client.port").read_text()), report
+    )
     if (root / "evidence179-enabled").is_file():
         retrieve_tls(root, hostname)
     with (root / "fixture-health.txt").open("a") as history:
@@ -296,3 +330,4 @@ if __name__ == "__main__":
             evidence.write_text("Controlled onion setup failed: " + type(error).__name__ + "; numeric bootstrap phases=" + ",".join(phases) + "\n")
             stop(fixture_root)
             raise
+
