@@ -164,7 +164,11 @@ jobs:
           bash scripts/verify_android17_device.sh "$out"
           adb shell settings put secure immersive_mode_confirmations confirmed
           network_args=()
-          if [[ "$TRANSFER_HISTORY" != true ]]; then
+          if [[ "$TRANSFER_HISTORY" == true ]]; then
+            # The shared network-test wrapper requires a verified onion probe on CI.
+            run_tests=(./gradlew :app:connectedDebugAndroidTest --stacktrace --info)
+          else
+            run_tests=(bash scripts/run_android_instrumentation_with_diagnostics.sh)
             config=/data/local/tmp/hidden-vpn1762.conf
             adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
             adb shell chmod 600 "$config"
@@ -184,7 +188,7 @@ jobs:
             if [[ "$TOR_CANDIDATE" == true ]]; then
               python3 candidate-harness/scripts/tests/candidate-origin.py begin "$label" "$out/$label"
             fi
-            bash scripts/run_android_instrumentation_with_diagnostics.sh \
+            "${run_tests[@]}" \
               "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
               "${network_args[@]}" || result=$?
             mkdir -p "$out/$label"

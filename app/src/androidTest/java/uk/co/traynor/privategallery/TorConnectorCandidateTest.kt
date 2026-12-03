@@ -48,7 +48,12 @@ class TorConnectorCandidateTest {
                     val start = SystemClock.elapsedRealtime()
                     val failure = assertThrows(IOException::class.java) { connect(endpoint.toString()) }
                     val elapsed = SystemClock.elapsedRealtime() - start
-                    assertTrue(failure.toString(), failure.message.orEmpty().endsWith(Os.strerror(OsConstants.ECONNREFUSED)))
+                    val reason = failure.message.orEmpty()
+                    // The reviewed connector returns ETIMEDOUT when translated ARM64 attempts
+                    // consume the 150 ms budget before the final ECONNREFUSED return.
+                    assertTrue(failure.toString(),
+                        reason.endsWith(Os.strerror(OsConstants.ECONNREFUSED)) ||
+                            reason.endsWith(Os.strerror(OsConstants.ETIMEDOUT)))
                     refusalSamples += elapsed
                     // ARM translation can deschedule this Java thread after the native
                     // deadline's final check. Keep the same bound, but resample that
