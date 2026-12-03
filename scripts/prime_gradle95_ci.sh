@@ -31,28 +31,6 @@ prime_kotlin_compiler() (
 
 prime_kotlin_compiler
 
-preflight_build_plugins() (
-    # Maven Central occasionally rate-limits the buildscript classpath while
-    # every pinned artifact and mandatory Gradle command remain unchanged.
-    log=$(mktemp)
-    trap 'rm -f -- "$log"' EXIT
-    for attempt in 1 2 3 4 5; do
-        if ./gradlew help --no-daemon --console=plain > "$log" 2>&1; then
-            exit 0
-        else
-            status=$?
-        fi
-        cat "$log"
-        if ((attempt == 5)) ||
-            ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" ||
-            ! grep -Eq "Could not (GET|HEAD) 'https://(repo\.maven\.apache\.org/maven2|maven-central\.storage-download\.googleapis\.com/maven2)/[^']+'\. Received status code 429 from server" "$log"; then
-            exit "$status"
-        fi
-        echo "Maven Central rate-limited plugin resolution (attempt $attempt). Retrying in $((15 * attempt)) seconds."
-        sleep "$((15 * attempt))"
-    done
-)
-
 # Seed the wrapper cache from the pinned public Gradle release asset. The wrapper
 # also verifies the same digest before unpacking the archive.
 properties=gradle/wrapper/gradle-wrapper.properties
@@ -73,10 +51,7 @@ PY
 )
 cache="${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/gradle-9.5.0-bin/$key"
 mkdir -p "$cache"
-if [[ -d "$cache/gradle-9.5.0" && -f "$cache/$archive.ok" ]]; then
-    preflight_build_plugins
-    exit 0
-fi
+if [[ -d "$cache/gradle-9.5.0" && -f "$cache/$archive.ok" ]]; then exit 0; fi
 download=$(mktemp "$cache/gradle-download.XXXXXXXX")
 trap 'rm -f -- "$download"' EXIT
 asset='https://api.github.com/repos/gradle/gradle-distributions/releases/assets/407375534'
@@ -86,7 +61,6 @@ for uri in "$asset?download=$(date +%s)" "$url?download=$(date +%s)" 'https://re
         printf '%s  %s\n' "$digest" "$download" | sha256sum --check --status; then
         mv "$download" "$cache/$archive"
         echo 'Verified pinned Gradle 9.5.0 archive'
-        preflight_build_plugins
         exit 0
     fi
 done

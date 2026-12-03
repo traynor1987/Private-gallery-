@@ -47,6 +47,7 @@ jobs:
           ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
           bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           sudo chmod 666 /dev/kvm
       - name: Run same isolated cases

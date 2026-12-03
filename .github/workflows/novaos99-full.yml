@@ -61,6 +61,7 @@ jobs:
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           apk=app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt

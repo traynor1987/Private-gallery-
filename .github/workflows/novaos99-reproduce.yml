@@ -122,6 +122,7 @@ jobs:
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
           if [[ "$TOR_CANDIDATE" == true ]]; then ./gradlew :app:resolvePublisherTorReference --console=plain; fi
           ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           if [[ "$TOR_CANDIDATE" == true ]]; then

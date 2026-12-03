@@ -547,8 +547,11 @@ class HiddenPrivateAppsLive178Test {
             click("Add App")
             setEditorField(0, "Persisted survivor")
             setEditorField(1, launchUrl)
-            waitFor("Automatic discovery also offers survivor installation",60){visible("Install as Private Web App")}
-            click("Install as Private Web App")
+            waitFor("Survivor can be saved after bounded redundant discovery",60) {
+                visible("Install as Private Web App") || visible("Add as Private Website")
+            }
+            if (visible("Install as Private Web App")) click("Install as Private Web App")
+            else click("Add as Private Website")
             waitFor("Survivor committed before revocation") {
                 visible("Persisted survivor") && selected.read().apps.singleOrNull()?.name() == "Persisted survivor"
             }

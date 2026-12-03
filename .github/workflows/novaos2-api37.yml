@@ -39,21 +39,7 @@ jobs:
       - name: Compile the debug app and run JVM tests
         run: |
           bash scripts/prime_gradle95_ci.sh
-          if [[ "$GITHUB_REF" == refs/heads/feature/novaos2-wave-a ]]; then
-            # Resolve the build plugins before running any compile or test task.
-            log=$(mktemp)
-            trap 'rm -f -- "$log"' EXIT
-            for attempt in 1 2 3 4 5; do
-              if ./gradlew help --no-daemon --console=plain > "$log" 2>&1; then break; else status=$?; fi
-              cat "$log"
-              if (( attempt == 5 )) || ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" ||
-                 ! grep -Eq "Could not (GET|HEAD) 'https://(repo\.maven\.apache\.org/maven2|maven-central\.storage-download\.googleapis\.com/maven2)/[^']+'\. Received status code 429 from server" "$log"; then
-                exit "$status"
-              fi
-              echo "Maven Central rate-limited plugin resolution (attempt $attempt). Retrying in $((15 * attempt)) seconds."
-              sleep "$((15 * attempt))"
-            done
-          fi
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Enable emulator hardware acceleration
         run: sudo chmod 666 /dev/kvm
