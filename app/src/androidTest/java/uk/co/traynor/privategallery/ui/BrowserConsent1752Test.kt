@@ -159,6 +159,14 @@ class BrowserConsent1752Test {
         compose.waitUntil(5000) { js("window.fixtureTrustedClick === '$id'") == "true" }
     }
 
+    private fun tapAndWaitForNormalClicks(expected: Int) {
+        tap("normal")
+        // WebView dispatch can complete after Android's main queue is idle.
+        // Wait for the real trusted click result instead of sampling it immediately.
+        compose.waitUntil(5000) { js("window.normalClicks") == expected.toString() }
+        assertEquals(expected.toString(),js("window.normalClicks"))
+    }
+
     private fun verify(dark: Boolean, transformed: Boolean) {
         mount();load(dark,transformed)
         compose.waitUntil(10000) {compose.runOnIdle {session.activeWebView().isAttachedToWindow && session.activeWebView().width>0 && session.activeWebView().height>0}}
@@ -209,11 +217,10 @@ class BrowserConsent1752Test {
         assertEquals("true",js("document.getElementById('agreed').checked"))
         tap("accept")
         compose.waitUntil(5000){js("document.getElementById('consent').open")=="false"}
-        tap("normal")
-        assertEquals("1",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(1)
         assertEquals("true",js("localStorage.getItem('consent1752')==='manual' && document.cookie.includes('consent1752=manual')"))
         compose.runOnIdle {session.activeWebView().onPause();session.activeWebView().onResume();session.activeWebView().requestFocus()}
-        tap("normal");assertEquals("2",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(2)
         // Actual HTML input -> production picker UI -> explicit final confirmation -> local file bytes.
         // This fixture only constructs multipart bytes; it never sends a network request.
         assertEquals(0,uploadCalls.get())
@@ -230,7 +237,7 @@ class BrowserConsent1752Test {
         assertEquals(1,uploadCalls.get())
         compose.waitUntil(5000){js("document.getElementById('consent').open")=="true"}
         tap("decline");assertEquals("false",js("document.getElementById('consent').open"))
-        tap("normal");assertEquals("3",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(3)
         // Resize the real retained AndroidView host, preserving its document and modal state.
         val retainedView=compose.runOnIdle {session.activeWebView()}
         val wide=js("innerWidth").toInt()
@@ -245,7 +252,7 @@ class BrowserConsent1752Test {
         compose.runOnIdle {narrow.value=false}
         compose.waitUntil(10000){js("innerWidth").toInt()==wide}
         compose.runOnIdle {assertSame("Restoring width must retain the WebView",retainedView,session.activeWebView())}
-        tap("normal");assertEquals("4",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(4)
         java.io.File(output,"upload-resize.json").writeText(org.json.JSONObject().put("syntheticPngSha256",pngHash).put("uploadBytes",png.size)
             .put("explicitPrepareCalls",uploadCalls.get()).put("multipartLength",js("window.fixtureMultipartLength").toInt()).put("wideViewport",wide).put("narrowViewport",small).put("restoredViewport",js("innerWidth").toInt()).toString(2))
         // Same-origin reload fixture verifies persisted state without external navigation.
