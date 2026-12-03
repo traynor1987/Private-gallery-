@@ -117,6 +117,7 @@ jobs:
           fi
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh
       - name: Run complete Android 17 security regression
         uses: reactivecircus/android-emulator-runner@v2
         with:

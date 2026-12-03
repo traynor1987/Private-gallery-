@@ -154,6 +154,7 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh
       - name: Prepare small batches
         run: |
           cat > "$RUNNER_TEMP/reproduce.sh" <<'BATCH'

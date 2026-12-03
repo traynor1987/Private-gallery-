@@ -42,7 +42,9 @@ jobs:
           bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Enable emulator hardware acceleration
-        run: sudo chmod 666 /dev/kvm
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
       - name: Run API 37 feature regressions
         uses: reactivecircus/android-emulator-runner@v2
         with:

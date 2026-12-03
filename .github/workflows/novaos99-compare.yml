@@ -50,6 +50,7 @@ jobs:
           bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
       - name: Run same isolated cases
         uses: reactivecircus/android-emulator-runner@v2
         with:
