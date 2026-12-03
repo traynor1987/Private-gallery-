@@ -101,7 +101,7 @@ class TorFixtureTest(unittest.TestCase):
                 self.fail(f'Missing {kind}')
 
             progress = wait_for('slow-write-progress')
-            self.assertEqual(progress['backend_bytes_written'], 1024)
+            self.assertEqual(progress['backend_bytes_written'], 2048)
             self.assertFalse(any(event['kind'] == 'slow-closed' for event in events()))
             connection.shutdown(socket.SHUT_WR)
             closure = wait_for('slow-closed')
