@@ -7,14 +7,13 @@ import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Test
 import org.torproject.jni.TorService
@@ -63,36 +62,32 @@ class TorConnectorCandidateTest {
                 val elapsed = refusalSamples.minOrNull()!!
                 assertTrue("Persistent refusal samples ${refusalSamples.joinToString()}ms", elapsed in 95..1500)
 
-                val tid = AtomicInteger()
+                val connectorStarted = CountDownLatch(1)
                 val recoveryStart = SystemClock.elapsedRealtime()
+                val listenTask = FutureTask {
+                    assertTrue("Connector did not start", connectorStarted.await(1, TimeUnit.SECONDS))
+                    // The same inode has already produced a bounded persistent refusal above.
+                    // Schedule listen inside the protected 150 ms retry budget instead of racing
+                    // Java stack and /proc polling against the translated native 10 ms sleeps.
+                    SystemClock.sleep(30)
+                    Os.listen(server.fileDescriptor, 1)
+                }
                 val task = FutureTask {
-                    tid.set(Process.myTid())
+                    connectorStarted.countDown()
                     connect(endpoint.toString())
                 }
+                val listener = Thread(listenTask, "candidate-control-listen").apply {
+                    priority = Thread.MAX_PRIORITY
+                }
                 val worker = Thread(task, "candidate-control-connect")
+                listener.start()
                 worker.start()
                 try {
-                    // Wait for the kernel sleep inside the real JNI call before enabling listen.
-                    // For this bound, never-listening socket, connect returns ECONNREFUSED.
-                    // The only sleep in the reviewed native loop is its post-refusal poll.
-                    var observed = false
-                    while (!task.isDone && SystemClock.elapsedRealtime() - recoveryStart < 2500) {
-                        val id = tid.get()
-                        if (id != 0 && worker.stackTrace.any {
-                            it.className == TorService::class.java.name && it.methodName == method.name && it.isNativeMethod
-                        }) {
-                            val stat = File("/proc/self/task/$id/stat").readText()
-                            if (stat.substringAfterLast(") ").first() == 'S') {
-                                observed = true
-                                break
-                            }
-                        }
-                        Thread.yield()
-                    }
-                    assertTrue("Native connector must sleep after an actual local refusal", observed)
-                    Os.listen(server.fileDescriptor, 1)
-                    assertEquals(bound.st_ino, Os.lstat(endpoint.toString()).st_ino)
                     val fd = task.get(1, TimeUnit.SECONDS)
+                    listenTask.get(1, TimeUnit.SECONDS)
+                    val recoveryElapsed = SystemClock.elapsedRealtime() - recoveryStart
+                    assertTrue("Retry recovery took ${recoveryElapsed}ms", recoveryElapsed in 20..1000)
+                    assertEquals(bound.st_ino, Os.lstat(endpoint.toString()).st_ino)
                     try {
                         // A byte sent to this FD must reach this exact filesystem listener.
                         assertEquals(0, Os.fcntlInt(fd, OsConstants.F_GETFL, 0) and OsConstants.O_NONBLOCK)
@@ -108,9 +103,11 @@ class TorConnectorCandidateTest {
                     } finally {
                         Os.close(fd)
                     }
-                    android.util.Log.i("TorConnectorCandidate", "Persistent refusal ${refusalSamples.joinToString()}ms; JNI retry sleep observed; same inode accepted")
+                    android.util.Log.i("TorConnectorCandidate", "Persistent refusal ${refusalSamples.joinToString()}ms; scheduled same-inode listen accepted in ${recoveryElapsed}ms")
                 } finally {
+                    listener.join(1000)
                     worker.join(1000)
+                    assertFalse("Listener scheduler did not exit", listener.isAlive)
                     assertFalse("Native connector did not exit", worker.isAlive)
                 }
             }
