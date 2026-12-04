@@ -125,7 +125,7 @@ def validate_private_apps_result(path):
             or data["second_discovery_scope_present"] is not True
             or not isinstance(report, str)
             or "Compatible private web app:" not in report
-            or "Runs inside Private Gallery" not in report):
+            or "Runs inside NovaOS" not in report):
         raise ValueError("Incomplete Android Private Apps Tor discovery receipt")
 
 
@@ -205,3 +205,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 4 or sys.argv[1] not in ("begin", "end"):
         raise SystemExit("Usage: build99_tor_origin.py begin|end SELECTOR BATCH_DIRECTORY")
     capture(sys.argv[1], sys.argv[2], Path(sys.argv[3]))
+

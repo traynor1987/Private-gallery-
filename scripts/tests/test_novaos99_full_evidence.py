@@ -69,7 +69,7 @@ class CompleteAndroidEvidenceTest(unittest.TestCase):
                 "second_saved_as_website_fallback": False,
                 "second_discovery_scope_present": True,
                 "second_discovery_report":
-                    "Compatible private web app: standalone. Runs inside Private Gallery; "
+                    "Compatible private web app: standalone. Runs inside NovaOS; "
                     "push and background execution are unsupported.",
             }
             result = additional / PRIVATE_APP_RESULT
