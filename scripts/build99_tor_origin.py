@@ -108,13 +108,25 @@ PRIVATE_APP_CHECKS = {
     "document_upload_origin_hash_verified", "same_uid_unclaimed_caller_denied", "authentication_revoked",
     "dirty_editor_not_committed", "old_authority_denied_after_reauthentication", "catalogue_survived_reauthentication",
 }
+PRIVATE_APP_DISCOVERY_PROOF = {
+    "second_public_pwa_discovery", "second_saved_as_website_fallback",
+    "second_discovery_scope_present", "second_discovery_report",
+}
 
 
 def validate_private_apps_result(path):
     data = json.loads(path.read_text())
-    if set(data) != PRIVATE_APP_CHECKS | {"mode"} or data["mode"] != "TOR_ONLY" or not all(
+    if set(data) != PRIVATE_APP_CHECKS | PRIVATE_APP_DISCOVERY_PROOF | {"mode"} or data["mode"] != "TOR_ONLY" or not all(
             data[key] is True for key in PRIVATE_APP_CHECKS):
         raise ValueError("Incomplete Android Private Apps Tor security receipt")
+    report = data["second_discovery_report"]
+    if (data["second_public_pwa_discovery"] is not True
+            or data["second_saved_as_website_fallback"] is not False
+            or data["second_discovery_scope_present"] is not True
+            or not isinstance(report, str)
+            or "Compatible private web app:" not in report
+            or "Runs inside Private Gallery" not in report):
+        raise ValueError("Incomplete Android Private Apps Tor discovery receipt")
 
 
 def collect_private_apps(output, batch):
