@@ -63,7 +63,15 @@ class CompleteAndroidEvidenceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing"):
                 collect_private_apps(additional, batch)
             self.assertEqual({p.name for p in batch.iterdir()}, {diagnostic})
-            record = {key: True for key in PRIVATE_APP_CHECKS} | {"mode": "TOR_ONLY"}
+            record = {key: True for key in PRIVATE_APP_CHECKS} | {
+                "mode": "TOR_ONLY",
+                "second_public_pwa_discovery": True,
+                "second_saved_as_website_fallback": False,
+                "second_discovery_scope_present": True,
+                "second_discovery_report":
+                    "Compatible private web app: standalone. Runs inside Private Gallery; "
+                    "push and background execution are unsupported.",
+            }
             result = additional / PRIVATE_APP_RESULT
             result.write_text(json.dumps(record | {"owner_isolation": False}))
             with self.assertRaisesRegex(ValueError, "Incomplete"):
@@ -144,3 +152,4 @@ class CompleteAndroidEvidenceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
