@@ -361,7 +361,26 @@ class NativeTorIsolation1762Test {
                         observed(path,host){it.optString("path")=="/upload-image" && it.optString("method")=="GET"}
                 }
                 // Chromium can expose a native file input by its current selection instead of its aria-label.
-                clickWeb("Choose Tor upload", alternateText="No file chosen")
+                try {
+                    clickWeb("Choose Tor upload", alternateText="No file chosen")
+                } catch (failure: AssertionError) {
+                    // Preserve the platform capture, including secure-window redaction, before teardown.
+                    runCatching {
+                        val output = checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir"))
+                        automation.takeScreenshot()?.let { screenshot ->
+                            try {
+                                File(output, "native-tor-upload-timeout.png").outputStream().use {
+                                    check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                                }
+                            } finally {
+                                screenshot.recycle()
+                            }
+                        }
+                    }.onFailure {
+                        android.util.Log.w("NativeTor1762", "Upload timeout capture unavailable: ${it.javaClass.simpleName}")
+                    }
+                    throw failure
+                }
                 waitFor("Actual JS-off child renders its upload chooser") {nodes().any {it.text?.toString()=="Choose from Hidden Space"}}
                 click("Tor eligible fixture.png");click("Allow upload")
                 // Inspect only the grant already minted by the real separate owner confirmation.
