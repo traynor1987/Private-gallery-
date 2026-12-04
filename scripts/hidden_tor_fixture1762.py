@@ -19,7 +19,9 @@ DOCUMENT = b'Private Apps document download fixture 178\n'
 DOCUMENT_UPLOAD = b'Private Apps document upload fixture 178\n'
 IMAGE_UPLOAD_PAGE = b'''<!doctype html><meta name="viewport" content="width=device-width"><title>Tor image upload</title>
 <h1>Tor fixture image upload</h1><form method="POST" action="/uploaded" enctype="multipart/form-data">
-<input aria-label="Choose Tor upload" type="file" name="file" accept="image/png"><button>Upload Tor image</button></form>'''
+<label for="tor-upload-file">Choose Tor upload</label>
+<div><input id="tor-upload-file" aria-label="Choose Tor upload" type="file" name="file" accept="image/png"></div>
+<div><button type="submit">Upload Tor image</button></div></form>'''
 HTML = b'''<!doctype html><meta name="viewport" content="width=device-width"><title>Tor native fixture</title>
 <link rel="manifest" href="/manifest178.json"><h1>Tor native fixture</h1>
 <a href="/private-app-document178.txt" download="private-app-document178.txt">Download app document</a>
