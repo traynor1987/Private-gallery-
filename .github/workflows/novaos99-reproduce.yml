@@ -12,7 +12,7 @@ permissions:
   actions: read
 jobs:
   reproduce:
-    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]') || contains(github.event.head_commit.message, '[build99-transfer-history]') || contains(github.event.head_commit.message, '[build99-release-blockers]') || contains(github.event.head_commit.message, '[build99-second-discovery]') || contains(github.event.head_commit.message, '[build99-native-tor-upload]'))
+    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]') || contains(github.event.head_commit.message, '[build99-transfer-history]') || contains(github.event.head_commit.message, '[build99-release-blockers]') || contains(github.event.head_commit.message, '[build99-second-discovery]') || contains(github.event.head_commit.message, '[build99-native-tor-upload]') || contains(github.event.head_commit.message, '[build99-prompt-diagnostic]'))
     env:
       FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
       FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
@@ -26,6 +26,7 @@ jobs:
       RELEASE_BLOCKERS: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-release-blockers]') }}
       SECOND_DISCOVERY: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-second-discovery]') }}
       NATIVE_TOR_UPLOAD: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-native-tor-upload]') }}
+      PROMPT_DIAGNOSTIC: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-prompt-diagnostic]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -42,7 +43,7 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Validate frozen Build 99 source
         run: |
-          if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true || "$TRANSFER_HISTORY" == true || "$RELEASE_BLOCKERS" == true || "$SECOND_DISCOVERY" == true || "$NATIVE_TOR_UPLOAD" == true ]]; then
+          if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true || "$TRANSFER_HISTORY" == true || "$RELEASE_BLOCKERS" == true || "$SECOND_DISCOVERY" == true || "$NATIVE_TOR_UPLOAD" == true || "$PROMPT_DIAGNOSTIC" == true ]]; then
             test "$TOR_CANDIDATE" = false
             python3 scripts/verify_sanctuary_browser_scope.py
             echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
@@ -52,6 +53,9 @@ jobs:
             fi
             if [[ "$NATIVE_TOR_UPLOAD" == true ]]; then
               git diff --exit-code dc7a33034f5011e9979046e80fb345ed9d990e8c HEAD -- app ':!app/src/androidTest'
+            fi
+            if [[ "$PROMPT_DIAGNOSTIC" == true ]]; then
+              git diff --exit-code 5ccef58f00a572f981077a1176be13e6879a2504 HEAD -- app
             fi
           else
             git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
@@ -240,6 +244,11 @@ jobs:
             done
             [[ "$home_ready" == true ]]
           }
+          if [[ "$PROMPT_DIAGNOSTIC" == true ]]; then
+            stock_home_preflight
+            batch prompt-diagnostic 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#coverDarkCreateImageChoicesReferencesDiagnosticsAndConsentFitAtLargeText'
+            exit "$failed"
+          fi
           if [[ "$NATIVE_TOR_UPLOAD" == true ]]; then
             stock_home_preflight
             python3 scripts/ci_onion_probe.py --verify diagnostic-before
@@ -430,7 +439,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.NATIVE_TOR_UPLOAD == 'true' && 'build99-native-tor-upload-result' || env.SECOND_DISCOVERY == 'true' && 'build99-second-discovery-result' || env.RELEASE_BLOCKERS == 'true' && 'build99-release-blocker-results' || env.TRANSFER_HISTORY == 'true' && 'build99-transfer-history-result' || env.FIVE_FAILURES == 'true' && 'build99-five-failure-results' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          name: ${{ env.PROMPT_DIAGNOSTIC == 'true' && 'build99-prompt-diagnostic-result' || env.NATIVE_TOR_UPLOAD == 'true' && 'build99-native-tor-upload-result' || env.SECOND_DISCOVERY == 'true' && 'build99-second-discovery-result' || env.RELEASE_BLOCKERS == 'true' && 'build99-release-blocker-results' || env.TRANSFER_HISTORY == 'true' && 'build99-transfer-history-result' || env.FIVE_FAILURES == 'true' && 'build99-five-failure-results' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
           if-no-files-found: error
           path: |
             app/build/build99-reproduction
