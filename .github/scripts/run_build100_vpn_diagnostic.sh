@@ -6,8 +6,17 @@ set -euo pipefail
 repo=traynor1987/Private-gallery-
 ref=refs/heads/diagnostics/novaos-build100-vpn-readiness
 workflow=.github/workflows/novaos-build100-vpn-diagnostic.yml
-candidate=e88d3670e900dc82fe26ee8985eca855f087e197
-tree=1b1f57ea8780c20cfa2927ffe80980b6817eaf36
+case "${NOVAOS_VPN_DIAGNOSTIC_CASE:-}" in
+    build100)
+        candidate=07f04450cc50ae07a25a301b8f43f20020d3965e
+        tree=3520c6f0b61aaa1033b6b6151954a05c3659b25c
+        ;;
+    build99-control)
+        candidate=e88d3670e900dc82fe26ee8985eca855f087e197
+        tree=1b1f57ea8780c20cfa2927ffe80980b6817eaf36
+        ;;
+    *) exit 64 ;;
+esac
 case_name=uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnLive1762Test#nativeChildPostsFormsUploadsAndRevokesOnOwnedVpn
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
    "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == "$repo" &&
@@ -106,6 +115,33 @@ stop_fixture() {
     return "$status"
 }
 
+# Uses the existing full-lane stock launcher preflight before any test starts.
+stock_home_preflight() {
+    local launcher=com.google.android.apps.nexuslauncher
+    local recovered=false home_ready=false focus power
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
+    for attempt in {1..30}; do
+        focus=$(adb shell dumpsys window displays | tr -d '\r' | awk '/mCurrentFocus=/ { print }')
+        power=$(adb shell dumpsys power | tr -d '\r' | awk '/^[[:space:]]*mWakefulness=/ { print }')
+        if [[ "$focus" == *"Application Not Responding: $launcher}"* && "$recovered" == false ]]; then
+            recovered=true
+            adb shell am force-stop --user current "$launcher"
+            adb shell am start --user current -a android.intent.action.MAIN -c android.intent.category.HOME -p "$launcher"
+        elif [[ "$focus" == *'Application Not Responding'* ]]; then
+            echo "Unexpected or persistent emulator ANR before Build 99 security batch: $focus" >&2
+            return 1
+        elif [[ "$focus" == *" u0 $launcher/"* && "$power" == *'mWakefulness=Awake'* ]]; then
+            home_ready=true
+            break
+        elif ((attempt == 1)); then
+            adb shell input keyevent KEYCODE_HOME
+        fi
+        sleep 1
+    done
+    [[ "$home_ready" == true ]]
+}
+
 exercise() {
     [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
     bash scripts/verify_android17_device.sh "$out"
@@ -115,6 +151,12 @@ exercise() {
     adb shell input keyevent KEYCODE_WAKEUP
     adb shell wm dismiss-keyguard
     adb shell settings put secure immersive_mode_confirmations confirmed
+    if stock_home_preflight > "$out/launcher-preflight.txt" 2>&1; then
+        echo "Stock launcher foreground and awake" >> "$out/launcher-preflight.txt"
+    else
+        cat "$out/launcher-preflight.txt" >&2
+        return 1
+    fi
     adb shell date -u > "$out/device-time.txt"
     date -u > "$out/runner-time.txt"
     adb shell dumpsys webviewupdate > "$out/webview.txt"
