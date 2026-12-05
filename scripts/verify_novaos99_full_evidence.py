@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require a complete, zero-skip Android 17 result from the frozen Build 99 tree."""
+"""Require a complete, zero-skip Android 17 result from the frozen NovaOS source."""
 
 import hashlib
 import json
@@ -39,6 +39,18 @@ TOR_CONTROL_CASES = {
     f"{BROWSER}.HiddenRuntimeFailureTest#revokedNativeAuthorityClosesStalledUnixPeerAndDeniesReuse",
 }
 MANIFEST = Path(__file__).with_name("evidence179_cases.json")
+WAVE_B_CASES = {f"{PACKAGE}.novaos2.{case}" for case in (
+    "WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation",
+    "working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift",
+    "working.WorkingModeUiTest#coverMissingTrackerExplainsUnavailableSourceAndOffersNoUnboundWidget",
+    "working.WorkingModeUiTest#innerScheduledWorkingShiftStartsOnceWithoutDriving",
+    "working.WorkingModeUiTest#coverVehicleSettingsMaskIdentifierAndUseAProtectedChooser",
+    "desktop.DesktopModeUiTest#innerSplitPersistsAcrossCoverTransitionAndUsesNativeAppRoute",
+    "desktop.DesktopModeUiTest#coverKeyboardShortcutSelectsGamingInTheProductionShell",
+    "desktop.DesktopModeUiTest#AndroidPlacementUsesLauncherIntentAndDeniesUnavailableOrPrivateTargets",
+    "desktop.DesktopModeUiTest#taskbarChecksForegroundAndReportsRejectedPlacement",
+    "desktop.DesktopModeUiTest#savedPresetAndCoverPanelSurviveStateRestoration",
+)}
 
 
 def require(condition, message):
@@ -149,7 +161,7 @@ def integrated_tor_binary_evidence(build, source, apk, provenance_path):
                 arm64_runtime_receipt_sha256=sha256_file(proof), tor_provenance_sha256=provenance_hash)
 
 
-def verify(build, source, tree):
+def verify(build, source, tree, *, wave_b=False):
     require(re.fullmatch(r"[a-f0-9]{40}", source) and re.fullmatch(r"[a-f0-9]{40}", tree), "Bad source identity")
     out = build / "full99"
     same_text(out / "source-sha.txt", source)
@@ -242,13 +254,25 @@ def verify(build, source, tree):
     apk = build / "outputs" / "apk" / "debug" / "app-debug.apk"
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()
     same_text(routes / "apk-sha256.txt", f"{digest}  {apk}")
-    receipt = dict(source_sha=source, source_tree=tree, version_code=99, api_level=37, decision="PASS",
+    receipt = dict(source_sha=source, source_tree=tree, version_code=100 if wave_b else 99,
+                   api_level=37, decision="PASS",
                    tor_origin_completed_gets=origin_gets, tor_refusal_cases=sorted(REFUSALS),
                    **integrated_tor_binary_evidence(build, source, apk,
                        Path(__file__).resolve().parents[1] / "docs/novaos2/review/tor-release-provenance.json"),
                    android_cases=len(inventory), broad_cases=len(broad), jvm_cases=len(jvm),
                    debug_apk_sha256=digest, backup_restart_boundaries=backup_boundaries,
                    owned_route_cases=len(evidence_cases), guardian_checkpoints=len(GUARDIAN_REPORTS))
+    if wave_b:
+        require(WAVE_B_CASES <= broad, "Missing required Wave B Android cases")
+        badging = (out / "debug-apk-badging.txt").read_text()
+        debug_identity = (
+            f"package: name='{PACKAGE}.hiddenprototype' "
+            "versionCode='71' versionName='1.7.38.7-TEST-ONLY'"
+        )
+        require(any(line.startswith(debug_identity) for line in badging.splitlines()),
+                "Wrong APK identity for the full Wave B debug fixture")
+        receipt.update(version_name="2.1.0", debug_apk_version_code=71,
+                       debug_apk_version_name="1.7.38.7-TEST-ONLY", wave_b_cases=sorted(WAVE_B_CASES))
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
 
@@ -258,5 +282,7 @@ if __name__ == "__main__":
         print(",".join(sorted(fixture_selectors() | manifest_cases())))
     elif len(sys.argv) == 4:
         verify(Path(sys.argv[1]), *sys.argv[2:])
+    elif len(sys.argv) == 5 and sys.argv[1] == "--wave-b-candidate":
+        verify(Path(sys.argv[2]), *sys.argv[3:], wave_b=True)
     else:
-        raise SystemExit("Usage: verify_novaos99_full_evidence.py BUILD SOURCE_SHA TREE_SHA")
+        raise SystemExit("Usage: verify_novaos99_full_evidence.py [--wave-b-candidate] BUILD SOURCE_SHA TREE_SHA")

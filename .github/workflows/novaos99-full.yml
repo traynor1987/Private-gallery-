@@ -1,7 +1,7 @@
 name: NovaOS Build 99 full Android 17 security
 on:
   push:
-    branches: [feature/novaos2-wave-a]
+    branches: [feature/novaos2-wave-a, feature/novaos2-wave-b]
 
 permissions:
   contents: read
@@ -11,8 +11,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  wave_b_focus:
+    name: Exact-source Wave B focused prerequisite
+    if: github.repository == 'traynor1987/Private-gallery-' && (github.ref == 'refs/heads/feature/novaos2-wave-b' && contains(github.event.head_commit.message, '[novaos-wave-b-full]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Require the exact focused Android 17 run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/verify_novaos99_full_context.sh
+          python3 scripts/verify_novaos_wave_b_focused.py "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+  wave_b_debug_upgrade:
+    needs: wave_b_focus
+    name: Populated Build 99 to 100 debug upgrade
+    if: github.repository == 'traynor1987/Private-gallery-' && (github.ref == 'refs/heads/feature/novaos2-wave-b' && contains(github.event.head_commit.message, '[novaos-wave-b-full]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Set up Android 17 and verify unsigned upgrade context
+        run: |
+          bash scripts/verify_novaos99_full_context.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-wave-b-upgrade-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          mkdir -p app/build/wave-b-debug-upgrade
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/wave-b-debug-upgrade/android17-sdk.json
+      - name: Build the two isolated debug packages from their pinned sources
+        run: bash scripts/run_novaos_wave_b_debug_upgrade.sh prepare
+      - name: Prepare fresh emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
+      - name: Verify populated Hidden and launcher state through update and restart
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: wave-b-debug-upgrade
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio
+          script: bash scripts/run_novaos_wave_b_debug_upgrade.sh exercise
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: novaos-wave-b-debug-upgrade-evidence
+          if-no-files-found: error
+          path: app/build/wave-b-debug-upgrade
   final_four:
-    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
+    needs: wave_b_focus
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' &&
+          (((github.ref == 'refs/heads/feature/novaos2-wave-a' && contains(github.event.head_commit.message, '[novaos-build99-full]')) && needs.wave_b_focus.result == 'skipped') ||
+           ((github.ref == 'refs/heads/feature/novaos2-wave-b' && contains(github.event.head_commit.message, '[novaos-wave-b-full]')) && needs.wave_b_focus.result == 'success')) }}
     permissions:
       contents: read
       actions: read
@@ -21,7 +96,7 @@ jobs:
       final_four: true
   focused_regressions:
     needs: final_four
-    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
+    if: ${{ !cancelled() && needs.final_four.result == 'success' && github.repository == 'traynor1987/Private-gallery-' && ((github.ref == 'refs/heads/feature/novaos2-wave-a' && contains(github.event.head_commit.message, '[novaos-build99-full]')) || (github.ref == 'refs/heads/feature/novaos2-wave-b' && contains(github.event.head_commit.message, '[novaos-wave-b-full]'))) }}
     uses: ./.github/workflows/novaos99-compare.yml
     with:
       release_preflight: true
@@ -30,7 +105,7 @@ jobs:
     name: Full Android 17 security
     env:
       NOVAOS99_ORIGIN_RECEIPTS: "true"
-    if: github.repository == 'traynor1987/Private-gallery-' && contains(github.event.head_commit.message, '[novaos-build99-full]')
+    if: ${{ !cancelled() && needs.focused_regressions.result == 'success' && github.repository == 'traynor1987/Private-gallery-' && ((github.ref == 'refs/heads/feature/novaos2-wave-a' && contains(github.event.head_commit.message, '[novaos-build99-full]')) || (github.ref == 'refs/heads/feature/novaos2-wave-b' && contains(github.event.head_commit.message, '[novaos-wave-b-full]'))) }}
     runs-on: ubuntu-24.04
     # At 150 minutes the last run had executed 986/1151 broad cases;
     # reserve time for the remaining cases, isolated installs and owner-route gates.
@@ -65,6 +140,9 @@ jobs:
           ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           apk=app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
+          if [[ "$GITHUB_REF" == refs/heads/feature/novaos2-wave-b ]]; then
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > app/build/full99/debug-apk-badging.txt
+          fi
           python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
           python3 scripts/verify_local_ai_distribution.py "$apk"
           python3 scripts/verify_hidden_tor_distribution.py "$apk" app/build/full99/tor-distribution.json
@@ -150,12 +228,14 @@ jobs:
         run: |
           bash scripts/verify_novaos99_full_context.sh
           sha256sum --check app/build/full99/debug-inputs.sha256
-          python3 scripts/verify_novaos99_full_evidence.py app/build "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          args=()
+          if [[ "$GITHUB_REF" == refs/heads/feature/novaos2-wave-b ]]; then args+=(--wave-b-candidate); fi
+          python3 scripts/verify_novaos99_full_evidence.py "${args[@]}" app/build "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
       - name: Upload Build 99 full security evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: novaos99-full-evidence
+          name: ${{ github.ref == 'refs/heads/feature/novaos2-wave-b' && 'novaos-wave-b-full-security-evidence' || 'novaos99-full-evidence' }}
           if-no-files-found: error
           path: |
             app/build/full99

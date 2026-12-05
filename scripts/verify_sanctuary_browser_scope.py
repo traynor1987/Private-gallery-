@@ -1,6 +1,7 @@
 """Require the signed Code 69 security boundary and an additive Android Home registration."""
 from pathlib import Path
 import hashlib
+import os
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -183,8 +184,10 @@ for revision in (("HEAD",), ()):
     assert not unexpected, f"Unexpected protected-core changes: {sorted(unexpected)}"
 
 build_file = "app/build.gradle.kts"
-expected = original(build_file).replace("versionCode = 69", "versionCode = 99", 1).replace(
-    'versionName = "1.7.34"', 'versionName = "2.0.0"', 1,
+wave_b = os.environ.get("GITHUB_REF") == "refs/heads/feature/novaos2-wave-b"
+release_code, release_name = (100, "2.1.0") if wave_b else (99, "2.0.0")
+expected = original(build_file).replace("versionCode = 69", f"versionCode = {release_code}", 1).replace(
+    'versionName = "1.7.34"', f'versionName = "{release_name}"', 1,
 )
 debug_version = """
 // The isolated Fold preview advances independently of the production release.
