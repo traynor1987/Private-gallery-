@@ -1,7 +1,10 @@
 package uk.co.traynor.privategallery.core.browser.v2
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -526,36 +529,7 @@ class BrowserV2Session(
                 val probe = BrowserRuntimeProbe(it, diagnostics::isCaptureEnabled, ::recordAcceptanceUiEvent)
                 runtimeProbes[it] = probe
             }
-            var lastScrollY = 0
-            var downX = 0f
-            var downY = 0f
-            @Suppress("ClickableViewAccessibility")
-            it.setOnTouchListener { view, event ->
-                val probe = runtimeProbes[it]
-                when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        lastScrollY = view.scrollY
-                        downX = event.x; downY = event.y
-                        probe?.inputStarted()
-                    }
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val delta = view.scrollY - lastScrollY
-                        lastScrollY = view.scrollY
-                        // Observe actual vertical page movement, without consuming gestures or
-                        // reacting to JS scroll/viewport changes. Ignore pinch/horizontal swipes.
-                        if (event.pointerCount == 1 && kotlin.math.abs(event.y - downY) > kotlin.math.abs(event.x - downX) &&
-                            tabs.activeTab.id == tabId && webViews[tabId] === view) {
-                            listener.onUserScroll(delta, view.scrollY <= 0)
-                        }
-                    }
-                    android.view.MotionEvent.ACTION_CANCEL -> probe?.inputCanceled()
-                    android.view.MotionEvent.ACTION_UP -> {
-                        probe?.inputFinished()
-                        if (probe != null) view.postOnAnimation { probe.capture("PAGE_INTERACTION") }
-                    }
-                }
-                false // WebView keeps all touch, focus, selection, playback and scroll behavior.
-            }
+            observePageGestures(tabId, it)
             val provider = WebView.getCurrentWebViewPackage()
             diagnostics.record("WEBVIEW_CREATED", mapOf("tab" to "created"))
             diagnostics.record("WEBVIEW_PROVIDER", mapOf("package" to (provider?.packageName ?: "unknown"), "version" to (provider?.versionName ?: "unknown")))
@@ -569,6 +543,72 @@ class BrowserV2Session(
                 "provider_user_agent" to (it.settings.userAgentString == android.webkit.WebSettings.getDefaultUserAgent(appContext)).toString(),
             ))
             changed()
+        }
+    }
+
+    @Suppress("ClickableViewAccessibility")
+    private fun observePageGestures(tabId: String, page: WebView) {
+        var drag: BrowserPageDrag? = null
+        var dragDocument = 0L
+        var dragWidth = 0
+        var dragHeight = 0
+        fun currentDrag(): BrowserPageDrag? {
+            if (drag == null) return null
+            if (!foreground || !page.isAttachedToWindow || !page.isEnabled || dragDocument != documentRevision ||
+                dragWidth != page.width || dragHeight != page.height || tabs.activeTab.id != tabId || webViews[tabId] !== page) {
+                drag = null
+            }
+            return drag
+        }
+        fun trackFinger(event: MotionEvent) {
+            if (currentDrag()?.move(event.rawX, event.rawY) == true) {
+                // The top-edge and accessibility policies also apply on a stationary page.
+                listener.onUserScroll(0, page.scrollY <= 0)
+            }
+        }
+        page.setOnScrollChangeListener { _, _, y, _, oldY ->
+            val matched = currentDrag()?.consumeScroll(y - oldY, SystemClock.uptimeMillis()) ?: 0
+            if (matched != 0) listener.onUserScroll(matched, y <= 0)
+        }
+        page.setOnTouchListener { _, event ->
+            val probe = runtimeProbes[page]
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragDocument = documentRevision
+                    dragWidth = page.width
+                    dragHeight = page.height
+                    drag = BrowserPageDrag(event.rawX, event.rawY, ViewConfiguration.get(page.context).scaledTouchSlop)
+                    probe?.inputStarted()
+                }
+                MotionEvent.ACTION_MOVE -> trackFinger(event)
+                MotionEvent.ACTION_POINTER_DOWN -> drag = null
+                MotionEvent.ACTION_CANCEL -> {
+                    drag = null
+                    probe?.inputCanceled()
+                }
+                MotionEvent.ACTION_UP -> {
+                    trackFinger(event)
+                    val released = currentDrag()
+                    if (released != null && released.hasPendingTravel()) {
+                        // The touch listener runs before WebView handles UP. Allow its final
+                        // compositor update, bounded by the finger distance still unreported.
+                        val expiresAt = released.release(SystemClock.uptimeMillis())
+                        val retire = Runnable { if (drag === released) drag = null }
+                        pageHandler.postAtTime(retire, expiresAt)
+                        page.post {
+                            if (currentDrag() !== released || SystemClock.uptimeMillis() >= expiresAt) return@post
+                            page.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    if (drag === released) page.postOnAnimation(retire)
+                                }
+                            })
+                        }
+                    } else drag = null
+                    probe?.inputFinished()
+                    if (probe != null) page.postOnAnimation { probe.capture("PAGE_INTERACTION") }
+                }
+            }
+            false
         }
     }
 
@@ -826,6 +866,7 @@ class BrowserV2Session(
         webViews.entries.firstOrNull { it.value === view }?.key?.let(::cancelNavigationTimeout)
         runtimeProbes.remove(view)?.dispose()
         view.setOnTouchListener(null)
+        view.setOnScrollChangeListener(null)
         presentationProbes.remove(view)?.dispose()
         view.stopLoading()
         (view.parent as? android.view.ViewGroup)?.removeView(view)

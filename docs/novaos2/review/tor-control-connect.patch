@@ -1,0 +1,94 @@
+--- a/src/feature/api/org_torproject_jni_TorService.c
++++ b/src/feature/api/org_torproject_jni_TorService.c
+@@ -278,40 +278,72 @@
+  * they renamed the field in 2008 to "descriptor", back when they did many
+  * silly things like that.  It hasn't changed since then, e.g. Android 1.0.
+  */
++static int
++open_control_socket(const struct sockaddr_un *addr)
++{
++  /* A filesystem socket can exist between bind() and listen(). */
++  for (unsigned attempt = 0; ; ++attempt) {
++    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++      return -1;
++    if (connect(fd, (const struct sockaddr *)addr, sizeof(*addr)) == 0)
++      return fd;
++    int error = errno;
++    close(fd);
++    if (error != ECONNREFUSED || attempt == 10) {
++      errno = error;
++      return -1;
++    }
++    if (poll(NULL, 0, 10) < 0)
++      return -1;
++  }
++}
++
+ JNIEXPORT jobject JNICALL
+ Java_org_torproject_jni_TorService_prepareFileDescriptor
+ (JNIEnv *env, jclass _ignore, jstring arg)
+ {
+   UNUSED(_ignore);
+-  const char *filename = (*env)->GetStringUTFChars(env, arg, NULL);
+-  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+-  struct sockaddr_un addr;
+-  memset(&addr, 0, sizeof(addr));
+-  addr.sun_family = AF_UNIX;
+-  strncpy(addr.sun_path, filename, sizeof(addr.sun_path) - 1);
+-  (*env)->ReleaseStringUTFChars(env, arg, filename);
+-
+   jclass io_exception = (*env)->FindClass(env, "java/io/IOException");
+-  if (io_exception == NULL) {
++  if (io_exception == NULL)
++    return NULL;
++  const char *filename = (*env)->GetStringUTFChars(env, arg, NULL);
++  if (filename == NULL)
++    return NULL;
++  struct sockaddr_un addr = { .sun_family = AF_UNIX };
++  size_t length = strlen(filename);
++  if (length == 0 || length >= sizeof(addr.sun_path)) {
++    (*env)->ReleaseStringUTFChars(env, arg, filename);
++    (*env)->ThrowNew(env, io_exception, "Invalid control socket path length");
+     return NULL;
+   }
+-  if (fd < 0 || connect(fd, (struct sockaddr *) &addr, sizeof(addr)) == -1) {
++  memcpy(addr.sun_path, filename, length + 1);
++  (*env)->ReleaseStringUTFChars(env, arg, filename);
++  int fd = open_control_socket(&addr);
++  if (fd < 0) {
++    int error = errno;
+     char buf[1024];
+-    snprintf(buf, 1023, "%s open: %s", filename, strerror(errno));
++    snprintf(buf, sizeof(buf), "%s open: %s", addr.sun_path, strerror(error));
+     (*env)->ThrowNew(env, io_exception, buf);
+     return NULL;
+   }
+ 
+   jclass file_descriptor = (*env)->FindClass(env, "java/io/FileDescriptor");
+   if (file_descriptor == NULL) {
++    close(fd);
+     return NULL;
+   }
+   jmethodID file_descriptor_init = \
+     (*env)->GetMethodID(env, file_descriptor, "<init>", "()V");
+   if (file_descriptor_init == NULL) {
++    close(fd);
+     return NULL;
+   }
+   jobject ret = (*env)->NewObject(env, file_descriptor, file_descriptor_init);
++  if (ret == NULL) {
++    close(fd);
++    return NULL;
++  }
+ 
+ #ifdef __ANDROID__
+   jfieldID field_fd = \
+@@ -320,6 +352,7 @@
+   jfieldID field_fd = (*env)->GetFieldID(env, file_descriptor, "fd", "I");
+ #endif  /* defined(__ANDROID__) */
+   if (field_fd == NULL) {
++    close(fd);
+     return NULL;
+   }
+   (*env)->SetIntField(env, ret, field_fd, fd);

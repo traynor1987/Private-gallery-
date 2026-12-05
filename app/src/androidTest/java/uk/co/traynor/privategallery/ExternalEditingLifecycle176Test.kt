@@ -50,9 +50,15 @@ class ExternalEditingLifecycle176Test {
  @Test fun explicitEditorReturnRenewsOnlyUiAndOldHiddenIoStaysRevoked() {
   ActivityScenario.launch(MainActivity::class.java).use {scenario ->scenario.onActivity {a ->
    val s=state(a);assertTrue(s.hidden.session.complete(s.hidden.session.beginAuthentication(),ByteArray(32){9}));s.hidden.select()
-   enterExternalEditingMediaFixture(a);a.openExternalEdit("synthetic-origin",s.hidden.session);val t=checkNotNull(ticket(a));val old=allowed(a,t)
-   s.hidden.session.onBackground(60_000);s.previewConcealmentEpoch++;s.hidden.session.onForeground();pending(t)
-   assertTrue(resume(a,t));assertFalse(old());assertTrue(allowed(a,t)())
+   enterExternalEditingMediaFixture(a);a.openExternalEdit(java.util.UUID.randomUUID().toString(),s.hidden.session)
+   val t=checkNotNull(ticket(a));val old=allowed(a,t)
+   val receipt=t.javaClass.getDeclaredMethod("getRecoveryId").apply{isAccessible=true}.invoke(t) as String
+   val store=uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore(a.noBackupFilesDir,"hidden")
+   try {
+    s.hidden.session.onBackground(60_000);s.previewConcealmentEpoch++;s.hidden.session.onForeground();pending(t)
+    assertTrue(resume(a,t));assertFalse(old());assertTrue(allowed(a,t)())
+    assertTrue("A resumed external edit must retain its recovery receipt",store.file(receipt).isFile)
+   } finally {store.acknowledge(receipt)}
   }}
  }
  @Test fun expiredHiddenEditorReturnCannotResumeAgainstPrimaryAuthentication() {

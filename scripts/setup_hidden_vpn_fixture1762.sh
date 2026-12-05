@@ -3,7 +3,9 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && ( "${GITHUB_REF:-}" == refs/heads/release/1.7.6.2-ui-browser-polish || "${GITHUB_REF:-}" == refs/heads/release/1.7.7-recently-deleted || "${GITHUB_REF:-}" == refs/heads/release/1.7.8-private-apps || "${GITHUB_REF:-}" == refs/heads/release/1.7.9-evidence-locker || "${GITHUB_REF:-}" == refs/heads/release/1.7.10-private-home ||
   ( "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_EVENT_NAME:-}" == push &&
     "${GITHUB_WORKFLOW:-}" == "Hidden Space Android 17" && "${GITHUB_REF:-}" == refs/heads/main ) ||
-  ( "${GITHUB_EVENT_NAME:-}" == pull_request && ( "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-space-apps || "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-workspace-ux ) && "${GITHUB_BASE_REF:-}" == main ) ) ]]
+  ( "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- &&\
+    "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos99-reproduce.yml@refs/heads/feature/novaos2-wave-a && "${GITHUB_REF:-}" == refs/heads/feature/novaos2-wave-a ) ||
+  ( "${GITHUB_EVENT_NAME:-}" == pull_request && ( "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-space-apps || "${GITHUB_HEAD_REF:-}" == feature/novaos-hidden-workspace-ux ) && "${GITHUB_BASE_REF:-}" == main ) ) ]] || bash scripts/verify_novaos99_full_context.sh
 # Dedicated disposable runner only. No production VPN configuration or signing credentials.
 umask 077
 fixture_root="$RUNNER_TEMP/private-gallery-vpn1762"
@@ -33,7 +35,7 @@ sudo iptables -I FORWARD -o pg1762 -d 10.91.0.2/32 -j ACCEPT
 sudo iptables -t nat -A POSTROUTING -s 10.91.0.2/32 ! -o pg1762 -j MASQUERADE
 forward_dns=$(awk '/^nameserver / {print $2;exit}' /etc/resolv.conf)
 [[ "$forward_dns" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
-/usr/bin/python3 scripts/create_hidden_vpn_fixture_tls1762.py "$fixture_root"
+/usr/bin/python3 scripts/create_hidden_vpn_fixture_tls1762.py "$fixture_root" --trusted-ca app/src/debug/res/raw/hidden_vpn_fixture_ca.crt
 sudo python3 scripts/hidden_vpn_fixture1762.py --evidence "$evidence" --forward-dns "$forward_dns" --tls-cert "$fixture_root/fixture.crt" --tls-key "$fixture_root/fixture.key" > "$evidence/fixture.log" 2>&1 &
 server_pid=$!
 printf '%s\n' "$server_pid" > "$fixture_root/server.pid"

@@ -7,76 +7,126 @@ import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.IsolatedHomeStorageRule
+import uk.co.traynor.privategallery.core.browser.hidden.HiddenBrowserRuntime
+import uk.co.traynor.privategallery.core.browser.hidden.HiddenConnectionPolicy.Mode
 import uk.co.traynor.privategallery.MainActivity
 import uk.co.traynor.privategallery.ProtectedSessionState
 import uk.co.traynor.privategallery.Route
 
 class HiddenHostRoutingTest {
-    @get:Rule val compose=createAndroidComposeRule<MainActivity>()
-    @Test fun authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode() {
-        val state=ViewModelProvider(compose.activity)[ProtectedSessionState::class.java]
-        val prefs=compose.activity.getSharedPreferences("hidden-browser-v16",android.content.Context.MODE_PRIVATE)
-        val previous=prefs.getString("mode",null)
-        @Suppress("UNCHECKED_CAST")
-        val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply {isAccessible=true}.get(compose.activity) as MutableState<Route>
+    private val compose = createAndroidComposeRule<MainActivity>()
+    private val notice = BrowserNoticeFixture(hidden = true)
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(IsolatedHomeStorageRule()).around(notice).around(compose)
+
+    private fun withHiddenHome(test: (ProtectedSessionState) -> Unit) {
+        val activity = compose.activity
+        val state = ViewModelProvider(activity)[ProtectedSessionState::class.java]
+        val prefs = activity.getSharedPreferences("hidden-browser-v16", 0)
+        val oldMode = prefs.getString("mode", null)
         try {
-            prefs.edit().putString("mode","VPN_TOR").commit()
+            check(prefs.edit().putString("mode", "VPN_TOR").commit())
             compose.runOnIdle {
-                state.key=ByteArray(32){9};state.session.unlock();state.hidden.select()
-                state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){7})
-                route.value=Route.VAULT
+                state.key = ByteArray(32) { 9 }
+                state.session.unlock()
+                state.hidden.select()
+                assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(), ByteArray(32) { 7 }))
+                state.hidden.authenticated = true
+                activity.returnPrivateHome()
             }
-            compose.waitForIdle()
-            compose.onNodeWithText("Browser").performClick()
-            compose.waitUntil(10_000) { compose.activity.hiddenBrowserOwner?.status=="Connection failed" }
-            compose.onNodeWithText("Hidden Browser").assertIsDisplayed()
-            compose.runOnIdle {
-                val browser=checkNotNull(compose.activity.hiddenBrowserOwner)
-                assertTrue(state.hidden.session.isUnlocked)
-                assertFalse(browser.connected);assertTrue(browser.tabs.isEmpty())
-                assertTrue(browser.detail.startsWith("VPN + Tor unavailable"))
-            }
-            compose.onNodeWithText("Vault").performClick()
-            compose.waitForIdle()
-            compose.runOnIdle {assertNull(compose.activity.hiddenBrowserOwner);assertTrue(state.hidden.session.isUnlocked)}
-            compose.onNodeWithText("Browser").performClick()
-            compose.waitUntil(10_000) {compose.activity.hiddenBrowserOwner?.status=="Connection failed"}
-            compose.runOnIdle {assertTrue(state.hidden.session.isUnlocked)}
+            test(state)
         } finally {
-            prefs.edit().apply {if(previous==null)remove("mode") else putString("mode",previous)}.commit()
-            compose.runOnIdle {compose.activity.hiddenBrowserOwner?.close();state.hidden.leave();state.key?.fill(0);state.key=null;state.session.lock()}
+            compose.runOnIdle {
+                activity.hiddenBrowserOwner?.close()
+                state.hidden.leave()
+                state.key?.fill(0)
+                state.key = null
+                state.session.lock()
+            }
+            check(prefs.edit().apply { if (oldMode == null) remove("mode") else putString("mode", oldMode) }.commit())
         }
     }
-    @Test fun foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs() {
-        val state=ViewModelProvider(compose.activity)[ProtectedSessionState::class.java]
-        val prefs=compose.activity.getSharedPreferences("hidden-browser-v16",android.content.Context.MODE_PRIVATE)
-        val oldMode=prefs.getString("mode",null)
-        @Suppress("UNCHECKED_CAST")
-        val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply {isAccessible=true}.get(compose.activity) as MutableState<Route>
-        try {
-            prefs.edit().putString("mode","VPN_TOR").commit()
-            compose.runOnIdle {
-                state.key=ByteArray(32){9};state.session.unlock();state.hidden.select()
-                state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){7})
-                route.value=Route.VAULT
+
+    private fun launchFromDrawer(id: String, title: String) {
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("open-apps").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("drawer-search").performTextInput(title)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNode(hasTestTag("app-" + id) and hasAnyAncestor(hasTestTag("drawer-sheet"))).assertIsDisplayed().performClick()
+    }
+
+    private fun assertBrowserFailsClosed() {
+        compose.waitUntil(15000) {
+            compose.onAllNodesWithText("Connection unavailable").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Connection unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Browser V1").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(Mode.VPN_ONLY, compose.activity.novaHiddenBrowserMode)
+            assertNull("A missing VPN configuration retires its browser owner", compose.activity.hiddenBrowserOwner)
+            val activity = compose.activity
+            assertFalse(uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnBrowserBroker.hasDedicatedProcess(activity))
+            fun hasWebView(view: android.view.View): Boolean =
+                view is android.webkit.WebView || (view is android.view.ViewGroup &&
+                    (0 until view.childCount).any { hasWebView(view.getChildAt(it)) })
+            assertFalse("No tab is presented after the failed connection", hasWebView(activity.window.decorView))
+        }
+    }
+
+    @Test fun authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode() = withHiddenHome { state ->
+        // Browser V1 ignores the legacy preference. An explicit combined-mode request must still fail closed.
+        compose.runOnIdle {
+            HiddenBrowserRuntime(compose.activity, state.hidden.session, Mode.VPN_TOR).use { rejected ->
+                rejected.start()
+                assertEquals("Connection failed", rejected.status)
+                assertTrue(rejected.detail.startsWith("VPN + Tor unavailable"))
+                assertFalse(rejected.connected)
+                assertFalse(rejected.interactiveActivityLaunched)
+                assertTrue(rejected.tabs.isEmpty())
             }
-            compose.onNodeWithText("Browser").performClick()
-            compose.waitUntil(10_000) {compose.activity.hiddenBrowserOwner?.status=="Connection failed"}
-            val original=compose.activity.hiddenBrowserOwner
+        }
+        launchFromDrawer("browser-v1", "Browser V1")
+        notice.enter(compose)
+        assertBrowserFailsClosed()
+        compose.runOnIdle { assertTrue(state.hidden.session.isUnlocked) }
+        compose.onNodeWithContentDescription("Nova Home").performClick()
+        launchFromDrawer("vault", "Vault")
+        compose.runOnIdle {
+            assertNull(compose.activity.hiddenBrowserOwner)
+            assertTrue(state.hidden.session.isUnlocked)
+            compose.activity.returnPrivateHome()
+        }
+        launchFromDrawer("browser-v1", "Browser V1")
+        assertBrowserFailsClosed()
+        compose.runOnIdle { assertTrue(state.hidden.session.isUnlocked) }
+    }
+
+    private fun hiddenProfiles(): Set<String> = compose.runOnIdle {
+        androidx.webkit.ProfileStore.getInstance().allProfileNames.filter { it.startsWith("hidden16-") }.toSet()
+    }
+
+    @Test fun foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs() = withHiddenHome { state ->
+        val policy = HiddenPreferences(compose.activity)
+        val oldTimeout = policy.timeout
+        try {
+            policy.timeout = uk.co.traynor.privategallery.core.security.AutoLockTimeout.MINUTES_5
+            val before = hiddenProfiles()
+            launchFromDrawer("browser-v1", "Browser V1")
+            notice.enter(compose)
+            assertBrowserFailsClosed()
+            // Each real runtime creates exactly one UUID-named WebView profile.
+            val original = (hiddenProfiles() - before).single()
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             assertNull(compose.activity.hiddenBrowserOwner)
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-            compose.waitUntil(10_000) {compose.activity.hiddenBrowserOwner?.status=="Connection failed"}
-            compose.runOnIdle {
-                assertNotSame(original,compose.activity.hiddenBrowserOwner)
-                assertTrue(state.hidden.session.isUnlocked)
-                assertTrue(checkNotNull(compose.activity.hiddenBrowserOwner).tabs.isEmpty())
-            }
-            compose.onNodeWithText("Mode unavailable").assertIsDisplayed()
-            compose.onNodeWithText("Browser").assertIsDisplayed()
+            compose.waitUntil(15000) { (hiddenProfiles() - before - original).isNotEmpty() }
+            assertBrowserFailsClosed()
+            val resumed = (hiddenProfiles() - before - original).single()
+            assertNotEquals(original, resumed)
+            compose.runOnIdle { assertTrue(state.hidden.session.isUnlocked) }
         } finally {
-            prefs.edit().apply {if(oldMode==null)remove("mode") else putString("mode",oldMode)}.commit()
-            compose.runOnIdle {compose.activity.hiddenBrowserOwner?.close();state.hidden.leave();state.key?.fill(0);state.key=null;state.session.lock()}
+            policy.timeout = oldTimeout
         }
     }
     @Test fun actualPrimaryLockRevokesCopyAccessEvenWhenHiddenGraceIsRetained() {
@@ -163,6 +213,9 @@ class HiddenHostRoutingTest {
                 assertFalse(biometric.isCurrent(pendingBiometric))
                 assertNull(state.key);assertFalse(state.session.isUnlocked);assertTrue(state.hidden.selected);assertTrue(state.hidden.session.isUnlocked)
                 state.hidden.outside();state.primaryGallery=true;state.key=ByteArray(32){9};state.session.unlock();route.value=Route.GALLERY
+                state.homeVisible = false
+                state.hidden.authenticated = true
+                state.homeHiddenAuthentication = state.hidden.session.authentication()
             }
             compose.onNodeWithContentDescription("Vault menu").assertIsDisplayed()
             compose.runOnIdle {assertTrue(state.hidden.selected);assertFalse(state.hidden.visible);route.value=Route.VAULT}
@@ -176,12 +229,17 @@ class HiddenHostRoutingTest {
         try {
             compose.runOnIdle {
                 state.key=ByteArray(32){9};state.session.unlock();state.hidden.leave();state.primaryGallery=true
+                state.homeVisible = false
+                state.homePrimaryAuthentication = state.session.captureAuthenticationEpoch()
                 @Suppress("UNCHECKED_CAST")
                 val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply {isAccessible=true}.get(compose.activity) as MutableState<Route>
                 route.value=Route.GALLERY
             }
-            compose.onNodeWithText("Phone Gallery").assertDoesNotExist()
-            compose.onNodeWithText("Primary Space").assertDoesNotExist()
+            // The header identifies the current space. Only Hidden Gallery exposes source chips.
+            val sourceChip = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+            compose.onNode(hasText("Phone Gallery") and sourceChip).assertDoesNotExist()
+            compose.onNode(hasText("Primary Space") and sourceChip).assertDoesNotExist()
+            compose.runOnIdle { assertFalse(state.hidden.selected); assertTrue(state.primaryGallery) }
             compose.onNodeWithContentDescription("Vault menu").assertDoesNotExist()
             compose.onNodeWithContentDescription("Gallery menu").assertIsDisplayed()
             compose.runOnIdle {assertTrue(state.session.isUnlocked)}
@@ -196,6 +254,9 @@ class HiddenHostRoutingTest {
                 state.key?.fill(0);state.key=null;state.session.lock();state.hidden.select()
                 state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){7})
                 state.hidden.outside();state.primaryGallery=false;route.value=Route.GALLERY
+                state.homeVisible = false
+                state.hidden.authenticated = true
+                state.homeHiddenAuthentication = state.hidden.session.authentication()
             }
             compose.onNodeWithText("Phone Gallery").assertIsSelected()
             compose.onNodeWithText("Primary Space").performClick()

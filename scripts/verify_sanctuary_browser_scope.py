@@ -1,6 +1,7 @@
 """Require the signed Code 69 security boundary and an additive Android Home registration."""
 from pathlib import Path
 import hashlib
+import os
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -113,6 +114,9 @@ for path, replacements in CODE81_BACKUP_WIRING.items():
 # the archive reader compatibility and the new, stricter Files import limit.
 # Audited main-promotion adaptations retain the installed encryption format.
 CODE81_EXACT_ADAPTERS = {
+    # Build 99 observes native page-scroll callbacks on the current Primary WebView only.
+    f"{CORE}/browser/v2/BrowserV2Session.kt": "ad628f0f0b92941b9928fddcee02dfba782b4276e2fc527453c7c0627e596bfc",
+    f"{CORE}/browser/v2/BrowserPageDrag.java": "f7f2c1affdc5a1e0a00d5d86d1b2ffc971d185bc519b04aff0370fced8acdac6",
     f"{CORE}/browser/v2/BrowserV2FatalCrashCapture.kt": "aedb8e170870d07b4507d9bac6aa9e24eaf6f85379f4d136059174e95fe38d47",
     f"{CORE}/browser/BrowserAcceptanceDebugConsole.kt": "745cfd76252583242988b64ed5508ea5420e5d73f9bc4bb2abd1ebe1a60c708b",
     f"{CORE}/browser/BrowserDiagnosticPrivacy.kt": "3d5625ce4a7d6a5c3e626841ee8232695806a5adb1a674e56a0b2d8c38d30777",
@@ -121,7 +125,8 @@ CODE81_EXACT_ADAPTERS = {
     f"{CORE}/security/RecoveryVaultKeyStore.kt": "155cb9855e8ac253598f00adecb2d569b1d785ff03c63679cebcf423319c976b",
     f"{CORE}/security/RecoveryKeySetupPolicy.kt": "8696e66b15e2f44e8d6f6b8fb8eaec730a8248a2c1360bdced1656f29f06205d",
     f"{CORE}/security/PinVaultKeyStore.kt": "e7f2f8eadf36f50c2e881752407ae9a9106a1acebff43b041fcf45d2aeeb2ece",
-    f"{CORE}/vault/AndroidVaultRepository.kt": "2a820fba2e75b48c126d0c5908a863dc696dca978a78f90c51f5e7f7eeea12ad",
+    # Build 99 authenticates or initializes the index before the first presentation preference write.
+    f"{CORE}/vault/AndroidVaultRepository.kt": "964d74c471f9c4ad456a0efd81f169c1c82cded717a5e4c4de70292658a5883e",
     f"{CORE}/vault/EncryptedIndexStore.kt": "64b1ff89e0d6ca96eb1a56652af6deed1631680714d0f961fd80fe3136520783",
     f"{CORE}/security/PrimaryStorageInventory.kt": "41187c425f3139258e23cdfeeb8b41f0d6a93712480b95616df8958c10390ab3",
     # Build87 reviewed ordinary Settings navigation; no authentication/encryption engine change.
@@ -152,12 +157,20 @@ HIDDEN_SPACE_EXACT_ADAPTERS = {
     f"{CORE}/browser/hidden/HiddenTorRelayBridge.kt": "aa7bd3cdb6e600ffa106f279c6931a8da363e6f41ab7c62292d45786a216e484",
     f"{CORE}/browser/hidden/HiddenBrowserLibrary.java": "7e289978a890662f425fc894b56252a7b5b232b32614cc9f88d43a6b346c0fb4",
     f"{CORE}/browser/hidden/HiddenBrowserRuntime.kt": "33b1c2d38ceb9b1883a035b3a2ff6eb9a9af7a48a4a9bff83b521a4733b1d18d",
-    f"{CORE}/browser/hidden/HiddenVpnBrowserActivity.kt": "06f4551a8a195b7754da744f852ee96054f56ae07bd9e2cbc099a883a1020883",
+    f"{CORE}/browser/hidden/HiddenVpnBrowserActivity.kt": "88272a78c9b817ff92db6c74e657a11224452587b4be323bf99024e3880edcf5",
     f"{CORE}/browser/hidden/HiddenVpnBrowserBroker.kt": "2181e407655b01a898c6c505546c77ee73f82c28d7b926c682d011b6c62ad050",
     f"{CORE}/browser/hidden/HiddenWebViewFactory.kt": "bc2597ec4cad6a8f5b23f2e6042e42f43c4b17ee0c51cde5b16412658124502a",
     f"{CORE}/browser/v2/SecureWebViewFactory.kt": "e8ce63a4d13cafa71388757f2daacb7c18cd1a79753a959938d206649fbec437",
     f"{CORE}/hidden/HiddenRepository.kt": "ea5b2767c5f37de9bc81432d84ba6e79342d81111531648a3ad7d316041b9ef2",
 }
+# The only change to the previously approved VPN child is to dismiss Settings
+# when a toolbar Bookmarks action arrives during the dialog transition.
+hidden_child = (ROOT / CORE / "browser/hidden/HiddenVpnBrowserActivity.kt").read_bytes()
+menu_handoff = (b"        // A toolbar action can arrive before the Settings dialog takes focus. Back returns to the browser.\n"
+                b"        menu=false\n        libraryKind=kind\n")
+assert hidden_child.count(menu_handoff) == 1
+previous_child = hidden_child.replace(menu_handoff, b"        libraryKind=kind\n", 1)
+assert hashlib.sha256(previous_child).hexdigest() == "06f4551a8a195b7754da744f852ee96054f56ae07bd9e2cbc099a883a1020883"
 for path, checksum in (CODE81_EXACT_ADAPTERS | HIDDEN_SPACE_EXACT_ADAPTERS).items():
     assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == checksum, f"Unexpected protected adapter changes: {path}"
 
@@ -171,8 +184,10 @@ for revision in (("HEAD",), ()):
     assert not unexpected, f"Unexpected protected-core changes: {sorted(unexpected)}"
 
 build_file = "app/build.gradle.kts"
-expected = original(build_file).replace("versionCode = 69", "versionCode = 97", 1).replace(
-    'versionName = "1.7.34"', 'versionName = "1.7.51"', 1,
+wave_b = os.environ.get("GITHUB_REF") == "refs/heads/feature/novaos2-wave-b"
+release_code, release_name = (100, "2.1.0") if wave_b else (99, "2.0.0")
+expected = original(build_file).replace("versionCode = 69", f"versionCode = {release_code}", 1).replace(
+    'versionName = "1.7.34"', f'versionName = "{release_name}"', 1,
 )
 debug_version = """
 // The isolated Fold preview advances independently of the production release.
@@ -194,6 +209,13 @@ expected = expected.replace(
 ).replace(
     '      resValue("string", "app_name", "NovaOS TEST ONLY")',
     '      resValue("string", "app_name", if (guardianProbe) "NovaOS Capture Recovery TEST ONLY" else "NovaOS TEST ONLY")',
+    1,
+)
+expected = expected.replace(
+    '  implementation("info.guardianproject:tor-android:0.4.9.14")',
+    '  implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))\n'
+    '  implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")\n'
+    '  implementation("info.guardianproject:jtorctl:0.4.5.7")',
     1,
 )
 assert (ROOT / build_file).read_text() == expected, "Unexpected production package or build configuration change"
@@ -341,6 +363,9 @@ def require_novaos2_manifest_nodes(feature_file, target, expected_nodes):
 # Reviewed additive feature declarations. The original exact-comparison gate covers every other node.
 require_novaos2_manifest_nodes("NovaLockScreenStudio", after, [
     '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.SET_WALLPAPER" />',
+])
+require_novaos2_manifest_nodes("working/WorkingVehicleBluetooth", after, [
+    '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.BLUETOOTH_CONNECT" />',
 ])
 require_novaos2_manifest_nodes("HealthConnectSteps", after, [
     '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_STEPS" />',

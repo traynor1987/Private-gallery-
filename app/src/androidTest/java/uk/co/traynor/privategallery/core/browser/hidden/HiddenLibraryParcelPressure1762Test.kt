@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.browser.hidden
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ContextWrapper
+import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -9,6 +10,7 @@ import android.net.VpnService
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -48,40 +50,77 @@ class HiddenLibraryParcelPressure1762Test {
         assertTrue((library.bookmarks() + library.history()).all { it.length == 2048 })
         return library
     }
-    private fun waitFor(message: String, seconds: Int = 30, predicate: () -> Boolean) {
+    private fun waitFor(message: String, seconds: Int = 30, context: () -> String = { "" }, predicate: () -> Boolean) {
         val deadline = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             if (predicate()) return
             Thread.sleep(100)
         }
-        assertTrue(message, predicate())
+        assertTrue(message + context(), predicate())
     }
-    private fun texts(): List<String> {
-        val result = mutableListOf<String>()
-        fun visit(node: android.view.accessibility.AccessibilityNodeInfo?) {
+    private fun nodes(root: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> {
+        val result = mutableListOf<AccessibilityNodeInfo>()
+        fun visit(node: AccessibilityNodeInfo?) {
             if (node == null) return
-            node.text?.toString()?.let(result::add)
-            node.contentDescription?.toString()?.let(result::add)
+            result.add(node)
             repeat(node.childCount) { visit(node.getChild(it)) }
         }
-        visit(automation.rootInActiveWindow)
+        visit(root)
         return result
     }
-    private fun click(text: String) {
-        waitFor("Visible actionable '$text'") {
-            fun find(node: android.view.accessibility.AccessibilityNodeInfo?): Boolean {
-                if (node == null) return false
-                if (node.text?.toString() == text || node.contentDescription?.toString() == text) {
-                    var target: android.view.accessibility.AccessibilityNodeInfo? = node
-                    while (target != null && !target.isClickable) target = target.parent
-                    target?.performAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
-                    return target?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
-                }
-                repeat(node.childCount) { if (find(node.getChild(it))) return true }
-                return false
-            }
-            find(automation.rootInActiveWindow)
+    private fun labels(nodes: List<AccessibilityNodeInfo>) = nodes.flatMap {
+        listOfNotNull(it.text?.toString(), it.contentDescription?.toString())
+    }
+    private fun activeRoot(): AccessibilityNodeInfo? {
+        // Compose can replace a Settings label without replacing its Android window.
+        automation.clearCache()
+        return automation.rootInActiveWindow
+    }
+    private fun windowWith(message: String, vararg expected: String): Int {
+        var id = -1
+        waitFor(message) {
+            val root = activeRoot() ?: return@waitFor false
+            if (root.packageName != instrumentation.targetContext.packageName) return@waitFor false
+            val visible = labels(nodes(root).filter { it.isVisibleToUser })
+            if (!expected.all { it in visible }) return@waitFor false
+            id = root.windowId
+            true
         }
+        android.util.Log.i("HiddenLibraryNav", "$message (window $id)")
+        return id
+    }
+    private fun returnedToBrowser(browser: Int, closed: String, entry: String) {
+        assertEquals(browser, windowWith("$closed Back restored the browser toolbar", "Nova Home", "Browser settings"))
+        val current = labels(nodes(activeRoot()))
+        assertFalse("$closed dialog removed", entry in current || "Back to Browser" in current)
+        assertFalse("Hidden library unavailable." in current)
+    }
+    private fun click(label: String, window: Int, icon: Boolean = false) {
+        var target: AccessibilityNodeInfo? = null
+        waitFor("Visible actionable '$label' in its owning window", context = {
+            val root = activeRoot()
+            val options = labels(nodes(root)).filter { it == "Desktop layout off" || it == "Desktop layout on" }
+            " (expected window $window, active ${root?.windowId}, desktop rows $options)"
+        }) {
+            val root = activeRoot() ?: return@waitFor false
+            if (root.windowId != window) return@waitFor false
+            val tree = nodes(root)
+            var control = tree.firstOrNull {
+                (if (icon) it.contentDescription else it.text)?.toString() == label
+            }
+            while (control != null && !control.isClickable) control = control.parent
+            if (control != null && control.isEnabled && control.isVisibleToUser &&
+                !Rect().also(control::getBoundsInScreen).isEmpty) {
+                target = control
+                return@waitFor true
+            }
+            // Settings is a vertically scrolling page on a Fold cover. Only scroll its list.
+            if (!icon) tree.firstOrNull { it.isScrollable && it.isVisibleToUser }
+                ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            false
+        }
+        assertTrue("One '$label' click was accepted", checkNotNull(target).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        android.util.Log.i("HiddenLibraryNav", "Accepted $label in window $window")
     }
     private fun ciphertext(root: File): Map<String, ByteArray> = root.walkTopDown()
         .filter { it.isFile }.associate { it.relativeTo(root).path to it.readBytes() }
@@ -151,7 +190,10 @@ class HiddenLibraryParcelPressure1762Test {
         var broker: HiddenVpnBrowserBroker? = null
         try {
             unlock(session, 33)
+            val authority = session.authority()
             fill(root, session)
+            val libraryRoot = File(root, "hidden-browser-library-v1")
+            val before = ciphertext(libraryRoot)
             engine.connect(profile)
             waitFor("Authenticated owned VPN ready", 90) { engine.ownsTunnel && engine.state == VpnConnectionState.CONNECTED }
             val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -171,23 +213,48 @@ class HiddenLibraryParcelPressure1762Test {
                 // Both actions invoke production LIBRARY from the actually claimed child PID.
                 // A TransactionTooLargeException becomes "Hidden library unavailable" in the
                 // child and cannot satisfy these saved-entry assertions.
-                click("Browser settings"); click("Bookmarks")
-                waitFor("Maximum bookmarks response reaches actual child") { texts().contains(url("bookmark", 49)) }
-                assertFalse(texts().contains("Hidden library unavailable."))
-                click("Back to Browser")
-                click("Browser settings"); click("History")
-                waitFor("Maximum history response reaches actual child") { texts().contains(url("history", 99)) }
-                assertFalse(texts().contains("Hidden library unavailable."))
-                click("Back to Browser") // Close History, then explicitly finish the still-authorized child.
-                waitFor("History dialog removed before browser Done") {texts().contains("Browser settings") && !texts().contains(url("history",99))}
-                click("Done")
-                waitFor("Explicit authorized Done acknowledges supported profile clearing",10) {broker!!.profileClearAcknowledged}
-                waitFor("Ordinary Done exits the isolated process",10) {!HiddenVpnBrowserBroker.hasDedicatedProcess(context)}
-                waitFor("Ordinary Done removes owned browser roots",15) {
+                val browser = windowWith("Claimed Hidden VPN browser toolbar", "Nova Home", "Browser settings")
+                fun openSettings(): Int {
+                    click("Browser settings", browser, icon = true)
+                    val settings = windowWith("Hidden VPN Settings opened", "Browser settings", "Hidden VPN", "Back to Browser")
+                    assertNotEquals(browser, settings)
+                    return settings
+                }
+                // The toolbar also has a Bookmarks icon. Only the text action inside Settings counts here.
+                click("Bookmarks", openSettings())
+                val bookmark = url("bookmark", 49)
+                val bookmarks = windowWith("Maximum bookmarks response reaches actual child", "Bookmarks", "Back to Browser", bookmark)
+                assertFalse("Hidden library unavailable." in labels(nodes(activeRoot())))
+                click("Back to Browser", bookmarks, icon = true)
+                returnedToBrowser(browser, "Bookmarks", bookmark)
+
+                click("History", openSettings())
+                val visit = url("history", 99)
+                val history = windowWith("Maximum history response reaches actual child", "History", "Back to Browser", visit)
+                assertFalse("Hidden library unavailable." in labels(nodes(activeRoot())))
+                click("Back to Browser", history, icon = true)
+                returnedToBrowser(browser, "History", visit)
+
+                val settings = openSettings()
+                click("Desktop layout off", settings)
+                click("Desktop layout on", settings)
+                assertEquals(settings, windowWith("Restored tab desktop setting", "Browser settings", "Desktop layout off"))
+                click("Back to Browser", settings, icon = true)
+                assertEquals(browser, windowWith("Returned from Settings", "Nova Home", "Browser settings"))
+                assertTrue("The original Hidden authority is still current", session.isAuthorityCurrent(authority))
+                assertEquals("The child still uses its owned VPN", true to true, broker!!.childSecuritySnapshot())
+                waitFor("Authorized child is visible and capture-protected") {
+                    broker!!.childPresentationSnapshot().let { it.secure && !it.covered }
+                }
+                unchanged(before, libraryRoot)
+                click("Nova Home", browser, icon = true)
+                waitFor("Explicit authorized Home acknowledges supported profile clearing",10) {broker!!.profileClearAcknowledged}
+                waitFor("Ordinary Home exits the isolated process",10) {!HiddenVpnBrowserBroker.hasDedicatedProcess(context)}
+                waitFor("Ordinary Home removes owned browser roots",15) {
                     !File(context.noBackupFilesDir,"hidden-vpn-webview-v1/${broker!!.token}").exists() &&
                         !File(context.cacheDir,"hidden-vpn-webview-v1/${broker!!.token}").exists()
                 }
-                assertTrue("Ordinary browser Done must not replace independent Hidden credentials",session.isUnlocked)
+                assertTrue("Ordinary browser Home must not replace independent Hidden credentials",session.isUnlocked)
                 session.lock(); allowed.set(false); broker!!.close()
                 waitFor("Claimed child is revoked") { !broker!!.valid() }
             }
