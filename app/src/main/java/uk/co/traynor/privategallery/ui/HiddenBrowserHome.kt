@@ -52,9 +52,19 @@ internal fun HiddenBrowserHome(session:HiddenSession,onGallery:()->Unit,onVault:
  }
  val current by rememberUpdatedState(runtime)
  DisposableEffect(lifecycle) {
+  // Registration replays ON_START for an already started host. Only a real stop
+  // followed by a start needs another generation of the isolated browser.
+  var sawStop = false
   val observer=LifecycleEventObserver{_,event->
-   if(event==Lifecycle.Event.ON_STOP&&current?.interactiveActivityActive!=true){current?.close();foreground=false}
-   if(event==Lifecycle.Event.ON_START){if(current?.interactiveActivityLaunched!=true)generation++;foreground=true}
+   if(event==Lifecycle.Event.ON_STOP){
+    sawStop=true
+    if(current?.interactiveActivityActive!=true){current?.close();foreground=false}
+   }
+   if(event==Lifecycle.Event.ON_START){
+    if(sawStop && current?.interactiveActivityLaunched!=true)generation++
+    sawStop=false
+    foreground=true
+   }
   }
   lifecycle.lifecycle.addObserver(observer);onDispose{lifecycle.lifecycle.removeObserver(observer)}
  }

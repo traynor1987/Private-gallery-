@@ -19,7 +19,9 @@ DOCUMENT = b'Private Apps document download fixture 178\n'
 DOCUMENT_UPLOAD = b'Private Apps document upload fixture 178\n'
 IMAGE_UPLOAD_PAGE = b'''<!doctype html><meta name="viewport" content="width=device-width"><title>Tor image upload</title>
 <h1>Tor fixture image upload</h1><form method="POST" action="/uploaded" enctype="multipart/form-data">
-<input aria-label="Choose Tor upload" type="file" name="file" accept="image/png"><button>Upload Tor image</button></form>'''
+<label for="tor-upload-file">Choose Tor upload</label>
+<div><input id="tor-upload-file" aria-label="Choose Tor upload" type="file" name="file" accept="image/png"></div>
+<div><button type="submit">Upload Tor image</button></div></form>'''
 HTML = b'''<!doctype html><meta name="viewport" content="width=device-width"><title>Tor native fixture</title>
 <link rel="manifest" href="/manifest178.json"><h1>Tor native fixture</h1>
 <a href="/private-app-document178.txt" download="private-app-document178.txt">Download app document</a>
@@ -99,7 +101,10 @@ def handler_class(base, root, payload):
                     self.send_header('Content-Length', '1048576')
                     self.send_header('Connection', 'close')
                     self.end_headers()
-                    for _ in range(1024):
+                    # Keep the response in flight for about 51 seconds, but apply
+                    # enough backpressure to surface a closed Tor circuit inside
+                    # the verifier's unchanged 20-second observation window.
+                    for chunk in range(512):
                         # Tor can close its backend socket before a buffered write fails.
                         if select.select([self.connection], [], [], 0)[0]:
                             if self.connection.recv(1) == b'':
@@ -107,8 +112,10 @@ def handler_class(base, root, payload):
                             else:
                                 slow_event('slow-io-error', close_evidence='unexpected_peer_data')
                             return
-                        self.wfile.write(b'x' * 1024)
+                        self.wfile.write(b'x' * 2048)
                         self.wfile.flush()
+                        if case and chunk % 32 == 0:
+                            slow_event('slow-write-progress', backend_bytes_written=(chunk + 1) * 2048)
                         time.sleep(.1)
                     slow_event('slow-complete')
                 except OSError as error:

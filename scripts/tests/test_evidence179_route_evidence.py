@@ -118,6 +118,13 @@ class PacketEvidenceTest(unittest.TestCase):
    for kind in ('A','AAAA'):packets.append(f'{stamp} pg1762 In IP (tos 0x0, ttl 64, proto UDP (17))\n    10.91.0.2.50000 > 10.91.0.1.53: 1+ {kind}? {op["host"]}. (70)\n')
   return ''.join(packets),dict(vpn_loss=value,tor_death=tor),dict(vpn_loss=dict(start=1000,end=1010),tor_death=dict(start=1020,end=1030)),'a'*56+'.onion',dict(start=999,end=1040)
  def test_precise_vpn_and_quiet_tor_windows_pass(self):v.check_packets(*self.fixture())
+ def test_prephase_host_unreachable_does_not_impersonate_an_android_route(self):
+  data=list(self.fixture())
+  data[0]+=('1970-01-01 00:16:39.500000 lo In IP (tos 0xc0, ttl 64, proto ICMP (1), length 80)\n'
+            '    203.0.113.10 > 203.0.113.10: ICMP host 10.91.0.2 unreachable, length 60\n'
+            '        IP (tos 0x0, ttl 64, proto TCP (6), length 52)\n'
+            '    203.0.113.10.80 > 10.91.0.2.54214: Flags [.]\n')
+  v.check_packets(*data)
  def test_direct_dns_v4_v6_onion_and_wrong_window_fail(self):
   for extra in ('origin','dns','v6','onion','tor_window','stale','empty'):
    data=list(self.fixture())
@@ -158,3 +165,4 @@ class StaticBoundaryTest(unittest.TestCase):
    with self.assertRaises(ValueError):v.certificate_identity(root,[host])
 
 if __name__=='__main__':unittest.main()
+

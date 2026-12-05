@@ -29,7 +29,7 @@ def guard():
 def stop(root):
     evidence = Path("app/build/acceptance-diagnostics/onion-fixture")
     evidence.mkdir(parents=True, exist_ok=True)
-    for name in ("fixture.log", "client.log", "client-readiness.txt", "backend-requests.txt", "fixture-health.txt", "interactive-events.jsonl", "evidence179-events.jsonl", "evidence179-ready", "evidence179-tls-readiness.json", "fixture.crt", "fixture-ca.crt"):
+    for name in ("fixture.log", "client.log", "client-readiness.txt", "client-readiness-attempt-1.txt", "client-recovery.txt", "backend-requests.txt", "fixture-health.txt", "interactive-events.jsonl", "evidence179-events.jsonl", "evidence179-ready", "evidence179-tls-readiness.json", "fixture.crt", "fixture-ca.crt"):
         if (root / name).exists():
             shutil.copyfile(root / name, evidence / name)
     outcomes={}
@@ -50,6 +50,9 @@ def serve(root, tls=False):
     from hidden_tor_fixture1762 import handler_class
     Handler = handler_class(http.server.BaseHTTPRequestHandler, root, payload)
 
+    if os.environ.get("NOVAOS99_ORIGIN_RECEIPTS") == "true":
+        from build99_tor_origin import observe
+        Handler = observe(Handler, root)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -108,6 +111,38 @@ def retrieve_exact(root, hostname, expected, port, poll, report):
     raise RuntimeError("Controlled onion not retrievable by an independent Tor client")
 
 
+def recover_independent_retrieval(root, hostname, expected):
+    """Replace one stalled owned client without retrying an app assertion."""
+    readiness = root / "client-readiness.txt"
+    if readiness.exists():
+        shutil.copyfile(readiness, root / "client-readiness-attempt-1.txt")
+    outcome = processes179.stop_file(root / "client.identity.json")
+    if outcome != "stopped":
+        raise RuntimeError("Independent fixture Tor client recovery refused: " + outcome)
+    for name in ("client.identity.json", "client.pid", "client.port"):
+        (root / name).unlink(missing_ok=True)
+    shutil.rmtree(root / "client", ignore_errors=True)
+    receipt = root / "client-recovery.txt"
+    receipt.write_text("reason=independent-client-unreachable\nmaximum_restarts=1\n")
+    try:
+        verify_independent_retrieval(root, hostname, expected)
+    except Exception:
+        with receipt.open("a") as output:
+            output.write("retry=FAIL\n")
+        raise
+    with receipt.open("a") as output:
+        output.write("retry=PASS\n")
+
+
+def retrieve_with_one_client_recovery(root, hostname, expected, port, report):
+    try:
+        retrieve_exact(root, hostname, expected, port, lambda: None, report)
+    except RuntimeError as error:
+        if str(error) != "Controlled onion not retrievable by an independent Tor client":
+            raise
+        recover_independent_retrieval(root, hostname, expected)
+
+
 def retrieve_tls(root, hostname):
     """Exact HTTPS through independent socks5h; ordinary CA and hostname validation."""
     if re.fullmatch(r'[a-z2-7]{56}\.onion', hostname) is None:
@@ -150,7 +185,9 @@ def verify_fixture(root, phase):
     hostname = (root / "service/hostname").read_text().strip()
     expected = (root / "response").read_text()
     report = root / "client-readiness.txt"
-    retrieve_exact(root, hostname, expected, int((root / "client.port").read_text()), lambda: None, report)
+    retrieve_with_one_client_recovery(
+        root, hostname, expected, int((root / "client.port").read_text()), report
+    )
     if (root / "evidence179-enabled").is_file():
         retrieve_tls(root, hostname)
     with (root / "fixture-health.txt").open("a") as history:
@@ -237,6 +274,10 @@ HiddenServicePort 80 127.0.0.1:{port}
             command(f'SETCONF HiddenServiceDir="{root / "service"}" HiddenServiceVersion=3 HiddenServicePort="80 127.0.0.1:{port}" HiddenServicePort="443 127.0.0.1:{tls_port}"')
         command("SETEVENTS HS_DESC")
         command("SETCONF DisableNetwork=0")
+        batch = None
+        if os.environ.get("NOVAOS99_ORIGIN_RECEIPTS") == "true":
+            from build99_tor_origin import PublicationBatch
+            batch = PublicationBatch()
         published = False
         while time.monotonic() < deadline:
             line = reader.readline().decode().strip()
@@ -245,8 +286,12 @@ HiddenServicePort 80 127.0.0.1:{port}
             hostname_path = root / "service" / "hostname"
             if hostname_path.exists():
                 hostname = hostname_path.read_text().strip()
-                if line.startswith("650 HS_DESC UPLOADED ") and hostname.removesuffix(".onion") in line:
-                    published = True
+                if batch is not None:
+                    published = batch.observe(line, hostname.removesuffix(".onion"))
+                else:
+                    if line.startswith("650 HS_DESC UPLOADED ") and hostname.removesuffix(".onion") in line:
+                        published = True
+                if published:
                     break
         if not published:
             raise RuntimeError("Real onion descriptor was not published")
@@ -285,3 +330,4 @@ if __name__ == "__main__":
             evidence.write_text("Controlled onion setup failed: " + type(error).__name__ + "; numeric bootstrap phases=" + ",".join(phases) + "\n")
             stop(fixture_root)
             raise
+

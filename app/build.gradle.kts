@@ -10,8 +10,8 @@ android {
     applicationId = "uk.co.traynor.privategallery"
     minSdk = 37
     targetSdk = 37
-    versionCode = 97
-    versionName = "1.7.51"
+    versionCode = 99
+    versionName = "2.0.0"
     resValue("string", "app_name", "NovaOS")
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
@@ -78,7 +78,9 @@ dependencies {
   implementation("androidx.camera:camera-view:1.5.3")
   implementation("androidx.camera:camera-video:1.5.3")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
-  implementation("info.guardianproject:tor-android:0.4.9.14")
+  implementation(files("libs/tor-android-0.4.9.14-nova99.aar"))
+  implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+  implementation("info.guardianproject:jtorctl:0.4.5.7")
   implementation(libs.androidx.core)
   implementation(libs.activity.compose)
   implementation(platform(libs.compose.bom))

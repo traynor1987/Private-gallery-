@@ -26,7 +26,7 @@ class PrivateAppScreenshot49Test {
  }
  @Test fun review_cancel_save_and_view_read_the_committed_primary_item() {
   val base=InstrumentationRegistry.getInstrumentation().targetContext
-  val root=File(base.noBackupFilesDir,"screenshot-review-${UUID.randomUUID()}")
+  val root=File(base.noBackupFilesDir,"screenshot-review-${UUID.randomUUID()}").apply { check(mkdirs()) }
   val context=object:ContextWrapper(base){override fun getFilesDir()=root}
   val key=ByteArray(32){49}
   val bitmap=Bitmap.createBitmap(12,8,Bitmap.Config.ARGB_8888).apply{eraseColor(android.graphics.Color.BLUE)}
@@ -35,8 +35,18 @@ class PrivateAppScreenshot49Test {
   val original=(VaultImportCoordinator(repo).acquire(VaultImportSource("ordinary.png","image/png",{png.inputStream()},sourceReference="content://synthetic/original")) as ImportResult.Imported).item
   var request by mutableStateOf<PrivateAppScreenshotRequest?>(null)
   var consumed=0;var reads=0;var receipt:String?=null;var live=true
+  val sourceOpened = java.util.concurrent.atomic.AtomicBoolean(false)
+  val sourceClosed = java.util.concurrent.atomic.AtomicBoolean(false)
   fun capture()=PrivateAppScreenshotRequest(
-   VaultImportSource("browser-screenshot.png","image/png",{png.inputStream()},vaultOnly=true,createDistinctCopy=true,onConsumed={consumed++}),
+   VaultImportSource("browser-screenshot.png","image/png",{
+    sourceOpened.set(true)
+    object : java.io.ByteArrayInputStream(png) {
+     override fun close() {
+      super.close()
+      sourceClosed.set(true)
+     }
+    }
+   },vaultOnly=true,createDistinctCopy=true,onConsumed={consumed++}),
    "Primary Space",{live},
    {source,done ->done(runCatching {
     val item=(VaultImportCoordinator(repo).acquire(source) as ImportResult.Imported).item
@@ -46,9 +56,22 @@ class PrivateAppScreenshot49Test {
   try {
    compose.setContent{PrivateGalleryTheme{request?.let{owned ->PrivateAppScreenshotReview(owned){if(request===owned)request=null}}}}
    compose.runOnIdle{request=capture()}
-   compose.waitUntil(5000){compose.onAllNodesWithContentDescription("Protected screenshot preview").fetchSemanticsNodes().isNotEmpty()}
+   // Cold Activity startup, dialog attachment and IO decoding advance on different clocks.
    compose.onNodeWithText("Review screenshot").assertIsDisplayed()
    assertProtectedDialog()
+   val preview = compose.onNodeWithContentDescription("Protected screenshot preview")
+   val invalidImage = compose.onNodeWithText("The captured image could not be validated. Cancel and try again.")
+   try {
+    compose.waitUntil(30_000) {
+     preview.isDisplayed() || invalidImage.isDisplayed() || consumed != 0
+    }
+   } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+    val saveEnabled = compose.onAllNodes(hasText("Save screenshot") and isEnabled()).fetchSemanticsNodes().size
+    throw AssertionError("Preview did not appear: source opened=${sourceOpened.get()}, stream closed=${sourceClosed.get()}, enabled save buttons=$saveEnabled, consumed=$consumed", timeout)
+   }
+   invalidImage.assertDoesNotExist()
+   compose.runOnIdle { assertEquals(0, consumed) }
+   preview.assertIsDisplayed()
    assertEquals(listOf(original.id),repo.items().map{it.id})
    compose.onNodeWithText("Cancel").performClick()
    compose.runOnIdle{assertEquals(1,consumed);assertEquals(listOf(original.id),repo.items().map{it.id});request=capture()}
@@ -85,6 +108,25 @@ class PrivateAppScreenshot49Test {
    assertFalse(unchanged.vaultOnly);assertEquals(original.sourceUri,unchanged.sourceUri)
    assertArrayEquals(png,repo.readForViewing(unchanged))
   }finally{compose.runOnIdle{request=null};compose.waitForIdle();png.fill(0);key.fill(0);root.deleteRecursively()}
+ }
+ @Test fun retired_preview_draws_only_erased_pixels_in_pending_frame() {
+  val preview = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+  val frame = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+  try {
+   preview.eraseColor(android.graphics.Color.BLUE)
+   val canvas = android.graphics.Canvas(frame)
+   canvas.drawBitmap(preview, 0f, 0f, null)
+   assertEquals(android.graphics.Color.BLUE, frame.getPixel(0, 0))
+   clearScreenshotPreview(preview)
+   frame.eraseColor(android.graphics.Color.TRANSPARENT)
+   canvas.drawBitmap(preview, 0f, 0f, null)
+   val pixels = IntArray(4)
+   frame.getPixels(pixels, 0, 2, 0, 0, 2, 2)
+   assertArrayEquals(IntArray(4), pixels)
+  } finally {
+   frame.recycle()
+   preview.recycle()
+  }
  }
  @Test fun disposing_while_saved_image_read_is_in_flight_wipes_late_bytes_without_reopening() {
   val bitmap=Bitmap.createBitmap(12,8,Bitmap.Config.ARGB_8888).apply{eraseColor(android.graphics.Color.GREEN)}

@@ -8,7 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.core.content.FileProvider
+import android.content.ContentValues
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
@@ -247,12 +248,26 @@ class PrivateVideoPlayerTest {
     private fun playback(memory: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val bytes = SyntheticVideo.bytes()
-        val fixture = File(context.cacheDir, "updates/synthetic-player.mp4").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        var galleryUri: android.net.Uri? = null
         var visible by mutableStateOf(true)
-        val item = if (memory) VaultVideoPlaybackSpec.mediaItem("video/mp4") else MediaItem.fromUri(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", fixture))
         val factory = if (memory) DataSource.Factory { ByteArrayDataSource(bytes) } else null
         var surface: PlayerView? = null
         try {
+            val item = if (memory) VaultVideoPlaybackSpec.mediaItem("video/mp4") else {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "synthetic-player-${java.util.UUID.randomUUID()}.mp4")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = checkNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
+                galleryUri = uri
+                checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                check(resolver.update(uri, values, null, null) == 1)
+                MediaItem.fromUri(uri)
+            }
             compose.setContent { PrivateGalleryTheme { if (visible) PrivateVideoPlayer(item, factory) } }
             compose.waitUntil(15000) {
                 var ready = false
@@ -273,7 +288,7 @@ class PrivateVideoPlayerTest {
                 assertNull(surface!!.player)
                 assertFalse(surface!!.keepScreenOn)
             }
-        } finally { bytes.fill(0); fixture.delete() }
+        } finally { bytes.fill(0); galleryUri?.let { context.contentResolver.delete(it, null, null) } }
     }
     private fun findPlayer(view: View): PlayerView? {
         if (view is PlayerView) return view
