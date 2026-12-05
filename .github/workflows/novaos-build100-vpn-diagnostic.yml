@@ -1,4 +1,4 @@
-name: NovaOS Build 100 isolated VPN readiness
+name: NovaOS Build 99 control for VPN diagnosis
 on:
   push:
     branches: [diagnostics/novaos-build100-vpn-readiness]
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   vpn_readiness:
-    name: Exact Build 100 VPN document and actions
+    name: Exact Build 99 control with the same VPN harness
     if: github.repository == 'traynor1987/Private-gallery-'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 07f04450cc50ae07a25a301b8f43f20020d3965e
+          ref: e88d3670e900dc82fe26ee8985eca855f087e197
           path: candidate
           persist-credentials: false
       - name: Verify exact source and isolate diagnostic result
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build100-vpn-readiness-diagnostic
+          name: build99-vpn-readiness-control
           if-no-files-found: error
           path: |
             candidate/app/build/build100-vpn-diagnostic

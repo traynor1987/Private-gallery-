@@ -6,8 +6,8 @@ set -euo pipefail
 repo=traynor1987/Private-gallery-
 ref=refs/heads/diagnostics/novaos-build100-vpn-readiness
 workflow=.github/workflows/novaos-build100-vpn-diagnostic.yml
-candidate=07f04450cc50ae07a25a301b8f43f20020d3965e
-tree=3520c6f0b61aaa1033b6b6151954a05c3659b25c
+candidate=e88d3670e900dc82fe26ee8985eca855f087e197
+tree=1b1f57ea8780c20cfa2927ffe80980b6817eaf36
 case_name=uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnLive1762Test#nativeChildPostsFormsUploadsAndRevokesOnOwnedVpn
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
    "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == "$repo" &&
