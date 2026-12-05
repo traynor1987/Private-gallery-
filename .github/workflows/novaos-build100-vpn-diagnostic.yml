@@ -1,0 +1,96 @@
+name: NovaOS Build 100 isolated VPN readiness
+on:
+  push:
+    branches: [diagnostics/novaos-build100-vpn-readiness]
+    paths:
+      - .github/workflows/novaos-build100-vpn-diagnostic.yml
+      - .github/scripts/run_build100_vpn_diagnostic.sh
+permissions:
+  contents: read
+concurrency:
+  group: build100-vpn-readiness
+  cancel-in-progress: false
+
+jobs:
+  vpn_readiness:
+    name: Exact Build 100 VPN document and actions
+    if: github.repository == 'traynor1987/Private-gallery-'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 07f04450cc50ae07a25a301b8f43f20020d3965e
+          path: candidate
+          persist-credentials: false
+      - name: Verify exact source and isolate diagnostic result
+        run: bash ../diagnostic/.github/scripts/run_build100_vpn_diagnostic.sh verify
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('candidate/**/*.gradle*', 'candidate/gradle/libs.versions.toml', 'candidate/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Prepare API 37 and exact debug test artifacts
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build100-command-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          out=app/build/build100-vpn-diagnostic
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$out/android17-sdk.json"
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/debug_apk_identity1762.py "$apk" > "$out/debug-package.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$out/debug-apk-badging.txt"
+          sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$out/debug-inputs.sha256"
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
+      - name: Start independent disposable WireGuard origin
+        id: fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools tcpdump iptables python3-cryptography
+          bash ../diagnostic/.github/scripts/run_build100_vpn_diagnostic.sh start
+      - name: Exercise the unchanged test on Android 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build100-vpn-diagnostic
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: cd candidate && bash ../diagnostic/.github/scripts/run_build100_vpn_diagnostic.sh exercise
+      - name: Clean up the synthetic fixture and preserve observations
+        if: always() && steps.fixture.outcome != 'skipped'
+        run: bash ../diagnostic/.github/scripts/run_build100_vpn_diagnostic.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build100-vpn-readiness-diagnostic
+          if-no-files-found: error
+          path: |
+            candidate/app/build/build100-vpn-diagnostic
+            !candidate/app/build/build100-vpn-diagnostic/fixture/traffic.pcap
+            !candidate/app/build/build100-vpn-diagnostic/runtime-crash.raw
