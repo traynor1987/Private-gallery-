@@ -1,0 +1,51 @@
+{
+  "candidate": "e88d3670e900dc82fe26ee8985eca855f087e197",
+  "candidate_tree": "1b1f57ea8780c20cfa2927ffe80980b6817eaf36",
+  "development": {
+    "artifact": 15923294852,
+    "attempt": 1,
+    "run": 47498084076,
+    "sha256": "1584718dd87bba748cf171086fcb17ba3f5f0f66a7f50d6b079472fca995e265"
+  },
+  "full_security": {
+    "artifact": 15930952806,
+    "attempt": 1,
+    "run": 47498084136,
+    "sha256": "adb259377a510f49db9b3dc579bca4ca5a1a44f66d9e0776eb5aad59c51bfe4f"
+  },
+  "inputs_sha256": {
+    ".github/workflows/novaos-build99-protected.yml": "1193fc391d76028d975e77a262d98b4306c5853f2b9cd66ccbcf1a8f7486c411",
+    ".github/workflows/novaos-publish-verified.yml": "4a42e81571f02837a7ddc8c0b1c6f63c7ef5925e552f1ecbcff2c97aeff71358",
+    "docs/build85/verify_live_build84.py": "aaab1a05d3661bb2ce24774408420e54ee72fb9f26c8cf9e0e4b994d2e9ab60b",
+    "docs/novaos2/BUILD99_RELEASE.md": "fa27a14758c7f893e5b1c53d21590f18d7cf1a6119e4db9e524bfe45ae45bee5",
+    "docs/release1711/UpgradeFixtureTest.kt": "0d1c2207aeab2ef68fe29f10b0a868914521c0d49aaea79a9e79d9b3996c6e7e",
+    "scripts/novaos_build97_gate.py": "1550032877463a87bdfc784690fa08d88daf1c379419b9c40d9ed5fdb280634d",
+    "scripts/novaos_build98_rehearsal.py": "83efd82661c6f796b54636ba3aaafbf8f6a7976c3697f015c3ebc33c446f7067",
+    "scripts/novaos_build99_production.py": "49dd99f2675b25963d5e822c9fec35bd524b41849e069933a5402d36a51228ae",
+    "scripts/novaos_build99_publication.py": "eb726bfed814f454662543dfbe1b203613270621e05fb345c2136d83ec0d5efe",
+    "scripts/novaos_build99_rehearsal.py": "c2e065e941060190d556b7ce7ff86f14030a2f823324ef32a66615d7406ad43a",
+    "scripts/prime_gradle95_ci.sh": "bb50abd57bdb768e964edd59e31f8ed71f45ad447dc0b884d48562980010e377",
+    "scripts/publish_verified_novaos.py": "a5dcc40e285fd7aa9c17bb68a9dad7e2de6c2d26946c4d4267fdc0f23a5042d1",
+    "scripts/rehearse_in_app_update85.py": "f48c0dbffd345a32fb39ca61982bb25395b077305e8d4eba7ebbba630c211660",
+    "scripts/run_build99_upgrade.sh": "57cb496490c59725bf26768d67fff4e8b1bc8883c515166bd9e580554b3e7423",
+    "scripts/tests/test_live_update_driver.py": "195a511d920ef6bbacbe2ba04e8140251a3e160fba0405904813ddaf095b3d9b",
+    "scripts/tests/test_novaos_build99_production.py": "64724dfdd572ab0da7ef6f30735e9b57140ca070cba23139de87a0d72e2d3daa",
+    "scripts/tests/test_novaos_build99_publication.py": "8767cecf8e88beadea0e30d3061ac642f9fed8fa1a6a91b07f6af93f53acaa60",
+    "scripts/tests/test_novaos_build99_rehearsal.py": "40f8025aa1a7246037bc6b1267c39cac2fe37cf54b351c3fbead9e4bb8fd0da5",
+    "scripts/tests/test_publish_verified_novaos.py": "d755f83a30130378a5441388a1c49bf9d25c49f9d0e29965f2fa3de2dbc4c9a5",
+    "scripts/tests/test_rehearse_in_app_update85.py": "97b8aa10d9d54fd9fe8d7eef9f6a1aa9f4be13ef248ebdf16731e66564625a6b",
+    "scripts/verify_android17_sdk.py": "7a7dbb25be39b7d9760cda0944e960aaffb661c330a91348f9e019316a747659",
+    "scripts/verify_backup_exclusions.py": "36c66427926d56f0862cb898722fcf68a08c3f3cbc8c6e3947f457b16f0911f6",
+    "scripts/verify_code79_baseline.py": "3cbc439cb6883d58f48068d111a4ba7a0cda7a359f8e1cc7e4eecba983668fce",
+    "scripts/verify_code80_apk_identity.py": "a3424927bb9f0ca87ab2464c20c3ae7262d34245ba9573ebd557dbe322da0835",
+    "scripts/verify_compiled_upgrade1711.py": "2c4ea4cddd4bda55844523c8d6055cc5a3caa18b93e0ac4d005f1cc10bd0ae15",
+    "scripts/verify_evidence179_distribution.py": "ecf0f924c939fb60d5d6aa12e586394414b542c7a7fb988f5ee5fbd723d32e22",
+    "scripts/verify_novaos_release_assets.py": "99a9057256cfd8df68cdefaa550220483241f8187d5b6dba6a656c07cd9e60b3",
+    "scripts/verify_signed_upgrade1711.py": "3170680e165a6e571a953240246f4210906588b981ae0e4ca19e559512adbb62"
+  },
+  "main_parent": "207f5a056a6be2cefa7e96439c23ad655a1367f6",
+  "mode": "rehearsal",
+  "schema": 1,
+  "version_code": 99,
+  "version_name": "2.0.0"
+}

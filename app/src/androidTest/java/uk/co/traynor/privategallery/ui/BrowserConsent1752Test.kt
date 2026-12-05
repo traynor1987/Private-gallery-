@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit
 
 /** Harmless local HTML through the active Primary renderer. No network or owner media. */
 class BrowserConsent1752Test {
+    private val browserNotice = BrowserNoticeFixture()
+    @get:Rule val notice: org.junit.rules.TestRule get() = browserNotice
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private lateinit var session: BrowserV2Session
     private val narrow=androidx.compose.runtime.mutableStateOf(false)
@@ -104,6 +106,7 @@ class BrowserConsent1752Test {
             },
             onClearVaultUpload={uploadDirectory?.deleteRecursively()},
         ) } } }
+        browserNotice.enter(compose)
         compose.waitForIdle()
         compose.runOnIdle {
             android.util.Log.i("PG1752", "provider=${WebView.getCurrentWebViewPackage()?.versionName} hardware=${session.activeWebView().isHardwareAccelerated}")
@@ -129,7 +132,7 @@ class BrowserConsent1752Test {
     }
     /** Inject real Android touch events, using CSS-to-view scale and actual screen origin. */
     private fun tap(id: String) {
-        val point=org.json.JSONArray(js("JSON.stringify((function(){var e=document.getElementById('$id');e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth]})())").let {org.json.JSONTokener(it).nextValue() as String})
+        val point=org.json.JSONArray(js("JSON.stringify((function(){var e=document.getElementById('$id');var r=e.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});r=e.getBoundingClientRect()}return [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth]})())").let {org.json.JSONTokener(it).nextValue() as String})
         var x=0f;var y=0f
         compose.runOnIdle {
             val view=session.activeWebView();val location=IntArray(2);view.getLocationOnScreen(location)
@@ -144,6 +147,26 @@ class BrowserConsent1752Test {
         }
         instrumentation.waitForIdleSync()
     }
+    /** A WebView click can reach the renderer after Android's main queue becomes idle. */
+    private fun tapConsentControl(id: String) {
+        js("""
+            window.fixtureTrustedClick = null;
+            document.getElementById('$id').addEventListener('click', function(event) {
+                if (event.isTrusted) window.fixtureTrustedClick = event.currentTarget.id;
+            }, {once: true});
+        """.trimIndent())
+        tap(id)
+        compose.waitUntil(5000) { js("window.fixtureTrustedClick === '$id'") == "true" }
+    }
+
+    private fun tapAndWaitForNormalClicks(expected: Int) {
+        tap("normal")
+        // WebView dispatch can complete after Android's main queue is idle.
+        // Wait for the real trusted click result instead of sampling it immediately.
+        compose.waitUntil(5000) { js("window.normalClicks") == expected.toString() }
+        assertEquals(expected.toString(),js("window.normalClicks"))
+    }
+
     private fun verify(dark: Boolean, transformed: Boolean) {
         mount();load(dark,transformed)
         compose.waitUntil(10000) {compose.runOnIdle {session.activeWebView().isAttachedToWindow && session.activeWebView().width>0 && session.activeWebView().height>0}}
@@ -187,17 +210,17 @@ class BrowserConsent1752Test {
             try {java.io.File(output,"modal.png").outputStream().use {frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}
             finally {frame.recycle()}
         }}
-        tap("accept")
+        assertEquals("false",js("document.getElementById('agreed').checked"))
+        tapConsentControl("accept")
         assertEquals("true",js("document.getElementById('consent').open"))
-        tap("agreed")
+        tapConsentControl("agreed")
         assertEquals("true",js("document.getElementById('agreed').checked"))
         tap("accept")
         compose.waitUntil(5000){js("document.getElementById('consent').open")=="false"}
-        tap("normal")
-        assertEquals("1",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(1)
         assertEquals("true",js("localStorage.getItem('consent1752')==='manual' && document.cookie.includes('consent1752=manual')"))
         compose.runOnIdle {session.activeWebView().onPause();session.activeWebView().onResume();session.activeWebView().requestFocus()}
-        tap("normal");assertEquals("2",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(2)
         // Actual HTML input -> production picker UI -> explicit final confirmation -> local file bytes.
         // This fixture only constructs multipart bytes; it never sends a network request.
         assertEquals(0,uploadCalls.get())
@@ -214,7 +237,7 @@ class BrowserConsent1752Test {
         assertEquals(1,uploadCalls.get())
         compose.waitUntil(5000){js("document.getElementById('consent').open")=="true"}
         tap("decline");assertEquals("false",js("document.getElementById('consent').open"))
-        tap("normal");assertEquals("3",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(3)
         // Resize the real retained AndroidView host, preserving its document and modal state.
         val retainedView=compose.runOnIdle {session.activeWebView()}
         val wide=js("innerWidth").toInt()
@@ -229,7 +252,7 @@ class BrowserConsent1752Test {
         compose.runOnIdle {narrow.value=false}
         compose.waitUntil(10000){js("innerWidth").toInt()==wide}
         compose.runOnIdle {assertSame("Restoring width must retain the WebView",retainedView,session.activeWebView())}
-        tap("normal");assertEquals("4",js("window.normalClicks"))
+        tapAndWaitForNormalClicks(4)
         java.io.File(output,"upload-resize.json").writeText(org.json.JSONObject().put("syntheticPngSha256",pngHash).put("uploadBytes",png.size)
             .put("explicitPrepareCalls",uploadCalls.get()).put("multipartLength",js("window.fixtureMultipartLength").toInt()).put("wideViewport",wide).put("narrowViewport",small).put("restoredViewport",js("innerWidth").toInt()).toString(2))
         // Same-origin reload fixture verifies persisted state without external navigation.

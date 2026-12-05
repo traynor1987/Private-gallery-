@@ -11,7 +11,9 @@ import uk.co.traynor.privategallery.core.home.HomeLayout
 import uk.co.traynor.privategallery.core.browser.hidden.HiddenConnectionPolicy
 
 class NovaBrowserApps17102Test {
- @get:Rule val compose=createAndroidComposeRule<MainActivity>()
+ private val compose=createAndroidComposeRule<MainActivity>()
+ @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain
+  .outerRule(IsolatedHomeStorageRule()).around(compose)
  @Test fun launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference() {
   val activity=compose.activity
   val state=ViewModelProvider(activity)[ProtectedSessionState::class.java]
@@ -26,14 +28,22 @@ class NovaBrowserApps17102Test {
   try {
    preferences.edit().putString("mode","TOR_ONLY").commit()
    compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;activity.returnPrivateHome()}
-   compose.waitUntil(15000){compose.onAllNodesWithTag("private-home1710").fetchSemanticsNodes().isNotEmpty()}
-   compose.onNodeWithTag("nova-app-TOR_BROWSER").assertDoesNotExist()
+   compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
+   compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
+   compose.onNodeWithTag("drawer-search").performTextInput("Tor Browser")
+   androidx.test.espresso.Espresso.closeSoftKeyboard()
+   compose.onNodeWithTag("drawer-sheet").assertIsDisplayed()
+   compose.onNodeWithTag("app-hidden-tor").assertDoesNotExist()
+   compose.onNodeWithContentDescription("Close app drawer").performClick()
    compose.runOnIdle{launch.invoke(activity,HomeLayout.Shortcut.TOR_BROWSER);assertEquals(Route.VAULT,route.value);assertTrue(state.homeVisible)}
    compose.runOnIdle{
     state.hidden.select();assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){91}));state.hidden.authenticated=true;activity.returnPrivateHome()
    }
-   compose.onNodeWithTag("nova-app-grid").performScrollToNode(hasTestTag("nova-app-TOR_BROWSER"))
-   compose.onNodeWithTag("nova-app-TOR_BROWSER").assertIsDisplayed()
+   compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
+   compose.onNodeWithTag("drawer-search").performTextInput("Tor Browser")
+   androidx.test.espresso.Espresso.closeSoftKeyboard()
+   compose.onNode(hasTestTag("app-hidden-tor") and hasAnyAncestor(hasTestTag("drawer-sheet"))).assertIsDisplayed()
+   compose.onNodeWithContentDescription("Close app drawer").performClick()
    compose.runOnIdle {
     val prior=state.hidden.session.authority()
     launch.invoke(activity,HomeLayout.Shortcut.BROWSER)

@@ -2,6 +2,11 @@ package uk.co.traynor.privategallery
 
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import uk.co.traynor.privategallery.core.browser.hidden.*
+import uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut
 import uk.co.traynor.privategallery.core.security.AutoLockTimeout
 import uk.co.traynor.privategallery.core.vpn.*
 import uk.co.traynor.privategallery.ui.HiddenPreferences
@@ -30,8 +36,31 @@ class HiddenMainBrowserLifecycle1762Test {
         }
         assertTrue(message,satisfied)
     }
-    private fun route(activity:MainActivity,value:Route) {
-        MainActivity::class.java.getDeclaredMethod("setRoute",Route::class.java).apply{isAccessible=true}.invoke(activity,value)
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private val compose = androidx.compose.ui.test.junit4.createEmptyComposeRule()
+    private val notice = uk.co.traynor.privategallery.ui.BrowserNoticeFixture(hidden = true)
+    @get:org.junit.Rule
+    val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(notice).around(compose)
+
+    private fun launchHiddenBrowser(
+        scenario: ActivityScenario<MainActivity>,
+        state: ProtectedSessionState,
+        shortcut: Shortcut = Shortcut.BROWSER
+    ) {
+        scenario.onActivity { activity ->
+            assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
+            MainActivity::class.java.getDeclaredMethod("launchHomeShortcut", shortcut.javaClass)
+                .apply { isAccessible = true }.invoke(activity, shortcut)
+            assertFalse(state.hidden.visible)
+            val expectedMode = when (shortcut) {
+                Shortcut.BROWSER -> HiddenConnectionPolicy.Mode.VPN_ONLY
+                Shortcut.TOR_BROWSER -> HiddenConnectionPolicy.Mode.TOR_ONLY
+                else -> error("Expected a Hidden browser shortcut")
+            }
+            assertEquals(expectedMode, activity.novaHiddenBrowserMode)
+        }
+        // The beta notice is a scrollable Compose surface hosted by this ActivityScenario.
+        notice.enter(compose)
     }
     @Test fun realMainToNativeChildThenHomeAppliesIndependentLockPolicies() {
         val config=InstrumentationRegistry.getArguments().getString("hiddenVpnConfig")
@@ -61,13 +90,8 @@ class HiddenMainBrowserLifecycle1762Test {
                     engine!!.connect(imported.profile)
                 }
                 waitFor("Main-owned WireGuard peer handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
-                scenario.onActivity{
-                    // Match production scoped-vault navigation: dismiss its presentation first.
-                    state.hidden.outside()
-                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
-                    assertFalse(state.hidden.visible)
-                    route(it,Route.BROWSER)
-                }
+                scenario.onActivity { it.returnPrivateHome() }
+                launchHiddenBrowser(scenario, state)
                 waitFor("Production Runtime launches the real native browser",120){activity.hiddenBrowserOwner?.interactiveActivityActive==true}
                 waitFor("Main has actually stopped for its authenticated child") {activity.lifecycle.currentState==androidx.lifecycle.Lifecycle.State.CREATED}
                 assertTrue("Child handoff must retain independent Hidden auth",state.hidden.session.isUnlocked)
@@ -88,6 +112,41 @@ class HiddenMainBrowserLifecycle1762Test {
             mode.edit().apply{if(oldMode==null)remove("mode")else putString("mode",oldMode)}.commit()
         }
     }
+    // A disposable filesystem socket demonstrates the control connector's timing
+    // boundary. Only the separate live cases can attest Tor admission and onion traffic.
+    @Test fun readableSocketRefusesUntilTheSameEndpointListens() {
+        val directory = java.nio.file.Files.createTempDirectory(instrumentation.targetContext.cacheDir.toPath(), "tc")
+        val endpoint = directory.resolve("c").toFile()
+        val address = android.net.LocalSocketAddress(endpoint.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM)
+        try {
+            android.net.LocalSocket().use { listener ->
+                listener.bind(address)
+                val before = android.system.Os.lstat(endpoint.path)
+                assertTrue(android.system.OsConstants.S_ISSOCK(before.st_mode))
+                assertEquals(android.os.Process.myUid(), before.st_uid)
+                assertTrue(endpoint.canRead())
+                android.net.LocalSocket().use { client ->
+                    val failure = assertThrows(java.io.IOException::class.java) { client.connect(address) }
+                    val refused = generateSequence<Throwable>(failure) { it.cause }.any {
+                        (it is android.system.ErrnoException && it.errno == android.system.OsConstants.ECONNREFUSED) ||
+                            it.message.orEmpty().contains(android.system.Os.strerror(android.system.OsConstants.ECONNREFUSED))
+                    }
+                    assertTrue("Expected a real refusal on the readable, bound socket: " + failure, refused)
+                }
+                android.system.Os.listen(listener.fileDescriptor, 1)
+                assertEquals(before.st_ino, android.system.Os.lstat(endpoint.path).st_ino)
+                android.net.LocalSocket().use { client ->
+                    client.connect(address)
+                    assertEquals(android.os.Process.myPid(), client.peerCredentials.pid)
+                    assertEquals(android.os.Process.myUid(), client.peerCredentials.uid)
+                }
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(endpoint.toPath())
+            java.nio.file.Files.delete(directory)
+        }
+    }
+
     @Test fun realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies() {
         val config=InstrumentationRegistry.getArguments().getString("hiddenVpnConfig")
         val onion=InstrumentationRegistry.getArguments().getString("hiddenOnionProbeUrl")
@@ -110,7 +169,7 @@ class HiddenMainBrowserLifecycle1762Test {
                 target!=null
             }
             val window=checkNotNull(target).windowId
-            // Destructive confirmation kills its own accessibility Binder. A false/dead
+            // Leaving the native child kills its own accessibility Binder. A false/dead
             // ACTION_CLICK reply can therefore accompany a successful switch. Dispatch it
             // once, then require observed capability revocation and actual process death.
             var dispatched=false
@@ -128,8 +187,19 @@ class HiddenMainBrowserLifecycle1762Test {
                 } else fresh.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
             }
         }
+        fun scrollToSetting(label: String) {
+            waitFor("Visible browser setting '$label'") {
+                val window = nodes()
+                if (window.none { it.contentDescription?.toString() == "Back to Browser" }) return@waitFor false
+                if (window.any { it.isVisibleToUser && it.text?.toString() == label }) return@waitFor true
+                window.firstOrNull { it.isScrollable && it.isVisibleToUser }
+                    ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                false
+            }
+        }
         fun navigate(url:String) {
-            waitFor("Native address field") {nodes().firstOrNull{it.isEditable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,url)})==true}
+            val field = TorCandidateAddressField(automation, context)
+            waitFor("Native address field contains the complete controlled URL") { field.enter(url) }
             click("Go")
         }
         fun broker(activity:MainActivity):HiddenVpnBrowserBroker? = activity.hiddenBrowserOwner?.let {owner ->
@@ -152,38 +222,91 @@ class HiddenMainBrowserLifecycle1762Test {
             scenario.onActivity{main ->
                 activity=main;state=ViewModelProvider(main)[ProtectedSessionState::class.java];observedMain=main;observedState=state
                 state.session.setTimeout(AutoLockTimeout.MINUTES_5);state.session.unlock()
-                assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){23}))
+                // This scenario opens the same persisted Hidden Home as HiddenHomeNavigation67Test.
+                val hiddenHomeKey = ByteArray(32) { HIDDEN_HOME_TEST_KEY_BYTE }
+                assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(), hiddenHomeKey))
                 state.hidden.select(Route.BROWSER);state.hidden.authenticated=true
                 engine=MainActivity::class.java.getDeclaredMethod("getWireGuardEngine").apply{isAccessible=true}.invoke(main) as WireGuardVpnEngine
                 val controller=MainActivity::class.java.getDeclaredMethod("getBrowserVpnController").apply{isAccessible=true}.invoke(main) as BrowserVpnController
                 controller.select(imported.profile);engine!!.connect(imported.profile)
             }
             waitFor("Initial Main-owned VPN handshake",90){engine!!.ownsTunnel && engine!!.state==VpnConnectionState.CONNECTED}
-            scenario.onActivity{
-                    // Match production scoped-vault navigation: dismiss its presentation first.
-                    state.hidden.outside()
-                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
-                    assertFalse(state.hidden.visible)
-                    route(it,Route.BROWSER)
-                }
+            scenario.onActivity { it.returnPrivateHome() }
+            launchHiddenBrowser(scenario, state)
             // Admission can be active before the child claims its Binder and finishes setup.
             waitFor("Production VPN child",120){broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val first=checkNotNull(broker(activity));val firstToken=first.token
             assertEquals(true to true,first.childSecuritySnapshot())
             navigate("http://fixture.invalid/cookie");waitFor("VPN cookie response"){nodes().any{it.text?.toString()=="cookie set"}}
-            click("Browser settings");click("Tor Only")
-            click("Keep current mode")
-            assertTrue("Cancelled native mode change retains the old VPN capability",first.valid())
-            click("Tor Only");click("Close tabs and switch") {!first.valid() && !first.childIsAlive()}
-            waitFor("Production Tor-only child after WireGuard release",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.TOR_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(false to true)}==true}
+            fun openFromReturnedHome(label: String, appId: String, expected: HiddenConnectionPolicy.Mode) {
+                // A resumed Activity and a cleared feature root precede Home's first frame.
+                // Exercise the rendered, authenticated launcher before observing the native child.
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("open-apps").fetchSemanticsNodes().any()
+                }
+                compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("drawer-search").performTextReplacement(label)
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
+                compose.onNodeWithTag("app-$appId").assertIsDisplayed().performClick()
+                compose.waitForIdle()
+                instrumentation.runOnMainSync {
+                    assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)
+                    assertFalse(state.hidden.visible)
+                    assertEquals(expected, activity.novaHiddenBrowserMode)
+                }
+            }
+            fun returnToHiddenHome(child: HiddenVpnBrowserBroker) {
+                click("Nova Home") { !child.valid() && !child.childIsAlive() }
+                waitFor("Authenticated Hidden Home resumes before selecting another browser") {
+                    activity.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED &&
+                        state.homeFeatureRoot == null && state.hidden.selected && state.hidden.authenticated &&
+                        state.hidden.session.isUnlocked && !HiddenVpnBrowserBroker.hasDedicatedProcess(context)
+                }
+            }
+            click("Browser settings")
+            scrollToSetting("Clear browsing data and close")
+            click("Clear browsing data and close")
+            click("Cancel")
+            click("Back to Browser")
+            assertTrue("Cancelling session closure retains the original VPN capability and child",
+                broker(activity) === first && first.valid() && first.childIsAlive())
+            // Leave without clearing cookies. Hidden Home selects each transport independently.
+            returnToHiddenHome(first)
+            openFromReturnedHome("Tor Browser", "hidden-tor", HiddenConnectionPolicy.Mode.TOR_ONLY)
+            // The owner can retire before the timeout. Preserve the sequence of admission
+            // states without logging URLs, capability tokens, cookies or fixture data.
+            var previousAdmission = ""
+            waitFor("Production Tor-only child after WireGuard release", 120) {
+                var owner: HiddenBrowserRuntime? = null
+                var admission = ""
+                instrumentation.runOnMainSync {
+                    owner = activity.hiddenBrowserOwner
+                    admission = "root=${state.homeFeatureRoot} home=${state.homeVisible} " +
+                        "destination=${state.hidden.destination} lifecycle=${activity.lifecycle.currentState} " +
+                        "owner=${owner?.mode} stage=${owner?.status} detail=${owner?.detail?.take(160)} " +
+                        "wireGuard=${engine?.state} sinkReleased=${HiddenTorIsolationService.released()}"
+                }
+                if (admission != previousAdmission) {
+                    android.util.Log.i("MainNative1762", "Tor admission $admission")
+                    previousAdmission = admission
+                }
+                owner?.mode == HiddenConnectionPolicy.Mode.TOR_ONLY && broker(activity)?.let {
+                    it.active && it.childIsAlive() && it.childSecuritySnapshot() == (false to true)
+                } == true
+            }
             assertFalse("Tor switch releases the previous WireGuard transport",engine!!.ownsTunnel)
             val tor=checkNotNull(broker(activity));assertNotEquals(firstToken,tor.token)
             assertFalse("Old VPN authority cannot survive new mode admission",first.valid())
             assertFalse("Old VPN child is dead before Tor admission",first.childIsAlive())
             assertEquals(false to true,tor.childSecuritySnapshot())
-            navigate(checkNotNull(onion).trimEnd('/')+"/script-probe")
-            waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
-            click("Browser settings");click("VPN Only");click("Close tabs and switch") {!tor.valid() && !tor.childIsAlive()}
+            val fixture = java.net.URI(checkNotNull(onion))
+            TorControlDiagnostics(context, checkNotNull(fixture.host)).use { events ->
+                events.mark("mode_switch_navigation")
+                navigate(fixture.toString().trimEnd('/')+"/script-probe")
+                waitFor("Native Tor page survives production mode switch",60){nodes().any{it.text?.toString()=="Tor script probe"}}
+            }
+            returnToHiddenHome(tor)
+            openFromReturnedHome("Browser V1", "browser-v1", HiddenConnectionPolicy.Mode.VPN_ONLY)
             waitFor("Fresh production VPN child",120){activity.hiddenBrowserOwner?.mode==HiddenConnectionPolicy.Mode.VPN_ONLY && broker(activity)?.let {it.active && it.childIsAlive() && it.childSecuritySnapshot()==(true to true)}==true}
             val lastBroker=checkNotNull(broker(activity));assertNotEquals(firstToken,lastBroker.token);assertNotEquals(tor.token,lastBroker.token)
             assertEquals(true to true,lastBroker.childSecuritySnapshot())

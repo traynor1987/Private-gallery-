@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.ui
 
+import android.view.ViewTreeObserver
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.requiredSize
@@ -20,6 +21,8 @@ import uk.co.traynor.privategallery.core.browser.v2.*
 
 @RunWith(AndroidJUnit4::class)
 class BrowserPolishTest {
+    private val browserNotice = BrowserNoticeFixture()
+    @get:Rule val notice: org.junit.rules.TestRule get() = browserNotice
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun chromeSlidesThroughIntermediateHeightWithoutRemovingContentEarly() {
@@ -44,6 +47,7 @@ class BrowserPolishTest {
             BrowserV2ProductionDestination(session, BrowserSearchEngine.GOOGLE, { _, _ -> }, { _, _ -> }, false, {},
                 emptyList(), { _, _, _ -> }, {}, { it(emptyList()) }, { it() }, {}, onOpenGallery = { returned = true })
         } }
+        browserNotice.enter(compose)
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.runOnIdle { assertTrue(returned); assertFalse(compose.activity.isFinishing); session.destroyAll() }
     }
@@ -57,6 +61,7 @@ class BrowserPolishTest {
                 emptyList(), { _, _, _ -> }, {}, { it(emptyList()) }, { it() }, { globalSettingsOpened = true },
                 browserSettings = { BrowserSettingsContent(BrowserSearchEngine.GOOGLE, {}, saveHistory, { saveHistory = it }, false, {}, false, {}, false, {}, {}) })
         } }
+        browserNotice.enter(compose)
         lateinit var original: WebView
         compose.runOnIdle { original = session.activeWebView() }
         val parent = original.parent
@@ -103,6 +108,7 @@ class BrowserPolishTest {
             BrowserV2ProductionDestination(session, BrowserSearchEngine.GOOGLE, { _, _ -> }, { _, _ -> }, false, {},
                 emptyList(), { _, _, _ -> }, {}, { it(emptyList()) }, { it() }, {})
         } }
+        browserNotice.enter(compose)
         lateinit var view: WebView
         compose.runOnIdle {
             view = session.activeWebView()
@@ -113,15 +119,52 @@ class BrowserPolishTest {
         // A script/programmatic scroll must not hide controls.
         compose.runOnIdle { view.scrollTo(0, 300) }
         compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+        val threshold = (48 * view.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val beforeUp = compose.runOnIdle { view.scrollY }
+        // Compose Test 1.7.6 caches IDs per collection. Revealing the bar creates a new node.
+        fun toolbarNodes() = compose.onAllNodesWithTag("browser-v2-toolbar").fetchSemanticsNodes()
         // Compose batches a whole gesture without intervening frames. WebView scroll offsets
         // arrive asynchronously from Chromium, so exercise native input at real gesture cadence.
         androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
             .perform(androidx.test.espresso.action.ViewActions.swipeUp())
-        compose.waitUntil(5000) { compose.runOnIdle { view.scrollY > 300 } }
+        // Require the actual 48 dp gesture and the completed Compose transition in the same budget.
+        compose.waitUntil(5000) {
+            compose.runOnIdle { view.scrollY - beforeUp >= threshold } && toolbarNodes().isEmpty()
+        }
         compose.onNodeWithTag("browser-v2-toolbar").assertDoesNotExist()
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
-            .perform(androidx.test.espresso.action.ViewActions.swipeDown())
-        compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+        // The first swipe can still be flinging when the reverse gesture begins. Observe
+        // real page offsets, independently of the app's touch and scroll listeners.
+        var peak = compose.runOnIdle { view.scrollY }
+        var reverseTravel = 0
+        fun observePosition() {
+            val y = view.scrollY
+            peak = maxOf(peak, y)
+            reverseTravel = maxOf(reverseTravel, peak - y)
+        }
+        val observer = ViewTreeObserver.OnScrollChangedListener { observePosition() }
+        compose.runOnIdle { view.viewTreeObserver.addOnScrollChangedListener(observer) }
+        try {
+            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(WebView::class.java))
+                .perform(androidx.test.espresso.action.ViewActions.swipeDown())
+            compose.waitUntil(5000) {
+                compose.runOnIdle { observePosition(); view.scrollY == 0 || reverseTravel >= threshold } &&
+                    toolbarNodes().size == 1
+            }
+            compose.onNodeWithTag("browser-v2-toolbar").assertIsDisplayed()
+        } catch (failure: ComposeTimeoutException) {
+            // Capture both trees so a query false negative is distinguishable from missing UI.
+            val position = compose.runOnIdle { "peak=$peak y=${view.scrollY} reverse=$reverseTravel required=$threshold" }
+            val unmergedToolbar = compose.onAllNodesWithTag("browser-v2-toolbar", useUnmergedTree = true).fetchSemanticsNodes().size
+            val unmergedBookmarks = compose.onAllNodesWithContentDescription("Bookmarks", useUnmergedTree = true).fetchSemanticsNodes().size
+            val semantics = compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 6)
+            throw AssertionError(
+                "Reverse swipe $position toolbarNodes=${toolbarNodes().size} " +
+                    "unmergedToolbar=$unmergedToolbar unmergedBookmarks=$unmergedBookmarks\n$semantics",
+                failure,
+            )
+        } finally {
+            compose.runOnIdle { view.viewTreeObserver.removeOnScrollChangedListener(observer) }
+        }
         compose.runOnIdle { assertSame(view, session.activeWebView()); assertSame(parent, view.parent); session.destroyAll() }
     }
 }

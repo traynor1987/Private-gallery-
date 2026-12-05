@@ -6,7 +6,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
-import android.os.Binder
 import android.os.Bundle
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
@@ -284,37 +283,9 @@ class HiddenPrivateAppsLive178Test {
                 // A bootstrapped Tor daemon is not an established onion circuit. Warm the
                 // controlled origin through the real child WebView before bounded metadata
                 // discovery; do not inject responses or retry a failed discovery into green.
-                fun addressField()=nodes().firstOrNull {it.isEditable && it.isVisibleToUser && it.isEnabled}
-                var touched=false
-                var focusBounds:android.graphics.Rect?=null
+                val field = TorCandidateAddressField(automation, context)
                 waitFor("Native Tor address is focused and publishes the complete controlled origin") {
-                    val field=addressField() ?: return@waitFor false
-                    if(!field.isFocused) {
-                        if(!touched) {
-                            val rect=android.graphics.Rect();field.getBoundsInScreen(rect)
-                            val root=automation.rootInActiveWindow ?: return@waitFor false
-                            val window=android.graphics.Rect();root.getBoundsInScreen(window)
-                            if(field.windowId!=root.windowId || rect.isEmpty || !window.contains(rect)) {
-                                focusBounds=null;return@waitFor false
-                            }
-                            val stable=focusBounds==rect
-                            focusBounds=android.graphics.Rect(rect)
-                            if(!stable)return@waitFor false
-                            val down=SystemClock.uptimeMillis()
-                            for(action in intArrayOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
-                                val event=android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,rect.exactCenterX(),rect.exactCenterY(),0)
-                                event.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                                try {assertTrue("Address focus touch delivered",automation.injectInputEvent(event,true))}finally{event.recycle()}
-                            }
-                            touched=true
-                        }
-                        return@waitFor false
-                    }
-                    if(field.text?.toString()!=launchUrl)field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,launchUrl)
-                    })
-                    val fresh=addressField()
-                    fresh?.isFocused==true && fresh.text?.toString()==launchUrl
+                    field.enter(launchUrl)
                 }
                 click("Go")
                 try {
@@ -368,8 +339,14 @@ class HiddenPrivateAppsLive178Test {
             selected.update {catalog ->val saved=catalog.apps.single()
                 catalog.upsert(PrivateAppCatalog.App(saved.id(),saved.name(),saved.startUrl(),saved.scope(),saved.display(),saved.icon(),saved.pinned(),saved.addressBar(),true))
             }
-            click("Close")
-            click("Private Apps")
+            val firstChild = checkNotNull(broker)
+            click("Nova Home")
+            waitFor("Catalogue Home clears the profile and retires the claimed child") {
+                ended.get() && firstChild.profileClearAcknowledged && !firstChild.valid() &&
+                    !HiddenVpnBrowserBroker.hasDedicatedProcess(context) && HiddenVpnBrowserBroker.admissionRetired()
+            }
+            assertTrue("Returning Home retains independent Hidden authentication",session.isUnlocked)
+            openChild()
             waitFor("Reopened cross-process catalogue loads encrypted edited entry") { visible("Renamed owned fixture") }
             val requestPath = URI(launchUrl).rawPath
             val before = requestCount(events(), requestPath)
@@ -428,7 +405,7 @@ class HiddenPrivateAppsLive178Test {
             assertFalse("App toolbar starts collapsed",visible("App home"))
             click("Expand app controls")
             waitFor("Launched Private App has actual dedicated controls") {
-                visible("App home") && visible("Private app settings") && visible("Private Apps library")
+                visible("App home") && visible("Private app settings") && visible("Exit App")
             }
             if(!torMode) {
                 waitFor("Screenshot fixture has finished the original app document") {
@@ -502,7 +479,11 @@ class HiddenPrivateAppsLive178Test {
             try {assertArrayEquals("Encrypted download contains exact controlled document payload",
                 "Private Apps document download fixture 178\n".toByteArray(Charsets.UTF_8),downloadedBytes)
             }finally{downloadedBytes.fill(0)}
-            assertNull("Downloaded encrypted item has no public source URI",downloaded.sourceUri)
+            // HiddenRepository records the download category without retaining the source URL.
+            assertEquals("Only the opaque download marker is retained", "hidden-browser-download-v1", downloaded.sourceUri)
+            val reference = android.net.Uri.parse(checkNotNull(downloaded.sourceUri))
+            assertNull("Downloaded encrypted item has no source URI scheme", reference.scheme)
+            assertNull("Downloaded encrypted item has no source authority", reference.authority)
             assertTrue("Download reached the real controlled origin",requestCount(events(),documentPath)>beforeDownload)
             root.walkTopDown().filter{it.isFile}.forEach {file ->
                 val bytes=file.readBytes()
@@ -548,7 +529,7 @@ class HiddenPrivateAppsLive178Test {
             }
             assertTrue("Document transfer preserves the authenticated immutable child",checkNotNull(broker).valid())
             val beforeReopen=requestCount(events(),requestPath)
-            click("Private Apps library")
+            click("Exit App")
             waitFor("App remains in library before authenticated reopen"){visible("Renamed owned fixture")}
             click("Renamed owned fixture")
             waitFor("Reopening existing app still requires fresh separate PIN"){visible("Unlock saved app")}
@@ -556,7 +537,7 @@ class HiddenPrivateAppsLive178Test {
             waitFor("Existing app returns without start-page reload"){visible("Expand app controls") || visible("Collapse app controls")}
             assertEquals("Reopen selects the active app rather than loading its start URL",beforeReopen,requestCount(events(),requestPath))
             if(visible("Expand app controls"))click("Expand app controls")
-            click("Private Apps library")
+            click("Exit App")
             waitFor("Launched app remains owned") { visible("Renamed owned fixture") }
             click("App actions for Renamed owned fixture");click("Remove")
             click("Remove app")
@@ -566,12 +547,19 @@ class HiddenPrivateAppsLive178Test {
             click("Add App")
             setEditorField(0, "Persisted survivor")
             setEditorField(1, launchUrl)
-            waitFor("Automatic discovery also offers survivor installation",60){visible("Install as Private Web App")}
+            // The fallback label exists while discovery is still pending. Waiting for either
+            // label can sample that transient UI and race the successful manifest result.
+            // This release gate requires the positive second discovery state itself.
+            waitFor("Survivor completes a second automatic Private Web App discovery",60) {
+                visible("Install as Private Web App")
+            }
             click("Install as Private Web App")
             waitFor("Survivor committed before revocation") {
                 visible("Persisted survivor") && selected.read().apps.singleOrNull()?.name() == "Persisted survivor"
             }
             val survivor = selected.read().apps.single()
+            val secondDiscoveryReport = survivor.discoveryReport()
+            assertTrue("Second discovery persists a manifest scope", survivor.scope().isNotEmpty())
             assertEquals(listOf(otherSentinel), other.read().apps)
             assertEquals(listOf(primarySentinel), primary.read().apps)
             click("App actions for Persisted survivor");click("Edit")
@@ -605,7 +593,11 @@ class HiddenPrivateAppsLive178Test {
             check(output.isDirectory || output.mkdirs())
             File(output, "private-apps-${if (torMode) "tor" else "vpn"}178-result.json").writeText(
                 JSONObject().put("mode", mode.name).put("real_child", true).put("catalogue_crud", true)
-                    .put("public_pwa_discovery",true).put("owner_isolation", true).put("origin_observed_launch", true).put("dedicated_controls", true)
+                    .put("public_pwa_discovery",true).put("second_public_pwa_discovery", true)
+                    .put("second_saved_as_website_fallback", false)
+                    .put("second_discovery_scope_present", survivor.scope().isNotEmpty())
+                    .put("second_discovery_report", secondDiscoveryReport)
+                    .put("owner_isolation", true).put("origin_observed_launch", true).put("dedicated_controls", true)
                     .put("separate_hidden_pin_reauthentication",true).put("wrong_pin_and_cancel_no_origin_request",true)
                     .put("document_download_encrypted_payload_verified",true).put("document_native_chooser_confirmed",true)
                     .put("document_upload_origin_hash_verified",true)
@@ -710,19 +702,20 @@ class HiddenPrivateAppsLive178Test {
                 scenario.onActivity {
                     isolation = HiddenTorIsolationConnection(context, { allowed.get() }, { allowed.set(false) }).also { it.start() }
                 }
-                waitFor("Owned Tor IPv4 and IPv6 sink") { isolation?.network() != null }
-                val network = checkNotNull(isolation!!.network())
-                val config = isolation!!.configuration(Binder())
+                val (network, config) = checkNotNull(isolation).awaitFixtureRoute(allowed::get)
                 scenario.onActivity { tor = HiddenTorConnection(context, config).also { it.start() } }
                 waitFor("Packaged Tor reaches authenticated app-private Unix SOCKS", 120) { tor?.unixReady() == true }
-                exercise(scenario, network, HiddenConnectionPolicy.Mode.TOR_ONLY, {
-                    allowed.get() && tor?.unixReady() == true && isolation?.network() == network
-                }, config.unixPath, "http://$host/interactive", "Tor native fixture") {
-                    HiddenTorSockets.open(config.unixPath, host, 80).use { stream ->
-                        stream.output.write("GET /evidence HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
-                        stream.output.flush()
-                        val body=FixtureHttpResponse178.read(stream.input)
-                        JSONObject(body).getJSONArray("events")
+                TorControlDiagnostics(context, host).use { events ->
+                    events.mark("private_app_open")
+                    exercise(scenario, network, HiddenConnectionPolicy.Mode.TOR_ONLY, {
+                        allowed.get() && tor?.unixReady() == true && isolation?.network() == network
+                    }, config.unixPath, "http://$host/interactive", "Tor native fixture") {
+                        HiddenTorSockets.open(config.unixPath, host, 80).use { stream ->
+                            stream.output.write("GET /evidence HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
+                            stream.output.flush()
+                            val body=FixtureHttpResponse178.read(stream.input)
+                            JSONObject(body).getJSONArray("events")
+                        }
                     }
                 }
             }
@@ -736,3 +729,4 @@ class HiddenPrivateAppsLive178Test {
         }
     }
 }
+

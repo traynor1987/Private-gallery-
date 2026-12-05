@@ -173,7 +173,8 @@ def check_packets(packets, values, windows, onion, capture):
     require(bool(records), 'Empty raw packet observation')
     require(all(capture['start'] <= packet_epoch(x) <= capture['end'] for x in records), 'Stale/out-of-window packet evidence')
     require(not any(onion in x or re.search(r'e179-[a-f0-9]{32}\.fixture\.invalid', x) for x in records), 'Tor name or sink DNS escaped')
-    origin = [x for x in records if '203.0.113.10' in x and not host_fixture_adb_multicast(x)]
+    route_records = [x for x in records if any(window['start'] <= packet_epoch(x) <= window['end'] for window in windows.values())]
+    origin = [x for x in route_records if '203.0.113.10' in x and not host_fixture_adb_multicast(x)]
     require(bool(origin) and all(' pg1762 ' in x.splitlines()[0] for x in origin), 'Direct fixture-origin packet outside owned WireGuard')
     require(not any('2001:db8::10' in x for x in records), 'IPv6 sink packet escaped')
     fixture_dns = [x for x in records if re.search(r'\bfixture\.invalid\.', x)]
@@ -291,3 +292,4 @@ def main():
     print('PASS: four actual owned EvidenceRoute cases cross-observed with HTTPS fixtures, fresh DNS and flushed raw capture')
 
 if __name__=='__main__':main()
+

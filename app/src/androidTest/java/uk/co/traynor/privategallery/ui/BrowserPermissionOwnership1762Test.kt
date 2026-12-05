@@ -214,11 +214,15 @@ class BrowserPermissionOwnership1762Test {
     }
 
     @Test fun ownedDevicePickerSurvivesActualStopAndDefersEarlyResultUntilResume() {
-        mount();val received=mutableListOf<List<Uri>?>();val selected=selectedFile()
-        var deliveredState:androidx.lifecycle.Lifecycle.State?=null
+        mount()
+        val selected = selectedFile()
+        val lifecycle = compose.activity.lifecycle
+        val deliveries = java.util.Collections.synchronizedList(
+            mutableListOf<Pair<androidx.lifecycle.Lifecycle.State, List<Uri>?>>()
+        )
         compose.runOnIdle {
             assertTrue(session.onShowFileChooser(session.tabs.activeTab.id,ValueCallback {
-                received+=it?.toList();deliveredState=compose.activity.lifecycle.currentState
+                deliveries.add(lifecycle.currentState to it?.toList())
             },Params()))
         }
         chooseDevice();val registry=registryOwner.value
@@ -227,25 +231,26 @@ class BrowserPermissionOwnership1762Test {
         val startObserver=androidx.lifecycle.LifecycleEventObserver {owner,event ->
             if(event==androidx.lifecycle.Lifecycle.Event.ON_START) {
                 sawStarted=owner.lifecycle.currentState==androidx.lifecycle.Lifecycle.State.STARTED
-                pendingAtStarted=received.isEmpty()
+                pendingAtStarted=deliveries.isEmpty()
             }
         }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            assertTrue("Owned picker stop must preserve its website callback",received.isEmpty())
+            assertTrue("Owned picker stop must preserve its website callback",deliveries.isEmpty())
             registry.result(0,listOf(selected))
-            assertTrue("Activity result before ON_START must not deliver in background",received.isEmpty())
-            compose.activity.lifecycle.addObserver(startObserver)
+            assertTrue("Activity result before ON_START must not deliver in background",deliveries.isEmpty())
+            lifecycle.addObserver(startObserver)
         }
         // ActivityScenario CREATED -> STARTED can first RESUME then PAUSE the Activity.
         // Inspect the real ON_START boundary rather than mistaking its final state for history.
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        compose.waitUntil(10_000){received.size==1}
+        compose.waitUntil(10_000){deliveries.size==1}
         compose.runOnIdle {
-            compose.activity.lifecycle.removeObserver(startObserver)
+            lifecycle.removeObserver(startObserver)
             assertTrue("Actual ON_START must be observed before result delivery",sawStarted)
             assertTrue("Result must remain pending at actual STARTED boundary",pendingAtStarted)
-            assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED,deliveredState)
-            assertEquals(listOf(listOf(selected)),received)
+            val (deliveredState, files) = deliveries.single()
+            assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, deliveredState)
+            assertEquals(listOf(selected), files)
         }
     }
 

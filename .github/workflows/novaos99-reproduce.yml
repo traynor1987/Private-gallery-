@@ -1,0 +1,447 @@
+name: Build 99 isolated failure reproduction
+on:
+  workflow_call:
+    inputs:
+      final_four:
+        type: boolean
+        required: true
+  push:
+    branches: [feature/novaos2-wave-a]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproduce:
+    if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]') || contains(github.event.head_commit.message, '[build99-transfer-history]') || contains(github.event.head_commit.message, '[build99-release-blockers]') || contains(github.event.head_commit.message, '[build99-second-discovery]') || contains(github.event.head_commit.message, '[build99-native-tor-upload]') || contains(github.event.head_commit.message, '[build99-prompt-diagnostic]'))
+    env:
+      FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
+      FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
+      TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
+      BUILD_RUN: '46459904555'
+      GROUPED_REGRESSIONS: ${{ contains(github.event.head_commit.message, '[build99-grouped-regressions]') }}
+      VPN_NAVIGATION_ONLY: ${{ contains(github.event.head_commit.message, '[build99-vpn-navigation]') }}
+      TOR_PAIR_ONLY: ${{ contains(github.event.head_commit.message, '[build99-tor-pair]') }}
+      FIVE_FAILURES: ${{ contains(github.event.head_commit.message, '[build99-five-failures]') }}
+      TRANSFER_HISTORY: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-transfer-history]') }}
+      RELEASE_BLOCKERS: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-release-blockers]') }}
+      SECOND_DISCOVERY: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-second-discovery]') }}
+      NATIVE_TOR_UPLOAD: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-native-tor-upload]') }}
+      PROMPT_DIAGNOSTIC: ${{ !inputs.final_four && contains(github.event.head_commit.message, '[build99-prompt-diagnostic]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Validate frozen Build 99 source
+        run: |
+          if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true || "$TRANSFER_HISTORY" == true || "$RELEASE_BLOCKERS" == true || "$SECOND_DISCOVERY" == true || "$NATIVE_TOR_UPLOAD" == true || "$PROMPT_DIAGNOSTIC" == true || "$VPN_NAVIGATION_ONLY" == true ]]; then
+            test "$TOR_CANDIDATE" = false
+            python3 scripts/verify_sanctuary_browser_scope.py
+            echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
+            echo '178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b  docs/novaos2/review/tor-control-connect-deadline.patch' | sha256sum -c
+            if [[ "$FOUR_ORIGINAL" == true ]]; then
+              git diff --exit-code 5948c45f60454b6c5aeaa7d990b2dd8b4ca14fd1 HEAD -- app ':!app/src/androidTest'
+            fi
+            if [[ "$NATIVE_TOR_UPLOAD" == true ]]; then
+              git diff --exit-code dc7a33034f5011e9979046e80fb345ed9d990e8c HEAD -- app ':!app/src/androidTest'
+            fi
+            if [[ "$PROMPT_DIAGNOSTIC" == true || "$VPN_NAVIGATION_ONLY" == true ]]; then
+              git diff --exit-code 5ccef58f00a572f981077a1176be13e6879a2504 HEAD -- app
+            fi
+          else
+            git diff --exit-code facc6ae984f9f84ac3ef9da15bbffa23059ff61b HEAD -- app ':!app/src/androidTest/java/uk/co/traynor/privategallery/HiddenMainBrowserLifecycle1762Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenPrivateAppsLive178Test.kt' ':!app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt'
+            # Pin the reviewed picker fixture while retaining the frozen app comparison.
+            test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/ui/BrowserPermissionOwnership1762Test.kt)" = 9fbdfde344f9d0833d26d5cfe7a99839da29f5f7
+          fi
+          mkdir -p app/build/full99
+          git rev-parse HEAD > app/build/full99/source-sha.txt
+          git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build99-command-tools"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Verify proposed socket retry on a disposable Linux endpoint
+        if: env.TOR_PAIR_ONLY == 'true'
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          proposal=docs/novaos2/review/tor-control-connect.patch
+          curl --fail --silent --show-error --location --output "$fixture/original.c" \
+            https://raw.githubusercontent.com/bitmold/tor/4a522a3ca491c6c04d4a44cb006b92101c42efc1/src/feature/api/org_torproject_jni_TorService.c
+          echo "56b2ada79bc967114b4d4867153b42d742ee480bc9a771de277480a156bbeab0  $fixture/original.c" | sha256sum --check
+          patch --fuzz=0 --output "$fixture/reviewed.c" "$fixture/original.c" "$proposal"
+          echo "2c399b3fb0a277b6d9af824bdf9fa2c71bcb2558892c32562c5d9a8c5e541724  $fixture/reviewed.c" | sha256sum --check
+          sed -n '/^open_control_socket(const struct sockaddr_un \*addr)$/,/^}$/p' "$fixture/reviewed.c" > "$fixture/body"
+          test -s "$fixture/body"
+          { echo 'static int'; cat "$fixture/body"; } > "$fixture/control_connector.inc"
+          cc -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -I"$fixture" \
+            scripts/tests/tor_control_connect_review.c -o "$fixture/check"
+          mkdir -p app/build/build99-reproduction
+          "$fixture/check" "$fixture/control" | tee app/build/build99-reproduction/proposed-connector-host.txt
+      - name: Retrieve pinned candidate test harness
+        if: env.TOR_CANDIDATE == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: 88480466fbcf68f21f97db7358d4f7d4871598e2
+          path: candidate-harness
+          persist-credentials: false
+      - name: Stage reproducible candidate for this debug job only
+        if: env.TOR_CANDIDATE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$TOR_PAIR_ONLY" = true
+          test "$(git -C candidate-harness rev-parse HEAD)" = 88480466fbcf68f21f97db7358d4f7d4871598e2
+          git diff --exit-code 738d4033d726691514052e0d6e1a931391a8b3ca HEAD -- app scripts
+          echo 'dcf18efe3cdb4707e2aae2331e17e371d67b283d94172d13178b6294107a1dee  app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenTorService.kt' | sha256sum -c
+          python3 scripts/verify_sanctuary_browser_scope.py
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+          test "$(jq -r .head_sha <<< "$run")" = b2b27bb98b9400f977aa71afbfb3d6ce6e3412ad
+          test "$(jq -r .run_attempt <<< "$run")" = 1
+          test "$(jq -r .conclusion <<< "$run")" = success
+          mkdir -p "$RUNNER_TEMP/candidate-input"
+          cd "$RUNNER_TEMP/candidate-input"
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name emulator-only-unsigned-tor-dependency
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'candidate-provenance-*'
+          echo 'ee8892ba8950c295a4e2bf4416ecdbdbc08716ec2a5fc76b7c027df9d58bde8b  tor-candidate.aar' | sha256sum -c
+          bash "$GITHUB_WORKSPACE/candidate-harness/scripts/tests/install-tor-review.sh"
+          cd "$GITHUB_WORKSPACE"
+          testsrc=app/src/androidTest/java/uk/co/traynor/privategallery/TorConnectorCandidateTest.kt
+          test ! -e "$testsrc"
+          cp "candidate-harness/$testsrc" "$testsrc"
+          mkdir -p app/build/build99-reproduction
+          git -C candidate-harness rev-parse HEAD HEAD^{tree} "HEAD:$testsrc" > app/build/build99-reproduction/candidate-harness.txt
+          sha256sum "$testsrc" > app/build/build99-reproduction/candidate-test.sha256
+          src=app/src/androidTest/java/uk/co/traynor/privategallery
+          for test in HiddenMainBrowserLifecycle1762Test.kt core/browser/hidden/HiddenPrivateAppsLive178Test.kt core/browser/hidden/TorCandidateAddressField.kt; do
+            cp "candidate-harness/$src/$test" "$src/$test"
+            sha256sum "$src/$test" >> app/build/build99-reproduction/candidate-ui-tests.sha256
+          done
+      - name: Build and check exact-source debug artifacts
+        run: |
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          if [[ "$RELEASE_BLOCKERS" == true || "$SECOND_DISCOVERY" == true ]]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py
+          fi
+          if [[ "$TOR_CANDIDATE" == true ]]; then ./gradlew :app:resolvePublisherTorReference --console=plain; fi
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          if [[ "$TOR_CANDIDATE" == true ]]; then
+            python3 candidate-harness/scripts/tests/verify-tor-candidate-package.py
+            cp app/build/candidate/identity.json app/build/build99-reproduction/
+          fi
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
+          python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          python3 scripts/verify_local_ai_distribution.py "$apk"
+          python3 scripts/verify_hidden_tor_distribution.py "$apk" app/build/full99/tor-distribution.json
+          python3 scripts/verify_evidence179_distribution.py "$apk" x86_64 app/build/full99/ocr-distribution.json
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/full99/debug-alignment.txt
+          sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > app/build/full99/debug-inputs.sha256
+      - name: Start disposable security fixtures
+        id: fixtures
+        if: env.TRANSFER_HISTORY != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools tcpdump iptables python3-cryptography python3-venv tor curl
+          python3 -m venv "$RUNNER_TEMP/build99-fixture-python"
+          "$RUNNER_TEMP/build99-fixture-python/bin/python" -m pip install --disable-pip-version-check cryptography==50.0.2
+          echo "$RUNNER_TEMP/build99-fixture-python/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/build99-fixture-python/bin:$PATH"
+          bash scripts/setup_hidden_vpn_fixture1762.sh
+          if [[ "$TOR_CANDIDATE" == true ]]; then python3 candidate-harness/scripts/tests/candidate-origin.py stage; fi
+          if [[ "$FINAL_FOUR" != true ]]; then python3 scripts/ci_onion_probe.py --evidence179; fi
+      - name: Check emulator acceleration
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh
+      - name: Prepare small batches
+        run: |
+          cat > "$RUNNER_TEMP/reproduce.sh" <<'BATCH'
+          set -euo pipefail
+          if [[ "$FINAL_FOUR" == true ]]; then exec bash scripts/run_build99_final_four.sh; fi
+          out=app/build/build99-reproduction
+          mkdir -p "$out"
+          git rev-parse HEAD HEAD^{tree} HEAD:app > "$out/source.txt"
+          bash scripts/verify_android17_device.sh "$out"
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          network_args=()
+          if [[ "$TRANSFER_HISTORY" == true ]]; then
+            # The shared network-test wrapper requires a verified onion probe on CI.
+            run_tests=(./gradlew :app:connectedDebugAndroidTest --stacktrace --info)
+          else
+            run_tests=(bash scripts/run_android_instrumentation_with_diagnostics.sh)
+            config=/data/local/tmp/hidden-vpn1762.conf
+            adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
+            adb shell chmod 600 "$config"
+            network_args=(
+              "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config"
+              -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid
+              -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true
+            )
+          fi
+          failed=0
+          batch() {
+            local label=$1 selection=$2 result=0
+            local reports=app/build/outputs/androidTest-results/connected
+            adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+            [[ $(adb shell pm clear uk.co.traynor.privategallery.hiddenprototype | tr -d '\r') == Success ]]
+            rm -rf "$reports"
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              python3 candidate-harness/scripts/tests/candidate-origin.py begin "$label" "$out/$label"
+            fi
+            "${run_tests[@]}" \
+              "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
+              "${network_args[@]}" || result=$?
+            mkdir -p "$out/$label"
+            if [[ -d "$reports" ]]; then
+              cp -a "$reports/." "$out/$label/"
+              python3 scripts/verify_selected_android1762.py "$out/$label" "$selection" || result=1
+            else
+              result=1
+            fi
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              python3 candidate-harness/scripts/tests/candidate-origin.py end "$label" "$out/$label" || result=1
+            fi
+            printf '%s\n' "$result" > "$out/$label/status.txt"
+            if ((result != 0)); then failed=1; fi
+          }
+          stock_home_preflight() {
+            local launcher=com.google.android.apps.nexuslauncher
+            local recovered=false home_ready=false focus power
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            for attempt in {1..30}; do
+              focus=$(adb shell dumpsys window displays | tr -d '\r' | awk '/mCurrentFocus=/ { print }')
+              power=$(adb shell dumpsys power | tr -d '\r' | awk '/^[[:space:]]*mWakefulness=/ { print }')
+              if [[ "$focus" == *"Application Not Responding: $launcher}"* && "$recovered" == false ]]; then
+                recovered=true
+                adb shell am force-stop --user current "$launcher"
+                adb shell am start --user current -a android.intent.action.MAIN -c android.intent.category.HOME -p "$launcher"
+              elif [[ "$focus" == *'Application Not Responding'* ]]; then
+                echo "Unexpected or persistent emulator ANR before native Tor upload: $focus" >&2
+                return 1
+              elif [[ "$focus" == *" u0 $launcher/"* && "$power" == *'mWakefulness=Awake'* ]]; then
+                home_ready=true
+                break
+              elif ((attempt == 1)); then
+                adb shell input keyevent KEYCODE_HOME
+              fi
+              sleep 1
+            done
+            [[ "$home_ready" == true ]]
+          }
+          if [[ "$PROMPT_DIAGNOSTIC" == true ]]; then
+            stock_home_preflight
+            batch prompt-diagnostic 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#coverDarkCreateImageChoicesReferencesDiagnosticsAndConsentFitAtLargeText'
+            exit "$failed"
+          fi
+          if [[ "$NATIVE_TOR_UPLOAD" == true ]]; then
+            stock_home_preflight
+            python3 scripts/ci_onion_probe.py --verify diagnostic-before
+            network_args+=(-Pandroid.enableAdditionalTestOutput=true)
+            batch native-tor-upload 'uk.co.traynor.privategallery.core.browser.hidden.NativeTorIsolation1762Test#packagedTorNativeFormsUploadsDownloadsAndNetworkSink'
+            cp app/build/full99/{debug-inputs.sha256,debug-package.txt} "$out/native-tor-upload/"
+            additional=app/build/outputs/connected_android_test_additional_output
+            if [[ -d "$additional" ]]; then
+              cp -a "$additional" "$out/native-tor-upload/additional-output"
+            fi
+            exit "$failed"
+          fi
+          if [[ "$SECOND_DISCOVERY" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            python3 scripts/ci_onion_probe.py --verify diagnostic-before
+            batch private-app-second-discovery 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
+            additional=app/build/outputs/connected_android_test_additional_output
+            receipt_root="$out/private-app-second-discovery/additional-output"
+            if [[ -d "$additional" ]]; then cp -a "$additional" "$receipt_root"; else failed=1; fi
+            python3 - "$receipt_root" <<'PY_RECEIPT' || failed=1
+          import json
+          from pathlib import Path
+          import sys
+          root=Path(sys.argv[1])
+          receipts=list(root.rglob("private-apps-tor178-result.json"))
+          if len(receipts)!=1:
+              raise SystemExit(f"Expected one Tor private-app receipt, found {len(receipts)}")
+          value=json.loads(receipts[0].read_text())
+          if value.get("second_public_pwa_discovery") is not True:
+              raise SystemExit("Second automatic private-app PWA discovery did not pass")
+          if value.get("second_saved_as_website_fallback") is not False:
+              raise SystemExit("Website fallback cannot satisfy the discovery gate")
+          if value.get("second_discovery_scope_present") is not True:
+              raise SystemExit("Second discovery did not persist a manifest scope")
+          (root/"second-discovery-gate.txt").write_text("PASS: second automatic PWA discovery; fallback=false; manifest scope persisted\n")
+          PY_RECEIPT
+            exit "$failed"
+          fi
+          if [[ "$RELEASE_BLOCKERS" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            python3 scripts/ci_onion_probe.py --verify diagnostic-before
+            batch updater-unfolded 'uk.co.traynor.privategallery.core.update.Updater86UiTest#unfoldedDownloadShowsRealPercentageBytesSpeedCancelRetryAndVerification'
+            batch private-app-second-discovery 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
+            additional=app/build/outputs/connected_android_test_additional_output
+            receipt_root="$out/private-app-second-discovery/additional-output"
+            if [[ -d "$additional" ]]; then cp -a "$additional" "$receipt_root"; else failed=1; fi
+            python3 - "$receipt_root" <<'PY_RECEIPT' || failed=1
+          import json
+          from pathlib import Path
+          import sys
+          root=Path(sys.argv[1])
+          receipts=list(root.rglob("private-apps-tor178-result.json"))
+          if len(receipts)!=1:
+              raise SystemExit(f"Expected one Tor private-app receipt, found {len(receipts)}")
+          value=json.loads(receipts[0].read_text())
+          if value.get("second_public_pwa_discovery") is not True:
+              raise SystemExit("Second automatic private-app PWA discovery did not pass")
+          if value.get("second_saved_as_website_fallback") is not False:
+              raise SystemExit("Website fallback cannot satisfy the discovery gate")
+          (root/"second-discovery-gate.txt").write_text("PASS: second automatic PWA discovery; fallback=false\n")
+          PY_RECEIPT
+            exit "$failed"
+          fi
+          if [[ "$TRANSFER_HISTORY" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            batch transfer-history 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
+            exit "$failed"
+          fi
+          if [[ "$FIVE_FAILURES" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell wm dismiss-keyguard
+            batch hidden-native 'uk.co.traynor.privategallery.core.browser.hidden.HiddenNativePresentation1762Test#nativeChildUsesParentThemeAndHiddenCapturePolicyWithoutCrossProcessPreferenceRead'
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            batch hidden-runtime 'uk.co.traynor.privategallery.core.browser.hidden.HiddenRuntimeFailureTest#revokedNativeAuthorityClosesStalledUnixPeerAndDeniesReuse'
+            batch tor-relay 'uk.co.traynor.privategallery.core.browser.hidden.HiddenTorRelayPolicy1762Test#relayRequiresSecretNumericPublicTargetAndSuccessfulProtectBeforeAnyConnect'
+            batch ai-editor 'uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#bothSourcesCanBeReplacedWithoutChangingExactPromptAndResultCanBeDiscarded'
+            batch media-viewer 'uk.co.traynor.privategallery.ui.MediaExperience175Test#zoomedPanCannotChangePhotoAndFitSwipePreservesSnapshotOrder'
+            exit "$failed"
+          fi
+          if [[ "$GROUPED_REGRESSIONS" == true ]]; then
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell wm dismiss-keyguard
+            batch returned-home 'uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#rendered_original_version_sequence_opens_only_the_independent_hidden_pin_entry,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#ordinary_switch_never_enters_hidden_for_any_persisted_discovery_or_concealment_flag,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#authenticated_hidden_exit_remains_available_without_a_primary_entry_path,uk.co.traynor.privategallery.HiddenDiscoverabilityRegressionTest#intent_extras_and_activity_restoration_cannot_recreate_hidden_entry,uk.co.traynor.privategallery.HiddenHomeNavigation67Test#hiddenVaultHomeReacquiresRevokedPresentationAndSurvivesBackground,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
+            batch privacy-window 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#disabledNativeThreeFingerCannotPanic,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#floatingQuickLockWorksWithGestureDisabledAndReturnsNeutral,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#backgroundRequiresExplicitReopenWithoutAutomaticDecode,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#temporaryProtectionNeverClearsOriginallySecureDialog,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#genuineCorruptedMediaIsNotPrivacyCovered,uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
+            batch picker-resume 'uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverDarkEveryCapabilityAndSaveConsentRequiresExplicitChoice,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverLightFindRetainsQueryAndKeyboardSearchUntilExplicitClose,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#landscapeDarkInternalMediaKeepsExitUsableWhenNetworkingIsDenied,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverLightExternalNavigationPlansKeepCancelSeparateFromOpen,uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#coverDarkPermissionBackDismissDeniesWithoutGrant,uk.co.traynor.privategallery.ui.BrowserPermissionOwnership1762Test#ownedDevicePickerSurvivesActualStopAndDefersEarlyResultUntilResume'
+            exit "$failed"
+          fi
+          if [[ "$VPN_NAVIGATION_ONLY" == true ]]; then
+            adb shell date -u > "$out/device-time.txt"
+            date -u > "$out/runner-time.txt"
+            openssl x509 -in "$RUNNER_TEMP/private-gallery-vpn1762/fixture.crt" -noout -dates -ext subjectAltName > "$out/fixture-certificate.txt"
+            batch native-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnLive1762Test#nativeChildPostsFormsUploadsAndRevokesOnOwnedVpn'
+            exit "$failed"
+          fi
+          if [[ "$TOR_PAIR_ONLY" == true ]]; then
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              batch candidate-jni 'uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen'
+            fi
+            batch control-socket 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens'
+            if [[ "$TOR_CANDIDATE" == true ]]; then
+              test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+              test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+              observe_focus() {
+                date -u +%FT%TZ
+                adb shell dumpsys window displays | awk '
+                  /mCurrentFocus=|mFocusedApp=/ {
+                    key = /mCurrentFocus=/ ? "focus" : "app"
+                    owner = "other"
+                    if (/Application Not Responding/) owner = "system-anr"
+                    else if (/HiddenVpnBrowserActivity/) owner = "hidden-browser"
+                    else if (/MainActivity/ && /privategallery/) owner = "nova-main"
+                    else if (/ComponentActivity/ && /privategallery/) owner = "test-parent"
+                    else if (/com.android.systemui|NotificationShade|Keyguard/) owner = "system-ui"
+                    else if (/nexuslauncher/) owner = "system-launcher"
+                    else if (/=null/) owner = "none"
+                    print key, owner
+                  }'
+                adb shell dumpsys power | awk '/^[[:space:]]*mWakefulness=/ {print $1; exit}'
+              }
+              observe_focus > "$out/foreground-before.txt"
+              adb shell input keyevent KEYCODE_WAKEUP
+              adb shell wm dismiss-keyguard
+              (while true; do observe_focus; sleep 2; done) > "$out/foreground-during.txt" &
+              observer=$!
+              trap 'kill "$observer" 2>/dev/null || true' EXIT
+            fi
+            batch lifecycle-switch 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies'
+          else
+            batch transfer 'uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation'
+            batch screenshot 'uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#screenshotPreferenceSurvivesRecreationAndBackgroundReturn'
+            batch lifecycle 'uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies,uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainToNativeChildThenHomeAppliesIndependentLockPolicies'
+            batch private-vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          fi
+          batch private-tor 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          exit "$failed"
+          BATCH
+      - name: Run selected isolated cases on API 37
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build99-full
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash "$RUNNER_TEMP/reproduce.sh"
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: |
+          if [[ -f app/build/evidence179/capture-start.json ]]; then
+            bash scripts/cleanup_evidence179_routes.sh
+          else
+            status=0
+            if [[ "$FINAL_FOUR" != true ]]; then python3 scripts/ci_onion_probe.py --stop || status=1; fi
+            bash scripts/cleanup_hidden_vpn_fixture1762.sh || status=1
+            exit "$status"
+          fi
+      - name: Preserve VPN fixture observations
+        if: always() && env.VPN_NAVIGATION_ONLY == 'true' && steps.fixtures.outcome == 'success'
+        run: |
+          out=app/build/build99-reproduction/native-vpn
+          mkdir -p "$out"
+          fixture=app/build/hidden-vpn1762
+          tcpdump -nn -tt -q -r "$fixture/traffic.pcap" > "$out/packets.txt"
+          test -s "$out/packets.txt"
+          cp "$fixture/events.jsonl" "$fixture/handshakes.txt" "$out/"
+          additional=app/build/outputs/connected_android_test_additional_output
+          if [[ -d "$additional" ]]; then cp -a "$additional" "$out/ui-evidence"; fi
+      - name: Upload isolated results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROMPT_DIAGNOSTIC == 'true' && 'build99-prompt-diagnostic-result' || env.NATIVE_TOR_UPLOAD == 'true' && 'build99-native-tor-upload-result' || env.SECOND_DISCOVERY == 'true' && 'build99-second-discovery-result' || env.RELEASE_BLOCKERS == 'true' && 'build99-release-blocker-results' || env.TRANSFER_HISTORY == 'true' && 'build99-transfer-history-result' || env.FIVE_FAILURES == 'true' && 'build99-five-failure-results' || env.FOUR_ORIGINAL == 'true' && 'build99-final-four-original' || env.FINAL_FOUR == 'true' && 'build99-final-four-verified' || env.GROUPED_REGRESSIONS == 'true' && 'build99-grouped-regression-results' || env.VPN_NAVIGATION_ONLY == 'true' && 'build99-vpn-navigation-results' || env.TOR_PAIR_ONLY == 'true' && 'build99-tor-pair-results' || 'build99-isolated-results' }}
+          if-no-files-found: error
+          path: |
+            app/build/build99-reproduction
+            app/build/acceptance-diagnostics/onion-fixture
+
