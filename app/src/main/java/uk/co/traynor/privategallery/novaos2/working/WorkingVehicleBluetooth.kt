@@ -33,18 +33,25 @@ internal fun workingVehiclePermission(context: Context) =
     context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
 /** Only the visible selector reads bonded-device names. No discovery or pairing is initiated. */
-internal fun workingPairedDevices(context: Context): List<WorkingPairedDevice>? = runCatching {
-    if (!workingVehiclePermission(context)) return null
-    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
-    if (!adapter.isEnabled) return null
-    adapter.bondedDevices.mapNotNull { device ->
-        val id = device.address
-        if (!isWorkingVehicleIdentifier(id)) return@mapNotNull null
-        val label = device.name?.take(100)?.filterNot(Char::isISOControl)?.trim()
-            ?.takeIf { it.isNotEmpty() && !isWorkingVehicleIdentifier(it.uppercase()) }
-        WorkingPairedDevice(id, label)
-    }.sortedWith(compareBy<WorkingPairedDevice> { it.label.orEmpty().lowercase() }.thenBy { it.identifier })
-}.getOrNull()
+internal fun workingPairedDevices(context: Context): List<WorkingPairedDevice>? {
+    if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return null
+    return try {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+        if (!adapter.isEnabled) return null
+        val paired = adapter.bondedDevices.mapNotNull { device ->
+            val id = device.address
+            if (!isWorkingVehicleIdentifier(id)) return@mapNotNull null
+            val label = device.name?.take(100)?.filterNot(Char::isISOControl)?.trim()
+                ?.takeIf { it.isNotEmpty() && !isWorkingVehicleIdentifier(it.uppercase()) }
+            WorkingPairedDevice(id, label)
+        }.sortedWith(compareBy<WorkingPairedDevice> { it.label.orEmpty().lowercase() }.thenBy { it.identifier })
+        paired.takeIf { workingVehiclePermission(context) }
+    } catch (_: SecurityException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    }
+}
 
 @Composable
 internal fun workingVehicleSignal(identifier: String?, permissionRevision: Int, allowed: () -> Boolean): State<WorkingVehicleSignal> {
@@ -69,11 +76,12 @@ internal fun workingVehicleSignal(identifier: String?, permissionRevision: Int, 
             val monitor = VehicleAudioMonitor(context, adapter, identifier) { observed ->
                 if (latestAllowed.value()) value = observed
             }
+            if (!monitor.start()) {
+                monitor.close()
+                value = if (workingVehiclePermission(context)) WorkingVehicleSignal.UNAVAILABLE else WorkingVehicleSignal.PERMISSION
+                return@repeatOnLifecycle
+            }
             try {
-                if (!monitor.start()) {
-                    value = WorkingVehicleSignal.UNAVAILABLE
-                    return@repeatOnLifecycle
-                }
                 delay(4_000)
                 monitor.finishInitialCheck()
                 awaitCancellation()
@@ -131,6 +139,7 @@ private class VehicleAudioMonitor(
     }
 
     fun start(): Boolean = runCatching {
+        if (!workingVehiclePermission(context)) return false
         context.registerReceiver(receiver, IntentFilter().apply { signals.forEach(::addAction) },
             Manifest.permission.BLUETOOTH_CONNECT, handler, Context.RECEIVER_EXPORTED)
         registered = true
@@ -144,6 +153,7 @@ private class VehicleAudioMonitor(
     }
 
     private fun requestProfiles() {
+        if (!workingVehiclePermission(context)) return
         if (runCatching { adapter.state }.getOrNull() != BluetoothAdapter.STATE_ON) return
         for (profile in profiles) {
             if (profile !in requested && runCatching { adapter.getProfileProxy(context, profileListener, profile) }.getOrDefault(false)) {
@@ -154,14 +164,21 @@ private class VehicleAudioMonitor(
 
     private fun refresh() {
         if (closed) return
-        val signal = runCatching { readSignal() }.getOrElse {
+        val signal = try {
+            val observed = readSignal()
+            if (workingVehiclePermission(context)) observed else WorkingVehicleSignal.PERMISSION
+        } catch (_: SecurityException) {
+            WorkingVehicleSignal.PERMISSION
+        } catch (_: RuntimeException) {
             if (workingVehiclePermission(context)) WorkingVehicleSignal.UNAVAILABLE else WorkingVehicleSignal.PERMISSION
         }
         publish(if (signal == WorkingVehicleSignal.UNAVAILABLE && initial) WorkingVehicleSignal.CHECKING else signal)
     }
 
     private fun readSignal(): WorkingVehicleSignal {
-        if (!workingVehiclePermission(context)) return WorkingVehicleSignal.PERMISSION
+        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return WorkingVehicleSignal.PERMISSION
+        }
         when (adapter.state) {
             BluetoothAdapter.STATE_OFF -> return WorkingVehicleSignal.RADIO_OFF
             BluetoothAdapter.STATE_ON -> Unit
@@ -170,7 +187,14 @@ private class VehicleAudioMonitor(
         val device = adapter.getRemoteDevice(identifier)
         if (device.bondState != BluetoothDevice.BOND_BONDED) return WorkingVehicleSignal.UNPAIRED
         fun connected(profile: Int): Boolean? {
-            val observed = if (profile in available) runCatching { proxies[profile]?.getConnectionState(device) }.getOrNull() else null
+            if (profile !in available) return null
+            val observed = try {
+                proxies[profile]?.getConnectionState(device)
+            } catch (denied: SecurityException) {
+                throw denied
+            } catch (_: RuntimeException) {
+                null
+            }
             return when (observed) {
                 BluetoothProfile.STATE_CONNECTED -> true
                 BluetoothProfile.STATE_DISCONNECTED -> false

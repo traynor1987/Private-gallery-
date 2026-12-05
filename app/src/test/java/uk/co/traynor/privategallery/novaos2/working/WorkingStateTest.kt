@@ -128,6 +128,7 @@ class WorkingStateTest {
 
     @Test fun manuallyEndedAutomaticShiftWaitsForVerifiedDisconnectBeforeStartingAgain() {
         val initial = WorkingState().setVehicle("02:01:02:03:04:05", automatic = true)
+        assertEquals(initial, initial.syncVehicle(WorkingVehicleSignal.PERMISSION, 1_000, 1_000, null))
         val start = initial.syncVehicle(WorkingVehicleSignal.CONNECTED, 1_000, 1_000, 10L)
         assertFalse(checkNotNull(start.active).driving)
         assertNull(initial.handleVehicle().syncVehicle(WorkingVehicleSignal.CONNECTED, 1_000, 1_000, null).active)
@@ -135,6 +136,7 @@ class WorkingStateTest {
         val restored = WorkingState.decode(stopped.encode())
         assertEquals(restored, restored.syncVehicle(WorkingVehicleSignal.CONNECTED, 3_000, 3_000, null))
         assertEquals(restored, restored.syncVehicle(WorkingVehicleSignal.UNAVAILABLE, 3_000, 3_000, null))
+        assertEquals(restored, restored.syncVehicle(WorkingVehicleSignal.PERMISSION, 3_000, 3_000, null))
         val disconnected = restored.syncVehicle(WorkingVehicleSignal.DISCONNECTED, 3_000, 3_000, null)
         val resumed = disconnected.syncVehicle(WorkingVehicleSignal.CONNECTED, 4_000, 4_000, null)
         assertEquals(4_000L, resumed.active?.startedElapsedMillis)

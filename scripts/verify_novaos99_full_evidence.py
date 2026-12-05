@@ -41,6 +41,7 @@ TOR_CONTROL_CASES = {
 MANIFEST = Path(__file__).with_name("evidence179_cases.json")
 WAVE_B_CASES = {f"{PACKAGE}.novaos2.{case}" for case in (
     "WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation",
+    "WaveBNavigationTest#stationaryWorkingModeHandlesNearbyDevicesPermissionChanges",
     "working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift",
     "working.WorkingModeUiTest#coverMissingTrackerExplainsUnavailableSourceAndOffersNoUnboundWidget",
     "working.WorkingModeUiTest#innerScheduledWorkingShiftStartsOnceWithoutDriving",

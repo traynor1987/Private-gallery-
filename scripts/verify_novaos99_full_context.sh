@@ -22,6 +22,9 @@ case "$GITHUB_REF" in
             cmp - app/build.gradle.kts
         git diff --exit-code "$integrated" "$GITHUB_SHA" -- . \
             ':(exclude,literal)app/build.gradle.kts' \
+            ':(exclude,literal)app/src/main/java/uk/co/traynor/privategallery/novaos2/working/WorkingVehicleBluetooth.kt' \
+            ':(exclude,literal)app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/WaveBNavigationTest.kt' \
+            ':(exclude,literal)app/src/test/java/uk/co/traynor/privategallery/novaos2/working/WorkingStateTest.kt' \
             ':(exclude,literal).github/workflows/novaos99-full.yml' \
             ':(exclude,literal)scripts/verify_novaos99_full_context.sh' \
             ':(exclude,literal)scripts/verify_novaos99_full_evidence.py' \

@@ -1,13 +1,21 @@
 package uk.co.traynor.privategallery.novaos2
 
+import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +25,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -28,6 +38,7 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherScreen
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPreset
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
+import uk.co.traynor.privategallery.novaos2.working.WorkingState
 
 class WaveBNavigationTest {
     private val compose = createAndroidComposeRule<ComponentActivity>()
@@ -45,29 +56,8 @@ class WaveBNavigationTest {
         }
         var keepSeed = false
         try {
-            compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
-            val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
-                selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
-                setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
-                exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> })
-            val launcher = NovaLauncherState(configured = true)
             val protected = mutableStateOf(false)
-            val platform = LauncherNovaSystemsActions({ !protected.value }, { false }, { false }, { false }, { false })
-            compose.setContent {
-                PrivateGalleryTheme(AppTheme.DARK) {
-                    NovaLauncherScreen(
-                        state = launcher,
-                        apps = emptyList(),
-                        shortcuts = emptyList(),
-                        decisions = emptyMap(),
-                        isDefaultHome = true,
-                        outsideProtection = false,
-                        actions = actions,
-                        launcherProtected = protected.value,
-                        novaSystems = platform,
-                    )
-                }
-            }
+            showLauncher(protected = { protected.value })
             compose.onNodeWithContentDescription("Launcher settings").performClick()
             compose.onNodeWithText("NovaOS systems").performClick()
             compose.onNodeWithText("Working Mode").performClick()
@@ -120,6 +110,113 @@ class WaveBNavigationTest {
             if (!keepSeed) {
                 desktop.clear()
                 working.clear()
+            }
+        }
+    }
+
+    @Test fun stationaryWorkingModeHandlesNearbyDevicesPermissionChanges() {
+        check(compose.activity.packageName.endsWith(".hiddenprototype"))
+        val working = NovaSystemConfig(compose.activity, "working-mode")
+        assertNull(working.read())
+        val saved = WorkingState().setVehicle("02:01:02:03:04:05", automatic = true, driveOnConnect = true)
+            .encode().toString()
+        val nearbyGranted = mutableStateOf(false)
+        val revokeOnLookup = AtomicBoolean(false)
+        val bluetoothLookups = AtomicInteger()
+        val context = object : ContextWrapper(compose.activity) {
+            override fun getApplicationContext(): Context = this
+
+            override fun checkSelfPermission(permission: String): Int {
+                if (permission != Manifest.permission.BLUETOOTH_CONNECT) return super.checkSelfPermission(permission)
+                return if (nearbyGranted.value) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+            }
+
+            override fun getSystemService(name: String): Any? {
+                if (name != Context.BLUETOOTH_SERVICE) return super.getSystemService(name)
+                bluetoothLookups.incrementAndGet()
+                if (revokeOnLookup.getAndSet(false)) {
+                    Snapshot.withMutableSnapshot { nearbyGranted.value = false }
+                    throw SecurityException("Synthetic Nearby devices permission revocation")
+                }
+                return null
+            }
+        }
+        try {
+            working.write(saved)
+            showLauncher(context = context)
+            compose.onNodeWithContentDescription("Launcher settings").performClick()
+            compose.onNodeWithText("NovaOS systems").performClick()
+
+            fun openChooser(granted: Boolean = false, revokeDuringLookup: Boolean = false): Int {
+                val beforeEntering = bluetoothLookups.get()
+                compose.onNodeWithText("Working Mode").performClick()
+                val start = compose.onNodeWithTag("start-working-shift")
+                compose.waitUntil(10_000) { start.isDisplayed() }
+                compose.onNodeWithTag("enter-driving-mode").assertDoesNotExist()
+                if (granted) compose.waitUntil(10_000) { bluetoothLookups.get() > beforeEntering }
+                val beforeChooser = bluetoothLookups.get()
+                revokeOnLookup.set(revokeDuringLookup)
+                compose.onNodeWithText("Change vehicle activation").performScrollTo().performClick()
+                compose.onNodeWithText("Use paired vehicle").assertIsNotEnabled()
+                return beforeChooser
+            }
+
+            fun leaveWorkingMode() {
+                compose.onNodeWithText("Cancel").performClick()
+                compose.onNodeWithContentDescription("Back").performClick()
+            }
+
+            openChooser()
+            compose.onNodeWithText("Allow Nearby devices").assertIsDisplayed()
+            assertEquals(0, bluetoothLookups.get())
+            leaveWorkingMode()
+
+            nearbyGranted.value = true
+            val beforeGrantLookup = openChooser(granted = true)
+            val unavailable = compose.onNodeWithText("Paired devices unavailable. Check that Bluetooth is on.")
+            compose.waitUntil(10_000) { unavailable.isDisplayed() && bluetoothLookups.get() > beforeGrantLookup }
+            compose.onNodeWithText("Allow Nearby devices").assertDoesNotExist()
+            leaveWorkingMode()
+
+            val beforeRevokedLookup = openChooser(granted = true, revokeDuringLookup = true)
+            val allowNearby = compose.onNodeWithText("Allow Nearby devices")
+            compose.waitUntil(10_000) { !nearbyGranted.value && allowNearby.isDisplayed() }
+            assertEquals(beforeRevokedLookup + 1, bluetoothLookups.get())
+            leaveWorkingMode()
+
+            val afterRevokedLookup = bluetoothLookups.get()
+            openChooser()
+            allowNearby.assertIsDisplayed()
+            assertEquals(afterRevokedLookup, bluetoothLookups.get())
+            assertEquals(saved, working.read())
+        } finally {
+            working.clear()
+        }
+    }
+
+    private fun showLauncher(context: Context = compose.activity, protected: () -> Boolean = { false }) {
+        compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
+        val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
+            selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
+            setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
+            exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> })
+        val launcher = NovaLauncherState(configured = true)
+        val platform = LauncherNovaSystemsActions({ !protected() }, { false }, { false }, { false }, { false })
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context) {
+                PrivateGalleryTheme(AppTheme.DARK) {
+                    NovaLauncherScreen(
+                        state = launcher,
+                        apps = emptyList(),
+                        shortcuts = emptyList(),
+                        decisions = emptyMap(),
+                        isDefaultHome = true,
+                        outsideProtection = false,
+                        actions = actions,
+                        launcherProtected = protected(),
+                        novaSystems = platform,
+                    )
+                }
             }
         }
     }
