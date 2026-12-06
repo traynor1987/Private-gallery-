@@ -2,6 +2,78 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
+if [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-owner-check ]]; then
+    [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
+    [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+    [[ "$(git rev-list --parents -1 HEAD)" == "$GITHUB_SHA 65b0e5652b26aabdd4492eb2aefc518c21249d49" ]]
+    [[ "$(git diff --name-only HEAD^ HEAD)" == scripts/run_novaos2_wave_a.sh ]]
+    [[ "$(adb get-serialno | tr -d '\r')" =~ ^emulator-[0-9]+$ ]]
+    [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+    out=app/build/novaos2/whats-up-owner-check
+    mkdir -p "$out"
+    git rev-parse HEAD HEAD^{tree} HEAD^ > "$out/source.txt"
+    bash scripts/verify_android17_device.sh "$out"
+    app=app/build/outputs/apk/debug/app-debug.apk
+    test=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    sha256sum "$app" "$test" > "$out/debug-inputs.sha256"
+    packages="$(adb shell pm list packages | tr -d '\r')"
+    if grep -Eq '^package:uk\.co\.traynor\.privategallery(\.|$)' <<< "$packages"; then
+        echo "Refusing to run against existing Private Gallery packages" >&2
+        exit 1
+    fi
+    adb shell wm dismiss-keyguard
+    adb install --no-streaming "$app" | tee "$out/install-app.txt"
+    adb install --no-streaming "$test" | tee "$out/install-test.txt"
+    grep -Fxq Success "$out/install-app.txt"
+    grep -Fxq Success "$out/install-test.txt"
+
+    test_root=uk.co.traynor.privategallery
+    selected=(
+        "$test_root.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText"
+        "$test_root.intelligence.IntelligenceLauncherUiTest#coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence"
+        "$test_root.intelligence.IntelligenceLauncherUiTest#innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected"
+        "$test_root.launcher.GuardianInbox77UiTest#privateInboxStartsLockedEvenWhenArchiveContainsMessages"
+        "$test_root.launcher.GuardianInbox77UiTest#inboxNotificationOpensFullScreenConversationAfterDeviceAuthentication"
+    )
+    ((${#selected[@]} == 5))
+    printf '%s\n' "${selected[@]}" > "$out/test-selection.txt"
+    selection=$(IFS=,; printf '%s' "${selected[*]}")
+    adb shell am instrument -w -r -e class "$selection" "$test_root.hiddenprototype.test/androidx.test.runner.AndroidJUnitRunner" |
+        tr -d '\r' | tee "$out/instrumentation.txt"
+    python3 - "$out/test-selection.txt" "$out/instrumentation.txt" <<'PYRESULTS'
+import collections
+import pathlib
+import re
+import sys
+
+selectors, report = (pathlib.Path(p).read_text() for p in sys.argv[1:])
+expected = collections.Counter(selectors.splitlines())
+if len(expected) != 5 or any(count != 1 for count in expected.values()):
+    sys.exit("Expected 5 distinct selected cases")
+start, passed = collections.Counter(), collections.Counter()
+fields = {}
+for line in report.splitlines():
+    if line.startswith("INSTRUMENTATION_STATUS: "):
+        key, sep, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+        if sep and key in ("class", "test"):
+            fields[key] = value
+    elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
+        code = line.removeprefix("INSTRUMENTATION_STATUS_CODE: ").strip()
+        if code.startswith("-"):
+            sys.exit(f"Instrumentation did not pass: {code}")
+        if code in ("0", "1"):
+            if "class" not in fields or "test" not in fields:
+                sys.exit("Missing case identity for instrumentation outcome")
+            (start if code == "1" else passed)[fields["class"] + "#" + fields["test"]] += 1
+        fields.clear()
+if start != expected or passed != expected:
+    sys.exit(f"Unexpected case inventory: started={start!r}, passed={passed!r}")
+if not re.search(r"^OK \(5 tests\)\s*$", report, re.M) or "INSTRUMENTATION_FAILED:" in report:
+    sys.exit("Expected a clean instrumentation summary for five passed tests")
+PYRESULTS
+    sha256sum --check "$out/debug-inputs.sha256"
+    exit 0
+fi
 bash scripts/run_novaos2_api37.sh --wave-a
 
 out=app/build/novaos2
