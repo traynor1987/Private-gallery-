@@ -1,0 +1,17 @@
+name: NovaOS Build 100 inactive stable publication
+on:
+  workflow_call: {}
+permissions: {}
+
+# The offline intake supplies review evidence only. There is no production
+# merge approval for PR #90 or publication authority in this draft.
+jobs:
+  stable_publisher:
+    name: Stable publication unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse publication
+        run: |
+          printf '%s\n' 'Build 100 publication is inactive.' >&2
+          exit 1

@@ -1,0 +1,55 @@
+name: NovaOS Build 100 inactive protected intake
+on:
+  workflow_call: {}
+permissions: {}
+
+# This route cannot start rehearsal or signing. There is no production merge
+# approval for PR #90 or authenticated release authority in this draft.
+jobs:
+  admission_preflight:
+    name: Offline admission preflight unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate independently supplied local review evidence
+        run: |
+          set -euo pipefail
+          # A reviewed follow-up must provision the local repository and the
+          # separate trusted authority. That authority must pin the bundle.
+          readonly authority_sha256=''
+          readonly bundle_sha256=''
+          if [[ ! "$authority_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+              printf '%s\n' 'Build 100 needs independently authenticated review authority.' >&2
+              exit 1
+          fi
+          if [[ ! "$bundle_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+              printf '%s\n' 'Build 100 needs an authenticated admission bundle digest.' >&2
+              exit 1
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/novaos_build100_admission.py" \
+              --repository "$GITHUB_WORKSPACE" \
+              --bundle "$RUNNER_TEMP/build100-admission/bundle.json" \
+              --bundle-sha256 "$bundle_sha256" \
+              --review-authority "$RUNNER_TEMP/build100-independent-authority.json" \
+              --review-authority-sha256 "$authority_sha256" \
+              --android-tools "$ANDROID_HOME/build-tools/36.0.0"
+
+  rehearsal:
+    name: Receipt-only rehearsal unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse protected rehearsal
+        run: |
+          printf '%s\n' 'Build 100 rehearsal is inactive.' >&2
+          exit 1
+
+  production_signing:
+    name: Production signing unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse production signing
+        run: |
+          printf '%s\n' 'Build 100 production signing is inactive.' >&2
+          exit 1
