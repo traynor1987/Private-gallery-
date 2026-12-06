@@ -1,0 +1,37 @@
+name: NovaOS Build 100 inactive protected intake
+on:
+  workflow_call: {}
+permissions: {}
+
+# This route cannot start rehearsal or signing. There is no production merge
+# approval for PR #90 or authenticated release authority in this draft.
+jobs:
+  admission_preflight:
+    name: Authenticated admission unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse admission without trusted evidence custody
+        run: |
+          printf '%s\n' 'Build 100 requires live authenticated PR and CI collection, an at-use owner recheck, and device-bound upgrade evidence.' >&2
+          exit 1
+
+  rehearsal:
+    name: Receipt-only rehearsal unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse protected rehearsal
+        run: |
+          printf '%s\n' 'Build 100 rehearsal is inactive.' >&2
+          exit 1
+
+  production_signing:
+    name: Production signing unavailable
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse production signing
+        run: |
+          printf '%s\n' 'Build 100 production signing is inactive.' >&2
+          exit 1
