@@ -19,6 +19,7 @@ class Build100ChainTests(unittest.TestCase):
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "commit.gpgsign", "false")
         self.write("app.txt", "Build 99 app")
+        self.write(intake.CI_SCOPE_PATH, "Published Build 99 source guard\n")
         self.fork = self.commit("Fixture fork")
         for path in intake.HISTORICAL_RELEASE_RECORDS:
             self.write(path, f"Stable Build 99 fixture {path}")
@@ -28,8 +29,9 @@ class Build100ChainTests(unittest.TestCase):
         self.write("app.txt", "Build 100 engineering app")
         self.engineering = self.commit("Fixture engineering head")
         self.checkout(self.stable)
-        for path in intake.CONTROL_PATHS:
+        for path in intake.CONTROL_ADDITIONS:
             self.write(path, f"Reviewed fixture {path}")
+        self.write(intake.CI_SCOPE_PATH, "Reviewed Build 100 source guard\n")
         self.control = self.commit("Fixture reviewed controls")
         self.checkout(self.stable)
         self.control_parent = self.merge(self.control)
@@ -124,6 +126,9 @@ class Build100ChainTests(unittest.TestCase):
                 self.assertEqual(result["decision"], "local_build100_chain_plan_only")
                 self.assertEqual(list(result["stages"]), list(selected))
                 self.assertEqual(result["candidate_tree"], self.tree(self.candidate))
+                for stage in result["stages"].values():
+                    self.assertEqual(self.git("show", f"{stage['commit']}:{intake.CI_SCOPE_PATH}"),
+                                     "Reviewed Build 100 source guard")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.publication)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
@@ -164,6 +169,7 @@ class Build100ChainTests(unittest.TestCase):
     def test_merge_rejects_candidate_edit_and_replaced_rehearsal_record(self):
         changes = (
             ("app.txt", "Unauthorized merge change", "merge must add only"),
+            (intake.CI_SCOPE_PATH, "Unauthorized source guard change", "merge must add only"),
             (chain.REHEARSAL_MARKER, "Replaced marker", "replaced the exact rehearsal record"),
         )
         for path, content, error in changes:

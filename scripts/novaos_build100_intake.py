@@ -14,7 +14,8 @@ ENGINEERING_HEAD = "07f04450cc50ae07a25a301b8f43f20020d3965e"
 ENGINEERING_TREE = "3520c6f0b61aaa1033b6b6151954a05c3659b25c"
 ENGINEERING_FORK = "d71feefd11e0d0472bb852b8b1541700c67df03c"
 
-CONTROL_PATHS = frozenset({
+CI_SCOPE_PATH = "scripts/verify_novaos99_full_context.sh"
+CONTROL_ADDITIONS = frozenset({
     ".github/workflows/novaos-build100-protected.yml",
     ".github/workflows/novaos-build100-publication.yml",
     "docs/novaos2/BUILD100_INTAKE.md",
@@ -23,6 +24,7 @@ CONTROL_PATHS = frozenset({
     "scripts/novaos_build100_chain.py",
     "scripts/novaos_build100_evidence.py",
     "scripts/novaos_build100_intake.py",
+    "scripts/novaos_build100_manual_audit.py",
     "scripts/novaos_build100_runtime.py",
     "scripts/tests/test_novaos_build100_admission.py",
     "scripts/tests/test_novaos_build100_baseline.py",
@@ -32,6 +34,7 @@ CONTROL_PATHS = frozenset({
     "scripts/tests/test_novaos_build100_runtime.py",
     "scripts/tests/test_novaos_build100_workflows.py",
 })
+CONTROL_PATHS = CONTROL_ADDITIONS | {CI_SCOPE_PATH}
 HISTORICAL_RELEASE_RECORDS = frozenset({
     ".novaos-build99-production-authorization",
     ".novaos-publish-authorization",
@@ -153,9 +156,11 @@ def plan_intake_source(repo, manifest):
     stable_entries = tree_entries(repo, STABLE_TREE)
     control_entries = tree_entries(repo, control_tree)
     require(changed_paths(stable_entries, control_entries) == CONTROL_PATHS
-            and all(path not in stable_entries and control_entries[path].startswith("100644 blob ")
-                    for path in CONTROL_PATHS),
-            "The reviewed control head must add exactly the designated regular control files")
+            and all(path not in stable_entries and control_entries.get(path, "").startswith("100644 blob ")
+                    for path in CONTROL_ADDITIONS)
+            and stable_entries.get(CI_SCOPE_PATH, "").startswith("100644 blob ")
+            and control_entries.get(CI_SCOPE_PATH, "").startswith("100644 blob "),
+            "The reviewed control head must add the designated regular control files and modify only the exact CI scope guard")
 
     require(commit_tree(repo, candidate) == candidate_tree, "Proposed intake candidate has a different tree")
     require(candidate != ENGINEERING_HEAD and merge_base(repo, ENGINEERING_HEAD, candidate) == ENGINEERING_HEAD,
@@ -191,6 +196,19 @@ def plan_intake_source(repo, manifest):
     }
 
 
+def plan_ci_source(repo, candidate):
+    """Check the exact CI checkout against the trusted Actions checkout's main ref."""
+    control_parent = git(repo, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}").decode().strip()
+    control_head = git(repo, "rev-parse", "--verify", f"{control_parent}^2").decode().strip()
+    return plan_intake_source(repo, {
+        "control_head": control_head,
+        "control_tree": commit_tree(repo, control_head),
+        "control_parent": control_parent,
+        "candidate": candidate,
+        "candidate_tree": commit_tree(repo, candidate),
+    })
+
+
 def plan_intake(repo, manifest):
     """Validate pinned history and evidence identifiers without granting release authority."""
     require(isinstance(manifest, dict) and set(manifest) == SOURCE_FIELDS | {"evidence"},
@@ -203,14 +221,20 @@ def plan_intake(repo, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("manifest", type=Path, nargs="?")
+    source.add_argument("--ci-source", metavar="GITHUB_SHA", help="Check a frozen Actions checkout against origin/main")
     parser.add_argument("--repository", type=Path, default=Path.cwd())
     parser.add_argument("--source-only", action="store_true", help="Check the Git source freeze before CI")
     args = parser.parse_args()
     try:
-        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        planner = plan_intake_source if args.source_only else plan_intake
-        plan = planner(args.repository, manifest)
+        if args.ci_source is not None:
+            require(not args.source_only, "--source-only requires a manifest")
+            plan = plan_ci_source(args.repository, args.ci_source)
+        else:
+            manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+            planner = plan_intake_source if args.source_only else plan_intake
+            plan = planner(args.repository, manifest)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(json.dumps(plan, indent=2))

@@ -14,13 +14,15 @@ class Build100IntakeTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.repo = Path(directory.name)
-        self.git("init", "--quiet")
+        self.git("init", "--quiet", "--object-format=sha1")
         self.git("config", "user.name", "Build 100 Test")
         self.git("config", "user.email", "build100@example.invalid")
         self.git("config", "commit.gpgsign", "false")
         self.write("app/src/App.kt", "Build 99 app")
         self.write("app/src/test/AppTest.kt", "Build 99 tests")
         self.write("app/build.gradle.kts", "versionCode = 99")
+        self.write(intake.CI_SCOPE_PATH, "Published Build 99 source guard\n")
+        self.write("scripts/build99_gate.py", "Published Build 99 release gate\n")
         self.write(".novaos-publish-authorization", "previous release authorization")
         self.write(".novaos-stable-candidate.json", "previous release candidate")
         self.fork = self.commit("Wave B fork")
@@ -35,13 +37,18 @@ class Build100IntakeTests(unittest.TestCase):
         self.write("app/src/test/AppTest.kt", "Tested Wave B tests")
         self.write("app/build.gradle.kts", "versionCode = 100")
         self.engineering = self.commit("Tested engineering head")
+        self.engineering_ref = "refs/heads/feature/novaos2-wave-b"
+        self.git("update-ref", self.engineering_ref, self.engineering)
 
         self.checkout(self.stable)
-        for path in sorted(intake.CONTROL_PATHS):
+        for path in sorted(intake.CONTROL_ADDITIONS):
             self.write(path, "Reviewed Build 100 file")
+        self.write(intake.CI_SCOPE_PATH, "Reviewed Build 100 source guard\n")
         self.control_head = self.commit("Reviewed controls")
         self.checkout(self.stable)
         self.control_parent = self.merge(self.control_head)
+        self.origin_main = "refs/remotes/origin/main"
+        self.git("update-ref", self.origin_main, self.control_parent)
         self.checkout(self.engineering)
         self.candidate = self.merge(self.control_head)
 
@@ -106,11 +113,21 @@ class Build100IntakeTests(unittest.TestCase):
     def test_source_freeze_checks_the_same_git_state_before_receipts_exist(self):
         source_manifest = {name: self.manifest[name] for name in intake.SOURCE_FIELDS}
         source_plan = intake.plan_intake_source(self.repo, source_manifest)
+        ci_plan = intake.plan_ci_source(self.repo, self.candidate)
         intake_plan = intake.plan_intake(self.repo, self.manifest)
         self.assertEqual(source_plan.pop("decision"), "local_intake_source_plan_only")
+        self.assertEqual(ci_plan.pop("decision"), "local_intake_source_plan_only")
         self.assertEqual(intake_plan.pop("decision"), "local_intake_plan_only")
         self.assertEqual(intake_plan.pop("evidence_identities"), self.manifest["evidence"])
         self.assertEqual(source_plan, intake_plan)
+        self.assertEqual(ci_plan, source_plan)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.candidate)
+        self.assertEqual(self.git("rev-parse", self.origin_main), self.control_parent)
+        self.assertEqual(self.git("rev-parse", self.engineering_ref), self.engineering)
+        self.assertEqual(self.git("show", f"{self.engineering_ref}:{intake.CI_SCOPE_PATH}"),
+                         "Published Build 99 source guard")
+        self.assertEqual(self.git("show", f"HEAD:{intake.CI_SCOPE_PATH}"), "Reviewed Build 100 source guard")
+        self.assertEqual(self.git("status", "--porcelain"), "")
         with self.assertRaisesRegex(ValueError, "Unexpected intake manifest fields"):
             intake.plan_intake(self.repo, source_manifest)
         with self.assertRaisesRegex(ValueError, "Unexpected source-only intake manifest fields"):
@@ -121,6 +138,21 @@ class Build100IntakeTests(unittest.TestCase):
         candidate = self.merge(self.control_parent)
         plan = intake.plan_intake(self.repo, self.intake_manifest(candidate))
         self.assertEqual(plan["common_control_base"], self.control_parent)
+        self.assertEqual(intake.plan_ci_source(self.repo, candidate)["common_control_base"], self.control_parent)
+
+    def test_ci_source_rejects_missing_stale_and_advanced_origin_main(self):
+        advanced = self.git("commit-tree", self.tree(self.control_parent), "-p", self.control_parent,
+                            "-m", "Main advanced without tree changes")
+        for wrong in (None, self.stable, self.control_head, advanced):
+            with self.subTest(origin_main=wrong):
+                if wrong is None:
+                    self.git("update-ref", "-d", self.origin_main)
+                else:
+                    self.git("update-ref", self.origin_main, wrong)
+                with self.assertRaises(ValueError):
+                    intake.plan_ci_source(self.repo, self.candidate)
+                self.assertEqual(self.git("rev-parse", "HEAD"), self.candidate)
+                self.assertEqual(self.git("rev-parse", self.engineering_ref), self.engineering)
 
     def test_matching_overlay_without_reviewed_ancestry_is_rejected(self):
         self.checkout(self.engineering)
@@ -133,6 +165,8 @@ class Build100IntakeTests(unittest.TestCase):
             intake.plan_intake_source(self.repo, source_manifest)
         with self.assertRaisesRegex(ValueError, "share the exact reviewed controls"):
             intake.plan_intake(self.repo, manifest)
+        with self.assertRaisesRegex(ValueError, "share the exact reviewed controls"):
+            intake.plan_ci_source(self.repo, overlay)
 
     def test_matching_control_parent_tree_cannot_substitute_for_true_merge(self):
         self.checkout(self.stable)
@@ -141,6 +175,10 @@ class Build100IntakeTests(unittest.TestCase):
         self.assertEqual(self.tree(overlay), self.tree(self.control_head))
         with self.assertRaisesRegex(ValueError, "must be a normal merge"):
             intake.plan_intake(self.repo, dict(self.manifest, control_parent=overlay))
+        self.git("update-ref", self.origin_main, overlay)
+        self.checkout(self.candidate)
+        with self.assertRaises(ValueError):
+            intake.plan_ci_source(self.repo, self.candidate)
 
     def test_local_history_overlays_cannot_substitute_for_commit_parents(self):
         self.checkout(self.stable)
@@ -163,31 +201,44 @@ class Build100IntakeTests(unittest.TestCase):
             plan = intake.plan_intake(self.repo, self.manifest)
         self.assertEqual(plan["control_parent"], self.control_parent)
 
-    def test_unaudited_control_source_guard_change_and_symlink_are_rejected(self):
-        for mode in ("extra path", "symlink"):
+    def test_control_diff_requires_the_scope_edit_and_no_unreviewed_changes(self):
+        for mode in ("missing scope edit", "extra path", "existing protected path", "symlink", "scope mode"):
             with self.subTest(mode=mode):
                 self.checkout(self.control_head)
-                if mode == "extra path":
-                    self.write("scripts/verify_novaos99_full_context.sh", "Modified source guard")
-                else:
+                if mode == "missing scope edit":
+                    self.git("restore", "--source", self.stable, "--", intake.CI_SCOPE_PATH)
+                elif mode == "extra path":
+                    self.write("scripts/unreviewed_build100_control.py", "Additional control path")
+                elif mode == "existing protected path":
+                    self.write("scripts/build99_gate.py", "Replacement of protected Build 99 gate")
+                elif mode == "symlink":
                     path = self.repo / "scripts/novaos_build100_intake.py"
                     path.unlink()
                     path.symlink_to("../app/build.gradle.kts")
+                else:
+                    (self.repo / intake.CI_SCOPE_PATH).chmod(0o755)
                 head = self.commit(f"Unreviewed {mode}")
                 self.checkout(self.stable)
                 parent = self.merge(head)
-                with self.assertRaisesRegex(ValueError, "designated regular control files"):
-                    intake.plan_intake(self.repo, self.intake_manifest(self.candidate, head, parent))
+                self.git("update-ref", self.origin_main, parent)
+                self.checkout(self.engineering)
+                candidate = self.merge(head)
+                with self.assertRaises(ValueError):
+                    intake.plan_intake(self.repo, self.intake_manifest(candidate, head, parent))
+                with self.assertRaises(ValueError):
+                    intake.plan_ci_source(self.repo, candidate)
 
     def test_candidate_rejects_drift_in_application_tests_build_controls_and_history(self):
         for path in ("app/src/App.kt", "app/src/test/AppTest.kt", "app/build.gradle.kts",
-                     "scripts/novaos_build100_evidence.py", ".novaos-publish-authorization"):
+                     "scripts/novaos_build100_evidence.py", intake.CI_SCOPE_PATH, ".novaos-publish-authorization"):
             with self.subTest(path=path):
                 self.checkout(self.candidate)
                 self.write(path, "Replacement content")
                 candidate = self.commit("Unreviewed candidate drift")
                 with self.assertRaisesRegex(ValueError, "preserve the full engineering tree"):
                     intake.plan_intake(self.repo, self.intake_manifest(candidate))
+                with self.assertRaisesRegex(ValueError, "preserve the full engineering tree"):
+                    intake.plan_ci_source(self.repo, candidate)
 
     def test_exact_tree_hashes_are_required_independently(self):
         for field in ("control_tree", "candidate_tree"):

@@ -11,15 +11,15 @@ jobs:
     if: ${{ false }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Validate independently supplied local review evidence
+      - name: Validate supplied owner and manual audit evidence
         run: |
           set -euo pipefail
           # A reviewed follow-up must provision the local repository and the
-          # separate trusted authority. That authority must pin the bundle.
-          readonly authority_sha256=''
+          # separately verified owner observations and original audit task records.
+          readonly observations_sha256=''
           readonly bundle_sha256=''
-          if [[ ! "$authority_sha256" =~ ^[a-f0-9]{64}$ ]]; then
-              printf '%s\n' 'Build 100 needs independently authenticated review authority.' >&2
+          if [[ ! "$observations_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+              printf '%s\n' 'Build 100 needs independently verified owner observations.' >&2
               exit 1
           fi
           if [[ ! "$bundle_sha256" =~ ^[a-f0-9]{64}$ ]]; then
@@ -30,8 +30,8 @@ jobs:
               --repository "$GITHUB_WORKSPACE" \
               --bundle "$RUNNER_TEMP/build100-admission/bundle.json" \
               --bundle-sha256 "$bundle_sha256" \
-              --review-authority "$RUNNER_TEMP/build100-independent-authority.json" \
-              --review-authority-sha256 "$authority_sha256" \
+              --owner-observations "$RUNNER_TEMP/build100-owner-observations.json" \
+              --owner-observations-sha256 "$observations_sha256" \
               --android-tools "$ANDROID_HOME/build-tools/36.0.0"
 
   rehearsal:

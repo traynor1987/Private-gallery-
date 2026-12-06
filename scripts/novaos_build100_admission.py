@@ -1,8 +1,8 @@
-"""Bind a local Build 100 review bundle without granting any release authority.
+"""Check a frozen Build 100 manual-audit packet against supplied observations.
 
-The bundle SHA-256 pins supplied JSON bytes. It does not authenticate the source
-of the GitHub snapshots, reviewers, or logs inside the bundle. Any later use by
-a protected release workflow requires independently authenticated custody.
+There is no network or trusted collector here. Digests pin the supplied bytes.
+A successful offline result authenticates neither the observations nor the
+original reviewer and grants no release authority.
 """
 
 import argparse
@@ -13,6 +13,8 @@ import subprocess
 from zipfile import BadZipFile
 
 import novaos_build100_baseline as baseline
+import novaos_build100_manual_audit as manual_audit
+from novaos_build100_chain import plan_chain
 from novaos_build100_evidence import ArtifactEvidence, ArtifactPin, BRANCH, positive_int, verify_candidate_evidence
 from novaos_build100_intake import LANES, git, is_sha, plan_intake, require, tree_entries
 from novaos_build100_runtime import verify_runtime_evidence
@@ -22,6 +24,11 @@ REPO_ID = 1374324372
 OWNER_ID = 16270479
 OWNER_LOGIN = "traynor1987"
 API = f"https://api.github.com/repos/{baseline.REPOSITORY}"
+WORKFLOW = ".github/workflows/novaos-build100-protected.yml"
+MAIN_REF = "refs/heads/main"
+OWNER = (OWNER_ID, OWNER_LOGIN)
+CONTROL_PINS = ("controls_receipt_sha256", "controls_task_sha256")
+REHEARSAL_PINS = CONTROL_PINS + ("candidate_receipt_sha256", "candidate_task_sha256", "ci_bundle_sha256")
 
 
 def exact_fields(value, fields, label):
@@ -61,7 +68,7 @@ def account(record, label):
 
 
 def check_pr(entry, label, head, parent):
-    exact_fields(entry, {"number", "snapshot", "review"}, f"{label} PR bundle")
+    exact_fields(entry, {"number", "snapshot"}, f"{label} PR observation")
     number = entry["number"]
     snapshot = entry["snapshot"]
     require(positive_int(number) and isinstance(snapshot, dict) and snapshot.get("number") == number
@@ -75,38 +82,82 @@ def check_pr(entry, label, head, parent):
     if label == "control":
         require(snapshot.get("state") == "closed" and snapshot.get("merged") is True
                 and snapshot.get("merge_commit_sha") == parent, "Wrong reviewed control PR merge on main")
+        require(account(snapshot.get("merged_by"), "controls merge actor") == OWNER,
+                "Controls merge observation does not identify the exact owner account")
     else:
         require(snapshot.get("state") == "open" and snapshot.get("merged") is False
                 and base.get("sha") == parent, "Production PR must be open over the exact control parent on main")
     return account(snapshot.get("user"), f"{label} PR author")
 
 
-def check_review(entry, label, head, excluded):
-    review = entry["review"]
-    number = entry["number"]
-    require(isinstance(review, dict) and positive_int(review.get("id")) and review.get("state") == "APPROVED"
-            and review.get("commit_id") == head and review.get("pull_request_url") == f"{API}/pulls/{number}"
-            and isinstance(review.get("submitted_at"), str) and review["submitted_at"],
-            f"Supplied {label} review must record approval of the exact PR head")
-    reviewer_id, reviewer_login = account(review.get("user"), f"{label} reviewer")
-    require(all(reviewer_id != author_id and reviewer_login != author_login for author_id, author_login in excluded),
-            f"Supplied {label} reviewer must be separate from both PR authors and the release owner")
-    return {"pr": number, "review": review["id"], "commit": head, "reviewer_id": reviewer_id,
-            "reviewer_login": review["user"]["login"]}
-
-
 def check_pull_requests(pull_requests, plan):
-    exact_fields(pull_requests, {"control", "production"}, "pull request")
+    exact_fields(pull_requests, {"control", "production"}, "pull request observations")
     parent = plan["control_parent"]
     heads = {"control": plan["control_head"], "production": plan["candidate"]}
-    excluded = {(OWNER_ID, OWNER_LOGIN)}
-    excluded.update(check_pr(pull_requests[label], label, head, parent) for label, head in heads.items())
+    authors = {label: check_pr(pull_requests[label], label, head, parent)[0] for label, head in heads.items()}
     require(pull_requests["control"]["number"] != pull_requests["production"]["number"],
             "Control and production PRs must be distinct")
-    witnesses = {label: check_review(pull_requests[label], label, head, excluded) for label, head in heads.items()}
-    require(witnesses["control"]["review"] != witnesses["production"]["review"],
-            "Control and production review receipts must be distinct")
-    return witnesses
+    return {label: f"github:{user_id}" for label, user_id in authors.items()}
+
+
+def acceptance_message(mode, pins):
+    """Return the exact owner message; it contains no SHA of its own commit."""
+    if mode == "controls":
+        subject = "Accept NovaOS Build 100 controls audit"
+        fields = CONTROL_PINS
+    else:
+        require(mode == "rehearsal", "Unknown Build 100 owner action")
+        subject = "Accept NovaOS Build 100 rehearsal audit [novaos-build100-rehearsal-authorization]"
+        fields = REHEARSAL_PINS
+    exact_fields(pins, set(fields), f"{mode} audit acceptance pins")
+    require(all(is_sha(value, 64) for value in pins.values()), "Invalid owner acceptance digest")
+    trailers = "\n".join(f"NovaOS-Build100-{key.replace('_', '-')}: {pins[key]}" for key in fields)
+    return f"{subject}\n\n{trailers}"
+
+
+def check_acceptance_commit(repo, commit, mode, pins):
+    expected = acceptance_message(mode, pins)
+    message = git(repo, "show", "-s", "--format=%B", commit).decode("utf-8").rstrip("\n")
+    require(message == expected, f"Exact {mode} owner acceptance message does not match the audit pins")
+    return expected
+
+
+def check_owner_observations(repo, observed, plan, intake, pins):
+    # Local snapshots model the Build 99 predicates. A hosted implementation
+    # must establish their provenance separately and recheck before signer use.
+    exact_fields(observed, {"pin", "current_run_id", "event", "run", "main_ref"}, "rehearsal observations")
+    pin = observed["pin"]
+    exact_fields(pin, {"commit", "tree"}, "rehearsal marker pin")
+    require(all(is_sha(value) for value in pin.values()), "Invalid rehearsal marker pin")
+    head = pin["commit"]
+    plan_chain(repo, intake, {"rehearsal": pin})
+
+    event, run, live = observed["event"], observed["run"], observed["main_ref"]
+    require(all(isinstance(value, dict) for value in (event, run, live)), "Missing owner event or run snapshot")
+    event_head = event.get("head_commit")
+    require(event.get("ref") == MAIN_REF and event.get("before") == plan["control_parent"]
+            and event.get("after") == head and event.get("created") is False and event.get("forced") is False
+            and isinstance(event_head, dict) and event_head.get("id") == head
+            and account(event.get("sender"), "rehearsal event sender") == OWNER,
+            "Rehearsal event differs from the exact non-forced owner push")
+    live_object = live.get("object")
+    require(live.get("ref") == MAIN_REF and isinstance(live_object, dict)
+            and live_object.get("type") == "commit" and live_object.get("sha") == head,
+            "Observed main moved after the rehearsal marker")
+    run_repo = run.get("repository")
+    require(positive_int(observed["current_run_id"]) and run.get("id") == observed["current_run_id"]
+            and isinstance(run_repo, dict) and run_repo.get("id") == REPO_ID
+            and run_repo.get("full_name") == baseline.REPOSITORY
+            and run.get("head_sha") == head and run.get("head_branch") == "main" and run.get("event") == "push"
+            and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
+            and run.get("path") in (WORKFLOW, f"{WORKFLOW}@{MAIN_REF}")
+            and account(run.get("actor"), "rehearsal run actor") == OWNER
+            and account(run.get("triggering_actor"), "rehearsal triggering actor") == OWNER,
+            "Rehearsal run differs from the exact first-attempt owner workflow")
+    check_acceptance_commit(repo, plan["control_parent"], "controls", {key: pins[key] for key in CONTROL_PINS})
+    message = check_acceptance_commit(repo, head, "rehearsal", pins)
+    require(isinstance(event_head.get("message"), str) and event_head["message"].rstrip("\n") == message,
+            "Rehearsal event message differs from the owner acceptance commit")
 
 
 def controls_digest(repo, control_tree, paths):
@@ -120,22 +171,6 @@ def controls_digest(repo, control_tree, paths):
         content = git(repo, "cat-file", "blob", identity)
         records.append({"path": path, "mode": mode, "sha256": sha256(content).hexdigest()})
     return sha256(canonical_json(records)).hexdigest()
-
-
-def check_authority(repo, authority, bundle_sha256, plan, witnesses):
-    exact_fields(authority, {"schema", "bundle_sha256", "control", "production", "ci_pins"}, "review authority")
-    require(type(authority["schema"]) is int and authority["schema"] == 1
-            and authority["bundle_sha256"] == bundle_sha256, "Independent review authority does not pin this bundle")
-    require(canonical_json(authority["ci_pins"]) == canonical_json(plan["evidence_identities"]),
-            "Independent review authority does not pin the exact CI evidence")
-    for label, tree in (("control", plan["control_tree"]), ("production", plan["candidate_tree"])):
-        witness = witnesses[label]
-        expected = {"pr": witness["pr"], "head": witness["commit"], "tree": tree,
-                    "review": witness["review"], "reviewer_id": witness["reviewer_id"]}
-        if label == "control":
-            expected["controls_sha256"] = controls_digest(repo, tree, plan["control_paths"])
-        require(canonical_json(authority[label]) == canonical_json(expected),
-                f"Trusted review authority differs from the exact {label} reviewer or control bytes")
 
 
 def local_directory(folder):
@@ -188,25 +223,33 @@ def check_baseline(folder, tools, record):
     return {"tag": baseline.BASELINE_TAG, "sha256": digest, "proposed_tag": baseline.CANDIDATE_TAG}
 
 
-def verify_admission(repo, bundle, bundle_sha256, tools, review_authority, review_authority_sha256):
-    """Validate exact local inputs and return an offline review result."""
-    require(bundle.resolve() != review_authority.resolve() and bundle_sha256 != review_authority_sha256,
-            "Review authority requires its own file and separately pinned digest")
+def verify_admission(repo, bundle, bundle_sha256, tools, owner_observations, observations_sha256):
+    """Check a local manual review packet. Matching snapshots grant no authority."""
+    require(bundle.resolve() != owner_observations.resolve() and bundle_sha256 != observations_sha256,
+            "Owner observations require their own file and separately pinned digest")
     record = load_pinned_json(bundle, bundle_sha256, "review bundle")
-    authority = load_pinned_json(review_authority, review_authority_sha256, "review authority")
-    exact_fields(record, {"schema", "intake", "pull_requests", "ci", "baseline"}, "admission bundle")
-    require(type(record["schema"]) is int and record["schema"] == 1, "Unsupported admission bundle schema")
+    observed = load_pinned_json(owner_observations, observations_sha256, "owner observations")
+    exact_fields(record, {"schema", "intake", "ci", "baseline"}, "admission bundle")
+    exact_fields(observed, {"schema", "bundle_sha256", "pull_requests", "rehearsal"}, "owner observations")
+    require(type(record["schema"]) is int and record["schema"] == 2 and type(observed["schema"]) is int
+            and observed["schema"] == 2 and observed["bundle_sha256"] == bundle_sha256,
+            "Owner observations do not bind this manual audit bundle schema and digest")
 
     plan = plan_intake(repo, record["intake"])
-    witnesses = check_pull_requests(record["pull_requests"], plan)
-    check_authority(repo, authority, bundle_sha256, plan, witnesses)
+    author_ids = check_pull_requests(observed["pull_requests"], plan)
+    ci_sha = sha256(manual_audit.canonical_json(record["ci"])).hexdigest()
+    digest = controls_digest(repo, plan["control_tree"], plan["control_paths"])
+    audit_pins = manual_audit.check_manual_audits(repo, local_directory(bundle.parent / "audit"),
+                                                 plan, author_ids, ci_sha, digest)
+    check_owner_observations(repo, observed["rehearsal"], plan, record["intake"],
+                             {**audit_pins, "ci_bundle_sha256": ci_sha})
     evidence = check_ci(repo, local_directory(bundle.parent / "archives"), record["ci"], plan)
     verified_baseline = check_baseline(local_directory(bundle.parent / "baseline"), tools, record["baseline"])
     return {"decision": "offline_admission_review_only", "bundle_sha256": bundle_sha256,
-            "review_authority_sha256": review_authority_sha256, "intake": plan,
-            "supplied_review_witnesses": witnesses, "ci": evidence, "baseline": verified_baseline,
-            "review_custody": "independent_authentication_still_required",
-            "release_authority": "separate_owner_authorization_required"}
+            "owner_observations_sha256": observations_sha256, "intake": plan,
+            "review_pins": audit_pins, "ci": evidence, "baseline": verified_baseline,
+            "review_custody": "owner_observations_and_original_task_still_require_verification",
+            "reviewer_origin": "unverified", "release_authority": "none"}
 
 
 def main():
@@ -215,12 +258,12 @@ def main():
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--bundle-sha256", required=True)
     parser.add_argument("--android-tools", type=Path, required=True)
-    parser.add_argument("--review-authority", type=Path, required=True)
-    parser.add_argument("--review-authority-sha256", required=True)
+    parser.add_argument("--owner-observations", type=Path, required=True)
+    parser.add_argument("--owner-observations-sha256", required=True)
     args = parser.parse_args()
     try:
         result = verify_admission(args.repository, args.bundle, args.bundle_sha256, args.android_tools,
-                                  args.review_authority, args.review_authority_sha256)
+                                  args.owner_observations, args.owner_observations_sha256)
     except (ValueError, OSError, KeyError, TypeError, AttributeError, BadZipFile, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

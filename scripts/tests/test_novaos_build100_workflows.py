@@ -63,23 +63,23 @@ class InactiveBuild100WorkflowTest(unittest.TestCase):
                 body = script((protected | publication)[job])
                 self.assertEqual(body, f"printf '%s\\n' '{message}' >&2\nexit 1")
 
-    def test_preflight_stops_without_an_independent_authority_pin(self):
+    def test_preflight_stops_without_a_verified_owner_observations_pin(self):
         body = script(jobs(self.sources[PROTECTED])["admission_preflight"])
         self.assertIn("scripts/novaos_build100_admission.py", body)
         self.assertIn("--bundle-sha256", body)
-        self.assertIn("--review-authority-sha256", body)
+        self.assertIn("--owner-observations-sha256", body)
         self.assertTrue(
             body.index("exit 1") < body.index("scripts/novaos_build100_admission.py")
         )
         completed = subprocess.run(
             ["bash", "-c", body],
-            env={"PATH": os.defpath, "authority_sha256": "a" * 64, "bundle_sha256": "b" * 64},
+            env={"PATH": os.defpath, "observations_sha256": "a" * 64, "bundle_sha256": "b" * 64},
             capture_output=True,
             check=False,
             text=True,
         )
         self.assertEqual(completed.returncode, 1)
-        self.assertIn("independently authenticated review authority", completed.stderr)
+        self.assertIn("independently verified owner observations", completed.stderr)
 
 
 if __name__ == "__main__":
