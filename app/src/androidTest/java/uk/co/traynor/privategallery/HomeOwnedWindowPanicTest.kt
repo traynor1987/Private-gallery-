@@ -85,7 +85,8 @@ class HomeOwnedWindowPanicTest {
         compose.waitUntil(10_000){compose.onAllNodesWithTag("nova-backup").fetchSemanticsNodes().isNotEmpty()}
         compose.waitUntil(10_000){compose.runOnIdle{bindings().isNotEmpty()}}
         val old=compose.runOnIdle{owner.hidden.session.authentication()}
-        injectThreeFingers(compose.runOnIdle{focusedRoot()})
+        val root=compose.runOnIdle { focusedRoot() }
+        injectThreeFingers(root, reportBackupTarget = true)
         compose.runOnIdle{assertRevoked(old)}
         assertPinRequired()
         compose.onNodeWithTag("nova-backup").assertDoesNotExist()
@@ -225,7 +226,8 @@ class HomeOwnedWindowPanicTest {
     }
 
     private fun assertRevoked(old:uk.co.traynor.privategallery.core.hidden.HiddenSession.Authentication) {
-        assertFalse(owner.hidden.session.isAuthenticationCurrent(old));assertFalse(owner.hidden.session.isUnlocked)
+        assertFalse("Panic must invalidate the captured Hidden authentication", owner.hidden.session.isAuthenticationCurrent(old))
+        assertFalse("Panic must lock the Hidden session", owner.hidden.session.isUnlocked)
         assertFalse(owner.hidden.selected);assertFalse(owner.session.isUnlocked);assertNull(owner.key)
         assertEquals(Route.LOCK,state<Route>("route").value);assertEquals(Route.LOCK,owner.route)
         assertFalse(activity.novaCredentialsRequested);assertTrue(owner.automaticBiometricPromptAttempted)
@@ -289,11 +291,23 @@ class HomeOwnedWindowPanicTest {
             put(entry)
         }
     }
-    private fun injectThreeFingers(root:View,selectedPoint:Pair<Float,Float>?=null) {
+    private fun injectThreeFingers(root:View,selectedPoint:Pair<Float,Float>?=null,reportBackupTarget:Boolean=false) {
         val point=selectedPoint ?: compose.runOnIdle {IntArray(2).also {root.getLocationOnScreen(it)}.let {it[0]+root.width/2f to it[1]+root.height/2f}}
+        if (reportBackupTarget) {
+            compose.runOnIdle {
+                val boundRoot = bindings().keys.any { it.peekDecorView() === root }
+                Log.i("PGBackupPanicProbe", "Selected root: ${windowDiagnostic(root)}, boundRoot=$boundRoot, point=$point")
+            }
+        }
         val down=android.os.SystemClock.uptimeMillis()
         for((action,count) in listOf(MotionEvent.ACTION_DOWN to 1,(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 2,(MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 3,(MotionEvent.ACTION_POINTER_UP or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 3,(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 2,MotionEvent.ACTION_UP to 1)) {
-            event(down,action,count,point.first,point.second).let {try {assertTrue(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(it,true))} finally {it.recycle()}}
+            event(down,action,count,point.first,point.second).let {
+                try {
+                    val accepted = InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(it,true)
+                    if (reportBackupTarget) Log.i("PGBackupPanicProbe", "action=$action count=$count down=$down event=${it.eventTime} injectionAccepted=$accepted")
+                    assertTrue(accepted)
+                } finally { it.recycle() }
+            }
         }
         compose.waitForIdle()
     }
