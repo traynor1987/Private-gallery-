@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +52,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import java.io.File
 import java.util.UUID
 import java.text.DateFormat
@@ -84,6 +87,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private var clearImpactOpen by mutableStateOf(false)
     private var safeCategory by mutableStateOf<GuardianNoticeKind?>(null)
     private var safeCentre by mutableStateOf(false)
+    private var whatsUp = false
+    private val whatsUpSanctuary by lazy { SanctuaryStore.get(applicationContext) }
     private var safeSettings by mutableStateOf(false)
     private var alertPage by mutableStateOf<GuardianAlertPage?>(null)
     private var validationOpen by mutableStateOf(false)
@@ -110,14 +115,16 @@ class GuardianInboxActivity : ComponentActivity() {
         val requested = authenticationPending
         authenticationPending = false
         if (!requested || result.resultCode != Activity.RESULT_OK ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || deviceLocked()
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || deviceLocked() || !whatsUpAllowed()
         ) return@registerForActivityResult
         authenticated = true
         expiry = lifecycleScope.launch {
             delay(120_000)
             lock()
         }
-        if (intent.getBooleanExtra(OPEN_IMPACT, false)) {
+        if (whatsUp) {
+            refresh()
+        } else if (intent.getBooleanExtra(OPEN_IMPACT, false)) {
             intent.removeExtra(OPEN_IMPACT)
             loadArchive({ store, _, _ ->
                 val settings = store.personalImpactSettings()
@@ -150,14 +157,18 @@ class GuardianInboxActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        safeCentre = intent.getBooleanExtra(SAFE_CENTRE, false)
-        linkedMessageId = intent.getStringExtra(LINKED_MESSAGE)
+        whatsUp = intent.getBooleanExtra(WHATS_UP, false)
+        safeCentre = !whatsUp && intent.getBooleanExtra(SAFE_CENTRE, false)
+        linkedMessageId = if (whatsUp) null else intent.getStringExtra(LINKED_MESSAGE)
         intent.removeExtra(LINKED_MESSAGE)
         showSenders = privacy.getBoolean("authenticated_sender_names", true)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         selected = GuardianInboxSection.entries.firstOrNull { it.name == intent.getStringExtra(SECTION) }
             ?: GuardianInboxSection.READY
         setContent {
+            val whatsUpProtection = if (whatsUp) whatsUpSanctuary.current.collectAsState().value else null
+            val canShowWhatsUp = !whatsUp || whatsUpProtection == null && whatsUpAllowed()
+            LaunchedEffect(canShowWhatsUp) { if (!canShowWhatsUp && authenticated) lock() }
             GuardianTheme {
                 Surface(Modifier.fillMaxSize(), color = GuardianNavy, contentColor = GuardianPrimary) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -166,22 +177,29 @@ class GuardianInboxActivity : ComponentActivity() {
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
                         } else Modifier).background(GuardianNavy).padding(horizontal = 16.dp)) {
-                            val thread = conversation.takeIf { authenticated && !deviceLocked() && !diagnostic && !contactsOpen }
-                            BackHandler(enabled = retentionOpen || diagnostic || contactsOpen || conversationsOpen || detail != null) { navigateBack() }
+                            val thread = conversation.takeIf { authenticated && !deviceLocked() && canShowWhatsUp && !diagnostic && !contactsOpen }
+                            BackHandler(enabled = retentionOpen || diagnostic || contactsOpen || conversationsOpen || thread != null || detail != null) { navigateBack() }
                             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = ::navigateBack) {
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = GuardianBlue)
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (thread == null && detail == null) (if (safeCentre) "Safe Notifications" else "Guardian Inbox") else "Guardian Conversation",
+                                    Text(when {
+                                        !canShowWhatsUp -> "What’s Up"
+                                        thread != null || detail != null -> if (whatsUp) "Captured conversation" else "Guardian Conversation"
+                                        whatsUp -> "What’s Up"
+                                        safeCentre -> "Safe Notifications"
+                                        else -> "Guardian Inbox"
+                                    },
                                         Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                                    Text(if (thread != null) conversationSubtitle(thread) else detail?.let { row -> listOfNotNull(row.senderName.takeIf { showSenders }, appLabel(row.conversation)).joinToString(" · ") } ?: "Protected by Nova Guardian",
+                                    Text(if (!canShowWhatsUp || !authenticated || deviceLocked()) "Protected by Nova Guardian"
+                                        else if (thread != null) conversationSubtitle(thread) else detail?.let { row -> listOfNotNull(row.senderName.takeIf { showSenders }, appLabel(row.conversation)).joinToString(" · ") } ?: "Protected by Nova Guardian",
                                         color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 if (thread != null || detail != null) {
                                     Icon(Icons.Outlined.Shield, null, tint = GuardianMint)
-                                } else if (authenticated && !deviceLocked() && !diagnostic) IconButton(onClick = {
+                                } else if (!whatsUp && authenticated && !deviceLocked() && !diagnostic) IconButton(onClick = {
                                     loadArchive({ store, _, _ -> store.usesConversationContext() }) {
                                         conversationContext = it
                                         settingsOpen = true
@@ -190,8 +208,8 @@ class GuardianInboxActivity : ComponentActivity() {
                                     Icon(Icons.Outlined.Tune, "Inbox settings", tint = GuardianBlue)
                                 }
                             }
-                            if (authenticated && !deviceLocked()) {
-                                if (!diagnostic && !safeCentre && thread == null && detail == null && !contactsOpen) {
+                            if (authenticated && !deviceLocked() && canShowWhatsUp) {
+                                if (!whatsUp && !diagnostic && !safeCentre && thread == null && detail == null && !contactsOpen) {
                                     GuardianEvidenceNavigation(
                                         inbox = { retentionOpen = false; evidenceMode = false; teachMode = false },
                                         evidence = { retentionOpen = true; evidenceMode = true; teachMode = false },
@@ -229,15 +247,17 @@ class GuardianInboxActivity : ComponentActivity() {
                                 if (retentionOpen && !diagnostic) RetentionManagement89()
                                 else if (contactsOpen && !diagnostic) MonitoredContacts()
                                 else if (thread != null || detail != null) ConversationDetail(thread)
+                                else if (whatsUp) WhatsUpConversations()
                                 else if (conversationsOpen && !diagnostic) Conversations()
                                 else if (safeCentre && !diagnostic) SafeCentre()
                                 else InboxContent(redacted = diagnostic)
-                                InboxDialogs()
+                                if (!whatsUp) InboxDialogs()
                             }
                             else Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 GuardianCard("Inbox locked") {
                                     Text("Unlock with your device credential to review captured messages.", color = GuardianMuted)
-                                    Button(onClick = ::authenticate, enabled = !authenticationPending) {
+                                    if (!canShowWhatsUp) Text("What’s Up is unavailable during Sanctuary protection.", color = GuardianMuted)
+                                    Button(onClick = ::authenticate, enabled = !authenticationPending && canShowWhatsUp) {
                                         Text("Unlock Guardian Inbox")
                                     }
                                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -260,6 +280,7 @@ class GuardianInboxActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun authenticate() {
+        if (!whatsUpAllowed()) return
         if (authenticationPending || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val prompt = getSystemService(KeyguardManager::class.java)
             ?.createConfirmDeviceCredentialIntent("Guardian Inbox", "Confirm your device credential to review messages.")
@@ -339,11 +360,13 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
-    private fun canReview() = authenticated && !deviceLocked() &&
+    private fun whatsUpAllowed() = !whatsUp || intelligencePrivateAllowed(this)
+
+    private fun canReview() = authenticated && !deviceLocked() && whatsUpAllowed() &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private fun refresh(): Unit = loadArchive({ store, days, now ->
-        store.inboxRows(days, now) to store.evidenceStorageBytes()
+        store.inboxRows(days, now) to if (whatsUp) 0L else store.evidenceStorageBytes()
     }) { (loaded, bytes) ->
         rows = loaded
         evidenceBytes = bytes
@@ -881,6 +904,50 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun ColumnScope.WhatsUpConversations() {
+        val entries = remember(rows, showSenders) { whatsUpConversationEntries(rows, showSenders) }
+        LazyColumn(Modifier.weight(1f).testTag("whats-up-conversations"),
+            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+            item {
+                GuardianCard("Nova Guardian Inbox") {
+                    Text("Captured on this device. No replies or read receipts are sent.", color = GuardianMuted)
+                    TextButton(onClick = ::refresh, enabled = !busy) { Text("Refresh captures") }
+                    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+            items(entries, key = { it.newestId }) { entry ->
+                Card(onClick = {
+                    if (canReview() && !busy) {
+                        if (entry.thread == null) rows.firstOrNull { it.id == entry.newestId }?.let(::reveal)
+                        else conversation = entry.thread
+                    }
+                }, enabled = !busy, shape = RoundedCornerShape(18.dp), colors = guardianCardColors(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(shape = CircleShape, color = GuardianGlass, modifier = Modifier.size(42.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Shield, null, tint = GuardianMint, modifier = Modifier.size(21.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(entry.title, style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("${entry.status} · ${entry.count} captured", color = GuardianMuted,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.arrivedAt)),
+                            color = GuardianMuted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            if (entries.isEmpty() && !busy) item {
+                Text("No captured conversations yet.", color = GuardianMuted, modifier = Modifier.padding(14.dp))
+            }
+        }
+    }
+
     private fun conversationSubtitle(key: GuardianConversationKey): String {
         val sender = if (showSenders) rows.filter { it.conversation == key }.maxByOrNull { it.arrivedAt }?.senderName
             else null
@@ -909,16 +976,19 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 22.dp)) {
             item {
                 GuardianCard("Notification-derived history") {
-                    Text("Incoming messages only. The history may be incomplete.", color = GuardianMuted)
-                    OutlinedTextField(query, { query = it.take(100); matches = null }, modifier = Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text("Search eligible message text") })
-                    TextButton(enabled = query.isNotBlank() && !busy, onClick = {
-                        val requested = query.trim()
-                        conversationPreview = null
-                        loadArchive({ store, days, now -> store.searchInbox(requested, days, now) }) {
-                            if (conversation == thread && query.trim() == requested) matches = it
-                        }
-                    }) { Text("Search") }
+                    Text(if (whatsUp) "Reading here doesn’t send a read receipt to the originating app."
+                        else "Incoming messages only. The history may be incomplete.", color = GuardianMuted)
+                    if (!whatsUp) {
+                        OutlinedTextField(query, { query = it.take(100); matches = null }, modifier = Modifier.fillMaxWidth(),
+                            singleLine = true, label = { Text("Search eligible message text") })
+                        TextButton(enabled = query.isNotBlank() && !busy, onClick = {
+                            val requested = query.trim()
+                            conversationPreview = null
+                            loadArchive({ store, days, now -> store.searchInbox(requested, days, now) }) {
+                                if (conversation == thread && query.trim() == requested) matches = it
+                            }
+                        }) { Text("Search") }
+                    }
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }
@@ -935,8 +1005,8 @@ class GuardianInboxActivity : ComponentActivity() {
                     GuardianConversationCard(row, conversationPreview?.takeIf { it.first == row.id }?.second,
                         busy = busy, onReview = { reviewConversationMessage(thread, row) },
                         onLabel = { label -> labelConversationMessage(thread, row, label) },
-                        onSkip = { conversationPreview = null; confirmDelete = false })
-                    if (conversationPreview?.first == row.id && row.section != GuardianInboxSection.COOLING) {
+                        onSkip = { conversationPreview = null; confirmDelete = false }, localReaderOnly = whatsUp)
+                    if (!whatsUp && conversationPreview?.first == row.id && row.section != GuardianInboxSection.COOLING) {
                         MessageActions(row)
                     }
                 }
@@ -1092,14 +1162,16 @@ class GuardianInboxActivity : ComponentActivity() {
         feedbackNotice = null
         conversationPreview = null
         advisory = null
+        // The What's Up route reads only the existing local archive. No source-app
+        // PendingIntent, notification action or cloud request is part of this review.
         loadArchive({ store, days, now ->
-            store.prepareInboxReview(row.id, days, now) to store.cloudAdvisory(row.id, now)
+            store.prepareInboxReview(row.id, days, now) to if (whatsUp) null else store.cloudAdvisory(row.id, now)
         }) { (reviewed, cloud) ->
-            if (reviewed != null) GuardianSafeNotifications.reviewed(this, row.id)
+            if (!whatsUp && reviewed != null) GuardianSafeNotifications.reviewed(this, row.id)
             if (conversation != thread || (thread == null && detail != openedDetail)) return@loadArchive
             advisory = cloud
             if (reviewed == null) {
-                GuardianCapture.refresh(applicationContext)
+                if (!whatsUp) GuardianCapture.refresh(applicationContext)
                 refresh()
             } else {
                 rows = rows.map { if (it.id == row.id) reviewed.first else it }
@@ -1190,6 +1262,10 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val WHATS_UP = "guardian-whats-up"
+        internal fun whatsUpIntent(context: android.content.Context) =
+            Intent(context, GuardianInboxActivity::class.java).putExtra(WHATS_UP, true)
+
         private const val SAFE_CENTRE = "guardian-safe-centre"
         internal fun safeNotificationsIntent(context: android.content.Context) =
             Intent(context, GuardianInboxActivity::class.java).putExtra(SAFE_CENTRE, true)
@@ -1242,6 +1318,7 @@ internal fun GuardianCooldownCopy(availableAfter: Long?, potentiallyUpsetting: B
 internal fun GuardianConversationCard(
     row: GuardianInboxRow, preview: String?, busy: Boolean,
     onReview: () -> Unit, onLabel: (GuardianAssessment?) -> Unit, onSkip: () -> Unit = {},
+    localReaderOnly: Boolean = false,
 ) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = guardianCardColors()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1281,6 +1358,10 @@ internal fun GuardianConversationCard(
                 OutlinedButton(onClick = onReview, enabled = !busy) { Text("Review message") }
             } else {
                 Text(preview, color = GuardianPrimary, style = MaterialTheme.typography.bodyLarge)
+                if (localReaderOnly) {
+                    TextButton(onClick = onSkip, enabled = !busy) { Text("Conceal") }
+                    return@Column
+                }
                 val patterns = remember(preview) { recogniseNovaBrainPatterns(preview) }
                 if (patterns.isNotEmpty()) {
                     Text("Possible patterns · " + patterns.joinToString { it.label }, color = GuardianMuted)

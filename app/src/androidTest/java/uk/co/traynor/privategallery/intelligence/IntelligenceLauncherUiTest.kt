@@ -62,15 +62,17 @@ class IntelligenceLauncherUiTest {
         compose.onNodeWithTag("nova-home-intelligence").assertIsDisplayed()
     }
 
-    @Test fun coverKeepsGuardianNextToHomeAndOpensIntelligenceWithDock() {
+    @Test fun coverKeepsGuardianNextToHomeAndOpensFullHeightIntelligence() {
         show()
         openWithSwipes()
         compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
-        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        assertIntelligenceHasNoHomeControls()
         compose.onNodeWithText("No email provider connected").assertExists()
         compose.onNodeWithText("Unlock private briefing").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, privateOpens) }
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-open-drawer").assertIsDisplayed()
         compose.onNodeWithContentDescription("App Library page").performClick()
         compose.onNodeWithTag("launcher-app-library").assertIsDisplayed()
     }
@@ -101,23 +103,24 @@ class IntelligenceLauncherUiTest {
         compose.onAllNodesWithText("Send question").assertCountEquals(0)
     }
 
-    @Test fun innerUnfoldAndRefoldKeepIntelligenceSelectedWithDock() {
+    @Test fun innerUnfoldAndRefoldKeepFullHeightIntelligenceSelected() {
         var width by mutableStateOf(375.dp)
         show(foldWidth = { width })
         compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
         compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
+        assertIntelligenceHasNoHomeControls()
         compose.onNodeWithText("Ask Nova").performClick()
         send("Open Hidden Vault")
         compose.onNodeWithText("Open Hidden Vault").assertIsDisplayed()
 
         compose.runOnIdle { width = 780.dp }
         compose.onNodeWithTag("intelligence-inner").assertIsDisplayed()
-        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        assertIntelligenceHasNoHomeControls()
         compose.onNodeWithText("Open Hidden Vault").assertIsDisplayed()
 
         compose.runOnIdle { width = 375.dp }
         compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
-        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        assertIntelligenceHasNoHomeControls()
         compose.onNodeWithText("Open Hidden Vault").assertIsDisplayed()
     }
 
@@ -156,6 +159,12 @@ class IntelligenceLauncherUiTest {
         }
         send("Open Nova Notes")
         compose.runOnIdle { assertEquals(listOf(IntelligenceDestination.NOTES), destinations) }
+    }
+
+    private fun assertIntelligenceHasNoHomeControls() {
+        compose.onNodeWithTag("launcher-home-footer").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-dock-slot-0").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-open-drawer").assertDoesNotExist()
     }
 
     private fun send(message: String) {
