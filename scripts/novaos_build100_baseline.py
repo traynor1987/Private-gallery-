@@ -1,7 +1,7 @@
 """Offline identity checks for the published Build 99 baseline of Build 100.
 
-The caller supplies authenticated GitHub metadata and local public release files.
-There is no network, deployment, APK installation, or signing in this module.
+The caller supplies GitHub-shaped metadata and local public release files.
+This module cannot authenticate where a supplied snapshot was collected.
 """
 import hashlib
 import json
@@ -13,6 +13,8 @@ from verify_code80_apk_identity import inspect
 
 
 REPOSITORY = "traynor1987/Private-gallery-"
+API = f"https://api.github.com/repos/{REPOSITORY}"
+LATEST_RELEASE_URL = f"{API}/releases/latest"
 BASELINE_TAG = "v2.0.0"
 BASELINE_CODE = 99
 BASELINE_SOURCE = "d71feefd11e0d0472bb852b8b1541700c67df03c"
@@ -21,6 +23,9 @@ BASELINE_SIZE = 152_778_515
 BASELINE_SHA256 = "9acc365f66d256ba43debf15683c3d4be240dd9cd022ed3d61c35811244c5bee"
 CANDIDATE_TAG = "v2.1.0"
 CANDIDATE_CODE = 100
+BASELINE_TAG_URL = f"{API}/git/ref/tags/{BASELINE_TAG}"
+CANDIDATE_TAG_URL = f"{API}/git/ref/tags/{CANDIDATE_TAG}"
+REF_DOCUMENTATION = "https://docs.github.com/rest/git/refs#get-a-reference"
 
 APK = "private-gallery-release.apk"
 CHECKSUM = APK + ".sha256"
@@ -46,18 +51,58 @@ def updater_identity(candidate):
     return BASELINE_TAG[1:], BASELINE_CODE
 
 
+def observed_get(observation, url, status, label):
+    if (
+        not isinstance(observation, dict)
+        or set(observation) != {"method", "url", "status", "response", "observed_at"}
+        or observation["method"] != "GET"
+        or observation["url"] != url
+        or type(observation["status"]) is not int
+        or observation["status"] != status
+        or not isinstance(observation["response"], dict)
+        or not isinstance(observation["observed_at"], str)
+    ):
+        raise ValueError(f"Expected the exact {label} GET observation with HTTP {status}")
+    return observation["response"]
+
+
+def verify_latest_baseline_release(observation, tag_ref):
+    """Bind the pinned baseline to the supplied observation for the stable endpoint."""
+    release = observed_get(observation, LATEST_RELEASE_URL, 200, "Build 99 latest stable endpoint")
+    verify_baseline_release(release, tag_ref)
+
+
+def verify_release_observations(latest_release, baseline_tag_ref, candidate_tag_ref):
+    """Check supplied responses from the three exact GitHub endpoints."""
+    tag = observed_get(baseline_tag_ref, BASELINE_TAG_URL, 200, "Build 99 tag endpoint")
+    missing = observed_get(candidate_tag_ref, CANDIDATE_TAG_URL, 404, "Build 100 tag endpoint")
+    if (
+        not missing.keys() <= {"message", "documentation_url", "status"}
+        or missing.get("message") != "Not Found"
+        or missing.get("status", "404") != "404"
+        or missing.get("documentation_url", REF_DOCUMENTATION) not in (
+            REF_DOCUMENTATION, "https://docs.github.com/en/rest/git/refs#get-a-reference",
+        )
+    ):
+        raise ValueError("Expected a GitHub Not Found response for the exact Build 100 tag")
+    verify_latest_baseline_release(latest_release, tag)
+
+
 def verify_baseline_release(release, tag_ref):
-    """Check a GitHub latest release and tag snapshot before any publication."""
-    tag_object = tag_ref.get("object")
+    """Check the pinned Build 99 release and tag metadata."""
+    tag_object = tag_ref.get("object") if isinstance(tag_ref, dict) else None
     if (
         not isinstance(tag_object, dict)
-        or release.get("id") != BASELINE_RELEASE_ID
+        or type(release.get("id")) is not int
+        or release["id"] != BASELINE_RELEASE_ID
         or release.get("tag_name") != BASELINE_TAG
         or release.get("draft") is not False
         or release.get("prerelease") is not False
         or tag_ref.get("ref") != f"refs/tags/{BASELINE_TAG}"
+        or tag_ref.get("url") != f"{API}/git/refs/tags/{BASELINE_TAG}"
         or tag_object.get("type") != "commit"
         or tag_object.get("sha") != BASELINE_SOURCE
+        or tag_object.get("url") != f"{API}/git/commits/{BASELINE_SOURCE}"
     ):
         raise ValueError("The production baseline is not the pinned Build 99 release and tag")
     assets = release.get("assets")
@@ -73,12 +118,13 @@ def verify_baseline_release(release, tag_ref):
             raise ValueError("Unexpected or duplicate Build 99 release asset")
         asset_id, checksum = expected
         if (
-            asset.get("id") != asset_id
+            type(asset.get("id")) is not int
+            or asset["id"] != asset_id
             or asset.get("state") != "uploaded"
             or asset.get("digest") != "sha256:" + checksum
             or asset.get("browser_download_url")
             != f"https://github.com/{REPOSITORY}/releases/download/{BASELINE_TAG}/{name}"
-            or (name == APK and asset.get("size") != BASELINE_SIZE)
+            or (name == APK and (type(asset.get("size")) is not int or asset["size"] != BASELINE_SIZE))
         ):
             raise ValueError(f"Build 99 release asset differs: {name}")
         seen.add(name)

@@ -12,6 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import novaos_build100_baseline as baseline
 
 
+def get_observation(url, status, response):
+    return {"method": "GET", "url": url, "status": status, "response": response, "observed_at": "2026-12-06T12:00:19Z"}
+
+
 class BaselineIdentityTest(unittest.TestCase):
     def setUp(self):
         self.candidate = {
@@ -22,6 +26,7 @@ class BaselineIdentityTest(unittest.TestCase):
         }
         self.tag = {
             "ref": "refs/tags/v2.0.0",
+            "url": f"{baseline.API}/git/refs/tags/v2.0.0",
             "object": {
                 "type": "commit", "sha": baseline.BASELINE_SOURCE,
                 "url": f"https://api.github.com/repos/{baseline.REPOSITORY}/git/commits/{baseline.BASELINE_SOURCE}",
@@ -41,6 +46,11 @@ class BaselineIdentityTest(unittest.TestCase):
                 for name, (asset_id, digest) in baseline.BASELINE_ASSETS.items()
             ],
         }
+        self.latest = get_observation(baseline.LATEST_RELEASE_URL, 200, self.release)
+        self.baseline_ref = get_observation(baseline.BASELINE_TAG_URL, 200, self.tag)
+        self.candidate_ref = get_observation(baseline.CANDIDATE_TAG_URL, 404, {
+            "message": "Not Found", "documentation_url": baseline.REF_DOCUMENTATION, "status": "404",
+        })
 
     def test_only_build99_to_build100_identity_is_accepted(self):
         self.assertEqual(baseline.updater_identity(self.candidate), ("2.0.0", 99))
@@ -54,19 +64,69 @@ class BaselineIdentityTest(unittest.TestCase):
     def test_pinned_release_with_all_three_assets(self):
         baseline.verify_baseline_release(self.release, self.tag)
 
+    def test_pins_the_exact_latest_stable_endpoint(self):
+        baseline.verify_latest_baseline_release(self.latest, self.tag)
+        for changes in (
+            {"url": baseline.LATEST_RELEASE_URL + "?per_page=1"},
+            {"url": f"{baseline.API}/releases/tags/v2.0.0"},
+            {"url": f"{baseline.API}/releases/{baseline.BASELINE_RELEASE_ID}"},
+            {"method": "HEAD"}, {"status": 304}, {"status": 200.0},
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "exact Build 99 latest stable endpoint"):
+                baseline.verify_latest_baseline_release(self.latest | changes, self.tag)
+
+    def test_stable_endpoint_must_still_point_to_build99(self):
+        observation = self.latest | {"response": {**self.release, "id": 1, "tag_name": "v2.1.0"}}
+        with self.assertRaisesRegex(ValueError, "pinned Build 99 release and tag"):
+            baseline.verify_latest_baseline_release(observation, self.tag)
+
+    def test_requires_both_exact_tag_gets_with_expected_statuses(self):
+        baseline.verify_release_observations(self.latest, self.baseline_ref, self.candidate_ref)
+        minimal = self.candidate_ref | {"response": {"message": "Not Found"}}
+        baseline.verify_release_observations(self.latest, self.baseline_ref, minimal)
+        for changes in (
+            {"url": baseline.BASELINE_TAG_URL.replace("/git/ref/", "/git/refs/")},
+            {"url": baseline.BASELINE_TAG_URL + "?ref=v2.0.0"}, {"method": "HEAD"}, {"status": 404},
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "exact Build 99 tag endpoint"):
+                baseline.verify_release_observations(self.latest, self.baseline_ref | changes, self.candidate_ref)
+        for changes in (
+            {"url": baseline.CANDIDATE_TAG_URL + "-rc"}, {"url": baseline.CANDIDATE_TAG_URL.replace("/ref/", "/matching-refs/")},
+            {"method": "HEAD"}, {"status": 200}, {"status": 403}, {"status": 409}, {"status": 429}, {"status": "404"},
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "exact Build 100 tag endpoint"):
+                baseline.verify_release_observations(self.latest, self.baseline_ref, self.candidate_ref | changes)
+
+    def test_rejects_nonstandard_404_bodies_even_at_the_exact_endpoint(self):
+        for response in (
+            {"message": "Resource not accessible by integration"}, {"message": "Not Found", "status": "403"},
+            {"message": "Not Found", "documentation_url": "https://docs.github.com/rest/releases"},
+            {"message": "Not Found", "ref": "refs/tags/v2.1.0"}, {},
+        ):
+            with self.subTest(response=response), self.assertRaisesRegex(ValueError, "GitHub Not Found response"):
+                baseline.verify_release_observations(self.latest, self.baseline_ref, self.candidate_ref | {"response": response})
+
     def test_refuses_changed_release_or_moved_tag(self):
-        for changed in ({"id": 1}, {"draft": True}, {"prerelease": True}, {"tag_name": "v2.1.0"}):
+        for changed in ({"id": 1}, {"id": float(baseline.BASELINE_RELEASE_ID)}, {"draft": True},
+                        {"prerelease": True}, {"tag_name": "v2.1.0"}):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 baseline.verify_baseline_release({**self.release, **changed}, self.tag)
         moved_tag = copy.deepcopy(self.tag)
         moved_tag["object"]["sha"] = "0" * 40
         with self.assertRaises(ValueError):
             baseline.verify_baseline_release(self.release, moved_tag)
+        for changed in ({"ref": "refs/tags/v2.0.0-rc"}, {"url": baseline.CANDIDATE_TAG_URL},
+                        {"object": self.tag["object"] | {"url": "https://example.invalid/commit"}},
+                        {"object": self.tag["object"] | {"type": "tag"}}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "pinned Build 99 release and tag"):
+                baseline.verify_release_observations(self.latest, self.baseline_ref | {"response": self.tag | changed}, self.candidate_ref)
 
     def test_refuses_wrong_asset_or_download_location(self):
         for changed in (
             {"digest": "sha256:" + "0" * 64}, {"id": 1}, {"state": "new"},
-            {"size": 1}, {"browser_download_url": "https://example.invalid/test.apk"},
+            {"size": 1}, {"size": float(baseline.BASELINE_SIZE)},
+            {"id": float(baseline.BASELINE_ASSETS[baseline.APK][0])},
+            {"browser_download_url": "https://example.invalid/test.apk"},
         ):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 release = copy.deepcopy(self.release)

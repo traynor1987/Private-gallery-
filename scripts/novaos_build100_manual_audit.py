@@ -1,5 +1,6 @@
 """Bind supplied independent audit records offline without authenticating a reviewer."""
 
+from datetime import datetime
 from hashlib import sha256
 import json
 import os
@@ -15,10 +16,11 @@ VERSION_CODE = 100
 OWNER_ID = "github:16270479"
 RECORD = {"schema", "kind", "facts", "reviewer_id", "report_sha256", "verdict"}
 PIN = {"source", "tree", "run", "attempt", "job", "artifact", "sha256"}
-TASK = {"schema", "kind", "task_url", "reviewer_id", "implementation_author_ids", "receipt_sha256", "verdict"}
+TASK = {"schema", "kind", "task_url", "reviewer_id", "implementation_author_ids", "receipt_sha256", "verdict", "completed_at"}
 TASK_URL = re.compile(r"https://chatgpt\.com/c/(?!00000000-0000-0000-0000-000000000000$)"
                       r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 FIXTURE_NAMESPACE = re.compile(r"^(?:fixture|synthetic|test):")
+UTC_TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
 
 
 def canonical_json(value):
@@ -40,6 +42,14 @@ def canonical_record(raw, label):
     record = json.loads(raw, object_pairs_hook=unique_object)
     require(raw == canonical_json(record), f"{label} is not canonical")
     return record
+
+
+def timestamp(value, label):
+    require(isinstance(value, str) and UTC_TIMESTAMP.fullmatch(value), f"Expected exact UTC timestamp for {label}")
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"Invalid UTC timestamp for {label}") from error
 
 
 def is_subject(value):
@@ -90,7 +100,7 @@ def check_ci_pins(facts):
 def check_task(raw, kind):
     task = canonical_record(raw, f"{kind} task")
     fields(task, TASK, f"{kind} task")
-    require(type(task["schema"]) is int and task["schema"] == 1
+    require(type(task["schema"]) is int and task["schema"] == 2
             and task["kind"] == "separate_read_only_review" and task["verdict"] == "findings_resolved",
             f"Wrong {kind} task schema, purpose or verdict")
     url = task["task_url"]
@@ -102,7 +112,7 @@ def check_task(raw, kind):
     require(isinstance(authors, list) and authors and all(is_subject(author) for author in authors)
             and len(set(authors)) == len(authors), f"Invalid {kind} implementation author identities")
     require(is_sha(task["receipt_sha256"], 64), f"Missing {kind} task audit receipt digest")
-    return task
+    return task, timestamp(task["completed_at"], f"{kind} audit task completion")
 
 
 def check_record(raw, kind, facts, task, excluded, report, controls_sha=None):
@@ -119,36 +129,44 @@ def check_record(raw, kind, facts, task, excluded, report, controls_sha=None):
         require(record["controls_receipt_sha256"] == controls_sha, "Candidate audit does not link the exact controls receipt")
 
 
-def source_facts(repo, base, head, tree, authors, controls_sha256):
+def source_facts(repo, base, head, tree, authors, controls_sha256, pull_request):
     require(commit_tree(repo, head) == tree, "Audit tree differs from the exact source commit")
     return {"repository_id": REPOSITORY_ID, "version_code": VERSION_CODE, "owner_id": OWNER_ID,
-            "author_ids": sorted(authors), "base": base, "head": head, "tree": tree,
+            "author_ids": sorted(authors), "base": base, "head": head, "tree": tree, "pull_request": pull_request,
             "diff_sha256": diff_sha256(repo, base, head), "controls_sha256": controls_sha256}
 
 
 def check_manual_audits(repo, folder: Path, plan: dict, pr_author_ids: dict[str, str],
-                        ci_sha256: str, controls_sha256: str):
-    """Check fixed local audit files and return their digests for independent pinning.
+                        pr_identities: dict, ci_sha256: str, controls_sha256: str):
+    """Check fixed local audit files and return their pins and completion times.
 
-    PR author IDs are keyed by control and production. Only authors known at
-    controls review appear in its receipt. Both reviews exclude every author.
+    PR identities and author IDs are keyed by control and production. Only
+    authors known at controls review appear in its receipt. Both reviews
+    exclude every author.
     Task observations, identities and record bytes all remain unverified input.
     Matching bindings alone do not authenticate reviewer origin or owner consent.
     """
     require(folder.is_dir() and not folder.is_symlink(), "Expected a regular local audit directory")
     fields(pr_author_ids, {"control", "production"}, "PR author identity")
     require(all(is_subject(author) for author in pr_author_ids.values()), "Invalid PR author identities")
+    fields(pr_identities, {"control", "production"}, "Reviewed PR identity")
+    for identity in pr_identities.values():
+        fields(identity, {"id", "number", "head_ref"}, "Reviewed PR identity")
+        require(all(type(identity[key]) is int and identity[key] > 0 for key in ("id", "number"))
+                and isinstance(identity["head_ref"], str) and identity["head_ref"], "Invalid reviewed PR identity")
     require(is_sha(controls_sha256, 64), "Missing reviewed controls digest")
     kinds = ("controls", "candidate")
     task_raw = {kind: read_regular_file(folder, f"{kind}-task.json") for kind in kinds}
-    tasks = {kind: check_task(task_raw[kind], kind) for kind in kinds}
+    parsed = {kind: check_task(task_raw[kind], kind) for kind in kinds}
+    tasks = {kind: parsed[kind][0] for kind in kinds}
+    completed = {kind: parsed[kind][1] for kind in kinds}
     control_authors = {pr_author_ids["control"], *tasks["controls"]["implementation_author_ids"]}
     candidate_authors = control_authors | {pr_author_ids["production"], *tasks["candidate"]["implementation_author_ids"]}
     excluded = candidate_authors | {OWNER_ID}
     control_facts = source_facts(repo, plan["stable_main"], plan["control_head"], plan["control_tree"],
-                                 control_authors, controls_sha256)
+                                 control_authors, controls_sha256, pr_identities["control"])
     candidate_facts = source_facts(repo, plan["control_parent"], plan["candidate"], plan["candidate_tree"],
-                                   candidate_authors, controls_sha256)
+                                   candidate_authors, controls_sha256, pr_identities["production"])
     candidate_facts.update(ci=plan["evidence_identities"], ci_bundle_sha256=ci_sha256)
     check_ci_pins(candidate_facts)
 
@@ -158,6 +176,7 @@ def check_manual_audits(repo, folder: Path, plan: dict, pr_author_ids: dict[str,
         report = read_regular_file(folder, f"{kind}-report.md")
         check_record(receipt, kind, facts, tasks[kind], excluded, report, control_pin)
 
-    return {"controls_receipt_sha256": controls_sha, "controls_task_sha256": sha256(task_raw["controls"]).hexdigest(),
+    pins = {"controls_receipt_sha256": controls_sha, "controls_task_sha256": sha256(task_raw["controls"]).hexdigest(),
             "candidate_receipt_sha256": tasks["candidate"]["receipt_sha256"],
             "candidate_task_sha256": sha256(task_raw["candidate"]).hexdigest()}
+    return pins, completed

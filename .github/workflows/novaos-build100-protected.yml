@@ -7,32 +7,14 @@ permissions: {}
 # approval for PR #90 or authenticated release authority in this draft.
 jobs:
   admission_preflight:
-    name: Offline admission preflight unavailable
+    name: Authenticated admission unavailable
     if: ${{ false }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Validate supplied owner and manual audit evidence
+      - name: Refuse admission without trusted evidence custody
         run: |
-          set -euo pipefail
-          # A reviewed follow-up must provision the local repository and the
-          # separately verified owner observations and original audit task records.
-          readonly observations_sha256=''
-          readonly bundle_sha256=''
-          if [[ ! "$observations_sha256" =~ ^[a-f0-9]{64}$ ]]; then
-              printf '%s\n' 'Build 100 needs independently verified owner observations.' >&2
-              exit 1
-          fi
-          if [[ ! "$bundle_sha256" =~ ^[a-f0-9]{64}$ ]]; then
-              printf '%s\n' 'Build 100 needs an authenticated admission bundle digest.' >&2
-              exit 1
-          fi
-          python3 "$GITHUB_WORKSPACE/scripts/novaos_build100_admission.py" \
-              --repository "$GITHUB_WORKSPACE" \
-              --bundle "$RUNNER_TEMP/build100-admission/bundle.json" \
-              --bundle-sha256 "$bundle_sha256" \
-              --owner-observations "$RUNNER_TEMP/build100-owner-observations.json" \
-              --owner-observations-sha256 "$observations_sha256" \
-              --android-tools "$ANDROID_HOME/build-tools/36.0.0"
+          printf '%s\n' 'Build 100 requires live authenticated PR and CI collection, an at-use owner recheck, and device-bound upgrade evidence.' >&2
+          exit 1
 
   rehearsal:
     name: Receipt-only rehearsal unavailable

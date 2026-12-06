@@ -26,12 +26,14 @@ CONTROL_ADDITIONS = frozenset({
     "scripts/novaos_build100_intake.py",
     "scripts/novaos_build100_manual_audit.py",
     "scripts/novaos_build100_runtime.py",
+    "scripts/novaos_build100_upgrade_receipts.py",
     "scripts/tests/test_novaos_build100_admission.py",
     "scripts/tests/test_novaos_build100_baseline.py",
     "scripts/tests/test_novaos_build100_chain.py",
     "scripts/tests/test_novaos_build100_evidence.py",
     "scripts/tests/test_novaos_build100_intake.py",
     "scripts/tests/test_novaos_build100_runtime.py",
+    "scripts/tests/test_novaos_build100_upgrade_receipts.py",
     "scripts/tests/test_novaos_build100_workflows.py",
 })
 CONTROL_PATHS = CONTROL_ADDITIONS | {CI_SCOPE_PATH}
