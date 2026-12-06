@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -22,8 +23,9 @@ import uk.co.traynor.privategallery.core.brain.*
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.SettingsFixture
 
+@OptIn(ExperimentalTestApi::class)
 class NovaBrain87UiTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>(effectContext = StandardTestDispatcher())
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val store get() = NovaBrainConnectionStore(context)
     private var previous: BrainConnectionRecord? = null

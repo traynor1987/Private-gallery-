@@ -369,7 +369,18 @@ class Home2IntegrationTest {
   Espresso.closeSoftKeyboard()
   compose.onNodeWithTag("app-nova-tasks").performClick()
   compose.onNodeWithTag("nova-tasks").assertIsDisplayed()
+  // The Tasks screen appears before its encrypted read completes. During loading,
+  // its Back handler intentionally consumes the event. The IME can also own Back.
+  compose.waitUntil(10_000) {
+   compose.onAllNodes(hasContentDescription("Back") and isEnabled()).fetchSemanticsNodes().size == 1 &&
+    compose.runOnIdle {
+     val root = compose.activity.window.decorView
+     root.hasWindowFocus() && androidx.core.view.ViewCompat.getRootWindowInsets(root)
+      ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == false
+    }
+  }
   Espresso.pressBack()
+  compose.waitUntil(5_000) { compose.onNodeWithTag("drawer-sheet").isDisplayed() }
   compose.onNodeWithTag("drawer-sheet").assertIsDisplayed()
  }
 
