@@ -1,0 +1,168 @@
+name: Isolated Home2 full Android 17 diagnostic
+'on':
+  push:
+    branches:
+    - diagnostics/novaos-home2-full-android17
+permissions:
+  contents: read
+jobs:
+  home2-full-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Check exact diagnostic checkout
+      run: |
+        set -eu
+        test "$GITHUB_REPOSITORY" = traynor1987/Private-gallery-
+        test "$GITHUB_EVENT_NAME" = push
+        test "$GITHUB_REF" = refs/heads/diagnostics/novaos-home2-full-android17
+        test "$GITHUB_RUN_ATTEMPT" = 1
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test "$(git rev-list --parents -1 HEAD)" = "$GITHUB_SHA ff4a6febf2546565d3d1cdd06a2947f8a011fdae"
+        test "$(git rev-parse HEAD:app/src/androidTest/java/uk/co/traynor/privategallery/HomeOwnedWindowPanicTest.kt)" = c8e5ba9241ef59642c0f6a06055bd09d1d61279d
+        test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/home2-full-diagnostic.yml' 'app/src/androidTest/java/uk/co/traynor/privategallery/HomeOwnedWindowPanicTest.kt')"
+        mkdir -p app/build/home2-evidence
+        git rev-parse HEAD HEAD^ 'HEAD^{tree}' > app/build/home2-evidence/diagnostic-source.txt
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Install Android 17 tools
+      run: |
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+        mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-android-command-tools-home2"
+        ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+        mkdir -p app/build/home2-evidence
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version | tee app/build/home2-evidence/command-tools-version.txt
+        grep -Fxq '22.0' app/build/home2-evidence/command-tools-version.txt
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+    - name: Verify production promotion and release controls
+      run: PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -m unittest scripts.tests.test_code81_main_release_controls scripts.tests.test_verify_backup_exclusions scripts.tests.test_publish_verified_novaos
+        scripts.tests.test_android17_checked_command scripts.tests.test_visual_checkpoint83 scripts.tests.test_build93_release_controls
+    - name: Prepare checksum-verified Gradle wrapper distribution
+      run: bash scripts/prime_gradle95_ci.sh
+    - name: Build isolated test identity and run JVM checks
+      run: |
+        python3 -m unittest discover -s scripts/cloud_teacher -p 'test_*.py'
+        ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+    - name: Verify reused Home policies and encrypted adapter
+      run: |
+        bash scripts/check_home2_host.sh
+        bash scripts/check_arcade.sh
+        bash scripts/check_calculator_host.sh
+        bash scripts/check_backup_schedule_host.sh
+        bash scripts/check_private_apps178.sh
+        PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test_home2_emulator_preflight.py
+    - name: Verify browser engine preservation and isolated APK
+      run: |
+        baseline="$RUNNER_TEMP/sanctuary-v1-baseline"
+        git worktree add --detach "$baseline" 3f2bac952d68f54566251126329b643da498ca44
+        python3 "$baseline/scripts/verify_v1_preservation1711.py"
+        git worktree remove "$baseline"
+        python3 scripts/verify_sanctuary_browser_scope.py
+        mkdir -p app/build/home2-evidence
+        git rev-parse HEAD > app/build/home2-evidence/source-sha.txt
+        apk=app/build/outputs/apk/debug/app-debug.apk
+        "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > app/build/home2-evidence/package.txt
+        grep -F "package: name='uk.co.traynor.privategallery.hiddenprototype' versionCode='71' versionName='1.7.38.7-TEST-ONLY'" app/build/home2-evidence/package.txt
+        grep -Fx "sdkVersion:'37'" app/build/home2-evidence/package.txt
+        grep -Fx "targetSdkVersion:'37'" app/build/home2-evidence/package.txt
+        "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > app/build/home2-evidence/signature.txt
+        sha256sum "$apk" > app/build/home2-evidence/SHA256SUMS.txt
+    - name: Enable emulator acceleration
+      run: sudo chmod 666 /dev/kvm
+    - name: Prepare the pinned full regression program
+      run: |
+        cat > "$RUNNER_TEMP/home2-full-suite.sh" <<'HOME2_DIAGNOSTIC_EOF'
+        set -euo pipefail
+        HOME2_REFERENCE_PROFILE=refs/heads/main
+        (
+        root=${1:-app/build/home2-evidence}
+        mkdir -p "$root"
+        [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 37 ]]
+        adb shell pm path com.android.systemui | tee "$root/systemui-package.txt"
+        grep -q '^package:' "$root/systemui-package.txt"
+        cat "${ANDROID_AVD_HOME:-$HOME/.android/avd}/test.ini" > "$root/avd.ini"
+        grep -Fxq 'target=android-37.0' "$root/avd.ini"
+        initial_surface=$(adb shell pidof surfaceflinger | tr -d '\r')
+        [[ -n "$initial_surface" ]]
+        for observation in $(seq 1 15); do
+          current_surface=$(adb shell pidof surfaceflinger | tr -d '\r')
+          printf 'surfaceflinger[%s]=%s\n' "$observation" "$current_surface" >> "$root/emulator-health.txt"
+          [[ "$current_surface" == "$initial_surface" ]]
+          sleep 2
+        done
+        adb logcat -d -b crash > "$root/emulator-crash-preflight.txt"
+        if grep -Fq 'hasReadColorBufferDma' "$root/emulator-crash-preflight.txt"; then exit 1; fi
+        )
+        adb shell wm size 1200x1800
+        adb shell wm density 160
+        adb shell settings put secure immersive_mode_confirmations confirmed
+        adb shell settings put secure show_ime_with_hard_keyboard 1
+        adb shell settings get secure show_ime_with_hard_keyboard > app/build/home2-evidence/ime-with-hardware-keyboard.txt
+        if [ "$NOVA_VISUAL_FULL" = true ] && { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; then bash scripts/run_guardian_notification_pipeline93.sh; fi
+        if [ "$NOVA_VISUAL_FULL" = true ] && { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; then bash scripts/run_guardian_notification_pipeline93.sh GuardianFoldNotificationTest guardian-fold-notification; fi
+        adb install -r app/build/outputs/apk/debug/app-debug.apk
+        adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then bash scripts/run_visual_checkpoint.sh EvidenceLocker179UiTest evidence-timestamp83-cold uk.co.traynor.privategallery.ui editedExtractedTimestampRemainsUserEnteredWithRawQuotePreserved; fi
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then adb shell wm size 720x1600 && adb shell wm density 320 && bash scripts/run_visual_checkpoint.sh CloudTeacher83UiTest cloud-teacher83-cover uk.co.traynor.privategallery.launcher && bash scripts/run_visual_checkpoint.sh GuardianRetention89UiTest guardian-retention89-cover uk.co.traynor.privategallery.launcher && adb shell wm size 1768x2208 && bash scripts/run_visual_checkpoint.sh CloudTeacher83UiTest cloud-teacher83-inner uk.co.traynor.privategallery.launcher && bash scripts/run_visual_checkpoint.sh GuardianRetention89UiTest guardian-retention89-inner uk.co.traynor.privategallery.launcher && adb shell wm size 1200x1800 && adb shell wm density 160; fi
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then python3 scripts/run_backup_repair62.py --evidence-incident && cp -R app/build/home2-evidence/evidence-incident70 app/build/home2-evidence/evidence-correction86-cold; fi
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then adb shell wm size 720x1600 && adb shell wm density 320 && bash scripts/run_visual_checkpoint.sh Updater86UiTest updater86-cover uk.co.traynor.privategallery.core.update && adb shell wm size 1768x2208 && bash scripts/run_visual_checkpoint.sh Updater86UiTest updater86-inner uk.co.traynor.privategallery.core.update && adb shell wm size 1200x1800 && adb shell wm density 160; fi
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then adb shell wm size 720x1600 && adb shell wm density 320 && bash scripts/run_visual_checkpoint.sh NovaBrain87UiTest nova-brain87-cover uk.co.traynor.privategallery.launcher && adb shell wm size 1768x2208 && bash scripts/run_visual_checkpoint.sh NovaBrain87UiTest nova-brain87-inner uk.co.traynor.privategallery.launcher && adb shell wm size 1200x1800 && adb shell wm density 160; fi
+        if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; then bash scripts/run_visual_checkpoint.sh EvidenceLocker179UiTest evidence-updater85-regression uk.co.traynor.privategallery.ui && bash scripts/run_visual_checkpoint.sh Updater85RuntimeTest updater85-regression uk.co.traynor.privategallery.core.update; fi
+        if { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; } && [ "false" = true ]; then ./gradlew :app:connectedDebugAndroidTest --no-daemon --console=plain '-Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.Home2MainAuthorityTest#files_folder_picker_preserves_the_default_lock_and_finishes_after_primary_reauthentication'; fi
+        if [ "false" = true ]; then bash scripts/run_visual_checkpoint.sh Home2IntegrationTest notes-security-reconciliation uk.co.traynor.privategallery.core.home2; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" = true ]; then bash scripts/run_visual_checkpoint.sh NovaWebScroll67Test web-scroll-regression-77 uk.co.traynor.privategallery.ui; exit $?; fi
+        if [ "$NOVA_VISUAL_FULL" = true ]; then wallpaper=0; browser=0; bash scripts/run_visual_checkpoint.sh WallpaperUiTest wallpaper-return-regression-77 uk.co.traynor.privategallery.core.home2 || wallpaper=$?; adb shell am force-stop uk.co.traynor.privategallery.hiddenprototype; bash scripts/run_visual_checkpoint.sh NovaWebScroll67Test web-scroll-regression-77 uk.co.traynor.privategallery.ui || browser=$?; printf 'wallpaper=%s\nwebview=%s\n' "$wallpaper" "$browser" | tee app/build/home2-evidence/input-diagnostic-status.txt; if [ "$wallpaper" -ne 0 ] || [ "$browser" -ne 0 ]; then exit 1; fi; fi
+        if [ "$NOVA_NOTIFICATION_COMPAT" = true ] || { [ "$NOVA_VISUAL_FULL" = true ] && { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; }; then bash scripts/run_visual_checkpoint.sh GuardianNotificationCompatibility77Test guardian-notification-compatibility-77 uk.co.traynor.privategallery.core.guardian && bash scripts/run_visual_checkpoint.sh GuardianCaptureStore77Test guardian-capture-store-77 uk.co.traynor.privategallery.core.guardian && bash scripts/run_visual_checkpoint.sh GuardianEvidence90RuntimeTest guardian-evidence-90 uk.co.traynor.privategallery.core.guardian && bash scripts/run_visual_checkpoint.sh GuardianRetention89RuntimeTest guardian-retention-89 uk.co.traynor.privategallery.core.guardian && bash scripts/run_visual_checkpoint.sh GuardianRetention89UiTest guardian-retention-ui-89 uk.co.traynor.privategallery.launcher && bash scripts/run_visual_checkpoint.sh GuardianInbox77UiTest guardian-inbox-77 uk.co.traynor.privategallery.launcher; fi
+        if [ "$NOVA_NOTIFICATION_COMPAT" = true ] || { [ "$NOVA_VISUAL_FULL" = true ] && { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; }; then bash scripts/run_visual_checkpoint.sh EvidenceLocker68UiTest guardian-evidence-learning-77 uk.co.traynor.privategallery.ui; fi
+        if [ "$NOVA_NOTIFICATION_COMPAT" = true ]; then bash scripts/run_visual_checkpoint.sh LauncherHomeLibraryPager73UiTest launcher-library-pager-73 uk.co.traynor.privategallery.launcher; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" = true ] && [ "$NOVA_NOTIFICATION_COMPAT" != true ]; then bash scripts/run_launcher70_checks.sh --focused; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_launcher70_checks.sh && bash scripts/run_evidence69_checks.sh && bash scripts/run_evidence68_checks.sh; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-visual-foundation ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh SanctuaryUiTest sanctuary-checkpoint; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh SanctuaryDndUiTest sanctuary-dnd; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh SanctuaryGuardianUiTest sanctuary-guardian; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh SanctuaryAccessibilityUiTest sanctuary-accessibility; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh SanctuaryBrowserGateTest sanctuary-browser uk.co.traynor.privategallery.core.browser.v2; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh HiddenHomeNavigation67Test navigation-hidden uk.co.traynor.privategallery; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-sanctuary-integration ] || { { { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build85-updater ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build86-connectivity ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-build87-brain-status ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code83-cloud-teacher ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-retention89 ] || { [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-presentation93 ] || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; }; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/main ]; } || [ "$HOME2_REFERENCE_PROFILE" = refs/heads/feature/novaos-code81-core-apps ]; }; }; then bash scripts/run_visual_checkpoint.sh NovaNavigationHaptics67Test navigation-haptics uk.co.traynor.privategallery.ui; fi; fi
+        if [ "$NOVA_INPUT_DIAGNOSTICS" != true ] && [ "$NOVA_LAUNCHER_FOCUSED" != true ]; then if { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-visual-foundation ] && [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-sanctuary ] && { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-sanctuary-integration ] && { { { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-build85-updater ] && { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-build86-connectivity ] && { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-build87-brain-status ] && { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-code83-cloud-teacher ] && { [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-guardian-retention89 ] && [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-guardian-presentation93 ] && [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-guardian-fold-acceptance ]; }; }; }; }; } && [ "$HOME2_REFERENCE_PROFILE" != refs/heads/main ]; } && [ "$HOME2_REFERENCE_PROFILE" != refs/heads/feature/novaos-code81-core-apps ]; }; }; } || [ "$NOVA_VISUAL_FULL" = true ]; then adb install -r app/build/outputs/apk/debug/app-debug.apk && adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && python3 scripts/run_backup_restart62.py && python3 scripts/run_backup_repair62.py --redesign && bash scripts/run_home2_runtime.sh; fi; fi
+        HOME2_DIAGNOSTIC_EOF
+    - name: Run the full Android 17 integration and privacy inventory
+      env:
+        NOVA_VISUAL_FULL: 'true'
+        NOVA_INPUT_DIAGNOSTICS: 'false'
+        NOVA_LAUNCHER_FOCUSED: 'false'
+        NOVA_NOTIFICATION_COMPAT: 'false'
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+      with:
+        api-level: '37.0'
+        target: google_apis
+        arch: x86_64
+        profile: pixel_2
+        cores: 4
+        ram-size: 4096M
+        heap-size: 512M
+        disk-size: 8G
+        disable-animations: true
+        emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+        script: bash "$RUNNER_TEMP/home2-full-suite.sh"
+    - name: Validate actual Backup process restart evidence
+      run: python3 scripts/verify_release1711_gate.py --restart-folder app/build/home2-evidence/backup-restart62 --source "$(git rev-parse HEAD)"
+    - name: Validate every selected original Android report
+      run: python3 scripts/verify_home2_runtime.py app/build/outputs/androidTest-results/connected/debug > app/build/home2-evidence/runtime.json
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: novaos-home2-full-android17-diagnostic
+        path: |
+          app/build/home2-evidence
+          app/build/reports
+          app/build/test-results
+          app/build/outputs/androidTest-results
+          app/build/outputs/connected_android_test_additional_output

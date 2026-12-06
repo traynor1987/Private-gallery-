@@ -83,9 +83,12 @@ class HomeOwnedWindowPanicTest {
         compose.onNodeWithTag("open-apps").performClick()
         compose.onNodeWithTag("app-backup").performScrollTo().performClick()
         compose.waitUntil(10_000){compose.onAllNodesWithTag("nova-backup").fetchSemanticsNodes().isNotEmpty()}
-        compose.waitUntil(10_000){compose.runOnIdle{bindings().isNotEmpty()}}
-        val old=compose.runOnIdle{owner.hidden.session.authentication()}
-        injectThreeFingers(compose.runOnIdle{focusedRoot()})
+        compose.waitUntil(10_000) { compose.runOnIdle { focusedOwnedDialogRoot() != null } }
+        val (root, old) = compose.runOnIdle {
+            val dialog = checkNotNull(focusedOwnedDialogRoot()) { "The bound Backup dialog lost input focus" }
+            dialog to owner.hidden.session.authentication()
+        }
+        injectThreeFingers(root, requireFocusedOwnedDialog = true)
         compose.runOnIdle{assertRevoked(old)}
         assertPinRequired()
         compose.onNodeWithTag("nova-backup").assertDoesNotExist()
@@ -225,7 +228,8 @@ class HomeOwnedWindowPanicTest {
     }
 
     private fun assertRevoked(old:uk.co.traynor.privategallery.core.hidden.HiddenSession.Authentication) {
-        assertFalse(owner.hidden.session.isAuthenticationCurrent(old));assertFalse(owner.hidden.session.isUnlocked)
+        assertFalse("Panic must invalidate the captured Hidden authentication", owner.hidden.session.isAuthenticationCurrent(old))
+        assertFalse("Panic must lock the Hidden session", owner.hidden.session.isUnlocked)
         assertFalse(owner.hidden.selected);assertFalse(owner.session.isUnlocked);assertNull(owner.key)
         assertEquals(Route.LOCK,state<Route>("route").value);assertEquals(Route.LOCK,owner.route)
         assertFalse(activity.novaCredentialsRequested);assertTrue(owner.automaticBiometricPromptAttempted)
@@ -237,6 +241,13 @@ class HomeOwnedWindowPanicTest {
         compose.onNodeWithText("Enter passcode").assertIsDisplayed()
         compose.runOnIdle {assertFalse(owner.session.isUnlocked);assertFalse(owner.hidden.session.isUnlocked)}
     }
+    private fun focusedOwnedDialogRoot(): View? =
+        bindings().keys.mapNotNull { it.peekDecorView() }.singleOrNull { root ->
+            root !== activity.window.decorView && root.isAttachedToWindow && root.isShown &&
+                root.hasWindowFocus() && root.width > 0 && root.height > 0 &&
+                root.context.playerActivity() === activity
+        }
+
     private fun focusedRoot():View = android.view.inspector.WindowInspector.getGlobalWindowViews().last {
         it.isAttachedToWindow && it.hasWindowFocus() && it.context.playerActivity()===activity
     }
@@ -289,8 +300,17 @@ class HomeOwnedWindowPanicTest {
             put(entry)
         }
     }
-    private fun injectThreeFingers(root:View,selectedPoint:Pair<Float,Float>?=null) {
-        val point=selectedPoint ?: compose.runOnIdle {IntArray(2).also {root.getLocationOnScreen(it)}.let {it[0]+root.width/2f to it[1]+root.height/2f}}
+    private fun injectThreeFingers(
+        root: View, selectedPoint: Pair<Float, Float>? = null, requireFocusedOwnedDialog: Boolean = false
+    ) {
+        val point=selectedPoint ?: compose.runOnIdle {
+            if (requireFocusedOwnedDialog) {
+                check(focusedOwnedDialogRoot() === root) {
+                    "Backup dialog stopped being the focused bound input target before injection"
+                }
+            }
+            IntArray(2).also {root.getLocationOnScreen(it)}.let {it[0]+root.width/2f to it[1]+root.height/2f}
+        }
         val down=android.os.SystemClock.uptimeMillis()
         for((action,count) in listOf(MotionEvent.ACTION_DOWN to 1,(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 2,(MotionEvent.ACTION_POINTER_DOWN or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 3,(MotionEvent.ACTION_POINTER_UP or (2 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 3,(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)) to 2,MotionEvent.ACTION_UP to 1)) {
             event(down,action,count,point.first,point.second).let {try {assertTrue(InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(it,true))} finally {it.recycle()}}
