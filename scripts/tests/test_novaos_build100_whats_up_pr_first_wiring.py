@@ -321,12 +321,14 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
                          github=RecordedGitHub(reads, self.downloads()), opened=self.opening())
 
     def test_failed_pr_first_runs_stay_out_of_new_receipt_lanes(self):
-        for run_id in (47832634635, 47832634134):
+        for run_id in (47832634635, 47832634134, 47847958235, 47847958189):
             row = run(run_id, FOCUSED_PATH, self.source, self.tree, 30)
             with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                 verify_run(row, FOCUSED_PATH, self.source, self.tree)
+            with self.assertRaisesRegex(ValueError, "exact first-attempt workflow"):
+                verify_run_identity(row, workflow=FOCUSED_PATH, source=self.source, tree=self.tree)
             row["id"] = 100
-            row["head_branch"] = CI_BRANCH.removesuffix("-v2")
+            row["head_branch"] = "review/novaos100-whats-up-pr-first-checks-v2"
             with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                 verify_run(row, FOCUSED_PATH, self.source, self.tree)
 
