@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up focused
 on:
   push:
-    branches: [review/novaos100-whats-up-pr-first-checks]
+    branches: [review/novaos100-whats-up-pr-first-checks-v2]
 permissions:
   contents: read
 env:
@@ -15,7 +15,7 @@ jobs:
       pull-requests: read
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v2' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -75,8 +75,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
           script: bash scripts/run_novaos2_wave_a.sh
+      - name: Authenticate dedicated What’s Up feature groups
+        id: feature_auth
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
+          NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
+        run: |
+          bash scripts/verify_novaos_whats_up_context.sh focused
       - name: Run What’s Up launcher feature cases
-        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' && steps.feature_auth.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
@@ -93,7 +101,7 @@ jobs:
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
           script: bash scripts/run_novaos_whats_up_focused_case.sh launcher
       - name: Run What’s Up guardian feature cases
-        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' && steps.feature_auth.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
@@ -110,7 +118,7 @@ jobs:
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
           script: bash scripts/run_novaos_whats_up_focused_case.sh guardian
       - name: Run What’s Up intelligence feature cases
-        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' && steps.feature_auth.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: '37.0'
@@ -126,13 +134,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
           script: bash scripts/run_novaos_whats_up_focused_case.sh intelligence
-      - name: Verify exact What’s Up focused supplement
+      - name: Authenticate completed What’s Up feature groups
         env:
           GH_TOKEN: ${{ github.token }}
           NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
           NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
         run: |
           bash scripts/verify_novaos_whats_up_context.sh focused
+      - name: Verify exact What’s Up focused supplement
+        run: |
+          bash scripts/verify_novaos_whats_up_context.sh focused-offline
           python3 -B scripts/novaos_build100_whats_up.py focused app/build/novaos2/whats-up-focused "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
       - uses: actions/upload-artifact@v4
         if: always()

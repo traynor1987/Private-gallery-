@@ -10,12 +10,16 @@ from novaos_build100_evidence import (
 from novaos_build100_intake import changed_paths, commit_tree, is_sha, require, tree_entries
 from novaos_build100_whats_up import parents
 
-BASE = "4e42f19377dc78099bfb9d4e9e28cbe29cae14bd"
+PRODUCT_BASE = "4e42f19377dc78099bfb9d4e9e28cbe29cae14bd"
+BASE = "af6be6b97cefc2d4389f7be0cb6b965d1b18e32a"
+BASE_TREE = "bb84fc9756803c45437700da502455b54fe50846"
+BASE_HEAD = "6ebf4ae8ef35137c713355fd2c979933feb9c0a1"
+FAILED_CANDIDATE = "832039cf5ad200bb5a855f3b59154bca0a533f91"
+RETIRED_RUNS = {47819734677, 47819734722, 47832634635, 47832634134}
 ENGINEERING = "781dbb2eeb74add3e3636cad6afe56067864dc03"
 ENGINEERING_TREE = "a008a23f80be61c09eddf6e5d2584b753625b350"
-ENGINEERING_RUNS = {47819734677, 47819734722}
-PR_BRANCH = "review/novaos100-whats-up-production"
-CI_BRANCH = "review/novaos100-whats-up-pr-first-checks"
+PR_BRANCH = "review/novaos100-whats-up-production-v2"
+CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v2"
 CI_REF = "refs/heads/" + CI_BRANCH
 REPO_ID = 1374324372
 FOCUSED_PATH = ".github/workflows/novaos100-whats-up-focused.yml"
@@ -48,7 +52,11 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
     """Require independently pinned controls and preserve the exact product overlay."""
     require(all(is_sha(value) for value in (controls, merge, controls_tree, source, tree)),
             "Missing frozen source or controls pins")
-    require(source != ENGINEERING and parents(repo, controls) == [BASE]
+    require(commit_tree(repo, BASE) == commit_tree(repo, BASE_HEAD) == BASE_TREE
+            and parents(repo, BASE) == [PRODUCT_BASE, BASE_HEAD]
+            and parents(repo, BASE_HEAD) == [PRODUCT_BASE],
+            "The accepted PR #95 anchor differs from the independently reviewed controls")
+    require(source not in {ENGINEERING, FAILED_CANDIDATE} and parents(repo, controls) == [BASE]
             and parents(repo, merge) == [BASE, controls] and parents(repo, source) == [merge],
             "Wrong controls or candidate ancestry")
     require(commit_tree(repo, controls) == commit_tree(repo, merge) == controls_tree
@@ -57,7 +65,10 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
     change = tree_entries(repo, controls_tree)
     engineering = tree_entries(repo, ENGINEERING_TREE)
     candidate = tree_entries(repo, tree)
-    product = changed_paths(baseline, engineering)
+    product_base = tree_entries(repo, PRODUCT_BASE)
+    product = changed_paths(product_base, engineering)
+    require(all(baseline.get(path) == product_base.get(path) for path in product),
+            "The accepted controls anchor altered previously reviewed product paths")
     require(controls_paths and not controls_paths & product
             and changed_paths(baseline, change) == controls_paths,
             "Controls delta differs from independent scope")
@@ -92,7 +103,7 @@ def matches_workflow_path(actual, expected):
 
 
 def verify_run(run, path, source, tree):
-    require(positive_int(run.get("id")) and run["id"] not in ENGINEERING_RUNS
+    require(positive_int(run.get("id")) and run["id"] not in RETIRED_RUNS
             and run.get("workflow_id") == WORKFLOWS[path] and matches_workflow_path(run.get("path"), path)
             and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
             and run.get("event") == "push" and run.get("head_branch") == CI_BRANCH
