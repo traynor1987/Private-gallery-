@@ -76,8 +76,8 @@ class PrerequisiteTest(unittest.TestCase):
         contents = (Path(__file__).parents[2] / ".github/workflows" / gate.FILENAME).read_text()
         for step in gate.REQUIRED - {"Run actions/upload-artifact@v4"}:
             self.assertIn(f"- name: {step}\n", contents)
-        self.assertIn("  push:\n    branches: [review/novaos100-whats-up-pr-first-checks-v4]\n", contents)
-        self.assertIn("github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4'", contents)
+        self.assertIn("  push:\n    branches: [review/novaos100-whats-up-pr-first-checks-v5]\n", contents)
+        self.assertIn("github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5'", contents)
         self.assertIn("github.run_attempt == '1'", contents)
         self.assertNotIn("workflow_dispatch:", contents)
 

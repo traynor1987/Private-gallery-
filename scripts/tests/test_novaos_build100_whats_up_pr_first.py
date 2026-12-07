@@ -9,7 +9,7 @@ from collect_novaos_whats_up_pr_first import CONTROL_PATHS
 from novaos_build100_admission import API
 from novaos_build100_evidence import ArtifactPin, upload_success_message
 from novaos_build100_whats_up_pr_first import (
-    ARTIFACTS, BASE, CI_BRANCH, CI_REF, COMPARE, DEBUG, FOCUSED_PATH, FULL, FULL_PATH,
+    ARTIFACTS, BASE, CI_BRANCH, CI_REF, COMPARE, COMPOSE_SEED_ARTIFACT, DEBUG, FOCUSED_PATH, FULL, FULL_PATH,
     PR_BRANCH, PREREQUISITE, PREREQUISITE_STEP, REPRODUCE, WORKFLOWS, verify_packet, verify_source,
 )
 
@@ -60,7 +60,8 @@ def fixture(source, tree, merge):
                  job(916, DEBUG, 902, source, 24, 38, ARTIFACTS["debug"][2])]
     workflows = {}
     rows = {FOCUSED_PATH: [], FULL_PATH: [{"id": 971, "name": "build99-final-four-verified"},
-                                          {"id": 972, "name": "build99-comparison-candidate-prepared"}]}
+                                          {"id": 972, "name": "build99-comparison-candidate-prepared"},
+                                          {"id": 973, "name": COMPOSE_SEED_ARTIFACT}]}
     for path, record, jobs in ((FOCUSED_PATH, focus_run, focused_jobs), (FULL_PATH, full_run, full_jobs)):
         workflows[path] = dict(registration={"id": WORKFLOWS[path], "path": path, "state": "active"},
                                runs=page("workflow_runs", [record]), attempt_one=deepcopy(record),
@@ -157,6 +158,13 @@ class AdmissionRehearsal(unittest.TestCase):
         row = self.packet["workflows"][FOCUSED_PATH]["runs"]
         row["total_count"] = 2
         with self.assertRaisesRegex(ValueError, "workflow_runs inventory"):
+            self.verify()
+
+    def test_full_inventory_requires_the_verified_seed_artifact(self):
+        inventory = self.packet["workflows"][FULL_PATH]["artifacts"]
+        seed = next(item for item in inventory["artifacts"] if item["name"] == COMPOSE_SEED_ARTIFACT)
+        seed["name"] = "unrelated-upload"
+        with self.assertRaisesRegex(ValueError, "competing artifact"):
             self.verify()
 
     def test_rejects_substituted_artifact_bytes_or_omitted_job_log(self):

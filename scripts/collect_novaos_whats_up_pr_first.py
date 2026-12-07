@@ -18,8 +18,12 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
-# Exact v4 controls-only delta against PR #99. The launcher test belongs to the candidate overlay.
+# Exact v5 controls-only delta against PR #101. Product and test bytes remain in the candidate overlay.
 CONTROL_PATHS = {
+    ".github/scripts/prepare_api37_emulator_image.sh",
+    ".github/scripts/prepare_build100_compose_seed.py",
+    ".github/scripts/retry_gradle_plugin_resolution.sh",
+    ".github/workflows/novaos99-reproduce.yml",
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
     "docs/novaos2/BUILD100_WHATS_UP_PR_FIRST_DRAFT.md",
@@ -30,6 +34,7 @@ CONTROL_PATHS = {
     "scripts/run_hidden_space_routes.sh",
     "scripts/setup_hidden_vpn_fixture1762.sh",
     "scripts/tests/test_novaos_build100_whats_up_ci.py",
+    "scripts/tests/test_novaos_build100_whats_up_pr_first.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first_wiring.py",
     "scripts/verify_novaos_fixture_context.sh",
     "scripts/verify_novaos_whats_up_context.sh",
