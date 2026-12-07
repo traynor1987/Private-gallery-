@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1022,11 +1021,13 @@ internal fun LauncherHome(
 
                     }
                 }
-                Column(
-                    Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                if (!atIntelligence) Column(
+                    Modifier.fillMaxWidth().clipToBounds().testTag("launcher-home-footer").layout { measurable, constraints ->
                         val footer = measurable.measure(constraints.copy(minHeight = 0))
                         val position = pager.currentPage + pager.currentPageOffsetFraction
-                        val left = guardianIndex?.let { abs(position - it).coerceIn(0f, 1f) } ?: 1f
+                        // Both special pages precede Home. Keep the footer hidden between them, too.
+                        val left = (guardianIndex ?: intelligenceIndex)
+                            ?.let { (position - it).coerceIn(0f, 1f) } ?: 1f
                         val right = if (libraryPage == null || state.dockOptions.showInLibrary) 1f
                             else (libraryIndex - position).coerceIn(0f, 1f)
                         val homeFraction = minOf(left, right)
