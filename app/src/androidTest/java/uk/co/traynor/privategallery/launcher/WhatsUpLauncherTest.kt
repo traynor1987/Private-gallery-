@@ -73,15 +73,32 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("What’s Up").assertIsDisplayed()
             compose.onNodeWithText("Readable fixture").assertDoesNotExist()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            compose.onNodeWithText("Unlock Guardian Inbox").performClick()
-            compose.waitUntil(15_000) {
-                shell("dumpsys window").lineSequence().any {
-                    "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
-                }
+            instrumentation.runOnMainSync {
+                inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<GuardianInboxActivity>().single()
+                assertTrue(checkNotNull(inbox).window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
             }
+            val launchedInbox = checkNotNull(inbox)
+            compose.onNodeWithText("Unlock Guardian Inbox").performClick()
+            fun credentialWindowFocused() = shell("dumpsys window").lineSequence().any {
+                "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
+            }
+            compose.waitUntil(15_000) { credentialWindowFocused() }
             SystemClock.sleep(1_000) // Let Android expose the synthetic credential field.
+            assertTrue("Expected the Android credential window before entering the synthetic PIN", credentialWindowFocused())
             shell("input -d 0 text $pin")
-            shell("input -d 0 keyevent KEYCODE_ENTER")
+            SystemClock.sleep(250)
+            // Some credential screens submit automatically. Do not send Enter to the returned inbox.
+            if (credentialWindowFocused()) shell("input -d 0 keyevent KEYCODE_ENTER")
+            // Compose cannot query the inbox while Android's credential window owns focus.
+            compose.waitUntil(15_000) {
+                var returnedToInbox = false
+                instrumentation.runOnMainSync {
+                    returnedToInbox = launchedInbox.hasWindowFocus() &&
+                        launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                }
+                returnedToInbox
+            }
             waitFor("Readable fixture")
             compose.onNodeWithText("Readable fixture").performClick()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
