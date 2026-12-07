@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up full Android 17 security
 on:
   push:
-    branches: [review/novaos100-whats-up-intake]
+    branches: [review/novaos100-whats-up-pr-first-checks]
 permissions:
   contents: read
 env:
@@ -13,7 +13,7 @@ jobs:
     name: Exact-source What’s Up focused prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       receipt: ${{ steps.focused.outputs.receipt }}
     steps:
@@ -30,14 +31,17 @@ jobs:
         id: focused
         env:
           GH_TOKEN: ${{ github.token }}
+          NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
+          NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
         run: |
           bash scripts/verify_novaos_whats_up_context.sh prerequisite
           python3 -B scripts/verify_novaos_whats_up_prerequisite.py "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+          bash scripts/verify_novaos_whats_up_context.sh prerequisite
   final_four:
     needs: focused_prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     permissions:
@@ -51,7 +55,7 @@ jobs:
     needs: final_four
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     uses: ./.github/workflows/novaos99-compare.yml
@@ -66,7 +70,7 @@ jobs:
       NOVAOS_WHATS_UP_FOCUSED_RECEIPT: ${{ needs.focused_prerequisite.outputs.receipt }}
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -215,7 +219,7 @@ jobs:
     name: Populated Build 99 to 100 debug upgrade
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04

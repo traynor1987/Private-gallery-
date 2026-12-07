@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -u
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/release/1.7.9-evidence-locker ]] || bash scripts/verify_novaos99_full_context.sh || exit 1
+if [[ "${GITHUB_REF:-}" != refs/heads/release/1.7.9-evidence-locker || "${GITHUB_ACTIONS:-}" != true ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
+    bash scripts/verify_novaos_fixture_context.sh evidence || exit 1
+fi
 status=0
 python3 scripts/archive_evidence179_routes.py || status=$?
 python3 scripts/ci_onion_probe.py --stop || status=$?

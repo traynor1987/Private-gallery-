@@ -15,8 +15,9 @@ except ModuleNotFoundError:
 
 def archive():
     legacy = os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('GITHUB_REF') == 'refs/heads/release/1.7.9-evidence-locker'
-    if not legacy:
-        subprocess.run(['bash', 'scripts/verify_novaos99_full_context.sh'], check=True)
+    caller = os.environ.get('GITHUB_WORKFLOW_REF', '')
+    if not legacy or caller.startswith('traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@'):
+        subprocess.run(['bash', 'scripts/verify_novaos_fixture_context.sh', 'evidence'], check=True)
     root=Path('app/build/evidence179');root.mkdir(parents=True,exist_ok=True)
     if (root/'capture.json').exists():
         return # Immutable archive after capture stop; cleanup must not alter validated bytes.

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Route fixture entry points without changing any legacy workflow's allowlist.
+set -euo pipefail
+[[ $# == 1 ]]
+surface=$1
+pr_first=refs/heads/review/novaos100-whats-up-pr-first-checks
+whats_up=traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml
+if [[ "${GITHUB_REF:-}" == "$pr_first" || "${GITHUB_WORKFLOW_REF:-}" == "$whats_up@"* ]]; then
+    [[ "${GITHUB_REF:-}" == "$pr_first" ]]
+    case "$surface:${GITHUB_JOB:-}" in
+        vpn:reproduce) exec bash scripts/verify_novaos_whats_up_context.sh final-four ;;
+        vpn:full_security|hidden:full_security|evidence:full_security|onion:full_security)
+            exec bash scripts/verify_novaos_whats_up_context.sh full ;;
+        *) exit 1 ;;
+    esac
+fi
+case "$surface" in
+    vpn|evidence) exec bash scripts/verify_novaos99_full_context.sh ;;
+    onion) exit 0 ;; # Existing runner-only guard is applied by ci_onion_probe.py.
+    *) exit 1 ;;
+esac
