@@ -26,7 +26,7 @@ class WhatsUpLauncherTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
-        check(!keyguard.isDeviceSecure)
+        check(!keyguard.isDeviceSecure) { "Expected a credential-free disposable emulator." }
         val launcher = NovaLauncherStore(context)
         val previousLayout = launcher.read()
         val askDefault = launcher.askForDefaultHome()
@@ -49,7 +49,14 @@ class WhatsUpLauncherTest {
         fun waitFor(text: String) {
             compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
         }
-        try {
+        withSyntheticCredentialCleanup(
+            keyguard, pin, ::shell,
+            { instrumentation.runOnMainSync { inbox?.finish() } },
+            { home?.close() },
+            { store.clear() },
+            { assertTrue(launcher.save(previousLayout)) },
+            { assertTrue(launcher.setAskForDefaultHome(askDefault)) },
+        ) {
             assertTrue(shell("locksettings set-pin $pin").contains("Pin set", ignoreCase = true))
             compose.waitUntil(5_000) { keyguard.isDeviceSecure }
             assertTrue(launcher.setAskForDefaultHome(false))
@@ -117,13 +124,6 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Held fixture").performClick()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithText("Review message").assertDoesNotExist()
-        } finally {
-            instrumentation.runOnMainSync { inbox?.finish() }
-            home?.close()
-            store.clear()
-            shell("locksettings clear --old $pin")
-            assertTrue(launcher.save(previousLayout))
-            assertTrue(launcher.setAskForDefaultHome(askDefault))
         }
     }
 }

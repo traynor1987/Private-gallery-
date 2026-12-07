@@ -184,13 +184,16 @@ class GuardianInbox77UiTest {
         val activity = compose.activity
         val store = GuardianCaptureStore(activity)
         val keyguard = checkNotNull(activity.getSystemService(KeyguardManager::class.java))
-        check(!keyguard.isDeviceSecure)
+        check(!keyguard.isDeviceSecure) { "Expected a credential-free disposable emulator." }
         val pin = "436890"
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
             automation.executeShellCommand(command),
         ).bufferedReader().use { it.readText() }
-        try {
+        withSyntheticCredentialCleanup(
+            keyguard, pin, ::shell,
+            { store.clear() },
+        ) {
             assertTrue(shell("locksettings set-pin $pin").contains("Pin set", ignoreCase = true))
             compose.waitUntil(5_000) { keyguard.isDeviceSecure }
             store.clear()
@@ -273,9 +276,6 @@ class GuardianInbox77UiTest {
             val saved = store.notificationRows(event, 7, finished).single()
             assertEquals(GuardianAssessment.LOW_RISK, saved.ownerLabel)
             assertNull(store.notificationRows(ordinary, 7, finished).single().ownerLabel)
-        } finally {
-            store.clear()
-            shell("locksettings clear --old $pin")
         }
     }
 
