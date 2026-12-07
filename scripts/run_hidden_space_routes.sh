@@ -2,8 +2,14 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
-if [[ "${GITHUB_WORKFLOW:-}" == "NovaOS Build 99 full Android 17 security" ]]; then
+full_driver=false
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
+    bash scripts/verify_novaos_fixture_context.sh hidden
+    full_driver=true
+elif [[ "${GITHUB_WORKFLOW:-}" == "NovaOS Build 99 full Android 17 security" ]]; then
     bash scripts/verify_novaos99_full_context.sh
+    full_driver=true
 elif [[ "${GITHUB_EVENT_NAME:-}" == push ]]; then
     [[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- &&
         "${GITHUB_WORKFLOW:-}" == "Hidden Space Android 17" && "${GITHUB_REF:-}" == refs/heads/main ]]
@@ -22,7 +28,7 @@ package=$(python3 scripts/debug_apk_identity1762.py "$apk")
 sha256sum "$apk" > "$evidence/apk-sha256.txt"
 # The Build 99 driver already set this viewport. Avoid restarting launcher
 # layout immediately before the live-route tests on that same emulator.
-if [[ ${GITHUB_WORKFLOW:-} == "NovaOS Build 99 full Android 17 security" ]]; then
+if [[ "$full_driver" == true ]]; then
     [[ $(adb shell wm size | tr -d '\r' | awk 'END {print $NF}') == 1200x1800 ]]
     [[ $(adb shell wm density | tr -d '\r' | awk 'END {print $NF}') == 160 ]]
 else
@@ -54,7 +60,7 @@ run_cases() {
     rm -rf "$reports" app/build/outputs/connected_android_test_additional_output
     # A system launcher ANR covered the app during the Build 99 VPN and Tor cases.
     # Recover only that exact focused dialog, before collecting fresh packet evidence.
-    if [[ ${GITHUB_WORKFLOW:-} == "NovaOS Build 99 full Android 17 security" ]]; then
+    if [[ "$full_driver" == true ]]; then
         local launcher_anr='mCurrentFocus=.*Application Not Responding: com\.google\.android\.apps\.nexuslauncher[}]'
         local focus
         focus=$(adb shell dumpsys window displays) || return 1

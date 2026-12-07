@@ -8,7 +8,11 @@ import subprocess
 import sys
 import time
 
-from novaos_build100_evidence import positive_int
+from collect_novaos_whats_up_pr_first import GitHub, opened_record, verify_run_identity
+from novaos_build100_evidence import ArtifactPin, positive_int, verify_same_run_state
+from novaos_build100_whats_up_pr_first import (
+    CI_BRANCH, CI_REF, FOCUSED_PATH, WORKFLOWS, after, verify_artifact, verify_jobs,
+)
 from novaos_build100_intake import is_sha, require
 
 
@@ -50,19 +54,19 @@ def only(page, collection, *, allow_empty=False):
     return rows[0] if rows else None
 
 
-def validate_run(run, source, tree, workflow_id):
+def validate_run(run, source, tree, workflow_id, *, branch=BRANCH):
     require(positive_int(run.get("id")) and positive_int(workflow_id)
             and run.get("workflow_id") == workflow_id
             and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
             and run.get("head_sha") == source and run.get("head_commit", {}).get("tree_id") == tree
-            and run.get("head_branch") == BRANCH and run.get("event") == "push"
+            and run.get("head_branch") == branch and run.get("event") == "push"
             and repository(run.get("repository")) and repository(run.get("head_repository"))
-            and run.get("path") in {WORKFLOW, f"{WORKFLOW}@refs/heads/{BRANCH}"},
+            and run.get("path") in {WORKFLOW, f"{WORKFLOW}@refs/heads/{branch}"},
             "Wrong focused run, ref, workflow, exact source or attempt")
 
 
-def receipt(run, jobs, archives, source, tree, workflow_id):
-    validate_run(run, source, tree, workflow_id)
+def receipt(run, jobs, archives, source, tree, workflow_id, *, branch=BRANCH):
+    validate_run(run, source, tree, workflow_id, branch=branch)
     require(run.get("status") == "completed" and run.get("conclusion") == "success",
             "Focused run did not complete successfully")
     run_id = run["id"]
@@ -83,27 +87,55 @@ def receipt(run, jobs, archives, source, tree, workflow_id):
             and positive_int(archive.get("id")) and positive_int(archive.get("size_in_bytes"))
             and re.fullmatch(r"sha256:[0-9a-f]{64}", archive.get("digest", ""))
             and owner.get("id") == run_id and owner.get("head_sha") == source
-            and owner.get("head_branch") == BRANCH
+            and owner.get("head_branch") == branch
             and owner.get("repository_id") == owner.get("head_repository_id") == REPO_ID,
             "Wrong focused artifact or source")
     return {"source": source, "tree": tree, "run": run_id, "attempt": 1, "job": job["id"],
             "artifact": archive["id"], "digest": archive["digest"]}
 
 
-def wait(source, tree, workflow_id):
-    expected = api(f"actions/workflows/{FILENAME}")
+def pr_first_focused(api, run, jobs, archives, *, source, tree, opened):
+    verify_run_identity(run, workflow=FOCUSED_PATH, source=source, tree=tree)
+    result = receipt(run, jobs, archives, source, tree, WORKFLOWS[FOCUSED_PATH], branch=CI_BRANCH)
+    checks = [step for step in jobs["jobs"][0]["steps"]
+              if step["name"] == "Authenticate PR-first verification source"]
+    require(len(checks) == 1 and checks[0].get("status") == "completed"
+            and checks[0].get("conclusion") == "success", "Missing authenticated focused preflight step")
+    after(opened["observed_at"], run["created_at"], "PR opening and focused run creation")
+    job = verify_jobs(run, jobs, FOCUSED_PATH, source)["verify"]
+    artifact = only(archives, "artifacts")
+    observed = api.get(f"actions/runs/{run['id']}/attempts/1")
+    verify_run_identity(observed, workflow=FOCUSED_PATH, source=source, tree=tree)
+    verify_same_run_state(observed, run)
+    observed_artifact = api.get(f"actions/artifacts/{artifact['id']}")
+    fields = ("id", "name", "size_in_bytes", "expired", "digest", "created_at", "workflow_run")
+    require(all(observed_artifact.get(field) == artifact.get(field) for field in fields),
+            "The focused artifact changed during collection")
+    data = api.download(f"actions/artifacts/{artifact['id']}/zip", limit=128 << 20)
+    log = api.download(f"actions/jobs/{job['id']}/logs", limit=32 << 20).decode("utf-8")
+    pin = ArtifactPin(run["id"], 1, job["id"], artifact["id"], result["digest"].removeprefix("sha256:"))
+    verify_artifact("focused", run, job, artifact, data, log, pin)
+    return result
+
+
+def wait(source, tree, workflow_id, *, github=None, opened=None):
+    read = github.get if github is not None else api
+    branch = CI_BRANCH if github is not None else BRANCH
+    expected = read(f"actions/workflows/{FILENAME}")
     require(expected["id"] == workflow_id and expected["path"] == WORKFLOW and expected["state"] == "active",
             "Trusted focused workflow ID is unavailable")
     deadline = time.monotonic() + 100 * 60
     while time.monotonic() < deadline:
-        page = api(f"actions/workflows/{workflow_id}/runs", head_sha=source, branch=BRANCH,
+        page = read(f"actions/workflows/{workflow_id}/runs", head_sha=source, branch=branch,
                    event="push", per_page=100)
         run = only(page, "workflow_runs", allow_empty=True)
         if run:
-            validate_run(run, source, tree, workflow_id)
+            validate_run(run, source, tree, workflow_id, branch=branch)
             if run["status"] == "completed":
-                jobs = api(f"actions/runs/{run['id']}/attempts/1/jobs", per_page=100)
-                archives = api(f"actions/runs/{run['id']}/artifacts", per_page=100)
+                jobs = read(f"actions/runs/{run['id']}/attempts/1/jobs", per_page=100)
+                archives = read(f"actions/runs/{run['id']}/artifacts", per_page=100)
+                if github is not None:
+                    return pr_first_focused(github, run, jobs, archives, source=source, tree=tree, opened=opened)
                 return receipt(run, jobs, archives, source, tree, workflow_id)
         time.sleep(30)
     raise ValueError("Exact focused prerequisite did not complete before the deadline")
@@ -114,7 +146,14 @@ def main():
     expected = os.environ.get("NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID", "")
     require(is_sha(source) and is_sha(tree) and os.environ.get("GITHUB_SHA") == source
             and re.fullmatch(r"[1-9][0-9]*", expected), "Missing source or independently configured workflow ID")
-    result = wait(source, tree, int(expected))
+    if os.environ.get("GITHUB_REF") == CI_REF:
+        require(int(expected) == WORKFLOWS[FOCUSED_PATH], "Unexpected focused workflow ID for PR-first CI")
+        opened = opened_record(os.environ.get("NOVAOS_WHATS_UP_OPENING", ""),
+                               os.environ.get("NOVAOS_WHATS_UP_OPENING_SHA256", ""))
+        require(opened["source"] == source and opened["tree"] == tree, "The focused prerequisite source moved")
+        result = wait(source, tree, int(expected), github=GitHub(os.environ.get("GH_TOKEN", "")), opened=opened)
+    else:
+        result = wait(source, tree, int(expected))
     line = json.dumps(result, sort_keys=True, separators=(",", ":"))
     print("NOVAOS_FOCUSED_PREREQUISITE " + line, flush=True)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
