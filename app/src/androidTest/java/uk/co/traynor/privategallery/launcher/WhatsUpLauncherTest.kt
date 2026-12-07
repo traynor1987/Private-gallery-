@@ -76,7 +76,25 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("launcher-drawer-search").performTextInput("What")
             val component = LauncherBuiltIn.WHATS_UP.app(context.packageName).component
             compose.onNodeWithTag("launcher-app-$component").performClick()
-            waitFor("Unlock Guardian Inbox")
+            var handoffState = "no lifecycle sample"
+            try {
+                compose.waitUntil(15_000) {
+                    var inboxFocused = false
+                    instrumentation.runOnMainSync {
+                        val resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        val resumedInboxes = resumed.filterIsInstance<GuardianInboxActivity>()
+                        val expected = resumedInboxes.singleOrNull()
+                        if (expected != null) inbox = expected
+                        inboxFocused = expected?.hasWindowFocus() == true
+                        val resumedNames = resumed.map { "${it.javaClass.simpleName}(focused=${it.hasWindowFocus()})" }
+                        handoffState = "resumed=$resumedNames, resumedInboxes=${resumedInboxes.size}, inboxFocused=$inboxFocused"
+                    }
+                    inboxFocused && compose.onAllNodesWithText("Unlock Guardian Inbox")
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                }
+            } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                throw AssertionError("What’s Up inbox launch did not reach its unlock UI within 15 seconds. Last activity state: $handoffState", timeout)
+            }
             compose.onNodeWithText("What’s Up").assertIsDisplayed()
             compose.onNodeWithText("Readable fixture").assertDoesNotExist()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
