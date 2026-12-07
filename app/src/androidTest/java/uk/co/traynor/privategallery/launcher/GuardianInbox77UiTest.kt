@@ -230,12 +230,16 @@ class GuardianInbox77UiTest {
                 if (attempt > 1) {
                     shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
                 }
+                android.util.Log.i("NovaUnlockTrace", "guardian: synthetic text injection requested; attempt=$attempt")
                 shell("input -d 0 text $pin")
                 SystemClock.sleep(250)
-                if (credentialWindowFocused()) shell("input -d 0 keyevent KEYCODE_ENTER")
+                val submitWhilePromptFocused = credentialWindowFocused()
+                android.util.Log.i("NovaUnlockTrace", "guardian: Enter requested=$submitWhilePromptFocused; attempt=$attempt")
+                if (submitWhilePromptFocused) shell("input -d 0 keyevent KEYCODE_ENTER")
                 try {
                     compose.waitUntil(7_000) { activity.hasWindowFocus() }
                     returnedFromCredential = true
+                    android.util.Log.i("NovaUnlockTrace", "guardian: original inbox focused; attempt=$attempt")
                     break
                 } catch (_: ComposeTimeoutException) {
                     // The system still owns the prompt. The disposable PIN may be entered once more.

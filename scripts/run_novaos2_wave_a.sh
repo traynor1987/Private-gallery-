@@ -2,16 +2,16 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
-if [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-handoff-isolated-47783429555 ]]; then
-    [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-handoff-isolated-47783429555 && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+if [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-trace-47788145852 ]]; then
+    [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-trace-47788145852 && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
     [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
     [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
-    [[ "$(git rev-list --parents -1 HEAD)" == "$GITHUB_SHA 8e0e28a5fb3bb97f781b54309e8a18b4939010cd" ]]
+    [[ "$(git rev-list --parents -1 HEAD)" == "$GITHUB_SHA 939008eaf541982ffbfaad87983c4f4cb3424be4" ]]
     test_root=uk.co.traynor.privategallery
     launcher_tests=app/src/androidTest/java/uk/co/traynor/privategallery/launcher
-    [[ "$(git diff --name-only HEAD^ HEAD)" == "$(printf '%s\n' "$launcher_tests/GuardianInbox77UiTest.kt" "$launcher_tests/SyntheticCredentialFixture.kt" "$launcher_tests/WhatsUpLauncherTest.kt" scripts/run_novaos2_wave_a.sh)" ]]
+    [[ "$(git diff --name-only HEAD^ HEAD)" == "$(printf '%s\n' "$launcher_tests/GuardianInbox77UiTest.kt" "$launcher_tests/WhatsUpLauncherTest.kt" scripts/run_novaos2_wave_a.sh)" ]]
 
-    out=app/build/novaos2/whats-up-handoff-isolated
+    out=app/build/novaos2/whats-up-unlock-trace
     mkdir -p "$out"/{launcher,guardian}
     git rev-parse HEAD HEAD^{tree} HEAD^ > "$out/source.txt"
     app=app/build/outputs/apk/debug/app-debug.apk
@@ -65,9 +65,15 @@ PYRESULTS
     record_case() {
         local result=$?
         trap - EXIT
-        adb logcat -d -v threadtime TestRunner:I ActivityTaskManager:I WindowManager:I AndroidRuntime:E '*:S' > "$case_out/device-logcat.txt" || {
+        adb logcat -d -v threadtime NovaUnlockTrace:I TestRunner:I ActivityTaskManager:I WindowManager:I AndroidRuntime:E '*:S' > "$case_out/device-logcat.txt" || {
             ((result != 0)) || result=1
         }
+        # Keep only component-scoped lifecycle events from this disposable Android instance.
+        adb logcat -d -b events -v threadtime wm_on_activity_result_called:I wm_on_resume_called:I \
+            wm_on_paused_called:I wm_on_create_called:I wm_on_destroy_called:I wm_finish_activity:I \
+            wm_on_top_resumed_gained_called:I wm_on_top_resumed_lost_called:I '*:S' |
+            awk '/[[:space:]]wm_[a-z_]+[[:space:]]*:/ && /GuardianInboxActivity|NovaLauncherActivity|com\.android\.settings\/\.password\.Confirm/' \
+            > "$case_out/handoff-events.txt" || { ((result != 0)) || result=1; }
         printf '%s\n' "$result" > "$case_out/exit-status.txt"
         if [[ -n "${diagnostic_emulator_pid:-}" ]]; then
             kill "$diagnostic_emulator_pid" 2>/dev/null || true

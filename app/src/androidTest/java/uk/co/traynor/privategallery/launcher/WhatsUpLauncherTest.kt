@@ -93,19 +93,52 @@ class WhatsUpLauncherTest {
             compose.waitUntil(15_000) { credentialWindowFocused() }
             SystemClock.sleep(1_000) // Let Android expose the synthetic credential field.
             assertTrue("Expected the Android credential window before entering the synthetic PIN", credentialWindowFocused())
+            android.util.Log.i("NovaUnlockTrace", "launcher: synthetic text injection requested; prompt focused")
             shell("input -d 0 text $pin")
             SystemClock.sleep(250)
             // Some credential screens submit automatically. Do not send Enter to the returned inbox.
-            if (credentialWindowFocused()) shell("input -d 0 keyevent KEYCODE_ENTER")
+            val submitWhilePromptFocused = credentialWindowFocused()
+            android.util.Log.i("NovaUnlockTrace", "launcher: Enter requested=$submitWhilePromptFocused")
+            if (submitWhilePromptFocused) shell("input -d 0 keyevent KEYCODE_ENTER")
             // Compose cannot query the inbox while Android's credential window owns focus.
-            compose.waitUntil(15_000) {
-                var returnedToInbox = false
-                instrumentation.runOnMainSync {
-                    returnedToInbox = launchedInbox.hasWindowFocus() &&
-                        launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            try {
+                compose.waitUntil(15_000) {
+                    var returnedToInbox = false
+                    instrumentation.runOnMainSync {
+                        returnedToInbox = launchedInbox.hasWindowFocus() &&
+                            launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    }
+                    returnedToInbox
                 }
-                returnedToInbox
+            } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                // Evidence collection must not replace the primary timeout or change the outcome.
+                runCatching {
+                    val currentFocus = shell("dumpsys window").lineSequence().firstOrNull { "mCurrentFocus=" in it }.orEmpty()
+                    val focusOwner = when {
+                        "ConfirmDeviceCredential" in currentFocus -> "credential-wrapper"
+                        "ConfirmLock" in currentFocus || "BiometricPrompt" in currentFocus -> "credential-input"
+                        "GuardianInboxActivity" in currentFocus -> "guardian"
+                        "NovaLauncherActivity" in currentFocus -> "launcher"
+                        else -> "other"
+                    }
+                    instrumentation.runOnMainSync {
+                        val resumed = ActivityLifecycleMonitorRegistry.getInstance()
+                            .getActivitiesInStage(Stage.RESUMED)
+                        val resumedInbox = resumed.filterIsInstance<GuardianInboxActivity>()
+                        android.util.Log.i(
+                            "NovaUnlockTrace",
+                            "launcher: timeout focus=$focusOwner keyguardLocked=${keyguard.isKeyguardLocked} " +
+                                "deviceLocked=${keyguard.isDeviceLocked} originalResumed=${launchedInbox in resumed} " +
+                                "originalFocused=${launchedInbox.hasWindowFocus()} anotherInboxResumed=" +
+                                "${resumedInbox.any { it !== launchedInbox }} anotherInboxFocused=" +
+                                "${resumedInbox.any { it !== launchedInbox && it.hasWindowFocus() }} " +
+                                "launcherResumed=${resumed.any { it is NovaLauncherActivity }}",
+                        )
+                    }
+                }.onFailure { timeout.addSuppressed(it) }
+                throw timeout
             }
+            android.util.Log.i("NovaUnlockTrace", "launcher: original inbox resumed and focused")
             waitFor("Readable fixture")
             compose.onNodeWithText("Readable fixture").performClick()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
