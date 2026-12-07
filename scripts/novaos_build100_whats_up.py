@@ -23,6 +23,16 @@ from verify_novaos99_full_evidence import PACKAGE, verify as verify_full
 ANCHOR = "ff4a6febf2546565d3d1cdd06a2947f8a011fdae"
 ANCHOR_TREE = "42a06fe88c148953a591c906c97254cd3988b0a9"
 PRODUCT_TREE = "f00c0e584267abcb291c5f348a9c04ef790ea2cb"
+INERT_HEAD = "b616e438dee08101c063f0df19bbf24784c4bfe5"
+INERT_MERGE = "c490503d7086f9bc54632e79732755d30821f4c1"
+INERT_TREE = "601edd2c208d1e3f2191c07665e859df107575ae"
+VERIFICATION_PATHS = frozenset({
+    ".github/workflows/novaos100-whats-up-focused.yml",
+    ".github/workflows/novaos100-whats-up-full.yml",
+    "scripts/novaos_build100_whats_up.py",
+    "scripts/verify_novaos_whats_up_context.sh",
+    "scripts/tests/test_novaos_build100_whats_up_ci.py",
+})
 CONTROL_PATHS = frozenset({
     "scripts/novaos_build100_whats_up.py",
     "scripts/tests/test_novaos_build100_whats_up.py",
@@ -135,6 +145,31 @@ def verify_source(repo, controls_head, controls_merge, candidate, trusted_contro
             "control_tree": trusted_controls_tree, "product_tree": PRODUCT_TREE, "product_paths": paths}
 
 
+def verify_verification_source(repo, controls_head, controls_merge, candidate, trusted_controls_tree):
+    """Bind an independently pinned verification-only successor of merged PR #93."""
+    require(commit_tree(repo, ANCHOR) == ANCHOR_TREE
+            and commit_tree(repo, INERT_HEAD) == INERT_TREE and commit_tree(repo, INERT_MERGE) == INERT_TREE
+            and parents(repo, INERT_HEAD) == [ANCHOR] and parents(repo, INERT_MERGE) == [ANCHOR, INERT_HEAD],
+            "Reviewed inert PR #93 ancestry or tree differs")
+    require(is_sha(trusted_controls_tree) and commit_tree(repo, controls_head) == trusted_controls_tree
+            and commit_tree(repo, controls_merge) == trusted_controls_tree,
+            "Independently pinned verification controls tree differs")
+    require(parents(repo, controls_head) == [INERT_MERGE]
+            and parents(repo, controls_merge) == [INERT_MERGE, controls_head],
+            "Expected the exact normal verification controls merge over PR #93")
+    inert = tree_entries(repo, INERT_TREE)
+    changed = tree_entries(repo, trusted_controls_tree)
+    require(changed_paths(inert, changed) == VERIFICATION_PATHS,
+            "Verification controls changed outside their exact allowance")
+    require(parents(repo, candidate) == [controls_merge],
+            "Candidate must descend directly from the verification controls merge")
+    candidate_tree = commit_tree(repo, candidate)
+    paths = verify_overlay(repo, trusted_controls_tree, candidate_tree)
+    return {"decision": "local_whats_up_verification_source_plan_only", "source": candidate,
+            "tree": candidate_tree, "control_tree": trusted_controls_tree,
+            "inert_merge": INERT_MERGE, "product_tree": PRODUCT_TREE, "product_paths": paths}
+
+
 def passing_transcript(text, expected):
     """Accept only one start and pass per exact Android test identity."""
     fields, started, finished, summaries, endings = {}, set(), set(), [], []
@@ -204,10 +239,11 @@ def focused_reports(directory, source, tree):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    source = sub.add_parser("source")
-    source.add_argument("repo", type=Path)
-    for arg in ("controls_head", "controls_merge", "candidate", "trusted_controls_tree"):
-        source.add_argument(arg)
+    for name in ("source", "verification-source"):
+        source = sub.add_parser(name)
+        source.add_argument("repo", type=Path)
+        for arg in ("controls_head", "controls_merge", "candidate", "trusted_controls_tree"):
+            source.add_argument(arg)
     for name in ("focused", "full"):
         check = sub.add_parser(name)
         check.add_argument("directory", type=Path)
@@ -230,9 +266,10 @@ def main():
             print(",".join(sorted(GROUPS[args.group])))
         elif args.action == "check-group":
             print(passing_transcript(args.transcript.read_text(), GROUPS[args.group]))
-        elif args.action == "source":
-            print(json.dumps(verify_source(args.repo, args.controls_head, args.controls_merge,
-                                           args.candidate, args.trusted_controls_tree)))
+        elif args.action in {"source", "verification-source"}:
+            check_source = verify_source if args.action == "source" else verify_verification_source
+            print(json.dumps(check_source(args.repo, args.controls_head, args.controls_merge,
+                                          args.candidate, args.trusted_controls_tree)))
         elif args.action == "focused":
             print(json.dumps(focused_reports(args.directory, args.source, args.tree)))
         elif args.action == "full":

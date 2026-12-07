@@ -1,6 +1,7 @@
-name: NovaOS Build 100 What’s Up focused (inert draft)
+name: NovaOS Build 100 What’s Up focused
 on:
-  workflow_call: {}
+  push:
+    branches: [review/novaos100-whats-up-intake]
 permissions:
   contents: read
 env:
@@ -8,7 +9,10 @@ env:
   NOVAOS_WHATS_UP_CONTROL_TREE: ${{ vars.NOVAOS_WHATS_UP_CONTROL_TREE }}
 jobs:
   verify:
-    if: ${{ false }}
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-intake' && github.run_attempt == '1' &&
+          vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:

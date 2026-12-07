@@ -14,5 +14,5 @@ esac
 [[ "${GITHUB_WORKFLOW_REF:-}" == "traynor1987/Private-gallery-/.github/workflows/$workflow@$GITHUB_REF" ]]
 [[ "${GITHUB_WORKFLOW_SHA:-}" == "${GITHUB_SHA:?}" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 control_parent=$(git rev-parse --verify refs/remotes/origin/main^{commit})
-python3 -B scripts/novaos_build100_whats_up.py source . "${NOVAOS_WHATS_UP_CONTROL_HEAD:?}" \
+python3 -B scripts/novaos_build100_whats_up.py verification-source . "${NOVAOS_WHATS_UP_CONTROL_HEAD:?}" \
     "$control_parent" "$GITHUB_SHA" "${NOVAOS_WHATS_UP_CONTROL_TREE:?}"

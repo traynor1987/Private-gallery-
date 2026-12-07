@@ -72,9 +72,47 @@ class PrerequisiteTest(unittest.TestCase):
             gate.only({"total_count": 2, "workflow_runs": [self.run, deepcopy(self.run)]},
                       "workflow_runs", allow_empty=True)
 
-    def test_focused_step_names_match_disabled_workflow(self):
+    def test_focused_step_names_match_exact_verification_workflow(self):
         contents = (Path(__file__).parents[2] / ".github/workflows" / gate.FILENAME).read_text()
         for step in gate.REQUIRED - {"Run actions/upload-artifact@v4"}:
             self.assertIn(f"- name: {step}\n", contents)
-        self.assertIn("    if: ${{ false }}\n", contents)
-        self.assertNotIn("  push:", contents)
+        self.assertIn("  push:\n    branches: [review/novaos100-whats-up-intake]\n", contents)
+        self.assertIn("github.ref == 'refs/heads/review/novaos100-whats-up-intake'", contents)
+        self.assertIn("github.run_attempt == '1'", contents)
+        self.assertNotIn("workflow_dispatch:", contents)
+
+
+class VerificationMergeTest(unittest.TestCase):
+    def test_exact_pr93_successor_and_unchanged_product(self):
+        from unittest.mock import patch
+        import novaos_build100_whats_up as source
+
+        head, merged, candidate = ("a" * 40, "b" * 40, "c" * 40)
+        control_tree, product_tree = "d" * 40, "e" * 40
+        commits = {source.ANCHOR: source.ANCHOR_TREE, source.INERT_HEAD: source.INERT_TREE,
+                   source.INERT_MERGE: source.INERT_TREE, head: control_tree,
+                   merged: control_tree, candidate: product_tree}
+        ancestry = {source.INERT_HEAD: [source.ANCHOR], source.INERT_MERGE: [source.ANCHOR, source.INERT_HEAD],
+                    head: [source.INERT_MERGE], merged: [source.INERT_MERGE, head], candidate: [merged]}
+        inert = {path: "old" for path in source.VERIFICATION_PATHS}
+        proposal = {path: "new" for path in source.VERIFICATION_PATHS}
+        with patch.object(source, "commit_tree", side_effect=lambda _, sha: commits[sha]), \
+                patch.object(source, "parents", side_effect=lambda _, sha: ancestry[sha]), \
+                patch.object(source, "tree_entries", side_effect=lambda _, sha: (
+                    inert if sha == source.INERT_TREE else proposal)), \
+                patch.object(source, "verify_overlay", return_value=["product"]) as overlay:
+            result = source.verify_verification_source(Path("."), head, merged, candidate, control_tree)
+            self.assertEqual(result["inert_merge"], source.INERT_MERGE)
+            self.assertEqual(result["tree"], product_tree)
+            overlay.assert_called_once_with(Path("."), control_tree, product_tree)
+            proposal["unreviewed file"] = "new"
+            with self.assertRaisesRegex(ValueError, "outside their exact allowance"):
+                source.verify_verification_source(Path("."), head, merged, candidate, control_tree)
+            del proposal["unreviewed file"]
+            ancestry[head] = [source.ANCHOR]
+            with self.assertRaisesRegex(ValueError, "over PR #93"):
+                source.verify_verification_source(Path("."), head, merged, candidate, control_tree)
+            ancestry[head] = [source.INERT_MERGE]
+            ancestry[source.INERT_MERGE] = [source.INERT_HEAD, source.ANCHOR]
+            with self.assertRaisesRegex(ValueError, "inert PR #93"):
+                source.verify_verification_source(Path("."), head, merged, candidate, control_tree)
