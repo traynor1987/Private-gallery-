@@ -1,4 +1,4 @@
-"""One unchanged Sanctuary credential case on the disposable CI emulator."""
+"""One arm of the matched Sanctuary credential comparison on the disposable CI emulator."""
 import hashlib
 import json
 import os
@@ -9,9 +9,9 @@ import sys
 import threading
 import time
 
-BASE = "966bc9d1ddb21b22b517b080029036751668de4e"
-APP_TREE = "31bdd45e7361cc353f6478dd39b79ff1cdb9e810"
-REF = "refs/heads/feature/novaos2-sanctuary-credential-v2-probe"
+BASE = "120a726334b51bf7cdf8f657960cf5aadc7515a5"
+APP_TREE = "51c445372ea7d41e30a1a05d46834608e9f21f8e"
+REF = "refs/heads/feature/novaos2-sanctuary-credential-v2-control"
 REPO = "traynor1987/Private-gallery-"
 WORKFLOW = ".github/workflows/novaos2-api37.yml"
 RUNNER = "scripts/run_novaos2_sanctuary_credential_probe.py"
@@ -20,6 +20,9 @@ APP_ID = "uk.co.traynor.privategallery.hiddenprototype"
 TEST_ID = APP_ID + ".test"
 CASE = "uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test"
 METHOD = "deviceCredentialAuthorisesOnlyTheWorkspacePause"
+CONTROL = "uk.co.traynor.privategallery.core.sanctuary.SanctuaryDeviceCredentialControlTest"
+CASES = {"sanctuary": (CASE, METHOD), "control": (CONTROL, "normalPlatformPromptReturnsDeviceCredential")}
+CONTROL_FILE = f'app/src/androidTest/java/{CONTROL.replace(".", "/")}.kt'
 
 
 def require(condition, message):
@@ -37,6 +40,8 @@ def git(*args):
 
 def verify_source():
     source = git("rev-parse", "HEAD")
+    probe = os.environ.get("SANCTUARY_PROBE")
+    require(probe in CASES, "Unexpected comparison arm")
     required = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push", "GITHUB_REF": REF,
                 "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "verify",
                 "GITHUB_WORKFLOW_REF": f"{REPO}/{WORKFLOW}@{REF}",
@@ -46,10 +51,10 @@ def verify_source():
             "Unexpected workflow, source, ref or attempt")
     require(git("rev-list", "--parents", "-n", "1", "HEAD").split() == [source, BASE]
             and git("rev-parse", "HEAD:app") == APP_TREE
-            and set(git("diff", "--name-only", BASE, "HEAD").splitlines()) == {WORKFLOW, RUNNER}
+            and set(git("diff", "--name-only", BASE, "HEAD").splitlines()) == {WORKFLOW, RUNNER, CONTROL_FILE}
             and not git("status", "--porcelain", "--untracked-files=no"), "Unexpected diagnostic source delta")
     return {"base": BASE, "source": source, "tree": git("rev-parse", "HEAD^{tree}"),
-            "app_tree": APP_TREE, "run": int(os.environ["GITHUB_RUN_ID"]), "attempt": 1}
+            "app_tree": APP_TREE, "probe": probe, "run": int(os.environ["GITHUB_RUN_ID"]), "attempt": 1}
 
 
 def digest(data):
@@ -66,7 +71,7 @@ def installed_hash(package):
     return digest(data)
 
 
-def parse_instrumentation(output):
+def parse_instrumentation(output, case, method):
     """Accept one exact start and terminal event, never serialize raw instrumentation."""
     fields, events, final = {}, [], []
     for line in output.splitlines():
@@ -77,7 +82,7 @@ def parse_instrumentation(output):
             fields[key] = value
         match = re.fullmatch(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)", line)
         if match:
-            require(fields == {"class": CASE, "test": METHOD, "numtests": "1"},
+            require(fields == {"class": case, "test": method, "numtests": "1"},
                     "Instrumentation did not identify exactly one selected method")
             events.append(int(match[1]))
             fields.clear()
@@ -88,7 +93,7 @@ def parse_instrumentation(output):
             "Missing, extra, skipped or malformed instrumentation result")
     timed_out = "IllegalStateException: device credential paused Android app protection" in output
     require(events[1] != 0 or not timed_out, "Contradictory instrumentation result")
-    return {"class": CASE, "method": METHOD, "started": 1, "terminal": 1,
+    return {"class": case, "method": method, "started": 1, "terminal": 1,
             "status": events[1], "protection_wait_timed_out": timed_out}
 
 
@@ -126,7 +131,38 @@ def platform_events():
     return events
 
 
+def control_events():
+    """Collect only exact callback/phase categories and monotonic times, never messages."""
+    raw = read(["adb", "logcat", "-d", "-v", "brief", "-s", "SanctuaryControlTrace:I"], timeout=10)
+    pattern = (r"I/SanctuaryControlTrace\s*\(\s*\d+\): elapsed_ms=(\d{1,6}) "
+               r"category=(prompt_requested|input_requested|input_returned|failed|error|succeeded) "
+               r"type=(unavailable|device_credential|biometric|unknown)")
+    events = []
+    for line in raw.splitlines():
+        match = re.fullmatch(pattern, line)
+        if match:
+            elapsed, category, auth_type = match.groups()
+            if (category == "succeeded") == (auth_type != "unavailable"):
+                events.append({"milliseconds": int(elapsed), "category": category, "authentication_type": auth_type})
+    terminal = [event for event in events if event["category"] in ("error", "succeeded")]
+    if len(terminal) > 1:
+        return {"collection": "ambiguous", "events": events}
+    return {"collection": "observed" if terminal else "terminal_unobserved", "events": events,
+            "terminal": terminal[0] if terminal else None}
+
+
+def control_success(callback):
+    terminal = callback.get("terminal") or {}
+    inputs = [event["milliseconds"] for event in callback.get("events", [])
+              if event["category"] == "input_requested"]
+    return (callback.get("collection") == "observed"
+            and terminal.get("category") == "succeeded"
+            and terminal.get("authentication_type") == "device_credential"
+            and len(inputs) == 1 and inputs[0] <= terminal["milliseconds"])
+
+
 def exercise(source):
+    case, method = CASES[source["probe"]]
     require(read(["adb", "get-serialno"]).startswith("emulator-")
             and read(["adb", "shell", "getprop", "ro.kernel.qemu"]) == "1"
             and read(["adb", "emu", "avd", "name"]).splitlines()[:1] == ["novaos-sanctuary-credential-v2-probe"]
@@ -171,10 +207,10 @@ def exercise(source):
     monitor = threading.Thread(target=focus_trace, args=(stop, windows, start))
     monitor.start()
     try:
-        run = subprocess.run(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "class", f"{CASE}#{METHOD}",
+        run = subprocess.run(["adb", "shell", "am", "instrument", "-w", "-r", "-e", "class", f"{case}#{method}",
                               f"{TEST_ID}/androidx.test.runner.AndroidJUnitRunner"],
                              capture_output=True, text=True, timeout=120)
-        result = parse_instrumentation(run.stdout)
+        result = parse_instrumentation(run.stdout, case, method)
         require(run.returncode == 0 or result["status"] < 0, "Instrumentation transport failed")
     finally:
         stop.set()
@@ -184,10 +220,18 @@ def exercise(source):
             (ARTIFACT / "platform-events.json").write_text(json.dumps(platform_events()) + "\n")
         except (subprocess.SubprocessError, UnicodeError):
             (ARTIFACT / "platform-events.json").write_text('{"collection":"unavailable"}\n')
+        if source["probe"] == "control":
+            try:
+                callback = control_events()
+            except (subprocess.SubprocessError, UnicodeError):
+                callback = {"collection": "unavailable"}
+            (ARTIFACT / "control-events.json").write_text(json.dumps(callback, sort_keys=True) + "\n")
     after = {pkg: installed_hash(pkg) for pkg in apks}
     require(after == before and verify_source() == source, "Source or installed APK changed during the probe")
     (ARTIFACT / "result.json").write_text(json.dumps({**source, **result, "adb_status": run.returncode,
         "installed_before": before, "installed_after": after}, sort_keys=True) + "\n")
+    if source["probe"] == "control" and result["status"] == 0:
+        require(control_success(callback), "Control passed without a unique device credential success after submission")
     return result["status"] == 0
 
 
