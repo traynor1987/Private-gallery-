@@ -11,10 +11,12 @@ import unittest
 from unittest.mock import patch
 
 import yaml
-from collect_novaos_whats_up_pr_first import GitHub, canonical, opened_record, opening_snapshot, verify_open_run, verify_run_identity
+from collect_novaos_whats_up_pr_first import (
+    CONTROL_PATHS, GitHub, canonical, opened_record, opening_snapshot, verify_open_run, verify_run_identity,
+)
 from novaos_build100_admission import API
 from novaos_build100_whats_up_pr_first import (
-    CI_BRANCH, CI_REF, FOCUSED_PATH, FULL_PATH, PR_BRANCH, WORKFLOWS, verify_packet, verify_run,
+    CI_BRANCH, CI_REF, FOCUSED_PATH, FULL_PATH, PR_BRANCH, WORKFLOWS, verify_packet, verify_run, verify_source,
 )
 from test_novaos_build100_whats_up_pr_first import REPO, at, fixture, run
 from verify_novaos_whats_up_prerequisite import PR_FIRST_AUTH_STEPS, REQUIRED, wait
@@ -321,16 +323,38 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
                          github=RecordedGitHub(reads, self.downloads()), opened=self.opening())
 
     def test_failed_pr_first_runs_stay_out_of_new_receipt_lanes(self):
-        for run_id in (47832634635, 47832634134, 47847958235, 47847958189):
+        for run_id in (47832634635, 47832634134, 47847958235, 47847958189, 47880623185, 47880623125):
             row = run(run_id, FOCUSED_PATH, self.source, self.tree, 30)
             with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                 verify_run(row, FOCUSED_PATH, self.source, self.tree)
             with self.assertRaisesRegex(ValueError, "exact first-attempt workflow"):
                 verify_run_identity(row, workflow=FOCUSED_PATH, source=self.source, tree=self.tree)
             row["id"] = 100
-            row["head_branch"] = "review/novaos100-whats-up-pr-first-checks-v2"
-            with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
-                verify_run(row, FOCUSED_PATH, self.source, self.tree)
+            for branch in ("review/novaos100-whats-up-pr-first-checks-v2",
+                           "review/novaos100-whats-up-pr-first-checks-v3"):
+                row["head_branch"] = branch
+                with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
+                    verify_run(row, FOCUSED_PATH, self.source, self.tree)
+                with self.assertRaisesRegex(ValueError, "exact first-attempt workflow"):
+                    verify_run_identity(row, workflow=FOCUSED_PATH, source=self.source, tree=self.tree)
+
+    @unittest.skipUnless("REHEARSAL_SOURCE" in os.environ, "Requires local Git object rehearsal")
+    def test_v4_source_rejects_tampered_entries_and_an_unrelated_merge(self):
+        pins = dict(controls=os.environ["REHEARSAL_CONTROL"], merge=os.environ["REHEARSAL_MERGE"],
+                    controls_tree=os.environ["REHEARSAL_CONTROL_TREE"], source=os.environ["REHEARSAL_SOURCE"],
+                    tree=os.environ["REHEARSAL_TREE"], controls_paths=CONTROL_PATHS)
+        verify_source(".", **pins)
+        for name, expectation in (("PRODUCT_BLOB", "reviewed product or launcher test"),
+                                  ("OLD_TEST", "reviewed product or launcher test"),
+                                  ("TEST_MODE", "reviewed product or launcher test"),
+                                  ("UNRELATED_MERGE", "Wrong controls or candidate ancestry")):
+            with self.subTest(case=name), self.assertRaisesRegex(ValueError, expectation):
+                override = dict(source=os.environ[f"REHEARSAL_BAD_{name}_SOURCE"],
+                                tree=os.environ[f"REHEARSAL_BAD_{name}_TREE"])
+                if name == "UNRELATED_MERGE":
+                    override["merge"] = os.environ["REHEARSAL_BAD_MERGE"]
+                    override["controls"] = os.environ["REHEARSAL_BAD_CONTROL"]
+                verify_source(".", **(pins | override))
 
     def test_yaml_triggers_are_exact_and_no_write_or_protected_context_is_present(self):
         for path in WORKFLOWS:
