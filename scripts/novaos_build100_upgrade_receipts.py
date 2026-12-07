@@ -35,7 +35,12 @@ PHASES = {
 }
 
 
-def apk_digests(report):
+WAVE_B_WORKSPACE = "wave-b-debug-upgrade"
+WHATS_UP_WORKSPACE = "whats-up-debug-upgrade"
+
+
+def apk_digests(report, *, workspace=WAVE_B_WORKSPACE):
+    require(workspace in {WAVE_B_WORKSPACE, WHATS_UP_WORKSPACE}, "Unknown populated upgrade scope")
     lines = report.splitlines()
     require(len(lines) == len(APK_SUFFIXES), "Expected exactly three debug APK SHA-256 entries")
     roots = set()
@@ -44,7 +49,7 @@ def apk_digests(report):
         entry = re.fullmatch(r"([0-9a-f]{64})  (/[A-Za-z0-9._/-]+)", line)
         require(entry is not None, f"Invalid SHA-256 entry for the {role} debug APK")
         digest, path = entry.groups()
-        root, separator, relative = path.rpartition("/wave-b-debug-upgrade/")
+        root, separator, relative = path.rpartition(f"/{workspace}/")
         require(separator and relative == suffix and root.startswith("/")
                 and all(part not in {"", ".", ".."} for part in root[1:].split("/")),
                 f"Wrong path for the {role} debug APK")
@@ -85,11 +90,11 @@ def verify_transcript(report, phase, test_class, method, marker):
                         for line in lines), f"Missing exact Android method, phase marker or pass for {phase}")
 
 
-def verify_debug_upgrade_receipts(archive, *, source, tree):
+def verify_debug_upgrade_receipts(archive, *, source, tree, workspace=WAVE_B_WORKSPACE):
     """Require exact phase, installed APK and method evidence for final admission."""
     require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) for value in (source, tree)),
             "Expected exact Git source and tree for populated upgrade")
-    digests = apk_digests(report_from(archive, "apks.sha256"))
+    digests = apk_digests(report_from(archive, "apks.sha256"), workspace=workspace)
     signers = report_from(archive, "debug-signers.txt").splitlines()
     require(len(signers) == len(APK_SUFFIXES) and len(set(signers)) == 1
             and re.fullmatch(r"[0-9a-f]{64}", signers[0]) and signers[0] != CERTIFICATE,

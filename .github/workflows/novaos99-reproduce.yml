@@ -5,6 +5,9 @@ on:
       final_four:
         type: boolean
         required: true
+      whats_up_build100:
+        type: boolean
+        default: false
   push:
     branches: [feature/novaos2-wave-a]
 permissions:
@@ -14,6 +17,9 @@ jobs:
   reproduce:
     if: github.repository == 'traynor1987/Private-gallery-' && (inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') || contains(github.event.head_commit.message, '[build99-grouped-regressions]') || contains(github.event.head_commit.message, '[build99-small-batches]') || contains(github.event.head_commit.message, '[build99-tor-pair]') || contains(github.event.head_commit.message, '[build99-vpn-navigation]') || contains(github.event.head_commit.message, '[build99-five-failures]') || contains(github.event.head_commit.message, '[build99-transfer-history]') || contains(github.event.head_commit.message, '[build99-release-blockers]') || contains(github.event.head_commit.message, '[build99-second-discovery]') || contains(github.event.head_commit.message, '[build99-native-tor-upload]') || contains(github.event.head_commit.message, '[build99-prompt-diagnostic]'))
     env:
+      NOVAOS_WHATS_UP_BUILD100: ${{ inputs.whats_up_build100 || false }}
+      NOVAOS_WHATS_UP_CONTROL_HEAD: ${{ vars.NOVAOS_WHATS_UP_CONTROL_HEAD }}
+      NOVAOS_WHATS_UP_CONTROL_TREE: ${{ vars.NOVAOS_WHATS_UP_CONTROL_TREE }}
       FINAL_FOUR: ${{ inputs.final_four || contains(github.event.head_commit.message, '[build99-four-original]') || contains(github.event.head_commit.message, '[build99-four-verify]') }}
       FOUR_ORIGINAL: ${{ contains(github.event.head_commit.message, '[build99-four-original]') }}
       TOR_CANDIDATE: ${{ contains(github.event.head_commit.message, '[tor-connector-review]') }}
@@ -41,11 +47,20 @@ jobs:
             ~/.gradle/wrapper
           key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: privacy1751-${{ runner.os }}-
-      - name: Validate frozen Build 99 source
+      - name: Validate frozen source
         run: |
+          scope_args=()
+          if [[ "$NOVAOS_WHATS_UP_BUILD100" == true ]]; then
+            bash scripts/verify_novaos_whats_up_context.sh final-four
+            [[ "$FINAL_FOUR" == true ]]
+            for mode in "$FOUR_ORIGINAL" "$TOR_CANDIDATE" "$GROUPED_REGRESSIONS" "$VPN_NAVIGATION_ONLY" "$TOR_PAIR_ONLY" "$FIVE_FAILURES" "$TRANSFER_HISTORY" "$RELEASE_BLOCKERS" "$SECOND_DISCOVERY" "$NATIVE_TOR_UPLOAD" "$PROMPT_DIAGNOSTIC"; do
+              [[ "$mode" == false ]]
+            done
+            scope_args=(--version-context whats-up-build100)
+          fi
           if [[ "$FINAL_FOUR" == true || "$FIVE_FAILURES" == true || "$TRANSFER_HISTORY" == true || "$RELEASE_BLOCKERS" == true || "$SECOND_DISCOVERY" == true || "$NATIVE_TOR_UPLOAD" == true || "$PROMPT_DIAGNOSTIC" == true || "$VPN_NAVIGATION_ONLY" == true ]]; then
             test "$TOR_CANDIDATE" = false
-            python3 scripts/verify_sanctuary_browser_scope.py
+            python3 scripts/verify_sanctuary_browser_scope.py "${scope_args[@]}"
             echo 'baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2  app/libs/tor-android-0.4.9.14-nova99.aar' | sha256sum -c
             echo '178478c153d63ff084d22ffe2dd7e23d2a7e8b610dc0530ff8732b254e247f5b  docs/novaos2/review/tor-control-connect-deadline.patch' | sha256sum -c
             if [[ "$FOUR_ORIGINAL" == true ]]; then

@@ -149,7 +149,10 @@ def integrated_tor_binary_evidence(build, source, apk, provenance_path):
                 arm64_runtime_receipt_sha256=sha256_file(proof), tor_provenance_sha256=provenance_hash)
 
 
-def verify(build, source, tree):
+def verify(build, source, tree, *, whats_up_build100=False):
+    if whats_up_build100:
+        from novaos_build100_whats_up import FEATURE_CASES
+
     require(re.fullmatch(r"[a-f0-9]{40}", source) and re.fullmatch(r"[a-f0-9]{40}", tree), "Bad source identity")
     out = build / "full99"
     same_text(out / "source-sha.txt", source)
@@ -159,6 +162,11 @@ def verify(build, source, tree):
     same_text(out / "debug-package.txt", f"{PACKAGE}.hiddenprototype")
     sdk = json.loads((out / "android17-sdk.json").read_text())
     require(sdk["api_level"] == 37 and sdk["preview"] is False, "Invalid Android SDK evidence")
+    if whats_up_build100:
+        badge = f"package: name='{PACKAGE}.hiddenprototype' versionCode='71' versionName='1.7.38.7-TEST-ONLY'"
+        require(any(line == badge or line.startswith(badge + " ")
+                    for line in (out / "debug-apk-badging.txt").read_text().splitlines()),
+                "Wrong full-security debug APK badging")
     for phase in ("before", "after"):
         validate_media(json.loads((out / f"media-{phase}.json").read_text()), source)
 
@@ -169,6 +177,8 @@ def verify(build, source, tree):
     require(excluded <= inventory, "A dedicated fixture case is missing from Android discovery")
     broad = xml_cases(out / "broad-results")
     exact_cases(broad, inventory - excluded, "Broad Android")
+    if whats_up_build100:
+        require(FEATURE_CASES <= broad, "Missing exact What’s Up, Guardian or Intelligence cases")
     require(TOR_CONTROL_CASES <= broad, "Missing Tor bootstrap, natural CONNECT timeout or revocation assertion")
     require(REFUSALS | set(TOR_ORIGINS) <= broad, "Missing integrated JNI refusal or live Tor case")
     origin_gets = {}
@@ -249,6 +259,9 @@ def verify(build, source, tree):
                    android_cases=len(inventory), broad_cases=len(broad), jvm_cases=len(jvm),
                    debug_apk_sha256=digest, backup_restart_boundaries=backup_boundaries,
                    owned_route_cases=len(evidence_cases), guardian_checkpoints=len(GUARDIAN_REPORTS))
+    if whats_up_build100:
+        receipt.update(version_code=100, version_name="2.1.0", whats_up_cases=sorted(FEATURE_CASES),
+                       debug_apk_version_code=71, debug_apk_version_name="1.7.38.7-TEST-ONLY")
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))
 

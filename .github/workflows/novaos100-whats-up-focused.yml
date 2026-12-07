@@ -1,0 +1,129 @@
+name: NovaOS Build 100 What’s Up focused (inert draft)
+on:
+  workflow_call: {}
+permissions:
+  contents: read
+env:
+  NOVAOS_WHATS_UP_CONTROL_HEAD: ${{ vars.NOVAOS_WHATS_UP_CONTROL_HEAD }}
+  NOVAOS_WHATS_UP_CONTROL_TREE: ${{ vars.NOVAOS_WHATS_UP_CONTROL_TREE }}
+jobs:
+  verify:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Set up Android 17 and record source
+        run: |
+          bash scripts/verify_novaos_whats_up_context.sh focused
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-android-tools-novaos2"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          mkdir -p app/build/novaos2
+          git rev-parse HEAD HEAD^{tree} | tee app/build/novaos2/source.txt
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/novaos2/android17-sdk.json
+      - name: Check Sanctuary and protected storage boundaries
+        run: |
+          bash scripts/check_hidden_foundation.sh
+          python3 scripts/verify_sanctuary_browser_scope.py --version-context whats-up-build100
+      - name: Compile the debug app and run JVM tests
+        run: |
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+      - name: Enable emulator hardware acceleration
+        id: emulator_ready
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
+      - name: Run API 37 feature regressions
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos2_wave_a.sh
+      - name: Run What’s Up launcher feature cases
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos-whats-up-launcher
+          emulator-port: 5556
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_whats_up_focused_case.sh launcher
+      - name: Run What’s Up guardian feature cases
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos-whats-up-guardian
+          emulator-port: 5558
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_whats_up_focused_case.sh guardian
+      - name: Run What’s Up intelligence feature cases
+        if: ${{ !cancelled() && steps.emulator_ready.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos-whats-up-intelligence
+          emulator-port: 5560
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_whats_up_focused_case.sh intelligence
+      - name: Verify exact What’s Up focused supplement
+        run: |
+          bash scripts/verify_novaos_whats_up_context.sh focused
+          python3 -B scripts/novaos_build100_whats_up.py focused app/build/novaos2/whats-up-focused "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: novaos100-whats-up-focused-evidence
+          if-no-files-found: error
+          path: |
+            app/build/novaos2
+            app/build/test-results/testDebugUnitTest
+            app/build/home2-evidence/launcher-process-70
+            app/build/home2-evidence/guardian-notification-pipeline-93
+            app/build/home2-evidence/guardian-fold-notification

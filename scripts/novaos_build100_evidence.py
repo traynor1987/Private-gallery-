@@ -20,7 +20,7 @@ from zipfile import ZipFile
 
 from novaos_build97_gate import REPO, report_from, require
 from novaos_build99_rehearsal import DEVELOPMENT_STEPS, FULL_STEPS, sha
-from novaos_build100_upgrade_receipts import verify_debug_upgrade_receipts
+from novaos_build100_upgrade_receipts import WAVE_B_WORKSPACE, verify_debug_upgrade_receipts
 from verify_novaos99_full_evidence import (
     BACKUP_CASES, GUARDIAN_REPORTS, LAUNCHER_CASES, PACKAGE, REFUSALS,
     TOR_CLASS, TOR_CONTROL_CASES, TOR_ORIGINS, VPN_CLASSES, discovered_cases,
@@ -345,7 +345,7 @@ def full_reports(archive, source, tree):
     return counts
 
 
-def debug_reports(archive, source, tree):
+def debug_reports(archive, source, tree, *, workspace=WAVE_B_WORKSPACE):
     receipt = key_values(report_from(archive, "receipt.txt"))
     require(receipt == {"source": source, "tree": tree, "baseline_source": BASELINE,
                         "transport": "disposable-debug-package-replacement", "api": "37", "result": "PASS"},
@@ -353,7 +353,7 @@ def debug_reports(archive, source, tree):
     verify_api(archive, "android17-sdk.json")
     check_badging(archive, "baseline-badging.txt", 99, "2.0.0")
     check_badging(archive, "candidate-badging.txt", CODE, VERSION)
-    phase_evidence = verify_debug_upgrade_receipts(archive, source=source, tree=tree)
+    phase_evidence = verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=workspace)
     installed = report_from(archive, "installed-version.txt")
     require(re.search(r"(?m)^\s*versionCode=100\b", installed) and re.search(r"(?m)^\s*versionName=2\.1\.0\s*$", installed)
             and "INSTALL_FAILED_VERSION_DOWNGRADE" in report_from(archive, "downgrade.txt"),
