@@ -14,12 +14,20 @@ PRODUCT_BASE = "4e42f19377dc78099bfb9d4e9e28cbe29cae14bd"
 BASE = "af6be6b97cefc2d4389f7be0cb6b965d1b18e32a"
 BASE_TREE = "bb84fc9756803c45437700da502455b54fe50846"
 BASE_HEAD = "6ebf4ae8ef35137c713355fd2c979933feb9c0a1"
-FAILED_CANDIDATE = "832039cf5ad200bb5a855f3b59154bca0a533f91"
-RETIRED_RUNS = {47819734677, 47819734722, 47832634635, 47832634134}
+V2_BASE = "ffa89f4405dcb7d78bbf5b14d6c7b40e950ce43b"
+V2_BASE_TREE = "f20238fa918c9e0eb348a02f0f6e14a24d1dfae7"
+V2_BASE_HEAD = "9aa761a00e5db08481ac42bddb3d1bbe6d932253"
+RETIRED_CANDIDATES = {
+    "832039cf5ad200bb5a855f3b59154bca0a533f91",
+    "966bc9d1ddb21b22b517b080029036751668de4e",
+}
+RETIRED_RUNS = {
+    47819734677, 47819734722, 47832634635, 47832634134, 47847958235, 47847958189,
+}
 ENGINEERING = "781dbb2eeb74add3e3636cad6afe56067864dc03"
 ENGINEERING_TREE = "a008a23f80be61c09eddf6e5d2584b753625b350"
-PR_BRANCH = "review/novaos100-whats-up-production-v2"
-CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v2"
+PR_BRANCH = "review/novaos100-whats-up-production-v3"
+CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v3"
 CI_REF = "refs/heads/" + CI_BRANCH
 REPO_ID = 1374324372
 FOCUSED_PATH = ".github/workflows/novaos100-whats-up-focused.yml"
@@ -56,12 +64,16 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
             and parents(repo, BASE) == [PRODUCT_BASE, BASE_HEAD]
             and parents(repo, BASE_HEAD) == [PRODUCT_BASE],
             "The accepted PR #95 anchor differs from the independently reviewed controls")
-    require(source not in {ENGINEERING, FAILED_CANDIDATE} and parents(repo, controls) == [BASE]
-            and parents(repo, merge) == [BASE, controls] and parents(repo, source) == [merge],
+    require(commit_tree(repo, V2_BASE) == commit_tree(repo, V2_BASE_HEAD) == V2_BASE_TREE
+            and parents(repo, V2_BASE) == [BASE, V2_BASE_HEAD]
+            and parents(repo, V2_BASE_HEAD) == [BASE],
+            "The accepted PR #97 anchor differs from the independently reviewed controls")
+    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V2_BASE]
+            and parents(repo, merge) == [V2_BASE, controls] and parents(repo, source) == [merge],
             "Wrong controls or candidate ancestry")
     require(commit_tree(repo, controls) == commit_tree(repo, merge) == controls_tree
             and commit_tree(repo, source) == tree, "Wrong independently pinned source tree")
-    baseline = tree_entries(repo, BASE)
+    baseline = tree_entries(repo, V2_BASE)
     change = tree_entries(repo, controls_tree)
     engineering = tree_entries(repo, ENGINEERING_TREE)
     candidate = tree_entries(repo, tree)

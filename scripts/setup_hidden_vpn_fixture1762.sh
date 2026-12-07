@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v2 ||
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v3 ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh vpn || exit 1
 else

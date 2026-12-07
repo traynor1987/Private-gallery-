@@ -14,7 +14,7 @@ from novaos_build100_admission import API, same_repository
 from novaos_build100_evidence import positive_int, unique_receipt_object
 from novaos_build100_intake import is_sha, require
 from novaos_build100_whats_up_pr_first import (
-    CI_BRANCH, CI_REF, FOCUSED_PATH, INVENTORY, PR_BRANCH, PREREQUISITE, WORKFLOWS, after,
+    CI_BRANCH, CI_REF, FOCUSED_PATH, INVENTORY, PR_BRANCH, PREREQUISITE, RETIRED_RUNS, WORKFLOWS, after,
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
@@ -27,13 +27,11 @@ CONTROL_PATHS = {
     "scripts/collect_novaos_whats_up_pr_first.py",
     "scripts/novaos_build100_whats_up_pr_first.py",
     "scripts/run_hidden_space_routes.sh",
-    "scripts/run_novaos_whats_up_focused_case.sh",
     "scripts/setup_hidden_vpn_fixture1762.sh",
     "scripts/tests/test_novaos_build100_whats_up_ci.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first_wiring.py",
     "scripts/verify_novaos_fixture_context.sh",
     "scripts/verify_novaos_whats_up_context.sh",
-    "scripts/verify_novaos_whats_up_prerequisite.py",
 }
 OPENING_FIELDS = {"number", "id", "source", "tree", "main", "created_at", "observed_at"}
 
@@ -122,7 +120,7 @@ def opened_record(raw, digest):
 
 
 def verify_run_identity(run, *, workflow, source, tree):
-    require(positive_int(run.get("id")) and run.get("run_attempt") == 1
+    require(positive_int(run.get("id")) and run["id"] not in RETIRED_RUNS and run.get("run_attempt") == 1
             and type(run["run_attempt"]) is int and run.get("workflow_id") == WORKFLOWS[workflow]
             and matches_workflow_path(run.get("path"), workflow) and run.get("event") == "push"
             and run.get("head_branch") == CI_BRANCH and run.get("head_sha") == source
