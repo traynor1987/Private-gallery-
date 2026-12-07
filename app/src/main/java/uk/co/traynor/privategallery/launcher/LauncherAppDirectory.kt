@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
@@ -288,6 +289,7 @@ internal fun LauncherAppIcon(app: LauncherApp, modifier: Modifier = Modifier) {
             LauncherBuiltIn.ARCADE -> Icons.Default.SportsEsports to Color(0xFF9A387E)
             LauncherBuiltIn.STORE -> Icons.Default.Storefront to Color(0xFF147E7F)
             LauncherBuiltIn.SAFE_NOTIFICATIONS -> Icons.Default.NotificationsNone to Color(0xFF286A79)
+            LauncherBuiltIn.WHATS_UP -> Icons.Default.Sms to Color(0xFF51458A)
             LauncherBuiltIn.PRIMARY_GALLERY -> Icons.Default.PhotoLibrary to Color(0xFFAD533C)
             LauncherBuiltIn.NOTES -> Icons.Default.Edit to Color(0xFF8C6329)
             LauncherBuiltIn.TASKS -> Icons.Default.CheckCircle to Color(0xFF317259)
