@@ -94,13 +94,20 @@ def receipt(run, jobs, archives, source, tree, workflow_id, *, branch=BRANCH):
             "artifact": archive["id"], "digest": archive["digest"]}
 
 
+PR_FIRST_AUTH_STEPS = frozenset({
+    "Authenticate PR-first verification source",
+    "Authenticate dedicated What’s Up feature groups",
+    "Authenticate completed What’s Up feature groups",
+})
+
+
 def pr_first_focused(api, run, jobs, archives, *, source, tree, opened):
     verify_run_identity(run, workflow=FOCUSED_PATH, source=source, tree=tree)
     result = receipt(run, jobs, archives, source, tree, WORKFLOWS[FOCUSED_PATH], branch=CI_BRANCH)
-    checks = [step for step in jobs["jobs"][0]["steps"]
-              if step["name"] == "Authenticate PR-first verification source"]
-    require(len(checks) == 1 and checks[0].get("status") == "completed"
-            and checks[0].get("conclusion") == "success", "Missing authenticated focused preflight step")
+    for name in PR_FIRST_AUTH_STEPS:
+        checks = [step for step in jobs["jobs"][0]["steps"] if step["name"] == name]
+        require(len(checks) == 1 and checks[0].get("status") == "completed"
+                and checks[0].get("conclusion") == "success", f"Missing authenticated focused step: {name}")
     after(opened["observed_at"], run["created_at"], "PR opening and focused run creation")
     job = verify_jobs(run, jobs, FOCUSED_PATH, source)["verify"]
     artifact = only(archives, "artifacts")

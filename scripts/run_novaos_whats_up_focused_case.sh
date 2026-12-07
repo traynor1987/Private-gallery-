@@ -2,7 +2,7 @@
 # Run on a separately provisioned, disposable emulator for each group.
 set -euo pipefail
 [[ $# == 1 ]]
-bash scripts/verify_novaos_whats_up_context.sh focused
+bash scripts/verify_novaos_whats_up_context.sh focused-offline
 group=$1
 selection=$(python3 -B scripts/novaos_build100_whats_up.py selection "$group")
 serial=$(adb get-serialno | tr -d '\r')

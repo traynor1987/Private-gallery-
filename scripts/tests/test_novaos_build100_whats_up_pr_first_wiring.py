@@ -2,6 +2,10 @@ from copy import deepcopy
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
 from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
@@ -13,7 +17,7 @@ from novaos_build100_whats_up_pr_first import (
     CI_BRANCH, CI_REF, FOCUSED_PATH, FULL_PATH, PR_BRANCH, WORKFLOWS, verify_packet, verify_run,
 )
 from test_novaos_build100_whats_up_pr_first import REPO, at, fixture, run
-from verify_novaos_whats_up_prerequisite import REQUIRED, wait
+from verify_novaos_whats_up_prerequisite import PR_FIRST_AUTH_STEPS, REQUIRED, wait
 
 
 def ref_record(branch, sha):
@@ -86,7 +90,7 @@ class WiringRehearsal(unittest.TestCase):
         job_page = deepcopy(lane["jobs"])
         row = job_page["jobs"][0]
         row["steps"].extend(dict(name=name, conclusion="success", status="completed")
-                            for name in (REQUIRED | {"Authenticate PR-first verification source"})
+                            for name in (REQUIRED | PR_FIRST_AUTH_STEPS)
                             - {step["name"] for step in row["steps"]})
         workflow_id = WORKFLOWS[FOCUSED_PATH]
         return [
@@ -216,6 +220,115 @@ class WiringRehearsal(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Wrong job inventory"):
             self.preflight(RecordedGitHub(reads, {}), FULL_PATH, self.opening())
 
+
+    def test_token_and_opening_inputs_only_on_exact_collector_steps(self):
+        full = yaml.load(Path(FULL_PATH).read_text(), Loader=yaml.BaseLoader)
+        focused = yaml.load(Path(FOCUSED_PATH).read_text(), Loader=yaml.BaseLoader)
+        names = PR_FIRST_AUTH_STEPS
+        bindings = {"GH_TOKEN": "${{ github.token }}",
+                    "NOVAOS_WHATS_UP_OPENING": "${{ vars.NOVAOS_WHATS_UP_OPENING }}",
+                    "NOVAOS_WHATS_UP_OPENING_SHA256": "${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}"}
+        for workflow, bound in ((focused, names), (full, {"Require the exact focused Android 17 run"})):
+            seen = set()
+            for context in (workflow, *workflow["jobs"].values()):
+                self.assertFalse(set(bindings) & context.get("env", {}).keys())
+                for step in context.get("steps", []):
+                    name = step.get("name")
+                    env = step.get("env", {})
+                    if name in bound:
+                        self.assertEqual({key: env.get(key) for key in bindings}, bindings)
+                        self.assertNotIn("uses", step)
+                        self.assertIn("verify_novaos_whats_up_context.sh", step["run"])
+                        seen.add(name)
+                    else:
+                        self.assertFalse(set(bindings) & env.keys(), name)
+            self.assertEqual(seen, bound)
+
+    def test_first_party_rechecks_bracket_device_groups_and_offline_report(self):
+        yml = yaml.load(Path(FOCUSED_PATH).read_text(), Loader=yaml.BaseLoader)
+        steps = yml["jobs"]["verify"]["steps"]
+        ordered = {step.get("name"): i for i, step in enumerate(steps)}
+        first = ordered["Authenticate dedicated What’s Up feature groups"]
+        final = ordered["Authenticate completed What’s Up feature groups"]
+        for group in ("launcher", "guardian", "intelligence"):
+            index = ordered[f"Run What’s Up {group} feature cases"]
+            self.assertLess(first, index)
+            self.assertLess(index, final)
+            self.assertIn("steps.feature_auth.outcome == 'success'", steps[index]["if"])
+        supplement = ordered["Verify exact What’s Up focused supplement"]
+        self.assertLess(final, supplement)
+        self.assertIn("verify_novaos_whats_up_context.sh focused-offline", steps[supplement]["run"])
+        self.assertNotIn("if", steps[supplement])
+        self.assertIn("verify_novaos_whats_up_context.sh focused-offline",
+                      Path("scripts/run_novaos_whats_up_focused_case.sh").read_text())
+
+    def test_guard_separates_authenticated_and_offline_commands(self):
+        guard = Path("scripts/verify_novaos_whats_up_context.sh").resolve()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git = root / "git"
+            git.write_text('#!/bin/sh\n[ -z "${GH_TOKEN+x}${NOVAOS_WHATS_UP_OPENING+x}${NOVAOS_WHATS_UP_OPENING_SHA256+x}" ] || exit 80\ncase "$*" in "rev-parse --verify "*) echo "$MOCK_MAIN";; *"HEAD^{tree}") echo "$MOCK_TREE";; *) echo "$GITHUB_SHA";; esac\n')
+            git.chmod(0o755)
+            python = root / "python3"
+            python.write_text("""#!/bin/sh
+case "$3" in
+ source) [ -z "${GH_TOKEN+x}${NOVAOS_WHATS_UP_OPENING+x}${NOVAOS_WHATS_UP_OPENING_SHA256+x}" ] || exit 81;;
+ preflight) [ "${GH_TOKEN:-}" = fake-token ] && [ "${NOVAOS_WHATS_UP_OPENING:-}" = fake-opening ] &&
+            [ "${NOVAOS_WHATS_UP_OPENING_SHA256:-}" = fake-digest ] || exit 82;;
+ *) exit 83;;
+esac
+printf '%s\n' "$3" >> "$TRACE_FILE"
+""")
+            python.chmod(0o755)
+            trace = root / "trace"
+            auth = dict(GH_TOKEN="fake-token", NOVAOS_WHATS_UP_OPENING="fake-opening",
+                        NOVAOS_WHATS_UP_OPENING_SHA256="fake-digest")
+            env = dict(os.environ, PATH=directory + ":" + os.environ["PATH"], TRACE_FILE=str(trace),
+                       MOCK_MAIN=self.main, MOCK_TREE=self.tree,
+                       GITHUB_ACTIONS="true", GITHUB_JOB="verify", GITHUB_REPOSITORY=REPO["full_name"],
+                       GITHUB_EVENT_NAME="push", GITHUB_REF=CI_REF, GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="901",
+                       GITHUB_WORKFLOW_REF=f"{REPO['full_name']}/{FOCUSED_PATH}@{CI_REF}",
+                       GITHUB_SHA=self.source, GITHUB_WORKFLOW_SHA=self.source,
+                       NOVAOS_WHATS_UP_CONTROL_HEAD="d"*40, NOVAOS_WHATS_UP_CONTROL_TREE="e"*40)
+            for name in auth:
+                env.pop(name, None)
+
+            def invoke(role, values):
+                return subprocess.run([shutil.which("bash"), str(guard), role], env=values,
+                                      cwd=root, capture_output=True, text=True, timeout=10)
+
+            trace.write_text("")
+            good = invoke("focused", dict(env, **auth))
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertEqual(trace.read_text().splitlines(), ["source", "preflight"])
+            self.assertNotIn("fake-token", good.stdout + good.stderr)
+            trace.write_text("")
+            self.assertEqual(invoke("focused-offline", env).returncode, 0)
+            self.assertEqual(trace.read_text().splitlines(), ["source"])
+            trace.write_text("")
+            self.assertNotEqual(invoke("focused-offline", dict(env, **auth)).returncode, 0)
+            self.assertEqual(trace.read_text(), "")
+
+    def test_prerequisite_rejects_missing_authenticated_boundary(self):
+        for name in PR_FIRST_AUTH_STEPS:
+            with self.subTest(name=name):
+                reads = self.focused_reads()
+                for step in reads[2][2]["jobs"][0]["steps"]:
+                    if step["name"] == name:
+                        step["conclusion"] = "skipped"
+                with self.assertRaisesRegex(ValueError, "Missing authenticated focused step"):
+                    wait(self.source, self.tree, WORKFLOWS[FOCUSED_PATH],
+                         github=RecordedGitHub(reads, self.downloads()), opened=self.opening())
+
+    def test_failed_pr_first_runs_stay_out_of_new_receipt_lanes(self):
+        for run_id in (47832634635, 47832634134):
+            row = run(run_id, FOCUSED_PATH, self.source, self.tree, 30)
+            with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
+                verify_run(row, FOCUSED_PATH, self.source, self.tree)
+            row["id"] = 100
+            row["head_branch"] = CI_BRANCH.removesuffix("-v2")
+            with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
+                verify_run(row, FOCUSED_PATH, self.source, self.tree)
 
     def test_yaml_triggers_are_exact_and_no_write_or_protected_context_is_present(self):
         for path in WORKFLOWS:
