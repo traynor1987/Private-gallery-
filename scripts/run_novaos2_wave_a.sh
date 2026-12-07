@@ -2,16 +2,16 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
-if [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-trace-47788145852 ]]; then
-    [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-trace-47788145852 && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+if [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-retry-47793718530 ]]; then
+    [[ "${GITHUB_REF:-}" == refs/heads/feature/novaos2-whats-up-unlock-retry-47793718530 && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
     [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
     [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
-    [[ "$(git rev-list --parents -1 HEAD)" == "$GITHUB_SHA 939008eaf541982ffbfaad87983c4f4cb3424be4" ]]
+    [[ "$(git rev-list --parents -1 HEAD)" == "$GITHUB_SHA 2462e4cea8edb937a1135a91fcfdaace15df0d40" ]]
     test_root=uk.co.traynor.privategallery
     launcher_tests=app/src/androidTest/java/uk/co/traynor/privategallery/launcher
-    [[ "$(git diff --name-only HEAD^ HEAD)" == "$(printf '%s\n' "$launcher_tests/GuardianInbox77UiTest.kt" "$launcher_tests/WhatsUpLauncherTest.kt" scripts/run_novaos2_wave_a.sh)" ]]
+    [[ "$(git diff --name-only HEAD^ HEAD)" == "$(printf '%s\n' "$launcher_tests/WhatsUpLauncherTest.kt" scripts/run_novaos2_wave_a.sh)" ]]
 
-    out=app/build/novaos2/whats-up-unlock-trace
+    out=app/build/novaos2/whats-up-unlock-retry
     mkdir -p "$out"/{launcher,guardian}
     git rev-parse HEAD HEAD^{tree} HEAD^ > "$out/source.txt"
     app=app/build/outputs/apk/debug/app-debug.apk

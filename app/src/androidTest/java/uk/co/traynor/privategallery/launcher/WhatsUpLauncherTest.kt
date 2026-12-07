@@ -93,22 +93,35 @@ class WhatsUpLauncherTest {
             compose.waitUntil(15_000) { credentialWindowFocused() }
             SystemClock.sleep(1_000) // Let Android expose the synthetic credential field.
             assertTrue("Expected the Android credential window before entering the synthetic PIN", credentialWindowFocused())
-            android.util.Log.i("NovaUnlockTrace", "launcher: synthetic text injection requested; prompt focused")
-            shell("input -d 0 text $pin")
-            SystemClock.sleep(250)
-            // Some credential screens submit automatically. Do not send Enter to the returned inbox.
-            val submitWhilePromptFocused = credentialWindowFocused()
-            android.util.Log.i("NovaUnlockTrace", "launcher: Enter requested=$submitWhilePromptFocused")
-            if (submitWhilePromptFocused) shell("input -d 0 keyevent KEYCODE_ENTER")
+            fun submitCredential(attempt: Int) {
+                android.util.Log.i("NovaUnlockTrace", "launcher: synthetic text injection requested; attempt=$attempt")
+                shell("input -d 0 text $pin")
+                SystemClock.sleep(250)
+                // Some credential screens submit automatically. Do not send Enter to the returned inbox.
+                val submitWhilePromptFocused = credentialWindowFocused()
+                android.util.Log.i("NovaUnlockTrace", "launcher: Enter requested=$submitWhilePromptFocused; attempt=$attempt")
+                if (submitWhilePromptFocused) shell("input -d 0 keyevent KEYCODE_ENTER")
+            }
+            fun originalInboxReturned(): Boolean {
+                var returnedToInbox = false
+                instrumentation.runOnMainSync {
+                    returnedToInbox = launchedInbox.hasWindowFocus() &&
+                        launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                }
+                return returnedToInbox
+            }
+            submitCredential(1)
             // Compose cannot query the inbox while Android's credential window owns focus.
             try {
-                compose.waitUntil(15_000) {
-                    var returnedToInbox = false
-                    instrumentation.runOnMainSync {
-                        returnedToInbox = launchedInbox.hasWindowFocus() &&
-                            launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                try {
+                    compose.waitUntil(7_000) { originalInboxReturned() }
+                } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                    // Match the passing Guardian control: clear and retry once, only on the system prompt.
+                    if (credentialWindowFocused()) {
+                        shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
+                        if (credentialWindowFocused()) submitCredential(2)
                     }
-                    returnedToInbox
+                    compose.waitUntil(15_000) { originalInboxReturned() }
                 }
             } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
                 // Evidence collection must not replace the primary timeout or change the outcome.
