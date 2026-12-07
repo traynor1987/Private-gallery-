@@ -8,7 +8,7 @@ trap 'rm -f -- "$log"' EXIT
 
 max_attempts=10
 for ((attempt=1; attempt<=max_attempts; attempt++)); do
-    if ./gradlew help --no-daemon --console=plain >"$log" 2>&1; then
+    if ./gradlew help --no-daemon --console=plain "$@" >"$log" 2>&1; then
         exit 0
     else
         status=$?

@@ -20,21 +20,25 @@ V2_BASE_HEAD = "9aa761a00e5db08481ac42bddb3d1bbe6d932253"
 V3_BASE = "32fb97aab3ed7adae66ee254c730228741feec39"
 V3_BASE_TREE = "b7b980e83fb53e353a4b11e9c6e7fb3c77558453"
 V3_BASE_HEAD = "cdfc2006e2b11d16b33ca22efd1ed99ca3a3b337"
+V4_BASE = "41433205a5fd3650cdfda5f5876ad53b71e22601"
+V4_BASE_TREE = "8679886518b85e87966cdbae36cfb843487defd8"
+V4_BASE_HEAD = "fc5265a59f76c5e408ffd8c4895afad3a35843a7"
 LAUNCHER_TEST = "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
 LAUNCHER_TEST_ENTRY = "100644 blob e6790f75413a766fbc1aa2f51c0354b8f1ad1cfc"
 RETIRED_CANDIDATES = {
     "832039cf5ad200bb5a855f3b59154bca0a533f91",
     "966bc9d1ddb21b22b517b080029036751668de4e",
     "5b25b8e2099381987a243e927b2acdc3d17b8920",
+    "8592332bc05b2851c112325712e90e92f32d685c",
 }
 RETIRED_RUNS = {
     47819734677, 47819734722, 47832634635, 47832634134, 47847958235, 47847958189,
-    47880623185, 47880623125,
+    47880623185, 47880623125, 47913055681, 47913055709,
 }
 ENGINEERING = "781dbb2eeb74add3e3636cad6afe56067864dc03"
 ENGINEERING_TREE = "a008a23f80be61c09eddf6e5d2584b753625b350"
-PR_BRANCH = "review/novaos100-whats-up-production-v4"
-CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v4"
+PR_BRANCH = "review/novaos100-whats-up-production-v5"
+CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v5"
 CI_REF = "refs/heads/" + CI_BRANCH
 REPO_ID = 1374324372
 FOCUSED_PATH = ".github/workflows/novaos100-whats-up-focused.yml"
@@ -48,7 +52,10 @@ DEBUG = "Populated Build 99 to 100 debug upgrade"
 WORKFLOWS = {FOCUSED_PATH: 444094952, FULL_PATH: 444094956}
 INVENTORY = {FOCUSED_PATH: {"verify"}, FULL_PATH: {PREREQUISITE, REPRODUCE, COMPARE, FULL, DEBUG}}
 UPLOAD = "Run actions/upload-artifact@v4"
-SUPPLEMENTAL_FULL_ARTIFACTS = {"build99-final-four-verified", "build99-comparison-candidate-prepared"}
+COMPOSE_SEED_ARTIFACT = "novaos100-v5-compose-seed"
+COMPOSE_SEED_UPLOAD = "Upload verified same-run Compose plugin seed"
+SUPPLEMENTAL_FULL_ARTIFACTS = {"build99-final-four-verified", "build99-comparison-candidate-prepared",
+                               COMPOSE_SEED_ARTIFACT}
 ARTIFACTS = {
     "focused": (FOCUSED_PATH, "verify", UPLOAD, "novaos100-whats-up-focused-evidence"),
     "full": (FULL_PATH, FULL, "Upload What’s Up full security evidence", "novaos100-whats-up-full-evidence"),
@@ -79,12 +86,16 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
             and parents(repo, V3_BASE) == [V2_BASE, V3_BASE_HEAD]
             and parents(repo, V3_BASE_HEAD) == [V2_BASE],
             "The accepted PR #99 anchor differs from the independently reviewed controls")
-    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V3_BASE]
-            and parents(repo, merge) == [V3_BASE, controls] and parents(repo, source) == [merge],
+    require(commit_tree(repo, V4_BASE) == commit_tree(repo, V4_BASE_HEAD) == V4_BASE_TREE
+            and parents(repo, V4_BASE) == [V3_BASE, V4_BASE_HEAD]
+            and parents(repo, V4_BASE_HEAD) == [V3_BASE],
+            "The accepted PR #101 anchor differs from the independently reviewed controls")
+    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V4_BASE]
+            and parents(repo, merge) == [V4_BASE, controls] and parents(repo, source) == [merge],
             "Wrong controls or candidate ancestry")
     require(commit_tree(repo, controls) == commit_tree(repo, merge) == controls_tree
             and commit_tree(repo, source) == tree, "Wrong independently pinned source tree")
-    baseline = tree_entries(repo, V3_BASE)
+    baseline = tree_entries(repo, V4_BASE)
     change = tree_entries(repo, controls_tree)
     engineering = tree_entries(repo, ENGINEERING_TREE)
     candidate = tree_entries(repo, tree)
@@ -224,7 +235,7 @@ def verify_packet(packet, *, source, tree, merge, pr_number, pr_id, approved, au
     pins = {}
     for label, (path, name, _, artifact) in ARTIFACTS.items():
         lane = packet["workflows"][path]
-        rows = one_page(lane["artifacts"], "artifacts", 1 if path == FOCUSED_PATH else 4)
+        rows = one_page(lane["artifacts"], "artifacts", 1 if path == FOCUSED_PATH else 2 + len(SUPPLEMENTAL_FULL_ARTIFACTS))
         expected_names = {artifact} if path == FOCUSED_PATH else SUPPLEMENTAL_FULL_ARTIFACTS | {
             ARTIFACTS[stage][3] for stage in ("full", "debug")
         }

@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up full Android 17 security
 on:
   push:
-    branches: [review/novaos100-whats-up-pr-first-checks-v4]
+    branches: [review/novaos100-whats-up-pr-first-checks-v5]
 permissions:
   contents: read
 env:
@@ -13,7 +13,7 @@ jobs:
     name: Exact-source What’s Up focused prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -42,7 +42,7 @@ jobs:
     needs: focused_prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     permissions:
@@ -56,7 +56,7 @@ jobs:
     needs: final_four
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     uses: ./.github/workflows/novaos99-compare.yml
@@ -71,13 +71,16 @@ jobs:
       NOVAOS_WHATS_UP_FOCUSED_RECEIPT: ${{ needs.focused_prerequisite.outputs.receipt }}
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
     # At 150 minutes the last run had executed 986/1151 broad cases;
     # reserve time for the remaining cases, isolated installs and owner-route gates.
     timeout-minutes: 270
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -102,11 +105,19 @@ jobs:
           ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+      - name: Authenticate and verify same-run Compose plugin seed
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/prepare_build100_compose_seed.py receive
+      - name: Verify materialized Compose plugin bytes
+        run: python3 -B .github/scripts/prepare_build100_compose_seed.py verify
       - name: Build and check exact-source debug artifacts
         run: |
           bash scripts/prime_gradle95_ci.sh
-          bash .github/scripts/retry_gradle_plugin_resolution.sh
-          ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          init="$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init"
+          ./gradlew --init-script "$init" testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
           apk=app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > app/build/full99/debug-apk-badging.txt
@@ -163,7 +174,7 @@ jobs:
           fi
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          bash .github/scripts/prepare_api37_emulator_image.sh
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
       - name: Run complete Android 17 security regression
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -220,11 +231,11 @@ jobs:
     name: Populated Build 99 to 100 debug upgrade
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v4' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -247,12 +258,13 @@ jobs:
           mkdir -p app/build/whats-up-debug-upgrade
           printf '%s\n' "${NOVAOS_WHATS_UP_FOCUSED_RECEIPT:?}" > app/build/whats-up-debug-upgrade/focused-prerequisite.json
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/whats-up-debug-upgrade/android17-sdk.json
-      - name: Build the two isolated debug packages from their pinned sources
-        run: bash scripts/run_novaos_whats_up_debug_upgrade.sh prepare
       - name: Prepare fresh emulator
+        timeout-minutes: 28
         run: |
           sudo chmod 666 /dev/kvm
-          bash .github/scripts/prepare_api37_emulator_image.sh
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Build the two isolated debug packages from their pinned sources
+        run: bash scripts/run_novaos_whats_up_debug_upgrade.sh prepare
       - name: Verify populated Hidden and launcher state through update and restart
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -261,6 +273,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           avd-name: whats-up-debug-upgrade
+          emulator-boot-timeout: 1200
           cores: 4
           ram-size: 4096M
           heap-size: 512M

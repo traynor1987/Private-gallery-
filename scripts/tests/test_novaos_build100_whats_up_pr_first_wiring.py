@@ -230,6 +230,8 @@ class WiringRehearsal(unittest.TestCase):
         bindings = {"GH_TOKEN": "${{ github.token }}",
                     "NOVAOS_WHATS_UP_OPENING": "${{ vars.NOVAOS_WHATS_UP_OPENING }}",
                     "NOVAOS_WHATS_UP_OPENING_SHA256": "${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}"}
+        seed_step = "Authenticate and verify same-run Compose plugin seed"
+        seed_fetches = []
         for workflow, bound in ((focused, names), (full, {"Require the exact focused Android 17 run"})):
             seen = set()
             for context in (workflow, *workflow["jobs"].values()):
@@ -242,9 +244,18 @@ class WiringRehearsal(unittest.TestCase):
                         self.assertNotIn("uses", step)
                         self.assertIn("verify_novaos_whats_up_context.sh", step["run"])
                         seen.add(name)
+                    elif name == seed_step:
+                        self.assertIs(workflow, full)
+                        self.assertIs(context, full["jobs"]["full_security"])
+                        self.assertEqual(env, {"GH_TOKEN": bindings["GH_TOKEN"]})
+                        self.assertEqual(step["run"], "python3 -B .github/scripts/prepare_build100_compose_seed.py receive")
+                        self.assertEqual(step["timeout-minutes"], "5")
+                        self.assertNotIn("uses", step)
+                        seed_fetches.append(name)
                     else:
                         self.assertFalse(set(bindings) & env.keys(), name)
             self.assertEqual(seen, bound)
+        self.assertEqual(seed_fetches, [seed_step])
 
     def test_first_party_rechecks_bracket_device_groups_and_offline_report(self):
         yml = yaml.load(Path(FOCUSED_PATH).read_text(), Loader=yaml.BaseLoader)
@@ -323,7 +334,7 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
                          github=RecordedGitHub(reads, self.downloads()), opened=self.opening())
 
     def test_failed_pr_first_runs_stay_out_of_new_receipt_lanes(self):
-        for run_id in (47832634635, 47832634134, 47847958235, 47847958189, 47880623185, 47880623125):
+        for run_id in (47832634635, 47832634134, 47847958235, 47847958189, 47880623185, 47880623125, 47913055681, 47913055709):
             row = run(run_id, FOCUSED_PATH, self.source, self.tree, 30)
             with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                 verify_run(row, FOCUSED_PATH, self.source, self.tree)
@@ -331,7 +342,8 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
                 verify_run_identity(row, workflow=FOCUSED_PATH, source=self.source, tree=self.tree)
             row["id"] = 100
             for branch in ("review/novaos100-whats-up-pr-first-checks-v2",
-                           "review/novaos100-whats-up-pr-first-checks-v3"):
+                           "review/novaos100-whats-up-pr-first-checks-v3",
+                           "review/novaos100-whats-up-pr-first-checks-v4"):
                 row["head_branch"] = branch
                 with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                     verify_run(row, FOCUSED_PATH, self.source, self.tree)
