@@ -18,6 +18,7 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
+# Exact v4 controls-only delta against PR #99. The launcher test belongs to the candidate overlay.
 CONTROL_PATHS = {
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
