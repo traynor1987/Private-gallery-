@@ -5,6 +5,9 @@ on:
       release_preflight:
         type: boolean
         required: true
+      whats_up_build100:
+        type: boolean
+        default: false
   push:
     branches: [feature/novaos2-wave-a]
 permissions:
@@ -15,11 +18,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        label: ${{ fromJSON(contains(github.event.head_commit.message, '[build99-compare]') && '["main-original","candidate-original","candidate-prepared"]' || '["candidate-prepared"]') }}
+        label: ${{ fromJSON(!inputs.whats_up_build100 && contains(github.event.head_commit.message, '[build99-compare]') && '["main-original","candidate-original","candidate-prepared"]' || '["candidate-prepared"]') }}
     name: API 37 ${{ matrix.label }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
+      NOVAOS_WHATS_UP_BUILD100: ${{ inputs.whats_up_build100 || false }}
+      NOVAOS_WHATS_UP_CONTROL_HEAD: ${{ vars.NOVAOS_WHATS_UP_CONTROL_HEAD }}
+      NOVAOS_WHATS_UP_CONTROL_TREE: ${{ vars.NOVAOS_WHATS_UP_CONTROL_TREE }}
       PREPARE_FULLSCREEN: ${{ matrix.label == 'candidate-prepared' }}
       VERIFY_FRESH_FIXTURES: ${{ inputs.release_preflight || contains(github.event.head_commit.message, '[build99-repair-tests]') }}
     steps:
@@ -31,6 +37,13 @@ jobs:
         with:
           ref: ${{ matrix.label == 'main-original' && 'b19610a7efb3df53edcec2610402c69ea8e1199c' || matrix.label == 'candidate-original' && '2cd669b2cbff6d04ef3d5dda6c555843208ab8e0' || github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.whats_up_build100 && '0' || '1' }}
+      - name: Validate frozen What’s Up comparison source
+        if: inputs.whats_up_build100
+        run: |
+          bash scripts/verify_novaos_whats_up_context.sh comparison
+          [[ "$PREPARE_FULLSCREEN" == true && "$VERIFY_FRESH_FIXTURES" == true ]]
+          python3 scripts/verify_sanctuary_browser_scope.py --version-context whats-up-build100
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/cache/restore@v4

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-bash scripts/verify_novaos99_full_context.sh
+if [[ $# == 1 && "$1" == --whats-up-build100 ]]; then
+    bash scripts/verify_novaos_whats_up_context.sh full
+else
+    [[ $# == 0 ]]
+    bash scripts/verify_novaos99_full_context.sh
+fi
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 
 out=app/build/full99

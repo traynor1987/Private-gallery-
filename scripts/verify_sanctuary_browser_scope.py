@@ -1,5 +1,6 @@
 """Require the signed Code 69 security boundary and an additive Android Home registration."""
 from pathlib import Path
+import argparse
 import hashlib
 import subprocess
 import xml.etree.ElementTree as ET
@@ -183,8 +184,12 @@ for revision in (("HEAD",), ()):
     assert not unexpected, f"Unexpected protected-core changes: {sorted(unexpected)}"
 
 build_file = "app/build.gradle.kts"
-expected = original(build_file).replace("versionCode = 69", "versionCode = 99", 1).replace(
-    'versionName = "1.7.34"', 'versionName = "2.0.0"', 1,
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--version-context", choices=("build99", "whats-up-build100"), default="build99")
+context = parser.parse_args().version_context
+code, version = (99, "2.0.0") if context == "build99" else (100, "2.1.0")
+expected = original(build_file).replace("versionCode = 69", f"versionCode = {code}", 1).replace(
+    'versionName = "1.7.34"', f'versionName = "{version}"', 1,
 )
 debug_version = """
 // The isolated Fold preview advances independently of the production release.
