@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up focused
 on:
   push:
-    branches: [review/novaos100-whats-up-pr-first-checks-v9]
+    branches: [review/novaos100-whats-up-pr-first-checks-v10]
 permissions:
   contents: read
 env:
@@ -15,7 +15,7 @@ jobs:
       pull-requests: read
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v10' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100

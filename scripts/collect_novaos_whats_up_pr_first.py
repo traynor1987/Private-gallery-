@@ -18,12 +18,10 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
-# Exact v9 controls-only delta against PR #109. All product and instrumentation entries stay fixed.
+# Exact v10 controls-only delta against PR #111.
 CONTROL_PATHS = {
-    ".github/scripts/prepare_build100_api37_sdk.sh",
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
-    ".github/workflows/novaos99-compare.yml",
     ".github/workflows/novaos99-reproduce.yml",
     "docs/novaos2/BUILD100_WHATS_UP_PR_FIRST_DRAFT.md",
     "scripts/ci_onion_probe.py",
@@ -35,9 +33,9 @@ CONTROL_PATHS = {
     "scripts/tests/test_novaos_build100_whats_up_ci.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first_wiring.py",
-    "scripts/tests/test_prepare_build100_api37_sdk.py",
     "scripts/verify_novaos_fixture_context.sh",
     "scripts/verify_novaos_whats_up_context.sh",
+    "scripts/verify_novaos_whats_up_prerequisite.py",
 }
 OPENING_FIELDS = {"number", "id", "source", "tree", "main", "created_at", "observed_at"}
 

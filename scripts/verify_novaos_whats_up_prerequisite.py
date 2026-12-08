@@ -1,5 +1,6 @@
 """Select the exact first successful focused run for a future authorized full lane."""
 
+from http.client import RemoteDisconnected
 import json
 import os
 from pathlib import Path
@@ -132,9 +133,19 @@ def wait(source, tree, workflow_id, *, github=None, opened=None):
     require(expected["id"] == workflow_id and expected["path"] == WORKFLOW and expected["state"] == "active",
             "Trusted focused workflow ID is unavailable")
     deadline = time.monotonic() + 100 * 60
+    recovered_disconnect = False
     while time.monotonic() < deadline:
-        page = read(f"actions/workflows/{workflow_id}/runs", head_sha=source, branch=branch,
-                   event="push", per_page=100)
+        try:
+            page = read(f"actions/workflows/{workflow_id}/runs", head_sha=source, branch=branch,
+                        event="push", per_page=100)
+        except RemoteDisconnected:
+            if github is None or recovered_disconnect:
+                raise
+            recovered_disconnect = True
+            print("Focused run lookup disconnected before a response; retrying within the existing deadline.",
+                  file=sys.stderr, flush=True)
+            time.sleep(max(0, min(30, deadline - time.monotonic())))
+            continue
         run = only(page, "workflow_runs", allow_empty=True)
         if run:
             validate_run(run, source, tree, workflow_id, branch=branch)

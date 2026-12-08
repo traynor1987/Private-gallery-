@@ -1,6 +1,9 @@
 from copy import deepcopy
+from http.client import RemoteDisconnected
 from pathlib import Path
 import unittest
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 import verify_novaos_whats_up_prerequisite as gate
 
@@ -76,10 +79,69 @@ class PrerequisiteTest(unittest.TestCase):
         contents = (Path(__file__).parents[2] / ".github/workflows" / gate.FILENAME).read_text()
         for step in gate.REQUIRED - {"Run actions/upload-artifact@v4"}:
             self.assertIn(f"- name: {step}\n", contents)
-        self.assertIn("  push:\n    branches: [review/novaos100-whats-up-pr-first-checks-v9]\n", contents)
-        self.assertIn("github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9'", contents)
+        self.assertIn("  push:\n    branches: [review/novaos100-whats-up-pr-first-checks-v10]\n", contents)
+        self.assertIn("github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v10'", contents)
         self.assertIn("github.run_attempt == '1'", contents)
         self.assertNotIn("workflow_dispatch:", contents)
+
+
+class PollDisconnectTest(PrerequisiteTest):
+    def collect(self, replies, *, clock=None):
+        self.run["head_branch"] = gate.CI_BRANCH
+        self.archives["artifacts"][0]["workflow_run"]["head_branch"] = gate.CI_BRANCH
+        api = Mock()
+        api.get.side_effect = [
+            {"id": self.workflow, "path": gate.WORKFLOW, "state": "active"}, *replies,
+        ]
+        monotonic = Mock(side_effect=clock) if clock else Mock(return_value=0)
+        checked = Mock(side_effect=lambda api, run, jobs, archives, **kwargs:
+                       gate.receipt(run, jobs, archives, self.source, self.tree, self.workflow,
+                                    branch=gate.CI_BRANCH))
+        self.api, self.checked = api, checked
+        with patch.object(gate.time, "monotonic", monotonic), patch.object(gate.time, "sleep"), \
+                patch.object(gate, "pr_first_focused", checked):
+            return gate.wait(self.source, self.tree, self.workflow, github=api, opened={})
+
+    def finished(self):
+        return [{"total_count": 1, "workflow_runs": [self.run]}, self.jobs, self.archives]
+
+    def test_poll_recovers_once_and_rechecks_same_lookup(self):
+        result = self.collect([RemoteDisconnected(), *self.finished()])
+        self.assertEqual(result["artifact"], 23)
+        self.assertEqual(self.api.get.call_args_list[1], self.api.get.call_args_list[2])
+        self.checked.assert_called_once()
+
+    def test_wrong_sha_or_attempt_after_disconnect_rejected(self):
+        for field, value in (("head_sha", "c" * 40), ("run_attempt", 2)):
+            with self.subTest(field=field), patch.dict(self.run, {field: value}):
+                with self.assertRaisesRegex(ValueError, "Wrong focused run"):
+                    self.collect([RemoteDisconnected(), *self.finished()])
+                self.checked.assert_not_called()
+
+    def test_wrong_artifact_after_disconnect_rejected(self):
+        self.archives["artifacts"][0]["digest"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "Wrong focused artifact"):
+            self.collect([RemoteDisconnected(), *self.finished()])
+        self.checked.assert_called_once()
+
+    def test_repeated_disconnect_auth_and_socket_timeout_fail_closed(self):
+        for replies, error, total in (
+            ([RemoteDisconnected(), RemoteDisconnected()], RemoteDisconnected, 3),
+            ([HTTPError("https://api.github.com", 401, "Unauthorized", None, None)], HTTPError, 2),
+            ([TimeoutError()], TimeoutError, 2),
+        ):
+            with self.subTest(error=error), self.assertRaises(error):
+                try:
+                    self.collect(replies)
+                finally:
+                    self.assertEqual(self.api.get.call_count, total)
+                    self.checked.assert_not_called()
+
+    def test_disconnect_does_not_extend_collection_deadline(self):
+        with self.assertRaisesRegex(ValueError, "before the deadline"):
+            self.collect([RemoteDisconnected()], clock=[0, 5999, 5999.5, 6000])
+        self.assertEqual(self.api.get.call_count, 2)
+        self.checked.assert_not_called()
 
 
 class VerificationMergeTest(unittest.TestCase):
