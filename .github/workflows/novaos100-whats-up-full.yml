@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up full Android 17 security
 on:
   push:
-    branches: [review/novaos100-whats-up-pr-first-checks-v5]
+    branches: [review/novaos100-whats-up-pr-first-checks-v6]
 permissions:
   contents: read
 env:
@@ -13,7 +13,7 @@ jobs:
     name: Exact-source What’s Up focused prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v6' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -42,7 +42,7 @@ jobs:
     needs: focused_prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v6' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     permissions:
@@ -56,7 +56,7 @@ jobs:
     needs: final_four
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v6' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     uses: ./.github/workflows/novaos99-compare.yml
@@ -71,7 +71,7 @@ jobs:
       NOVAOS_WHATS_UP_FOCUSED_RECEIPT: ${{ needs.focused_prerequisite.outputs.receipt }}
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v6' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -231,7 +231,7 @@ jobs:
     name: Populated Build 99 to 100 debug upgrade
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v5' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v6' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
