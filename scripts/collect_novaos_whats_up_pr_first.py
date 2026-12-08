@@ -18,9 +18,8 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
-# Exact v7 controls-only delta against PR #105. The product and instrumentation entries stay fixed.
+# Exact v8 controls-only delta against PR #107. All product and instrumentation entries stay fixed.
 CONTROL_PATHS = {
-    ".github/scripts/prepare_api37_emulator_image.sh",
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
     ".github/workflows/novaos99-reproduce.yml",
@@ -34,7 +33,6 @@ CONTROL_PATHS = {
     "scripts/tests/test_novaos_build100_whats_up_ci.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first_wiring.py",
-    "scripts/tests/test_prepare_api37_emulator_image.py",
     "scripts/verify_novaos_fixture_context.sh",
     "scripts/verify_novaos_whats_up_context.sh",
 }

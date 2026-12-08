@@ -336,7 +336,7 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
     def test_failed_pr_first_runs_stay_out_of_new_receipt_lanes(self):
         for run_id in (47832634635, 47832634134, 47847958235, 47847958189, 47880623185, 47880623125,
                        47913055681, 47913055709, 47953459281, 47953459368, 47985205297, 48026030170,
-                       48048315769, 48048315887):
+                       48048315769, 48048315887, 48061428993, 48061429116):
             row = run(run_id, FOCUSED_PATH, self.source, self.tree, 30)
             with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                 verify_run(row, FOCUSED_PATH, self.source, self.tree)
@@ -347,7 +347,8 @@ printf '%s\n' "$3" >> "$TRACE_FILE"
                            "review/novaos100-whats-up-pr-first-checks-v3",
                            "review/novaos100-whats-up-pr-first-checks-v4",
                            "review/novaos100-whats-up-pr-first-checks-v5",
-                           "review/novaos100-whats-up-pr-first-checks-v6"):
+                           "review/novaos100-whats-up-pr-first-checks-v6",
+                           "review/novaos100-whats-up-pr-first-checks-v7"):
                 row["head_branch"] = branch
                 with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
                     verify_run(row, FOCUSED_PATH, self.source, self.tree)
