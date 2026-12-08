@@ -1,0 +1,65 @@
+name: NovaOS Fold held confirmation diagnostic
+on:
+  push:
+    branches: [review/novaos100-fold-held-confirmation-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' && github.event.created && github.ref == 'refs/heads/review/novaos100-fold-held-confirmation-probe' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Verify the exact diagnostic scope
+        run: |
+          set -euo pipefail
+          base=77b15036f8accdf1059f39c5ea9cc19e4a1021f3
+          test_path=app/src/androidTest/java/uk/co/traynor/privategallery/intelligence/IntelligenceLauncherUiTest.kt
+          workflow=.github/workflows/novaos100-fold-held-confirmation-diagnostic.yml
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $base" ]]
+          [[ "$(git rev-parse "$base^{tree}")" == 9db92630808b908705b0ab46a74b023ecd117925 ]]
+          runner=scripts/run_novaos100_fold_held_confirmation_probe.sh
+          [[ "$(git diff --name-status "$base" HEAD)" == "$(printf 'A\t%s\nM\t%s\nA\t%s' "$workflow" "$test_path" "$runner")" ]]
+          [[ "$(git ls-tree HEAD -- "$test_path")" == "$(printf '100644 blob 2042be82e8651ebad4786af358e280197281d94b\t%s' "$test_path")" ]]
+          mkdir -p app/build/fold-probe
+          git rev-parse HEAD HEAD^{tree} HEAD^ > app/build/fold-probe/source.txt
+          printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_REF" > app/build/fold-probe/execution.txt
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare pinned Android 17 and build debug APKs
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-android-tools-fold"
+          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/fold-probe/android17-sdk.json
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh
+      - name: Run only the unfolded confirmation case
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos-whats-up-intelligence
+          emulator-port: 5560
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos100_fold_held_confirmation_probe.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: novaos100-fold-held-confirmation-evidence
+          path: app/build/fold-probe
+          if-no-files-found: error
