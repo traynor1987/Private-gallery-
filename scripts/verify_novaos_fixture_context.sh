@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
-pr_first=refs/heads/review/novaos100-whats-up-pr-first-checks-v5
+pr_first=refs/heads/review/novaos100-whats-up-pr-first-checks-v6
 whats_up=traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml
 if [[ "${GITHUB_REF:-}" == "$pr_first" || "${GITHUB_WORKFLOW_REF:-}" == "$whats_up@"* ]]; then
     [[ "${GITHUB_REF:-}" == "$pr_first" ]]

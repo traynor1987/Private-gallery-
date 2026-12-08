@@ -18,14 +18,11 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
-# Exact v5 controls-only delta against PR #101. Product and test bytes remain in the candidate overlay.
+# Exact v6 controls-only delta against PR #103. All product and test bytes remain in the candidate overlay.
 CONTROL_PATHS = {
-    ".github/scripts/prepare_api37_emulator_image.sh",
-    ".github/scripts/prepare_build100_compose_seed.py",
-    ".github/scripts/retry_gradle_plugin_resolution.sh",
-    ".github/workflows/novaos99-reproduce.yml",
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
+    ".github/workflows/novaos99-reproduce.yml",
     "docs/novaos2/BUILD100_WHATS_UP_PR_FIRST_DRAFT.md",
     "scripts/ci_onion_probe.py",
     "scripts/cleanup_hidden_vpn_fixture1762.sh",

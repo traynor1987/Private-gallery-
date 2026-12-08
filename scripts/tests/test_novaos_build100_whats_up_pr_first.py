@@ -126,10 +126,12 @@ class AdmissionRehearsal(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "opening and CI creation"):
                     self.verify()
 
-    def test_rejects_reused_intake_run_even_with_rewritten_metadata(self):
-        self.edit_run(FOCUSED_PATH, "id", 47819734677)
-        with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
-            self.verify()
+    def test_rejects_retired_intake_v5_and_diagnostic_runs_even_with_rewritten_metadata(self):
+        for run_id in (47819734677, 47953459281, 47953459368, 47985205297, 48026030170):
+            with self.subTest(run_id=run_id):
+                self.edit_run(FOCUSED_PATH, "id", run_id)
+                with self.assertRaisesRegex(ValueError, "PR-first workflow execution"):
+                    self.verify()
 
     def test_rejects_rerun_and_wrong_workflow(self):
         self.edit_run(FOCUSED_PATH, "run_attempt", 2)
@@ -204,6 +206,7 @@ class AdmissionRehearsal(unittest.TestCase):
                     controls_paths=CONTROL_PATHS)
         verify_source(".", **pins)
         for override in ({"source": BASE}, {"tree": pins["controls_tree"]},
+                         {"source": "77b15036f8accdf1059f39c5ea9cc19e4a1021f3"},
                          {"controls_paths": pins["controls_paths"] | {"app/build.gradle.kts"}}):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 verify_source(".", **dict(pins, **override))
