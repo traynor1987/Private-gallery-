@@ -55,10 +55,14 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Prepare SDK and build
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
-          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/original-command-tools"
-          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          if [[ "$NOVAOS_WHATS_UP_BUILD100" == true ]]; then
+            bash .github/scripts/prepare_build100_api37_sdk.sh
+          else
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+            mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/original-command-tools"
+            ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          fi
           bash scripts/prime_gradle95_ci.sh
           bash .github/scripts/retry_gradle_plugin_resolution.sh
           ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain

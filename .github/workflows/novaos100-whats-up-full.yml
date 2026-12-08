@@ -1,7 +1,7 @@
 name: NovaOS Build 100 What’s Up full Android 17 security
 on:
   push:
-    branches: [review/novaos100-whats-up-pr-first-checks-v8]
+    branches: [review/novaos100-whats-up-pr-first-checks-v9]
 permissions:
   contents: read
 env:
@@ -13,7 +13,7 @@ jobs:
     name: Exact-source What’s Up focused prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -42,7 +42,7 @@ jobs:
     needs: focused_prerequisite
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     permissions:
@@ -56,7 +56,7 @@ jobs:
     needs: final_four
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     uses: ./.github/workflows/novaos99-compare.yml
@@ -71,7 +71,7 @@ jobs:
       NOVAOS_WHATS_UP_FOCUSED_RECEIPT: ${{ needs.focused_prerequisite.outputs.receipt }}
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -100,10 +100,7 @@ jobs:
           printf '%s\n' "${NOVAOS_WHATS_UP_FOCUSED_RECEIPT:?}" > app/build/full99/focused-prerequisite.json
           git rev-parse HEAD > app/build/full99/source-sha.txt
           git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
-          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build99-command-tools"
-          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          bash .github/scripts/prepare_build100_api37_sdk.sh
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
       - name: Authenticate and verify same-run Compose plugin seed
         timeout-minutes: 5
@@ -231,7 +228,7 @@ jobs:
     name: Populated Build 99 to 100 debug upgrade
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' &&
           vars.NOVAOS_WHATS_UP_CONTROL_HEAD != '' && vars.NOVAOS_WHATS_UP_CONTROL_TREE != '' &&
           vars.NOVAOS_WHATS_UP_FOCUSED_WORKFLOW_ID != '' }}
     runs-on: ubuntu-24.04
@@ -251,10 +248,7 @@ jobs:
       - name: Set up Android 17 and verify unsigned upgrade context
         run: |
           bash scripts/verify_novaos_whats_up_context.sh debug
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
-          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-wave-b-upgrade-tools"
-          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          bash .github/scripts/prepare_build100_api37_sdk.sh
           mkdir -p app/build/whats-up-debug-upgrade
           printf '%s\n' "${NOVAOS_WHATS_UP_FOCUSED_RECEIPT:?}" > app/build/whats-up-debug-upgrade/focused-prerequisite.json
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/whats-up-debug-upgrade/android17-sdk.json

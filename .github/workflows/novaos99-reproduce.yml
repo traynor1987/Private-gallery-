@@ -80,10 +80,14 @@ jobs:
           mkdir -p app/build/full99
           git rev-parse HEAD > app/build/full99/source-sha.txt
           git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
-          mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build99-command-tools"
-          ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          if [[ "$NOVAOS_WHATS_UP_BUILD100" == true ]]; then
+            bash .github/scripts/prepare_build100_api37_sdk.sh
+          else
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmdline-tools;22.0"
+            mv "$ANDROID_HOME/cmdline-tools/latest" "$RUNNER_TEMP/previous-build99-command-tools"
+            ln -s "$ANDROID_HOME/cmdline-tools/22.0" "$ANDROID_HOME/cmdline-tools/latest"
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "emulator"
+          fi
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
       - name: Verify proposed socket retry on a disposable Linux endpoint
         if: env.TOR_PAIR_ONLY == 'true'
@@ -166,12 +170,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/full99/debug-alignment.txt
           sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > app/build/full99/debug-inputs.sha256
       - name: Verify pinned Compose plugin seed for v5
-        if: ${{ inputs.whats_up_build100 && github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' }}
+        if: ${{ inputs.whats_up_build100 && github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' }}
         run: |
           bash scripts/verify_novaos_whats_up_context.sh final-four
           python3 -B .github/scripts/prepare_build100_compose_seed.py seed
       - name: Upload verified same-run Compose plugin seed
-        if: ${{ inputs.whats_up_build100 && github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v8' && github.run_attempt == '1' }}
+        if: ${{ inputs.whats_up_build100 && github.ref == 'refs/heads/review/novaos100-whats-up-pr-first-checks-v9' && github.run_attempt == '1' }}
         uses: actions/upload-artifact@v4
         with:
           name: novaos100-v5-compose-seed
