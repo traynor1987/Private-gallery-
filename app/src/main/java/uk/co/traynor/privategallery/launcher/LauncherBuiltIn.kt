@@ -16,6 +16,7 @@ internal enum class LauncherBuiltIn(
     ARCADE(LauncherUtility.ARCADE.route, LauncherUtility.ARCADE.label, LauncherUtility.ARCADE),
     STORE(LauncherUtility.STORE.route, LauncherUtility.STORE.label, LauncherUtility.STORE),
     SAFE_NOTIFICATIONS("safe-notifications", "Safe Notifications"),
+    WHATS_UP("whats-up", "What’s Up"),
     PRIMARY_GALLERY("vault", "Primary Gallery"),
     NOTES(NovaCoreApp.NOTES),
     TASKS(NovaCoreApp.TASKS),
@@ -33,6 +34,7 @@ internal enum class LauncherBuiltIn(
     fun decision(session: SanctuarySession?): Decision = when {
         this == SANCTUARY -> Decision.ESSENTIAL
         session == null -> Decision.UNRESTRICTED
+        this == WHATS_UP -> Decision.UNAPPROVED
         session.allowsNovaApp(route) -> Decision.APPROVED
         else -> Decision.UNAPPROVED
     }
