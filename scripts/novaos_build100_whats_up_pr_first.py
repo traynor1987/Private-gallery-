@@ -32,6 +32,9 @@ V6_BASE_HEAD = "88aca060a6c3969a536812078ff072d370d4b079"
 V7_BASE = "4eb9914fd33d0d9d8e8e13d177bc8cd3d1380b49"
 V7_BASE_TREE = "629c09fed84e921b6e8a714291de2933ffd953a4"
 V7_BASE_HEAD = "8418309157e256bbaef5cae0f0edb3842a1e30bc"
+V8_BASE = "9551395476b7106e91754bbb8fca63162e435f88"
+V8_BASE_TREE = "3079ced6bbbfdb6131f86e9caac6bdf2cde8e9f0"
+V8_BASE_HEAD = "13e9fe81ce56f79362f410dc5e01d5d9925db5e7"
 LAUNCHER_TEST = "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
 LAUNCHER_TEST_ENTRY = "100644 blob e6790f75413a766fbc1aa2f51c0354b8f1ad1cfc"
 RETIRED_CANDIDATES = {
@@ -44,6 +47,7 @@ RETIRED_CANDIDATES = {
     "37ad86723922369f232a9563d1ad99b7b67c3c1a",
     "7450dd0c4f20fa658fdbc0e34cde73dad8dabd63",
     "26b45bb7b37c56d6e4672a30e11ec1b2116f8383",
+    "da80a4f037d30d0d93c7e2008cc3883afd05af0c",
 }
 RETIRED_RUNS = {
     47819734677, 47819734722, 47832634635, 47832634134, 47847958235, 47847958189,
@@ -51,11 +55,12 @@ RETIRED_RUNS = {
     47953459281, 47953459368, 47985205297, 48026030170,
     48048315769, 48048315887,
     48061428993, 48061429116,
+    48134115878, 48134115871,
 }
 ENGINEERING = "781dbb2eeb74add3e3636cad6afe56067864dc03"
 ENGINEERING_TREE = "a008a23f80be61c09eddf6e5d2584b753625b350"
-PR_BRANCH = "review/novaos100-whats-up-production-v8"
-CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v8"
+PR_BRANCH = "review/novaos100-whats-up-production-v9"
+CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v9"
 CI_REF = "refs/heads/" + CI_BRANCH
 REPO_ID = 1374324372
 FOCUSED_PATH = ".github/workflows/novaos100-whats-up-focused.yml"
@@ -119,12 +124,16 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
             and parents(repo, V7_BASE) == [V6_BASE, V7_BASE_HEAD]
             and parents(repo, V7_BASE_HEAD) == [V6_BASE],
             "The accepted PR #107 anchor differs from the independently reviewed controls")
-    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V7_BASE]
-            and parents(repo, merge) == [V7_BASE, controls] and parents(repo, source) == [merge],
+    require(commit_tree(repo, V8_BASE) == commit_tree(repo, V8_BASE_HEAD) == V8_BASE_TREE
+            and parents(repo, V8_BASE) == [V7_BASE, V8_BASE_HEAD]
+            and parents(repo, V8_BASE_HEAD) == [V7_BASE],
+            "The accepted PR #109 anchor differs from the independently reviewed controls")
+    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V8_BASE]
+            and parents(repo, merge) == [V8_BASE, controls] and parents(repo, source) == [merge],
             "Wrong controls or candidate ancestry")
     require(commit_tree(repo, controls) == commit_tree(repo, merge) == controls_tree
             and commit_tree(repo, source) == tree, "Wrong independently pinned source tree")
-    baseline = tree_entries(repo, V7_BASE)
+    baseline = tree_entries(repo, V8_BASE)
     change = tree_entries(repo, controls_tree)
     engineering = tree_entries(repo, ENGINEERING_TREE)
     candidate = tree_entries(repo, tree)
