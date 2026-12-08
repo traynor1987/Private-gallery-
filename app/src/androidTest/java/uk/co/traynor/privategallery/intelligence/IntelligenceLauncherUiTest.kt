@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.intelligence
 
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -7,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Dp
@@ -87,7 +90,31 @@ class IntelligenceLauncherUiTest {
         send("Open Hidden Vault")
         compose.onNodeWithText("That app is outside the assistant's approved destinations.").assertExists()
         send("Show my held messages")
-        compose.onNodeWithText("Open held messages?").assertIsDisplayed()
+        try {
+            compose.onNodeWithText("Open held messages?").assertIsDisplayed()
+        } catch (failure: AssertionError) {
+            val snapshot = runCatching {
+                val title = compose.onAllNodesWithText("Open held messages?").fetchSemanticsNodes()
+                val action = compose.onAllNodesWithText("Open Guardian").fetchSemanticsNodes()
+                val dialogs = compose.onAllNodes(isDialog()).fetchSemanticsNodes()
+                val input = compose.onAllNodesWithTag("intelligence-input").fetchSemanticsNodes().singleOrNull()
+                val inputEmpty = input?.config?.getOrNull(SemanticsProperties.EditableText)?.text?.isEmpty()
+                val window = compose.runOnUiThread {
+                    val decor = compose.activity.window.decorView
+                    "activityFocus=${decor.hasWindowFocus()} " +
+                        "imeVisible=${decor.rootWindowInsets?.isVisible(WindowInsets.Type.ime())} " +
+                        "activitySize=${decor.width}x${decor.height}"
+                }
+                "Held confirmation post-failure snapshot: dialogs=${dialogs.size} " +
+                    "titleBounds=${title.map { it.boundsInWindow }} " +
+                    "actionBounds=${action.map { it.boundsInWindow }} " +
+                    "inputEmpty=$inputEmpty $window"
+            }
+            failure.addSuppressed(AssertionError(snapshot.getOrElse {
+                "Held confirmation snapshot unavailable: ${it.javaClass.simpleName}"
+            }))
+            throw failure
+        }
         compose.onNodeWithText("Open Guardian").performClick()
         compose.runOnIdle { assertEquals(IntelligenceDestination.HELD, destinations.last()) }
     }
