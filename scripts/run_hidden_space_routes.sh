@@ -3,7 +3,7 @@ set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true ]]
 full_driver=false
-if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v6 ||
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v7 ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh hidden
     full_driver=true
