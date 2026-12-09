@@ -65,8 +65,14 @@ class HostedEnvironmentTest(unittest.TestCase):
                             "protection_rules": [{"type": "required_reviewers", "id": 43, "prevent_self_review": True,
                                                   "reviewers": [{"type": "User", "reviewer": REVIEWER}]}]}
         self.branch = {"name": intake.BRANCH, "protected": True}
+        self.effective = [
+            {"ruleset_id": rule_id, "type": kind, "ruleset_source_type": "Repository",
+             "ruleset_source": intake.REPOSITORY}
+            for rule_id, kind in sorted(intake.BRANCH_RULES)
+        ]
         self.policy = {"total_count": 1, "branch_policies": [{"id": 44, "type": "branch", "name": intake.BRANCH}]}
         self.api = api_for({"branches/release-controls%2Fnovaos-build100": self.branch,
+                            "rules/branches/release-controls%2Fnovaos-build100": self.effective,
                             endpoint: self.environment, endpoint + "/deployment-branch-policies": self.policy})
 
     def verify(self):
@@ -74,6 +80,17 @@ class HostedEnvironmentTest(unittest.TestCase):
 
     def test_exact_inert_branch_shape(self):
         self.assertEqual(self.verify()["deployment_branch_rule_id"], 44)
+
+    def test_other_ruleset_or_upstream_updates_are_rejected(self):
+        current = next(row for row in self.effective if row["type"] == "update")
+        proper_id = current["ruleset_id"]
+        current["ruleset_id"] = 100
+        with self.assertRaisesRegex(ValueError, "effective controls branch rules"):
+            self.verify()
+        current["ruleset_id"] = proper_id
+        current["parameters"] = {"update_allows_fetch_and_merge": True}
+        with self.assertRaisesRegex(ValueError, "effective controls branch rules"):
+            self.verify()
 
     def test_unprotected_branch_and_bypass_refuse(self):
         self.branch["protected"] = False

@@ -24,6 +24,11 @@ OWNER_LOGIN = "traynor1987"
 STAGED_CONTROLS = "76851a178d4a24a5ea1cbb3457dcfd071828f4b2"
 BRANCH = "release-controls/novaos-build100"
 REF = "refs/heads/" + BRANCH
+BRANCH_RULES = {
+    (29137557, "deletion"),
+    (29137557, "non_fast_forward"),
+    (29137569, "update"),
+}
 WORKFLOW_PATH = ".github/workflows/novaos-build100-protected.yml"
 WORKFLOW_ID = 443076032
 ENVIRONMENT = "novaos-build100-original-key-rehearsal"
@@ -146,9 +151,20 @@ def verify_review(api, marker, owner_run_time):
 
 
 def verify_environment(api, environment_id, reviewer_id):
-    branch = api.get("branches/" + quote(BRANCH, safe=""))
+    encoded_branch = quote(BRANCH, safe="")
+    branch = api.get("branches/" + encoded_branch)
     require(branch.get("name") == BRANCH and branch.get("protected") is True,
             "The dedicated controls branch is not protected")
+    effective = api.get("rules/branches/" + encoded_branch, per_page=100, page=1)
+    require(isinstance(effective, list) and len(effective) == len(BRANCH_RULES)
+            and {(rule.get("ruleset_id"), rule.get("type")) for rule in effective} == BRANCH_RULES
+            and all(rule.get("ruleset_source_type") == "Repository"
+                    and rule.get("ruleset_source") == REPOSITORY
+                    and (rule.get("parameters") in (None, {})
+                         or (rule.get("type") == "update"
+                             and rule.get("parameters") == {"update_allows_fetch_and_merge": False}))
+                    for rule in effective),
+            "The effective controls branch rules differ from the verified update, deletion and force-push guards")
     endpoint = f"environments/{ENVIRONMENT}"
     config = api.get(endpoint)
     require(positive_int(config.get("id")) and str(config["id"]) == environment_id
@@ -171,6 +187,7 @@ def verify_environment(api, environment_id, reviewer_id):
             and branches[0].get("name") == BRANCH and branches[0].get("type") == "branch"
             and positive_int(branches[0].get("id")), "The signer environment must allow exactly the controls branch")
     return {"environment_id": config["id"], "reviewer_rule_id": rules[0]["id"], "branch_protected": True,
+            "branch_ruleset_ids": sorted({ruleset_id for ruleset_id, _ in BRANCH_RULES}),
             "deployment_branch_rule_id": branches[0]["id"]}
 
 
