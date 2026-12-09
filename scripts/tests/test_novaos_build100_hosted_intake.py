@@ -1,5 +1,7 @@
 import copy
+from contextlib import redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 import subprocess
 from pathlib import Path
@@ -214,6 +216,39 @@ class DeviceWitnessTest(unittest.TestCase):
              patch.object(rehearsal, "shell", return_value="    versionCode=99 minSdk=37 targetSdk=37"):
             with self.assertRaisesRegex(ValueError, "Unexpected installed application version"):
                 rehearsal.installed_identity("a" * 64, "b" * 64, 100)
+
+
+class FixtureSignatureTest(unittest.TestCase):
+    def setUp(self):
+        self.tool = Path("/sdk/build-tools/36.0.0")
+        self.fixture = Path("/private/instrumentation.apk")
+        self.v2 = "Verified using v2 scheme (APK Signature Scheme v2): true"
+        self.count = "Number of signers: 1"
+        self.cert = f"Signer #1 certificate SHA-256 digest: {rehearsal.CERTIFICATE}"
+        self.stdout = "\n".join((self.v2, self.count, self.cert))
+
+    def test_verifies_the_same_sdk_range_used_for_signing(self):
+        result = subprocess.CompletedProcess([], 0, self.stdout, "")
+        with patch.object(rehearsal.subprocess, "run", return_value=result) as run, redirect_stdout(StringIO()) as log:
+            rehearsal.verify_fixture_signature(self.tool, self.fixture)
+        run.assert_called_once_with(
+            [str(self.tool / "apksigner"), "verify", "--min-sdk-version", "24", "--verbose", "--print-certs",
+             str(self.fixture)], capture_output=True, text=True)
+        self.assertEqual(log.getvalue().count("= PASS"), 4)
+
+    def test_each_signature_assertion_fails_closed_and_has_its_own_diagnostic(self):
+        for name, status, output in (
+            ("apksigner exit status", 1, self.stdout),
+            ("signer count", 0, self.stdout.replace(self.count, "Number of signers: 2")),
+            ("original certificate SHA-256", 0, self.stdout.replace(rehearsal.CERTIFICATE, "1" * 64)),
+            ("APK v2 signature", 0, self.stdout.replace(self.v2, self.v2.replace("true", "false"))),
+        ):
+            result = subprocess.CompletedProcess([], status, output, "")
+            with self.subTest(name=name), patch.object(rehearsal.subprocess, "run", return_value=result), \
+                 redirect_stdout(StringIO()) as log, self.assertRaisesRegex(ValueError, f"failed for {name}"):
+                rehearsal.verify_fixture_signature(self.tool, self.fixture)
+            self.assertIn(f"{name} = FAIL", log.getvalue())
+            self.assertEqual(log.getvalue().count("= PASS"), 3)
 
 
 if __name__ == "__main__":

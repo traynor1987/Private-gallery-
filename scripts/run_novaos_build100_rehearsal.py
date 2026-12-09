@@ -59,6 +59,26 @@ def installed_identity(package_hash, test_hash, code):
     return {"app_sha256": app, "instrumentation_sha256": fixture, "version_code": code}
 
 
+def verify_fixture_signature(tools, instrumentation):
+    # Match fixture signing and the Build 99 gate. API 37 alone does not exercise APK v2.
+    result = subprocess.run(
+        [str(tools / "apksigner"), "verify", "--min-sdk-version", "24", "--verbose", "--print-certs",
+         str(instrumentation)], capture_output=True, text=True)
+    fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", result.stdout, re.M)
+    counts = re.findall(r"^Number of signers: (\d+)$", result.stdout, re.M)
+    v2 = re.findall(r"^Verified using v2 scheme \(APK Signature Scheme v2\): (true|false)$", result.stdout, re.M)
+    checks = {
+        "apksigner exit status": (result.returncode == 0, str(result.returncode)),
+        "signer count": (counts == ["1"], ", ".join(counts) or "missing"),
+        "original certificate SHA-256": (fingerprints == [CERTIFICATE], ", ".join(fingerprints) or "missing"),
+        "APK v2 signature": (v2 == ["true"], ", ".join(v2) or "missing"),
+    }
+    for name, (passed, observed) in checks.items():
+        print(f"Fixture signature {name} = {'PASS' if passed else 'FAIL'} (observed {observed})", flush=True)
+    failed = [name for name, (passed, _) in checks.items() if not passed]
+    require(not failed, "Signed fixture verification failed for " + ", ".join(failed))
+
+
 def validate_fixture(tools, compiled, instrumentation):
     badging = subprocess.check_output([str(tools / "aapt"), "dump", "badging", str(instrumentation)], text=True)
     manifest = subprocess.check_output(
@@ -68,12 +88,7 @@ def validate_fixture(tools, compiled, instrumentation):
             and len(re.findall(r'A: android:targetPackage\([^)]*\)="' + re.escape(PACKAGE) + '"', manifest)) == 1
             and len(re.findall(r'A: android:name\([^)]*\)="androidx\.test\.runner\.AndroidJUnitRunner"', manifest)) == 1,
             "Signed fixture manifest does not target the reviewed production application")
-    signing = subprocess.check_output(
-        [str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(instrumentation)], text=True)
-    require(re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", signing, re.M) == [CERTIFICATE]
-            and "Number of signers: 1" in signing.splitlines()
-            and "Verified using v2 scheme (APK Signature Scheme v2): true" in signing.splitlines(),
-            "Signed fixture does not carry the original production certificate")
+    verify_fixture_signature(tools, instrumentation)
     verify_fixture_payload(compiled, instrumentation)
 
 
