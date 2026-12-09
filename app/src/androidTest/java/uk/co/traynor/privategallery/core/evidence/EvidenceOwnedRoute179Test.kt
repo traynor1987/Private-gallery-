@@ -54,7 +54,7 @@ class EvidenceOwnedRoute179Test {
   network.bindSocket(socket);socket.soTimeout=400;socket.send(DatagramPacket(bytes,bytes.size,InetAddress.getByName(host),port))
   try{socket.receive(DatagramPacket(ByteArray(1024),1024));fail("Sink returned data")}catch(expected:SocketTimeoutException){}
  }}
- private fun observation(network:Network?,unix:String?,onion:String?,path:String="/evidence"):JSONObject {
+ private fun observation(network:Network?,unix:String?,onion:String?,path:String="/evidence",torHandshakeTimeoutMs:Int=30_000):JSONObject {
   if(network!=null){
    if(path=="/evidence")return OwnedVpnFixtureClient178.evidence(app,network)
    val current={manager.getNetworkCapabilities(network)?.let{it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&it.ownerUid==Process.myUid()}==true}
@@ -65,7 +65,7 @@ class EvidenceOwnedRoute179Test {
     JSONObject(bytes.toString(Charsets.UTF_8))
    }}finally{client.connectionPool.evictAll();client.dispatcher.cancelAll();client.dispatcher.executorService.shutdown()}
   }
-  HiddenTorSockets.open(checkNotNull(unix),checkNotNull(onion),80).use{stream->
+  HiddenTorSockets.open(checkNotNull(unix),checkNotNull(onion),80,handshakeTimeoutMs=torHandshakeTimeoutMs).use{stream->
    stream.output.write("GET $path HTTP/1.1\r\nHost: $onion\r\nConnection: close\r\n\r\n".toByteArray());stream.output.flush()
    val bytes=stream.input.readNBytes(1_048_577);check(bytes.size<=1_048_576)
    val raw=bytes.toString(Charsets.UTF_8);check(raw.lineSequence().first().split(' ')[1]=="200")
@@ -149,6 +149,14 @@ class EvidenceOwnedRoute179Test {
      if(found==null)delay(100)
     }}
     return checkNotNull(found)
+   }
+   if(isTor){
+    // The host probe uses a different Tor client. Establish this Android client's
+    // circuit with a read-only fixture request before the first measured POST.
+    withContext(Dispatchers.IO){
+     observation(null,unix,onionUrl.host,"/evidence179/events",torHandshakeTimeoutMs=60_000).getJSONArray("events")
+    }
+    assertTrue(connected.current())
    }
    val response=connected.execute(request("success"));assertEquals(200,response.status);assertArrayEquals("evidence179-post-accepted\n".toByteArray(),response.bytes)
    result.put("response_sha256",sha(response.bytes));response.bytes.fill(0)
