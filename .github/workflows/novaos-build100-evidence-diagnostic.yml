@@ -1,0 +1,90 @@
+name: NovaOS Build 100 isolated Evidence Locker Tor revocation
+on:
+  push:
+    branches: [diagnostics/novaos-build100-vpn-readiness]
+    paths:
+      - .github/workflows/novaos-build100-evidence-diagnostic.yml
+      - .github/scripts/run_build100_evidence_diagnostic.sh
+permissions:
+  contents: read
+
+jobs:
+  evidence_diagnostic:
+    if: github.repository == 'traynor1987/Private-gallery-'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d7c8957b5033c29c3c1ebd3f7df30658b4d850a7
+          path: candidate
+          persist-credentials: false
+      - name: Verify exact candidate and instrumentation repair source
+        run: bash ../diagnostic/.github/scripts/run_build100_evidence_diagnostic.sh source
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('candidate/**/*.gradle*', 'candidate/gradle/libs.versions.toml', 'candidate/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Prepare API 37 and build debug app and test packages
+        run: |
+          set -euo pipefail
+          out=app/build/build100-evidence-diagnostic
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$out/android17-sdk.json"
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          ./gradlew assembleDebug assembleDebugAndroidTest -Pkotlin.incremental=false --no-daemon --console=plain
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/debug_apk_identity1762.py "$apk" > "$out/debug-package.txt"
+          sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$out/debug-inputs.sha256"
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Start disposable Tor onion fixture
+        id: fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tor curl wireguard-tools python3-venv
+          python3 -m venv "$RUNNER_TEMP/build100-evidence-python"
+          "$RUNNER_TEMP/build100-evidence-python/bin/python" -m pip install --disable-pip-version-check cryptography==50.0.2
+          echo "$RUNNER_TEMP/build100-evidence-python/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/build100-evidence-python/bin/python" scripts/ci_onion_probe.py --evidence179
+      - name: Exercise the exact Tor-revocation test on Android 17
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build100-evidence-diagnostic
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: cd candidate && bash ../diagnostic/.github/scripts/run_build100_evidence_diagnostic.sh exercise
+      - name: Stop the owned fixture and archive its observations
+        if: always() && steps.fixture.outcome != 'skipped'
+        run: python3 scripts/ci_onion_probe.py --stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build100-evidence-tor-diagnostic
+          if-no-files-found: error
+          path: |
+            candidate/app/build/build100-evidence-diagnostic
+            candidate/app/build/acceptance-diagnostics/onion-fixture
