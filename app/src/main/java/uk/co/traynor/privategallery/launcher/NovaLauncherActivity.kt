@@ -659,6 +659,7 @@ class NovaLauncherActivity : ComponentActivity() {
             when (builtIn) {
                 LauncherBuiltIn.SANCTUARY -> openSanctuary()
                 LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(GuardianInboxActivity.safeNotificationsIntent(this))
+                LauncherBuiltIn.WHATS_UP -> startActivity(GuardianInboxActivity.whatsUpIntent(this))
                 LauncherBuiltIn.PRIMARY_GALLERY -> startActivity(privateWorkspaceEntryIntent(this, primaryGallery = true))
                 else -> {
                     val coreApp = builtIn.coreApp
