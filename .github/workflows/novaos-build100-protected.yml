@@ -1,37 +1,130 @@
-name: NovaOS Build 100 inactive protected intake
+name: NovaOS Build 100 protected upgrade rehearsal
 on:
-  workflow_call: {}
+  push:
+    branches: [release-controls/novaos-build100]
+    paths: ['.novaos-build100-rehearsal-authorization.json']
 permissions: {}
-
-# This route cannot start rehearsal or signing. There is no production merge
-# approval for PR #90 or authenticated release authority in this draft.
+concurrency:
+  group: novaos-build100-protected-rehearsal
+  cancel-in-progress: false
 jobs:
-  admission_preflight:
-    name: Authenticated admission unavailable
-    if: ${{ false }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Refuse admission without trusted evidence custody
-        run: |
-          printf '%s\n' 'Build 100 requires live authenticated PR and CI collection, an at-use owner recheck, and device-bound upgrade evidence.' >&2
-          exit 1
-
   rehearsal:
-    name: Receipt-only rehearsal unavailable
-    if: ${{ false }}
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/release-controls/novaos-build100' &&
+      github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+      github.triggering_actor == 'traynor1987' && github.run_attempt == 1 &&
+      contains(github.event.head_commit.message, '[novaos-build100-rehearsal-authorization]')
+    name: Build 100 receipt-only protected rehearsal
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - name: Refuse protected rehearsal
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate the owner marker, exact review and successful unsigned evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
+          NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
         run: |
-          printf '%s\n' 'Build 100 rehearsal is inactive.' >&2
-          exit 1
-
-  production_signing:
-    name: Production signing unavailable
-    if: ${{ false }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Refuse production signing
+          root="$RUNNER_TEMP/novaos100-intake"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build100_hosted_intake.py . "$root/intake.json"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Prepare the authentic Build 99 baseline and compiled fixture without signing access
         run: |
-          printf '%s\n' 'Build 100 production signing is inactive.' >&2
-          exit 1
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          bash scripts/prepare_novaos_build100_hosted_inputs.sh "$RUNNER_TEMP/novaos100-intake"
+      - name: Recheck owner, review, evidence and pristine signer inputs
+        id: authorize
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
+          NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
+        run: |
+          root="$RUNNER_TEMP/novaos100-intake"
+          python3 -B scripts/novaos_build100_hosted_intake.py . "$root/intake.json" --recheck
+          test "$(git -C "$root/source" rev-parse HEAD)" = 2c4b3d89548a5c6376555816ba9c59f6a54907a4
+          test "$(git -C "$root/source" rev-parse 'HEAD^{tree}')" = 33b4c35967e53cfb64d90687d2ef42fd5616c4a8
+          source_status=$(git -C "$root/source" status --porcelain=v1 --untracked-files=all --ignored=matching)
+          test -z "$source_status"
+          sha256sum --check --status "$root/compiled-instrumentation.sha256"
+          printf 'authorized=true\n' >> "$GITHUB_OUTPUT"
+      - name: Verify the original certificate and sign the exact rehearsal inputs
+        if: steps.authorize.outputs.authorized == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE_BASE64:?Original signer missing}" "${STORE_PASSWORD:?Missing signer password}" "${KEY_ALIAS:?Missing signer alias}" "${KEY_PASSWORD:?Missing key password}"
+          root="$RUNNER_TEMP/novaos100-intake"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          umask 077
+          signer=$(mktemp -d "$root/key.XXXXXXXX")
+          trap 'rm -rf -- "$signer"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signer/original.jks"
+          unset KEYSTORE_BASE64
+          keytool -exportcert -keystore "$signer/original.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" -file "$signer/cert.der" >/dev/null
+          test "$(sha256sum "$signer/cert.der" | cut -d ' ' -f 1)" = 94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17
+          (
+            cd "$root/source"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE="$signer/original.jks"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD="$STORE_PASSWORD"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS="$KEY_ALIAS"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD="$KEY_PASSWORD"
+            unset STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+            ./gradlew lintRelease assembleRelease --stacktrace --no-daemon --console=plain
+          )
+          install -m 0400 "$root/source/app/build/outputs/apk/release/app-release.apk" "$root/candidate.apk"
+          "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --out "$root/instrumentation.apk" "$root/compiled-instrumentation.apk"
+          chmod 0400 "$root/instrumentation.apk"
+          sha256sum "$root/candidate.apk" "$root/instrumentation.apk" > "$root/signed.sha256"
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Rehearse the populated Build 99 to 100 in-app update on Android 17
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          PRODUCTION_UPGRADE: '1'
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos100-original-key-upgrade
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_build100_upgrade.sh
+      - name: Retain only the successful Build 100 rehearsal receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build100-rehearsal-receipt
+          path: ${{ runner.temp }}/novaos100-intake/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove all disposable key, APK and device verification files
+        if: always()
+        run: |
+          root="$RUNNER_TEMP/novaos100-intake"
+          trap 'rm -rf -- "$root"' EXIT
+          if [[ -f "$root/source/.git" ]]; then
+            git worktree remove --force -- "$root/source"
+          fi
