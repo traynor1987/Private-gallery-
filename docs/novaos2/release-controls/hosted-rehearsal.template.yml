@@ -1,0 +1,49 @@
+# Review-only template. The registered workflows are in .github/workflows.
+name: NovaOS Build 100 protected rehearsal preparation
+on:
+  push:
+    branches: [release-controls/novaos-build100]
+    paths: ['.novaos-build100-rehearsal-authorization.json']
+permissions: {}
+concurrency:
+  group: novaos-build100-protected-rehearsal
+  cancel-in-progress: false
+jobs:
+  admission_preflight:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind owner marker, independent review, environment and frozen unsigned evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_BUILD100_REVIEWED_CONTROLS_SHA: ${{ vars.NOVAOS_BUILD100_REVIEWED_CONTROLS_SHA }}
+          NOVAOS_BUILD100_INDEPENDENT_REVIEWER_ID: ${{ vars.NOVAOS_BUILD100_INDEPENDENT_REVIEWER_ID }}
+          NOVAOS_BUILD100_SIGNER_ENVIRONMENT_ID: ${{ vars.NOVAOS_BUILD100_SIGNER_ENVIRONMENT_ID }}
+          NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
+          NOVAOS_WHATS_UP_OPENING_SHA256: ${{ vars.NOVAOS_WHATS_UP_OPENING_SHA256 }}
+        run: |
+          umask 077
+          install -m 0700 -d "$RUNNER_TEMP/novaos100-intake"
+          python3 -B scripts/novaos_build100_hosted_intake.py . "$RUNNER_TEMP/novaos100-intake/intake.json"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare the pinned SDK and keyless rehearsal inputs
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prepare_novaos_build100_hosted_inputs.sh "$RUNNER_TEMP/novaos100-intake"
+      - name: Stop before the separately authorized signing boundary
+        run: |
+          printf '%s\n' 'Prepared keyless inputs. Verified exclusive signer custody and a separately approved signer invocation are required.' >&2
+          exit 1
