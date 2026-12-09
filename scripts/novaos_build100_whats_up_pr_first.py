@@ -38,6 +38,14 @@ V8_BASE_HEAD = "13e9fe81ce56f79362f410dc5e01d5d9925db5e7"
 V9_BASE = "21c501399a88d9058e57e9cba3c554d8332991b4"
 V9_BASE_TREE = "a3d49b08ffa17c98f0cb5e814c1501bca7a5af6e"
 V9_BASE_HEAD = "5d924ee101936e3b4b0bc0c2248fc4937a9c75e6"
+V10_BASE = "7eb961cc21f7ef106c6fc0203e88651e99aa0376"
+V10_BASE_TREE = "5160e6752cbd3bc3382c657d77131390888ee498"
+V10_BASE_HEAD = "204fe6573417109c3a679c85b2f8e248356db205"
+FIXTURE_BASE = "c8cea93bf1aaff44fc4a4bfca2737a6ea39dd1d1"
+FIXTURE_TREE = "c574665a632a1734593fad2975040f4fe0dc3169"
+FIXTURE_HEAD = "02481d3f5d9060d1f6507e70c1a7a0c86ed8a15d"
+FIXTURE_PATH = "app/src/androidTest/java/uk/co/traynor/privategallery/core/evidence/EvidenceOwnedRoute179Test.kt"
+FIXTURE_ENTRY = "100644 blob 3e7680f1c40d1fe227f0b78fc8bbc6b42eecb560"
 LAUNCHER_TEST = "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt"
 LAUNCHER_TEST_ENTRY = "100644 blob e6790f75413a766fbc1aa2f51c0354b8f1ad1cfc"
 RETIRED_CANDIDATES = {
@@ -52,6 +60,7 @@ RETIRED_CANDIDATES = {
     "26b45bb7b37c56d6e4672a30e11ec1b2116f8383",
     "da80a4f037d30d0d93c7e2008cc3883afd05af0c",
     "dda07dbcc76c5db1571c6a285b72d8b9f3bed9c7",
+    "d7c8957b5033c29c3c1ebd3f7df30658b4d850a7",
 }
 RETIRED_RUNS = {
     47819734677, 47819734722, 47832634635, 47832634134, 47847958235, 47847958189,
@@ -61,11 +70,12 @@ RETIRED_RUNS = {
     48061428993, 48061429116,
     48134115878, 48134115871,
     48145252235, 48145252340,
+    48160315251, 48160315226, 48316152139, 48319157349,
 }
 ENGINEERING = "781dbb2eeb74add3e3636cad6afe56067864dc03"
 ENGINEERING_TREE = "a008a23f80be61c09eddf6e5d2584b753625b350"
-PR_BRANCH = "review/novaos100-whats-up-production-v10"
-CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v10"
+PR_BRANCH = "review/novaos100-whats-up-production-v11"
+CI_BRANCH = "review/novaos100-whats-up-pr-first-checks-v11"
 CI_REF = "refs/heads/" + CI_BRANCH
 REPO_ID = 1374324372
 FOCUSED_PATH = ".github/workflows/novaos100-whats-up-focused.yml"
@@ -137,12 +147,23 @@ def verify_source(repo, *, controls, merge, controls_tree, controls_paths, sourc
             and parents(repo, V9_BASE) == [V8_BASE, V9_BASE_HEAD]
             and parents(repo, V9_BASE_HEAD) == [V8_BASE],
             "The accepted PR #111 anchor differs from the independently reviewed controls")
-    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [V9_BASE]
-            and parents(repo, merge) == [V9_BASE, controls] and parents(repo, source) == [merge],
+    require(commit_tree(repo, V10_BASE) == commit_tree(repo, V10_BASE_HEAD) == V10_BASE_TREE
+            and parents(repo, V10_BASE) == [V9_BASE, V10_BASE_HEAD]
+            and parents(repo, V10_BASE_HEAD) == [V9_BASE],
+            "The accepted PR #113 anchor differs from the independently reviewed controls")
+    require(commit_tree(repo, FIXTURE_BASE) == commit_tree(repo, FIXTURE_HEAD) == FIXTURE_TREE
+            and parents(repo, FIXTURE_BASE) == [V10_BASE, FIXTURE_HEAD]
+            and parents(repo, FIXTURE_HEAD) == [V10_BASE_HEAD],
+            "The accepted PR #115 fixture merge differs from the reviewed ancestry or tree")
+    baseline = tree_entries(repo, FIXTURE_TREE)
+    require(baseline.get(FIXTURE_PATH) == FIXTURE_ENTRY
+            and changed_paths(tree_entries(repo, V10_BASE_TREE), baseline) == {FIXTURE_PATH},
+            "The accepted PR #115 merge must contain only the reviewed fixture")
+    require(source not in RETIRED_CANDIDATES | {ENGINEERING} and parents(repo, controls) == [FIXTURE_BASE]
+            and parents(repo, merge) == [FIXTURE_BASE, controls] and parents(repo, source) == [merge],
             "Wrong controls or candidate ancestry")
     require(commit_tree(repo, controls) == commit_tree(repo, merge) == controls_tree
             and commit_tree(repo, source) == tree, "Wrong independently pinned source tree")
-    baseline = tree_entries(repo, V9_BASE)
     change = tree_entries(repo, controls_tree)
     engineering = tree_entries(repo, ENGINEERING_TREE)
     candidate = tree_entries(repo, tree)

@@ -18,7 +18,7 @@ from novaos_build100_whats_up_pr_first import (
     matches_workflow_path, one_page, verify_pr, verify_source,
 )
 
-# Exact v10 controls-only delta against PR #111.
+# Exact v11 verification-only delta against the PR #115 fixture merge.
 CONTROL_PATHS = {
     ".github/workflows/novaos100-whats-up-focused.yml",
     ".github/workflows/novaos100-whats-up-full.yml",
@@ -31,11 +31,9 @@ CONTROL_PATHS = {
     "scripts/run_hidden_space_routes.sh",
     "scripts/setup_hidden_vpn_fixture1762.sh",
     "scripts/tests/test_novaos_build100_whats_up_ci.py",
-    "scripts/tests/test_novaos_build100_whats_up_pr_first.py",
     "scripts/tests/test_novaos_build100_whats_up_pr_first_wiring.py",
     "scripts/verify_novaos_fixture_context.sh",
     "scripts/verify_novaos_whats_up_context.sh",
-    "scripts/verify_novaos_whats_up_prerequisite.py",
 }
 OPENING_FIELDS = {"number", "id", "source", "tree", "main", "created_at", "observed_at"}
 
