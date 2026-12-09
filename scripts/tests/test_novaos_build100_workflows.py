@@ -1,81 +1,58 @@
-import os
 from pathlib import Path
 import re
-import subprocess
-import textwrap
 import unittest
 
 
-WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-PROTECTED = "novaos-build100-protected.yml"
-PUBLICATION = "novaos-build100-publication.yml"
-REFUSALS = {
-    "rehearsal": "Build 100 rehearsal is inactive.",
-    "production_signing": "Build 100 production signing is inactive.",
-    "stable_publisher": "Build 100 publication is inactive.",
-}
+REPOSITORY = Path(__file__).resolve().parents[2]
+WORKFLOWS = REPOSITORY / ".github" / "workflows"
 
 
-def jobs(source):
-    pairs = re.split(r"(?m)^  ([a-z][a-z_]*):\n", source.split("\njobs:\n", 1)[1])
-    return dict(zip(pairs[1::2], pairs[2::2]))
-
-
-def script(job):
-    return textwrap.dedent(job.split("        run: |\n", 1)[1]).strip()
-
-
-class InactiveBuild100WorkflowTest(unittest.TestCase):
+class Build100WorkflowTest(unittest.TestCase):
     def setUp(self):
-        self.sources = {
-            name: (WORKFLOWS / name).read_text(encoding="utf-8")
-            for name in (PROTECTED, PUBLICATION)
-        }
+        self.rehearsal = (REPOSITORY / "docs/novaos2/release-controls/hosted-rehearsal.template.yml").read_text()
+        self.protected = (WORKFLOWS / "novaos-build100-protected.yml").read_text()
+        self.publication = (WORKFLOWS / "novaos-build100-publication.yml").read_text()
 
-    def test_only_inert_reusable_workflows_with_no_permissions(self):
-        for name, source in self.sources.items():
-            with self.subTest(workflow=name):
-                self.assertEqual(
-                    re.findall(r"(?m)^([a-z]+):", source),
-                    ["name", "on", "permissions", "jobs"],
-                )
-                self.assertIn("\non:\n  workflow_call: {}\npermissions: {}\n", source)
-                self.assertNotRegex(
-                    source,
-                    r"(?m)^ *(- +)?(?:uses|secrets|environment|needs|outputs|id-token|inputs):"
-                    r"|^ +permissions:"
-                    r"|\b(?:secrets\.|github\.token|GITHUB_TOKEN)\b|:\s*write(?:\s|$)",
-                )
-                for job in jobs(source).values():
-                    self.assertEqual(
-                        re.findall(r"(?m)^    if: (.*)$", job), ["${{ false }}"]
-                    )
-                    self.assertEqual(job.count("      - name: "), 1)
-                    self.assertEqual(job.count("        run: |\n"), 1)
+    def test_only_owner_marker_push_can_start_rehearsal(self):
+        self.assertIn("""\non:
+  push:
+    branches: [release-controls/novaos-build100]
+    paths: ['.novaos-build100-rehearsal-authorization.json']
+permissions: {}
+""", self.rehearsal)
+        for guard in (
+            "github.event_name == 'push'", "github.ref == 'refs/heads/release-controls/novaos-build100'",
+            "github.actor_id == '16270479'", "github.event.sender.id == 16270479",
+            "github.triggering_actor == 'traynor1987'", "github.run_attempt == 1",
+            "contains(github.event.head_commit.message, '[novaos-build100-rehearsal-authorization]')",
+        ):
+            self.assertIn(guard, self.rehearsal)
+        self.assertNotRegex(self.rehearsal, r"(?m)^ +environment:|:\s*write(?:\s|$)")
 
-    def test_separate_release_stages_can_only_refuse(self):
-        protected = jobs(self.sources[PROTECTED])
-        publication = jobs(self.sources[PUBLICATION])
-        self.assertEqual(set(protected), {"admission_preflight", "rehearsal", "production_signing"})
-        self.assertEqual(set(publication), {"stable_publisher"})
-        for job, message in REFUSALS.items():
-            with self.subTest(job=job):
-                body = script((protected | publication)[job])
-                self.assertEqual(body, f"printf '%s\\n' '{message}' >&2\nexit 1")
+    def test_secrets_appear_in_only_the_step_following_authorization(self):
+        before, signer_and_after = self.rehearsal.split("      - name: Verify the original certificate", 1)
+        signer, after = signer_and_after.split("      - name: Enable emulator acceleration", 1)
+        self.assertNotIn("secrets.", before + after)
+        self.assertCountEqual(re.findall(r"secrets\.(PRIVATE_GALLERY_SIGNING_[A-Z0-9_]+)", signer),
+                              ["PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64", "PRIVATE_GALLERY_SIGNING_STORE_PASSWORD",
+                               "PRIVATE_GALLERY_SIGNING_KEY_ALIAS", "PRIVATE_GALLERY_SIGNING_KEY_PASSWORD"])
+        self.assertIn("if: steps.authorize.outputs.authorized == 'true'", signer)
+        self.assertNotIn("github.token", signer)
+        self.assertIn("--recheck", before)
+        self.assertIn('sha256sum --check --status "$root/compiled-instrumentation.sha256"', before)
+        self.assertEqual(self.rehearsal.count("actions/upload-artifact@"), 1)
+        self.assertIn("path: ${{ runner.temp }}/novaos100-intake/receipt.json", after)
 
-    def test_hosted_preflight_refuses_even_with_a_local_bundle_and_asserted_success(self):
-        body = script(jobs(self.sources[PROTECTED])["admission_preflight"])
-        self.assertNotIn("novaos_build100_admission.py", body)
-        completed = subprocess.run(
-            ["bash", "-c", body],
-            env={"PATH": os.defpath, "observations_sha256": "a" * 64, "bundle_sha256": "b" * 64,
-                 "RELEASE_AUTHORITY": "PASS"},
-            capture_output=True,
-            check=False,
-            text=True,
-        )
-        self.assertEqual(completed.returncode, 1)
-        self.assertIn("live authenticated PR and CI collection", completed.stderr)
+    def test_registered_rehearsal_stays_inert_until_activation(self):
+        self.assertIn("\non:\n  workflow_call: {}\npermissions: {}\n", self.protected)
+        self.assertEqual(re.findall(r"(?m)^    if: (.*)$", self.protected), ["${{ false }}"] * 3)
+        self.assertNotIn("secrets.", self.protected)
+
+    def test_publication_stays_inert(self):
+        self.assertIn("\non:\n  workflow_call: {}\npermissions: {}\n", self.publication)
+        self.assertEqual(re.findall(r"(?m)^    if: (.*)$", self.publication), ["${{ false }}"])
+        self.assertIn("Build 100 publication is inactive.", self.publication)
+        self.assertNotRegex(self.publication, r"\b(?:secrets\.|github\.token|GITHUB_TOKEN)\b|:\s*write(?:\s|$)")
 
 
 if __name__ == "__main__":

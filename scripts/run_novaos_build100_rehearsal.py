@@ -121,6 +121,7 @@ def check_context(env, receipt):
             and env.get("GITHUB_RUN_ID") == str(receipt.get("run_id"))
             and env.get("GITHUB_SHA") == receipt.get("marker_commit") and receipt.get("stage") == STAGE
             and receipt.get("decision") == "rehearsal_inputs_verified"
+            and receipt.get("signer_custody") == "existing_repository_signer"
             and receipt.get("evidence", {}).get("source") == SOURCE and receipt["evidence"].get("tree") == TREE,
             "Requires the protected Build 100 rehearsal invocation and its same-run intake evidence")
 
@@ -176,6 +177,9 @@ def run(args, intake):
             "Android did not reject downgrade to the authenticated Build 99 APK")
     facts.update(stage=STAGE, result="PASS", source=SOURCE, tree=TREE, certificate_sha256=CERTIFICATE,
                  run_id=intake["run_id"], marker_commit=intake["marker_commit"],
+                 marker_sha256=intake["marker_sha256"], controls_commit=intake["controls_commit"],
+                 controls_tree=intake["controls_tree"], review=intake["review"],
+                 verification_artifacts=intake["evidence"]["artifacts"],
                  baseline_sha256=baseline_hash, candidate_sha256=candidate_hash,
                  instrumentation_sha256=fixture_hash, compiled_fixture_sha256=compiled_hash,
                  phases=phases, updater=update,

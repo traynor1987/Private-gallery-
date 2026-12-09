@@ -57,29 +57,22 @@ class HostedReviewTest(unittest.TestCase):
             intake.verify_review(self.api, self.marker, self.run_time)
 
 
-class HostedEnvironmentTest(unittest.TestCase):
+class HostedBranchRulesTest(unittest.TestCase):
     def setUp(self):
-        endpoint = "environments/" + intake.ENVIRONMENT
-        self.environment = {"id": 42, "name": intake.ENVIRONMENT, "can_admins_bypass": False,
-                            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
-                            "protection_rules": [{"type": "required_reviewers", "id": 43, "prevent_self_review": True,
-                                                  "reviewers": [{"type": "User", "reviewer": REVIEWER}]}]}
         self.branch = {"name": intake.BRANCH, "protected": True}
         self.effective = [
             {"ruleset_id": rule_id, "type": kind, "ruleset_source_type": "Repository",
              "ruleset_source": intake.REPOSITORY}
             for rule_id, kind in sorted(intake.BRANCH_RULES)
         ]
-        self.policy = {"total_count": 1, "branch_policies": [{"id": 44, "type": "branch", "name": intake.BRANCH}]}
         self.api = api_for({"branches/release-controls%2Fnovaos-build100": self.branch,
-                            "rules/branches/release-controls%2Fnovaos-build100": self.effective,
-                            endpoint: self.environment, endpoint + "/deployment-branch-policies": self.policy})
+                            "rules/branches/release-controls%2Fnovaos-build100": self.effective})
 
     def verify(self):
-        return intake.verify_environment(self.api, "42", REVIEWER["id"])
+        return intake.verify_branch_rules(self.api)
 
-    def test_exact_inert_branch_shape(self):
-        self.assertEqual(self.verify()["deployment_branch_rule_id"], 44)
+    def test_exact_branch_rules(self):
+        self.assertEqual(self.verify(), [29137557, 29137569])
 
     def test_other_ruleset_or_upstream_updates_are_rejected(self):
         current = next(row for row in self.effective if row["type"] == "update")
@@ -92,23 +85,22 @@ class HostedEnvironmentTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "effective controls branch rules"):
             self.verify()
 
-    def test_unprotected_branch_and_bypass_refuse(self):
+    def test_unprotected_branch_refuses(self):
         self.branch["protected"] = False
         with self.assertRaisesRegex(ValueError, "branch is not protected"):
             self.verify()
-        self.branch["protected"] = True
-        self.environment["can_admins_bypass"] = True
-        with self.assertRaisesRegex(ValueError, "admin bypass disabled"):
-            self.verify()
 
-    def test_wildcard_and_additional_policy_refuse(self):
-        self.policy["branch_policies"][0]["name"] = "release-controls/*"
-        with self.assertRaisesRegex(ValueError, "exactly the controls branch"):
-            self.verify()
-        self.policy["branch_policies"][0]["name"] = intake.BRANCH
-        self.policy["total_count"] = 2
-        with self.assertRaisesRegex(ValueError, "exactly the controls branch"):
-            self.verify()
+
+class AtUseRecheckTest(unittest.TestCase):
+    def test_changed_observation_time_is_allowed_but_evidence_or_review_change_fails(self):
+        original = {"review": {"reviewer": 123}, "evidence": {"verified_through_utc": "first", "source": "a"}}
+        live = copy.deepcopy(original)
+        live["evidence"]["verified_through_utc"] = "later"
+        self.assertIsNone(intake.verify_recheck(original, live))
+        for changed in ({**live, "review": {"reviewer": 456}},
+                        {**live, "evidence": {**live["evidence"], "source": "b"}}):
+            with self.assertRaisesRegex(ValueError, "At-use owner or verification evidence differs"):
+                intake.verify_recheck(original, changed)
 
 
 class GitOwnerMarkerTest(unittest.TestCase):
@@ -133,6 +125,10 @@ class GitOwnerMarkerTest(unittest.TestCase):
             (self.repo / "draft").write_text("inert")
             staged = self.commit("stage")
             (self.repo / "controls").write_text("reviewed")
+            for name in (intake.WORKFLOW_PATH, intake.REVIEWED_WORKFLOW):
+                path = self.repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("exact workflow")
             controls = self.commit("reviewed")
             marker = {"schema": 1, "stage": intake.STAGE, "pull_request": intake.PR_NUMBER,
                       "pull_request_id": intake.PR_ID, "source": source, "tree": tree, "controls_commit": controls,
@@ -142,8 +138,6 @@ class GitOwnerMarkerTest(unittest.TestCase):
             (self.repo / intake.MARKER).write_text(json.dumps(marker))
             head = self.commit("owner marker")
             env = {
-                "NOVAOS_BUILD100_REVIEWED_CONTROLS_SHA": controls,
-                "NOVAOS_BUILD100_INDEPENDENT_REVIEWER_ID": str(REVIEWER["id"]),
                 "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": intake.REPOSITORY,
                 "GITHUB_REPOSITORY_ID": str(intake.REPO_ID), "GITHUB_REF": intake.REF,
                 "GITHUB_SHA": head, "GITHUB_RUN_ID": "51", "GITHUB_RUN_ATTEMPT": "1",
@@ -152,13 +146,19 @@ class GitOwnerMarkerTest(unittest.TestCase):
                 "GITHUB_WORKFLOW_REF": f"{intake.REPOSITORY}/{intake.WORKFLOW_PATH}@{intake.REF}",
             }
             event = {"repository": REPO, "ref": intake.REF, "before": controls, "after": head, "created": False,
-                     "deleted": False, "forced": False, "sender": OWNER, "head_commit": {"id": head}}
+                     "deleted": False, "forced": False, "sender": OWNER,
+                     "head_commit": {"id": head, "message": intake.MARKER_MESSAGE}}
             with patch.multiple(intake, MAIN=main, SOURCE=source, TREE=tree, STAGED_CONTROLS=staged):
                 self.assertEqual(intake.read_marker(self.repo, env, event)[:3], (51, head, marker))
                 with self.assertRaisesRegex(ValueError, "owner marker-only push"):
                     intake.read_marker(self.repo, env, {**event, "sender": REVIEWER})
+                with self.assertRaisesRegex(ValueError, "owner marker-only push"):
+                    intake.read_marker(self.repo, env, {**event, "head_commit": {"id": head, "message": "no approval"}})
                 with self.assertRaisesRegex(ValueError, "owner or attempt"):
                     intake.read_marker(self.repo, {**env, "GITHUB_RUN_ATTEMPT": "2"}, event)
+                with patch.object(intake, "REVIEWED_WORKFLOW", "controls"), \
+                     self.assertRaisesRegex(ValueError, "differs from the reviewed rehearsal template"):
+                    intake.read_marker(self.repo, env, event)
                 (self.repo / "unexpected").write_text("added")
                 self.git("add", ".")
                 self.git("-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture",
@@ -166,7 +166,7 @@ class GitOwnerMarkerTest(unittest.TestCase):
                 amended = self.git("rev-parse", "HEAD")
                 with self.assertRaisesRegex(ValueError, "add only"):
                     intake.read_marker(self.repo, {**env, "GITHUB_SHA": amended, "GITHUB_WORKFLOW_SHA": amended},
-                                       {**event, "after": amended, "head_commit": {"id": amended}})
+                                       {**event, "after": amended, "head_commit": {**event["head_commit"], "id": amended}})
 
 
 class DeviceWitnessTest(unittest.TestCase):

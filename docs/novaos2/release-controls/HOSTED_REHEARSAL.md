@@ -1,20 +1,49 @@
-# Hosted Build 100 rehearsal wiring
+# Build 100 protected rehearsal
 
-The staged ref is `release-controls/novaos-build100` at `76851a178d4a24a5ea1cbb3457dcfd071828f4b2`. This follow-on is a local review draft. The registered protected intake and publication workflows stay disabled. The template sits outside the registered Actions directory and the job guard is false.
+The rehearsal uses the original repository signer from PR #88, an owner-only
+push to `release-controls/novaos-build100`, and the existing NovaOS updater.
+Production signing and publication are separate stages.
 
-| Part | Prepared behavior |
-| --- | --- |
-| Owner approval | A first-attempt owner push to the exact controls ref adds only the rehearsal authorization JSON. Native repository, sender, actor, run and workflow identities must match. The marker names PR #117, its exact source/tree, the externally pinned reviewed controls/tree/patch and the actual independent review. |
-| Independent review | A later, distinct reviewer with current repository access approves the exact controls commit in a separate controls PR. The reviewer ID is independently configured for the owner-designated role. The latest effective GitHub decision, review identity and submission time must match. This draft uses GitHub review evidence. A procedural review route would need an authenticated provider. |
-| Environment | The intake checks the controls branch has the verified effective rulesets `29137557` and `29137569` for deletion, non-fast-forward updates and owner updates. It also verifies the environment ID, the exact branch-only policy, selected independent reviewer, self-review prevention and admin bypass setting. It rechecks those records and the current run/ref after gathering the exact successful PR #117 evidence. |
-| Keyless preparation | Fetch and verify the authentic published Build 99 assets and certificate, check out the frozen candidate, compile the reviewed instrumented fixture from Build 99 source, verify its target manifest and bind the compilation, fixture, manifest and intake hashes. |
-| Populated rehearsal | The runner consumes already-signed candidate and fixture inputs bound to an authorized invocation. It checks original signing continuity, the exact fixture payload, API 37, Tor, backup exclusions, alignment and OCR packaging. It measures installed app and fixture hashes around each phase, exercises the Build 99 updater, verifies populated state across process restart and checks Android rejects downgrade. It emits a receipt only after the checks pass. |
+The exact workflow is prepared in `hosted-rehearsal.template.yml`. Activation
+requires a separately approved controls change that copies it byte-for-byte
+to `.github/workflows/novaos-build100-protected.yml` on the controls ref.
 
-## Requirements for a real invocation
+## Admission
 
-1. Review an activation diff that places the workflow on the protected controls ref. Establish effective ref update restrictions, protection against deletion and force push, and an authenticated non-owner reviewer for the exact controls input. The reviewed branch update and owner-only marker push must be compatible with those protections.
-2. Verify the original signer is confined to the approved protected environment. The public environment and branch rule APIs can establish the selected branch, effective rule IDs and reviewer gate. Verify the full bypass lists and the repository and environment secret metadata through authenticated administrative access. Account for the existing historical consumers and any runs that already acquired the repository-scoped secrets. Confirm recoverability of the original credential set before removing repository-wide access. Verify the reviewed workflow is the only consumer of the protected signer environment on its authorized ref.
-3. Bind the keyless preparation and reviewed compile receipt to the same authorized signing invocation, and repeat the live intake and environment checks immediately before any original-key access. Pass only the exact compiled and signed hashes to the receipt-only runner. Its local JSON and caller-supplied digests link already authorized evidence and do not authorize access to the key.
-4. Separately approve the populated Build 99 → 100 rehearsal. Keep the signed APKs, temporary key material and device state within the disposable invocation. Retain the allowlisted receipt. A successful rehearsal would still require later separate approvals for merging, production signing and publication.
+- Independently review the exact workflow and controls commit in a controls
+  pull request with the protected ref as its base. Record the eligible
+  non-owner reviewer's GitHub review of that commit.
+- On the protected ref, the owner authorizes one rehearsal by pushing a single
+  child of that reviewed commit. The only changed file is
+  `.novaos-build100-rehearsal-authorization.json`. The commit message includes
+  `[novaos-build100-rehearsal-authorization]`. The marker records the schema
+  and stage, exact PR #117 and its ID, source and tree, exact controls commit
+  and tree, the controls diff digest against `76851a178`, plus the controls PR,
+  review and reviewer IDs. The workflow verifies the real push and first
+  attempt, the review and current eligibility, and the existing controls
+  branch protection.
+- Replay the pinned, successful verification archives and check the live
+  release baseline. The source stays at
+  `2c4b3d89548a5c6376555816ba9c59f6a54907a4` with tree
+  `33b4c35967e53cfb64d90687d2ef42fd5616c4a8`. The focused run is
+  `48327149036`. The full and populated unsigned upgrade evidence comes
+  from `48327149000`. Recheck the same authority, evidence and prepared
+  hashes immediately before the only step that references signing credentials.
 
-The review-only template stops after keyless preparation. It contains no signer step, signer credentials or output that authorizes signing. No owner marker or independent GitHub approval is fabricated by the local draft.
+## Rehearsal
+
+Verify the original certificate from the same repository signing credentials
+used by PR #88. Sign the frozen APK and the reviewed instrumentation fixture
+on the disposable GitHub runner. Install the authentic Build 99 APK, seed
+synthetic encrypted state, and upgrade through the in-app updater on Android
+17. Verify package identity, the installed APK and fixture hashes, Tor and OCR
+packaging, backup exclusions, encrypted state, default Home retention,
+restart and downgrade refusal. Upload only the successful JSON receipt.
+Original-key use requires separate owner authorization after review.
+
+## Future infrastructure
+
+Audit and isolate repository-wide signing credential access separately.
+Verify a recoverable encrypted owner backup of the original keystore and its
+associated credentials by comparing its public certificate with the
+published Build 99 certificate in an owner-controlled recovery check.
