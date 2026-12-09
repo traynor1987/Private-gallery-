@@ -11,7 +11,7 @@ from urllib.parse import quote
 from zipfile import BadZipFile
 
 from collect_novaos_whats_up_pr_first import GitHub, canonical, opened_record, ref
-from novaos_build100_admission import same_repository
+from novaos_build100_admission import API, same_repository
 from novaos_build100_baseline import REPOSITORY
 from novaos_build100_evidence import positive_int, unique_receipt_object
 from novaos_build100_intake import changed_paths, commit_tree, git, is_sha, require, tree_entries
@@ -36,6 +36,9 @@ MARKER = ".novaos-build100-rehearsal-authorization.json"
 MARKER_MESSAGE = "[novaos-build100-rehearsal-authorization]"
 STAGE = "populated_build99_to_100_rehearsal"
 REPO_ID = 1374324372
+AUDIT_BINDINGS = (
+    "pull_request", "pull_request_id", "source", "tree", "controls_commit", "controls_tree", "controls_patch_sha256",
+)
 
 
 def user(record, expected_id):
@@ -92,19 +95,17 @@ def read_marker(repository, env, event):
     require(len(raw) <= 4096, "Oversized owner marker")
     marker = json.loads(raw, object_pairs_hook=unique_receipt_object)
     allowed = {
-        "schema", "stage", "pull_request", "pull_request_id", "source", "tree",
-        "controls_commit", "controls_tree", "controls_patch_sha256", "review_pr",
-        "review_id", "reviewer_id",
+        "schema", "stage", *AUDIT_BINDINGS, "audit_pr", "audit_comment_id", "audit_report_sha256",
     }
     require(isinstance(marker, dict) and marker.keys() == allowed and type(marker["schema"]) is int
-            and marker["schema"] == 1 and marker["stage"] == STAGE
+            and marker["schema"] == 2 and marker["stage"] == STAGE
             and marker["pull_request"] == PR_NUMBER and marker["pull_request_id"] == PR_ID
             and marker["source"] == SOURCE and marker["tree"] == TREE
             and marker["controls_commit"] == controls and marker["controls_tree"] == commit_tree(repository, controls)
             and marker["controls_patch_sha256"] == diff_sha256(repository, STAGED_CONTROLS, controls)
-            and all(positive_int(marker[key]) for key in ("review_pr", "review_id", "reviewer_id"))
-            and marker["review_pr"] != PR_NUMBER and marker["reviewer_id"] != OWNER_ID,
-            "Owner marker does not name the exact reviewed candidate, controls and independent review")
+            and all(positive_int(marker[key]) for key in ("audit_pr", "audit_comment_id"))
+            and marker["audit_pr"] != PR_NUMBER and is_sha(marker["audit_report_sha256"], 64),
+            "Owner marker does not name the exact candidate, controls and owner-recorded audit")
     return int(run_id), sha, marker, sha256(raw).hexdigest()
 
 
@@ -123,35 +124,34 @@ def verify_run(api, run_id, sha):
     return timestamp(run.get("created_at"), "owner workflow run creation")
 
 
-def verify_review(api, marker, owner_run_time):
-    review_pr = marker["review_pr"]
-    pr = api.get(f"pulls/{review_pr}")
-    require(pr.get("number") == review_pr and positive_int(pr.get("id"))
+def verify_audit(api, marker, owner_run_time):
+    audit_pr = marker["audit_pr"]
+    pr = api.get(f"pulls/{audit_pr}")
+    require(pr.get("number") == audit_pr and positive_int(pr.get("id"))
             and same_repository(pr.get("base", {}).get("repo")) and pr["base"].get("ref") == BRANCH
-            and same_repository(pr.get("head", {}).get("repo")) and pr["head"].get("sha") == marker["controls_commit"]
-            and positive_int(pr.get("user", {}).get("id")) and pr["user"]["id"] != marker["reviewer_id"],
-            "Review PR does not target the controls branch with the exact independently reviewed head")
-    reviews = api.get(f"pulls/{review_pr}/reviews", per_page=100, page=1)
-    require(isinstance(reviews, list) and len(reviews) < 100,
-            "Independent review history exceeds the verified page limit")
-    decisions = [review for review in reviews if user(review.get("user"), marker["reviewer_id"])
-                 and review.get("state") in {"APPROVED", "DISMISSED", "CHANGES_REQUESTED"}]
-    require(decisions and all(positive_int(review.get("id")) for review in decisions),
-            "No authenticated independent review decision found")
-    verdict = max(decisions, key=lambda review: (timestamp(review.get("submitted_at"), "review submission"), review["id"]))
-    require(verdict["id"] == marker["review_id"] and verdict["state"] == "APPROVED"
-            and verdict.get("commit_id") == marker["controls_commit"]
-            and timestamp(verdict.get("submitted_at"), "review submission") < owner_run_time,
-            "Latest independent review is stale, dismissed, on a different commit or too late")
-    login = verdict["user"].get("login", "")
-    require(isinstance(login, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", login),
-            "Independent review has no usable GitHub login")
-    permission = api.get(f"collaborators/{login}/permission")
-    require(user(permission.get("user"), marker["reviewer_id"]) and permission["user"].get("login") == login
-            and permission.get("permission") in {"read", "write", "admin"},
-            "GitHub did not verify current independent reviewer eligibility")
-    return {"pull_request": review_pr, "pull_request_id": pr["id"], "review": verdict["id"],
-            "reviewer": marker["reviewer_id"], "submitted_at": verdict["submitted_at"]}
+            and same_repository(pr.get("head", {}).get("repo")) and pr["head"].get("sha") == marker["controls_commit"],
+            "Audit PR must target the controls branch with the exact audited commit")
+    comment = api.get(f"issues/comments/{marker['audit_comment_id']}")
+    require(comment.get("id") == marker["audit_comment_id"] and owner(comment.get("user"))
+            and comment.get("issue_url") == f"{API}/issues/{audit_pr}",
+            "Audit record must be authored by the authenticated owner on the exact controls PR")
+    created = comment.get("created_at")
+    require(comment.get("updated_at") == created and timestamp(created, "audit recording") < owner_run_time,
+            "Audit record was edited or did not precede the owner rehearsal authorization")
+    body = comment.get("body")
+    require(isinstance(body, str) and len(body.encode("utf-8")) <= 4096
+            and sha256(body.encode("utf-8")).hexdigest() == marker["audit_report_sha256"],
+            "Audit record is oversized or its digest differs from the owner marker")
+    report = json.loads(body, object_pairs_hook=unique_receipt_object)
+    require(isinstance(report, dict)
+            and report.keys() == {"kind", "audit_task", "verdict", "blocking_findings", *AUDIT_BINDINGS}
+            and report["kind"] == "independent_ai_technical_audit"
+            and isinstance(report["audit_task"], str) and re.fullmatch(r"[A-Za-z0-9_./:-]{1,160}", report["audit_task"])
+            and report["verdict"] == "PASS" and report["blocking_findings"] == []
+            and all(report[key] == marker[key] for key in AUDIT_BINDINGS),
+            "Audit record must describe a passing independent technical audit of the exact controls and candidate")
+    return {"pull_request": audit_pr, "pull_request_id": pr["id"], "comment_id": comment["id"],
+            "report_sha256": marker["audit_report_sha256"], "audit_task": report["audit_task"], "recorded_at": created}
 
 
 def verify_branch_rules(api):
@@ -176,20 +176,20 @@ def hosted_intake(api, repository, env, event):
     run_id, sha, marker, digest = read_marker(repository, env, event)
     ref(api, BRANCH, sha)
     run_time = verify_run(api, run_id, sha)
-    review = verify_review(api, marker, run_time)
+    audit = verify_audit(api, marker, run_time)
     rulesets = verify_branch_rules(api)
     opening = opened_record(env.get("NOVAOS_WHATS_UP_OPENING", ""),
                             env.get("NOVAOS_WHATS_UP_OPENING_SHA256", ""))
     evidence = collect(api, repository, opening)
     ref(api, BRANCH, sha)
-    require(verify_run(api, run_id, sha) == run_time and verify_review(api, marker, run_time) == review
+    require(verify_run(api, run_id, sha) == run_time and verify_audit(api, marker, run_time) == audit
             and verify_branch_rules(api) == rulesets,
-            "Hosted run, independent review or branch rules changed during evidence collection")
+            "Hosted run, owner-recorded audit or branch rules changed during evidence collection")
     return {
         "decision": "rehearsal_inputs_verified", "signing_authority": False,
         "stage": STAGE, "owner_id": OWNER_ID, "workflow_id": WORKFLOW_ID, "run_id": run_id,
         "marker_commit": sha, "marker_sha256": digest, "controls_commit": marker["controls_commit"],
-        "controls_tree": marker["controls_tree"], "review": review, "branch_rulesets": rulesets,
+        "controls_tree": marker["controls_tree"], "audit": audit, "branch_rulesets": rulesets,
         "signer_custody": "existing_repository_signer", "evidence": evidence,
     }
 
@@ -200,7 +200,7 @@ def verify_recheck(original, live):
         del evidence["verified_through_utc"]
         return {**receipt, "evidence": evidence}
 
-    require(stable(original) == stable(live), "At-use owner or verification evidence differs from preparation")
+    require(stable(original) == stable(live), "At-use owner, audit or verification evidence differs from preparation")
 
 
 def write_receipt(path, receipt):

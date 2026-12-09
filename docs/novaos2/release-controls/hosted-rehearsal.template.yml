@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
-      - name: Authenticate the owner marker, exact review and successful unsigned evidence
+      - name: Authenticate the owner marker, recorded audit and successful unsigned evidence
         env:
           GH_TOKEN: ${{ github.token }}
           NOVAOS_WHATS_UP_OPENING: ${{ vars.NOVAOS_WHATS_UP_OPENING }}
@@ -46,7 +46,7 @@ jobs:
           bash .github/scripts/prepare_build100_api37_sdk.sh
           bash scripts/prime_gradle95_ci.sh
           bash scripts/prepare_novaos_build100_hosted_inputs.sh "$RUNNER_TEMP/novaos100-intake"
-      - name: Recheck owner, review, evidence and pristine signer inputs
+      - name: Recheck owner, audit, evidence and pristine signer inputs
         id: authorize
         env:
           GH_TOKEN: ${{ github.token }}

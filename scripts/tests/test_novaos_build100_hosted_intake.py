@@ -1,4 +1,5 @@
 import copy
+from hashlib import sha256
 import json
 import subprocess
 from pathlib import Path
@@ -11,7 +12,7 @@ import run_novaos_build100_rehearsal as rehearsal
 
 
 REPO = {"id": intake.REPO_ID, "full_name": intake.REPOSITORY}
-REVIEWER = {"id": 1234, "type": "User", "login": "reviewer"}
+OTHER_USER = {"id": 1234, "type": "User", "login": "other-user"}
 OWNER = {"id": intake.OWNER_ID, "type": "User", "login": intake.OWNER_LOGIN}
 REVIEWED = "a" * 40
 
@@ -22,39 +23,72 @@ def api_for(mapping):
     return api
 
 
-class HostedReviewTest(unittest.TestCase):
+class HostedAuditTest(unittest.TestCase):
     def setUp(self):
-        self.marker = {"review_pr": 118, "review_id": 1001, "reviewer_id": REVIEWER["id"],
-                       "controls_commit": REVIEWED}
-        self.review = {"id": 1001, "user": REVIEWER, "state": "APPROVED", "commit_id": REVIEWED,
-                       "submitted_at": "2026-12-09T17:00:00Z"}
+        self.marker = {"audit_pr": 118, "audit_comment_id": 1001, "controls_commit": REVIEWED,
+                       "controls_tree": "b" * 40, "controls_patch_sha256": "c" * 64,
+                       "pull_request": intake.PR_NUMBER, "pull_request_id": intake.PR_ID,
+                       "source": intake.SOURCE, "tree": intake.TREE}
+        self.report = {key: self.marker[key] for key in intake.AUDIT_BINDINGS} | {
+            "kind": "independent_ai_technical_audit", "audit_task": "/root/fixture-audit",
+            "verdict": "PASS", "blocking_findings": [],
+        }
+        recorded_at = "2026-12-09T17:00:00Z"
+        self.comment = {"id": 1001, "user": OWNER, "issue_url": f"{intake.API}/issues/118",
+                        "created_at": recorded_at, "updated_at": recorded_at}
+        self.pr = {"number": 118, "id": 1235, "base": {"repo": REPO, "ref": intake.BRANCH},
+                   "head": {"repo": REPO, "sha": REVIEWED}}
+        self.record_report(self.report)
         self.api = api_for({
-            "pulls/118": {"number": 118, "id": 1235, "user": OWNER,
-                          "base": {"repo": REPO, "ref": intake.BRANCH},
-                          "head": {"repo": REPO, "sha": REVIEWED}},
-            "pulls/118/reviews": [self.review],
-            "collaborators/reviewer/permission": {"user": REVIEWER, "permission": "read"},
+            "pulls/118": self.pr,
+            "issues/comments/1001": self.comment,
         })
         self.run_time = intake.timestamp("2026-12-09T17:10:00Z", "test")
 
-    def test_exact_review_uses_actual_eligible_identity(self):
-        self.assertEqual(intake.verify_review(self.api, self.marker, self.run_time)["review"], 1001)
+    def record_report(self, report):
+        self.comment["body"] = json.dumps(report)
+        self.marker["audit_report_sha256"] = sha256(self.comment["body"].encode()).hexdigest()
 
-    def test_newer_changes_requested_refuses(self):
-        current = {"id": 1002, "user": REVIEWER, "state": "CHANGES_REQUESTED", "commit_id": REVIEWED,
-                   "submitted_at": "2026-12-09T17:05:00Z"}
-        read = self.api.get.side_effect
-        self.api.get.side_effect = lambda endpoint, **kw: (
-            [self.review, current] if endpoint.endswith("/reviews") else read(endpoint, **kw))
-        with self.assertRaisesRegex(ValueError, "Latest independent review"):
-            intake.verify_review(self.api, self.marker, self.run_time)
+    def verify(self):
+        return intake.verify_audit(self.api, self.marker, self.run_time)
 
-    def test_revoked_collaborator_refuses(self):
-        read = self.api.get.side_effect
-        self.api.get.side_effect = lambda endpoint, **kw: (
-            {"user": REVIEWER, "permission": "none"} if endpoint.endswith("/permission") else read(endpoint, **kw))
-        with self.assertRaisesRegex(ValueError, "eligibility"):
-            intake.verify_review(self.api, self.marker, self.run_time)
+    def test_exact_passing_audit_checks_owner_and_bound_record(self):
+        audit = self.verify()
+        self.assertEqual(audit["comment_id"], 1001)
+        self.assertEqual(audit["report_sha256"], self.marker["audit_report_sha256"])
+        self.assertEqual([request.args[0] for request in self.api.get.call_args_list],
+                         ["pulls/118", "issues/comments/1001"])
+
+    def test_wrong_author_or_pr_refuses(self):
+        for edits in ({"user": OTHER_USER}, {"issue_url": f"{intake.API}/issues/119"}):
+            with self.subTest(edits=edits), patch.dict(self.comment, edits), \
+                 self.assertRaisesRegex(ValueError, "authenticated owner on the exact controls PR"):
+                self.verify()
+        self.pr["head"]["sha"] = "d" * 40
+        with self.assertRaisesRegex(ValueError, "exact audited commit"):
+            self.verify()
+
+    def test_edited_or_late_record_refuses(self):
+        late = "2026-12-09T17:10:00Z"
+        for edits in ({"updated_at": late}, {"created_at": late, "updated_at": late}):
+            with self.subTest(edits=edits), patch.dict(self.comment, edits), \
+                 self.assertRaisesRegex(ValueError, "edited or did not precede"):
+                self.verify()
+
+    def test_deleted_or_digest_changed_record_refuses(self):
+        with patch.object(self.api, "get", side_effect=[self.pr, {}]), \
+             self.assertRaisesRegex(ValueError, "authenticated owner on the exact controls PR"):
+            self.verify()
+        self.comment["body"] += "\n"
+        with self.assertRaisesRegex(ValueError, "digest differs"):
+            self.verify()
+
+    def test_nonpassing_report_or_stale_candidate_and_controls_refuse(self):
+        for edits in ({"verdict": "HOLD"}, {"blocking_findings": ["unresolved"]}, {"source": "d" * 40},
+                      {"controls_patch_sha256": "e" * 64}, {"audit_task": ""}):
+            with self.subTest(edits=edits), self.assertRaisesRegex(ValueError, "passing independent technical audit"):
+                self.record_report({**self.report, **edits})
+                self.verify()
 
 
 class HostedBranchRulesTest(unittest.TestCase):
@@ -92,14 +126,14 @@ class HostedBranchRulesTest(unittest.TestCase):
 
 
 class AtUseRecheckTest(unittest.TestCase):
-    def test_changed_observation_time_is_allowed_but_evidence_or_review_change_fails(self):
-        original = {"review": {"reviewer": 123}, "evidence": {"verified_through_utc": "first", "source": "a"}}
+    def test_changed_observation_time_is_allowed_but_evidence_or_audit_change_fails(self):
+        original = {"audit": {"comment_id": 123}, "evidence": {"verified_through_utc": "first", "source": "a"}}
         live = copy.deepcopy(original)
         live["evidence"]["verified_through_utc"] = "later"
         self.assertIsNone(intake.verify_recheck(original, live))
-        for changed in ({**live, "review": {"reviewer": 456}},
+        for changed in ({**live, "audit": {"comment_id": 456}},
                         {**live, "evidence": {**live["evidence"], "source": "b"}}):
-            with self.assertRaisesRegex(ValueError, "At-use owner or verification evidence differs"):
+            with self.assertRaisesRegex(ValueError, "At-use owner, audit or verification evidence differs"):
                 intake.verify_recheck(original, changed)
 
 
@@ -130,11 +164,11 @@ class GitOwnerMarkerTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("exact workflow")
             controls = self.commit("reviewed")
-            marker = {"schema": 1, "stage": intake.STAGE, "pull_request": intake.PR_NUMBER,
+            marker = {"schema": 2, "stage": intake.STAGE, "pull_request": intake.PR_NUMBER,
                       "pull_request_id": intake.PR_ID, "source": source, "tree": tree, "controls_commit": controls,
                       "controls_tree": self.git("rev-parse", "HEAD^{tree}"),
                       "controls_patch_sha256": intake.diff_sha256(self.repo, staged, controls),
-                      "review_pr": 118, "review_id": 1001, "reviewer_id": REVIEWER["id"]}
+                      "audit_pr": 118, "audit_comment_id": 1001, "audit_report_sha256": "a" * 64}
             (self.repo / intake.MARKER).write_text(json.dumps(marker))
             head = self.commit("owner marker")
             env = {
@@ -151,7 +185,7 @@ class GitOwnerMarkerTest(unittest.TestCase):
             with patch.multiple(intake, MAIN=main, SOURCE=source, TREE=tree, STAGED_CONTROLS=staged):
                 self.assertEqual(intake.read_marker(self.repo, env, event)[:3], (51, head, marker))
                 with self.assertRaisesRegex(ValueError, "owner marker-only push"):
-                    intake.read_marker(self.repo, env, {**event, "sender": REVIEWER})
+                    intake.read_marker(self.repo, env, {**event, "sender": OTHER_USER})
                 with self.assertRaisesRegex(ValueError, "owner marker-only push"):
                     intake.read_marker(self.repo, env, {**event, "head_commit": {"id": head, "message": "no approval"}})
                 with self.assertRaisesRegex(ValueError, "owner or attempt"):

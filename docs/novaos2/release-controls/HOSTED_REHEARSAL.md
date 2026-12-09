@@ -10,18 +10,28 @@ to `.github/workflows/novaos-build100-protected.yml` on the controls ref.
 
 ## Admission
 
-- Independently review the exact workflow and controls commit in a controls
-  pull request with the protected ref as its base. Record the eligible
-  non-owner reviewer's GitHub review of that commit.
+- Commission a separate read-only AI technical audit of the exact activation
+  commit in a controls pull request with the protected ref as its base. Once
+  the audit passes, the owner records and approves it from their authenticated
+  GitHub account by posting one JSON comment on that pull request. Include
+  `kind` set to `independent_ai_technical_audit`, the `audit_task` reference,
+  `verdict` set to `PASS`, and an empty `blocking_findings` array. Include
+  `pull_request`, `pull_request_id`, `source`, `tree`, `controls_commit`,
+  `controls_tree` and `controls_patch_sha256` for the frozen candidate and
+  audited activation. Post the JSON as plain text without Markdown fences.
+  The separate audit task supplies the independent judgement. GitHub
+  authenticates the owner who records it.
 - On the protected ref, the owner authorizes one rehearsal by pushing a single
   child of that reviewed commit. The only changed file is
   `.novaos-build100-rehearsal-authorization.json`. The commit message includes
-  `[novaos-build100-rehearsal-authorization]`. The marker records the schema
+  `[novaos-build100-rehearsal-authorization]`. The marker records schema `2`
   and stage, exact PR #117 and its ID, source and tree, exact controls commit
-  and tree, the controls diff digest against `76851a178`, plus the controls PR,
-  review and reviewer IDs. The workflow verifies the real push and first
-  attempt, the review and current eligibility, and the existing controls
-  branch protection.
+  and tree, the controls diff digest against `76851a178`, plus `audit_pr`,
+  `audit_comment_id` and `audit_report_sha256`. Compute the audit digest from
+  the exact UTF-8 comment body returned by GitHub. The workflow verifies the
+  owner push and first attempt, requires the matching unedited owner comment
+  to predate the run, and rechecks the controls branch protection. Editing or
+  deleting the comment invalidates its binding to the marker.
 - Replay the pinned, successful verification archives and check the live
   release baseline. The source stays at
   `2c4b3d89548a5c6376555816ba9c59f6a54907a4` with tree

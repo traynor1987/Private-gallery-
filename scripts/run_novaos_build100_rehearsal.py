@@ -178,7 +178,7 @@ def run(args, intake):
     facts.update(stage=STAGE, result="PASS", source=SOURCE, tree=TREE, certificate_sha256=CERTIFICATE,
                  run_id=intake["run_id"], marker_commit=intake["marker_commit"],
                  marker_sha256=intake["marker_sha256"], controls_commit=intake["controls_commit"],
-                 controls_tree=intake["controls_tree"], review=intake["review"],
+                 controls_tree=intake["controls_tree"], audit=intake["audit"],
                  verification_artifacts=intake["evidence"]["artifacts"],
                  baseline_sha256=baseline_hash, candidate_sha256=candidate_hash,
                  instrumentation_sha256=fixture_hash, compiled_fixture_sha256=compiled_hash,
