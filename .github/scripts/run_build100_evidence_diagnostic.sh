@@ -46,6 +46,18 @@ case "${1:-}" in
         adb shell input keyevent KEYCODE_WAKEUP
         adb shell wm dismiss-keyguard
         adb shell settings put secure immersive_mode_confirmations confirmed
+        # Complete package installation and test discovery before starting the
+        # exact clock invocation. A clock failure during emulator setup must not
+        # cancel its worker minutes before the measured case starts.
+        app_apk=app/build/outputs/apk/debug/app-debug.apk
+        test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+        app_id=$(cat "$out/debug-package.txt")
+        [[ "$app_id" == uk.co.traynor.privategallery.hiddenprototype ]]
+        adb install --no-streaming -r "$app_apk"
+        adb install --no-streaming -r "$test_apk"
+        timeout 60s adb shell am instrument -w -r -e log true -e class "$selector" \
+            "$app_id.test/androidx.test.runner.AndroidJUnitRunner" > "$out/selected-discovery.txt"
+        grep -Fx 'OK (1 test)' "$out/selected-discovery.txt"
         fixture_config=/data/local/tmp/hidden-vpn1762.conf
         local_config=$(mktemp "$RUNNER_TEMP/evidence179-unused-vpn.XXXXXXXX")
         trap 'rm -f -- "$local_config"; adb shell rm -f "$fixture_config" >/dev/null 2>&1 || true' EXIT
