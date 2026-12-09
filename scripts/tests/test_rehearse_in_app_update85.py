@@ -50,6 +50,15 @@ class InstallerHandoff(unittest.TestCase):
                 rehearsal.rehearsal(Path('unopened.apk'), Path('unused'), 'a' * 40, 99)
             self.assertEqual(2, adb.call_count)
 
+    def test_build100_requires_authentic_build99_already_installed(self):
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'PRODUCTION_UPGRADE': '1'}), \
+             patch.object(rehearsal, 'installed', return_value=98), \
+             patch.object(rehearsal, 'adb', side_effect=['1', '37']) as adb:
+            self.assertEqual((99, '2.1.0'), rehearsal.UPGRADE_IDENTITIES[100])
+            with self.assertRaisesRegex(AssertionError, 'Authentic populated Build 99'):
+                rehearsal.rehearsal(Path('unopened.apk'), Path('unused'), 'a' * 40, 100)
+            self.assertEqual(2, adb.call_count)
+
 
 if __name__ == '__main__':
     unittest.main()
