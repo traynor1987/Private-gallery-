@@ -8,6 +8,10 @@ root=${1:?A private intake directory is required}
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 test -s "$root/intake.json"
 source=2c4b3d89548a5c6376555816ba9c59f6a54907a4
+if [[ "${2:-}" == --production ]]; then
+    source=$(python3 -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["build_source"])' "$root/intake.json")
+    [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+fi
 tree=33b4c35967e53cfb64d90687d2ef42fd5616c4a8
 baseline=d71feefd11e0d0472bb852b8b1541700c67df03c
 tools="${ANDROID_HOME:?}/build-tools/36.0.0"

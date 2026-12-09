@@ -92,9 +92,9 @@ def validate_fixture(tools, compiled, instrumentation):
     verify_fixture_payload(compiled, instrumentation)
 
 
-def verify_inputs(args, authority):
-    require(commit_tree(args.source, SOURCE) == TREE
-            and git(args.source, "rev-parse", "HEAD").decode().strip() == SOURCE
+def verify_inputs(args, authority, source=SOURCE):
+    require(is_sha(source) and commit_tree(args.source, source) == TREE
+            and git(args.source, "rev-parse", "HEAD").decode().strip() == source
             and not git(args.source, "status", "--porcelain", "--untracked-files=no"),
             "Candidate source checkout differs from PR #117")
     candidate = args.candidate_apk
@@ -128,17 +128,21 @@ def run_phase(method, code, app_hash, fixture_hash, restarted=False):
             "transcript_sha256": hashlib.sha256(transcript.encode()).hexdigest()}
 
 
-def check_context(env, receipt):
+def check_context(env, receipt, *, production=False):
+    stage, decision = ("production_signing", "production_inputs_verified") if production else (STAGE, "rehearsal_inputs_verified")
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and env.get("GITHUB_EVENT_NAME") == "push" and env.get("GITHUB_REPOSITORY") == REPOSITORY
             and env.get("GITHUB_REF") == REF and env.get("GITHUB_ACTOR_ID") == "16270479"
             and env.get("GITHUB_RUN_ATTEMPT") == "1" and env.get("PRODUCTION_UPGRADE") == "1"
             and env.get("GITHUB_RUN_ID") == str(receipt.get("run_id"))
-            and env.get("GITHUB_SHA") == receipt.get("marker_commit") and receipt.get("stage") == STAGE
-            and receipt.get("decision") == "rehearsal_inputs_verified"
+            and env.get("GITHUB_SHA") == receipt.get("marker_commit") and receipt.get("stage") == stage
+            and receipt.get("decision") == decision
             and receipt.get("signer_custody") == "existing_repository_signer"
             and receipt.get("evidence", {}).get("source") == SOURCE and receipt["evidence"].get("tree") == TREE,
-            "Requires the protected Build 100 rehearsal invocation and its same-run intake evidence")
+            "Requires the protected Build 100 invocation and its same-run intake evidence")
+    if production:
+        require(env.get("GITHUB_WORKFLOW_REF") == f"{REPOSITORY}/.github/workflows/novaos-build100-publication.yml@{REF}"
+                and is_sha(receipt.get("build_source")), "Expected the authorized Build 100 production workflow and merge")
 
 
 def home_activity():
@@ -150,9 +154,10 @@ def home_activity():
 
 
 def run(args, intake):
-    check_context(os.environ, intake)
+    check_context(os.environ, intake, production=args.production)
+    source = intake["build_source"] if args.production else SOURCE
     facts = {}
-    baseline_hash, candidate_hash, fixture_hash, compiled_hash = verify_inputs(args, facts)
+    baseline_hash, candidate_hash, fixture_hash, compiled_hash = verify_inputs(args, facts, source)
     require(baseline_hash == BASELINE_SHA256, "Unexpected Build 99 baseline")
     serial = adb("get-serialno").stdout.strip()
     require(re.fullmatch(r"emulator-[0-9]+", serial) is not None, "The selected device is not an emulator")
@@ -170,10 +175,10 @@ def run(args, intake):
     require(not home.startswith(PACKAGE + "/"), "Expected an independent baseline Home activity")
     shell("cmd", "package", "set-home-activity", "--user", "0", HOME)
     phases["default_before"] = run_phase("verifySelectedDefaultHome", 99, baseline_hash, fixture_hash)
-    rehearsal(args.candidate_apk, args.scratch, SOURCE, 100)
+    rehearsal(args.candidate_apk, args.scratch, source, 100)
     update = json.loads((args.scratch / "in-app-update.json").read_bytes())
     expected = {"baseline_code": 99, "candidate_code": 100, "installed_code": 100, "result": "PASS",
-                "source": SOURCE, "apk_sha256": candidate_hash, "transport": "controlled-loopback",
+                "source": source, "apk_sha256": candidate_hash, "transport": "controlled-loopback",
                 "baseline_application": "authentic-unmodified", "discovery": "PASS",
                 "download_and_verification": "PASS", "android_installer": "confirmed"}
     require(all(update.get(key) == value for key, value in expected.items()),
@@ -190,7 +195,7 @@ def run(args, intake):
     refused = adb("install", "--no-streaming", "-r", str(args.baseline / APK), check=False)
     require(refused.returncode != 0 and "INSTALL_FAILED_VERSION_DOWNGRADE" in refused.stdout + refused.stderr,
             "Android did not reject downgrade to the authenticated Build 99 APK")
-    facts.update(stage=STAGE, result="PASS", source=SOURCE, tree=TREE, certificate_sha256=CERTIFICATE,
+    facts.update(stage=intake["stage"], result="PASS", source=source, tree=TREE, certificate_sha256=CERTIFICATE,
                  run_id=intake["run_id"], marker_commit=intake["marker_commit"],
                  marker_sha256=intake["marker_sha256"], controls_commit=intake["controls_commit"],
                  controls_tree=intake["controls_tree"], audit=intake["audit"],
@@ -199,6 +204,8 @@ def run(args, intake):
                  instrumentation_sha256=fixture_hash, compiled_fixture_sha256=compiled_hash,
                  phases=phases, updater=update,
                  after_downgrade=installed_identity(candidate_hash, fixture_hash, 100))
+    if args.production:
+        facts["rehearsal"] = intake["rehearsal"]
     return facts
 
 
@@ -210,6 +217,7 @@ def main():
     parser.add_argument("--expected-candidate", required=True)
     parser.add_argument("--expected-instrumentation", required=True)
     parser.add_argument("--expected-compiled", required=True)
+    parser.add_argument("--production", action="store_true")
     args = parser.parse_args()
     try:
         require(not args.scratch.exists() and not args.receipt.exists(),

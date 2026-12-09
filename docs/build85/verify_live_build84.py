@@ -10,8 +10,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 import urllib.request
 import urllib.error
@@ -22,6 +24,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from fetch_code81_upgrade_baseline import fetch
 from novaos_build97_gate import BASELINE_DIGEST, fetch_build96
 from novaos_build98_rehearsal import BASELINE_DIGEST as BUILD97_DIGEST, fetch_baseline as fetch_build97
+from novaos_build100_baseline import APK, BASELINE_ASSETS, BASELINE_TAG, updater_identity, verify_baseline_assets
 
 PACKAGE = 'uk.co.traynor.privategallery'
 PIN = '738291'  # Synthetic disposable owner, never a real owner credential.
@@ -254,8 +257,22 @@ def public_release(output):
             while time.time() < retry_at:
                 time.sleep(max(0.05, min(30, retry_at - time.time())))
 
+def fetch_build99(destination, tools):
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        assets = Path(directory)
+        for name in BASELINE_ASSETS:
+            url = f'https://github.com/{REPO}/releases/download/{BASELINE_TAG}/{name}'
+            with urllib.request.urlopen(url, timeout=90) as response, (assets / name).open('wb') as stream:
+                shutil.copyfileobj(response, stream)
+        verify_baseline_assets(assets, tools)
+        (assets / APK).replace(destination)
+
+
 def baseline_for(candidate):
     identity = candidate['tag'], candidate['version_code'], candidate['baseline_code']
+    if identity == ('v2.1.0', 100, 99):
+        version, _ = updater_identity(candidate)
+        return version, fetch_build99
     if identity == ('v2.0.0', 99, 97):
         require(candidate['baseline_sha256'] == BUILD97_DIGEST, 'Wrong Build 97 baseline digest')
         return '1.7.51', fetch_build97

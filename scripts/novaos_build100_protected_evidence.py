@@ -179,11 +179,11 @@ def replay_reports(repo, data):
     return {"focused": counts, "unsigned_upgrade": upgrade, "full_runtime": runtime}
 
 
-def collect(api, repository, opening):
+def collect(api, repository, opening, *, verify_live=live_opening, verify_release=release_observations):
     verify_source(repository, controls=CONTROLS, merge=MAIN, controls_tree=CONTROLS_TREE,
                   controls_paths=CONTROL_PATHS, source=SOURCE, tree=TREE)
-    live_opening(api, opening)
-    release_observations(api)
+    verify_live(api, opening)
+    verify_release(api)
     cutoff = clock()
     runs = {path: collect_run(api, path, cutoff) for path in RUN_IDS}
     for run, _, _ in runs.values():
@@ -202,11 +202,11 @@ def collect(api, repository, opening):
     verify_prerequisite(full_jobs, logs[JOB_IDS[PREREQUISITE]], SOURCE, TREE, pins["focused"],
                         focused_run, focused_artifacts[PINS["focused"][0]])
     reports = replay_reports(repository, archives)
-    release_observations(api)
+    verify_release(api)
     final_cutoff = clock()
     require(runs == {path: collect_run(api, path, final_cutoff) for path in RUN_IDS},
             "Authoritative run or artifact inventory changed during collection")
-    live_opening(api, opening)
+    verify_live(api, opening)
     return {
         "decision": "unsigned_evidence_verified",
         "production_authority": False,

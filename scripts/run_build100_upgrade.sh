@@ -13,4 +13,4 @@ python3 -B scripts/run_novaos_build100_rehearsal.py \
     --compiled-fixture "$root/compiled-instrumentation.apk" --instrumentation-apk "$root/instrumentation.apk" \
     --expected-candidate "$candidate_hash" --expected-instrumentation "$instrumentation_hash" \
     --expected-compiled "$compiled_hash" --intake "$root/intake.json" --scratch "$root/runtime" \
-    --receipt "$root/receipt.json"
+    --receipt "$root/receipt.json" "$@"
