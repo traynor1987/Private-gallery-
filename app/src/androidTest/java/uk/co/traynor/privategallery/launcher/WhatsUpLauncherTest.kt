@@ -79,8 +79,12 @@ class WhatsUpLauncherTest {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val yesterday = LocalDate.now(zone).minusDays(1).atTime(18, 3).atZone(zone).toInstant().toEpochMilli()
+        val historyBodies = listOf("Hi!", "Good morning.", "How are you doing?", "Thank you!",
+            "Hope you’re well.", "You’re welcome.", "See you soon.", "Good afternoon.",
+            "Could you call me?", "Have a good day.", "Are you free to talk?", "Good night.")
         for (offset in 0..35) {
-            seed("shortcut:jamie", "Jamie Lee", yesterday + offset * 30_000, "Hello there!", now)
+            seed("shortcut:jamie", "Jamie Lee", yesterday + offset * 30_000,
+                historyBodies[offset % historyBodies.size], now)
         }
         seed("shortcut:jamie", "Jamie Lee", now - 6_000, "How are you?", now)
         seed("shortcut:jamie", "Jamie Lee", now - 4_000, "Thanks so much!", now)
