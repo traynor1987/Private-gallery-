@@ -11,6 +11,7 @@ from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, verify_upload_log
 from novaos_build100_intake import is_sha, require
 from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, CODE
+from novaos_security_shard_evidence import original_attempt_jobs
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE
 
 RECEIPT = "receipt.json"
@@ -77,8 +78,12 @@ def check_job(row, run, attempt, name, steps):
 def attempt_jobs(api, run):
     attempts = run["run_attempt"]
     require(type(attempts) is int and 1 <= attempts <= 51, "Invalid Actions attempt count")
-    return {attempt: page_items(api.get(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", per_page=100), "jobs")
-            for attempt in range(1, attempts + 1)}
+    pages = {}
+    for attempt in range(1, attempts + 1):
+        page = api.get(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", per_page=100)
+        page_items(page, "jobs")
+        pages[attempt] = page
+    return {attempt: page["jobs"] for attempt, page in original_attempt_jobs(run, pages).items()}
 
 
 def latest_job(api, run, name, steps, *, inventory=None):

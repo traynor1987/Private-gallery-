@@ -226,8 +226,11 @@ def authorized_companion_retry(api, run, mode):
     if run["run_attempt"] == 1:
         return
     name = COMPANION_JOBS[mode]
-    for attempt in range(run["run_attempt"] - 1, 0, -1):
-        matching = [row for row in jobs(api, run, attempt)["jobs"] if row["name"] == name]
+    earlier = dict(run, run_attempt=run["run_attempt"] - 1)
+    attempts = {attempt: jobs(api, run, attempt) for attempt in range(1, run["run_attempt"])}
+    original = evidence.original_attempt_jobs(earlier, attempts)
+    for attempt in reversed(original):
+        matching = [row for row in original[attempt]["jobs"] if row["name"] == name]
         if matching:
             previous, = matching
             allowed = evidence.RERUNNABLE | ({"skipped"} if mode == "focused_comparison" else set())
@@ -250,6 +253,7 @@ def aggregate(api, run, source, tree, first, catalog):
     require(type(current) is int and 1 <= current <= 51, "Invalid current Actions attempt")
     attempts = {1: first}
     attempts.update({attempt: jobs(api, run, attempt) for attempt in range(2, current + 1)})
+    attempts = evidence.original_attempt_jobs(run, attempts)
     require(all(row["name"] != PREPARE_JOB for attempt, page in attempts.items() if attempt > 1 for row in page["jobs"]),
             "Shared inputs must come from the original preparation job")
     plan, producer, pin = receive_prepare(api, run, source, tree, first, catalog)
