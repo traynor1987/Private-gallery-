@@ -1,0 +1,12 @@
+{
+  "core": {
+    "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenVpnBrowserActivity.kt": "86d1cd5f6aacfbb334979917aeb5bef1a6572346032d7ffaacd4fbc4acc6155d",
+    "app/src/main/java/uk/co/traynor/privategallery/core/browser/v2/BrowserScreenshotPolicy.java": "ed41deed80a2641d2903522dbe0418dce576a728bb37e6850e7ff14701a58ade",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapturePolicy.kt": "4fc8ebbe9818d5b828fb30de80fc97053e429cabe37ba4bfda606465d8098fde",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "f480fd1c4b5426e9cea8ac2378c5c85dddace1cba14e2989b54fc2dafa1f3ec2",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianInboxPolicy.kt": "6db5cc561516cbef013ef64bd444584b17932e31e826d34c70a2c4d5079870ea",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": "690b3a88785449eb228af9501fa5aaf5868e90e7bc9db2cdd00e3788684ed610",
+    "app/src/main/java/uk/co/traynor/privategallery/core/security/ScreenPrivacyPreference.kt": "546c4f586efeadde3ebfc7e909603936e2ea911cd0f3a1003b09e83676e05a81"
+  },
+  "schema": 1
+}

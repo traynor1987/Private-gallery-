@@ -1,0 +1,17 @@
+{
+  "android": [
+    "uk.co.traynor.privategallery.Pre33Recents1751Test#actualRecentsCannotExposeOwnedDialogImageWhenScreenshotsAllowed",
+    "uk.co.traynor.privategallery.Pre33Recents1751Test#screenshotsAllowedForegroundButActualRecentsCannotExposeRenderedPhoto",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
+    "uk.co.traynor.privategallery.ui.HiddenBrowserCapturePolicy1762Test#globalPermissionRequiresForegroundAuthorityAndPreservesSecureDialogs"
+  ],
+  "jvm": [
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#notificationFallbackAndAmbiguousHistoricalShortcutRemainIsolated",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#packageAccountAndProfileBoundariesPreventAliasInferenceAcrossAccounts",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#repostsUseMostProtectedCopyAndRepeatedMessagesAtDifferentTimesStayVisible",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#sameSourceRecordsAndAmbiguousCrossAliasRepostsStayIndividuallyVisible",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#stableEntryIdentityAndMessageTimeSurviveLateBundleReplay",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#verifiedDirectAliasesJoinHistoricalRowsAndKeepSameNameStrangersSeparate"
+  ]
+}

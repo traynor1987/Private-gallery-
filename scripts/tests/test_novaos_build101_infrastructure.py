@@ -69,12 +69,14 @@ class AggregateTests(unittest.TestCase):
             attempt = 2 if number == 3 else 1
             good_job = {"name": name, "id": 200 + number, "run_id": 100,
                         "run_attempt": attempt, "status": "completed", "conclusion": "success",
-                        "steps": [{"name": name, "conclusion": "success"} for name in aggregate.MANDATORY_STEPS]}
+                        "head_sha": SOURCE, "head_branch": "review/test",
+                        "steps": [{"name": name, "status": "completed", "conclusion": "success"}
+                                  for name in aggregate.MANDATORY_STEPS]}
             self.jobs[attempt]["jobs"].append(good_job)
             if attempt == 2:
                 self.jobs[1]["jobs"].append({**good_job, "id": 299, "run_attempt": 1, "conclusion": "failure"})
             self.receipts[number] = {**{key: self.plan[key] for key in aggregate.BINDINGS},
-                                     "plan_sha256": sha256(self.plan_bytes).hexdigest(), "decision": "PASS",
+                                     "plan_sha256": sha256(self.plan_bytes).hexdigest(), "schema": 1, "decision": "PASS",
                                      "shard": number, "attempt": attempt,
                                      "android_cases": [case for task in shard["work"] for case in task["cases"]],
                                      "files": {"results.txt": sha256(b"fixture evidence").hexdigest()}}

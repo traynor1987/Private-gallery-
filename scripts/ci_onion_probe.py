@@ -25,7 +25,9 @@ def guard():
         raise SystemExit("Disposable GitHub runner only")
     caller = os.environ.get("GITHUB_WORKFLOW_REF", "")
     if (os.environ.get("GITHUB_REF") == "refs/heads/review/novaos100-whats-up-pr-first-checks-v11"
-            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@")):
+            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@")
+            or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build101-security"
+            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@")):
         subprocess.run(["bash", "scripts/verify_novaos_fixture_context.sh", "onion"], check=True)
     return Path(os.environ["RUNNER_TEMP"]) / "private-gallery-onion-probe"
 

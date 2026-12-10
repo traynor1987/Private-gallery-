@@ -14,6 +14,11 @@ if [[ "${GITHUB_REF:-}" == "$pr_first" || "${GITHUB_WORKFLOW_REF:-}" == "$whats_
         *) exit 1 ;;
     esac
 fi
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
+    case "$surface" in vpn|hidden|evidence|onion) ;; *) exit 1 ;; esac
+    exec bash scripts/verify_novaos_security_context.sh shard
+fi
 case "$surface" in
     vpn|evidence) exec bash scripts/verify_novaos99_full_context.sh ;;
     onion) exit 0 ;; # Existing runner-only guard is applied by ci_onion_probe.py.

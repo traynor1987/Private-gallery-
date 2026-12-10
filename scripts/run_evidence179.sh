@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "${GITHUB_REF:-}" != refs/heads/release/1.7.9-evidence-locker || "${GITHUB_ACTIONS:-}" != true ||
-      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ||
+      "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh evidence || exit 1
 fi
 [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]
@@ -32,7 +34,9 @@ run_selection() {
  selection_clock_status=0
  # Clear only disposable generated instrumentation outputs, so stale XML/receipts cannot satisfy accounting.
  rm -rf app/build/outputs/androidTest-results/connected/debug app/build/outputs/connected_android_test_additional_output
- local command=(timeout --signal=TERM --kill-after=30s 15m ./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$identity"
+ local gradle=(./gradlew)
+ if [[ -n "${NOVAOS_SECURITY_SHARD:-}" ]]; then gradle=(bash scripts/run_novaos_security_connected.sh); fi
+ local command=(timeout --signal=TERM --kill-after=30s 15m "${gradle[@]}" :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$identity"
   -Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=/data/local/tmp/hidden-vpn1762.conf
   "-Pandroid.testInstrumentationRunnerArguments.evidence179OnionHttpsUrl=$EVIDENCE179_ONION_HTTPS_URL"
   "-Pandroid.testInstrumentationRunnerArguments.evidence179SourceSha=$GITHUB_SHA" --stacktrace)

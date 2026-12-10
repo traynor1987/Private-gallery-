@@ -17,6 +17,7 @@ from verify_novaos99_full_evidence import (
 
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = REPO / "docs/novaos2/review/build100-security-inventory.tsv"
+REGRESSIONS = REPO / "docs/novaos2/review/build101-security-regressions.json"
 SHARDS = 8
 FIXTURES = ("native-routes", "evidence-locker", "process-restarts", "guardian")
 # Use XML duration to distribute work. These fixed estimates account for operations
@@ -115,17 +116,34 @@ def verify_partition(shards, android):
     exact_cases(seen, android, "Security shard Android union")
 
 
-def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tree, run_id):
+def required_regressions(path=REGRESSIONS):
+    document = json.loads(path.read_text())
+    require(set(document) == {"android", "jvm"}, "Invalid Build 101 regression manifest")
+    for platform, names in document.items():
+        require(isinstance(names, list) and len(names) == len(set(names)) > 0
+                and all(isinstance(name, str) and name.count("#") == 1 for name in names),
+                f"Missing or invalid Build 101 {platform} regression identity")
+    return document
+
+
+def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tree, run_id, *, required_cases=None):
     require(all(re.fullmatch(r"[a-f0-9]{40}", value) for value in (source, tree)), "Invalid Git identity")
     require(run_id.isascii() and run_id.isdecimal() and int(run_id) > 0, "Invalid run ID")
     android = discovered_cases(discovery.read_text())
     jvm = xml_cases(jvm_reports)
+    history = baseline()
+    if required_cases is not None:
+        for platform, cases in (("android", android), ("jvm", jvm)):
+            required = set(required_cases[platform])
+            require(required and not required.intersection(history[platform]),
+                    f"Build 101 {platform} manifest must identify new regression cases")
+            require(required <= cases, f"Missing Build 101 {platform} regression coverage: {sorted(required - cases)}")
     return {
         "schema": 1, "source": source, "tree": tree, "run_id": int(run_id),
         "baseline_sha256": sha256_file(BASELINE), "discovery_sha256": sha256_file(discovery),
         "app_sha256": sha256_file(app_apk), "instrumentation_sha256": sha256_file(test_apk),
         "toolchain_sha256": sha256_file(toolchain),
-        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, baseline()),
+        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history),
     }
 
 

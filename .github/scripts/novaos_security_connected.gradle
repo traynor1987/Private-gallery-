@@ -1,0 +1,55 @@
+import java.security.MessageDigest
+
+// AGP 9.3.3: ask the connected test task which APK files it will deploy.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject.project(':app')
+    project.tasks.named('connectedDebugAndroidTest').configure { task ->
+        def testData = task.testData.get()
+        def dataType = testData.class.classLoader.loadClass('com.android.build.gradle.internal.test.AbstractTestDataImpl')
+        // The original providers depend on the packaging tasks even when staged
+        // APKs already exist. Keep AGP's loader and detach only those providers.
+        [
+            testApkDir: 'app/build/outputs/apk/androidTest/debug',
+            testedApksDir: 'app/build/outputs/apk/debug'
+        ].each { field, directory ->
+            def input = dataType.getDeclaredField(field)
+            input.setAccessible(true)
+            input.set(testData, project.objects.directoryProperty().fileValue(project.rootProject.file(directory)))
+        }
+        task.doFirst {
+            def checksums = project.rootProject.file('app/build/full99/debug-inputs.sha256')
+                .readLines().collectEntries { line ->
+                    def (digest, name) = line.split('  ', 2)
+                    [(project.rootProject.file(name).canonicalFile): digest]
+                }
+            def configType = testData.class.classLoader.loadClass('com.android.builder.testing.api.DeviceConfigProvider')
+            def config = [
+                getDensity: { 160 },
+                getAbis: { ['x86_64'] },
+                getConfigFor: { String name -> '' },
+                getLanguage: { 'en' },
+                getRegion: { 'US' },
+                getApiLevel: { 37 },
+                getApiCodeName: { 'REL' }
+            ].asType(configType)
+            def staticData = testData.asStaticData
+            def apks = staticData.testedApks.findApks(config) + [staticData.testApk]
+            if (apks.size() != 2 || checksums.size() != 2 ||
+                apks.collect { it.canonicalFile }.toSet() != checksums.keySet()) {
+                throw new GradleException('Connected test did not select the two shared APKs')
+            }
+            apks.each { apk ->
+                def digest = MessageDigest.getInstance('SHA-256')
+                apk.withInputStream { stream ->
+                    byte[] block = new byte[1024 * 1024]
+                    for (int count; (count = stream.read(block)) != -1;) {
+                        digest.update(block, 0, count)
+                    }
+                }
+                if (digest.digest().encodeHex().toString() != checksums[apk.canonicalFile]) {
+                    throw new GradleException('Connected test APK bytes differ from the shared build')
+                }
+            }
+        }
+    }
+}

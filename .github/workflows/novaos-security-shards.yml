@@ -1,0 +1,214 @@
+name: NovaOS Build 101 Android 17 security
+on:
+  push:
+    branches: [review/novaos-build101-security]
+permissions:
+  contents: read
+env:
+  NOVAOS_BUILD101_SOURCE: ${{ vars.NOVAOS_BUILD101_SOURCE }}
+  NOVAOS_BUILD101_TREE: ${{ vars.NOVAOS_BUILD101_TREE }}
+  NOVAOS_BUILD101_SCOPE_SHA256: ${{ vars.NOVAOS_BUILD101_SCOPE_SHA256 }}
+  NOVAOS_BUILD101_PREVIEW_RUN: ${{ vars.NOVAOS_BUILD101_PREVIEW_RUN }}
+  NOVAOS_BUILD101_PREVIEW_ARTIFACT: ${{ vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT }}
+  NOVAOS_BUILD101_PREVIEW_SHA256: ${{ vars.NOVAOS_BUILD101_PREVIEW_SHA256 }}
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  prepare:
+    name: Prepare shared Android 17 security inputs
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' && github.run_attempt == '1' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
+          vars.NOVAOS_BUILD101_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD101_PREVIEW_RUN != '' &&
+          vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT != '' && vars.NOVAOS_BUILD101_PREVIEW_SHA256 != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Require verified focused preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py preview
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Set up exact-source Android 17 preparation
+        run: |
+          bash scripts/verify_novaos_security_context.sh prepare
+          mkdir -p app/build/full99
+          git rev-parse HEAD > app/build/full99/source-sha.txt
+          git rev-parse HEAD^{tree} > app/build/full99/source-tree.txt
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+          python3 -B scripts/novaos_security_shard_runtime.py compose
+      - name: Build and check exact-source debug artifacts
+        run: bash scripts/run_novaos_security_shard.sh build
+      - name: Run host security gates
+        run: bash scripts/run_novaos_security_shard.sh host_checks
+      - name: Prepare and identify Android 17 toolchain
+        timeout-minutes: 32
+        run: |
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Discover exact APK tests and verify ARM64 runtime
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_shard.sh discover
+      - name: Verify and plan shared security inputs
+        run: python3 -B scripts/novaos_security_shard_runtime.py retain-prepare
+      - name: Retain shared security inputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-security-inputs-attempt-1
+          path: security-inputs
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain preparation diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-security-prepare-diagnostics-attempt-${{ github.run_attempt }}
+          path: app/build/full99
+          if-no-files-found: ignore
+
+  shard:
+    name: Android 17 security shard ${{ matrix.shard }}
+    needs: prepare
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
+          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      NOVAOS_SECURITY_SHARD: ${{ matrix.shard }}
+      NOVAOS99_ORIGIN_RECEIPTS: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Verify shared security inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py shard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        run: |
+          bash scripts/verify_novaos_security_context.sh shard
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Start disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run Android security shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_shard.sh run_shard
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify shard results
+        run: python3 -B scripts/novaos_security_shard_runtime.py retain-shard
+      - name: Retain shard evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-security-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: security-shard-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed shard diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-security-shard-${{ matrix.shard }}-diagnostics-attempt-${{ github.run_attempt }}
+          path: |
+            app/build/full99
+            app/build/hidden-space/routes
+            app/build/hidden-vpn1762
+            app/build/evidence179
+            app/build/acceptance-diagnostics
+            app/build/home2-evidence
+          if-no-files-found: ignore
+
+  aggregate:
+    name: Aggregate Android 17 security shards
+    needs: [prepare, shard]
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Authenticate and aggregate security evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py aggregate
+      - name: Retain aggregate evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-security-aggregate-attempt-${{ github.run_attempt }}
+          path: security-aggregate
+          retention-days: 14
+          if-no-files-found: error
