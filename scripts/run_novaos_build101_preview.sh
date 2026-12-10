@@ -21,7 +21,7 @@ test_classes=(
     uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames
 )
 class_filter=$(IFS=,; printf '%s' "${test_classes[*]}")
-./gradlew connectedDebugAndroidTest \
+./gradlew --init-script "${RUNNER_TEMP:?}/novaos100-compose-seed.gradle" connectedDebugAndroidTest \
     "-Pandroid.testInstrumentationRunnerArguments.class=$class_filter" \
     -Pandroid.testInstrumentationRunnerArguments.novaosBuild101Preview=true \
     "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/$app/additional_test_output" \
