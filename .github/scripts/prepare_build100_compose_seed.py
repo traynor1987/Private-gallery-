@@ -61,17 +61,18 @@ def seed(gradle_home, stage):
     verify(stage)
 
 
-def verify(stage):
-    files = {RELATIVE / name for name in PINS}
-    directories = set(RELATIVE.parents) | {RELATIVE}
+def verify(stage, extra_pins=None):
+    files = {RELATIVE / name: digest for name, digest in PINS.items()}
+    files.update(extra_pins or {})
+    directories = {parent for path in files for parent in path.parents}
     if stage.is_symlink() or not stage.is_dir():
         raise ValueError("Missing exact Compose seed directory")
-    if {path.relative_to(stage) for path in stage.rglob("*")} != files | (directories - {Path(".")}):
+    if {path.relative_to(stage) for path in stage.rglob("*")} != files.keys() | (directories - {Path(".")}):
         raise ValueError("Unexpected Compose seed paths")
     if any((stage / path).is_symlink() or not (stage / path).is_dir() for path in directories):
         raise ValueError("Non-directory or linked Compose seed path")
-    for name, digest in PINS.items():
-        check_file(stage / RELATIVE / name, digest)
+    for path, digest in files.items():
+        check_file(stage / path, digest)
 
 
 def materialize(archive, stage):
@@ -150,7 +151,7 @@ def receive(api, run_id, source, tree, stage):
     ))
 
 
-def main(mode):
+def main(mode, *, extra_pins=None, extra_coordinates=()):
     temp = Path(os.environ["RUNNER_TEMP"])
     stage = temp / "novaos100-compose-seed"
     if mode == "seed":
@@ -169,9 +170,12 @@ def main(mode):
         require(source == os.environ.get("GITHUB_SHA"), "Compose seed receiver checkout differs")
         receive(api, int(run_id), source, tree, stage)
     elif mode == "verify":
-        verify(stage)
+        verify(stage, extra_pins)
         # Load this script only for the actual full security build and its plugin preflight.
         init = temp / "novaos100-compose-seed.gradle"
+        coordinates = ((GROUP, MODULE, VERSION), *extra_coordinates)
+        filters = "\n".join(f"                includeVersion('{group}', '{module}', '{version}')"
+                            for group, module, version in coordinates)
         with init.open("x") as file:
             file.write(f"""gradle.beforeProject {{ project ->
     if (project.path != ':') return
@@ -183,7 +187,9 @@ def main(mode):
                     url = new File(System.getenv('RUNNER_TEMP'), 'novaos100-compose-seed').toURI()
                 }}
             }}
-            filter {{ includeVersion('{GROUP}', '{MODULE}', '{VERSION}') }}
+            filter {{
+{filters}
+            }}
         }}
     }}
 }}
