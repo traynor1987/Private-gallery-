@@ -68,6 +68,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private lateinit var screenshotPolicy: AuthenticatedScreenCapture
     private val biometrics by lazy { WhatsUpBiometrics(this) }
     private var biometricAttempted = false
+    private var whatsUpTopResumed = false
+    private var whatsUpProofPending = false
     private var whatsUpSelected by mutableStateOf<WhatsUpConversationKey?>(null)
     private var whatsUpAnchor by mutableStateOf<String?>(null)
     private var whatsUpPreviews by mutableStateOf(emptyMap<String, String>())
@@ -76,6 +78,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpVisible by mutableStateOf(emptySet<String>())
     private var whatsUpReveal by mutableStateOf<Pair<String, String>?>(null)
     private var whatsUpLoad = 0
+    private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
     private var authenticated by mutableStateOf(false)
     private var rows by mutableStateOf<List<GuardianInboxRow>>(emptyList())
@@ -131,8 +134,13 @@ class GuardianInboxActivity : ComponentActivity() {
         val requested = authenticationPending
         authenticationPending = false
         if (!requested || result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
-        if (whatsUp) biometrics.renewIfInvalidated()
-        completeAuthentication()
+        if (whatsUp) {
+            if (deviceLocked() || !whatsUpAllowed()) return@registerForActivityResult
+            biometrics.renewIfInvalidated()
+            acceptWhatsUpProof()
+        } else {
+            completeAuthentication()
+        }
     }
 
     private fun completeAuthentication() {
@@ -295,26 +303,59 @@ class GuardianInboxActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         screenshotPolicy.resume()
-        if (whatsUp && !biometricAttempted && !authenticated && !authenticationPending && whatsUpAllowed()) {
-            biometricAttempted = true
-            openWhatsUpBiometrics()
-        }
+        if (whatsUp) window.decorView.post(::resumeWhatsUp)
     }
 
     override fun onStop() {
-        if (whatsUp && !authenticationPending) biometrics.cancel()
+        if (whatsUp) {
+            whatsUpProofPending = false
+            if (!authenticationPending) biometrics.cancel()
+        }
         super.onStop()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        whatsUpTopResumed = isTopResumedActivity
+        if (whatsUp) {
+            if (isTopResumedActivity) resumeWhatsUp() else if (authenticated) lock()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (::screenshotPolicy.isInitialized) screenshotPolicy.focusChanged()
+        if (whatsUp) {
+            if (hasFocus) resumeWhatsUp() else if (authenticated) lock()
+        }
+    }
+
+    private fun whatsUpInForeground(): Boolean =
+        whatsUpTopResumed && hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    private fun acceptWhatsUpProof() {
+        if (!whatsUpAllowed() || deviceLocked()) return
+        whatsUpProofPending = true
+        resumeWhatsUp()
+    }
+
+    private fun resumeWhatsUp() {
+        if (!whatsUpInForeground() || !whatsUpAllowed() || deviceLocked()) return
+        if (whatsUpProofPending) {
+            whatsUpProofPending = false
+            completeAuthentication()
+        } else if (!biometricAttempted && !authenticated && !authenticationPending) {
+            biometricAttempted = true
+            openWhatsUpBiometrics()
+        }
     }
 
     override fun onUserLeaveHint() {
         screenshotPolicy.userLeaving()
         if (whatsUp) {
+            if (authenticated) lock()
             biometrics.cancel()
+            whatsUpProofPending = false
             authenticationPending = false
         }
         super.onUserLeaveHint()
@@ -327,7 +368,7 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     private fun openWhatsUpBiometrics() {
-        if (authenticationPending || authenticated || !whatsUpAllowed() || deviceLocked()) return
+        if (authenticationPending || authenticated || !whatsUpInForeground() || !whatsUpAllowed() || deviceLocked()) return
         failure = null
         val started = biometrics.authenticate(pin = {
             lifecycleScope.launch {
@@ -335,7 +376,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 authenticate()
             }
         }) { passed ->
-            if (passed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) completeAuthentication()
+            if (passed) acceptWhatsUpProof()
             else if (whatsUpAllowed() && !authenticated) failure = "Use your device PIN to unlock What’s Up."
         }
         if (!started && biometrics.available()) failure = "Use your device PIN to unlock What’s Up."
@@ -352,7 +393,7 @@ class GuardianInboxActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun authenticate() {
-        if (!whatsUpAllowed()) return
+        if (!whatsUpAllowed() || whatsUp && !whatsUpInForeground()) return
         if (authenticationPending || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val prompt = getSystemService(KeyguardManager::class.java)
             ?.createConfirmDeviceCredentialIntent(if (whatsUp) "What’s Up" else "Guardian Inbox",
@@ -377,6 +418,8 @@ class GuardianInboxActivity : ComponentActivity() {
         if (protectWindow) screenshotPolicy.protect()
         if (whatsUp) {
             biometrics.cancel()
+            whatsUpProofPending = false
+            ++whatsUpArchiveGeneration
             closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
             whatsUpReadIds = emptySet()
@@ -445,7 +488,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private fun whatsUpAllowed() = !whatsUp || intelligencePrivateAllowed(this)
 
     private fun canReview() = authenticated && !deviceLocked() && whatsUpAllowed() &&
-        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (whatsUp) whatsUpInForeground() else lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private fun refresh(): Unit = loadArchive({ store, days, now ->
         store.inboxRows(days, now) to store.evidenceStorageBytes()
@@ -988,7 +1031,7 @@ class GuardianInboxActivity : ComponentActivity() {
         val appearance = remember { NovaLauncherStore(this).read().appearance }
         val protection by whatsUpSanctuary.current.collectAsState()
         val allowed = protection == null && whatsUpAllowed()
-        val active = allowed && authenticated && !deviceLocked()
+        val active = allowed && canReview()
         SideEffect { if (active) screenshotPolicy.contentCommitted() else screenshotPolicy.protect() }
         LaunchedEffect(allowed) {
             if (!allowed) {
@@ -1057,6 +1100,7 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private suspend fun updateWhatsUp() {
         if (!canReview()) return
+        val generation = ++whatsUpArchiveGeneration
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val store = GuardianCaptureStore(applicationContext)
@@ -1067,7 +1111,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 snapshot to store.whatsUpSafeBodies(latest, days, now, maxLength = 120)
             }
         }
-        if (!canReview()) return
+        if (!canReview() || generation != whatsUpArchiveGeneration) return
         result.onSuccess { (snapshot, previews) ->
             // Drop bodies immediately when Guardian's live metadata retracts eligibility.
             val safeIds = snapshot.filter { it.mayShowWhatsUpBody() }.mapTo(hashSetOf()) { it.id }
@@ -1079,16 +1123,18 @@ class GuardianInboxActivity : ComponentActivity() {
             whatsUpPreviews = previews
             ++whatsUpLoad
         }.onFailure {
+            closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
-            whatsUpBodies = emptyMap()
-            ++whatsUpRevealVersion
-            whatsUpReveal = null
+            rows = emptyList()
             failure = "The encrypted Guardian archive could not be read."
         }
     }
 
     private suspend fun loadWhatsUpBodies(ids: Set<String>, thread: WhatsUpConversationEntry) {
         if (!canReview()) return
+        val generation = whatsUpArchiveGeneration
+        val unload = ids - whatsUpBodies.keys
+        if (unload.isEmpty()) return
         val unread = thread.messages.asSequence().filterNot { it.whatsUpRead || it.id in whatsUpReadIds }
             .map { it.id }.toSet()
         val result = withContext(Dispatchers.IO) {
@@ -1096,12 +1142,12 @@ class GuardianInboxActivity : ComponentActivity() {
                 val store = GuardianCaptureStore(applicationContext)
                 val days = GuardianCapture.retention(applicationContext)
                 val clock = guardianInboxClock(applicationContext)
-                store.whatsUpSafeBodies(ids, days, clock)
+                store.whatsUpSafeBodies(unload, days, clock)
             }
         }
-        if (!canReview() || whatsUpAnchor !in thread.sourceIds) return
+        if (!canReview() || generation != whatsUpArchiveGeneration || whatsUpAnchor !in thread.sourceIds) return
         result.onSuccess { bodies ->
-            whatsUpBodies = (whatsUpBodies - ids) + bodies
+            whatsUpBodies = whatsUpBodies + bodies
             val readIds = bodies.keys.intersect(unread)
             if (readIds.isNotEmpty()) {
                 whatsUpReadIds = whatsUpReadIds + readIds
@@ -1113,7 +1159,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 }
             }
         }.onFailure {
-            whatsUpBodies = whatsUpBodies - ids
+            whatsUpBodies = whatsUpBodies - unload
             failure = "These messages could not be read."
         }
     }
@@ -1144,7 +1190,8 @@ class GuardianInboxActivity : ComponentActivity() {
         loadArchive({ store, days, now ->
             store.prepareInboxReview(row.id, days, now)?.also { store.markWhatsUpRead(setOf(row.id), days, now) }
         }) { message ->
-            if (version != whatsUpRevealVersion || anchor != whatsUpAnchor) return@loadArchive
+            if (version != whatsUpRevealVersion || anchor != whatsUpAnchor ||
+                rows.none { it.id == row.id && it.section != GuardianInboxSection.COOLING }) return@loadArchive
             if (message == null) failure = "Guardian is still protecting this message."
             else {
                 whatsUpReadIds = whatsUpReadIds + row.id
