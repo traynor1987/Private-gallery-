@@ -368,7 +368,7 @@ def verify_evidence(api, repo, intent, evidence):
             "A required CI run changed while gathering the complete release evidence")
 
 
-def verify_rehearsal(api, repo, intent, current, approval, audit):
+def verify_rehearsal(api, repo, intent, current, approval, audit, merged_at):
     from novaos_build101_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
 
     prior = marker(repo, approval["parent"])
@@ -376,8 +376,12 @@ def verify_rehearsal(api, repo, intent, current, approval, audit):
             "Production must immediately follow the original marker-only rehearsal approval")
     run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, prior["owner_commit"],
                        prior["owner_tree"], BRANCH, "push")
-    require(run["id"] != current["id"] and timestamp(run.get("updated_at"), "rehearsal completion")
-            < timestamp(current.get("created_at"), "production approval"), "Rehearsal and production need distinct owner actions")
+    require(run["id"] != current["id"], "Rehearsal and production need distinct owner actions")
+    rehearsal_completed = timestamp(run.get("updated_at"), "rehearsal completion")
+    owner_merged = timestamp(merged_at, "authenticated owner merge")
+    production_approved = timestamp(current.get("created_at"), "production approval")
+    require(rehearsal_completed < owner_merged <= production_approved,
+            "The authenticated owner merge must follow the completed rehearsal and precede production approval")
     check_single_push(api, run, current["workflow_id"])
     history = attempt_jobs(api, run)
     latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
@@ -415,7 +419,8 @@ def admit(api, repo, env, event, intents, evidence_bytes, audit_blob, *, publica
     if not publication:
         require_unused_tag(api)
     verify_evidence(api, repo, intent, evidence)
-    rehearsal = verify_rehearsal(api, repo, intent, run, approval, audit) if intent["stage"] == PRODUCTION else None
+    rehearsal = (verify_rehearsal(api, repo, intent, run, approval, audit, product.get("merged_at"))
+                 if intent["stage"] == PRODUCTION else None)
     ref(api, BRANCH, head)
     require(verify_product(api, repo, intent, base) == product and api.get(f"actions/runs/{run_id}") == run
             and verify_audit(api, intent, policy, policy_digest, base, audit_blob, before) == audit,

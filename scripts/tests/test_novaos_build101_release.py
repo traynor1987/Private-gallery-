@@ -90,16 +90,23 @@ class OwnerApprovalTests(unittest.TestCase):
         with patch("novaos_build101_admission.verified_run", return_value=rehearsal), \
              patch("novaos_build101_admission.marker", return_value=previous):
             with self.assertRaisesRegex(ValueError, "distinct owner"):
-                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81}, current, {"parent": COMMIT}, {})
+                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81}, current, {"parent": COMMIT}, {}, TIMESTAMP)
 
-    def test_previous_rehearsal_must_finish_before_production_push(self):
-        current = {"id": 82, "workflow_id": 71, "created_at": TIMESTAMP}
-        rehearsal = {"id": 81, "updated_at": "2026-12-02T10:00:00Z"}
+    def test_owner_merge_requires_completed_rehearsal_and_precedes_production_push(self):
+        completed = "2026-12-02T09:00:00Z"
+        approved = "2026-12-02T10:00:00Z"
+        current = {"id": 82, "workflow_id": 71, "created_at": approved}
+        rehearsal = {"id": 81, "updated_at": completed}
         previous = {"stage": REHEARSAL, "parent": COMMIT, "owner_commit": COMMIT, "owner_tree": TREE}
-        with patch("novaos_build101_admission.verified_run", return_value=rehearsal), \
-             patch("novaos_build101_admission.marker", return_value=previous):
-            with self.assertRaisesRegex(ValueError, "distinct owner"):
-                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81}, current, {"parent": COMMIT}, {})
+        for merged_at in ("2026-12-02T08:59:59Z", completed, "2026-12-02T10:00:01Z"):
+            with (
+                self.subTest(merged_at=merged_at),
+                patch("novaos_build101_admission.verified_run", return_value=rehearsal),
+                patch("novaos_build101_admission.marker", return_value=previous),
+                self.assertRaisesRegex(ValueError, "owner merge must follow"),
+            ):
+                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81},
+                                 current, {"parent": COMMIT}, {}, merged_at)
 
     def test_owner_adds_one_plain_marker_per_stage_in_order(self):
         with TemporaryDirectory() as directory:
