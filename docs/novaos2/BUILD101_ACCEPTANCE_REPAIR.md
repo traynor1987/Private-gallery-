@@ -18,7 +18,9 @@ The production merge is `95390f48bd753b1b1c519fee8b002aa146bd7151`, with tree `3
 - Guardian uses Android device credential confirmation and clears authenticated state and previews on pause. The gallery has an existing AndroidX BiometricPrompt and a Keystore-bound CryptoObject for the Primary vault. A direct What’s Up prompt needs its own short-lived foreground authorization. It must recheck device lock and Sanctuary before opening data and after authentication. Keep the existing PIN fallback and independent Hidden Vault authority.
 - MainActivity already has a Primary screenshot preference and a separate Hidden policy. Guardian sets FLAG_SECURE directly. Hidden VPN browser windows, evidence dialogs, media dialogs and Sanctuary overlays also have their own capture handling. Integrate the owner-authenticated setting with each eligible foreground window, test both directions and preserve protection for credential entry, Recents and privacy covers. Android imposes its own limits on other apps and system surfaces. Android 17 also uses FLAG_SECURE to protect against platform Content Capture, so the warning needs to explain that allowing capture can expose sensitive content.
 
-Owner design approval comes before product implementation. Focused verification and an unsigned internal preview come before the eight-shard full gate. Physical Fold usability requires explicit owner acceptance.
+The approved design is implemented as a standalone reader. The cover uses one pane and the unfolded layout uses a conversation rail alongside the selected thread. It uses the active Nova launcher palette, keeps verified local contact photos within the authenticated reader, and opens each conversation at the latest message. The global setting requires the Primary owner’s fresh authorization both ways. What's Up uses a separate auth-per-use biometric key and Android's system device credential fallback. A loss of foreground, Sanctuary protection, expiry or archive errors revoke access or clear the affected content.
+
+The branch runs focused verification and a debug-only Android compositor preview with an empty fixture archive, fictional captures and a synthetic test credential. The preview precedes the eight-shard full gate. Physical Fold usability requires explicit owner acceptance.
 
 ## Security job preparation
 
@@ -28,11 +30,11 @@ The planner requires all historical case identities and assigns any newly discov
 
 The aggregation code rejects a plan that differs from the one derived from verified inputs. It binds results to the source commit and tree, the same GitHub run, the debug APK and instrumentation APK, toolchain and discovery hashes, the latest execution of each shard, and the artifact digest and inventory. Missing and failing results block the gate. GitHub retains outputs of jobs it does not rerun. A failed-shard retry must match the same plan and test inputs. A later failure of a shard cannot fall back to an older success.
 
-Remaining hosted integration before release admission:
+The sharded workflow uses these hosted checks for unsigned certification:
 
 1. Run shared host, lint, JVM, package, backup, architecture and toolchain verification. Discover the Android inventory from the exact APK bytes and require the explicit new Build 101 regression identities.
 2. Run the eight independently retryable jobs on isolated Android 17 runners. Move the current broad batch and dedicated fixture runners into those jobs without reducing existing checks. Keep verified install bytes, actual emulator identity, separate route fixtures, media state, process receipts and fail-closed cleanup.
-3. Retain each job’s raw evidence and apply the existing full-proof checks to the complete shard collection. Authenticate the prepare job and plan, attempt/job/step inventories and archive bytes through GitHub. The Python aggregation tests exercise the evidence envelope. The Android fixture runners and final release verifier still need this hosted wiring.
+3. Retain each job’s raw evidence and apply the existing full-proof checks to the complete shard collection. Authenticate the prepare job and plan, attempt/job/step inventories and archive bytes through GitHub. Local replay covers the Build 100 inventory, fixture receipts and the APK input selection wiring.
 4. Benchmark the approved source on Actions and record elapsed time from shared input preparation to aggregation. Record individual shard times and retry behavior.
 
 [Build 100 run 48327149000]: https://github.com/traynor1987/Private-gallery-/actions/runs/48327149000
@@ -43,6 +45,6 @@ Build 100 used [PR #88] custody and receipts, an independent technical audit, an
 
 The staged intent pins the candidate source and tree, reviewed controls, technical audit and security evidence. For production it also pins the exact approved merge and original-key receipt-only rehearsal. The owner selects the stage and approves the digest of that intent. The draft authenticator checks the GitHub account ID, sender, workflow, live controls ref, exact checkout and first run attempt. Its caller must verify the protected ref rules, the independent audit, Git objects, authority at use, and exact signed-input/output receipts inherited from the protected release process. The successful Build 100 receipt-only rehearsal model and production/live-updater gates are the precedents.
 
-GitHub requires a workflow registration on the default branch for manual dispatch. Before proposing that registration, independently audit the complete hosted wiring, including rehearsal, signer, publication, replay prevention and failure/cleanup paths. This branch only runs credential-free contract tests. It contains no Build 101 signing or publication trigger and cannot approve use of the production key.
+GitHub requires a workflow registration on the default branch for manual dispatch. Before proposing that registration, independently audit the complete hosted wiring, including rehearsal, signer, publication, replay prevention and failure/cleanup paths. The preview branch runs without release credentials. The release workflow is a review template until its protected registration and audit have been approved.
 
 [PR #88]: https://github.com/traynor1987/Private-gallery-/pull/88

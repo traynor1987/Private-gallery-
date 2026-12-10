@@ -71,6 +71,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
+            assertLosesReaderWhenSystemShadeTakesFocus()
         }
     }
 
@@ -255,6 +256,23 @@ class WhatsUpLauncherTest {
             compose.waitUntil(15_000) { returned() }
         }
         compose.onNodeWithTag("whats-up-conversations").assertIsDisplayed()
+    }
+
+    private fun assertLosesReaderWhenSystemShadeTakesFocus() {
+        val active = checkNotNull(inbox)
+        try {
+            shell("cmd statusbar expand-notifications")
+            compose.waitUntil(5_000) {
+                var focused = true
+                instrumentation.runOnMainSync { focused = active.hasWindowFocus() }
+                !focused
+            }
+            assertSecureInbox()
+        } finally {
+            shell("cmd statusbar collapse")
+        }
+        waitForLockScreen()
+        compose.onNodeWithTag("whats-up-conversations").assertDoesNotExist()
     }
 
     private fun isSecure(activity: android.app.Activity) =
