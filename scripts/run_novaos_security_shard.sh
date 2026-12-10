@@ -67,6 +67,7 @@ host_checks() {
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_build99_broad_batches.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py
+      PYTHONPATH=scripts python3 -m unittest discover -s scripts/tests -p test_novaos_security_shard_wiring.py
       node --test scripts/tests/*.test.cjs
     } 2>&1 | tee app/build/full99/host-security.txt
 }
