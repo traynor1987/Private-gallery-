@@ -97,7 +97,7 @@ def verify_compose_seed(stage):
 
 
 def initialize_compose_seed():
-    compose_seed().main("verify", extra_pins=BOM_PINS, extra_coordinates=(BOM,))
+    compose_seed().main("verify", extra_pins=BOM_PINS, extra_coordinates=(BOM,), use_central_mirror=True)
 
 
 def prepare_compose():
