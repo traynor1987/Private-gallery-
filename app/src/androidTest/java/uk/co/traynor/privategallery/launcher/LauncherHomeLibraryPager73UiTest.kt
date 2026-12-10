@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -272,7 +274,7 @@ class LauncherHomeLibraryPager73UiTest {
         var launched: String? = null
         showLauncher(actions.copy(launchApp = { launched = it }))
         val dock = compose.onNodeWithTag("launcher-shared-dock")
-        val initial = dock.fetchSemanticsNode().boundsInRoot
+        val initial = settledBounds(dock)
         pager.performTouchInput {
             down(center)
             moveTo(center - Offset(width * .4f, 0f), 60)
@@ -308,7 +310,7 @@ class LauncherHomeLibraryPager73UiTest {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
         showLauncher()
         val dock = compose.onNodeWithTag("launcher-shared-dock")
-        val homeBounds = dock.fetchSemanticsNode().boundsInRoot
+        val homeBounds = settledBounds(dock)
         compose.onNodeWithTag("launcher-open-drawer").performClick()
         dock.assertIsNotDisplayed()
 
@@ -488,6 +490,22 @@ class LauncherHomeLibraryPager73UiTest {
 
     private fun showLauncher(uiActions: LauncherUiActions = actions) = compose.setContent {
         NovaLauncherScreen(state, apps, emptyList(), emptyMap(), true, false, uiActions)
+    }
+
+    private fun settledBounds(node: SemanticsNodeInteraction): Rect {
+        var previous = node.fetchSemanticsNode().boundsInRoot
+        var stableSince = SystemClock.uptimeMillis()
+        // The test viewport is set through WindowManager, which can deliver final insets after Compose idles.
+        compose.waitUntil(5_000) {
+            val current = node.fetchSemanticsNode().boundsInRoot
+            val now = SystemClock.uptimeMillis()
+            if (current != previous) {
+                previous = current
+                stableSince = now
+            }
+            now - stableSince >= 350
+        }
+        return previous
     }
 
     private fun homeApp(index: Int) = compose.onNode(hasTestTag("launcher-app-${apps[index].component}") and

@@ -149,7 +149,9 @@ broad_batches() {
     python3 scripts/ci_emulator_storage.py "$out/storage-before-broad.json" --avd "$avd" --require-budget
     python3 scripts/ci_onion_probe.py --verify full
     local broad_status=0 batch=0 selection dest status
-    while IFS= read -r selection; do
+    local -a selections
+    mapfile -t selections < "$out/broad-batches.txt"
+    for selection in "${selections[@]}"; do
         batch=$((batch + 1))
         dest="$out/broad-results/batch-$batch"
         mkdir -p "$dest"
@@ -177,7 +179,7 @@ broad_batches() {
         python3 scripts/build99_tor_origin.py end "$selection" "$dest" || status=1
         printf '%s\n' "$status" > "$dest/gradle-status.txt"
         if ((status != 0)); then broad_status=1; fi
-    done < "$out/broad-batches.txt"
+    done
     ((broad_status == 0 && batch > 0))
 }
 
