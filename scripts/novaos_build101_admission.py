@@ -1,0 +1,388 @@
+"""Read-only hosted admission for the Build 101 release workflow.
+
+The workflow and a complete release policy must be installed and audited before
+this command can accept an actual first-attempt owner dispatch.
+"""
+
+import argparse
+import base64
+from hashlib import sha1, sha256
+import os
+from pathlib import Path
+import re
+import subprocess
+from urllib.error import HTTPError
+from urllib.parse import quote
+from zipfile import BadZipFile
+
+from collect_novaos_whats_up_pr_first import GitHub, canonical, ref
+from novaos_build100_admission import REPO_ID, same_repository
+from novaos_build100_evidence import ArtifactPin, positive_int
+from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
+from novaos_build100_manual_audit import timestamp
+from novaos_build101_approval_use import require_rules, verify_use
+from novaos_build101_receipts import (
+    RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, latest_job,
+    page_items, parse, verified_run, verify_upgrade,
+)
+from novaos_build101_release_assets import baseline_state, require_unused_tag
+from novaos_release_dispatch import BRANCH, OWNER_ID, PRODUCTION, REHEARSAL, WORKFLOW, owner, verify_dispatch
+from novaos_security_shard_evidence import MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
+from novaos_security_shards import SHARDS
+
+POLICY_PATH = "docs/novaos2/release-controls/build101-active-policy.json"
+TEMPLATE_PATH = "docs/novaos2/release-controls/build101-release.template.yml"
+AGGREGATE_JOB = "Aggregate Android 17 security shards"
+AGGREGATE_STEPS = {"Authenticate and aggregate security evidence", "Retain aggregate evidence"}
+PREPARE = "Prepare shared Android 17 security inputs"
+PREPARE_STEPS = {"Require verified focused preview", "Build and check exact-source debug artifacts", "Run host security gates",
+                 "Discover exact APK tests and verify ARM64 runtime", "Verify and plan shared security inputs", "Retain shared security inputs"}
+PREVIEW_WORKFLOW = ".github/workflows/novaos-build101-preview.yml"
+PREVIEW_JOB = "Build 101 fictional Android preview"
+PREVIEW_RUN = "Run focused Build 101 Android preview"
+PREVIEW_UPLOAD = "Retain verified fictional Android screenshots"
+PREVIEW_ARTIFACT = "novaos-build101-fictional-preview"
+PREVIEW_SCREENSHOTS = {"cover-conversations.png", "cover-thread.png", "cover-hidden.png", "cover-revealed.png", "inner-dark.png"}
+LANES = {"focused", "final_four", "populated_debug", "security_shards"}
+STATIC_BINDINGS = ("pull_request", "pull_request_id", "source", "tree", "controls", "controls_tree",
+                   "security_evidence_sha256")
+AUDIT_SCOPE = {"owner_authorization", "artifact_provenance", "signer_custody", "replay_prevention",
+               "populated_rehearsal", "production_upgrade_and_updater", "cleanup_and_recovery"}
+AUDIT_TASK_URL = re.compile(r"https://chatgpt\.com/c/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def object_fields(value, expected, label):
+    require(isinstance(value, dict) and value.keys() == expected, f"Unexpected {label} fields")
+
+
+def verified_payload(raw, expected, limit, label):
+    require(is_sha(expected, 64) and 0 < len(raw) <= limit and sha256(raw).hexdigest() == expected,
+            f"Missing or changed {label}")
+    return parse(raw)
+
+
+def read_policy(repo, controls):
+    raw = git(repo, "show", f"{controls}:{POLICY_PATH}")
+    policy = parse(raw)
+    object_fields(policy, {"schema", "workflow_id", "controls_rulesets", "approval_ruleset",
+                           "signer_environment", "publication_environment"}, "activation policy")
+    require(type(policy["schema"]) is int and policy["schema"] == 1 and positive_int(policy["workflow_id"])
+            and positive_int(policy["approval_ruleset"]),
+            "Invalid activation policy identity")
+    ids = policy["controls_rulesets"]
+    require(isinstance(ids, list) and ids and all(positive_int(value) for value in ids) and len(set(ids)) == len(ids),
+            "Invalid audited controls rulesets")
+    require(policy["signer_environment"] == "novaos-build100-original-key-rehearsal"
+            and policy["publication_environment"] == "novaos-production-publication", "Unexpected credential custody")
+    require(git(repo, "show", f"{controls}:{WORKFLOW}") == git(repo, "show", f"{controls}:{TEMPLATE_PATH}"),
+            "Active workflow differs from the independently reviewed template")
+    return policy, sha256(raw).hexdigest()
+
+
+def protected_controls(api, policy, controls):
+    branch = api.get(f"branches/{quote(BRANCH, safe='')}")
+    require(branch.get("name") == BRANCH and branch.get("protected") is True
+            and branch.get("commit", {}).get("sha") == controls, "Release controls ref is unprotected or has moved")
+    rules = api.get(f"rules/branches/{quote(BRANCH, safe='')}", per_page=100)
+    ids = {rule["ruleset_id"] for rule in rules}
+    types = {rule["type"] for rule in rules}
+    require(ids == set(policy["controls_rulesets"]) and {"update", "deletion", "non_fast_forward"} <= types
+            and all(rule.get("ruleset_source_type") == "Repository"
+                    and same_repository({"id": REPO_ID, "full_name": rule.get("ruleset_source")}) for rule in rules),
+            "Effective branch protection differs from the audited release controls policy")
+    for identity in sorted(ids):
+        details = api.get(f"rulesets/{identity}")
+        rule_types = {rule["type"] for rule in rules if rule["ruleset_id"] == identity}
+        bypasses = ([{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}]
+                    if rule_types == {"update"} else [])
+        require(details.get("id") == identity and details.get("enforcement") == "active"
+                and details.get("target") == "branch" and details.get("bypass_actors") == bypasses,
+                "Cannot establish audited branch ruleset and owner-only update bypass")
+    for key in ("signer_environment", "publication_environment"):
+        env_name = policy[key]
+        environment = api.get(f"environments/{env_name}")
+        require(environment.get("name") == env_name and environment.get("can_admins_bypass") is False
+                and environment.get("deployment_branch_policy") == {"protected_branches": False, "custom_branch_policies": True},
+                f"Cannot establish restricted deployment policy for {env_name}")
+        rows = api.get(f"environments/{env_name}/deployment-branch-policies", per_page=100)
+        entries = page_items(rows, "branch_policies")
+        expected = {BRANCH, "release-controls/novaos-build100"} if key == "signer_environment" else {BRANCH, "release-controls/novaos-build100", "main"}
+        require(len(entries) == len(expected) and {item.get("name") for item in entries} == expected
+                and all(item.get("type") == "branch" for item in entries), f"Unexpected deployable refs for {env_name}")
+
+
+def verify_product(api, repo, intent, base):
+    require(is_sha(base) and commit_tree(repo, intent["source"]) == intent["tree"]
+            and commit_tree(repo, intent["controls"]) == intent["controls_tree"]
+            and merge_base(repo, base, intent["source"]) == base, "Wrong candidate or controls Git objects")
+    pr = api.get(f"pulls/{intent['pull_request']}")
+    require(pr.get("number") == intent["pull_request"] and pr.get("id") == intent["pull_request_id"]
+            and all(same_repository(pr.get(key, {}).get("repo")) for key in ("base", "head"))
+            and pr["head"].get("sha") == intent["source"] and pr["base"].get("ref") == "main"
+            and pr.get("draft") is False and positive_int(pr.get("user", {}).get("id")),
+            "Product pull request identity, reviewed head or base differs")
+    candidate = api.get(f"git/commits/{intent['source']}")
+    require(candidate.get("sha") == intent["source"] and candidate.get("tree", {}).get("sha") == intent["tree"],
+            "Hosted candidate tree differs")
+    if intent["stage"] == REHEARSAL:
+        require(pr.get("state") == "open" and pr.get("merged") is False and pr["base"].get("sha") == base,
+                "Rehearsal requires the exact open product PR and frozen main")
+        ref(api, pr["head"]["ref"], intent["source"])
+        ref(api, "main", base)
+    else:
+        merge = intent["merge"]
+        require(pr.get("state") == "closed" and pr.get("merged") is True and pr.get("merge_commit_sha") == merge
+                and owner(pr.get("merged_by")) and commit_tree(repo, merge) == intent["tree"]
+                and git(repo, "rev-list", "--parents", "-n", "1", merge).decode().split()
+                == [merge, base, intent["source"]], "Product PR was not merged by the owner as the exact tested tree")
+        hosted_merge = api.get(f"git/commits/{merge}")
+        require(hosted_merge.get("sha") == merge and hosted_merge.get("tree", {}).get("sha") == intent["tree"]
+                and [item.get("sha") for item in hosted_merge.get("parents", [])] == [base, intent["source"]],
+                "Hosted merge Git objects do not match the release tree")
+        ref(api, "main", merge)
+    return pr
+
+
+def audit_bytes(api, blob):
+    require(is_sha(blob), "Missing immutable independent audit blob")
+    record = api.get(f"git/blobs/{blob}")
+    size = record.get("size")
+    encoded = record.get("content")
+    require(record.get("sha") == blob and record.get("encoding") == "base64" and type(size) is int
+            and 0 < size <= 32 << 10 and isinstance(encoded, str) and len(encoded) <= 45 << 10,
+            "Missing or invalid authenticated GitHub audit blob")
+    raw = base64.b64decode(encoded.replace("\n", ""), validate=True)
+    git_object = f"blob {len(raw)}\0".encode() + raw
+    require(len(raw) == size and sha1(git_object, usedforsecurity=False).hexdigest() == blob,
+            "Independent audit bytes differ from the authenticated Git object")
+    return raw
+
+
+def verify_audit(api, intent, policy_digest, base, audit_blob, before):
+    """Verify the report the authenticated owner accepted after inspecting the original separate task."""
+    raw = audit_bytes(api, audit_blob)
+    digest = intent["technical_audit_sha256"]
+    report = verified_payload(raw, digest, 32 << 10, "independent technical audit")
+    object_fields(report, {"schema", "kind", "task_url", "performed_read_only", "completed_at", "verdict",
+                           "blocking_findings", "checks", "findings", "main_base", "activation_policy_sha256",
+                           *STATIC_BINDINGS}, "independent technical audit")
+    task = report["task_url"]
+    require(type(report["schema"]) is int and report["schema"] == 1
+            and report["kind"] == "build101-independent-ai-technical-audit" and report["performed_read_only"] is True
+            and isinstance(task, str) and AUDIT_TASK_URL.fullmatch(task)
+            and task.rsplit("/", 1)[-1] != "00000000-0000-0000-0000-000000000000"
+            and timestamp(report["completed_at"], "technical audit completion") < before
+            and report["verdict"] == "PASS" and report["blocking_findings"] == []
+            and report["checks"] == dict.fromkeys(AUDIT_SCOPE, "PASS")
+            and isinstance(report["findings"], list) and report["findings"]
+            and all(isinstance(finding, str) and finding.strip() for finding in report["findings"]),
+            "Independent audit must record a separate read-only AI task covering the release controls with no blockers")
+    fields = {key: intent[key] for key in STATIC_BINDINGS}
+    require(report["main_base"] == base and report["activation_policy_sha256"] == policy_digest
+            and all(report[key] == value for key, value in fields.items()), "Audit does not cover the tested release bindings")
+    return {"blob": audit_blob, "task_url": task, "completed_at": report["completed_at"], "sha256": digest}
+
+
+def dispatch_title(stage, digest):
+    return f"NovaOS Build 101 / {stage} / {digest}"
+
+
+def check_single_dispatch(api, run, workflow_id, title):
+    require(run.get("display_title") == title and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
+            and owner(run.get("actor")) and owner(run.get("triggering_actor")),
+            "Expected the authentic first-attempt owner dispatch and intent title")
+    related = page_items(api.get(f"actions/workflows/{workflow_id}/runs", branch=BRANCH, event="workflow_dispatch",
+                                 per_page=100), "workflow_runs")
+    matches = [item for item in related if item.get("display_title") == title]
+    require(len(matches) == 1 and matches[0]["id"] == run["id"] and matches[0].get("head_sha") == run["head_sha"],
+            "Release intent was replayed or its unique owner dispatch cannot be established")
+
+
+def load_evidence_plan(raw, intent):
+    evidence = verified_payload(raw, intent["security_evidence_sha256"], 32 << 10, "release evidence plan")
+    object_fields(evidence, {"schema", "source", "tree", "main_base", *LANES}, "evidence plan")
+    require(type(evidence["schema"]) is int and evidence["schema"] == 1 and evidence["source"] == intent["source"]
+            and evidence["tree"] == intent["tree"] and is_sha(evidence["main_base"]),
+            "Release evidence plan does not bind the exact candidate and main")
+    for name in LANES:
+        row = evidence[name]
+        object_fields(row, {"workflow_id", "workflow", "workflow_sha256", "branch", "run", "job", "attempt", "id",
+                            "sha256", "job_name", "artifact_name", "upload_step", "required_steps"}, f"{name} evidence pin")
+        require(all(positive_int(row[key]) for key in ("workflow_id", "run", "job", "attempt", "id"))
+                and is_sha(row["sha256"], 64) and is_sha(row["workflow_sha256"], 64)
+                and re.fullmatch(r"\.github/workflows/[a-z0-9_-]+\.yml", row["workflow"])
+                and re.fullmatch(r"review/novaos-build101[a-z0-9-]*", row["branch"])
+                and isinstance(row["required_steps"], list) and len(set(row["required_steps"])) >= 2
+                and row["upload_step"] in row["required_steps"], f"Invalid exact {name} Actions pins")
+    require(len({evidence[lane]["id"] for lane in LANES}) == len(LANES)
+            and len({evidence[lane]["job"] for lane in LANES}) == len(LANES), "Release evidence lanes reused an artifact or job")
+    return evidence
+
+
+def check_shards(api, run, report, focused):
+    require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
+        "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
+    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 799, "JVM case inventory regressed")
+    rows = report["shards"]
+    require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
+            "Shard summary must contain eight distinct ordered results")
+    catalog = page_items(api.get(f"actions/runs/{run['id']}/artifacts", per_page=100), "artifacts")
+    preview = report["focused_preview"]
+    require(preview == {"source": report["source"], "tree": report["tree"], "run_id": focused["run"], "job_id": focused["job"],
+                        "artifact_id": focused["id"], "artifact_digest": f"sha256:{focused['sha256']}",
+                        "screenshots": sorted(PREVIEW_SCREENSHOTS)}, "Shard prerequisite is not the authenticated focused preview")
+    prep = report["prepare"]
+    prepare_job = latest_job(api, run, PREPARE, PREPARE_STEPS)
+    prep_matches = [item for item in catalog if item["name"] == f"novaos-security-inputs-attempt-{prep['attempt']}"]
+    require(prep["job_id"] == prepare_job["id"] and prep["attempt"] == prepare_job["run_attempt"] and len(prep_matches) == 1
+            and prep_matches[0]["id"] == prep["artifact_id"] and prep_matches[0]["digest"] == prep["artifact_digest"]
+            and prep_matches[0]["expired"] is False, "Missing or stale shared security input provenance")
+    for row in rows:
+        number = row["shard"]
+        job = latest_job(api, run, job_name(number), MANDATORY_STEPS)
+        previous = [item for item in catalog if item["name"] == artifact_name(number, row["attempt"])]
+        require(row["job_id"] == job["id"] and row["attempt"] == job["run_attempt"] and len(previous) == 1
+                and previous[0]["id"] == row["artifact_id"] and previous[0]["digest"] == row["artifact_digest"]
+                and previous[0]["expired"] is False and positive_int(row["android_cases"]),
+                f"Shard {number} summary is stale, incomplete or does not match GitHub provenance")
+    require(report.get("android_cases") == sum(row["android_cases"] for row in rows)
+            and report["android_cases"] >= 1325, "Android case inventory regressed")
+
+
+def verify_evidence(api, repo, intent, evidence):
+    for name in sorted(LANES):
+        row = evidence[name]
+        output_name = row["artifact_name"]
+        if name == "security_shards":
+            require(row["workflow"] == WORKFLOW_PATH and row["job_name"] == AGGREGATE_JOB
+                    and row["upload_step"] == "Retain aggregate evidence" and AGGREGATE_STEPS <= set(row["required_steps"])
+                    and output_name == f"novaos-security-aggregate-attempt-{row['attempt']}",
+                    "Required Android 17 shard aggregation contract differs")
+        if name == "focused":
+            require(row["workflow"] == PREVIEW_WORKFLOW and row["job_name"] == PREVIEW_JOB and output_name == PREVIEW_ARTIFACT
+                    and row["upload_step"] == PREVIEW_UPLOAD and {PREVIEW_RUN, PREVIEW_UPLOAD} <= set(row["required_steps"]),
+                    "Required focused preview workflow contract differs")
+        verified_payload_source = git(repo, "show", f"{intent['source']}:{row['workflow']}")
+        require(sha256(verified_payload_source).hexdigest() == row["workflow_sha256"], "CI workflow bytes differ from audit")
+        run = verified_run(api, row["run"], row["workflow_id"], row["workflow"], intent["source"], intent["tree"],
+                           row["branch"], "push")
+        history = page_items(api.get(f"actions/workflows/{row['workflow_id']}/runs", branch=row["branch"], event="push",
+                                     head_sha=intent["source"], per_page=100), "workflow_runs")
+        require(len(history) == 1 and history[0]["id"] == run["id"], "CI lane has an unexpected additional run for this source")
+        job = latest_job(api, run, row["job_name"], row["required_steps"])
+        require(job["id"] == row["job"] and job["run_attempt"] == row["attempt"], "An exact CI job was superseded")
+        pin = ArtifactPin(run["id"], row["attempt"], job["id"], row["id"], row["sha256"])
+        members = {RECEIPT} | (PREVIEW_SCREENSHOTS if name == "focused" else set())
+        data = artifact(api, run, job, pin, output_name, row["upload_step"], members,
+                        (64 if name == "focused" else 1) << 20, extra_members=name == "focused")
+        receipt = parse(data[RECEIPT])
+        require(type(receipt.get("schema")) is int and receipt["schema"] == 1
+                and receipt.get("source") == intent["source"] and receipt.get("tree") == intent["tree"],
+                f"Invalid {name} exact-source receipt")
+        if name == "focused":
+            screens = {screen: sha256(data[screen]).hexdigest() for screen in PREVIEW_SCREENSHOTS}
+            require(receipt.get("result") == "PASS" and receipt.get("screenshots") == screens
+                    and all(data[screen].startswith(b"\x89PNG\r\n\x1a\n") for screen in PREVIEW_SCREENSHOTS),
+                    "Focused preview does not bind all five fictional device screenshots")
+            continue
+        require(receipt.get("decision") == "PASS" and receipt.get("run_id") == run["id"] and receipt.get("attempt") == row["attempt"],
+                f"Invalid {name} exact-job receipt")
+        if name == "security_shards":
+            check_shards(api, run, receipt, evidence["focused"])
+        else:
+            require(receipt.get("lane") == name, "Receipt cannot stand in for another prerequisite")
+            required = {"final_four": {"evidence_routes", "vpn_route", "tor_origin", "process_restart"},
+                        "populated_debug": {"baseline_100", "upgrade_101", "hidden_state", "launcher_restart"}}[name]
+            require(receipt.get("checks") == dict.fromkeys(required, "PASS"), f"Incomplete {name} release prerequisites")
+
+
+def verify_rehearsal(api, intent, current, audit, ruleset):
+    run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, intent["controls"],
+                       intent["controls_tree"], BRANCH, "workflow_dispatch")
+    require(run["id"] != current["id"] and timestamp(run.get("updated_at"), "rehearsal completion")
+            < timestamp(current.get("created_at"), "production dispatch"), "Rehearsal and production need distinct owner actions")
+    match = re.fullmatch(re.escape(dispatch_title(REHEARSAL, "")) + r"([a-f0-9]{64})", run.get("display_title", ""))
+    require(match is not None, "Rehearsal action is not an exact intent dispatch")
+    digest = match[1]
+    check_single_dispatch(api, run, current["workflow_id"], dispatch_title(REHEARSAL, digest))
+    job = latest_job(api, run, REHEARSAL_JOB, SIGN_STEPS | {REHEARSAL_UPLOAD})
+    pin = ArtifactPin(run["id"], 1, job["id"], intent["rehearsal_artifact"], intent["rehearsal_sha256"])
+    data = artifact(api, run, job, pin, REHEARSAL_ARTIFACT, REHEARSAL_UPLOAD, {RECEIPT}, 256 << 10, exact_catalog=True)
+    authority = {**intent, "stage": REHEARSAL, "intent_sha256": digest, "owner_id": OWNER_ID,
+                 "run_id": run["id"], "workflow_id": run["workflow_id"]}
+    verify_use(api, authority, ruleset)
+    receipt = parse(data[RECEIPT])
+    require(receipt.get("audit") == audit and receipt.get("rehearsal") is None,
+            "Rehearsal audit differs from the production release audit or references another rehearsal")
+    verify_upgrade(receipt, authority, run_id=run["id"], source=intent["source"], stage=REHEARSAL)
+    return {"run": run["id"], "job": job["id"], "artifact": pin.artifact, "sha256": pin.sha256}
+
+
+def admit(api, repo, env, event, intent_bytes, evidence_bytes, audit_blob, *, use=False, publication=False):
+    controls = git(repo, "rev-parse", "HEAD").decode().strip()
+    policy, policy_digest = read_policy(repo, controls)
+    run_id = int(env.get("GITHUB_RUN_ID", "0"))
+    require(positive_int(run_id) and is_sha(audit_blob), "Missing release run or independent audit identity")
+    run = api.get(f"actions/runs/{run_id}")
+    workflow_id = policy["workflow_id"]
+    workflow = api.get(f"actions/workflows/{workflow_id}")
+    require(workflow.get("id") == workflow_id and run.get("id") == run_id, "Unexpected workflow or run ID")
+    dispatch_digest = sha256(intent_bytes).hexdigest()
+    intent = verify_dispatch(env, event, run, workflow, api.get(f"git/ref/heads/{BRANCH}"), controls,
+                             intent_bytes, dispatch_digest)
+    require(run.get("head_commit", {}).get("tree_id") == intent["controls_tree"], "Wrong workflow run tree")
+    require(not publication or intent["stage"] == PRODUCTION, "Publication requires the separate production dispatch")
+    title = dispatch_title(intent["stage"], dispatch_digest)
+    check_single_dispatch(api, run, workflow_id, title)
+    protected_controls(api, policy, controls)
+    evidence = load_evidence_plan(evidence_bytes, intent)
+    base = evidence["main_base"]
+    product = verify_product(api, repo, intent, base)
+    before = timestamp(run.get("created_at"), "release approval dispatch")
+    audit = verify_audit(api, intent, policy_digest, base, audit_blob, before)
+    baseline_state(api)
+    require_rules(api, policy["approval_ruleset"])
+    if not publication:
+        require_unused_tag(api)
+    verify_evidence(api, repo, intent, evidence)
+    rehearsal = (verify_rehearsal(api, intent, run, audit, policy["approval_ruleset"])
+                 if intent["stage"] == PRODUCTION else None)
+    ref(api, BRANCH, controls)
+    require(verify_product(api, repo, intent, base) == product and api.get(f"actions/runs/{run_id}") == run
+            and verify_audit(api, intent, policy_digest, base, audit_blob, before) == audit,
+            "Product, owner dispatch or technical audit changed during admission")
+    check_single_dispatch(api, run, workflow_id, title)
+    authority = {**intent, "intent_sha256": dispatch_digest, "audit": audit, "owner_id": OWNER_ID,
+                 "workflow_id": workflow_id, "run_id": run_id, "build_source": intent.get("merge", intent["source"]),
+                 "rehearsal": rehearsal, "approval_ruleset": policy["approval_ruleset"]}
+    if use or publication:
+        verify_use(api, authority, policy["approval_ruleset"])
+    return authority
+
+
+def hosted(repo, *, use=False, publication=False):
+    env = os.environ
+    return admit(GitHub(env.get("GH_TOKEN", "")), repo, env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()),
+                 env.get("NOVAOS_BUILD101_INTENT", "").encode(), env.get("NOVAOS_BUILD101_EVIDENCE", "").encode(),
+                 env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""), use=use, publication=publication)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository", type=Path)
+    parser.add_argument("receipt", type=Path)
+    parser.add_argument("--recheck", action="store_true")
+    args = parser.parse_args()
+    try:
+        encoded = canonical(hosted(args.repository, use=True)) + "\n"
+        if args.recheck:
+            require(args.receipt.read_text() == encoded, "Read-only admission changed before original-key access")
+        else:
+            with args.receipt.open("x") as stream:
+                stream.write(encoded)
+    except (BadZipFile, HTTPError, KeyError, OSError, subprocess.SubprocessError, TypeError, ValueError) as error:
+        parser.exit(1, f"Build 101 release admission failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

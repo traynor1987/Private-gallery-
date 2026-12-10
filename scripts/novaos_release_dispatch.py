@@ -1,7 +1,7 @@
 """Authenticate the proposed single-owner approval action before release admission.
 
-This is a read-only check. The legacy release controls still own all further
-admission, original-key access, upgrade, signing and publication decisions.
+This check verifies the event and workflow identity. Hosted admission separately
+verifies Git objects, audit, evidence, custody and one-time use.
 """
 
 from hashlib import sha256
@@ -36,8 +36,8 @@ def verify_intent(intent, stage):
     require(isinstance(intent, dict) and stage in (REHEARSAL, PRODUCTION), "Unexpected release stage")
     require(intent.keys() == COMMON | (PRODUCTION_FIELDS if stage == PRODUCTION else set())
             and type(intent["schema"]) is int and intent["schema"] == 1 and intent["stage"] == stage
-            and intent["release_version"] == "2.1.1" and intent["version_code"] == 101
-            and intent["previous_version_code"] == 100,
+            and intent["release_version"] == "2.1.1" and type(intent["version_code"]) is int and intent["version_code"] == 101
+            and type(intent["previous_version_code"]) is int and intent["previous_version_code"] == 100,
             "Authorization does not name Build 100 → 101 or has the wrong stage bindings")
     require(all(positive_int(intent[key]) for key in ("pull_request", "pull_request_id")),
             "Invalid product PR identity")
@@ -65,13 +65,13 @@ def verify_dispatch(env, event, run, workflow, live_ref, checkout, intent_bytes,
     }
     require(is_sha(checkout) and all(env.get(key) == value for key, value in expected_env.items())
             and same_repository(event.get("repository")) and owner(event.get("sender"))
-            and event.get("ref") == BRANCH, "Expected a first-attempt owner dispatch on the exact controls ref")
+            and event.get("ref") in (BRANCH, REF), "Expected a first-attempt owner dispatch on the exact controls ref")
     require(positive_int(workflow.get("id")) and workflow.get("state") == "active"
             and workflow.get("path") == WORKFLOW, "Unexpected registered release workflow")
     require(positive_int(run["id"]) and run["workflow_id"] == workflow["id"]
             and run["event"] == "workflow_dispatch" and run["path"] == WORKFLOW
             and run["head_branch"] == BRANCH and run["head_sha"] == checkout
-            and run["run_attempt"] == 1 and run["status"] == "in_progress"
+            and type(run["run_attempt"]) is int and run["run_attempt"] == 1 and run["status"] == "in_progress"
             and all(same_repository(run.get(key)) for key in ("repository", "head_repository"))
             and owner(run.get("actor")) and owner(run.get("triggering_actor")),
             "GitHub does not attest the exact owner approval run")

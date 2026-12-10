@@ -22,6 +22,11 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from fetch_code81_upgrade_baseline import fetch
 from novaos_build97_gate import BASELINE_DIGEST, fetch_build96
 from novaos_build98_rehearsal import BASELINE_DIGEST as BUILD97_DIGEST, fetch_baseline as fetch_build97
+from novaos_build101_release_assets import (
+    APK, BASELINE_ASSETS as BUILD100_ASSETS, BASELINE_SHA256 as BUILD100_DIGEST, BASELINE_TAG as BUILD100_TAG,
+    url as asset_url, verify_assets as verify_build100_assets,
+)
+from novaos_build101_upgrade import installed_apk
 
 PACKAGE = 'uk.co.traynor.privategallery'
 PIN = '738291'  # Synthetic disposable owner, never a real owner credential.
@@ -254,8 +259,23 @@ def public_release(output):
             while time.time() < retry_at:
                 time.sleep(max(0.05, min(30, retry_at - time.time())))
 
+def fetch_build100(destination, tools):
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        assets = Path(directory)
+        for name, (_, size, _) in BUILD100_ASSETS.items():
+            with urllib.request.urlopen(asset_url(BUILD100_TAG, name), timeout=90) as response:
+                raw = response.read(size + 1)
+            require(len(raw) == size, f"Unexpected public Build 100 asset size: {name}")
+            (assets / name).write_bytes(raw)
+        verify_build100_assets(assets, tools, BUILD100_DIGEST, baseline=True)
+        (assets / APK).replace(destination)
+
+
 def baseline_for(candidate):
     identity = candidate['tag'], candidate['version_code'], candidate['baseline_code']
+    if identity == ('v2.1.1', 101, 100):
+        require(candidate['baseline_sha256'] == BUILD100_DIGEST, 'Wrong Build 100 baseline digest')
+        return '2.1.0', fetch_build100
     if identity == ('v2.0.0', 99, 97):
         require(candidate['baseline_sha256'] == BUILD97_DIGEST, 'Wrong Build 97 baseline digest')
         return '1.7.51', fetch_build97
@@ -297,6 +317,8 @@ def main():
     fetch_baseline(baseline, Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0')
     adb('install', '--no-streaming', baseline)
     require(installed() == prior, f'Authentic Build {prior} installation not observed')
+    if code == 101:
+        require(installed_apk(PACKAGE) == BUILD100_DIGEST, 'Installed Build 100 bytes differ from the published baseline')
     adb('shell', 'svc', 'power', 'stayon', 'true')
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', 'wm', 'dismiss-keyguard')
@@ -337,6 +359,9 @@ def main():
     after = wait_for(lambda t: has(t, installed_label) and has(t, up_to_date), f'Build {code} real up-to-date screen')
     save_ui(after, args.output / f'build{prior}-live-up-to-date.xml')
     receipt = dict(schema=1, result='PASS', source=candidate['source'], apk_sha256=candidate['apk_sha256'], baseline_code=prior, installed_code=code, live_github_discovery='PASS', live_download='PASS', android_installer='confirmed', restart_and_same_pin='PASS', up_to_date_screen='PASS', instrumentation='none', physical_fold='owner_confirmation_pending')
+    if code == 101:
+        receipt['installed_apk_sha256'] = installed_apk(PACKAGE)
+        require(receipt['installed_apk_sha256'] == candidate['apk_sha256'], 'Installed Build 101 bytes differ from the signed upgrade')
     (args.output / 'live-upgrade.json').write_text(json.dumps(receipt, indent=2)+'\n')
     print(f'PASS: real public in-app update from Build {prior} to Build {code}, restart and Up to date', flush=True)
 
