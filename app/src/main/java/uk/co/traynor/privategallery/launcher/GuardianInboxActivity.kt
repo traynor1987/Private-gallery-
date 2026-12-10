@@ -1078,7 +1078,13 @@ class GuardianInboxActivity : ComponentActivity() {
             rows = snapshot
             whatsUpPreviews = previews
             ++whatsUpLoad
-        }.onFailure { failure = "The encrypted Guardian archive could not be read." }
+        }.onFailure {
+            whatsUpPreviews = emptyMap()
+            whatsUpBodies = emptyMap()
+            ++whatsUpRevealVersion
+            whatsUpReveal = null
+            failure = "The encrypted Guardian archive could not be read."
+        }
     }
 
     private suspend fun loadWhatsUpBodies(ids: Set<String>, thread: WhatsUpConversationEntry) {
@@ -1106,7 +1112,10 @@ class GuardianInboxActivity : ComponentActivity() {
                     }
                 }
             }
-        }.onFailure { failure = "These messages could not be read." }
+        }.onFailure {
+            whatsUpBodies = whatsUpBodies - ids
+            failure = "These messages could not be read."
+        }
     }
 
     private fun openWhatsUpThread(entry: WhatsUpConversationEntry) {
@@ -1127,7 +1136,8 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     private fun viewWhatsUpMessage(row: GuardianInboxRow) {
-        if (!canReview() || busy || rows.none { it.id == row.id && it.section != GuardianInboxSection.COOLING }) return
+        if (!canReview() || busy || row.id !in whatsUpVisible ||
+            rows.none { it.id == row.id && it.section != GuardianInboxSection.COOLING }) return
         val version = ++whatsUpRevealVersion
         val anchor = whatsUpAnchor ?: return
         whatsUpReveal = null
