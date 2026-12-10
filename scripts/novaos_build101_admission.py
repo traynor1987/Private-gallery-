@@ -313,6 +313,7 @@ def verify_evidence(api, repo, intent, evidence):
 
 
 def verify_rehearsal(api, intent, current, audit, ruleset):
+    from novaos_build101_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
     run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, intent["controls"],
                        intent["controls_tree"], BRANCH, "workflow_dispatch")
     require(run["id"] != current["id"] and timestamp(run.get("updated_at"), "rehearsal completion")
@@ -321,7 +322,10 @@ def verify_rehearsal(api, intent, current, audit, ruleset):
     require(match is not None, "Rehearsal action is not an exact intent dispatch")
     digest = match[1]
     check_single_dispatch(api, run, current["workflow_id"], dispatch_title(REHEARSAL, digest))
-    job = latest_job(api, run, REHEARSAL_JOB, SIGN_STEPS | {REHEARSAL_UPLOAD})
+    history = attempt_jobs(api, run)
+    latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
+    latest_job(api, run, CLEANUP_JOB, {DELETE}, inventory=history)
+    job = latest_job(api, run, REHEARSAL_JOB, SIGN_STEPS | {REHEARSAL_UPLOAD}, inventory=history)
     pin = ArtifactPin(run["id"], 1, job["id"], intent["rehearsal_artifact"], intent["rehearsal_sha256"])
     data = artifact(api, run, job, pin, REHEARSAL_ARTIFACT, REHEARSAL_UPLOAD, {RECEIPT}, 256 << 10, exact_catalog=True)
     authority = {**intent, "stage": REHEARSAL, "intent_sha256": digest, "owner_id": OWNER_ID,

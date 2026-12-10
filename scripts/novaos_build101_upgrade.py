@@ -130,7 +130,8 @@ def hosted_context(env, authority):
 def run(root, tools):
     authority = parse((root / "intake.json").read_bytes())
     hosted_context(os.environ, authority)
-    candidate, compiled, instrumentation = (root / name for name in ("candidate.apk", "compiled-instrumentation.apk", "instrumentation.apk"))
+    candidate, instrumentation = root / "candidate.apk", root / "instrumentation.apk"
+    compiled = root / "transfer" / "compiled-instrumentation.apk"
     source = authority["build_source"]
     require(git(root / "source", "rev-parse", "HEAD").decode().strip() == source
             and commit_tree(root / "source", source) == authority["tree"]
@@ -138,6 +139,10 @@ def run(root, tools):
     baseline = verify_assets(root / "baseline", tools, BASELINE_SHA256, baseline=True)
     apk_hash = inspect(candidate, tools, CODE, VERSION)
     fixture_hash, compiled_hash = digest_file(instrumentation), digest_file(compiled)
+    signing_inputs = parse((root / "signed-inputs.json").read_bytes())
+    require(signing_inputs == {"unsigned_apk_sha256": digest_file(root / "transfer" / "app-unsigned.apk"),
+                              "compiled_fixture_sha256": compiled_hash, "signed_apk_sha256": apk_hash,
+                              "signed_fixture_sha256": fixture_hash}, "Signed APKs changed before populated upgrade")
     command(tools / "zipalign", "-c", "-P", "16", "4", candidate)
     check_fixture_manifest(tools, instrumentation)
     check_fixture_signature(tools, compiled, instrumentation)
@@ -182,7 +187,8 @@ def run(root, tools):
                "certificate_sha256": CERTIFICATE, "baseline_sha256": baseline, "candidate_sha256": apk_hash,
                "instrumentation_sha256": fixture_hash, "compiled_fixture_sha256": compiled_hash,
                "packaging": {"tor": True, "ocr": True, "backup_exclusions": True}, "phases": phases, "updater": update,
-               "downgrade": refused, "after_downgrade": installed_identity(apk_hash, fixture_hash, CODE)}
+               "downgrade": refused, "after_downgrade": installed_identity(apk_hash, fixture_hash, CODE),
+               "signing_inputs": signing_inputs}
     verify_upgrade(receipt, authority, run_id=authority["run_id"], source=source, stage=authority["stage"])
     with (root / "receipt.json").open("x") as stream:
         json.dump(receipt, stream, sort_keys=True)

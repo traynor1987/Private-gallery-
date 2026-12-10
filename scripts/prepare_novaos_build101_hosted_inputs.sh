@@ -3,6 +3,8 @@ set -euo pipefail
 umask 077
 root="${RUNNER_TEMP:?}/novaos101-intake"
 tools="${ANDROID_HOME:?}/build-tools/36.0.0"
+mode=${1:?Expected a credential-free build or signed runtime preparation mode}
+[[ "$mode" == build || "$mode" == runtime ]]
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 test -s "$root/intake.json"
 mapfile -t pins < <(python3 -B - <<'PY' "$root/intake.json"
@@ -19,7 +21,7 @@ source="${pins[0]}"
 tree="${pins[1]}"
 baseline=95390f48bd753b1b1c519fee8b002aa146bd7151
 base_url=https://github.com/traynor1987/Private-gallery-/releases/download/v2.1.0
-mkdir -- "$root/baseline" "$root/baseline-source"
+mkdir -- "$root/baseline"
 for name in private-gallery-release.apk private-gallery-release.apk.sha256 private-gallery-release.metadata.json; do
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         --max-time 240 --output "$root/baseline/$name" "$base_url/$name"
@@ -29,6 +31,8 @@ python3 -B scripts/novaos_build101_upgrade.py baseline "$root/baseline" "$tools"
 test "$(git rev-parse "$source^{tree}")" = "$tree"
 git worktree add --detach "$root/source" "$source"
 python3 -B scripts/verify_backup_exclusions.py --project "$root/source"
+if [[ "$mode" == runtime ]]; then exit 0; fi
+mkdir -- "$root/baseline-source"
 git archive "$baseline" | tar -x -C "$root/baseline-source"
 for path in gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties; do
     cmp "$root/source/$path" "$root/baseline-source/$path"

@@ -46,10 +46,55 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/novaos_build101_approval_use.py .
-  protected_upgrade:
-    name: ${{ inputs.stage == 'populated-rehearsal' && 'Build 101 receipt-only populated rehearsal' || 'Build 101 signed upgrade' }}
+  prepare_unsigned:
+    name: Prepare unsigned Build 101 release and instrumentation
     needs: record_owner_approval
     if: needs.record_owner_approval.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      artifact: ${{ steps.transfer.outputs.artifact-id }}
+      sha256: ${{ steps.transfer.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate exact unsigned preparation inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos101-intake"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build unsigned release, lint and baseline instrumentation
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          bash scripts/prepare_novaos_build101_hosted_inputs.sh build
+          python3 -B scripts/novaos_build101_signing_inputs.py build "$RUNNER_TEMP/novaos101-intake"
+      - name: Transfer verified unsigned signing inputs
+        id: transfer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-unsigned-signer-inputs
+          path: ${{ runner.temp }}/novaos101-intake/transfer
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove local unsigned signing inputs
+        if: always()
+        run: |
+          root="$RUNNER_TEMP/novaos101-intake"
+          trap 'rm -rf -- "$root"' EXIT
+          if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
+  protected_upgrade:
+    name: ${{ inputs.stage == 'populated-rehearsal' && 'Build 101 receipt-only populated rehearsal' || 'Build 101 signed upgrade' }}
+    needs: prepare_unsigned
+    if: needs.prepare_unsigned.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     environment: novaos-build100-original-key-rehearsal
@@ -72,11 +117,18 @@ jobs:
           python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
-      - name: Build the baseline ABI fixture without signing access
+      - name: Prepare the authentic public baseline and tooling on the clean signing runner
         run: |
           bash .github/scripts/prepare_build100_api37_sdk.sh
-          bash scripts/prime_gradle95_ci.sh
-          bash scripts/prepare_novaos_build101_hosted_inputs.sh
+          bash scripts/prepare_novaos_build101_hosted_inputs.sh runtime
+      - name: Authenticate and verify the exact unsigned preparation artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD101_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
+          BUILD101_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
+        run: |
+          python3 -B scripts/novaos_build101_signing_inputs.py collect "$RUNNER_TEMP/novaos101-intake" \
+            --artifact "$BUILD101_UNSIGNED_ARTIFACT" --sha256 "$BUILD101_UNSIGNED_SHA256"
       - name: Recheck the owner approval and exact unsigned inputs
         id: authorize
         env:
@@ -97,7 +149,6 @@ jobs:
               or git("status", "--porcelain", "--untracked-files=all", "--ignored=matching")):
               raise SystemExit("Build 101 signing checkout differs from the approved pristine tree")
           PY
-          sha256sum --check --status "$root/prepared.sha256"
           printf 'authorized=true\n' >> "$GITHUB_OUTPUT"
       - name: Sign with the original production certificate
         if: steps.authorize.outputs.authorized == 'true'
@@ -117,20 +168,15 @@ jobs:
           unset KEYSTORE_BASE64
           keytool -exportcert -keystore "$signer/original.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" -file "$signer/cert.der" >/dev/null
           test "$(sha256sum "$signer/cert.der" | cut -d ' ' -f 1)" = 94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17
-          (
-            cd "$root/source"
-            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE="$signer/original.jks"
-            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD="$STORE_PASSWORD"
-            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS="$KEY_ALIAS"
-            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD="$KEY_PASSWORD"
-            unset STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
-            ./gradlew lintRelease assembleRelease --stacktrace --no-daemon --console=plain
-          )
-          install -m 0400 "$root/source/app/build/outputs/apk/release/app-release.apk" "$root/candidate.apk"
           "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --out "$root/instrumentation.apk" "$root/compiled-instrumentation.apk"
-          chmod 0400 "$root/instrumentation.apk"
-          sha256sum "$root/candidate.apk" "$root/instrumentation.apk" > "$root/signed.sha256"
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false --out "$root/candidate.apk" "$root/transfer/app-unsigned.apk"
+          "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false --out "$root/instrumentation.apk" "$root/transfer/compiled-instrumentation.apk"
+          chmod 0400 "$root/candidate.apk" "$root/instrumentation.apk"
+      - name: Verify both signed payloads match the prepared bytes and original certificate
+        run: python3 -B scripts/novaos_build101_signing_inputs.py signed "$RUNNER_TEMP/novaos101-intake"
       - name: Enable disposable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - name: Exercise populated Build 100 to 101 update
@@ -150,10 +196,7 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: >-
-            sha256sum --check --status "$RUNNER_TEMP/novaos101-intake/prepared.sha256" &&
-            sha256sum --check --status "$RUNNER_TEMP/novaos101-intake/signed.sha256" &&
-            python3 -B scripts/novaos_build101_upgrade.py run "$RUNNER_TEMP/novaos101-intake" "$ANDROID_HOME/build-tools/36.0.0"
+          script: python3 -B scripts/novaos_build101_upgrade.py run "$RUNNER_TEMP/novaos101-intake" "$ANDROID_HOME/build-tools/36.0.0"
       - name: Retain only the populated rehearsal receipt
         if: inputs.stage == 'populated-rehearsal'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -183,10 +226,30 @@ jobs:
           if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
             rm -rf -- "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.avd" "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.ini"
           fi
+  cleanup_transfer:
+    name: Remove disposable unsigned signing inputs
+    needs: [prepare_unsigned, protected_upgrade]
+    if: always() && needs.prepare_unsigned.outputs.artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - name: Delete and verify removal of the temporary unsigned transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD101_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
+          BUILD101_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
+        run: |
+          python3 -B scripts/novaos_build101_signing_inputs.py delete "$RUNNER_TEMP" \
+            --artifact "$BUILD101_UNSIGNED_ARTIFACT" --sha256 "$BUILD101_UNSIGNED_SHA256"
   publish:
     name: Publish Build 101 and verify the live updater
-    needs: protected_upgrade
-    if: inputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'
+    needs: [protected_upgrade, cleanup_transfer]
+    if: inputs.stage == 'production-release' && needs.protected_upgrade.result == 'success' && needs.cleanup_transfer.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     environment: novaos-production-publication

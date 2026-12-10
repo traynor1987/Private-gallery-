@@ -11,10 +11,11 @@ from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import is_sha, require
 from novaos_build101_admission import hosted
 from novaos_build101_receipts import (
-    PRODUCTION_ARTIFACT, PRODUCTION_JOB, PRODUCTION_UPLOAD, RECEIPT, SIGN_STEPS, artifact, latest_job,
+    PRODUCTION_ARTIFACT, PRODUCTION_JOB, PRODUCTION_UPLOAD, RECEIPT, SIGN_STEPS, artifact, attempt_jobs, latest_job,
     parse, verified_run, verify_upgrade,
 )
 from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, CODE, TAG, VERSION, baseline_state, expected_metadata, verify_assets
+from novaos_build101_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
 from novaos_release_dispatch import BRANCH, PRODUCTION, WORKFLOW
 import publish_verified_novaos as stable
 
@@ -47,7 +48,10 @@ def publish(api, root, tools, artifact_id, archive_digest):
     authority = hosted(Path.cwd(), publication=True)
     run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["controls"],
                        authority["controls_tree"], BRANCH, "workflow_dispatch", running=True)
-    job = latest_job(api, run, PRODUCTION_JOB, SIGN_STEPS | {PRODUCTION_UPLOAD, "Stage verified production inputs"})
+    history = attempt_jobs(api, run)
+    latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
+    latest_job(api, run, CLEANUP_JOB, {DELETE}, inventory=history)
+    job = latest_job(api, run, PRODUCTION_JOB, SIGN_STEPS | {PRODUCTION_UPLOAD, "Stage verified production inputs"}, inventory=history)
     pin = ArtifactPin(run["id"], 1, job["id"], artifact_id, archive_digest)
     raw = artifact(api, run, job, pin, PRODUCTION_ARTIFACT, PRODUCTION_UPLOAD, PUBLISH_INPUTS,
                    256 << 20, exact_catalog=True)

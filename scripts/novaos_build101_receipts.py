@@ -23,6 +23,8 @@ REHEARSAL_JOB = "Build 101 receipt-only populated rehearsal"
 PRODUCTION_JOB = "Build 101 signed upgrade"
 SIGN_STEPS = {
     "Recheck the owner approval and exact unsigned inputs", "Sign with the original production certificate",
+    "Authenticate and verify the exact unsigned preparation artifact",
+    "Verify both signed payloads match the prepared bytes and original certificate",
     "Exercise populated Build 100 to 101 update", "Remove disposable key, APK and device files",
 }
 REHEARSAL_UPLOAD = "Retain only the populated rehearsal receipt"
@@ -148,7 +150,7 @@ def verify_upgrade(receipt, authority, *, run_id, source, stage):
     fields = {"schema", "result", "stage", "run_id", "source", "tree", "controls", "controls_tree", "owner_id",
               "intent_sha256", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
               "certificate_sha256", "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256",
-              "packaging", "updater", "phases", "downgrade", "after_downgrade", "rehearsal"}
+              "packaging", "updater", "phases", "downgrade", "after_downgrade", "rehearsal", "signing_inputs"}
     require(isinstance(receipt, dict) and receipt.keys() == fields and type(receipt.get("schema")) is int
             and receipt["schema"] == 1 and receipt.get("result") == "PASS" and receipt.get("stage") == stage
             and receipt.get("run_id") == run_id and receipt.get("source") == source
@@ -165,6 +167,13 @@ def verify_upgrade(receipt, authority, *, run_id, source, stage):
         "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256"))
         and len({apk, fixture, receipt["compiled_fixture_sha256"], BASELINE_SHA256}) == 4,
         "Missing or reused signed inputs")
+    inputs = receipt["signing_inputs"]
+    require(isinstance(inputs, dict)
+            and inputs.keys() == {"unsigned_apk_sha256", "compiled_fixture_sha256", "signed_apk_sha256", "signed_fixture_sha256"}
+            and is_sha(inputs["unsigned_apk_sha256"], 64) and inputs["unsigned_apk_sha256"] != apk
+            and inputs["compiled_fixture_sha256"] == receipt["compiled_fixture_sha256"]
+            and inputs["signed_apk_sha256"] == apk and inputs["signed_fixture_sha256"] == fixture,
+            "Upgrade receipt does not bind the prepared unsigned and exact original-key signed APKs")
     require(receipt["packaging"] == {"tor": True, "ocr": True, "backup_exclusions": True},
             "Release packaging checks are incomplete")
     require(receipt.get("updater") == {

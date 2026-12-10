@@ -183,6 +183,8 @@ class ReceiptTests(unittest.TestCase):
         self.receipt = {**{key: AUTHORITY[key] for key in authority_fields}, "schema": 1, "result": "PASS",
                         "source": COMMIT, "audit": {}, "certificate_sha256": CERTIFICATE, "baseline_sha256": BASELINE_SHA256,
                         "candidate_sha256": APK, "instrumentation_sha256": TEST, "compiled_fixture_sha256": COMPILED,
+                        "signing_inputs": {"unsigned_apk_sha256": DIGEST, "compiled_fixture_sha256": COMPILED,
+                                           "signed_apk_sha256": APK, "signed_fixture_sha256": TEST},
                         "packaging": {"tor": True, "ocr": True, "backup_exclusions": True}, "rehearsal": None,
                         "updater": {"schema": 1, "baseline_code": BASELINE_CODE, "candidate_code": CODE, "installed_code": CODE,
                                     "result": "PASS", "source": COMMIT, "apk_sha256": APK, "transport": "controlled-loopback",
@@ -199,6 +201,11 @@ class ReceiptTests(unittest.TestCase):
     def test_exact_original_key_build_100_to_101_populated_receipt(self):
         self.assertEqual(self.verify(), APK)
         self.assertEqual(UPGRADE_IDENTITIES[CODE], (BASELINE_CODE, "2.1.1"))
+
+    def test_signed_output_must_match_the_prepared_upgrade_bytes(self):
+        self.receipt["signing_inputs"]["signed_apk_sha256"] = DIGEST
+        with self.assertRaisesRegex(ValueError, "prepared unsigned and exact original-key signed APKs"):
+            self.verify()
 
     def test_wrong_certificate_or_extra_rehearsal_payload_is_rejected(self):
         self.receipt["certificate_sha256"] = DIGEST
@@ -284,7 +291,7 @@ class ArtifactTests(unittest.TestCase):
         rehearsal_start = template.index("name: Retain only the populated rehearsal receipt")
         rehearsal_end = template.index("name: Stage verified production inputs")
         self.assertIn("path: ${{ runner.temp }}/novaos101-intake/receipt.json", template[rehearsal_start:rehearsal_end])
-        self.assertIn("needs: protected_upgrade", template)
+        self.assertIn("needs: [protected_upgrade, cleanup_transfer]", template)
         self.assertIn("if: inputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'", template)
 
 
