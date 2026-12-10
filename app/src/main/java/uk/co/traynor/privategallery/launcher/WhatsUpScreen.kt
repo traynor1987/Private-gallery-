@@ -75,10 +75,11 @@ internal fun WhatsUpScreen(
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     BackHandler(thread != null, onBack = onBack)
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
-        val split = maxWidth >= 600.dp
+        val availableWidth = maxWidth
+        val split = availableWidth >= 600.dp
         Row(Modifier.fillMaxSize()) {
             if (split || thread == null) {
-                val panel = if (split) Modifier.width((maxWidth * .38f).coerceIn(228.dp, 340.dp))
+                val panel = if (split) Modifier.width((availableWidth * .38f).coerceIn(228.dp, 340.dp))
                     else Modifier.weight(1f)
                 WhatsUpList(
                     entries.filter { it.accountBucket() == selectedAccount },
