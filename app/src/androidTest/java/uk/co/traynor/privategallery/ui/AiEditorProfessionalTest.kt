@@ -35,8 +35,18 @@ class AiEditorProfessionalTest {
     }
 
     private fun assertThumbnail(tag: String, red: Float, green: Float, blue: Float) {
-        val pixels = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
-        val pixel = pixels[pixels.width / 2, pixels.height / 2]
+        val thumbnail = compose.onNodeWithTag(tag, useUnmergedTree = true)
+        fun centrePixel(): androidx.compose.ui.graphics.Color {
+            val pixels = thumbnail.captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 2]
+        }
+        // A replacement can keep the same semantics tag while its bitmap is still decoding.
+        compose.waitUntil(10_000) {
+            val current = centrePixel()
+            kotlin.math.abs(red - current.red) <= .04f && kotlin.math.abs(green - current.green) <= .04f &&
+                kotlin.math.abs(blue - current.blue) <= .04f
+        }
+        val pixel = centrePixel()
         assertEquals(red, pixel.red, .04f)
         assertEquals(green, pixel.green, .04f)
         assertEquals(blue, pixel.blue, .04f)

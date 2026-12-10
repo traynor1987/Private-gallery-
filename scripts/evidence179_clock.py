@@ -244,9 +244,12 @@ def load_case(root,value,source):
     require(child_argv==original_command+clock_arguments(identity),'Helper original command and recorded child disagree')
     property_keys=[arg.split('=',1)[0] for arg in child_argv if arg.startswith('-P')]
     require(len(property_keys)==len(set(property_keys)),'Duplicate/conflicting Gradle property keys')
-    require(len(original_command)==11 and original_command[:6]==['timeout','--signal=TERM','--kill-after=30s','15m','./gradlew',':app:connectedDebugAndroidTest'],'Unbound original Android runner command')
-    require(original_command[6]==f'-Pandroid.testInstrumentationRunnerArguments.class={CLASS}#{METHODS[value["case"]]}' and original_command[9]==f'-Pandroid.testInstrumentationRunnerArguments.evidence179SourceSha={source}','Original Android selection/source not bound')
-    require(original_command[7]=='-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=/data/local/tmp/hidden-vpn1762.conf' and re.fullmatch(r'-Pandroid\.testInstrumentationRunnerArguments\.evidence179OnionHttpsUrl=https://[a-z2-7]{56}\.onion',original_command[8]) is not None and original_command[10]=='--stacktrace','Original Android fixture/runner contract changed')
+    require(original_command[:4]==['timeout','--signal=TERM','--kill-after=30s','15m']
+            and original_command[4:-6] in (['./gradlew'], ['bash','scripts/run_novaos_security_connected.sh'])
+            and original_command[-6]==':app:connectedDebugAndroidTest','Unbound original Android runner command')
+    selection,vpn,onion,source_pin,stacktrace=original_command[-5:]
+    require(selection==f'-Pandroid.testInstrumentationRunnerArguments.class={CLASS}#{METHODS[value["case"]]}' and source_pin==f'-Pandroid.testInstrumentationRunnerArguments.evidence179SourceSha={source}','Original Android selection/source not bound')
+    require(vpn=='-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=/data/local/tmp/hidden-vpn1762.conf' and re.fullmatch(r'-Pandroid\.testInstrumentationRunnerArguments\.evidence179OnionHttpsUrl=https://[a-z2-7]{56}\.onion',onion) is not None and stacktrace=='--stacktrace','Original Android fixture/runner contract changed')
     rows=[decode(line) for line in (root/'commands.jsonl').read_bytes().splitlines()]
     require(len(rows)==strict_int(life['command_count']) and [r['sequence'] for r in rows]==list(range(1,len(rows)+1)),'Missing/reordered clock commands')
     files={'invocation.json','lifecycle.json','commands.jsonl','original-exit-status.txt','clock-exit-status.txt'}|{f'{i:06d}.{ext}' for i in range(1,len(rows)+1) for ext in ('stdout','stderr')}

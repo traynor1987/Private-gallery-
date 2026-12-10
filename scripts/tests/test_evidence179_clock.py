@@ -373,6 +373,22 @@ class RawProtocolAdversaries(unittest.TestCase):
 
 
 class InvocationCommandBinding(unittest.TestCase):
+    def test_sharded_instrumentation_wrapper_requires_the_exact_path(self):
+        c=api()
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'clock';value,source=raw_fixture(root);path=root/'lifecycle.json'
+            lifecycle=json.loads(path.read_text());helper=lifecycle['helper']['argv'];child=lifecycle['child']['argv']
+            runner=helper.index('--')+5
+            helper[runner:runner+1]=['bash','scripts/run_novaos_security_connected.sh']
+            child[4:5]=['bash','scripts/run_novaos_security_connected.sh']
+            path.write_text(json.dumps(lifecycle))
+            samples,_=c.load_case(root,value,source)
+            self.assertEqual(list(samples),['cancel','revoke'])
+            helper[runner+1]=child[5]='scripts/unbound-runner.sh'
+            path.write_text(json.dumps(lifecycle))
+            with self.assertRaisesRegex(ValueError,'Unbound original Android runner command'):
+                c.load_case(root,value,source)
+
     def test_helper_original_command_must_reconstruct_the_recorded_child(self):
         c=api()
         with tempfile.TemporaryDirectory() as temp:
