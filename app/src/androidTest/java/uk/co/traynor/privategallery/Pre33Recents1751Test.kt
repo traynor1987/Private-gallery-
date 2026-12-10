@@ -166,13 +166,14 @@ abstract class RecentsCaptureFixture {
     primaryFailure?.addSuppressed(cleanup) ?: throw cleanup
    } finally {
     try {
-     instrumentation.runOnMainSync {activity.finish()}
-     val finishDeadline=android.os.SystemClock.uptimeMillis()+10000
-     while(!activity.isDestroyed && android.os.SystemClock.uptimeMillis()<finishDeadline) {
-      instrumentation.waitForIdleSync()
-      Thread.sleep(25)
+     // Release Quickstep's Recents transition before asking ActivityScenario to destroy its fixture.
+     if(launcherOwnsForeground()) {
+      key(android.view.KeyEvent.KEYCODE_HOME)
+      ui.waitForIdle(500,5000)
      }
-     check(activity.isDestroyed) {"Fixture Activity must finish before rule cleanup"}
+     val scenario=compose.activityRule.scenario
+     scenario.moveToState(Lifecycle.State.DESTROYED)
+     check(scenario.state==Lifecycle.State.DESTROYED) {"Fixture Activity must be destroyed before restoring capture preference"}
     }
     catch(cleanup:Throwable) {primaryFailure?.addSuppressed(cleanup) ?: throw cleanup}
     finally {check(prefs.setAllowed(previous))}
