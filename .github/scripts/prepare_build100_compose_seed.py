@@ -151,7 +151,7 @@ def receive(api, run_id, source, tree, stage):
     ))
 
 
-def main(mode, *, extra_pins=None, extra_coordinates=()):
+def main(mode, *, extra_pins=None, extra_coordinates=(), use_central_mirror=False):
     temp = Path(os.environ["RUNNER_TEMP"])
     stage = temp / "novaos100-compose-seed"
     if mode == "seed":
@@ -177,6 +177,21 @@ def main(mode, *, extra_pins=None, extra_coordinates=()):
         filters = "\n".join(f"                includeVersion('{group}', '{module}', '{version}')"
                             for group, module, version in coordinates)
         with init.open("x") as file:
+            if use_central_mirror:
+                file.write("""def mirrorMavenCentral = { repositories ->
+    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+        if (repository.url?.toString()?.replaceFirst('/$', '') == 'https://repo.maven.apache.org/maven2') {
+            repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    mirrorMavenCentral(settings.pluginManagement.repositories)
+    mirrorMavenCentral(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project -> mirrorMavenCentral(project.buildscript.repositories) }
+
+""")
             file.write(f"""gradle.beforeProject {{ project ->
     if (project.path != ':') return
     project.buildscript.repositories {{
