@@ -598,15 +598,19 @@ class PrivacyViewerRepair1751Test {
    val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply {isAccessible=true}.get(activity) as MutableState<Route>
    route.value=Route.GALLERY
    activity.onWindowFocusChanged(true)
-   assertEquals(0,activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+  }
+  assertNormalWindow("primary-gallery-capture")
+  compose.runOnIdle {
+   val activity=compose.activity
+   val owner=ViewModelProvider(activity)[ProtectedSessionState::class.java]
    // Same transition used by openScopedVault/Favourite: underlying Gallery route remains.
    owner.hidden.select(Route.VAULT)
    activity.onWindowFocusChanged(true)
    assertTrue("Retained Hidden credentials require current Hidden presentation authority",activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
    owner.hidden.authenticated=true
    activity.onWindowFocusChanged(true)
-   assertEquals("Authenticated Hidden media uses the global policy",0,activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
   }
+  assertNormalWindow("authenticated-hidden-capture")
  }
  @Test fun floatingQuickLockWorksWithGestureDisabledAndReturnsNeutral() {
   val prefs=PrivacyShieldPreferences(compose.activity)

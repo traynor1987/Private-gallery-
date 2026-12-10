@@ -12,9 +12,16 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure immersive_mode_confirmations confirmed
 app=uk.co.traynor.privategallery.hiddenprototype
-test_classes=uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest,uk.co.traynor.privategallery.Android37Recents101Test
+test_classes=(
+    uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest
+    uk.co.traynor.privategallery.Android37Recents101Test
+    uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#hiddenVisibleOverridesUnderlyingPrimaryGalleryScreenshotPreference
+    uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll
+    uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames
+)
+class_filter=$(IFS=,; printf '%s' "${test_classes[*]}")
 ./gradlew connectedDebugAndroidTest \
-    "-Pandroid.testInstrumentationRunnerArguments.class=$test_classes" \
+    "-Pandroid.testInstrumentationRunnerArguments.class=$class_filter" \
     -Pandroid.testInstrumentationRunnerArguments.novaosBuild101Preview=true \
     "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/$app/additional_test_output" \
     -Pandroid.enableAdditionalTestOutput=true -Pkotlin.incremental=false --no-daemon --console=plain
@@ -35,6 +42,9 @@ expected = {
     "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
     "uk.co.traynor.privategallery.Android37Recents101Test#actualRecentsCannotExposeOwnedDialogImageWhenScreenshotsAllowed",
     "uk.co.traynor.privategallery.Android37Recents101Test#screenshotsAllowedForegroundButActualRecentsCannotExposeRenderedPhoto",
+    "uk.co.traynor.privategallery.PrivacyViewerRepair1751Test#hiddenVisibleOverridesUnderlyingPrimaryGalleryScreenshotPreference",
+    "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll",
+    "uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames",
 }
 cases = [case for report in reports for case in ET.parse(report).iter("testcase")]
 observed = {f"{case.attrib['classname']}#{case.attrib['name']}" for case in cases}

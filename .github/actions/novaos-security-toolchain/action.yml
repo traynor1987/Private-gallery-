@@ -17,6 +17,7 @@ runs:
         bash scripts/verify_novaos_security_context.sh "$GITHUB_JOB"
         bash scripts/prime_gradle95_ci.sh
         bash .github/scripts/prepare_build100_api37_sdk.sh
+        bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
         sudo chmod 666 /dev/kvm
         "$ANDROID_HOME/emulator/emulator" -accel-check
         bash .github/scripts/prepare_api37_emulator_image.sh --bounded
