@@ -330,8 +330,10 @@ private fun MessageBubble(
 @Composable
 private fun WhatsUpAvatar(entry: WhatsUpConversationEntry) {
     val context = LocalContext.current
-    val picture by produceState<android.graphics.Bitmap?>(null, entry.key, entry.avatarPhone) {
-        value = withContext(Dispatchers.IO) { whatsUpContactPicture(context, entry) }
+    val picture by key(entry.key, entry.avatarPhone) {
+        produceState<android.graphics.Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) { whatsUpContactPicture(context, entry) }
+        }
     }
     val colors = MaterialTheme.colorScheme
     Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = colors.secondaryContainer,
