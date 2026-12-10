@@ -32,6 +32,15 @@ APK_INPUTS = (APP, TEST, APP.with_name("output-metadata.json"), TEST.with_name("
 STAGE = Path("security-inputs")
 SHARD_EVIDENCE = Path("security-shard-evidence")
 SUMMARY = Path("security-aggregate")
+BOM = ("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.3.10")
+BOM_FILES = {
+    "kotlin-gradle-plugins-bom-2.3.10.pom": (
+        4606, "2a4f7b44a3d0ac7aec7dbf5b1aa88db938bf542f7351561fb1d3b5cf81b60d05"),
+    "kotlin-gradle-plugins-bom-2.3.10.module": (
+        6699, "d160b79c8e5d7eceffb906d8c7446150edc9f1b43c657ca505caaf1ff502cee9"),
+}
+BOM_PATH = Path(*BOM[0].split("."), *BOM[1:])
+BOM_PINS = {BOM_PATH / name: digest for name, (_, digest) in BOM_FILES.items()}
 SDK_FILES = (
     "platforms/android-37.1/android.jar", "platforms/android-37.1/source.properties",
     "build-tools/36.0.0/aapt2", "build-tools/36.0.0/apksigner",
@@ -83,25 +92,34 @@ def compose_seed():
     return module
 
 
+def verify_compose_seed(stage):
+    compose_seed().verify(stage, BOM_PINS)
+
+
+def initialize_compose_seed():
+    compose_seed().main("verify", extra_pins=BOM_PINS, extra_coordinates=(BOM,))
+
+
 def prepare_compose():
     module = compose_seed()
     stage = Path(os.environ["RUNNER_TEMP"]) / "novaos100-compose-seed"
-    directory = stage / module.RELATIVE
-    directory.mkdir(parents=True, exist_ok=False)
-    for name, digest in module.PINS.items():
-        relative = module.RELATIVE.as_posix() + "/" + name
-        target = directory / name
+    stage.mkdir(mode=0o700)
+    files = {module.RELATIVE / name: (module.SIZES[name], digest) for name, digest in module.PINS.items()}
+    files.update({BOM_PATH / name: spec for name, spec in BOM_FILES.items()})
+    for relative, (size, digest) in files.items():
+        target = stage / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
         for origin in ("https://repo.maven.apache.org/maven2",
                        "https://maven-central.storage-download.googleapis.com/maven2"):
             result = subprocess.run([
                 "curl", "--fail", "--show-error", "--silent", "--proto", "=https", "--max-time", "60",
-                "--max-filesize", str(module.SIZES[name]), "--output", str(target), f"{origin}/{relative}",
+                "--max-filesize", str(size), "--output", str(target), f"{origin}/{relative.as_posix()}",
             ])
-            if result.returncode == 0 and sha256_file(target) == digest:
+            if result.returncode == 0 and target.stat().st_size == size and sha256_file(target) == digest:
                 break
         else:
-            raise ValueError("Could not materialize the pinned Compose plugin")
-    module.main("verify")
+            raise ValueError(f"Could not materialize pinned Gradle dependency {relative}")
+    initialize_compose_seed()
 
 
 def inventory_digest(root, files):
@@ -171,7 +189,7 @@ def retain_prepare(source, tree, run):
     for path in (*APK_INPUTS, JVM, MODEL, *[OUT / filename for filename in PREPARE_REPORTS], OUT / "arm64"):
         copy_proof(path, STAGE)
     compose = Path(os.environ["RUNNER_TEMP"]) / "novaos100-compose-seed"
-    compose_seed().verify(compose)
+    verify_compose_seed(compose)
     copytree(compose, STAGE / compose.name)
     write_json(STAGE / "plan.json", plan)
     write_json(STAGE / "receipt.json", {"schema": 1, "decision": "PASS", "attempt": 1,
@@ -191,7 +209,7 @@ def materialize_prepare(root):
         copy2(root / path, path)
     compose = Path(os.environ["RUNNER_TEMP"]) / "novaos100-compose-seed"
     copytree(root / compose.name, compose)
-    compose_seed().main("verify")
+    initialize_compose_seed()
     subprocess.run(["sha256sum", "--check", OUT / "debug-inputs.sha256"], check=True)
 
 

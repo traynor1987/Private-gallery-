@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from struct import pack
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
@@ -13,7 +14,7 @@ import novaos_security_companions as companions
 
 import collect_novaos_security_shards as actions
 import novaos_security_shard_evidence as aggregate
-from novaos_security_shard_runtime import REPO
+from novaos_security_shard_runtime import BOM_PINS, REPO, compose_seed
 from novaos_security_shards import baseline, required_regressions
 
 SOURCE = "a" * 40
@@ -21,6 +22,31 @@ TREE = "b" * 40
 
 
 class WorkflowWiringTests(unittest.TestCase):
+    def test_seed_requires_exact_dependency_metadata(self):
+        seed = compose_seed()
+        primary = b"original plugin metadata"
+        extra = b"extra BOM metadata"
+        seed.PINS = {"plugin.pom": sha256(primary).hexdigest()}
+        bom = next(iter(BOM_PINS))
+        extra_pins = {bom: sha256(extra).hexdigest()}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            plugin = root / seed.RELATIVE / "plugin.pom"
+            plugin.parent.mkdir(parents=True)
+            plugin.write_bytes(primary)
+            seed.verify(root)
+            with self.assertRaisesRegex(ValueError, "Unexpected Compose seed paths"):
+                seed.verify(root, extra_pins)
+            metadata = root / bom
+            metadata.parent.mkdir(parents=True)
+            metadata.write_bytes(extra)
+            seed.verify(root, extra_pins)
+            with self.assertRaisesRegex(ValueError, "Unexpected Compose seed paths"):
+                seed.verify(root)
+            metadata.write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                seed.verify(root, extra_pins)
+
     def test_workflow_requires_the_pinned_source_and_preview(self):
         path = REPO / aggregate.WORKFLOW_PATH
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)

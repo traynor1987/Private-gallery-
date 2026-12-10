@@ -18,7 +18,7 @@ from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_o
 from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (
-    BINDINGS, OUT, STAGE, SUMMARY, compose_seed, context, full_proof, materialize_prepare,
+    BINDINGS, OUT, STAGE, SUMMARY, context, full_proof, materialize_prepare, verify_compose_seed,
     plan_directory, read_json, verify_apk_metadata, verify_input_hashes, write_json,
 )
 from novaos_security_shards import SHARDS
@@ -204,7 +204,7 @@ def receive_prepare(api, run, source, tree, first_attempt, catalog):
     payload, pin = authenticate_artifact(api, run, job, observed, PREPARE_ARTIFACT, PREPARE_UPLOAD)
     shared = evidence.read_archive(payload, observed, STAGE)
     verify_apk_metadata(STAGE)
-    compose_seed().verify(STAGE / "novaos100-compose-seed")
+    verify_compose_seed(STAGE / "novaos100-compose-seed")
     plan = plan_directory(STAGE, source, tree, str(run["id"]))
     verify_input_hashes(STAGE, plan)
     require(shared.get("schema") == 1 and shared.get("decision") == "PASS" and shared.get("attempt") == 1
