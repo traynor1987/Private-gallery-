@@ -36,6 +36,18 @@ internal fun guardianMayDismissMessage(
     personalUidMatches && clearable && category == "msg"
 
 internal data class GuardianConversationKey(val app: String, val profile: Long, val conversation: String)
+internal data class GuardianWhatsUpIdentity(
+    val group: Boolean, val directAliases: Set<String> = emptySet(), val groupName: String? = null,
+)
+
+internal fun guardianWhatsUpDirectAliases(key: String?, uri: String?): Set<String> = listOfNotNull(
+    guardianConversationId(null, key, null, group = false),
+    guardianConversationId(null, null, uri, group = false),
+).toSet()
+
+internal fun String.guardianStablePersonId(): Boolean =
+    (startsWith("person-key:") || startsWith("person-uri:")) && substringAfter(':').let { it.length in 1..480 && it.isNotBlank() }
+
 internal data class GuardianContact(
     val key: GuardianConversationKey, val name: String,
     val enabled: Boolean = true, val retain: Boolean = true, val sensitivity: GuardianSensitivity = GuardianSensitivity.STANDARD,

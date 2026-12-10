@@ -23,6 +23,13 @@ internal fun guardianInboxSection(
     else -> GuardianInboxSection.PENDING
 }
 
+internal fun GuardianInboxRow.mayShowWhatsUpBody(): Boolean =
+    (section == GuardianInboxSection.READY || section == GuardianInboxSection.HISTORY) &&
+        remainingMillis == 0L && !whatsUpHeld &&
+        (ownerLabel == null || ownerLabel == GuardianAssessment.LOW_RISK) &&
+        patterns.orEmpty().none { it == NovaBrainPattern.THREAT || it == NovaBrainPattern.INSULT || it == NovaBrainPattern.HOSTILE_COMMAND } &&
+        assessmentReason != GuardianAssessmentReason.CONCERNING_CUE && noticeKind() == GuardianNoticeKind.LOW
+
 internal data class GuardianInboxCounts(
     val pending: Int, val ready: Int, val cooling: Int, val protected: Int, val history: Int,
     val refreshAfterMillis: Long?,

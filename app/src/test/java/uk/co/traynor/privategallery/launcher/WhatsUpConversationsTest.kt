@@ -1,10 +1,18 @@
 package uk.co.traynor.privategallery.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIdentity
+import uk.co.traynor.privategallery.core.guardian.NovaBrainPattern
+import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 
 class WhatsUpConversationsTest {
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
@@ -34,5 +42,119 @@ class WhatsUpConversationsTest {
         ), showSenders = false)
         assertEquals(List(2) { "Captured conversation" }, entries.map { it.title })
         assertEquals("Awaiting analysis · content hidden", entries.first().status)
+    }
+
+    @Test fun verifiedDirectAliasesJoinHistoricalRowsAndKeepSameNameStrangersSeparate() {
+        val shortcut = main.copy(conversation = "shortcut:alice")
+        val key = main.copy(conversation = "person-key:alice")
+        val uri = main.copy(conversation = "person-uri:tel:+447700900321")
+        val historicalShortcut = row("old-shortcut", 1, GuardianInboxSection.READY, shortcut)
+        val historicalKey = row("old-key", 2, GuardianInboxSection.HISTORY, key)
+        val historicalUri = row("old-uri", 3, GuardianInboxSection.HISTORY, uri)
+        val verified = row("verified", 4, GuardianInboxSection.READY, shortcut).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(key.conversation, uri.conversation)),
+        )
+        val stranger = row("other-alice", 5, GuardianInboxSection.READY, main.copy(conversation = "person-key:alice-2"))
+        val otherProfile = historicalKey.copy(id = "other-profile", conversation = key.copy(profile = 7L))
+        val entries = whatsUpConversationEntries(listOf(historicalUri, verified, historicalShortcut, historicalKey, stranger, otherProfile), true)
+        val matched = entries.single { it.thread == key }
+        assertEquals(listOf("old-shortcut", "old-key", "old-uri", "verified"), matched.messages.map { it.id })
+        assertEquals("MAIN_WHATSAPP", matched.captureAccount)
+        assertEquals("+447700900321", matched.avatarPhone)
+        assertEquals("SS", matched.avatarInitials)
+        assertEquals(3, entries.size)
+        val hidden = whatsUpConversationEntries(listOf(historicalShortcut, verified), false).single()
+        assertNull(hidden.avatarInitials)
+        assertNull(hidden.avatarPhone)
+    }
+
+    @Test fun notificationFallbackAndAmbiguousHistoricalShortcutRemainIsolated() {
+        val fallback = main.copy(conversation = "notification:verified-package-notification")
+        val shortcut = main.copy(conversation = "shortcut:reused")
+        val historical = row("legacy", 1, GuardianInboxSection.READY, shortcut)
+        val first = row("first", 2, GuardianInboxSection.READY, shortcut).copy(
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf("person-key:first")),
+        )
+        val second = row("second", 3, GuardianInboxSection.READY, shortcut).copy(
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf("person-key:second")),
+        )
+        val knownGroup = row("group", 4, GuardianInboxSection.READY, shortcut).copy(
+            whatsUpIdentity = GuardianWhatsUpIdentity(true),
+        )
+        val temporary = listOf("fallback-1", "fallback-2").map { row(it, 4, GuardianInboxSection.READY, fallback) }
+        val entries = whatsUpConversationEntries(listOf(historical, first, second, knownGroup) + temporary, true)
+        assertEquals(6, entries.size)
+        assertEquals(setOf("legacy", "fallback-1", "fallback-2"), entries.mapNotNull { it.key.isolatedId }.toSet())
+        assertEquals("Captured group", entries.single { it.key.group == true }.title)
+    }
+
+    @Test fun packageAccountAndProfileBoundariesPreventAliasInferenceAcrossAccounts() {
+        val person = main.copy(conversation = "person-key:shared")
+        val captures = listOf(
+            row("main", 1, GuardianInboxSection.READY, person).copy(captureAccount = "MAIN_WHATSAPP"),
+            row("dual", 2, GuardianInboxSection.READY, person).copy(captureAccount = "DUAL_MESSENGER"),
+            row("legacy", 3, GuardianInboxSection.READY, person),
+            row("other-app", 4, GuardianInboxSection.READY, person.copy(app = "com.example.messaging")),
+            row("other-profile", 5, GuardianInboxSection.READY, person.copy(profile = 2L)),
+        )
+        val entries = whatsUpConversationEntries(captures, true)
+        assertEquals(5, entries.map { it.key }.distinct().size)
+        assertNull(entries.single { it.newestId == "legacy" }.captureAccount)
+    }
+
+    @Test fun stableEntryIdentityAndMessageTimeSurviveLateBundleReplay() {
+        val contact = main.copy(conversation = "person-key:stable")
+        val current = row("current", 3, GuardianInboxSection.READY, contact).copy(whatsUpRead = true)
+        val historical = row("historical-replay", 1, GuardianInboxSection.HISTORY, contact).copy(arrivedAt = 10)
+        val next = row("next", 4, GuardianInboxSection.READY, contact)
+        val original = whatsUpConversationEntries(listOf(current), true).single()
+        val replayed = whatsUpConversationEntries(listOf(historical, current), true).single()
+        val currentEntry = whatsUpConversationEntries(listOf(next, historical, current), true).single()
+        assertEquals(original.stableId, replayed.stableId)
+        assertEquals(original.stableId, currentEntry.stableId)
+        assertEquals(current.id, replayed.newestId)
+        assertEquals(listOf(historical.id, current.id, next.id), currentEntry.messages.map { it.id })
+        assertEquals(2, currentEntry.unreadCount)
+    }
+
+    @Test fun repostsUseMostProtectedCopyAndRepeatedMessagesAtDifferentTimesStayVisible() {
+        val person = main.copy(conversation = "person-key:repeat")
+        val shortcut = main.copy(conversation = "shortcut:repeat")
+        val safe = row("safe-copy", 1, GuardianInboxSection.READY, person).copy(
+            assessment = GuardianAssessment.LOW_RISK, whatsUpRepost = "same-time-and-message",
+        )
+        val held = row("held-copy", 1, GuardianInboxSection.COOLING, shortcut).copy(
+            assessment = GuardianAssessment.UPSETTING, remainingMillis = 60_000L, arrivedAt = 4,
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)), whatsUpRepost = safe.whatsUpRepost,
+        )
+        val repeat = safe.copy(id = "repeat", time = 7, arrivedAt = 7, whatsUpRepost = "new-time-same-message")
+        val ordered = whatsUpConversationEntries(listOf(safe, repeat, held, safe), true,
+            safePreviews = mapOf(safe.id to "Hello", repeat.id to "Hello again"), readIds = setOf(safe.id)).single()
+        assertEquals(listOf("held-copy", "repeat"), ordered.messages.map { it.id })
+        assertEquals(setOf("safe-copy", "held-copy", "repeat"), ordered.sourceIds)
+        assertEquals(1, ordered.unreadCount)
+        assertEquals("Hello again", ordered.preview)
+        assertEquals(7L, ordered.messageAt)
+        assertNull(whatsUpConversationEntries(listOf(safe, held), true,
+            safePreviews = mapOf(safe.id to "Hello", held.id to "Held text")).single().preview)
+    }
+
+    @Test fun cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold() {
+        val ready = row("ready", 1, GuardianInboxSection.READY, main).copy(assessment = GuardianAssessment.LOW_RISK)
+        assertTrue(ready.mayShowWhatsUpBody())
+        assertTrue(ready.copy(section = GuardianInboxSection.HISTORY).mayShowWhatsUpBody())
+        val blocked = listOf(
+            ready.copy(assessment = null), ready.copy(assessment = GuardianAssessment.UNCERTAIN),
+            ready.copy(ownerLabel = GuardianAssessment.UPSETTING), ready.copy(whatsUpHeld = true),
+            ready.copy(assessmentReason = GuardianAssessmentReason.OWNER_EXAMPLES, patterns = setOf(NovaBrainPattern.THREAT)),
+            ready.copy(section = GuardianInboxSection.COOLING, remainingMillis = 1L),
+            ready.copy(section = GuardianInboxSection.PROTECTED), ready.copy(section = GuardianInboxSection.PENDING),
+        )
+        blocked.forEach {
+            assertFalse(it.mayShowWhatsUpBody())
+            assertNull(whatsUpConversationEntries(listOf(it), true, mapOf(it.id to "Stale preview")).single().preview)
+        }
+        assertEquals("Sanitized preview", whatsUpConversationEntries(listOf(ready), true,
+            mapOf(ready.id to "\nSanitized   preview\t")).single().preview)
     }
 }
