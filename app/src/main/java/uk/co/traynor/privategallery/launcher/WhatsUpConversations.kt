@@ -155,7 +155,10 @@ private fun whatsUpEntry(
     val byRepost = captures.groupBy { message ->
         message.whatsUpRepost?.takeIf { key.group == false } ?: message.id
     }
-    val messages = byRepost.values.map { copies ->
+    val messages = byRepost.values.flatMap { copies ->
+        // One record per original Android identity provides a unique alias match. Keep ambiguous matches separate.
+        if (copies.map { it.conversation }.distinct().size == copies.size) listOf(copies) else copies.map(::listOf)
+    }.map { copies ->
         val message = copies.maxWith(compareBy<GuardianInboxRow>(::whatsUpProtection)
             .thenBy { it.remainingMillis }.then(whatsUpMessageOrder))
         message.copy(whatsUpRead = copies.any { it.whatsUpRead || it.id in readIds })

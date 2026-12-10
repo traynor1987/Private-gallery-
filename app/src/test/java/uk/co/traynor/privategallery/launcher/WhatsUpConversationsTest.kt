@@ -139,6 +139,19 @@ class WhatsUpConversationsTest {
             safePreviews = mapOf(safe.id to "Hello", held.id to "Held text")).single().preview)
     }
 
+    @Test fun sameSourceRecordsAndAmbiguousCrossAliasRepostsStayIndividuallyVisible() {
+        val person = main.copy(conversation = "person-key:repeat")
+        val shortcut = main.copy(conversation = "shortcut:repeat")
+        val first = row("first", 1, GuardianInboxSection.READY, person).copy(whatsUpRepost = "matching-stored-fields")
+        val second = first.copy(id = "second")
+        val alias = first.copy(id = "alias", conversation = shortcut,
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)))
+        val forOneSource = whatsUpConversationEntries(listOf(first, second), true).single()
+        assertEquals(setOf(first.id, second.id), forOneSource.messages.map { it.id }.toSet())
+        val ambiguous = whatsUpConversationEntries(listOf(first, second, alias), true).single()
+        assertEquals(setOf(first.id, second.id, alias.id), ambiguous.messages.map { it.id }.toSet())
+    }
+
     @Test fun cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold() {
         val ready = row("ready", 1, GuardianInboxSection.READY, main).copy(assessment = GuardianAssessment.LOW_RISK)
         assertTrue(ready.mayShowWhatsUpBody())

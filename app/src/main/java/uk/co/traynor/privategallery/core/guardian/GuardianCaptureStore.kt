@@ -722,7 +722,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             val conversation = row.conversation
             val repost = if (conversation?.app == GUARDIAN_WHATSAPP &&
                 (conversation.conversation.guardianStablePersonId() || conversation.conversation.startsWith("shortcut:"))) {
-                fingerprint(JSONArray().put(row.time).put(stored.getString("text")).toString().toByteArray(Charsets.UTF_8))
+                val fields = JSONArray().put(row.time).put(stored.getString("sender")).put(stored.getString("text"))
+                fingerprint(fields.toString().toByteArray(Charsets.UTF_8))
             } else null
             row.copy(whatsUpIdentity = identity, whatsUpRepost = repost,
                 whatsUpRead = stored.optBoolean("whatsUpRead"), whatsUpHeld = stored.has("hold"))
