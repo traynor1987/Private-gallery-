@@ -28,7 +28,13 @@ import uk.co.traynor.privategallery.core.ui.MediaViewerSource
 
 /** Requires the real Launcher/Recents provided by the API32 Google APIs image (ATD lacks it). */
 @SdkSuppress(maxSdkVersion=32)
-class Pre33Recents1751Test {
+class Pre33Recents1751Test : RecentsCaptureFixture()
+
+/** Exercise the same real Launcher/Recents protections on the supported Android release. */
+@SdkSuppress(minSdkVersion=37, maxSdkVersion=37)
+class Android37Recents101Test : RecentsCaptureFixture()
+
+abstract class RecentsCaptureFixture {
  private val compose=createAndroidComposeRule<MainActivity>()
  private val automation=object:org.junit.rules.ExternalResource() {
   override fun before() {InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500,10000)}
@@ -139,7 +145,7 @@ class Pre33Recents1751Test {
    }
    assertTrue("Launcher overview, visible task snapshot and this app label must be rendered",ready)
    instrumentation.runOnMainSync {
-    assertTrue("Pre-33 snapshot protection must cover resumed Recents",activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+    assertTrue("The activity window must be secure while Recents owns focus",activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
     assertTrue("External focus must hold the native privacy curtain",activity.privacyCoverVisible())
    }
    ui.waitForIdle(500,5000)
