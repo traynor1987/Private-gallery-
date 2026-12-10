@@ -17,15 +17,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
 class WhatsUpLauncherTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    private val compose = createEmptyComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
+        if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText") 398 to 880 else null
+    }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
