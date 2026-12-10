@@ -30,10 +30,12 @@ PREVIEW_JOB = "Build 101 fictional Android preview"
 PREVIEW_ARTIFACT = "novaos-build101-fictional-preview"
 PREVIEW_UPLOAD = "Retain verified fictional Android screenshots"
 PREVIEW_STEPS = {"Run focused Build 101 Android preview", PREVIEW_UPLOAD}
-PREVIEW_TESTS = {f"uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#{method}" for method in (
-    "launcherOpensSecureLocalConversationsAndWithholdsHeldText",
-    "rendersFictionalThreadsOnCoverAndInnerDisplays",
-)}
+PREVIEW_TESTS = {
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
+    "uk.co.traynor.privategallery.Android37Recents101Test#actualRecentsCannotExposeOwnedDialogImageWhenScreenshotsAllowed",
+    "uk.co.traynor.privategallery.Android37Recents101Test#screenshotsAllowedForegroundButActualRecentsCannotExposeRenderedPhoto",
+}
 PREVIEW_SHOTS = {"cover-conversations.png", "cover-thread.png", "cover-hidden.png", "cover-revealed.png",
                  "inner-dark.png"}
 PREPARE_JOB = "Prepare shared Android 17 security inputs"

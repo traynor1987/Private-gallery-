@@ -71,4 +71,5 @@ jobs:
           path: |
             app/build/build101-preview
             app/build/outputs/androidTest-results/connected/debug
+            app/build/outputs/connected_android_test_additional_output/**/release1751-recents/*/trace.txt
           if-no-files-found: ignore

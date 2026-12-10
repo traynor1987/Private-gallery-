@@ -15,18 +15,20 @@ records="$work/phase-records"
 
 prepare() {
     test -s "$out/focused-preview.json"
+    PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+    local init="$RUNNER_TEMP/novaos100-compose-seed.gradle"
     mkdir "$work" "$work/baseline" "$work/candidate" "$records"
     git --no-replace-objects archive "$baseline" | tar -x -C "$work/baseline"
     git --no-replace-objects archive "$GITHUB_SHA" | tar -x -C "$work/candidate"
     python3 -B scripts/novaos_build101_debug_upgrade.py prepare-sources "$work"
-    (cd "$work/baseline" && bash .github/scripts/retry_gradle_plugin_resolution.sh &&
-        ./gradlew assembleDebug --no-daemon --console=plain)
+    (cd "$work/baseline" && bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init" &&
+        ./gradlew --init-script "$init" assembleDebug --no-daemon --console=plain)
     sha256sum "$baseline_apk" > "$work/isolated-baseline.sha256"
     python3 -B scripts/novaos_build101_debug_upgrade.py fixture "$work"
-    (cd "$work/baseline" && ./gradlew assembleDebugAndroidTest --no-daemon --console=plain)
+    (cd "$work/baseline" && ./gradlew --init-script "$init" assembleDebugAndroidTest --no-daemon --console=plain)
     sha256sum --check --status "$work/isolated-baseline.sha256"
-    (cd "$work/candidate" && bash .github/scripts/retry_gradle_plugin_resolution.sh &&
-        ./gradlew assembleDebug --no-daemon --console=plain)
+    (cd "$work/candidate" && bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init" &&
+        ./gradlew --init-script "$init" assembleDebug --no-daemon --console=plain)
     "$tools/aapt2" dump badging "$baseline_apk" > "$out/baseline-badging.txt"
     "$tools/aapt2" dump badging "$candidate_apk" > "$out/candidate-badging.txt"
     "$tools/aapt2" dump badging "$test_apk" > "$out/test-badging.txt"
