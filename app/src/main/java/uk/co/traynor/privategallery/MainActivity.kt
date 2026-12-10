@@ -732,8 +732,10 @@ class MainActivity : FragmentActivity() {
         }
     }
     private val privacyWindows=uk.co.traynor.privategallery.ui.PrivacyWindowTracker(this) {focused ->
-        if(focused)authenticationFocusLost=false
-        else protectOnWindowFocusLoss()
+        if (focused) {
+            authenticationFocusLost = false
+            leavingForeground = false
+        } else protectOnWindowFocusLoss()
         schedulePrivacyFocusCheck()
     }
     private fun protectOnWindowFocusLoss() {
@@ -809,6 +811,7 @@ class MainActivity : FragmentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) {
+            leavingForeground = false
             seenOwnedWindowFocus=true;authenticationFocusLost=false
             resumeFocusHandoffUntil=0;privacyWindows.focusAcquired()
             if(activityResumed)applyScreenPrivacy()

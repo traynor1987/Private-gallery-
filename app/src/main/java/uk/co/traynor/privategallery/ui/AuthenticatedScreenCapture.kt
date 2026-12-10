@@ -14,7 +14,7 @@ internal class AuthenticatedScreenCapture(
 ) {
     private val preference = ScreenPrivacyPreference(activity)
     private val decor get() = activity.window.decorView
-    private val windows = PrivacyWindowTracker(activity) { focusChanged() }
+    private val windows = PrivacyWindowTracker(activity, ::ownedFocusChanged)
     private var observation: AutoCloseable? = null
     private var resumed = false
     private var userLeaving = false
@@ -48,9 +48,11 @@ internal class AuthenticatedScreenCapture(
         if (!windows.protect()) onProtectionFailed()
     }
 
-    fun focusChanged() {
+    fun focusChanged() = ownedFocusChanged(activity.hasWindowFocus())
+
+    private fun ownedFocusChanged(focused: Boolean) {
         if (closed) return
-        if (!windows.hasFocus()) protect()
+        if (focused) userLeaving = false else protect()
         contentCommitted()
     }
 
@@ -90,4 +92,4 @@ internal class AuthenticatedScreenCapture(
 }
 
 internal fun Activity.captureDeviceUnlocked(): Boolean =
-    getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+    getSystemService(KeyguardManager::class.java)?.let { !it.isDeviceLocked && !it.isKeyguardLocked } == true
