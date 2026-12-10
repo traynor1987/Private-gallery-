@@ -1,5 +1,17 @@
 # Build 101 release recovery
 
+## Before rehearsal
+
+Install the exact reviewed controls commit on `release-controls/novaos-build101` without either approval marker. The workflow-file push runs a read-only preflight. Verify the registered workflow, exact controls SHA and tree, deployment branch policies, frozen PR #122, published Build 100 baseline and all six evidence lanes. The evidence plan is stored beside the workflow template and its raw SHA-256 is bound by both release intents. The 2,135 successful security cases remain bound to the original product tree.
+
+The Build 99 and Build 100 workflows use repository-level signing secrets. The existing branch and environment restrictions protect jobs that use those environments. They do not restrict which workflows can reference repository secrets. A signing step's certificate check, cleanup and approval checks protect its own execution and APK output. They do not isolate the credentials from other eligible workflows. Preserve custody until the owner authorizes a separate isolation change and a safe recovery path for the original signing identity has been verified. A failing signer-custody audit blocks approval.
+
+The fresh read-only audit must record the exact live controls, policy, evidence digest and authenticated settings snapshot. Its admission record must match `verify_audit` in `scripts/novaos_build101_admission.py`. Retain the passing record as a Git blob and set `NOVAOS_BUILD101_AUDIT_BLOB` to its Git blob SHA. The owner reviews the original separate task report before adding an approval marker.
+
+Prepare `NOVAOS_BUILD101_REHEARSAL_INTENT` from the audited candidate and controls IDs, evidence digest and SHA-256 of the exact audit bytes. The owner adds only `.novaos-build101-rehearsal-approval` with `approve <SHA-256 of the exact rehearsal intent bytes>` and a final newline. Leave `NOVAOS_BUILD101_PRODUCTION_INTENT` unset until the receipt-only rehearsal succeeds and the owner merges the exact verified tree. Prepare the production intent with those same bindings plus the authenticated merge commit, rehearsal run, receipt artifact and receipt archive digest. The owner then adds only `.novaos-build101-production-approval` with the corresponding production intent digest. Admission rejects an incomplete or mismatched intent at either stage.
+
+## After promotion or a failed run
+
 GitHub publishes the verified archive before the real Build 100 updater can discover it through the public stable feed. The publication job records failure if that live exercise fails. Treat the Build 101 release as unconfirmed until the live receipt records the exact signed bytes, installer confirmation, restart and the up-to-date screen. The Android 17 emulator verifies updater mechanics. The owner separately accepts the physical Fold experience.
 
 If the live check stops after promotion, first read back the stable release ID, exact tag target and all asset digests. Preserve the signed release, updater diagnostics and the original completed approval run. Repeat a read-only live verification of those same public bytes when the failure is transient. The original signing and publication approvals stay consumed.

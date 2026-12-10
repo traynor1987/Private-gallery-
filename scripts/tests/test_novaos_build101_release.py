@@ -14,8 +14,8 @@ from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
 from novaos_build100_intake import git
 from novaos_build101_admission import (
-    AUDIT_SCOPE, BINDINGS, LANES, STATIC_BINDINGS, check_single_push, compare_companion,
-    load_evidence_plan, protected_controls, verify_audit, verify_rehearsal,
+    AUDIT_SCOPE, BINDINGS, EVIDENCE_PATH, LANES, POLICY_PATH, STATIC_BINDINGS, TEMPLATE_PATH,
+    check_single_push, compare_companion, load_evidence_plan, preflight, protected_controls, verify_audit, verify_rehearsal,
 )
 from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verified_run, verify_upgrade
 from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, CODE, REPOSITORY
@@ -382,11 +382,18 @@ class ArtifactTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Unexpected contents"):
                 self.verify_archive(["receipt.json", extra])
 
-    def test_template_is_unregistered_and_only_one_step_references_signing_secrets(self):
-        self.assertFalse((ROOT / WORKFLOW).exists())
-        self.assertFalse((ROOT / "docs/novaos2/release-controls/build101-active-policy.json").exists())
-        template = (ROOT / "docs/novaos2/release-controls/build101-release.template.yml").read_text()
+    def test_dormant_or_exact_staged_workflow_has_one_protected_signing_step(self):
+        workflow, policy, evidence = (ROOT / path for path in (WORKFLOW, POLICY_PATH, EVIDENCE_PATH))
+        self.assertEqual([path.exists() for path in (workflow, policy, evidence)], [workflow.exists()] * 3)
+        template = (ROOT / TEMPLATE_PATH).read_text()
+        if workflow.exists():
+            self.assertEqual(workflow.read_bytes(), (ROOT / TEMPLATE_PATH).read_bytes())
+            self.assertTrue(all(not (ROOT / path).exists() for path in MARKERS.values()))
+        signing = template.split("name: Sign with the original production certificate", 1)[1].split("        run:", 1)[0]
         self.assertEqual(template.count("secrets.PRIVATE_GALLERY_SIGNING_"), 4)
+        self.assertEqual(signing.count("secrets.PRIVATE_GALLERY_SIGNING_"), 4)
+        self.assertIn("if: steps.authorize.outputs.authorized == 'true'", signing)
+        self.assertIn("environment: novaos-build100-original-key-rehearsal", template)
         rehearsal_start = template.index("name: Retain only the populated rehearsal receipt")
         rehearsal_end = template.index("name: Stage verified production inputs")
         self.assertIn("path: ${{ runner.temp }}/novaos101-intake/receipt.json", template[rehearsal_start:rehearsal_end])
@@ -394,6 +401,25 @@ class ArtifactTests(unittest.TestCase):
         self.assertIn("if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'", template)
         self.assertIn("branches: [release-controls/novaos-build101]", template)
         self.assertNotIn("workflow_dispatch", template)
+        activation = template.split("  preflight:\n", 1)[1].split("  authenticate_owner:\n", 1)[0]
+        self.assertIn("--preflight", activation)
+        self.assertNotIn("environment:", activation)
+        self.assertNotIn("secrets.", activation)
+        self.assertIn("git ls-tree --name-only HEAD -- " + " ".join(MARKERS.values()), activation)
+        self.assertIn("if: steps.route.outputs.owner_marker_present == 'false'", activation)
+        authentication = template.split("  authenticate_owner:\n", 1)[1].split("  prepare_unsigned:\n", 1)[0]
+        self.assertIn("needs: preflight", authentication)
+        self.assertIn("needs.preflight.outputs.owner_marker_present == 'true'", authentication)
+
+    def test_preflight_rejects_either_approval_marker_before_hosted_api_calls(self):
+        for approval in MARKERS.values():
+            with self.subTest(approval=approval), patch("novaos_build101_admission.git", return_value=COMMIT.encode()), \
+                    patch("novaos_build101_admission.commit_tree", return_value=TREE), \
+                    patch("novaos_build101_admission.tree_entries", return_value={approval: "blob"}):
+                api = Mock()
+                with self.assertRaisesRegex(ValueError, "before either owner approval marker"):
+                    preflight(api, ROOT, 1)
+                api.get.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -4,7 +4,10 @@ name: NovaOS Build 101 release approval
 on:
   push:
     branches: [release-controls/novaos-build101]
-    paths: ['.novaos-build101-rehearsal-approval', '.novaos-build101-production-approval']
+    paths:
+      - .github/workflows/novaos-release-approval.yml
+      - .novaos-build101-rehearsal-approval
+      - .novaos-build101-production-approval
 permissions: {}
 concurrency:
   group: novaos-build101-owner-release
@@ -13,14 +16,46 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
   NOVAOS_BUILD101_REHEARSAL_INTENT: ${{ vars.NOVAOS_BUILD101_REHEARSAL_INTENT }}
   NOVAOS_BUILD101_PRODUCTION_INTENT: ${{ vars.NOVAOS_BUILD101_PRODUCTION_INTENT }}
-  NOVAOS_BUILD101_EVIDENCE: ${{ vars.NOVAOS_BUILD101_EVIDENCE }}
   # The original read-only AI report is retained as a Git blob after the owner
   # verifies it in the separate task. The owner commit accepts its exact SHA-256.
   NOVAOS_BUILD101_AUDIT_BLOB: ${{ vars.NOVAOS_BUILD101_AUDIT_BLOB }}
 jobs:
+  preflight:
+    name: Identify approval or verify live Build 101 controls
+    if: >-
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      owner_marker_present: ${{ steps.route.outputs.owner_marker_present }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Determine whether the exact Git tree contains an owner marker
+        id: route
+        run: |
+          markers=$(git ls-tree --name-only HEAD -- .novaos-build101-rehearsal-approval .novaos-build101-production-approval)
+          if [[ -n "$markers" ]]; then
+            printf 'owner_marker_present=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'owner_marker_present=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the deployed controls and reused evidence
+        if: steps.route.outputs.owner_marker_present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build101_admission.py . --preflight
   authenticate_owner:
     name: Authenticate the exact owner approval commit
+    needs: preflight
     if: >-
+      needs.preflight.outputs.owner_marker_present == 'true' &&
       github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
       github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
       github.actor_id == '16270479' && github.event.sender.id == 16270479 &&

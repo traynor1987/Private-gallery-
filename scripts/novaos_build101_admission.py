@@ -19,22 +19,23 @@ from zipfile import BadZipFile
 from collect_novaos_whats_up_pr_first import GitHub, canonical, ref
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int
-from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
+from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require, tree_entries
 from novaos_build100_manual_audit import timestamp
 import novaos_build101_debug_upgrade as debug_upgrade
 from novaos_build101_receipts import (
     RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs,
     authenticated_archive, latest_job, page_items, paged_items, parse, verified_run, verify_upgrade,
 )
-from novaos_build101_release_assets import baseline_state, require_unused_tag
+from novaos_build101_release_assets import BASELINE_SOURCE, baseline_state, require_unused_tag
 from novaos_release_dispatch import (
-    BRANCH, OWNER_ID, PRODUCTION, REF, REHEARSAL, WORKFLOW, marker, marker_intent, owner, verify_owner_push,
+    BRANCH, MARKERS, OWNER_ID, PRODUCTION, REF, REHEARSAL, WORKFLOW, marker, marker_intent, owner, verify_owner_push,
 )
 from novaos_security_shard_evidence import BINDINGS, MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
 from novaos_security_shards import SHARDS
 
 POLICY_PATH = "docs/novaos2/release-controls/build101-active-policy.json"
 TEMPLATE_PATH = "docs/novaos2/release-controls/build101-release.template.yml"
+EVIDENCE_PATH = "docs/novaos2/release-controls/build101-release-evidence.json"
 AGGREGATE_JOB = "Aggregate Android 17 security shards"
 AGGREGATE_STEPS = {"Authenticate and aggregate security evidence", "Retain aggregate evidence"}
 PREPARE = "Prepare shared Android 17 security inputs"
@@ -435,18 +436,52 @@ def hosted(repo, *, publication=False):
     env = os.environ
     intents = {REHEARSAL: env.get("NOVAOS_BUILD101_REHEARSAL_INTENT", "").encode(),
                PRODUCTION: env.get("NOVAOS_BUILD101_PRODUCTION_INTENT", "").encode()}
+    evidence = git(repo, "show", f"HEAD:{EVIDENCE_PATH}")
     return admit(GitHub(env.get("GH_TOKEN", "")), repo, env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()),
-                 intents, env.get("NOVAOS_BUILD101_EVIDENCE", "").encode(), env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""),
+                 intents, evidence, env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""),
                  publication=publication)
+
+
+def preflight(api, repo, run_id):
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    tree = commit_tree(repo, head)
+    require(not set(MARKERS.values()) & tree_entries(repo, tree).keys(),
+            "Preflight must run before either owner approval marker exists")
+    run = verified_run(api, run_id, None, WORKFLOW, head, tree, BRANCH, "push", running=True)
+    require(run.get("run_attempt") == 1, "Expected the original controls activation run")
+    policy, policy_digest = read_policy(repo, head)
+    protected_controls(api, policy, head)
+    raw = git(repo, "show", f"{head}:{EVIDENCE_PATH}")
+    plan = parse(raw)
+    product = api.get("pulls/122")
+    intent = {"stage": REHEARSAL, "pull_request": 122, "pull_request_id": product["id"],
+              "source": plan["source"], "tree": plan["tree"], "controls": head, "controls_tree": tree,
+              "security_evidence_sha256": sha256(raw).hexdigest()}
+    evidence = load_evidence_plan(raw, intent)
+    require(evidence["main_base"] == BASELINE_SOURCE, "Preflight baseline differs from published Build 100")
+    verify_product(api, repo, intent, BASELINE_SOURCE)
+    baseline_state(api)
+    require_unused_tag(api)
+    verify_evidence(api, repo, intent, evidence)
+    protected_controls(api, policy, head)
+    return {"controls": head, "controls_tree": tree, "workflow_id": run["workflow_id"],
+            "activation_policy_sha256": policy_digest, "security_evidence_sha256": intent["security_evidence_sha256"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
-    parser.add_argument("receipt", type=Path)
-    parser.add_argument("--recheck", action="store_true")
+    parser.add_argument("receipt", type=Path, nargs="?")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--recheck", action="store_true")
+    mode.add_argument("--preflight", action="store_true")
     args = parser.parse_args()
     try:
+        if args.preflight:
+            require(args.receipt is None, "Preflight writes its read-only findings to the job log")
+            print(canonical(preflight(GitHub(os.environ["GH_TOKEN"]), args.repository, int(os.environ["GITHUB_RUN_ID"]))))
+            return
+        require(args.receipt is not None, "Release admission requires an output receipt path")
         encoded = canonical(hosted(args.repository)) + "\n"
         if args.recheck:
             require(args.receipt.read_text() == encoded, "Read-only admission changed before original-key access")
