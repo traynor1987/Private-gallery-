@@ -4,7 +4,15 @@
 
 Install the exact reviewed controls commit on `release-controls/novaos-build101` without either approval marker. The workflow-file push runs a read-only preflight. Verify the registered workflow, exact controls SHA and tree, deployment branch policies, frozen PR #122, published Build 100 baseline and all six evidence lanes. The evidence plan is stored beside the workflow template and its raw SHA-256 is bound by both release intents. The 2,135 successful security cases remain bound to the original product tree.
 
-The Build 99 and Build 100 workflows use repository-level signing secrets. The existing branch and environment restrictions protect jobs that use those environments. They do not restrict which workflows can reference repository secrets. A signing step's certificate check, cleanup and approval checks protect its own execution and APK output. They do not isolate the credentials from other eligible workflows. Preserve custody until the owner authorizes a separate isolation change and a safe recovery path for the original signing identity has been verified. A failing signer-custody audit blocks approval.
+### Original-key custody cutover
+
+Keep an encrypted offline recovery copy under the owner's control before retiring the repository entries. After specific owner authorization, restrict the existing `novaos-build100-original-key-rehearsal` environment to `release-controls/novaos-build101` alone, with administrator bypass disabled. The published Build 100 updater and publication environment stay in place. Build 100's historical signing definitions do not use this signer environment.
+
+The owner provisions the same original signer through the environment's GitHub settings using the four new `NOVAOS_BUILD101_SIGNING_*` names from the workflow. Keep those names absent at repository scope. Rehearsal and production both use the same protected signing job. A rehearsal still requires its separate owner approval and retains only its receipt.
+
+After the owner verifies the environment, its four secret entries and the offline recovery evidence, retire the four old repository signing entries only under explicit owner authorization. Legacy original-key jobs then lose access. Recreating repository-wide credentials is a separate custody action and would reopen the original exposure. Before any retirement, preserve the exact original signer offline and verify the recovery and restoration procedure with disposable inputs.
+
+The read-only custodian checks both scopes with authenticated GitHub settings and records names and scope only. The admission record must list all four environment entries and an empty repository list covering both the historical and Build 101 names. Until the independently verified scope is recorded and accepted by the owner, signing admission stays blocked.
 
 The fresh read-only audit must record the exact live controls, policy, evidence digest and authenticated settings snapshot. Its admission record must match `verify_audit` in `scripts/novaos_build101_admission.py`. Retain the passing record as a Git blob and set `NOVAOS_BUILD101_AUDIT_BLOB` to its Git blob SHA. The owner reviews the original separate task report before adding an approval marker.
 

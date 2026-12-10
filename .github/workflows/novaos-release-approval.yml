@@ -193,10 +193,10 @@ jobs:
       - name: Sign with the original production certificate
         if: steps.authorize.outputs.authorized == 'true'
         env:
-          KEYSTORE_BASE64: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.NOVAOS_BUILD101_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NOVAOS_BUILD101_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NOVAOS_BUILD101_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NOVAOS_BUILD101_SIGNING_KEY_PASSWORD }}
         run: |
           : "${KEYSTORE_BASE64:?Missing original signer}" "${STORE_PASSWORD:?Missing signer password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
           root="$RUNNER_TEMP/novaos101-intake"

@@ -14,7 +14,7 @@ from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
 from novaos_build100_intake import git
 from novaos_build101_admission import (
-    AUDIT_SCOPE, BINDINGS, EVIDENCE_PATH, LANES, POLICY_PATH, STATIC_BINDINGS, TEMPLATE_PATH,
+    AUDIT_SCOPE, BINDINGS, EVIDENCE_PATH, LANES, POLICY_PATH, SIGNER_ENVIRONMENT_SECRET_NAMES, STATIC_BINDINGS, TEMPLATE_PATH,
     check_single_push, compare_companion, load_evidence_plan, preflight, protected_controls, verify_audit, verify_rehearsal,
 )
 from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verified_run, verify_upgrade
@@ -150,13 +150,20 @@ class OwnerApprovalTests(unittest.TestCase):
                 **revision, "target": "branch", "enforcement": "active", "source": REPOSITORY,
                 "source_type": "Repository", "conditions": {"ref_name": {"include": [REF], "exclude": []}},
             }
-        for env, names in (("signing", [BRANCH, "release-controls/novaos-build100"]),
+        for env, names in (("signing", [BRANCH]),
                            ("publication", [BRANCH, "release-controls/novaos-build100", "main"])):
             api.endpoints[f"environments/{env}"] = {"name": env, "can_admins_bypass": False, "deployment_branch_policy": access,
                                                    "protection_rules": [{"type": "branch_policy"}]}
             api.endpoints[f"environments/{env}/deployment-branch-policies"] = inventory(
                 "branch_policies", *({"id": i, "name": name, "type": "branch"} for i, name in enumerate(names, 1)))
         protected_controls(api, policy, COMMIT)
+        signer_policies = api.endpoints["environments/signing/deployment-branch-policies"]
+        api.endpoints["environments/signing/deployment-branch-policies"] = inventory(
+            "branch_policies", *signer_policies["branch_policies"],
+            {"id": 2, "name": "release-controls/novaos-build100", "type": "branch"})
+        with self.assertRaisesRegex(ValueError, "Unexpected deployable refs for signing"):
+            protected_controls(api, policy, COMMIT)
+        api.endpoints["environments/signing/deployment-branch-policies"] = signer_policies
         api.endpoints["rulesets/11"]["updated_at"] = "2026-12-01T09:43:11.845+00:00"
         with self.assertRaisesRegex(ValueError, "ruleset revision"):
             protected_controls(api, policy, COMMIT)
@@ -178,7 +185,9 @@ class AuditTests(unittest.TestCase):
                        "completed_at": TIMESTAMP, "out_of_band_custody": {"verified_at": TIMESTAMP, "repository_id": REPO_ID,
                            "branch": BRANCH, "active_rulesets": self.policy["controls_rulesets"],
                            "update_bypass_actors": [{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}],
-                           "history_bypass_actors": [], "settings_snapshot_sha256": DIGEST},
+                           "history_bypass_actors": [], "settings_snapshot_sha256": DIGEST,
+                           "signer_environment_secret_names": SIGNER_ENVIRONMENT_SECRET_NAMES.copy(),
+                           "repository_signer_secret_names": []},
                        **{key: self.authority[key] for key in STATIC_BINDINGS}}
         self.set_report()
 
@@ -229,6 +238,19 @@ class AuditTests(unittest.TestCase):
         self.set_report()
         with self.assertRaisesRegex(ValueError, "exact bypass configuration"):
             self.verify()
+
+    def test_audit_rejects_missing_environment_secret_and_both_repository_secret_name_sets(self):
+        for field, names in (
+            ("signer_environment_secret_names", SIGNER_ENVIRONMENT_SECRET_NAMES[1:]),
+            ("repository_signer_secret_names", ["PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64"]),
+            ("repository_signer_secret_names", ["NOVAOS_BUILD101_SIGNING_KEYSTORE_BASE64"]),
+        ):
+            with self.subTest(field=field, names=names):
+                self.setUp()
+                self.report["out_of_band_custody"][field] = names
+                self.set_report()
+                with self.assertRaisesRegex(ValueError, "no repository fallback"):
+                    self.verify()
 
 
 class ReceiptTests(unittest.TestCase):
@@ -390,8 +412,11 @@ class ArtifactTests(unittest.TestCase):
             self.assertEqual(workflow.read_bytes(), (ROOT / TEMPLATE_PATH).read_bytes())
             self.assertTrue(all(not (ROOT / path).exists() for path in MARKERS.values()))
         signing = template.split("name: Sign with the original production certificate", 1)[1].split("        run:", 1)[0]
-        self.assertEqual(template.count("secrets.PRIVATE_GALLERY_SIGNING_"), 4)
-        self.assertEqual(signing.count("secrets.PRIVATE_GALLERY_SIGNING_"), 4)
+        self.assertNotIn("secrets.PRIVATE_GALLERY_SIGNING_", template)
+        for name in SIGNER_ENVIRONMENT_SECRET_NAMES:
+            reference = "secrets." + name
+            self.assertEqual(template.count(reference), 1)
+            self.assertIn(reference, signing)
         self.assertIn("if: steps.authorize.outputs.authorized == 'true'", signing)
         self.assertIn("environment: novaos-build100-original-key-rehearsal", template)
         rehearsal_start = template.index("name: Retain only the populated rehearsal receipt")
