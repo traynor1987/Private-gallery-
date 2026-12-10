@@ -14,7 +14,8 @@ from zipfile import ZipFile
 
 from novaos_build97_gate import CERTIFICATE
 from novaos_build100_upgrade_receipts import (
-    DEBUG_PACKAGE, PHASES, WHATS_UP_WORKSPACE, apk_digests, verify_debug_upgrade_receipts, verify_transcript,
+    BUILD101_WORKSPACE, DEBUG_PACKAGE, PHASES, WHATS_UP_WORKSPACE, apk_digests, upgrade_phases,
+    verify_debug_upgrade_receipts, verify_transcript,
 )
 
 
@@ -64,8 +65,8 @@ def observe_installed(adb, version, app_digest, test_digest):
     return observed_app, observed_test
 
 
-def prepared_inputs(reports):
-    digests = apk_digests((reports / "apks.sha256").read_text(encoding="utf-8"), workspace=WHATS_UP_WORKSPACE)
+def prepared_inputs(reports, workspace=WHATS_UP_WORKSPACE):
+    digests = apk_digests((reports / "apks.sha256").read_text(encoding="utf-8"), workspace=workspace)
     signers = (reports / "debug-signers.txt").read_text(encoding="utf-8").splitlines()
     if (len(signers) != 3 or len(set(signers)) != 1 or not re.fullmatch(r"[0-9a-f]{64}", signers[0])
             or signers[0] == CERTIFICATE):
@@ -73,9 +74,9 @@ def prepared_inputs(reports):
     return digests, signers[0]
 
 
-def record_phase(phase, reports, records):
-    role, version, test_class, method = PHASES[phase]
-    digests, signer = prepared_inputs(reports)
+def record_phase(phase, reports, records, workspace=WHATS_UP_WORKSPACE):
+    role, version, test_class, method = upgrade_phases(workspace)[phase]
+    digests, signer = prepared_inputs(reports, workspace)
     adb = disposable_adb()
     app_digest, test_digest = observe_installed(adb, version, digests[role], digests["test"])
     instrument = [*adb, "shell", "am", "instrument", "--user", "0", "-w", "-r",
@@ -109,21 +110,28 @@ def record_phase(phase, reports, records):
         json.dump(record, output, sort_keys=True)
 
 
-def assemble(reports, records, source, tree):
+def assemble(reports, records, source, tree, workspace=WHATS_UP_WORKSPACE):
     # This is after the runner's rejected downgrade check. Confirm the same APKs survived it.
-    if "INSTALL_FAILED_VERSION_DOWNGRADE" not in (reports / "downgrade.txt").read_text(encoding="utf-8"):
+    downgrade = (reports / "downgrade.txt").read_bytes()
+    if b"INSTALL_FAILED_VERSION_DOWNGRADE" not in downgrade:
         raise ValueError("Missing Android downgrade rejection")
-    digests, _ = prepared_inputs(reports)
-    observe_installed(disposable_adb(), 100, digests["candidate"], digests["test"])
-    phases = [json.loads((records / f"{phase}.json").read_bytes()) for phase in PHASES]
+    profile = upgrade_phases(workspace)
+    candidate_code = profile["hidden-verify"][1]
+    digests, signer = prepared_inputs(reports, workspace)
+    app, instrumentation = observe_installed(disposable_adb(), candidate_code, digests["candidate"], digests["test"])
+    phases = [json.loads((records / f"{phase}.json").read_bytes()) for phase in profile]
     manifest = json.dumps({"schema": 1, "source": source, "tree": tree, "phases": phases}, sort_keys=True)
     check = BytesIO()
     with ZipFile(check, "w") as archive:
-        for name in ("apks.sha256", "debug-signers.txt", *(f"{phase}.txt" for phase in PHASES)):
+        for name in ("apks.sha256", "debug-signers.txt", *(f"{phase}.txt" for phase in profile)):
             archive.writestr(name, (reports / name).read_bytes())
         archive.writestr("phase-receipts.json", manifest)
     with ZipFile(check) as archive:
-        verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=WHATS_UP_WORKSPACE)
+        verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=workspace)
+    if workspace == BUILD101_WORKSPACE:
+        with (reports / "after-downgrade.json").open("x") as output:
+            json.dump({"version_code": candidate_code, "app_sha256": app, "instrumentation_sha256": instrumentation,
+                       "signer_sha256": signer, "downgrade_sha256": sha256(downgrade).hexdigest()}, output, sort_keys=True)
     target = reports / "phase-receipts.json"
     if target.exists():
         raise ValueError("Unexpected existing phase receipt")
@@ -137,6 +145,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", type=Path)
     parser.add_argument("records", type=Path)
+    parser.add_argument("--workspace", choices=(WHATS_UP_WORKSPACE, BUILD101_WORKSPACE), default=WHATS_UP_WORKSPACE)
     subcommands = parser.add_subparsers(dest="command", required=True)
     run = subcommands.add_parser("phase")
     run.add_argument("name", choices=PHASES)
@@ -146,11 +155,11 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "phase":
-            record_phase(args.name, args.reports, args.records)
+            record_phase(args.name, args.reports, args.records, args.workspace)
         else:
-            assemble(args.reports, args.records, args.source, args.tree)
+            assemble(args.reports, args.records, args.source, args.tree, args.workspace)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        parser.exit(1, f"Build 100 debug receipt rejected: {error}\n")
+        parser.exit(1, f"Populated debug receipt rejected: {error}\n")
 
 
 if __name__ == "__main__":

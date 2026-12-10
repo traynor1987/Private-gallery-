@@ -22,6 +22,7 @@ from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
 from novaos_build100_manual_audit import timestamp
 from novaos_build101_approval_use import require_rules, verify_use
+import novaos_build101_debug_upgrade as debug_upgrade
 from novaos_build101_receipts import (
     RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs, latest_job,
     page_items, paged_items, parse, verified_run, verify_upgrade,
@@ -264,6 +265,11 @@ def verify_evidence(api, repo, intent, evidence):
             require(row["workflow"] == PREVIEW_WORKFLOW and row["job_name"] == PREVIEW_JOB and output_name == PREVIEW_ARTIFACT
                     and row["upload_step"] == PREVIEW_UPLOAD and {PREVIEW_RUN, PREVIEW_UPLOAD} <= set(row["required_steps"]),
                     "Required focused preview workflow contract differs")
+        if name == "populated_debug":
+            require(row["workflow"] == debug_upgrade.WORKFLOW and row["branch"] == debug_upgrade.BRANCH
+                    and row["job_name"] == debug_upgrade.JOB and output_name == debug_upgrade.ARTIFACT
+                    and row["attempt"] == 1 and row["upload_step"] == debug_upgrade.UPLOAD
+                    and debug_upgrade.STEPS <= set(row["required_steps"]), "Required populated debug upgrade workflow contract differs")
         verified_payload_source = git(repo, "show", f"{intent['source']}:{row['workflow']}")
         require(sha256(verified_payload_source).hexdigest() == row["workflow_sha256"], "CI workflow bytes differ from audit")
         run = verified_run(api, row["run"], row["workflow_id"], row["workflow"], intent["source"], intent["tree"],
@@ -281,6 +287,15 @@ def verify_evidence(api, repo, intent, evidence):
             artifact(api, run, job, pin, output_name, row["upload_step"], {RECEIPT} | PREVIEW_SCREENSHOTS,
                      64 << 20, extra_members=True, validate_archive=validate)
             continue
+        if name == "populated_debug":
+            data = artifact(api, run, job, pin, output_name, row["upload_step"], debug_upgrade.ARCHIVE_MEMBERS, 2 << 20)
+            receipt = debug_upgrade.verify(data, intent["source"], intent["tree"], run["id"])
+            focused = evidence["focused"]
+            expected = {"run_id": focused["run"], "job_id": focused["job"], "artifact_id": focused["id"],
+                        "artifact_digest": f"sha256:{focused['sha256']}"}
+            require(all(receipt["focused_preview"][key] == value for key, value in expected.items()),
+                    "Populated debug upgrade used a different focused preview")
+            continue
         data = artifact(api, run, job, pin, output_name, row["upload_step"], {RECEIPT}, 1 << 20)
         receipt = parse(data[RECEIPT])
         require(type(receipt.get("schema")) is int and receipt["schema"] == 1
@@ -293,8 +308,7 @@ def verify_evidence(api, repo, intent, evidence):
             require(api.get(f"actions/runs/{run['id']}") == run, "Security run changed during the shard provenance recheck")
         else:
             require(receipt.get("lane") == name, "Receipt cannot stand in for another prerequisite")
-            required = {"final_four": {"evidence_routes", "vpn_route", "tor_origin", "process_restart"},
-                        "populated_debug": {"baseline_100", "upgrade_101", "hidden_state", "launcher_restart"}}[name]
+            required = {"evidence_routes", "vpn_route", "tor_origin", "process_restart"}
             require(receipt.get("checks") == dict.fromkeys(required, "PASS"), f"Incomplete {name} release prerequisites")
 
 

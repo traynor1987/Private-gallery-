@@ -37,10 +37,18 @@ PHASES = {
 
 WAVE_B_WORKSPACE = "wave-b-debug-upgrade"
 WHATS_UP_WORKSPACE = "whats-up-debug-upgrade"
+BUILD101_WORKSPACE = "build101-debug-upgrade"
+
+
+def upgrade_phases(workspace):
+    require(workspace in {WAVE_B_WORKSPACE, WHATS_UP_WORKSPACE, BUILD101_WORKSPACE}, "Unknown populated upgrade scope")
+    if workspace == BUILD101_WORKSPACE:
+        return {phase: (role, code + 1, test_class, method) for phase, (role, code, test_class, method) in PHASES.items()}
+    return PHASES
 
 
 def apk_digests(report, *, workspace=WAVE_B_WORKSPACE):
-    require(workspace in {WAVE_B_WORKSPACE, WHATS_UP_WORKSPACE}, "Unknown populated upgrade scope")
+    upgrade_phases(workspace)
     lines = report.splitlines()
     require(len(lines) == len(APK_SUFFIXES), "Expected exactly three debug APK SHA-256 entries")
     roots = set()
@@ -94,6 +102,7 @@ def verify_debug_upgrade_receipts(archive, *, source, tree, workspace=WAVE_B_WOR
     """Require exact phase, installed APK and method evidence for final admission."""
     require(all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) for value in (source, tree)),
             "Expected exact Git source and tree for populated upgrade")
+    phases = upgrade_phases(workspace)
     digests = apk_digests(report_from(archive, "apks.sha256"), workspace=workspace)
     signers = report_from(archive, "debug-signers.txt").splitlines()
     require(len(signers) == len(APK_SUFFIXES) and len(set(signers)) == 1
@@ -105,9 +114,9 @@ def verify_debug_upgrade_receipts(archive, *, source, tree, workspace=WAVE_B_WOR
     require(isinstance(manifest, dict) and set(manifest) == {"schema", "source", "tree", "phases"}
             and type(manifest["schema"]) is int and manifest["schema"] == 1
             and manifest["source"] == source and manifest["tree"] == tree
-            and isinstance(manifest["phases"], list) and len(manifest["phases"]) == len(PHASES),
+            and isinstance(manifest["phases"], list) and len(manifest["phases"]) == len(phases),
             "Expected all populated phase receipts for the exact debug source and tree")
-    for (phase, (role, version, test_class, method)), recorded in zip(PHASES.items(), manifest["phases"], strict=True):
+    for (phase, (role, version, test_class, method)), recorded in zip(phases.items(), manifest["phases"], strict=True):
         transcript = report_from(archive, phase + ".txt")
         expected = {
             "phase": phase,

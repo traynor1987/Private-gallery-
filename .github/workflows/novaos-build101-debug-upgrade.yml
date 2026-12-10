@@ -1,0 +1,79 @@
+name: NovaOS Build 101 populated debug upgrade
+on:
+  push:
+    branches: [review/novaos-build101-debug-upgrade]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: novaos-build101-debug-upgrade
+  cancel-in-progress: false
+env:
+  NOVAOS_BUILD101_SOURCE: ${{ vars.NOVAOS_BUILD101_SOURCE }}
+  NOVAOS_BUILD101_TREE: ${{ vars.NOVAOS_BUILD101_TREE }}
+  NOVAOS_BUILD101_PREVIEW_RUN: ${{ vars.NOVAOS_BUILD101_PREVIEW_RUN }}
+  NOVAOS_BUILD101_PREVIEW_ARTIFACT: ${{ vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT }}
+  NOVAOS_BUILD101_PREVIEW_SHA256: ${{ vars.NOVAOS_BUILD101_PREVIEW_SHA256 }}
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  debug_upgrade:
+    name: Populated Build 100 to 101 debug upgrade
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-debug-upgrade' && github.run_attempt == '1' &&
+          vars.NOVAOS_BUILD101_SOURCE != '' && github.sha == vars.NOVAOS_BUILD101_SOURCE &&
+          vars.NOVAOS_BUILD101_TREE != '' && vars.NOVAOS_BUILD101_PREVIEW_RUN != '' &&
+          vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT != '' && vars.NOVAOS_BUILD101_PREVIEW_SHA256 != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate exact-source preview and published Build 100
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build101_debug_upgrade.py attest app/build/build101-debug-upgrade
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Set up the verified Android 17 SDK and disposable emulator
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build101-debug-upgrade/android17-sdk.json
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Build isolated Build 100 and 101 debug packages
+        run: bash scripts/run_novaos_build101_debug_upgrade.sh prepare
+      - name: Verify populated Build 100 to 101 debug replacement
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-debug-upgrade
+          force-avd-creation: true
+          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_build101_debug_upgrade.sh exercise
+      - name: Verify raw upgrade receipts and exact installed bytes
+        run: python3 -B scripts/novaos_build101_debug_upgrade.py verify app/build/build101-debug-upgrade
+      - name: Retain authenticated populated debug upgrade evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-populated-debug-upgrade
+          path: app/build/build101-debug-upgrade/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain failed unsigned debug upgrade diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-populated-debug-upgrade-diagnostics
+          path: app/build/build101-debug-upgrade/
+          if-no-files-found: ignore
