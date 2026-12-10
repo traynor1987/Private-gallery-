@@ -14,7 +14,7 @@ from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
 from novaos_build100_intake import git
 from novaos_build101_admission import (
-    AUDIT_SCOPE, BINDINGS, EVIDENCE_PATH, LANES, POLICY_PATH, STATIC_BINDINGS, TEMPLATE_PATH,
+    AUDIT_SCOPE, BINDINGS, EVIDENCE_PATH, LANES, POLICY_PATH, REPOSITORY_SIGNER_NAMES, STATIC_BINDINGS, TEMPLATE_PATH,
     check_single_push, compare_companion, load_evidence_plan, preflight, protected_controls, verify_audit, verify_rehearsal,
 )
 from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verified_run, verify_upgrade
@@ -150,7 +150,7 @@ class OwnerApprovalTests(unittest.TestCase):
                 **revision, "target": "branch", "enforcement": "active", "source": REPOSITORY,
                 "source_type": "Repository", "conditions": {"ref_name": {"include": [REF], "exclude": []}},
             }
-        for env, names in (("signing", [BRANCH, "release-controls/novaos-build100"]),
+        for env, names in (("signing", [BRANCH]),
                            ("publication", [BRANCH, "release-controls/novaos-build100", "main"])):
             api.endpoints[f"environments/{env}"] = {"name": env, "can_admins_bypass": False, "deployment_branch_policy": access,
                                                    "protection_rules": [{"type": "branch_policy"}]}
@@ -178,7 +178,10 @@ class AuditTests(unittest.TestCase):
                        "completed_at": TIMESTAMP, "out_of_band_custody": {"verified_at": TIMESTAMP, "repository_id": REPO_ID,
                            "branch": BRANCH, "active_rulesets": self.policy["controls_rulesets"],
                            "update_bypass_actors": [{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}],
-                           "history_bypass_actors": [], "settings_snapshot_sha256": DIGEST},
+                           "history_bypass_actors": [], "settings_snapshot_sha256": DIGEST,
+                           "signer_custody_model": "existing-repository-secrets-with-owner-accepted-residual-risk",
+                           "isolation_follow_up_issue": 118, "repository_signer_secret_names": REPOSITORY_SIGNER_NAMES,
+                           "environment_shadowing_secret_names": []},
                        **{key: self.authority[key] for key in STATIC_BINDINGS}}
         self.set_report()
 
@@ -223,6 +226,19 @@ class AuditTests(unittest.TestCase):
         self.set_report()
         with self.assertRaisesRegex(ValueError, "covering the release controls"):
             self.verify()
+
+    def test_independent_audit_rejects_wrong_custody_or_shadowed_signer(self):
+        custody = self.report["out_of_band_custody"]
+        for field, value in (
+            ("signer_custody_model", "environment-only"),
+            ("isolation_follow_up_issue", 119),
+            ("repository_signer_secret_names", []),
+            ("environment_shadowing_secret_names", REPOSITORY_SIGNER_NAMES[:1]),
+        ):
+            with self.subTest(field=field), patch.dict(custody, {field: value}):
+                self.set_report()
+                with self.assertRaisesRegex(ValueError, "approved repository signer custody"):
+                    self.verify()
 
     def test_alternate_ruleset_bypass_cannot_pass_independent_custody_check(self):
         self.report["out_of_band_custody"]["update_bypass_actors"][0]["bypass_mode"] = "pull_request"

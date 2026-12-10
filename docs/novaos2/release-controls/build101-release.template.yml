@@ -1,4 +1,5 @@
 # Review template for the dedicated protected controls branch only.
+# Build 101 retains the original repository signer under the owner decision tracked in issue #118.
 # The two owner commits add an approval file whose one line is: approve <intent SHA-256>.
 name: NovaOS Build 101 release approval
 on:

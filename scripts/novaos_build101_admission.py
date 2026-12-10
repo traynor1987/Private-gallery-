@@ -64,6 +64,10 @@ STATIC_BINDINGS = ("pull_request", "pull_request_id", "source", "tree", "control
                    "security_evidence_sha256")
 AUDIT_SCOPE = {"owner_authorization", "artifact_provenance", "signer_custody", "replay_prevention",
                "populated_rehearsal", "production_upgrade_and_updater", "cleanup_and_recovery"}
+REPOSITORY_SIGNER_NAMES = sorted(
+    f"PRIVATE_GALLERY_SIGNING_{suffix}"
+    for suffix in ("KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+)
 AUDIT_TASK_URL = re.compile(r"https://chatgpt\.com/c/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -136,7 +140,7 @@ def protected_controls(api, policy, head):
                 f"Cannot establish restricted deployment policy for {env_name}")
         rows = api.get(f"environments/{env_name}/deployment-branch-policies", per_page=100)
         entries = page_items(rows, "branch_policies")
-        expected = {BRANCH, "release-controls/novaos-build100"} if key == "signer_environment" else {BRANCH, "release-controls/novaos-build100", "main"}
+        expected = {BRANCH} if key == "signer_environment" else {BRANCH, "release-controls/novaos-build100", "main"}
         require(len(entries) == len(expected) and {item.get("name") for item in entries} == expected
                 and all(item.get("type") == "branch" for item in entries), f"Unexpected deployable refs for {env_name}")
 
@@ -209,7 +213,14 @@ def verify_audit(api, intent, policy, policy_digest, base, audit_blob, before):
             "Independent audit must record a separate read-only AI task covering the release controls with no blockers")
     custody = report["out_of_band_custody"]
     object_fields(custody, {"verified_at", "repository_id", "branch", "active_rulesets", "update_bypass_actors",
-                            "history_bypass_actors", "settings_snapshot_sha256"}, "independently verified custody")
+                            "history_bypass_actors", "settings_snapshot_sha256", "signer_custody_model",
+                            "isolation_follow_up_issue", "repository_signer_secret_names",
+                            "environment_shadowing_secret_names"}, "independently verified custody")
+    require(custody["signer_custody_model"] == "existing-repository-secrets-with-owner-accepted-residual-risk"
+            and type(custody["isolation_follow_up_issue"]) is int and custody["isolation_follow_up_issue"] == 118
+            and custody["repository_signer_secret_names"] == REPOSITORY_SIGNER_NAMES
+            and custody["environment_shadowing_secret_names"] == [],
+            "Independent audit must verify the approved repository signer custody and issue #118 deferral")
     verified_at = timestamp(custody["verified_at"], "authenticated custody verification")
     owner_bypass = [{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}]
     require(custody["repository_id"] == REPO_ID and custody["branch"] == BRANCH
