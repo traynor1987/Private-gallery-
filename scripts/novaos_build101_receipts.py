@@ -111,7 +111,7 @@ def verified_run(api, run_id, workflow_id, workflow, source, tree, branch, event
     return run
 
 
-def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_catalog=False, extra_members=False, validate_archive=None):
+def authenticated_archive(api, run, job, pin, name, upload_step, limit, *, exact_catalog=False):
     catalog = paged_items(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
     matching = [row for row in catalog if row["name"] == name]
     require(len(matching) == 1 and (not exact_catalog or len(catalog) == 1), f"Unexpected artifact inventory for {name}")
@@ -130,6 +130,13 @@ def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_cat
     require(len(raw) == meta["size_in_bytes"] and sha256(raw).hexdigest() == pin.sha256, f"Artifact bytes differ: {name}")
     log = api.download(f"actions/jobs/{job['id']}/logs", limit=32 << 20).decode("utf-8")
     verify_upload_log(job, log, upload_step, name, pin, len(raw))
+    require(api.get(f"actions/runs/{run['id']}") == run and api.get(f"actions/artifacts/{pin.artifact}") == individual,
+            f"Actions provenance changed during {name} verification")
+    return raw, meta
+
+
+def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_catalog=False, extra_members=False, validate_archive=None):
+    raw, _ = authenticated_archive(api, run, job, pin, name, upload_step, limit, exact_catalog=exact_catalog)
     with ZipFile(BytesIO(raw)) as archive:
         entries = archive.infolist()
         names = {entry.filename for entry in entries}
@@ -141,8 +148,6 @@ def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_cat
         data = {member: archive.read(member) for member in members}
     if validate_archive is not None:
         validate_archive(raw)
-    require(api.get(f"actions/runs/{run['id']}") == run and api.get(f"actions/artifacts/{pin.artifact}") == individual,
-            f"Actions provenance changed during {name} verification")
     return data
 
 

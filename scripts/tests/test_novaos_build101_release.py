@@ -12,7 +12,8 @@ from collect_novaos_whats_up_pr_first import canonical
 from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
 from novaos_build101_admission import (
-    AUDIT_SCOPE, STATIC_BINDINGS, check_single_dispatch, dispatch_title, verify_audit, verify_rehearsal,
+    AUDIT_SCOPE, BINDINGS, LANES, STATIC_BINDINGS, check_single_dispatch, compare_companion, dispatch_title,
+    load_evidence_plan, verify_audit, verify_rehearsal,
 )
 from novaos_build101_approval_use import PREFIX, approval_record, claim, verify_use
 from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verify_upgrade
@@ -238,6 +239,38 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn(b"verifySelectedDefaultHome", fixture)
         self.assertIn(b"prepareInAppUpdate", fixture)
         self.assertNotIn(b"uk.co.traynor.privategallery.hiddenprototype", fixture)
+
+
+class CompanionTests(unittest.TestCase):
+    def test_raw_companion_receipt_must_share_security_run_and_prepared_inputs(self):
+        shared = {key: DIGEST for key in (*BINDINGS, "plan_sha256")}
+        shared["run_id"] = 81
+        for lane in ("final_four", "focused_companion", "focused_comparison"):
+            receipt = {**shared, "attempt": 3}
+            compare_companion(receipt, shared, 81, 3, lane)
+            for field in ("plan_sha256", "instrumentation_sha256", "toolchain_sha256", "run_id", "attempt"):
+                with self.subTest(lane=lane, field=field), self.assertRaisesRegex(ValueError, "exact security run"):
+                    compare_companion({**receipt, field: "different"}, shared, 81, 3, lane)
+
+    def test_audited_plan_must_bind_all_three_distinct_companion_jobs(self):
+        evidence = {"schema": 1, "source": COMMIT, "tree": TREE, "main_base": COMMIT}
+        for index, lane in enumerate(sorted(LANES), 1):
+            evidence[lane] = {"workflow_id": 71, "workflow": ".github/workflows/test.yml", "workflow_sha256": DIGEST,
+                              "branch": "review/novaos-build101-security", "run": 81, "job": index, "attempt": 1,
+                              "id": 100 + index, "sha256": DIGEST, "job_name": lane, "artifact_name": lane,
+                              "upload_step": "Retain", "required_steps": ["Verify", "Retain"]}
+
+        def load():
+            raw = canonical(evidence).encode()
+            return load_evidence_plan(raw, {**AUTHORITY, "security_evidence_sha256": sha256(raw).hexdigest()})
+
+        self.assertEqual(load(), evidence)
+        evidence["focused_companion"]["run"] += 1
+        with self.assertRaisesRegex(ValueError, "authenticated security run"):
+            load()
+        del evidence["focused_companion"]
+        with self.assertRaisesRegex(ValueError, "evidence plan fields"):
+            load()
 
 
 class ArtifactTests(unittest.TestCase):

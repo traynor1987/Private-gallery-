@@ -21,15 +21,15 @@ from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
 from novaos_build100_manual_audit import timestamp
-from novaos_build101_approval_use import require_rules, verify_use
 import novaos_build101_debug_upgrade as debug_upgrade
+from novaos_build101_approval_use import require_rules, verify_use
 from novaos_build101_receipts import (
-    RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs, latest_job,
-    page_items, paged_items, parse, verified_run, verify_upgrade,
+    RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs,
+    authenticated_archive, latest_job, page_items, paged_items, parse, verified_run, verify_upgrade,
 )
 from novaos_build101_release_assets import baseline_state, require_unused_tag
 from novaos_release_dispatch import BRANCH, OWNER_ID, PRODUCTION, REHEARSAL, WORKFLOW, owner, verify_dispatch
-from novaos_security_shard_evidence import MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
+from novaos_security_shard_evidence import BINDINGS, MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
 from novaos_security_shards import SHARDS
 
 POLICY_PATH = "docs/novaos2/release-controls/build101-active-policy.json"
@@ -45,7 +45,19 @@ PREVIEW_RUN = "Run focused Build 101 Android preview"
 PREVIEW_UPLOAD = "Retain verified fictional Android screenshots"
 PREVIEW_ARTIFACT = "novaos-build101-fictional-preview"
 PREVIEW_SCREENSHOTS = {"cover-conversations.png", "cover-thread.png", "cover-hidden.png", "cover-revealed.png", "inner-dark.png"}
-LANES = {"focused", "final_four", "populated_debug", "security_shards"}
+COMPANIONS = {
+    "final_four": ("Build 101 final-four API 37 reproduction", "final-four", "Retain final-four API 37 evidence",
+                   {"Verify shared companion inputs", "Run final-four on isolated Android 17", "Remove final-four WireGuard fixture",
+                    "Verify final-four API 37 evidence"}),
+    "focused_companion": ("Build 101 focused API 37 companion", "focused-companion", "Retain focused API 37 companion evidence",
+                          {"Verify shared companion inputs", "Run Wave A API 37 visuals and timings", "Run isolated What’s Up API 37 cases",
+                           "Run isolated Guardian API 37 cases", "Run isolated Intelligence API 37 cases",
+                           "Verify focused API 37 companion evidence"}),
+    "focused_comparison": ("Build 101 prepared API 37 comparison", "focused-comparison", "Retain prepared API 37 comparison evidence",
+                           {"Verify shared companion inputs", "Run prepared API 37 comparison", "Verify prepared API 37 comparison evidence"}),
+}
+SECURITY_BRANCH = "review/novaos-build101-security"
+LANES = {"focused", "populated_debug", "security_shards", *COMPANIONS}
 STATIC_BINDINGS = ("pull_request", "pull_request_id", "source", "tree", "controls", "controls_tree",
                    "security_evidence_sha256")
 AUDIT_SCOPE = {"owner_authorization", "artifact_provenance", "signer_custody", "replay_prevention",
@@ -218,10 +230,13 @@ def load_evidence_plan(raw, intent):
                 and row["upload_step"] in row["required_steps"], f"Invalid exact {name} Actions pins")
     require(len({evidence[lane]["id"] for lane in LANES}) == len(LANES)
             and len({evidence[lane]["job"] for lane in LANES}) == len(LANES), "Release evidence lanes reused an artifact or job")
+    shared = ("run", "workflow", "workflow_id", "workflow_sha256", "branch")
+    require(all(evidence[name][field] == evidence["security_shards"][field] for name in COMPANIONS for field in shared),
+            "The final-four, focused and comparison companion jobs must share the authenticated security run")
     return evidence
 
 
-def check_shards(api, run, report, focused):
+def check_shards(api, run, report, focused, history):
     require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
         "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
     require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 799, "JVM case inventory regressed")
@@ -229,7 +244,6 @@ def check_shards(api, run, report, focused):
     require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
             "Shard summary must contain eight distinct ordered results")
     catalog = paged_items(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
-    history = attempt_jobs(api, run)
     preview = report["focused_preview"]
     require(preview == {"source": report["source"], "tree": report["tree"], "run_id": focused["run"], "job_id": focused["job"],
                         "artifact_id": focused["id"], "artifact_digest": f"sha256:{focused['sha256']}",
@@ -252,12 +266,20 @@ def check_shards(api, run, report, focused):
             and report["android_cases"] >= 1325, "Android case inventory regressed")
 
 
+def compare_companion(receipt, common, run_id, attempt, name):
+    require(receipt.get("run_id") == run_id and type(receipt.get("attempt")) is int and receipt["attempt"] == attempt
+            and all(receipt.get(key) == common[key] for key in (*BINDINGS, "plan_sha256")),
+            f"{name} evidence differs from the exact security run and shared APKs, plan or toolchain")
+
+
 def verify_evidence(api, repo, intent, evidence):
-    for name in sorted(LANES):
+    common = None
+    runs = {}
+    for name in ("security_shards", *sorted(LANES - {"security_shards"})):
         row = evidence[name]
         output_name = row["artifact_name"]
         if name == "security_shards":
-            require(row["workflow"] == WORKFLOW_PATH and row["job_name"] == AGGREGATE_JOB
+            require(row["workflow"] == WORKFLOW_PATH and row["branch"] == SECURITY_BRANCH and row["job_name"] == AGGREGATE_JOB
                     and row["upload_step"] == "Retain aggregate evidence" and AGGREGATE_STEPS <= set(row["required_steps"])
                     and output_name == f"novaos-security-aggregate-attempt-{row['attempt']}",
                     "Required Android 17 shard aggregation contract differs")
@@ -270,14 +292,24 @@ def verify_evidence(api, repo, intent, evidence):
                     and row["job_name"] == debug_upgrade.JOB and output_name == debug_upgrade.ARTIFACT
                     and row["attempt"] == 1 and row["upload_step"] == debug_upgrade.UPLOAD
                     and debug_upgrade.STEPS <= set(row["required_steps"]), "Required populated debug upgrade workflow contract differs")
-        verified_payload_source = git(repo, "show", f"{intent['source']}:{row['workflow']}")
-        require(sha256(verified_payload_source).hexdigest() == row["workflow_sha256"], "CI workflow bytes differ from audit")
-        run = verified_run(api, row["run"], row["workflow_id"], row["workflow"], intent["source"], intent["tree"],
-                           row["branch"], "push")
-        history = paged_items(api, f"actions/workflows/{row['workflow_id']}/runs", "workflow_runs", branch=row["branch"],
-                              event="push", head_sha=intent["source"])
-        require(len(history) == 1 and history[0]["id"] == run["id"], "CI lane has an unexpected additional run for this source")
-        job = latest_job(api, run, row["job_name"], row["required_steps"])
+        if name in COMPANIONS:
+            label, suffix, upload, steps = COMPANIONS[name]
+            require(row["workflow"] == WORKFLOW_PATH and row["branch"] == SECURITY_BRANCH and row["job_name"] == label
+                    and row["upload_step"] == upload and steps | {upload} <= set(row["required_steps"])
+                    and output_name == f"novaos-build101-{suffix}-attempt-{row['attempt']}",
+                    f"Required {name} workflow contract differs")
+        identity = (row["run"], row["workflow_id"], row["workflow"], row["workflow_sha256"], row["branch"])
+        if identity not in runs:
+            workflow_bytes = git(repo, "show", f"{intent['source']}:{row['workflow']}")
+            require(sha256(workflow_bytes).hexdigest() == row["workflow_sha256"], "CI workflow bytes differ from audit")
+            run = verified_run(api, row["run"], row["workflow_id"], row["workflow"], intent["source"], intent["tree"],
+                               row["branch"], "push")
+            candidates = paged_items(api, f"actions/workflows/{row['workflow_id']}/runs", "workflow_runs", branch=row["branch"],
+                                     event="push", head_sha=intent["source"])
+            require(len(candidates) == 1 and candidates[0]["id"] == run["id"], "CI lane has an unexpected additional run for this source")
+            runs[identity] = run, attempt_jobs(api, run)
+        run, history = runs[identity]
+        job = latest_job(api, run, row["job_name"], row["required_steps"], inventory=history)
         require(job["id"] == row["job"] and job["run_attempt"] == row["attempt"], "An exact CI job was superseded")
         pin = ArtifactPin(run["id"], row["attempt"], job["id"], row["id"], row["sha256"])
         if name == "focused":
@@ -296,6 +328,12 @@ def verify_evidence(api, repo, intent, evidence):
             require(all(receipt["focused_preview"][key] == value for key, value in expected.items()),
                     "Populated debug upgrade used a different focused preview")
             continue
+        if name in COMPANIONS:
+            from novaos_security_companions import verify_archive
+
+            raw, metadata = authenticated_archive(api, run, job, pin, output_name, row["upload_step"], 256 << 20)
+            compare_companion(verify_archive(raw, metadata, name), common, run["id"], row["attempt"], name)
+            continue
         data = artifact(api, run, job, pin, output_name, row["upload_step"], {RECEIPT}, 1 << 20)
         receipt = parse(data[RECEIPT])
         require(type(receipt.get("schema")) is int and receipt["schema"] == 1
@@ -303,17 +341,15 @@ def verify_evidence(api, repo, intent, evidence):
                 f"Invalid {name} exact-source receipt")
         require(receipt.get("decision") == "PASS" and receipt.get("run_id") == run["id"] and receipt.get("attempt") == row["attempt"],
                 f"Invalid {name} exact-job receipt")
-        if name == "security_shards":
-            check_shards(api, run, receipt, evidence["focused"])
-            require(api.get(f"actions/runs/{run['id']}") == run, "Security run changed during the shard provenance recheck")
-        else:
-            require(receipt.get("lane") == name, "Receipt cannot stand in for another prerequisite")
-            required = {"evidence_routes", "vpn_route", "tor_origin", "process_restart"}
-            require(receipt.get("checks") == dict.fromkeys(required, "PASS"), f"Incomplete {name} release prerequisites")
+        check_shards(api, run, receipt, evidence["focused"], history)
+        common = receipt
+    require(all(api.get(f"actions/runs/{run['id']}") == run for run, _ in runs.values()),
+            "A required CI run changed while gathering the complete release evidence")
 
 
 def verify_rehearsal(api, intent, current, audit, ruleset):
     from novaos_build101_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
+
     run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, intent["controls"],
                        intent["controls_tree"], BRANCH, "workflow_dispatch")
     require(run["id"] != current["id"] and timestamp(run.get("updated_at"), "rehearsal completion")
