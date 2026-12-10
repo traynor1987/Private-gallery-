@@ -22,6 +22,26 @@ TREE = "b" * 40
 
 
 class WorkflowWiringTests(unittest.TestCase):
+    def test_partial_retry_keeps_original_successful_execution(self):
+        run = {"id": 100, "run_attempt": 2, "head_sha": SOURCE, "head_branch": aggregate.BRANCH}
+        first = [
+            {"id": 1000 + i, "run_id": run["id"], "run_attempt": 1, "head_sha": SOURCE,
+             "head_branch": aggregate.BRANCH, "name": aggregate.job_name(i), "status": "completed",
+             "conclusion": "failure" if i == 2 else "success",
+             "started_at": "2026-12-10T11:10:41Z", "completed_at": "2026-12-10T11:25:02Z",
+             "steps": [{"name": "Verify shard results", "status": "completed"}]}
+            for i in range(1, 9)
+        ]
+        second = [dict(row, id=row["id"] + 10, run_attempt=2) for row in first]
+        second[1].update(conclusion="success", started_at="2026-12-10T12:08:22Z", completed_at="2026-12-10T12:26:10Z")
+        attempts = {1: {"jobs": first, "total_count": 8}, 2: {"jobs": second, "total_count": 8}}
+        effective = aggregate.latest_jobs(run, attempts)
+        self.assertEqual(effective[aggregate.job_name(1)], (1, first[0]))
+        self.assertEqual(effective[aggregate.job_name(2)], (2, second[1]))
+        second[0]["steps"] = [{"name": "Unverified step", "status": "completed"}]
+        with self.assertRaisesRegex(ValueError, "differs from its original execution"):
+            aggregate.latest_jobs(run, attempts)
+
     def test_seed_requires_exact_dependency_metadata(self):
         seed = compose_seed()
         primary = b"original plugin metadata"

@@ -43,6 +43,7 @@ AUTHORITY = {"stage": REHEARSAL, "controls": COMMIT, "controls_tree": TREE, "tre
 def completed_job(attempt=1, conclusion="success"):
     return {"id": 91 + attempt, "run_id": 81, "run_attempt": attempt, "head_sha": COMMIT, "head_branch": BRANCH,
             "name": "Review receipts", "status": "completed", "conclusion": conclusion,
+            "started_at": f"2026-12-10T12:0{attempt}:00Z", "completed_at": f"2026-12-10T12:0{attempt}:30Z",
             "steps": [{"name": "Upload", "status": "completed", "conclusion": conclusion}]}
 
 
@@ -347,6 +348,14 @@ class ArtifactTests(unittest.TestCase):
                    "actions/runs/81/attempts/2/jobs": inventory("jobs", completed_job(2, "failure"))})
         with self.assertRaisesRegex(ValueError, "failed Actions job"):
             latest_job(api, run, "Review receipts", {"Upload"})
+
+    def test_relisted_upload_keeps_original_job_and_attempt(self):
+        run = {"id": 81, "run_attempt": 2, "head_sha": COMMIT, "head_branch": BRANCH}
+        original = completed_job()
+        relisted = dict(original, id=103, run_attempt=2)
+        api = API({"actions/runs/81/attempts/1/jobs": inventory("jobs", original),
+                   "actions/runs/81/attempts/2/jobs": inventory("jobs", relisted)})
+        self.assertEqual(latest_job(api, run, "Review receipts", {"Upload"}), original)
 
     def verify_archive(self, members):
         buffer = BytesIO()

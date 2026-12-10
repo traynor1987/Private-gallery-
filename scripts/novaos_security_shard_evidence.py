@@ -9,7 +9,7 @@ from stat import S_IFDIR, S_IFMT, S_IFREG
 from zipfile import ZipFile
 
 from novaos_build100_admission import same_repository
-from novaos_build100_evidence import positive_int, unique_receipt_object
+from novaos_build100_evidence import positive_int, unique_receipt_object, utc_timestamp
 from novaos_security_shards import SHARDS
 from verify_novaos99_full_evidence import exact_cases, require
 
@@ -86,30 +86,57 @@ def read_archive(raw, metadata, destination=None):
     return receipt
 
 
-def latest_jobs(run, attempts):
+def original_attempt_jobs(run, attempts):
+    """Keep the original execution when GitHub relists it in a partial rerun."""
     current = run["run_attempt"]
     require(type(current) is int and 1 <= current <= 51
             and sorted(attempts) == list(range(1, current + 1)), "Missing Actions job attempt inventory")
-    names = {job_name(shard) for shard in range(1, SHARDS + 1)}
-    observed = {}
+    executions = {}
+    original_pages = {}
     ids = set()
+    carried_fields = ("status", "conclusion", "started_at", "completed_at", "steps",
+                      "runner_id", "runner_name", "runner_group_name", "labels")
     for attempt, page in sorted(attempts.items()):
         jobs = page["jobs"]
         require(page["total_count"] == len(jobs), "Incomplete Actions jobs page")
         seen = set()
+        original = []
         for job in jobs:
             name = job["name"]
-            if name not in names:
-                continue
             require(name not in seen and positive_int(job.get("id")) and job["id"] not in ids
                     and job["run_id"] == run["id"] and job["run_attempt"] == attempt
                     and job["head_sha"] == run["head_sha"] and job["head_branch"] == run["head_branch"],
-                    "Duplicate or mismatched Actions shard job")
+                    "Duplicate or mismatched Actions job")
+            ids.add(job["id"])
+            seen.add(name)
+            previous = executions.get(name)
+            if previous is not None:
+                start = utc_timestamp(job.get("started_at"), f"{name} start")
+                previous_start = utc_timestamp(previous.get("started_at"), f"{name} previous start")
+                previous_end = utc_timestamp(previous.get("completed_at"), f"{name} previous completion")
+                if start == previous_start:
+                    require(previous["status"] == "completed" and previous_start <= previous_end
+                            and all(job.get(key) == previous.get(key) for key in carried_fields),
+                            f"Relisted Actions job differs from its original execution: {name}")
+                    continue
+                require(previous_start <= previous_end <= start, f"Actions job has overlapping executions: {name}")
+            executions[name] = job
+            original.append(job)
+        original_pages[attempt] = {"total_count": len(original), "jobs": original}
+    return original_pages
+
+
+def latest_jobs(run, attempts):
+    names = {job_name(shard) for shard in range(1, SHARDS + 1)}
+    observed = {}
+    for attempt, page in original_attempt_jobs(run, attempts).items():
+        for job in page["jobs"]:
+            name = job["name"]
+            if name not in names:
+                continue
             if attempt > 1:
                 require(name in observed and observed[name][1]["conclusion"] in RERUNNABLE,
                         f"Only a failed shard can be rerun: {name}")
-            ids.add(job["id"])
-            seen.add(name)
             observed[name] = (attempt, job)
     require(set(observed) == names, "At least one mandatory shard job is missing")
     return observed
