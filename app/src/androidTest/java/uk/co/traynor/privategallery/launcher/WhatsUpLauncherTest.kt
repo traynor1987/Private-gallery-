@@ -19,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -296,15 +297,48 @@ class WhatsUpLauncherTest {
         val root = File(requireNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
         compose.waitUntil(5_000) { !currentSecureInbox() }
         instrumentation.waitForIdleSync()
-        val window = shell("dumpsys window displays").lineSequence().map(String::trim)
+        fun focusedWindow() = shell("dumpsys window displays").lineSequence().map(String::trim)
             .single { it.startsWith("mCurrentFocus=") }
+        val window = focusedWindow()
         check(window.contains("${context.packageName}/") && window.contains("GuardianInboxActivity"))
-        val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-            check(shell("dumpsys window displays").lineSequence().map(String::trim).any { it == window })
-            File(root, "$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        } finally {
-            image.recycle()
+        val width = if (name.startsWith("inner")) 790 else 398
+        val height = 880
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+        var observation = "no screenshot"
+        do {
+            check(focusedWindow() == window && !currentSecureInbox()) { "Preview window lost capture authority." }
+            val image = instrumentation.uiAutomation.takeScreenshot()
+            if (image != null) {
+                try {
+                    val frame = ByteArrayOutputStream()
+                    if (image.width == width && image.height == height && previewHasContent(image)) {
+                        check(image.compress(Bitmap.CompressFormat.PNG, 100, frame))
+                    }
+                    observation = "${image.width}x${image.height}, ${frame.size()} verified PNG bytes"
+                    if (frame.size() >= 8192) {
+                        check(focusedWindow() == window && !currentSecureInbox())
+                        File(root, "$name.png").outputStream().use(frame::writeTo)
+                        return
+                    }
+                } finally {
+                    image.recycle()
+                }
+            }
+            // Window capture eligibility is committed by the compositor after the Activity updates its flags.
+            SystemClock.sleep(120)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        error("Android did not render a complete ${width}x$height fictional screenshot for $name: $observation")
+    }
+
+    private fun previewHasContent(image: Bitmap): Boolean {
+        val colours = hashSetOf<Int>()
+        // Ignore Android status/gesture bars, which can still be visible over a blank compositor frame.
+        for (y in 45 until image.height - 45 step 11) {
+            for (x in 6 until image.width - 6 step 7) {
+                colours += image.getPixel(x, y)
+                if (colours.size > 12) return true
+            }
         }
+        return false
     }
 }

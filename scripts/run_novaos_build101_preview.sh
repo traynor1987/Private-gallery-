@@ -50,7 +50,7 @@ for name in ("cover-conversations", "cover-thread", "cover-hidden", "cover-revea
     width, height = unpack(">II", raw[16:24])
     if (not raw.startswith(b"\x89PNG\r\n\x1a\n") or height != 880
             or width != (790 if name.startswith("inner") else 398) or len(raw) < 8192):
-        raise SystemExit(f"Wrong viewport or incomplete capture for {filename}.")
+        raise SystemExit(f"Wrong viewport or incomplete capture for {filename}: {width}x{height}, {len(raw)} bytes.")
     (out / filename).write_bytes(raw)
     screenshots[filename] = sha256(raw).hexdigest()
 if len(set(screenshots.values())) != len(screenshots):
