@@ -18,6 +18,7 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicBoolean
 import uk.co.traynor.privategallery.MainActivity
 import uk.co.traynor.privategallery.ProtectedSessionState
+import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 
 /** Same production capture guard on actual Android Activity/Dialog windows. No network bypass. */
 class HiddenBrowserCapturePolicy1762Test {
@@ -29,6 +30,77 @@ class HiddenBrowserCapturePolicy1762Test {
     }
     private fun secure(activity:ComponentActivity)=activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0
     private fun frame(guard:HiddenBrowserCaptureGuard){instrumentation.runOnMainSync{guard.compositionCommitted(guard.revision)}}
+
+    @Test fun globalPermissionRequiresForegroundAuthorityAndPreservesSecureDialogs() {
+        val preference = ScreenPrivacyPreference(instrumentation.targetContext)
+        val prior = preference.isAllowed
+        val authorized = AtomicBoolean(false)
+        assertTrue(preference.setAllowed(false))
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                lateinit var activity: ComponentActivity
+                lateinit var guard: AuthenticatedScreenCapture
+                lateinit var ordinary: AlertDialog
+                lateinit var credential: AlertDialog
+                fun dialogSecure(dialog: AlertDialog) = dialog.window!!.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+
+                scenario.onActivity { host ->
+                    activity = host
+                    host.setContentView(TextView(host).apply { text = "Synthetic capture fixture" })
+                    guard = AuthenticatedScreenCapture(host, authorized::get) { fail("Window protection failed") }
+                    guard.start()
+                    guard.resume()
+                    assertTrue(secure(host))
+                    assertTrue(preference.setAllowed(true))
+                    assertTrue(secure(host))
+                    authorized.set(true)
+                    guard.contentCommitted()
+                }
+                waitFor("Eligible foreground window permits capture") {
+                    instrumentation.runOnMainSync { guard.contentCommitted() }
+                    !secure(activity)
+                }
+                scenario.onActivity { host ->
+                    ordinary = AlertDialog.Builder(host).setTitle("Ordinary app-owned dialog").setPositiveButton("Close", null).show()
+                    credential = AlertDialog.Builder(host).setTitle("Synthetic credential dialog").setPositiveButton("Close", null).create()
+                    credential.window!!.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    credential.show()
+                }
+                waitFor("Both owned dialog windows are attached") {
+                    var attached = false
+                    instrumentation.runOnMainSync {
+                        attached = ordinary.window!!.decorView.isAttachedToWindow && credential.window!!.decorView.hasWindowFocus()
+                    }
+                    attached
+                }
+                scenario.onActivity { host ->
+                    guard.pause()
+                    assertTrue(secure(host))
+                    assertTrue(dialogSecure(ordinary))
+                    assertTrue(dialogSecure(credential))
+                    guard.resume()
+                }
+                waitFor("Resumed owned dialog permits an eligible frame") {
+                    instrumentation.runOnMainSync { guard.contentCommitted() }
+                    !secure(activity)
+                }
+                scenario.onActivity { host ->
+                    assertFalse(dialogSecure(ordinary))
+                    assertTrue(dialogSecure(credential))
+                    assertTrue(preference.setAllowed(false))
+                    assertTrue(secure(host))
+                    assertTrue(dialogSecure(ordinary))
+                    assertTrue(dialogSecure(credential))
+                    credential.dismiss()
+                    ordinary.dismiss()
+                    guard.close()
+                }
+            }
+        } finally {
+            assertTrue(preference.setAllowed(prior))
+        }
+    }
+
     @Test fun defaultOffAndAuthenticatedHiddenOptInRequireFreshOwnedFrame() {
         val authority=AtomicBoolean(true)
         ActivityScenario.launch(ComponentActivity::class.java).use {scenario ->
@@ -106,18 +178,28 @@ class HiddenBrowserCapturePolicy1762Test {
             val state=ViewModelProvider(activity)[ProtectedSessionState::class.java]
             val settings=activity.getSharedPreferences("private-gallery-settings",0)
             val priorPrimary=settings.getString("allow-screenshots",null)
-            val hidden=HiddenPreferences(activity);val priorHidden=hidden.allowScreenshots
-            val apply=MainActivity::class.java.getDeclaredMethod("applyAllowScreenshots",Boolean::class.javaPrimitiveType).apply{isAccessible=true}
+            val hidden=activity.getSharedPreferences("hidden-v1-policy",0)
+            val priorHidden=hidden.all["allow-screenshots"] as? Boolean
+            val global=ScreenPrivacyPreference(activity)
+            val priorGlobal=global.isAllowed
             try {
-                state.hidden.selected=false;state.session.unlock();apply.invoke(activity,true)
-                assertFalse("Primary opt-in grants no Hidden capture policy",activity.hiddenBrowserCaptureAllowed())
+                assertTrue(settings.edit().putString("allow-screenshots","true").commit())
+                assertTrue(hidden.edit().putBoolean("allow-screenshots",true).commit())
+                assertTrue(activity.getSharedPreferences("screen-capture-policy",0).edit().clear().commit())
+                assertFalse("Legacy Vault opt-ins grant no global permission",global.isAllowed)
                 assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){71}))
-                state.hidden.selected=true;apply.invoke(activity,false)
-                assertFalse("Hidden defaults remain independent",activity.hiddenBrowserCaptureAllowed())
-                apply.invoke(activity,true);assertTrue(activity.hiddenBrowserCaptureAllowed())
+                state.hidden.selected=true
+                state.hidden.authenticated=true
+                assertFalse("Fresh global approval is required",activity.hiddenBrowserCaptureAllowed())
+                assertTrue(global.setAllowed(true))
+                assertTrue("A current Hidden session uses global permission",activity.hiddenBrowserCaptureAllowed())
+                state.hidden.selected=false
+                assertFalse("Hidden presentation must be selected",activity.hiddenBrowserCaptureAllowed())
+                state.hidden.selected=true
                 state.hidden.session.lock();assertFalse("Locked Hidden has no capture capability",activity.hiddenBrowserCaptureAllowed())
             }finally{
-                hidden.allowScreenshots=priorHidden
+                assertTrue(global.setAllowed(priorGlobal))
+                hidden.edit().apply{if(priorHidden==null)remove("allow-screenshots")else putBoolean("allow-screenshots",priorHidden)}.commit()
                 settings.edit().apply{if(priorPrimary==null)remove("allow-screenshots")else putString("allow-screenshots",priorPrimary)}.commit()
                 state.hidden.leave();state.session.lock()
             }
@@ -125,9 +207,9 @@ class HiddenBrowserCapturePolicy1762Test {
     }
     @Test fun parentSelectedThemeIsAuthoritativeAndIndependentOfHiddenCaptureOptIn() {
         val context = instrumentation.targetContext
-        val preferences = HiddenPreferences(context)
-        val oldCapture = preferences.allowScreenshots
-        preferences.allowScreenshots = false
+        val preferences = ScreenPrivacyPreference(context)
+        val oldCapture = preferences.isAllowed
+        assertTrue(preferences.setAllowed(false))
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val model = MainActivity::class.java.getDeclaredField("homeThemeData").apply { isAccessible = true }
@@ -163,7 +245,7 @@ class HiddenBrowserCapturePolicy1762Test {
                 }
             }
         } finally {
-            preferences.allowScreenshots = oldCapture
+            assertTrue(preferences.setAllowed(oldCapture))
         }
     }
 

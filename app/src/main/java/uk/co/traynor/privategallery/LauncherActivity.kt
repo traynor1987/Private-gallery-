@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -27,12 +28,16 @@ import uk.co.traynor.privategallery.launcher.NotificationCompatibilityScreen
 import uk.co.traynor.privategallery.launcher.readDefaultHome
 import uk.co.traynor.privategallery.launcher.requestDefaultHomeRole
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
 
 class LauncherActivity : ComponentActivity() {
     private val launcherStore by lazy { NovaLauncherStore(applicationContext) }
     private lateinit var launcherExit: LauncherExitProtection
     private var showReminder by mutableStateOf(false)
     private var topResumed = false
+    private val screenCapture by lazy {
+        AuthenticatedScreenCapture(this, { topResumed && !sanctuaryProtectionActive() }, ::finish)
+    }
     private var selection: HomeSelection? = null
     private val selectHome = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         openWorkspace()
@@ -40,6 +45,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenCapture.start()
         launcherExit = LauncherExitProtection(this,
             sessionId = { SanctuaryStore.get(applicationContext).refresh()?.id },
             foreground = {
@@ -50,6 +56,7 @@ class LauncherActivity : ComponentActivity() {
         )
         if (BuildConfig.DEBUG && packageName.endsWith(".guardianprobe")) {
             setContent {
+                SideEffect { screenCapture.contentCommitted() }
                 PrivateGalleryTheme {
                     NotificationCompatibilityScreen(foldProbe = true, onBack = ::finish, onOpenLauncher = {
                         startActivity(Intent(this, NovaLauncherActivity::class.java))
@@ -67,6 +74,7 @@ class LauncherActivity : ComponentActivity() {
         }
 
         setContent {
+            SideEffect { screenCapture.contentCommitted() }
             PrivateGalleryTheme {
                 if (showReminder && launcherExit.challenge == null && launcherExit.status == null) LauncherDefaultHomeDialog(
                     onDismiss = ::openWorkspace,
@@ -95,6 +103,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        screenCapture.resume()
         // Home Settings opens in Android's own task. Continue when the user returns.
         if (selection == HomeSelection.SETTINGS) openWorkspace()
     }
@@ -102,11 +111,32 @@ class LauncherActivity : ComponentActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         topResumed = isTopResumedActivity
+        if (isTopResumedActivity) screenCapture.contentCommitted() else screenCapture.protect()
         if (isTopResumedActivity) showReminderWhenTopResumed()
         else {
             showReminder = false
             launcherExit.cancel()
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        screenCapture.focusChanged()
+    }
+
+    override fun onUserLeaveHint() {
+        screenCapture.userLeaving()
+        super.onUserLeaveHint()
+    }
+
+    override fun onPause() {
+        screenCapture.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        screenCapture.close()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -28,23 +28,33 @@ import uk.co.traynor.privategallery.core.ui.MediaViewerSource
 class PrivacyViewerRepair1751Test {
  private val compose=createAndroidComposeRule<MainActivity>()
  private val settings=object:ExternalResource() {
-  private var previous:String?=null
-  private var hiddenPrevious:Boolean=false
+  private lateinit var policy: uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+  private var previous=false
   override fun before() {
    // Connect automation before the sensitive app window exists.
    InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(500,10000)
-   val p=InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("private-gallery-settings",0)
-   val hidden=HiddenPreferences(InstrumentationRegistry.getInstrumentation().targetContext)
-   hiddenPrevious=hidden.allowScreenshots;hidden.allowScreenshots=false
-   previous=p.getString("allow-screenshots",null);p.edit().putString("allow-screenshots","true").commit()
+   policy=uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(InstrumentationRegistry.getInstrumentation().targetContext)
+   previous=policy.isAllowed
+   check(policy.setAllowed(true))
   }
   override fun after() {
-   HiddenPreferences(InstrumentationRegistry.getInstrumentation().targetContext).allowScreenshots=hiddenPrevious
-   InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("private-gallery-settings",0).edit().apply {if(previous==null)remove("allow-screenshots") else putString("allow-screenshots",previous)}.commit()
+   check(policy.setAllowed(previous))
   }
  }
  @get:Rule val rules:RuleChain=RuleChain.outerRule(settings).around(compose)
- private fun content(block:@Composable ()->Unit) { compose.runOnIdle {compose.activity.setContent(content=block)} }
+ private fun content(block:@Composable ()->Unit) {
+  compose.runOnIdle {
+   val activity=compose.activity
+   val owner=ViewModelProvider(activity)[ProtectedSessionState::class.java]
+   if(owner.key==null)owner.key=ByteArray(32){7}
+   if(!owner.session.isUnlocked)owner.session.unlock()
+   @Suppress("UNCHECKED_CAST")
+   val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as MutableState<Route>
+   route.value=Route.VAULT
+   activity.setContent(content=block)
+   activity.onWindowFocusChanged(true)
+  }
+ }
  private fun jpeg():ByteArray {
   val image=Bitmap.createBitmap(80,80,Bitmap.Config.ARGB_8888)
   return try {ByteArrayOutputStream().use {image.compress(Bitmap.CompressFormat.JPEG,90,it);it.toByteArray()}} finally {image.recycle()}
@@ -60,7 +70,7 @@ class PrivacyViewerRepair1751Test {
    val flags=activity.window.attributes.flags
    val decor=activity.window.decorView
    val decorFlags=(decor.layoutParams as? WindowManager.LayoutParams)?.flags
-   val storedAllowed=activity.getSharedPreferences("private-gallery-settings",0).getString("allow-screenshots",null)=="true"
+   val storedAllowed=uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(activity).isAllowed
    val protectedPages=(field("protectedPages") as Set<*>).size
    val permissionWindows=(field("permissionWindows") as Set<*>).size
    val recovery=listOf("primary","hidden").any { domain ->
@@ -384,7 +394,7 @@ class PrivacyViewerRepair1751Test {
     val current=compose.activity
     assertFalse("The credential screen itself must be visible",current.privacyCoverVisible())
     assertTrue("Credential entry must stay secure after recreation",current.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
-    assertEquals("true",current.getSharedPreferences("private-gallery-settings",0).getString("allow-screenshots",null))
+    assertTrue(uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(current).isAllowed)
     assertTrue("Recovery remains pending until acknowledged",store.file(receipt).isFile)
    }
   } finally {
@@ -398,7 +408,7 @@ class PrivacyViewerRepair1751Test {
   assertNormalWindow()
  }
  @Test fun screenshotDisabledStaysSecureWithoutOwnedDialogBlackout() {
-  compose.runOnIdle {MainActivity::class.java.getDeclaredMethod("applyAllowScreenshots",Boolean::class.javaPrimitiveType).apply {isAccessible=true}.invoke(compose.activity,false)}
+  compose.runOnIdle {check(uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(compose.activity).setAllowed(false))}
   content {PrivateGalleryTheme {AlertDialog(onDismissRequest={},title={Text("Secure dialog fixture")},confirmButton={})}}
   compose.onNodeWithText("Secure dialog fixture").assertExists()
   compose.runOnIdle {assertFalse(compose.activity.privacyCoverVisible());assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)}
@@ -592,8 +602,10 @@ class PrivacyViewerRepair1751Test {
    // Same transition used by openScopedVault/Favourite: underlying Gallery route remains.
    owner.hidden.select(Route.VAULT)
    activity.onWindowFocusChanged(true)
-   assertTrue("Hidden must never inherit permissive Primary policy",activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
-   assertEquals("true",activity.getSharedPreferences("private-gallery-settings",0).getString("allow-screenshots",null))
+   assertTrue("Retained Hidden credentials require current Hidden presentation authority",activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE!=0)
+   owner.hidden.authenticated=true
+   activity.onWindowFocusChanged(true)
+   assertEquals("Authenticated Hidden media uses the global policy",0,activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
   }
  }
  @Test fun floatingQuickLockWorksWithGestureDisabledAndReturnsNeutral() {

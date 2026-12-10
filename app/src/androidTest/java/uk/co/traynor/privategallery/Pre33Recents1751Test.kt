@@ -52,8 +52,8 @@ class Pre33Recents1751Test {
  @Test fun actualRecentsCannotExposeOwnedDialogImageWhenScreenshotsAllowed()=verifyRecents(true)
  private fun verifyRecents(withDialog:Boolean) {
   val activity=compose.activity
-  val prefs=activity.getSharedPreferences("private-gallery-settings",0)
-  val previous=prefs.getString("allow-screenshots",null)
+  val prefs=uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(activity)
+  val previous=prefs.isAllowed
   val instrumentation=InstrumentationRegistry.getInstrumentation()
   val ui=instrumentation.uiAutomation
   val previousServiceFlags=ui.serviceInfo.flags
@@ -96,7 +96,13 @@ class Pre33Recents1751Test {
   try {
    ui.serviceInfo=ui.serviceInfo.apply {flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS}
    compose.runOnIdle {
-    MainActivity::class.java.getDeclaredMethod("applyAllowScreenshots",Boolean::class.javaPrimitiveType).apply {isAccessible=true}.invoke(activity,true)
+    val owner=androidx.lifecycle.ViewModelProvider(activity)[ProtectedSessionState::class.java]
+    owner.key=ByteArray(32){7};owner.session.unlock()
+    @Suppress("UNCHECKED_CAST")
+    val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as androidx.compose.runtime.MutableState<Route>
+    route.value=Route.VAULT
+    check(prefs.setAllowed(true))
+    activity.onWindowFocusChanged(true)
     activity.setContent {PrivateGalleryTheme {
      FullscreenMediaViewer(listOf(ViewerMediaEntry("recents-synthetic","image/jpeg")),MediaViewerSource.VAULT,0,{},onLoadProtectedBytes={_,done->done(Result.success(pinkJpeg()))})
      if(withDialog) {
@@ -163,7 +169,7 @@ class Pre33Recents1751Test {
      check(activity.isDestroyed) {"Fixture Activity must finish before rule cleanup"}
     }
     catch(cleanup:Throwable) {primaryFailure?.addSuppressed(cleanup) ?: throw cleanup}
-    finally {prefs.edit().apply {if(previous==null)remove("allow-screenshots") else putString("allow-screenshots",previous)}.commit()}
+    finally {check(prefs.setAllowed(previous))}
    }
   }
  }

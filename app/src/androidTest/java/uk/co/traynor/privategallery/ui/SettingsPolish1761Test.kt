@@ -48,8 +48,19 @@ class SettingsPolish1761Test {
  @Test fun primaryScreenshotEnableStillRequiresFreshAuthenticationInSecurity() {
   settings()
   compose.onNodeWithText("Privacy & Security").performClick()
-  compose.onNodeWithTag("privacy-allow-screenshots").performScrollTo().performClick()
-  compose.onNodeWithText("Confirm owner identity").assertIsDisplayed();compose.onNodeWithText("Cancel").performClick()
-  compose.onNodeWithTag("privacy-allow-screenshots").assertIsOff()
+  val screenshots = compose.onNodeWithTag("privacy-allow-screenshots").performScrollTo().assertIsOff()
+  screenshots.performClick()
+  compose.onNodeWithText("Confirm owner identity").assertIsDisplayed()
+  compose.onNodeWithText("Allow capture across NovaOS?", substring = true).assertIsDisplayed()
+  compose.onNodeWithText("Cancel").performClick()
+  screenshots.assertIsOff().performClick()
+  compose.onNodeWithText("Confirm").performClick()
+  screenshots.assertIsOn().performClick()
+  compose.onNodeWithText("Confirm owner identity").assertIsDisplayed()
+  compose.onNodeWithText("Turn off screenshots across NovaOS?").assertIsDisplayed()
+  compose.onNodeWithText("Cancel").performClick()
+  screenshots.assertIsOn().performClick()
+  compose.onNodeWithText("Confirm").performClick()
+  screenshots.assertIsOff()
  }
 }

@@ -101,10 +101,14 @@ internal class PrivacyWindowTracker(private val activity:Activity, private val f
     private fun secure(view:View,enabled:Boolean):Boolean {
         val params=view.layoutParams as? WindowManager.LayoutParams ?: return true
         val flag=WindowManager.LayoutParams.FLAG_SECURE
-        val flags=if(enabled)params.flags or flag else params.flags and flag.inv()
-        if(flags==params.flags)return true
+        val previous=params.flags
+        val flags=if(enabled)previous or flag else previous and flag.inv()
+        if(flags==previous)return true
         params.flags=flags
-        return runCatching {activity.windowManager.updateViewLayout(view,params);true}.getOrElse {!view.isAttachedToWindow}
+        return runCatching {activity.windowManager.updateViewLayout(view,params);true}.getOrElse {
+            params.flags=previous
+            !view.isAttachedToWindow
+        }
     }
     /** Every live owned window is protected, including a dialog already focused over the Activity. */
     fun protect():Boolean {
@@ -126,8 +130,7 @@ internal class PrivacyWindowTracker(private val activity:Activity, private val f
         if(!allowed)return protect()
         var applied=true
         priorSecure.entries.toList().forEach {(view,wasSecure)->
-            if(!secure(view,wasSecure))applied=false
-            priorSecure.remove(view)
+            if(secure(view,wasSecure))priorSecure.remove(view) else applied=false
         }
         return applied
     }

@@ -103,6 +103,8 @@ class NovaHomeStatus60Test {
         val retained = ViewModelProvider(activity)[ProtectedSessionState::class.java]
         val settings = activity.getSharedPreferences("private-gallery-settings", 0)
         val previous = settings.all.toMap()
+        val screenshotPolicy = uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(activity)
+        val previousCapture = screenshotPolicy.isAllowed
         val roots = listOf("private-apps", "browser-session", "evidence-state/home2", "evidence-state/home1710")
             .map { Backup(File(activity.filesDir, it)) }
         val key = ByteArray(32) { 83 }
@@ -118,7 +120,7 @@ class NovaHomeStatus60Test {
                 route().value = Route.VAULT
                 // The ordinary owner preference is changed only inside this DEBUG synthetic
                 // Primary fixture, and the complete settings snapshot is restored in finally.
-                call("applyAllowScreenshots", true)
+                check(screenshotPolicy.setAllowed(true))
             }
             compose.waitUntil(15_000) { nodes("preview-home").size == 1 }
             compose.onNodeWithTag("preview-home").assertIsDisplayed()
@@ -149,6 +151,7 @@ class NovaHomeStatus60Test {
                 } finally {
                     roots.forEach { it.restore() }
                     restoreSettings(settings, previous)
+                    check(screenshotPolicy.setAllowed(previousCapture))
                     key.fill(0)
                 }
             }

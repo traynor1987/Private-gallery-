@@ -51,7 +51,7 @@ fun PrivacyShieldSettings(onChanged: () -> Unit) {
             Text("Touch the screen with three fingers together, or use Quick Lock. The three-finger shortcut is disabled during accessibility touch exploration; use Quick Lock instead. Media closes and the app returns to its locked entry. Unlock again to continue. Captures already in progress are retained for recovery. This does not delete media or guarantee protection against coercion.",style=MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(onClick={testing=true},modifier=Modifier.fillMaxWidth()) {Text("Test Panic Exit safely")}
-        Text("Privacy Shield conceals media after switching apps. Normal menus keep their content visible. Recents previews stay protected; foreground screenshots follow the current vault preference.",style=MaterialTheme.typography.bodySmall)
+        Text("Privacy Shield conceals media after switching apps and protects Recents previews. Eligible foreground screens follow the NovaOS screen capture setting.",style=MaterialTheme.typography.bodySmall)
     }
     if(testing) AlertDialog(onDismissRequest={testing=false},title={Text("Test Panic Exit?")},
         text={Text("This test locks the app immediately. Media is retained. Any active recording is stopped safely and retained for recovery. You will need to unlock again.")},

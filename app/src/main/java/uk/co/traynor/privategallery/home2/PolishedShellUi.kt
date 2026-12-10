@@ -25,12 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import java.io.File
 import kotlin.math.abs
 
@@ -59,8 +57,6 @@ internal fun Modifier.emptyHomeSwipe(empty:(Offset)->Boolean,onDown:()->Unit,onU
  val close:()->Unit={if(!closing){closing=true;scope.launch{entry.animateTo(-panelHeight,tween(if(widgets.reduced)0 else 180));onDismiss()}}}
  PanicHomeDialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
   val threshold=with(LocalDensity.current){24.dp.toPx()}
-  val window=(LocalView.current.parent as? DialogWindowProvider)?.window
-  SideEffect{window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)}
   BackHandler(onBack=close)
   BoxWithConstraints(Modifier.fillMaxSize().testTag("quick-overlay")){
    Box(Modifier.fillMaxSize().clickable(onClickLabel="Dismiss Quick Panel",onClick=close)){

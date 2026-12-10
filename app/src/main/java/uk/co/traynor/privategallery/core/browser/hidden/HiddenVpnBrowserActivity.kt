@@ -784,6 +784,7 @@ class HiddenVpnBrowserActivity:ComponentActivity() {
             }){Text("Allow upload")}},dismissButton={TextButton(onClick={cancelUpload()}){Text("Cancel")}})
         websiteAuth?.let {auth ->GalleryAlertDialog(
             onDismissRequest={cancelWebsiteDialog()},title={Text("Sign in to ${auth.host}")},
+            properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
             text={HiddenNativeAuthContent(auth.realm,authUser,authPassword,{authUser=it},{authPassword=it})},
             confirmButton={TextButton(onClick={if(live() && current===auth.view && Uri.parse(auth.view.url).host==auth.host){auth.handler.proceed(authUser,authPassword);websiteAuth=null;authUser="";authPassword=""}else cancelWebsiteDialog()}){Text("Sign in")}},dismissButton={TextButton(onClick={cancelWebsiteDialog()}){Text("Cancel")}})}
         resubmit?.let {request ->GalleryAlertDialog(
