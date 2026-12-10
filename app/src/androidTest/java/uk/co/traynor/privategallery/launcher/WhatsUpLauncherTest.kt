@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.launcher
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -17,150 +18,271 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 class WhatsUpLauncherTest {
     @get:Rule val compose = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
+    private val launcher = NovaLauncherStore(context)
+    private val store = GuardianCaptureStore(context)
+    private val screenshotPreference = ScreenPrivacyPreference(context)
+    private var inbox: GuardianInboxActivity? = null
+    private val pin = "436891"
 
-    @Test fun launcherOpensSecureLocalConversationsAndWithholdsHeldText() {
-        check(Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk_gphone"))
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
-        check(!keyguard.isDeviceSecure) { "Expected a credential-free disposable emulator." }
-        val launcher = NovaLauncherStore(context)
-        val previousLayout = launcher.read()
-        val askDefault = launcher.askForDefaultHome()
-        val store = GuardianCaptureStore(context)
+    @Test fun launcherOpensSecureLocalConversationsAndWithholdsHeldText() = fixture {
         val now = System.currentTimeMillis()
-        val clock = GuardianInboxClock(now, SystemClock.elapsedRealtime(), -1)
-        check(store.inboxRows(7, clock).isEmpty()) { "Use a disposable, empty Android test installation." }
-        val pin = "436891"
-        val readableBody = "Hello from the disposable emulator."
+        val readableBody = "Could we sort this out after work? Synthetic unassessed fixture."
         val heldBody = "After everything I have done for you. Synthetic held fixture."
-        val ordinary = GuardianCaptureEvent(0, "synthetic-read", now,
-            listOf(GuardianCaptureEntry(now - 1, "synthetic-read", readableBody, "Readable fixture")))
-        val held = ordinary.copy(conversation = "synthetic-held",
-            entries = listOf(GuardianCaptureEntry(now - 1, "synthetic-held", heldBody, "Held fixture")))
-        var home: ActivityScenario<NovaLauncherActivity>? = null
-        var inbox: GuardianInboxActivity? = null
-        fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command),
-        ).bufferedReader().use { it.readText() }
-        fun waitFor(text: String) {
-            compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-        }
-        withSyntheticCredentialCleanup(
-            keyguard, pin, ::shell,
-            { instrumentation.runOnMainSync { inbox?.finish() } },
-            { home?.close() },
-            { store.clear() },
-            { assertTrue(launcher.save(previousLayout)) },
-            { assertTrue(launcher.setAskForDefaultHome(askDefault)) },
-        ) {
-            assertTrue(shell("locksettings set-pin $pin").contains("Pin set", ignoreCase = true))
-            compose.waitUntil(5_000) { keyguard.isDeviceSecure }
-            assertTrue(launcher.setAskForDefaultHome(false))
-            assertTrue(launcher.save(previousLayout.copy(configured = true)))
-            listOf(ordinary, held).forEach { capture ->
-                assertTrue(store.append(capture, 7, now, assess = false, clock = clock).allDurable)
-                store.assessCaptured(capture, 7, clock, classifyWithoutExamples = true)
-            }
-            assertEquals(GuardianInboxSection.COOLING, store.notificationRows(held, 7, clock).single().section)
-            val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                .setClass(context, NovaLauncherActivity::class.java)
-            home = ActivityScenario.launch<NovaLauncherActivity>(entry)
-            home.onActivity {
-                assertEquals(0, it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
-            }
+        val ordinary = seed("shortcut:synthetic-read", "Readable fixture", now - 1, readableBody, now)
+        val held = seed("shortcut:synthetic-held", "Held fixture", now, heldBody, now)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
+            home.onActivity { assertTrue(isSecure(it)) }
             compose.onNodeWithTag("launcher-open-drawer").performClick()
             compose.onNodeWithTag("launcher-drawer-search").performTextInput("What")
             val component = LauncherBuiltIn.WHATS_UP.app(context.packageName).component
             compose.onNodeWithTag("launcher-app-$component").performClick()
-            var handoffState = "no lifecycle sample"
-            try {
-                compose.waitUntil(15_000) {
-                    var inboxFocused = false
-                    instrumentation.runOnMainSync {
-                        val resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                        val resumedInboxes = resumed.filterIsInstance<GuardianInboxActivity>()
-                        val expected = resumedInboxes.singleOrNull()
-                        if (expected != null) inbox = expected
-                        inboxFocused = expected?.hasWindowFocus() == true
-                        val resumedNames = resumed.map { "${it.javaClass.simpleName}(focused=${it.hasWindowFocus()})" }
-                        handoffState = "resumed=$resumedNames, resumedInboxes=${resumedInboxes.size}, inboxFocused=$inboxFocused"
-                    }
-                    inboxFocused && compose.onAllNodesWithText("Unlock Guardian Inbox")
-                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
-                }
-            } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
-                throw AssertionError("What’s Up inbox launch did not reach its unlock UI within 15 seconds. Last activity state: $handoffState", timeout)
-            }
-            compose.onNodeWithText("What’s Up").assertIsDisplayed()
+            waitForLockScreen()
             compose.onNodeWithText("Readable fixture").assertDoesNotExist()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            instrumentation.runOnMainSync {
-                inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<GuardianInboxActivity>().single()
-                assertTrue(checkNotNull(inbox).window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
-            }
-            val launchedInbox = checkNotNull(inbox)
-            compose.onNodeWithText("Unlock Guardian Inbox").performClick()
-            fun credentialWindowFocused() = shell("dumpsys window").lineSequence().any {
-                "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
-            }
-            compose.waitUntil(15_000) { credentialWindowFocused() }
-            SystemClock.sleep(1_000) // Let Android expose the synthetic credential field.
-            assertTrue("Expected the Android credential window before entering the synthetic PIN", credentialWindowFocused())
-            fun submitCredential() {
-                shell("input -d 0 text $pin")
-                SystemClock.sleep(250)
-                // Some credential screens submit automatically. Do not send Enter to the returned inbox.
-                val submitWhilePromptFocused = credentialWindowFocused()
-                if (submitWhilePromptFocused) shell("input -d 0 keyevent KEYCODE_ENTER")
-            }
-            fun originalInboxReturned(): Boolean {
-                var returnedToInbox = false
-                instrumentation.runOnMainSync {
-                    returnedToInbox = launchedInbox.hasWindowFocus() &&
-                        launchedInbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                }
-                return returnedToInbox
-            }
-            submitCredential()
-            // Compose cannot query the inbox while Android's credential window owns focus.
-            try {
-                compose.waitUntil(7_000) { originalInboxReturned() }
-            } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
-                // Match the passing Guardian control: clear and retry once, only on the system prompt.
-                if (credentialWindowFocused()) {
-                    shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
-                    if (credentialWindowFocused()) submitCredential()
-                }
-                compose.waitUntil(15_000) { originalInboxReturned() }
-            }
-            waitFor("Readable fixture")
-            compose.onNodeWithText("Readable fixture").performClick()
+            assertSecureInbox()
+            unlock()
+            selectConversation("Readable fixture")
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            compose.onNodeWithText("Review message").performScrollTo().performClick()
+            compose.onNodeWithTag("whats-up-hidden-${ordinary.id}").performClick()
+            compose.onNodeWithTag("whats-up-view-${ordinary.id}").performClick()
             waitFor(readableBody)
-            compose.onNodeWithText(readableBody).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(readableBody).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-revealed-bubble").assertIsDisplayed()
             compose.onNodeWithText("Copy Message").assertDoesNotExist()
             compose.onNodeWithText("Save Screenshot").assertDoesNotExist()
-            compose.onNodeWithText("Conceal").performScrollTo().performClick()
+            compose.onNodeWithText("Conceal").performClick()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-revealed-bubble").assertDoesNotExist()
+            assertSecureInbox()
+            backToConversations()
+            selectConversation("Held fixture")
+            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
+            compose.onNodeWithText(heldBody).assertDoesNotExist()
+        }
+    }
+
+    @Test fun rendersFictionalThreadsOnCoverAndInnerDisplays() = fixture {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val yesterday = LocalDate.now(zone).minusDays(1).atTime(18, 3).atZone(zone).toInstant().toEpochMilli()
+        for (offset in 0..35) {
+            seed("shortcut:jamie", "Jamie Lee", yesterday + offset * 30_000, "Hello there!", now)
+        }
+        seed("shortcut:jamie", "Jamie Lee", now - 6_000, "How are you?", now)
+        seed("shortcut:jamie", "Jamie Lee", now - 4_000, "Thanks so much!", now)
+        val latest = seed("shortcut:jamie", "Jamie Lee", now - 1_000, "See you tomorrow.", now)
+        seed("shortcut:morgan", "Morgan Tate", now - 80_000, "Hey!", now)
+        val viewable = seed("shortcut:morgan", "Morgan Tate", now - 70_000, "Can we talk about yesterday?", now)
+        seed("shortcut:morgan", "Morgan Tate", now - 60_000, "See you later.", now)
+        val remainsHidden = seed("shortcut:morgan", "Morgan Tate", now - 50_000, "After everything I have done for you.", now)
+        seed("shortcut:cycling", "Sunday cycling", now - 160_000, "Thanks!", now)
+        seed("shortcut:alex", "Alex Reyes", now - 240_000, "Have a good day!", now)
+        seed("shortcut:robin", "Robin Nolan", yesterday - 60_000, "Nice to hear from you!", now)
+        seed("shortcut:jamie", "Jamie Lee", now - 2_000, "Good evening!", now,
+            account = "DUAL_MESSENGER", profile = 10L)
+        val isPreview = InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true"
+        val previousSize = displayOverride("size")
+        val previousDensity = displayOverride("density")
+        try {
+            setLayout(LauncherTheme.LIGHT, 398)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                assertSecureInbox()
+                unlock()
+                waitFor("Jamie Lee")
+                compose.onAllNodesWithText("Jamie Lee").assertCountEquals(1)
+                if (isPreview) assertTrue(screenshotPreference.setAllowed(true))
+                preview("cover-conversations")
+                selectConversation("Jamie Lee")
+                compose.onNodeWithTag("whats-up-message-${latest.id}").assertIsDisplayed()
+                waitFor("See you tomorrow.")
+                preview("cover-thread")
+                val history = compose.onNodeWithTag("guardian-conversation-history")
+                history.performScrollToIndex(12)
+                compose.onNodeWithTag("whats-up-jump-latest").performClick()
+                compose.onNodeWithTag("whats-up-message-${latest.id}").assertIsDisplayed()
+                backToConversations()
+                selectConversation("Morgan Tate")
+                compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-hidden-${viewable.id}").performClick()
+                compose.onNodeWithTag("whats-up-view-${viewable.id}").assertIsDisplayed()
+                preview("cover-hidden")
+                compose.onNodeWithTag("whats-up-view-${viewable.id}").performClick()
+                waitFor("Can we talk about yesterday?")
+                compose.onNodeWithTag("whats-up-revealed-bubble").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-hidden-${remainsHidden.id}").assertIsDisplayed()
+                preview("cover-revealed")
+                backToConversations()
+                compose.onNodeWithText("Dual Messenger").performClick()
+                waitFor("Good evening!")
+                compose.onNodeWithText("Morgan Tate").assertDoesNotExist()
+            }
+            setLayout(LauncherTheme.DARK, 790)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                assertSecureInbox()
+                unlock()
+                selectConversation("Morgan Tate")
+                compose.onNodeWithTag("whats-up-conversations").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
+                compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
+                preview("inner-dark")
+                if (isPreview) {
+                    assertTrue(screenshotPreference.setAllowed(false))
+                    compose.waitUntil(5_000) { currentSecureInbox() }
+                }
+            }
+        } finally {
+            shell("wm size $previousSize")
+            shell("wm density $previousDensity")
+        }
+    }
+
+    private fun setLayout(theme: LauncherTheme, width: Int) {
+        val previous = launcher.read()
+        check(launcher.save(previous.copy(appearance = previous.appearance.copy(theme = theme))))
+        shell("wm density 160")
+        shell("wm size ${width}x880")
+    }
+
+    private fun displayOverride(property: String) = shell("wm $property").lineSequence()
+        .firstOrNull { it.startsWith("Override") }?.substringAfter(": ")?.trim() ?: "reset"
+
+    private fun fixture(run: () -> Unit) {
+        check(Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk_gphone"))
+        check(Build.VERSION.SDK_INT == 37 && context.packageName.endsWith(".hiddenprototype"))
+        val baseline = launcher.read()
+        val defaultHome = launcher.askForDefaultHome()
+        val previousCapture = screenshotPreference.isAllowed
+        check(store.inboxRows(7, guardianInboxClock(context)).isEmpty()) { "Provide a disposable, empty Android test installation." }
+        withSyntheticCredentialCleanup(keyguard, pin, ::shell,
+            { instrumentation.runOnMainSync { inbox?.finish() } },
+            { store.clear() }, { check(launcher.save(baseline)) },
+            { check(launcher.setAskForDefaultHome(defaultHome)) },
+            { check(screenshotPreference.setAllowed(previousCapture)) },
+        ) {
+            check(screenshotPreference.setAllowed(false))
+            assertTrue(shell("locksettings set-pin $pin").contains("Pin set", ignoreCase = true))
+            compose.waitUntil(5_000) { keyguard.isDeviceSecure }
+            check(launcher.setAskForDefaultHome(false))
+            check(launcher.save(baseline.copy(configured = true)))
+            run()
+        }
+    }
+
+    private fun seed(
+        identity: String, name: String, time: Long, body: String, now: Long,
+        account: String = "MAIN_WHATSAPP", profile: Long = 0L,
+    ): GuardianInboxRow {
+        val event = GuardianCaptureEvent(profile, identity, now,
+            listOf(GuardianCaptureEntry(time, identity, body, name)), captureAccount = account)
+        val clock = guardianInboxClock(context)
+        check(store.append(event, 7, now, assess = false, clock = clock).allDurable)
+        store.assessCaptured(event, 7, clock, classifyWithoutExamples = true)
+        return store.notificationRows(event, 7, clock).single()
+    }
+
+    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(
+        instrumentation.uiAutomation.executeShellCommand(command),
+    ).bufferedReader().use { it.readText() }
+
+    private fun waitFor(text: String) {
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun selectConversation(title: String) {
+        waitFor(title)
+        compose.onNodeWithText(title).performClick()
+        compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
+    }
+
+    private fun backToConversations() = compose.onNodeWithContentDescription("Back to conversations").performClick()
+
+    private fun waitForLockScreen() {
+        compose.waitUntil(15_000) {
+            var focused = false
             instrumentation.runOnMainSync {
                 inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<GuardianInboxActivity>().single()
-                assertTrue(checkNotNull(inbox).window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
-                checkNotNull(inbox).onBackPressedDispatcher.onBackPressed()
+                    .filterIsInstance<GuardianInboxActivity>().singleOrNull()
+                focused = inbox?.hasWindowFocus() == true
             }
-            waitFor("Held fixture")
-            compose.onNodeWithText("Held fixture").performClick()
-            compose.onNodeWithText(heldBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-revealed-bubble").assertDoesNotExist()
-            compose.onNodeWithText("Review message").assertDoesNotExist()
+            focused && compose.onAllNodesWithText("Use device PIN")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+    }
+
+    private fun unlock() {
+        compose.onNodeWithText("Use device PIN").performClick()
+        fun credentialFocused() = shell("dumpsys window").lineSequence().any {
+            "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
+        }
+        compose.waitUntil(15_000) { credentialFocused() }
+        SystemClock.sleep(1_000)
+        fun submit() {
+            shell("input -d 0 text $pin")
+            SystemClock.sleep(250)
+            if (credentialFocused()) shell("input -d 0 keyevent KEYCODE_ENTER")
+        }
+        fun returned(): Boolean {
+            var resumed = false
+            instrumentation.runOnMainSync {
+                resumed = inbox?.hasWindowFocus() == true &&
+                    inbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            }
+            return resumed
+        }
+        submit()
+        try {
+            compose.waitUntil(7_000) { returned() }
+        } catch (_: ComposeTimeoutException) {
+            if (credentialFocused()) {
+                shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
+                if (credentialFocused()) submit()
+            }
+            compose.waitUntil(15_000) { returned() }
+        }
+        compose.onNodeWithTag("whats-up-conversations").assertIsDisplayed()
+    }
+
+    private fun isSecure(activity: android.app.Activity) =
+        activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+
+    private fun currentSecureInbox(): Boolean {
+        var secured = false
+        instrumentation.runOnMainSync { secured = inbox?.let(::isSecure) == true }
+        return secured
+    }
+
+    private fun assertSecureInbox() = assertTrue(currentSecureInbox())
+
+    private fun preview(name: String) {
+        val args = InstrumentationRegistry.getArguments()
+        if (args.getString("novaosBuild101Preview") != "true") return
+        val root = File(requireNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
+        compose.waitUntil(5_000) { !currentSecureInbox() }
+        instrumentation.waitForIdleSync()
+        val window = shell("dumpsys window displays").lineSequence().map(String::trim)
+            .single { it.startsWith("mCurrentFocus=") }
+        check(window.contains("${context.packageName}/") && window.contains("GuardianInboxActivity"))
+        val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            check(shell("dumpsys window displays").lineSequence().map(String::trim).any { it == window })
+            File(root, "$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            image.recycle()
         }
     }
 }
