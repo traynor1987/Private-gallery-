@@ -1,0 +1,48 @@
+# NovaOS 2.1.1 Build 101 owner acceptance repair
+
+Build 100 (NovaOS 2.1.0) remains production on API 37. The owner installed it through the updater and rejected the What’s Up interaction and presentation. The technical release evidence remains valid for Build 100. Build 101 is limited to this usability repair, direct biometric entry, screenshot controls, parallel security verification and release approval infrastructure.
+
+Build 102 is the original Wave B. Preserve the full scope and acceptance notes in [Wave B PR #90] and its [Working and Driving Mode PR #83] and [Desktop Mode PR #82]. Its integration head at the replan is `07f04450cc50ae07a25a301b8f43f20020d3965e`. Keep its Working, Driving and Desktop requirements, including the vehicle pairing, timing and dashboard behaviours already in the branch. This replan is a release number change. Its code stays in Wave B.
+
+[Wave B PR #90]: https://github.com/traynor1987/Private-gallery-/pull/90
+[Working and Driving Mode PR #83]: https://github.com/traynor1987/Private-gallery-/pull/83
+[Desktop Mode PR #82]: https://github.com/traynor1987/Private-gallery-/pull/82
+
+## Build 100 findings
+
+The production merge is `95390f48bd753b1b1c519fee8b002aa146bd7151`, with tree `33b4c35967e53cfb64d90687d2ef42fd5616c4a8`.
+
+- What’s Up uses the Guardian Inbox activity. The list presents status and capture counts, and its rows use the latest notification ID. A stable conversation key groups rows where available. A capture with no key becomes a separate list entry.
+- Android notification identity can vary between a conversation shortcut, sender key, sender URI and a notification-level fallback. Retain the package, Android user/profile, capture account and direct/group identity boundaries. Display names alone cannot resolve identity. Older ambiguous captures need an isolated fallback. Use the existing capture fingerprint as the first duplicate filter. Verify reposted bundles and genuinely repeated messages at different times.
+- The conversation screen uses Guardian review cards and only scrolls on a linked message ID. The list entry path has no latest-message anchor. The new UI needs separate presentation state, stable anchors for older pages, local unread counts and the existing message-specific eligibility checks for any preview and reveal. Display captured incoming messages only.
+- Guardian uses Android device credential confirmation and clears authenticated state and previews on pause. The gallery has an existing AndroidX BiometricPrompt and a Keystore-bound CryptoObject for the Primary vault. A direct What’s Up prompt needs its own short-lived foreground authorization. It must recheck device lock and Sanctuary before opening data and after authentication. Keep the existing PIN fallback and independent Hidden Vault authority.
+- MainActivity already has a Primary screenshot preference and a separate Hidden policy. Guardian sets FLAG_SECURE directly. Hidden VPN browser windows, evidence dialogs, media dialogs and Sanctuary overlays also have their own capture handling. Integrate the owner-authenticated setting with each eligible foreground window, test both directions and preserve protection for credential entry, Recents and privacy covers. Android imposes its own limits on other apps and system surfaces. Android 17 also uses FLAG_SECURE to protect against platform Content Capture, so the warning needs to explain that allowing capture can expose sensitive content.
+
+Owner design approval comes before product implementation. Focused verification and an unsigned internal preview come before the eight-shard full gate. Physical Fold usability requires explicit owner acceptance.
+
+## Security job preparation
+
+The inventory comes from GitHub [Build 100 run 48327149000] and its full artifact `16323986151`. The archived ZIP digest is `117d5506b0f454f6bc2ae13808a0f8cf6d2470291b0a8497c2e71046657871ea`. The Build 100 receipt accounts for 1,325 Android cases and 799 JVM cases. Android includes 1,161 broad cases and the dedicated VPN, Tor, Evidence Locker, Guardian and process tests. Four Android process methods use separately verified host receipts. Focused, final-four and populated unsigned upgrade checkpoints are distinct and still required.
+
+The planner requires all historical case identities and assigns any newly discovered Android cases. JVM results are verified once against the shared build. The eight Android allocations keep each instrumentation class within its batch unless it already has a fresh selection. Native route and Tor origin fixtures keep their dedicated selections. Evidence Locker, process restarts, and Guardian have distinct runners. Planning inputs include measured test-case time and allowances for fixture and batch overhead. Hosted execution is needed to report wall time. The historical Android emulator step lasted 2 h 35 min 31 s.
+
+The aggregation code rejects a plan that differs from the one derived from verified inputs. It binds results to the source commit and tree, the same GitHub run, the debug APK and instrumentation APK, toolchain and discovery hashes, the latest execution of each shard, and the artifact digest and inventory. Missing and failing results block the gate. GitHub retains outputs of jobs it does not rerun. A failed-shard retry must match the same plan and test inputs. A later failure of a shard cannot fall back to an older success.
+
+Remaining hosted integration before release admission:
+
+1. Run shared host, lint, JVM, package, backup, architecture and toolchain verification. Discover the Android inventory from the exact APK bytes and require the explicit new Build 101 regression identities.
+2. Run the eight independently retryable jobs on isolated Android 17 runners. Move the current broad batch and dedicated fixture runners into those jobs without reducing existing checks. Keep verified install bytes, actual emulator identity, separate route fixtures, media state, process receipts and fail-closed cleanup.
+3. Retain each job’s raw evidence and apply the existing full-proof checks to the complete shard collection. Authenticate the prepare job and plan, attempt/job/step inventories and archive bytes through GitHub. The Python aggregation tests exercise the evidence envelope. The Android fixture runners and final release verifier still need this hosted wiring.
+4. Benchmark the approved source on Actions and record elapsed time from shared input preparation to aggregation. Record individual shard times and retry behavior.
+
+[Build 100 run 48327149000]: https://github.com/traynor1987/Private-gallery-/actions/runs/48327149000
+
+## Protected release approval preparation
+
+Build 100 used [PR #88] custody and receipts, an independent technical audit, an authenticated owner audit record and separate rehearsal, signing and publication markers. The audit, cryptographic verification and evidence still apply. Build 101 can move the owner action to GitHub’s Run workflow button. The proposal uses two distinct stages, **Approve populated rehearsal** and **Approve production release**. A production action covers eligible production signing followed by publication after the signed-APK and updater gates pass. A conditional automatic step in an already approved run needs no extra owner comment.
+
+The staged intent pins the candidate source and tree, reviewed controls, technical audit and security evidence. For production it also pins the exact approved merge and original-key receipt-only rehearsal. The owner selects the stage and approves the digest of that intent. The draft authenticator checks the GitHub account ID, sender, workflow, live controls ref, exact checkout and first run attempt. Its caller must verify the protected ref rules, the independent audit, Git objects, authority at use, and exact signed-input/output receipts inherited from the protected release process. The successful Build 100 receipt-only rehearsal model and production/live-updater gates are the precedents.
+
+GitHub requires a workflow registration on the default branch for manual dispatch. Before proposing that registration, independently audit the complete hosted wiring, including rehearsal, signer, publication, replay prevention and failure/cleanup paths. This branch only runs credential-free contract tests. It contains no Build 101 signing or publication trigger and cannot approve use of the production key.
+
+[PR #88]: https://github.com/traynor1987/Private-gallery-/pull/88
