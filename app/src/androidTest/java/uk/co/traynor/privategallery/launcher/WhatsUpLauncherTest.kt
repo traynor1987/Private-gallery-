@@ -113,8 +113,13 @@ class WhatsUpLauncherTest {
                 if (isPreview) assertTrue(screenshotPreference.setAllowed(true))
                 preview("cover-conversations")
                 selectConversation("Jamie Lee")
-                compose.onNodeWithTag("whats-up-message-${latest.id}").assertIsDisplayed()
-                waitFor("See you tomorrow.")
+                val latestBubble = hasAnyAncestor(hasTestTag("whats-up-message-${latest.id}")) and
+                    hasText("See you tomorrow.")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(latestBubble, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodesWithText("Loading message…").fetchSemanticsNodes().isEmpty()
+                }
+                compose.onNode(latestBubble, useUnmergedTree = true).assertIsDisplayed()
                 preview("cover-thread")
                 val history = compose.onNodeWithTag("guardian-conversation-history")
                 history.performScrollToIndex(12)
@@ -301,6 +306,8 @@ class WhatsUpLauncherTest {
             .single { it.startsWith("mCurrentFocus=") }
         val window = focusedWindow()
         check(window.contains("${context.packageName}/") && window.contains("GuardianInboxActivity"))
+        // Allow the already-settled Compose frame to reach the Android compositor.
+        SystemClock.sleep(300)
         val width = if (name.startsWith("inner")) 790 else 398
         val height = 880
         val deadline = SystemClock.elapsedRealtime() + 8_000
