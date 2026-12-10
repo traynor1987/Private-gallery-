@@ -29,10 +29,12 @@ class SigningInputTests(unittest.TestCase):
         self.assertNotIn("secrets.", template[start:protected])
         self.assertNotIn("environment:", template[start:protected])
         self.assertIn("prepare_novaos_build101_hosted_inputs.sh build", template[start:protected])
+        self.assertIn("prepare_compose()", template[start:protected])
         self.assertIn("prepare_novaos_build101_hosted_inputs.sh runtime", template[protected:cleanup])
         self.assertIn("apksigner", template[protected:cleanup])
         self.assertIn("Verify both signed payloads", template[protected:cleanup])
         self.assertNotIn("./gradlew", template[protected:cleanup])
+        self.assertNotIn("prepare_compose()", template[protected:cleanup])
         self.assertNotIn("ORG_GRADLE_PROJECT_PRIVATE_GALLERY", template[protected:cleanup])
 
     def test_credential_free_input_rejects_prep_signed_or_debug_apk(self):

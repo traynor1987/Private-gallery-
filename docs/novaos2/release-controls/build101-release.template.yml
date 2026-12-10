@@ -79,6 +79,7 @@ jobs:
         run: |
           bash .github/scripts/prepare_build100_api37_sdk.sh
           bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash scripts/prepare_novaos_build101_hosted_inputs.sh build
           python3 -B scripts/novaos_build101_signing_inputs.py build "$RUNNER_TEMP/novaos101-intake"
       - name: Transfer verified unsigned signing inputs

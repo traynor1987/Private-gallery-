@@ -80,13 +80,18 @@ def build_output(root, tools, authority):
     original = git(source, "show", f"HEAD:{RELEASE_BUILD}")
     require(build.read_bytes() == original and not git(source, "status", "--porcelain", "--untracked-files=no"),
             "Unsigned build needs the exact pristine candidate checkout")
+    init = root.parent / "novaos100-compose-seed.gradle"
+    require(init.is_file() and not init.is_symlink(), "Unsigned release compilation requires the verified Compose seed")
     transformed = unsigned_build_file(original)
     build.write_bytes(transformed)
     env = {key: value for key, value in os.environ.items() if key not in {
         "GH_TOKEN", "GITHUB_TOKEN", "KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD",
     } and not key.startswith("ORG_GRADLE_PROJECT_PRIVATE_GALLERY_")}
     try:
-        subprocess.run(["./gradlew", "lintRelease", "assembleRelease", "--stacktrace", "--no-daemon", "--console=plain"],
+        subprocess.run(["bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init],
+                       cwd=source, env=env, timeout=1200, check=True)
+        subprocess.run(["./gradlew", "--init-script", init, "lintRelease", "assembleRelease", "--stacktrace",
+                        "--no-daemon", "--console=plain"],
                        cwd=source, env=env, timeout=3600, check=True)
         require(build.read_bytes() == transformed
                 and git(source, "diff", "--name-only").decode().splitlines() == [RELEASE_BUILD],

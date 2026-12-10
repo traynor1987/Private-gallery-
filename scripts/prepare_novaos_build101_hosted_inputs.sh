@@ -38,9 +38,12 @@ for path in gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.prop
     cmp "$root/source/$path" "$root/baseline-source/$path"
 done
 python3 -B scripts/novaos_build101_upgrade.py fixture . "$root/baseline-source"
+init="$RUNNER_TEMP/novaos100-compose-seed.gradle"
+test -s "$init"
 (
     cd "$root/baseline-source"
-    ./gradlew assembleDebugAndroidTest --no-daemon -Pkotlin.incremental=false --console=plain
+    bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init"
+    ./gradlew --init-script "$init" assembleDebugAndroidTest --no-daemon -Pkotlin.incremental=false --console=plain
 )
 fixture="$root/compiled-instrumentation.apk"
 install -m 0400 "$root/baseline-source/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" "$fixture"
