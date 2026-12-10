@@ -50,7 +50,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +69,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var biometricAttempted = false
     private var whatsUpTopResumed = false
     private var whatsUpProofPending = false
+    private var whatsUpPinRequested = false
     private var whatsUpSelected by mutableStateOf<WhatsUpConversationKey?>(null)
     private var whatsUpAnchor by mutableStateOf<String?>(null)
     private var whatsUpPreviews by mutableStateOf(emptyMap<String, String>())
@@ -309,6 +309,7 @@ class GuardianInboxActivity : ComponentActivity() {
     override fun onStop() {
         if (whatsUp) {
             whatsUpProofPending = false
+            whatsUpPinRequested = false
             if (!authenticationPending) biometrics.cancel()
         }
         super.onStop()
@@ -344,6 +345,9 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUpProofPending) {
             whatsUpProofPending = false
             completeAuthentication()
+        } else if (whatsUpPinRequested) {
+            whatsUpPinRequested = false
+            authenticate()
         } else if (!biometricAttempted && !authenticated && !authenticationPending) {
             biometricAttempted = true
             openWhatsUpBiometrics()
@@ -356,6 +360,7 @@ class GuardianInboxActivity : ComponentActivity() {
             if (authenticated) lock()
             biometrics.cancel()
             whatsUpProofPending = false
+            whatsUpPinRequested = false
             authenticationPending = false
         }
         super.onUserLeaveHint()
@@ -371,10 +376,8 @@ class GuardianInboxActivity : ComponentActivity() {
         if (authenticationPending || authenticated || !whatsUpInForeground() || !whatsUpAllowed() || deviceLocked()) return
         failure = null
         val started = biometrics.authenticate(pin = {
-            lifecycleScope.launch {
-                lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-                authenticate()
-            }
+            whatsUpPinRequested = true
+            resumeWhatsUp()
         }) { passed ->
             if (passed) acceptWhatsUpProof()
             else if (whatsUpAllowed() && !authenticated) failure = "Use your device PIN to unlock What’s Up."
@@ -419,6 +422,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) {
             biometrics.cancel()
             whatsUpProofPending = false
+            whatsUpPinRequested = false
             ++whatsUpArchiveGeneration
             closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
