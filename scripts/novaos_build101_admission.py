@@ -1,7 +1,7 @@
 """Read-only hosted admission for the Build 101 release workflow.
 
 The workflow and a complete release policy must be installed and audited before
-this command can accept an actual first-attempt owner dispatch.
+this command can accept an actual first-attempt owner push.
 """
 
 import argparse
@@ -22,13 +22,14 @@ from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
 from novaos_build100_manual_audit import timestamp
 import novaos_build101_debug_upgrade as debug_upgrade
-from novaos_build101_approval_use import require_rules, verify_use
 from novaos_build101_receipts import (
     RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs,
     authenticated_archive, latest_job, page_items, paged_items, parse, verified_run, verify_upgrade,
 )
 from novaos_build101_release_assets import baseline_state, require_unused_tag
-from novaos_release_dispatch import BRANCH, OWNER_ID, PRODUCTION, REHEARSAL, WORKFLOW, owner, verify_dispatch
+from novaos_release_dispatch import (
+    BRANCH, OWNER_ID, PRODUCTION, REF, REHEARSAL, WORKFLOW, marker, marker_intent, owner, verify_owner_push,
+)
 from novaos_security_shard_evidence import BINDINGS, MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
 from novaos_security_shards import SHARDS
 
@@ -75,17 +76,25 @@ def verified_payload(raw, expected, limit, label):
     return parse(raw)
 
 
+def ruleset_revision(value):
+    if isinstance(value, str) and value.endswith("+00:00"):
+        value = value.removesuffix("+00:00") + "Z"
+    return timestamp(value, "GitHub ruleset revision")
+
+
 def read_policy(repo, controls):
     raw = git(repo, "show", f"{controls}:{POLICY_PATH}")
     policy = parse(raw)
-    object_fields(policy, {"schema", "workflow_id", "controls_rulesets", "approval_ruleset",
+    object_fields(policy, {"schema", "controls_rulesets",
                            "signer_environment", "publication_environment"}, "activation policy")
-    require(type(policy["schema"]) is int and policy["schema"] == 1 and positive_int(policy["workflow_id"])
-            and positive_int(policy["approval_ruleset"]),
-            "Invalid activation policy identity")
-    ids = policy["controls_rulesets"]
-    require(isinstance(ids, list) and ids and all(positive_int(value) for value in ids) and len(set(ids)) == len(ids),
-            "Invalid audited controls rulesets")
+    require(type(policy["schema"]) is int and policy["schema"] == 1, "Invalid activation policy identity")
+    rulesets = policy["controls_rulesets"]
+    object_fields(rulesets, {"updates", "history"}, "controls rulesets")
+    for spec in rulesets.values():
+        object_fields(spec, {"id", "updated_at"}, "ruleset revision")
+        require(positive_int(spec["id"]), "Invalid audited ruleset identity")
+        ruleset_revision(spec["updated_at"])
+    require(rulesets["updates"]["id"] != rulesets["history"]["id"], "Controls rulesets must be distinct")
     require(policy["signer_environment"] == "novaos-build100-original-key-rehearsal"
             and policy["publication_environment"] == "novaos-production-publication", "Unexpected credential custody")
     require(git(repo, "show", f"{controls}:{WORKFLOW}") == git(repo, "show", f"{controls}:{TEMPLATE_PATH}"),
@@ -93,30 +102,36 @@ def read_policy(repo, controls):
     return policy, sha256(raw).hexdigest()
 
 
-def protected_controls(api, policy, controls):
+def protected_controls(api, policy, head):
     branch = api.get(f"branches/{quote(BRANCH, safe='')}")
     require(branch.get("name") == BRANCH and branch.get("protected") is True
-            and branch.get("commit", {}).get("sha") == controls, "Release controls ref is unprotected or has moved")
-    rules = api.get(f"rules/branches/{quote(BRANCH, safe='')}", per_page=100)
-    ids = {rule["ruleset_id"] for rule in rules}
-    types = {rule["type"] for rule in rules}
-    require(ids == set(policy["controls_rulesets"]) and {"update", "deletion", "non_fast_forward"} <= types
+            and branch.get("commit", {}).get("sha") == head, "Release controls ref is unprotected or has moved")
+    rules = api.get(f"rules/branches/{quote(BRANCH, safe='')}", per_page=100, page=1)
+    rulesets = policy["controls_rulesets"]
+    updates, history = rulesets["updates"]["id"], rulesets["history"]["id"]
+    expected = {(updates, "update"), (history, "deletion"), (history, "non_fast_forward")}
+    require(isinstance(rules, list) and len(rules) == len(expected)
+            and {(rule.get("ruleset_id"), rule.get("type")) for rule in rules} == expected
             and all(rule.get("ruleset_source_type") == "Repository"
-                    and same_repository({"id": REPO_ID, "full_name": rule.get("ruleset_source")}) for rule in rules),
-            "Effective branch protection differs from the audited release controls policy")
-    for identity in sorted(ids):
-        details = api.get(f"rulesets/{identity}")
-        rule_types = {rule["type"] for rule in rules if rule["ruleset_id"] == identity}
-        bypasses = ([{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}]
-                    if rule_types == {"update"} else [])
-        require(details.get("id") == identity and details.get("enforcement") == "active"
-                and details.get("target") == "branch" and details.get("bypass_actors") == bypasses,
-                "Cannot establish audited branch ruleset and owner-only update bypass")
+                    and same_repository({"id": REPO_ID, "full_name": rule.get("ruleset_source")})
+                    and (rule.get("parameters") in (None, {}) or
+                         (rule["type"] == "update" and rule["parameters"] == {"update_allows_fetch_and_merge": False}))
+                    for rule in rules), "Effective branch protection differs from the audited release controls policy")
+    for spec in rulesets.values():
+        detail = api.get(f"rulesets/{spec['id']}")
+        require(detail.get("id") == spec["id"] and detail.get("enforcement") == "active"
+                and detail.get("target") == "branch" and detail.get("source_type") == "Repository"
+                and same_repository({"id": REPO_ID, "full_name": detail.get("source")})
+                and detail.get("conditions") == {"ref_name": {"include": [REF], "exclude": []}}
+                and ruleset_revision(detail.get("updated_at")) == ruleset_revision(spec["updated_at"]),
+                "Release branch ruleset revision differs from the independently audited policy")
     for key in ("signer_environment", "publication_environment"):
         env_name = policy[key]
         environment = api.get(f"environments/{env_name}")
+        protection_rules = environment.get("protection_rules")
         require(environment.get("name") == env_name and environment.get("can_admins_bypass") is False
-                and environment.get("deployment_branch_policy") == {"protected_branches": False, "custom_branch_policies": True},
+                and environment.get("deployment_branch_policy") == {"protected_branches": False, "custom_branch_policies": True}
+                and isinstance(protection_rules, list) and [rule.get("type") for rule in protection_rules] == ["branch_policy"],
                 f"Cannot establish restricted deployment policy for {env_name}")
         rows = api.get(f"environments/{env_name}/deployment-branch-policies", per_page=100)
         entries = page_items(rows, "branch_policies")
@@ -172,13 +187,13 @@ def audit_bytes(api, blob):
     return raw
 
 
-def verify_audit(api, intent, policy_digest, base, audit_blob, before):
+def verify_audit(api, intent, policy, policy_digest, base, audit_blob, before):
     """Verify the report the authenticated owner accepted after inspecting the original separate task."""
     raw = audit_bytes(api, audit_blob)
     digest = intent["technical_audit_sha256"]
     report = verified_payload(raw, digest, 32 << 10, "independent technical audit")
     object_fields(report, {"schema", "kind", "task_url", "performed_read_only", "completed_at", "verdict",
-                           "blocking_findings", "checks", "findings", "main_base", "activation_policy_sha256",
+                           "blocking_findings", "checks", "findings", "main_base", "activation_policy_sha256", "out_of_band_custody",
                            *STATIC_BINDINGS}, "independent technical audit")
     task = report["task_url"]
     require(type(report["schema"]) is int and report["schema"] == 1
@@ -191,25 +206,31 @@ def verify_audit(api, intent, policy_digest, base, audit_blob, before):
             and isinstance(report["findings"], list) and report["findings"]
             and all(isinstance(finding, str) and finding.strip() for finding in report["findings"]),
             "Independent audit must record a separate read-only AI task covering the release controls with no blockers")
+    custody = report["out_of_band_custody"]
+    object_fields(custody, {"verified_at", "repository_id", "branch", "active_rulesets", "update_bypass_actors",
+                            "history_bypass_actors", "settings_snapshot_sha256"}, "independently verified custody")
+    verified_at = timestamp(custody["verified_at"], "authenticated custody verification")
+    owner_bypass = [{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}]
+    require(custody["repository_id"] == REPO_ID and custody["branch"] == BRANCH
+            and custody["active_rulesets"] == policy["controls_rulesets"] and custody["update_bypass_actors"] == owner_bypass
+            and custody["history_bypass_actors"] == [] and is_sha(custody["settings_snapshot_sha256"], 64)
+            and all(ruleset_revision(spec["updated_at"]) <= verified_at for spec in policy["controls_rulesets"].values())
+            and verified_at <= timestamp(report["completed_at"], "technical audit completion"),
+            "Independent audit lacks out-of-band custody and exact bypass configuration")
     fields = {key: intent[key] for key in STATIC_BINDINGS}
     require(report["main_base"] == base and report["activation_policy_sha256"] == policy_digest
             and all(report[key] == value for key, value in fields.items()), "Audit does not cover the tested release bindings")
     return {"blob": audit_blob, "task_url": task, "completed_at": report["completed_at"], "sha256": digest}
 
 
-def dispatch_title(stage, digest):
-    return f"NovaOS Build 101 / {stage} / {digest}"
-
-
-def check_single_dispatch(api, run, workflow_id, title):
-    require(run.get("display_title") == title and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
+def check_single_push(api, run, workflow_id):
+    require(type(run.get("run_attempt")) is int and run["run_attempt"] == 1
             and owner(run.get("actor")) and owner(run.get("triggering_actor")),
-            "Expected the authentic first-attempt owner dispatch and intent title")
+            "Expected the authentic first-attempt owner push")
     related = paged_items(api, f"actions/workflows/{workflow_id}/runs", "workflow_runs", branch=BRANCH,
-                          event="workflow_dispatch")
-    matches = [item for item in related if item.get("display_title") == title]
-    require(len(matches) == 1 and matches[0]["id"] == run["id"] and matches[0].get("head_sha") == run["head_sha"],
-            "Release intent was replayed or its unique owner dispatch cannot be established")
+                          event="push", head_sha=run["head_sha"])
+    require(len(related) == 1 and related[0]["id"] == run["id"] and related[0].get("head_sha") == run["head_sha"],
+            "Approval commit was replayed or its unique owner push run cannot be established")
 
 
 def load_evidence_plan(raw, intent):
@@ -347,26 +368,24 @@ def verify_evidence(api, repo, intent, evidence):
             "A required CI run changed while gathering the complete release evidence")
 
 
-def verify_rehearsal(api, intent, current, audit, ruleset):
+def verify_rehearsal(api, repo, intent, current, approval, audit):
     from novaos_build101_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
 
-    run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, intent["controls"],
-                       intent["controls_tree"], BRANCH, "workflow_dispatch")
+    prior = marker(repo, approval["parent"])
+    require(prior["stage"] == REHEARSAL and prior["parent"] == intent["controls"],
+            "Production must immediately follow the original marker-only rehearsal approval")
+    run = verified_run(api, intent["rehearsal_run"], current["workflow_id"], WORKFLOW, prior["owner_commit"],
+                       prior["owner_tree"], BRANCH, "push")
     require(run["id"] != current["id"] and timestamp(run.get("updated_at"), "rehearsal completion")
-            < timestamp(current.get("created_at"), "production dispatch"), "Rehearsal and production need distinct owner actions")
-    match = re.fullmatch(re.escape(dispatch_title(REHEARSAL, "")) + r"([a-f0-9]{64})", run.get("display_title", ""))
-    require(match is not None, "Rehearsal action is not an exact intent dispatch")
-    digest = match[1]
-    check_single_dispatch(api, run, current["workflow_id"], dispatch_title(REHEARSAL, digest))
+            < timestamp(current.get("created_at"), "production approval"), "Rehearsal and production need distinct owner actions")
+    check_single_push(api, run, current["workflow_id"])
     history = attempt_jobs(api, run)
     latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
     latest_job(api, run, CLEANUP_JOB, {DELETE}, inventory=history)
     job = latest_job(api, run, REHEARSAL_JOB, SIGN_STEPS | {REHEARSAL_UPLOAD}, inventory=history)
     pin = ArtifactPin(run["id"], 1, job["id"], intent["rehearsal_artifact"], intent["rehearsal_sha256"])
     data = artifact(api, run, job, pin, REHEARSAL_ARTIFACT, REHEARSAL_UPLOAD, {RECEIPT}, 256 << 10, exact_catalog=True)
-    authority = {**intent, "stage": REHEARSAL, "intent_sha256": digest, "owner_id": OWNER_ID,
-                 "run_id": run["id"], "workflow_id": run["workflow_id"]}
-    verify_use(api, authority, ruleset)
+    authority = {**intent, **prior, "owner_id": OWNER_ID, "run_id": run["id"], "workflow_id": run["workflow_id"]}
     receipt = parse(data[RECEIPT])
     require(receipt.get("audit") == audit and receipt.get("rehearsal") is None,
             "Rehearsal audit differs from the production release audit or references another rehearsal")
@@ -374,53 +393,46 @@ def verify_rehearsal(api, intent, current, audit, ruleset):
     return {"run": run["id"], "job": job["id"], "artifact": pin.artifact, "sha256": pin.sha256}
 
 
-def admit(api, repo, env, event, intent_bytes, evidence_bytes, audit_blob, *, use=False, publication=False):
-    controls = git(repo, "rev-parse", "HEAD").decode().strip()
-    policy, policy_digest = read_policy(repo, controls)
+def admit(api, repo, env, event, intents, evidence_bytes, audit_blob, *, publication=False):
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    approval = marker(repo, head)
+    intent = marker_intent(approval, intents)
+    policy, policy_digest = read_policy(repo, intent["controls"])
     run_id = int(env.get("GITHUB_RUN_ID", "0"))
     require(positive_int(run_id) and is_sha(audit_blob), "Missing release run or independent audit identity")
-    run = api.get(f"actions/runs/{run_id}")
-    workflow_id = policy["workflow_id"]
-    workflow = api.get(f"actions/workflows/{workflow_id}")
-    require(workflow.get("id") == workflow_id and run.get("id") == run_id, "Unexpected workflow or run ID")
-    dispatch_digest = sha256(intent_bytes).hexdigest()
-    intent = verify_dispatch(env, event, run, workflow, api.get(f"git/ref/heads/{BRANCH}"), controls,
-                             intent_bytes, dispatch_digest)
-    require(run.get("head_commit", {}).get("tree_id") == intent["controls_tree"], "Wrong workflow run tree")
-    require(not publication or intent["stage"] == PRODUCTION, "Publication requires the separate production dispatch")
-    title = dispatch_title(intent["stage"], dispatch_digest)
-    check_single_dispatch(api, run, workflow_id, title)
-    protected_controls(api, policy, controls)
+    run = verified_run(api, run_id, None, WORKFLOW, head, approval["owner_tree"], BRANCH, "push", running=True)
+    workflow_id = run["workflow_id"]
+    verify_owner_push(env, event, run, api.get(f"git/ref/heads/{BRANCH}"), approval)
+    require(not publication or intent["stage"] == PRODUCTION, "Publication requires the separate production approval commit")
+    check_single_push(api, run, workflow_id)
+    protected_controls(api, policy, head)
     evidence = load_evidence_plan(evidence_bytes, intent)
     base = evidence["main_base"]
     product = verify_product(api, repo, intent, base)
-    before = timestamp(run.get("created_at"), "release approval dispatch")
-    audit = verify_audit(api, intent, policy_digest, base, audit_blob, before)
+    before = timestamp(run.get("created_at"), "release approval push")
+    audit = verify_audit(api, intent, policy, policy_digest, base, audit_blob, before)
     baseline_state(api)
-    require_rules(api, policy["approval_ruleset"])
     if not publication:
         require_unused_tag(api)
     verify_evidence(api, repo, intent, evidence)
-    rehearsal = (verify_rehearsal(api, intent, run, audit, policy["approval_ruleset"])
-                 if intent["stage"] == PRODUCTION else None)
-    ref(api, BRANCH, controls)
+    rehearsal = verify_rehearsal(api, repo, intent, run, approval, audit) if intent["stage"] == PRODUCTION else None
+    ref(api, BRANCH, head)
     require(verify_product(api, repo, intent, base) == product and api.get(f"actions/runs/{run_id}") == run
-            and verify_audit(api, intent, policy_digest, base, audit_blob, before) == audit,
-            "Product, owner dispatch or technical audit changed during admission")
-    check_single_dispatch(api, run, workflow_id, title)
-    authority = {**intent, "intent_sha256": dispatch_digest, "audit": audit, "owner_id": OWNER_ID,
-                 "workflow_id": workflow_id, "run_id": run_id, "build_source": intent.get("merge", intent["source"]),
-                 "rehearsal": rehearsal, "approval_ruleset": policy["approval_ruleset"]}
-    if use or publication:
-        verify_use(api, authority, policy["approval_ruleset"])
-    return authority
+            and verify_audit(api, intent, policy, policy_digest, base, audit_blob, before) == audit,
+            "Product, owner approval or technical audit changed during admission")
+    check_single_push(api, run, workflow_id)
+    protected_controls(api, policy, head)
+    return {**intent, **approval, "audit": audit, "owner_id": OWNER_ID, "workflow_id": workflow_id,
+            "run_id": run_id, "build_source": intent.get("merge", intent["source"]), "rehearsal": rehearsal}
 
 
-def hosted(repo, *, use=False, publication=False):
+def hosted(repo, *, publication=False):
     env = os.environ
+    intents = {REHEARSAL: env.get("NOVAOS_BUILD101_REHEARSAL_INTENT", "").encode(),
+               PRODUCTION: env.get("NOVAOS_BUILD101_PRODUCTION_INTENT", "").encode()}
     return admit(GitHub(env.get("GH_TOKEN", "")), repo, env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()),
-                 env.get("NOVAOS_BUILD101_INTENT", "").encode(), env.get("NOVAOS_BUILD101_EVIDENCE", "").encode(),
-                 env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""), use=use, publication=publication)
+                 intents, env.get("NOVAOS_BUILD101_EVIDENCE", "").encode(), env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""),
+                 publication=publication)
 
 
 def main():
@@ -430,7 +442,7 @@ def main():
     parser.add_argument("--recheck", action="store_true")
     args = parser.parse_args()
     try:
-        encoded = canonical(hosted(args.repository, use=True)) + "\n"
+        encoded = canonical(hosted(args.repository)) + "\n"
         if args.recheck:
             require(args.receipt.read_text() == encoded, "Read-only admission changed before original-key access")
         else:

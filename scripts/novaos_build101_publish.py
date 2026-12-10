@@ -46,8 +46,8 @@ def stage(root, tools):
 def publish(api, root, tools, artifact_id, archive_digest):
     require(positive_int(artifact_id) and is_sha(archive_digest, 64), "Missing exact signed production archive identity")
     authority = hosted(Path.cwd(), publication=True)
-    run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["controls"],
-                       authority["controls_tree"], BRANCH, "workflow_dispatch", running=True)
+    run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["owner_commit"],
+                       authority["owner_tree"], BRANCH, "push", running=True)
     history = attempt_jobs(api, run)
     latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
     latest_job(api, run, CLEANUP_JOB, {DELETE}, inventory=history)

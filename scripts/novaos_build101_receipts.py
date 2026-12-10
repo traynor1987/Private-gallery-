@@ -96,10 +96,13 @@ def latest_job(api, run, name, steps, *, inventory=None):
 
 
 def verified_run(api, run_id, workflow_id, workflow, source, tree, branch, event, *, running=False):
+    run = api.get(f"actions/runs/{run_id}")
+    if workflow_id is None:
+        workflow_id = run.get("workflow_id")
+        require(positive_int(workflow_id), "Missing GitHub workflow registration identity")
     registration = api.get(f"actions/workflows/{workflow_id}")
     require(registration.get("id") == workflow_id and registration.get("state") == "active"
             and registration.get("path") == workflow, "Actions workflow registration differs from its audited identity")
-    run = api.get(f"actions/runs/{run_id}")
     require(run.get("id") == run_id and run.get("workflow_id") == workflow_id and run.get("path") in (workflow, f"{workflow}@refs/heads/{branch}")
             and run.get("head_sha") == source and run.get("head_commit", {}).get("tree_id") == tree
             and run.get("head_branch") == branch and run.get("event") == event
@@ -153,7 +156,7 @@ def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_cat
 
 def verify_upgrade(receipt, authority, *, run_id, source, stage):
     fields = {"schema", "result", "stage", "run_id", "source", "tree", "controls", "controls_tree", "owner_id",
-              "intent_sha256", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
+              "intent_sha256", "owner_commit", "owner_tree", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
               "certificate_sha256", "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256",
               "packaging", "updater", "phases", "downgrade", "after_downgrade", "rehearsal", "signing_inputs"}
     require(isinstance(receipt, dict) and receipt.keys() == fields and type(receipt.get("schema")) is int
@@ -161,7 +164,8 @@ def verify_upgrade(receipt, authority, *, run_id, source, stage):
             and receipt.get("run_id") == run_id and receipt.get("source") == source
             and receipt.get("tree") == authority["tree"] and receipt.get("controls") == authority["controls"]
             and receipt.get("controls_tree") == authority["controls_tree"]
-            and receipt.get("owner_id") == authority["owner_id"]
+            and receipt.get("owner_id") == authority["owner_id"] and receipt.get("owner_commit") == authority["owner_commit"]
+            and receipt.get("owner_tree") == authority["owner_tree"]
             and receipt.get("intent_sha256") == authority["intent_sha256"]
             and receipt.get("technical_audit_sha256") == authority["technical_audit_sha256"]
             and receipt.get("security_evidence_sha256") == authority["security_evidence_sha256"]

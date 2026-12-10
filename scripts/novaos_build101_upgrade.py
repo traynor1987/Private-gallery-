@@ -119,10 +119,10 @@ def home_activity():
 
 def hosted_context(env, authority):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
-            and env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") == "push"
             and env.get("GITHUB_REF") == f"refs/heads/{BRANCH}" and env.get("GITHUB_RUN_ATTEMPT") == "1"
             and env.get("PRODUCTION_UPGRADE") == "1" and env.get("GITHUB_ACTOR_ID") == str(OWNER_ID)
-            and env.get("GITHUB_RUN_ID") == str(authority["run_id"]) and env.get("GITHUB_SHA") == authority["controls"]
+            and env.get("GITHUB_RUN_ID") == str(authority["run_id"]) and env.get("GITHUB_SHA") == authority["owner_commit"]
             and env.get("GITHUB_WORKFLOW_REF") == f"{REPOSITORY}/{WORKFLOW}@refs/heads/{BRANCH}",
             "Expected the authenticated hosted Build 101 release job")
 
@@ -182,7 +182,7 @@ def run(root, tools):
     require(attempt.returncode != 0 and refused in attempt.stdout + attempt.stderr,
             "Android did not reject the authentic Build 100 downgrade")
     fields = ("stage", "tree", "controls", "controls_tree", "run_id", "owner_id", "intent_sha256", "audit",
-              "security_evidence_sha256", "technical_audit_sha256", "rehearsal")
+              "security_evidence_sha256", "technical_audit_sha256", "owner_commit", "owner_tree", "rehearsal")
     receipt = {**{key: authority[key] for key in fields}, "schema": 1, "result": "PASS", "source": source,
                "certificate_sha256": CERTIFICATE, "baseline_sha256": baseline, "candidate_sha256": apk_hash,
                "instrumentation_sha256": fixture_hash, "compiled_fixture_sha256": compiled_hash,

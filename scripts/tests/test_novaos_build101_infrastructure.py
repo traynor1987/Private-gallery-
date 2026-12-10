@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 from novaos_release_dispatch import (
     OWNER_ID, OWNER_LOGIN, PRODUCTION, REHEARSAL, REPO_ID, REPOSITORY, WORKFLOW,
-    verify_dispatch, verify_intent,
+    marker_intent, verify_intent, verify_owner_push,
 )
 from novaos_security_shards import NATIVE_FRESH, baseline, plan
 import novaos_security_shard_evidence as aggregate
@@ -147,7 +147,7 @@ class AggregateTests(unittest.TestCase):
             self.verify()
 
 
-class DispatchTests(unittest.TestCase):
+class OwnerPushTests(unittest.TestCase):
     def setUp(self):
         self.ref = "refs/heads/release-controls/novaos-build101"
         self.branch = self.ref.removeprefix("refs/heads/")
@@ -157,27 +157,28 @@ class DispatchTests(unittest.TestCase):
                        "previous_version_code": 100, "pull_request": 122, "pull_request_id": 109,
                        "source": SOURCE, "tree": TREE, "controls": SOURCE, "controls_tree": TREE,
                        "security_evidence_sha256": DIGEST, "technical_audit_sha256": DIGEST}
-        self.workflow = {"id": 12, "path": WORKFLOW, "state": "active"}
-        self.run = {"id": 13, "workflow_id": 12, "head_sha": SOURCE, "status": "in_progress", "run_attempt": 1,
-                    "event": "workflow_dispatch", "path": WORKFLOW, "head_branch": self.branch,
+        self.head = "f" * 40
+        self.run = {"id": 13, "workflow_id": 12, "head_sha": self.head, "status": "in_progress", "run_attempt": 1,
+                    "head_commit": {"tree_id": TREE}, "event": "push", "path": WORKFLOW, "head_branch": self.branch,
                     "actor": dict(owner), "triggering_actor": dict(owner), "repository": repository,
                     "head_repository": repository}
-        self.event = {"repository": repository, "sender": owner, "ref": self.branch, "inputs": {"stage": REHEARSAL}}
+        self.event = {"repository": repository, "sender": owner, "ref": self.ref, "before": SOURCE, "after": self.head,
+                      "head_commit": {"id": self.head}, "created": False, "deleted": False, "forced": False}
         self.env = {
-            "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_EVENT_NAME": "push",
             "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_REPOSITORY_ID": str(REPO_ID), "GITHUB_REF": self.ref,
             "GITHUB_ACTOR": OWNER_LOGIN, "GITHUB_ACTOR_ID": str(OWNER_ID), "GITHUB_TRIGGERING_ACTOR": OWNER_LOGIN,
-            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_RUN_ID": "13", "GITHUB_WORKFLOW_SHA": SOURCE, "GITHUB_SHA": SOURCE,
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_RUN_ID": "13", "GITHUB_WORKFLOW_SHA": self.head, "GITHUB_SHA": self.head,
             "GITHUB_WORKFLOW_REF": f"{REPOSITORY}/{WORKFLOW}@{self.ref}",
         }
 
     def verify(self, expected=None):
         encoded = json.dumps(self.intent).encode()
         digest = sha256(encoded).hexdigest()
-        self.event["inputs"]["intent_sha256"] = digest
-        return verify_dispatch(self.env, self.event, self.run, self.workflow,
-                               {"ref": self.ref, "object": {"type": "commit", "sha": SOURCE}}, SOURCE, encoded,
-                               expected or digest)
+        approval = {"stage": REHEARSAL, "parent": SOURCE, "owner_tree": TREE, "owner_commit": self.head,
+                    "intent_sha256": expected or digest}
+        verify_owner_push(self.env, self.event, self.run, {"ref": self.ref, "object": {"type": "commit", "sha": self.head}}, approval)
+        return marker_intent(approval, {REHEARSAL: encoded})
 
     def test_one_owner_action_binds_the_exact_audited_intent(self):
         self.assertEqual(self.verify(), self.intent)
@@ -200,6 +201,11 @@ class DispatchTests(unittest.TestCase):
     def test_stale_intent(self):
         with self.assertRaisesRegex(ValueError, "audited release intent"):
             self.verify(expected="0" * 64)
+
+    def test_force_push_is_rejected(self):
+        self.event["forced"] = True
+        with self.assertRaisesRegex(ValueError, "marker-only push"):
+            self.verify()
 
     def test_production_requires_receipt(self):
         intent = copy.deepcopy(self.intent)

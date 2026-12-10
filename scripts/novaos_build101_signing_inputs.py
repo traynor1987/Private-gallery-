@@ -105,7 +105,7 @@ def build_output(root, tools, authority):
 
 
 def manifest(directory, authority, original):
-    fields = ("stage", "build_source", "tree", "controls", "controls_tree", "intent_sha256", "run_id")
+    fields = ("stage", "build_source", "tree", "controls", "controls_tree", "intent_sha256", "owner_commit", "owner_tree", "run_id")
     return {**{field: authority[field] for field in fields}, "schema": 1,
             "original_gradle_sha256": sha256(original).hexdigest(),
             "unsigned_gradle_sha256": sha256(unsigned_build_file(original)).hexdigest(),
@@ -122,8 +122,8 @@ def verify_prepared(folder, tools, authority, original, prepared):
 
 def collect(api, root, tools, authority, artifact_id, expected_digest):
     require(positive_int(artifact_id) and is_sha(expected_digest, 64), "Missing exact unsigned signing artifact ID or digest")
-    run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["controls"],
-                       authority["controls_tree"], BRANCH, "workflow_dispatch", running=True)
+    run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["owner_commit"],
+                       authority["owner_tree"], BRANCH, "push", running=True)
     job = latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD})
     pin = ArtifactPin(run["id"], 1, job["id"], artifact_id, expected_digest)
     data = artifact(api, run, job, pin, INPUT_ARTIFACT, UPLOAD, ARCHIVE_MEMBERS, 256 << 20, exact_catalog=True)

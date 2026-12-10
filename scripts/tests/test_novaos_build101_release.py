@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from hashlib import sha1, sha256
 from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
@@ -11,15 +12,15 @@ from zipfile import ZipFile
 from collect_novaos_whats_up_pr_first import canonical
 from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
+from novaos_build100_intake import git
 from novaos_build101_admission import (
-    AUDIT_SCOPE, BINDINGS, LANES, STATIC_BINDINGS, check_single_dispatch, compare_companion, dispatch_title,
-    load_evidence_plan, verify_audit, verify_rehearsal,
+    AUDIT_SCOPE, BINDINGS, LANES, STATIC_BINDINGS, check_single_push, compare_companion,
+    load_evidence_plan, protected_controls, verify_audit, verify_rehearsal,
 )
-from novaos_build101_approval_use import PREFIX, approval_record, claim, verify_use
-from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verify_upgrade
-from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, REPOSITORY
+from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verified_run, verify_upgrade
+from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, CODE, REPOSITORY
 from novaos_build101_upgrade import fixture_sources
-from novaos_release_dispatch import BRANCH, OWNER_ID, OWNER_LOGIN, PRODUCTION, REHEARSAL, WORKFLOW
+from novaos_release_dispatch import BRANCH, MARKERS, OWNER_ID, OWNER_LOGIN, PRODUCTION, REF, REHEARSAL, WORKFLOW, marker
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE, UPGRADE_IDENTITIES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,10 +31,13 @@ APK = "a" * 64
 TEST = "b" * 64
 COMPILED = "c" * 64
 TIMESTAMP = "2026-12-01T10:00:00Z"
+RULESET_REVISIONS = {"updates": {"id": 11, "updated_at": "2026-12-01T09:43:10.845+00:00"},
+                     "history": {"id": 12, "updated_at": "2026-12-01T09:43:01.719+00:00"}}
 OWNER = {"id": OWNER_ID, "login": OWNER_LOGIN, "type": "User"}
 AUTHORITY = {"stage": REHEARSAL, "controls": COMMIT, "controls_tree": TREE, "tree": TREE, "intent_sha256": DIGEST,
              "security_evidence_sha256": "1" * 64, "technical_audit_sha256": "2" * 64, "owner_id": OWNER_ID,
-             "pull_request": 121, "pull_request_id": 1211, "source": COMMIT, "run_id": 81, "workflow_id": 71}
+             "pull_request": 121, "pull_request_id": 1211, "source": COMMIT, "run_id": 81, "workflow_id": 71,
+             "owner_commit": "0" * 40, "owner_tree": "1" * 40}
 
 
 def completed_job(attempt=1, conclusion="success"):
@@ -59,75 +63,115 @@ def inventory(field, *items):
 
 
 class OwnerApprovalTests(unittest.TestCase):
-    def test_duplicate_digest_in_other_run_is_rejected(self):
-        title = dispatch_title(REHEARSAL, DIGEST)
-        current = {"id": 81, "head_sha": COMMIT, "display_title": title, "run_attempt": 1,
-                   "actor": OWNER, "triggering_actor": OWNER}
+    def test_first_push_can_use_github_registration_without_a_default_branch_workflow(self):
+        repository = {"full_name": REPOSITORY, "id": REPO_ID}
+        run = {"id": 81, "workflow_id": 71, "path": WORKFLOW, "head_sha": COMMIT,
+               "head_commit": {"tree_id": TREE}, "head_branch": BRANCH, "event": "push", "status": "in_progress",
+               "repository": repository, "head_repository": repository}
+        registration = {"id": 71, "path": WORKFLOW, "state": "active"}
+        api = API({"actions/runs/81": run, "actions/workflows/71": registration})
+        self.assertEqual(verified_run(api, 81, None, WORKFLOW, COMMIT, TREE, BRANCH, "push", running=True), run)
+        registration["path"] = ".github/workflows/other.yml"
+        with self.assertRaisesRegex(ValueError, "workflow registration"):
+            verified_run(api, 81, None, WORKFLOW, COMMIT, TREE, BRANCH, "push", running=True)
+
+    def test_duplicate_marker_push_run_is_rejected(self):
+        current = {"id": 81, "head_sha": COMMIT, "run_attempt": 1, "actor": OWNER, "triggering_actor": OWNER}
         endpoint = "actions/workflows/71/runs"
-        check_single_dispatch(API({endpoint: inventory("workflow_runs", current)}), current, 71, title)
+        check_single_push(API({endpoint: inventory("workflow_runs", current)}), current, 71)
         duplicate = {**current, "id": 82}
         with self.assertRaisesRegex(ValueError, "replayed"):
-            check_single_dispatch(API({endpoint: inventory("workflow_runs", current, duplicate)}), current, 71, title)
+            check_single_push(API({endpoint: inventory("workflow_runs", current, duplicate)}), current, 71)
 
     def test_same_run_cannot_approve_rehearsal_and_production(self):
         current = {"id": 81, "workflow_id": 71, "created_at": "2026-12-02T10:00:00Z"}
         rehearsal = {"id": 81, "updated_at": TIMESTAMP}
-        with patch("novaos_build101_admission.verified_run", return_value=rehearsal):
+        previous = {"stage": REHEARSAL, "parent": COMMIT, "owner_commit": COMMIT, "owner_tree": TREE}
+        with patch("novaos_build101_admission.verified_run", return_value=rehearsal), \
+             patch("novaos_build101_admission.marker", return_value=previous):
             with self.assertRaisesRegex(ValueError, "distinct owner"):
-                verify_rehearsal(Mock(), {**AUTHORITY, "rehearsal_run": 81}, current, {}, 11)
+                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81}, current, {"parent": COMMIT}, {})
 
-    def test_previous_rehearsal_must_finish_before_production_dispatch(self):
+    def test_previous_rehearsal_must_finish_before_production_push(self):
         current = {"id": 82, "workflow_id": 71, "created_at": TIMESTAMP}
         rehearsal = {"id": 81, "updated_at": "2026-12-02T10:00:00Z"}
-        with patch("novaos_build101_admission.verified_run", return_value=rehearsal):
+        previous = {"stage": REHEARSAL, "parent": COMMIT, "owner_commit": COMMIT, "owner_tree": TREE}
+        with patch("novaos_build101_admission.verified_run", return_value=rehearsal), \
+             patch("novaos_build101_admission.marker", return_value=previous):
             with self.assertRaisesRegex(ValueError, "distinct owner"):
-                verify_rehearsal(Mock(), {**AUTHORITY, "rehearsal_run": 81}, current, {}, 11)
+                verify_rehearsal(Mock(), ROOT, {**AUTHORITY, "rehearsal_run": 81}, current, {"parent": COMMIT}, {})
 
-    def immutable_api(self):
-        record = approval_record(AUTHORITY)
-        tag = PREFIX + DIGEST
-        rule = {"id": 11, "target": "tag", "source": REPOSITORY, "enforcement": "active", "bypass_actors": [],
-                "conditions": {"ref_name": {"include": [f"refs/tags/{PREFIX}*"], "exclude": []}},
-                "rules": [{"type": "update"}, {"type": "deletion"}]}
-        annotated = {"tag": tag, "sha": COMMIT, "message": canonical(record), "object": {"type": "commit", "sha": BASELINE_SOURCE}}
-        return API({"rulesets/11": rule, f"git/ref/tags/{tag}": {"ref": f"refs/tags/{tag}", "object": {"type": "tag", "sha": COMMIT}},
-                    f"git/tags/{COMMIT}": annotated})
+    def test_owner_adds_one_plain_marker_per_stage_in_order(self):
+        with TemporaryDirectory() as directory:
+            repo = Path(directory)
+            git(repo, "init", "-q")
+            git(repo, "config", "user.name", "Release contract fixture")
+            git(repo, "config", "user.email", "example@invalid.example")
 
-    def test_approval_ref_is_create_only_and_same_run(self):
-        api = self.immutable_api()
-        with patch("novaos_build101_approval_use.post", side_effect=[{"sha": COMMIT}, {}]) as post:
-            claim(api, AUTHORITY, 11)
-        self.assertEqual([call.args[0] for call in post.call_args_list], ["git/tags", "git/refs"])
-        verify_use(api, AUTHORITY, 11)
-        with self.assertRaisesRegex(ValueError, "different owner dispatch"):
-            verify_use(api, {**AUTHORITY, "run_id": 82}, 11)
-        with self.assertRaisesRegex(ValueError, "different owner dispatch"):
-            verify_use(api, {**AUTHORITY, "stage": PRODUCTION}, 11)
+            def commit():
+                git(repo, "add", ".")
+                git(repo, "commit", "-qm", "A normal GitHub file commit")
+                return git(repo, "rev-parse", "HEAD").decode().strip()
 
-    def test_tag_bypass_blocks_approval_before_write(self):
-        api = self.immutable_api()
-        api.endpoints["rulesets/11"]["bypass_actors"] = [{"actor_id": OWNER_ID}]
-        with patch("novaos_build101_approval_use.post") as post:
-            with self.assertRaisesRegex(ValueError, "immutable"):
-                claim(api, AUTHORITY, 11)
-        post.assert_not_called()
+            (repo / "control.txt").write_text("reviewed controls")
+            controls = commit()
+            approval = repo / MARKERS[REHEARSAL]
+            approval.write_text("approve " + DIGEST + "\n")
+            rehearsal = commit()
+            early = marker(repo, rehearsal)
+            self.assertEqual((early["stage"], early["parent"], early["intent_sha256"]), (REHEARSAL, controls, DIGEST))
+            (repo / MARKERS[PRODUCTION]).write_text("approve " + "d" * 64)
+            production = commit()
+            self.assertEqual((marker(repo, production)["stage"], marker(repo, production)["parent"]), (PRODUCTION, rehearsal))
+            approval.write_text("approve " + "b" * 64 + "\n")
+            changed = commit()
+            with self.assertRaisesRegex(ValueError, "exactly one new approval"):
+                marker(repo, changed)
 
-    def test_github_ref_conflict_has_no_update_or_signer_authority(self):
-        with patch("novaos_build101_approval_use.post", side_effect=[{"sha": COMMIT}, ValueError("HTTP 422")]) as post:
-            with self.assertRaisesRegex(ValueError, "HTTP 422"):
-                claim(self.immutable_api(), AUTHORITY, 11)
-        self.assertEqual([call.args[0] for call in post.call_args_list], ["git/tags", "git/refs"])
+    def test_runtime_reads_effective_rules_without_admin_bypass_metadata(self):
+        rules = [{"ruleset_id": identity, "type": kind, "ruleset_source_type": "Repository", "ruleset_source": REPOSITORY}
+                 for identity, kind in ((11, "update"), (12, "deletion"), (12, "non_fast_forward"))]
+        branch = BRANCH.replace("/", "%2F")
+        access = {"protected_branches": False, "custom_branch_policies": True}
+        api = API({f"branches/{branch}": {"name": BRANCH, "protected": True, "commit": {"sha": COMMIT}},
+                   f"rules/branches/{branch}": rules})
+        policy = {"controls_rulesets": RULESET_REVISIONS, "signer_environment": "signing",
+                  "publication_environment": "publication"}
+        for revision in RULESET_REVISIONS.values():
+            api.endpoints[f"rulesets/{revision['id']}"] = {
+                **revision, "target": "branch", "enforcement": "active", "source": REPOSITORY,
+                "source_type": "Repository", "conditions": {"ref_name": {"include": [REF], "exclude": []}},
+            }
+        for env, names in (("signing", [BRANCH, "release-controls/novaos-build100"]),
+                           ("publication", [BRANCH, "release-controls/novaos-build100", "main"])):
+            api.endpoints[f"environments/{env}"] = {"name": env, "can_admins_bypass": False, "deployment_branch_policy": access,
+                                                   "protection_rules": [{"type": "branch_policy"}]}
+            api.endpoints[f"environments/{env}/deployment-branch-policies"] = inventory(
+                "branch_policies", *({"id": i, "name": name, "type": "branch"} for i, name in enumerate(names, 1)))
+        protected_controls(api, policy, COMMIT)
+        api.endpoints["rulesets/11"]["updated_at"] = "2026-12-01T09:43:11.845+00:00"
+        with self.assertRaisesRegex(ValueError, "ruleset revision"):
+            protected_controls(api, policy, COMMIT)
+        api.endpoints["rulesets/11"]["updated_at"] = RULESET_REVISIONS["updates"]["updated_at"]
+        rules[0]["parameters"] = {"update_allows_fetch_and_merge": True}
+        with self.assertRaisesRegex(ValueError, "Effective branch protection"):
+            protected_controls(api, policy, COMMIT)
 
 
 class AuditTests(unittest.TestCase):
     def setUp(self):
         self.authority = dict(AUTHORITY)
         self.before = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        self.policy = {"controls_rulesets": RULESET_REVISIONS}
         self.report = {"schema": 1, "kind": "build101-independent-ai-technical-audit", "verdict": "PASS",
                        "main_base": COMMIT, "activation_policy_sha256": DIGEST, "blocking_findings": [],
                        "checks": dict.fromkeys(AUDIT_SCOPE, "PASS"), "findings": ["Reviewed exact release inputs and authority."],
                        "task_url": "https://chatgpt.com/c/e458c20a-2987-4b46-b8d7-84ffc1cff2a8", "performed_read_only": True,
-                       "completed_at": TIMESTAMP, **{key: self.authority[key] for key in STATIC_BINDINGS}}
+                       "completed_at": TIMESTAMP, "out_of_band_custody": {"verified_at": TIMESTAMP, "repository_id": REPO_ID,
+                           "branch": BRANCH, "active_rulesets": self.policy["controls_rulesets"],
+                           "update_bypass_actors": [{"actor_id": OWNER_ID, "actor_type": "User", "bypass_mode": "always"}],
+                           "history_bypass_actors": [], "settings_snapshot_sha256": DIGEST},
+                       **{key: self.authority[key] for key in STATIC_BINDINGS}}
         self.set_report()
 
     def set_report(self):
@@ -139,7 +183,7 @@ class AuditTests(unittest.TestCase):
                                        "content": base64.b64encode(raw).decode()}})
 
     def verify(self):
-        return verify_audit(self.api, self.authority, DIGEST, COMMIT, self.blob, self.before)
+        return verify_audit(self.api, self.authority, self.policy, DIGEST, COMMIT, self.blob, self.before)
 
     def test_owner_accepts_exact_independent_ai_audit_without_a_second_github_account(self):
         self.assertEqual(self.verify()["task_url"], self.report["task_url"])
@@ -172,6 +216,12 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "covering the release controls"):
             self.verify()
 
+    def test_alternate_ruleset_bypass_cannot_pass_independent_custody_check(self):
+        self.report["out_of_band_custody"]["update_bypass_actors"][0]["bypass_mode"] = "pull_request"
+        self.set_report()
+        with self.assertRaisesRegex(ValueError, "exact bypass configuration"):
+            self.verify()
+
 
 class ReceiptTests(unittest.TestCase):
     def setUp(self):
@@ -180,7 +230,7 @@ class ReceiptTests(unittest.TestCase):
                     "version_code": code}
 
         authority_fields = ("stage", "run_id", "tree", "controls", "controls_tree", "owner_id", "intent_sha256",
-                            "security_evidence_sha256", "technical_audit_sha256")
+                            "security_evidence_sha256", "technical_audit_sha256", "owner_commit", "owner_tree")
         self.receipt = {**{key: AUTHORITY[key] for key in authority_fields}, "schema": 1, "result": "PASS",
                         "source": COMMIT, "audit": {}, "certificate_sha256": CERTIFICATE, "baseline_sha256": BASELINE_SHA256,
                         "candidate_sha256": APK, "instrumentation_sha256": TEST, "compiled_fixture_sha256": COMPILED,
@@ -324,8 +374,10 @@ class ArtifactTests(unittest.TestCase):
         rehearsal_start = template.index("name: Retain only the populated rehearsal receipt")
         rehearsal_end = template.index("name: Stage verified production inputs")
         self.assertIn("path: ${{ runner.temp }}/novaos101-intake/receipt.json", template[rehearsal_start:rehearsal_end])
-        self.assertIn("needs: [protected_upgrade, cleanup_transfer]", template)
-        self.assertIn("if: inputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'", template)
+        self.assertIn("needs: [protected_upgrade, cleanup_transfer, authenticate_owner]", template)
+        self.assertIn("if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success'", template)
+        self.assertIn("branches: [release-controls/novaos-build101]", template)
+        self.assertNotIn("workflow_dispatch", template)
 
 
 if __name__ == "__main__":

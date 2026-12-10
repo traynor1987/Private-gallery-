@@ -1,55 +1,59 @@
-# Review template. Registration as .github/workflows/novaos-release-approval.yml
-# and a separately audited activation policy are both required for an actual run.
+# Review template for the dedicated protected controls branch only.
+# The two owner commits add an approval file whose one line is: approve <intent SHA-256>.
 name: NovaOS Build 101 release approval
-run-name: NovaOS Build 101 / ${{ inputs.stage }} / ${{ inputs.intent_sha256 }}
 on:
-  workflow_dispatch:
-    inputs:
-      stage:
-        description: Approve populated rehearsal or approve production release
-        type: choice
-        options: [populated-rehearsal, production-release]
-        required: true
-      intent_sha256:
-        description: SHA-256 of the independently audited stage intent
-        type: string
-        required: true
+  push:
+    branches: [release-controls/novaos-build101]
+    paths: ['.novaos-build101-rehearsal-approval', '.novaos-build101-production-approval']
 permissions: {}
 concurrency:
   group: novaos-build101-owner-release
   cancel-in-progress: false
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  NOVAOS_BUILD101_INTENT: ${{ inputs.stage == 'populated-rehearsal' && vars.NOVAOS_BUILD101_REHEARSAL_INTENT || vars.NOVAOS_BUILD101_PRODUCTION_INTENT }}
+  NOVAOS_BUILD101_REHEARSAL_INTENT: ${{ vars.NOVAOS_BUILD101_REHEARSAL_INTENT }}
+  NOVAOS_BUILD101_PRODUCTION_INTENT: ${{ vars.NOVAOS_BUILD101_PRODUCTION_INTENT }}
   NOVAOS_BUILD101_EVIDENCE: ${{ vars.NOVAOS_BUILD101_EVIDENCE }}
   # The original read-only AI report is retained as a Git blob after the owner
-  # verifies it in the separate task. The dispatch accepts its exact SHA-256.
+  # verifies it in the separate task. The owner commit accepts its exact SHA-256.
   NOVAOS_BUILD101_AUDIT_BLOB: ${{ vars.NOVAOS_BUILD101_AUDIT_BLOB }}
 jobs:
-  record_owner_approval:
-    name: Authenticate and record one use of the owner approval
+  authenticate_owner:
+    name: Authenticate the exact owner approval commit
     if: >-
       github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
-      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
       github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
       github.triggering_actor == 'traynor1987' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       actions: read
-      contents: write
+      contents: read
       pull-requests: read
+    outputs:
+      stage: ${{ steps.verify.outputs.stage }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
-      - name: Authenticate exact owner, independent audit and tested source, then record immutable approval
+      - name: Authenticate owner, independent audit and tested source
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/novaos_build101_approval_use.py .
+        run: |
+          root="$RUNNER_TEMP/novaos101-authentication"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
+          python3 -B - "$root/intake.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1]) as source:
+              print("stage=" + json.load(source)["stage"])
+          PY
   prepare_unsigned:
     name: Prepare unsigned Build 101 release and instrumentation
-    needs: record_owner_approval
-    if: needs.record_owner_approval.result == 'success'
+    needs: authenticate_owner
+    if: needs.authenticate_owner.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
@@ -92,8 +96,8 @@ jobs:
           trap 'rm -rf -- "$root"' EXIT
           if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
   protected_upgrade:
-    name: ${{ inputs.stage == 'populated-rehearsal' && 'Build 101 receipt-only populated rehearsal' || 'Build 101 signed upgrade' }}
-    needs: prepare_unsigned
+    name: ${{ needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && 'Build 101 receipt-only populated rehearsal' || 'Build 101 signed upgrade' }}
+    needs: [prepare_unsigned, authenticate_owner]
     if: needs.prepare_unsigned.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -108,7 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
-      - name: Authenticate the protected job and original approval record
+      - name: Authenticate the protected job and owner approval commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -198,7 +202,7 @@ jobs:
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
           script: python3 -B scripts/novaos_build101_upgrade.py run "$RUNNER_TEMP/novaos101-intake" "$ANDROID_HOME/build-tools/36.0.0"
       - name: Retain only the populated rehearsal receipt
-        if: inputs.stage == 'populated-rehearsal'
+        if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-build101-rehearsal-receipt
@@ -206,11 +210,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Stage verified production inputs
-        if: inputs.stage == 'production-release'
+        if: needs.authenticate_owner.outputs.stage == 'production-release'
         run: python3 -B scripts/novaos_build101_publish.py stage "$RUNNER_TEMP/novaos101-intake"
       - name: Retain only verified production inputs
         id: retain_production
-        if: inputs.stage == 'production-release'
+        if: needs.authenticate_owner.outputs.stage == 'production-release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-build101-verified-production
@@ -248,8 +252,8 @@ jobs:
             --artifact "$BUILD101_UNSIGNED_ARTIFACT" --sha256 "$BUILD101_UNSIGNED_SHA256"
   publish:
     name: Publish Build 101 and verify the live updater
-    needs: [protected_upgrade, cleanup_transfer]
-    if: inputs.stage == 'production-release' && needs.protected_upgrade.result == 'success' && needs.cleanup_transfer.result == 'success'
+    needs: [protected_upgrade, cleanup_transfer, authenticate_owner]
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success' && needs.cleanup_transfer.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     environment: novaos-production-publication
