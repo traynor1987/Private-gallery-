@@ -2,7 +2,10 @@
 # Keep AGP's instrumentation, logcat and additional-output collection. Exclude
 # the APK producers and attest the exact files actually selected by the task.
 set -euo pipefail
-bash scripts/verify_novaos_security_context.sh shard
+case "${GITHUB_JOB:-}" in
+    shard|final_four|focused_comparison) bash scripts/verify_novaos_security_context.sh "$GITHUB_JOB" ;;
+    *) exit 1 ;;
+esac
 out=app/build/full99
 sha256sum --check "$out/debug-inputs.sha256"
 status=0

@@ -130,8 +130,7 @@ def toolchain():
 def acquire_apks():
     uninstall_debug_packages()
     package = f"{PACKAGE}.hiddenprototype"
-    install_apk(APP, package)
-    install_apk(TEST, f"{package}.test")
+    return install_apk(APP, package), install_apk(TEST, f"{package}.test")
 
 
 def artifact_manifest(directory):
@@ -383,8 +382,12 @@ def main():
                                                 "retain-prepare", "install", "select", "retain-shard"))
     args = parser.parse_args()
     prepare = args.operation in ("compose", "capture-toolchain", "retain-prepare")
-    mode = ("prepare" if os.environ.get("GITHUB_JOB") == "prepare" else "shard") if args.operation == "install" else (
-        "prepare" if prepare else "shard")
+    if args.operation in ("install", "verify-toolchain"):
+        mode = os.environ["GITHUB_JOB"]
+        require(mode in {"prepare", "shard", "final_four", "focused_api37", "focused_comparison"},
+                "Unexpected shared APK or toolchain consumer")
+    else:
+        mode = "prepare" if prepare else "shard"
     source, tree, run = context(mode)
     if args.operation == "compose":
         prepare_compose()
@@ -393,11 +396,16 @@ def main():
         write_json(OUT / "toolchain.json", toolchain())
     elif args.operation == "verify-toolchain":
         require(read_json(OUT / "toolchain.json") == toolchain(), "Android shard toolchain differs from shared build")
-        write_json(OUT / "toolchain-proof.json", {"sha256": sha256_file(OUT / "toolchain.json"), "decision": "PASS"})
+        path = OUT / "toolchain-proof.json"
+        proof = {"sha256": sha256_file(OUT / "toolchain.json"), "decision": "PASS"}
+        if path.exists():
+            require(read_json(path) == proof, "Existing toolchain evidence differs from the shared build")
+        else:
+            write_json(path, proof)
     elif args.operation == "retain-prepare":
         retain_prepare(source, tree, run)
     elif args.operation == "install":
-        acquire_apks()
+        print(*acquire_apks(), sep="\n")
     else:
         shard = int(os.environ["NOVAOS_SECURITY_SHARD"])
         plan = read_json(STAGE / "plan.json")

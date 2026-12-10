@@ -1,0 +1,22 @@
+name: Prepare the shared NovaOS Android 17 test toolchain
+description: Set up Android 17 and Gradle for authorized Build 101 security recipients
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      with: { distribution: temurin, java-version: '17' }
+    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: privacy1751-${{ runner.os }}-
+    - shell: bash
+      run: |
+        bash scripts/verify_novaos_security_context.sh "$GITHUB_JOB"
+        bash scripts/prime_gradle95_ci.sh
+        bash .github/scripts/prepare_build100_api37_sdk.sh
+        sudo chmod 666 /dev/kvm
+        "$ANDROID_HOME/emulator/emulator" -accel-check
+        bash .github/scripts/prepare_api37_emulator_image.sh --bounded

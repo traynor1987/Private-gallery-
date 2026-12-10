@@ -122,24 +122,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/collect_novaos_security_shards.py shard
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: privacy1751-${{ runner.os }}-
       - name: Prepare the same Android 17 toolchain
         timeout-minutes: 38
-        run: |
-          bash scripts/verify_novaos_security_context.sh shard
-          bash scripts/prime_gradle95_ci.sh
-          bash .github/scripts/prepare_build100_api37_sdk.sh
-          sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -accel-check
-          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+        uses: ./.github/actions/novaos-security-toolchain
       - name: Start disposable security fixtures
         id: fixtures
         timeout-minutes: 32
@@ -184,6 +169,237 @@ jobs:
             app/build/evidence179
             app/build/acceptance-diagnostics
             app/build/home2-evidence
+          if-no-files-found: ignore
+
+  final_four:
+    name: Build 101 final-four API 37 reproduction
+    needs: prepare
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
+          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Verify shared companion inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py final_four
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        uses: ./.github/actions/novaos-security-toolchain
+      - name: Start final-four WireGuard fixture
+        id: companion_vpn
+        run: bash scripts/run_novaos_security_companions.sh start-vpn
+      - name: Run final-four on isolated Android 17
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-final-four
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_companions.sh run
+      - name: Remove final-four WireGuard fixture
+        if: always() && steps.companion_vpn.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_companions.sh stop-vpn
+      - name: Verify final-four API 37 evidence
+        run: python3 -B scripts/novaos_security_companions.py retain
+      - name: Retain final-four API 37 evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-final-four-attempt-${{ github.run_attempt }}
+          path: security-companion-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed companion diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-final-four-diagnostics-attempt-${{ github.run_attempt }}
+          path: |
+            app/build/build99-reproduction
+            app/build/hidden-vpn1762
+          if-no-files-found: ignore
+
+  focused_api37:
+    name: Build 101 focused API 37 companion
+    needs: prepare
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
+          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Verify shared companion inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py focused_api37
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        uses: ./.github/actions/novaos-security-toolchain
+      - name: Run Wave A API 37 visuals and timings
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-focus-wave-a
+          emulator-port: 5554
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_security_companions.sh wave-a
+      - name: Run isolated What’s Up API 37 cases
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-focus-whats-up
+          emulator-port: 5556
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_security_companions.sh whats-up
+      - name: Run isolated Guardian API 37 cases
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-focus-guardian
+          emulator-port: 5558
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_security_companions.sh guardian
+      - name: Run isolated Intelligence API 37 cases
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-focus-intelligence
+          emulator-port: 5560
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_security_companions.sh intelligence
+      - name: Verify focused API 37 companion evidence
+        run: python3 -B scripts/novaos_security_companions.py retain
+      - name: Retain focused API 37 companion evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-focused-companion-attempt-${{ github.run_attempt }}
+          path: security-companion-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed companion diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-focused-companion-diagnostics-attempt-${{ github.run_attempt }}
+          path: |
+            app/build/build101-focused-companion
+            app/build/novaos2
+          if-no-files-found: ignore
+
+  focused_comparison:
+    name: Build 101 prepared API 37 comparison
+    needs: [prepare, final_four]
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/review/novaos-build101-security' &&
+          github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
+          (needs.prepare.result == 'success' || github.run_attempt != '1') && needs.final_four.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Verify shared companion inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py focused_comparison
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        uses: ./.github/actions/novaos-security-toolchain
+      - name: Run prepared API 37 comparison
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-focused-comparison
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_companions.sh run
+      - name: Verify prepared API 37 comparison evidence
+        run: python3 -B scripts/novaos_security_companions.py retain
+      - name: Retain prepared API 37 comparison evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-focused-comparison-attempt-${{ github.run_attempt }}
+          path: security-companion-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed companion diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-focused-comparison-diagnostics-attempt-${{ github.run_attempt }}
+          path: |
+            app/build/build99-comparison
           if-no-files-found: ignore
 
   aggregate:

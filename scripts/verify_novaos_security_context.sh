@@ -14,6 +14,7 @@ repo=traynor1987/Private-gallery-
 case "${1:-}:${GITHUB_JOB:-}" in
     prepare:prepare) [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] ;;
     shard:shard) [[ "${NOVAOS_SECURITY_SHARD:-}" =~ ^[1-8]$ ]] ;;
+    final_four:final_four|focused_api37:focused_api37|focused_comparison:focused_comparison) ;;
     aggregate:aggregate) ;;
     *) exit 1 ;;
 esac

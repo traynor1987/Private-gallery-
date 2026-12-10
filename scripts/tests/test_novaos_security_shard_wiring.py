@@ -9,6 +9,8 @@ from zipfile import ZipFile
 
 import yaml
 
+import novaos_security_companions as companions
+
 import collect_novaos_security_shards as actions
 import novaos_security_shard_evidence as aggregate
 from novaos_security_shard_runtime import REPO
@@ -25,7 +27,7 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH]}})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
-        self.assertEqual(set(jobs), {"prepare", "shard", "aggregate"})
+        self.assertEqual(set(jobs), {"prepare", "shard", "aggregate", *companions.JOBS})
         for job in jobs.values():
             self.assertIn("github.sha == vars.NOVAOS_BUILD101_SOURCE", job["if"])
             self.assertEqual(job["permissions"], {"contents": "read", "actions": "read"})
@@ -37,6 +39,9 @@ class WorkflowWiringTests(unittest.TestCase):
             "fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]},
         })
         self.assertEqual(jobs["aggregate"]["needs"], ["prepare", "shard"])
+        self.assertEqual(jobs["focused_comparison"]["needs"], ["prepare", "final_four"])
+        self.assertEqual(jobs["final_four"]["needs"], "prepare")
+        self.assertEqual(jobs["focused_api37"]["needs"], "prepare")
         for job, required in ((prepare, actions.PREPARE_STEPS), (shard, aggregate.MANDATORY_STEPS)):
             self.assertLessEqual(required, {step.get("name") for step in job["steps"]})
 
@@ -64,6 +69,21 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertNotEqual(0, guard("shard", NOVAOS_SECURITY_SHARD="9"))
         self.assertNotEqual(0, guard("prepare", GITHUB_JOB="prepare"))
         self.assertEqual(0, guard("prepare", GITHUB_JOB="prepare", GITHUB_RUN_ATTEMPT="1"))
+
+    def test_final_four_preserves_the_wide_and_fresh_group_assignments(self):
+        cases = companions.group_table("run_build99_final_four.sh")
+        self.assertEqual(set(cases), {
+            "gallery", "screenshot", "hidden-settings", "toolbar", "together", "editor-then-recreation",
+            "privacy-lifecycle", "gallery-storage", "hidden-privacy", "browser-behavior", "launcher-guardian",
+            "cover", "inner",
+        })
+        four = ",".join(cases[name] for name in ("gallery", "screenshot", "hidden-settings", "toolbar"))
+        for mode in ("together", "cover", "inner"):
+            self.assertEqual(cases[mode], four)
+        compare = companions.group_table("run_build99_focus_comparison.sh")
+        self.assertEqual(len(compare), 17)
+        self.assertEqual(compare["screenshot_recreation"], cases["screenshot"])
+        self.assertIn("nativeConfirmDialogCompletesWithoutReplacingParentPage", compare["notices"])
 
     def test_regressions_explicitly_add_cases_to_both_inventories(self):
         history = baseline()

@@ -1,36 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true ]]
-[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
-[[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 37 ]]
 out=app/build/build99-comparison
-mkdir -p "$out"
-git rev-parse HEAD HEAD^{tree} > "$out/source.txt"
-adb shell wm size 1200x1800
-adb shell wm density 160
-adb shell wm dismiss-keyguard
-if [[ ${PREPARE_FULLSCREEN:?} == true ]]; then
-  adb shell settings put secure immersive_mode_confirmations confirmed
-  [[ $(adb shell settings get secure immersive_mode_confirmations | tr -d '\r') == confirmed ]]
+list_cases=false
+if [[ $# == 1 && "$1" == --list-cases ]]; then
+    list_cases=true
+    VERIFY_FRESH_FIXTURES=true
+else
+    [[ $# == 0 ]]
+    [[ ${GITHUB_ACTIONS:-} == true ]]
+    [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+    [[ $(adb shell getprop ro.build.version.sdk | tr -d '\r') == 37 ]]
+    mkdir -p "$out"
+    git rev-parse HEAD HEAD^{tree} > "$out/source.txt"
+    adb shell wm size 1200x1800
+    adb shell wm density 160
+    adb shell wm dismiss-keyguard
+    if [[ ${PREPARE_FULLSCREEN:?} == true ]]; then
+      adb shell settings put secure immersive_mode_confirmations confirmed
+      [[ $(adb shell settings get secure immersive_mode_confirmations | tr -d '\r') == confirmed ]]
+    fi
+    adb shell settings get secure immersive_mode_confirmations > "$out/tutorial-state.txt"
+    # Observe window ownership on a disposable device without recording UI contents.
+    while true; do
+      adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' >> "$out/focus.txt" || true
+      sleep 1
+    done &
+    observer=$!
+    trap 'kill "$observer" 2>/dev/null || true' EXIT
 fi
-adb shell settings get secure immersive_mode_confirmations > "$out/tutorial-state.txt"
-# Observe window ownership on a disposable device without recording UI contents.
-while true; do
-  adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' >> "$out/focus.txt" || true
-  sleep 1
-done &
-observer=$!
-trap 'kill "$observer" 2>/dev/null || true' EXIT
 ns=uk.co.traynor.privategallery
 cases="$ns.EncryptedVideoContinuity1751Test,$ns.core.vault.RecentlyDeleted177Test,$ns.core.vault.VaultDocumentRepositoryTest,$ns.core.hidden.HiddenRecentlyDeleted177Test#independentRetentionRestoreMembershipAndThumbnailRecovery,$ns.ui.BrowserProfessionalUiTest"
 run_cases() {
     local label=$1 selection=$2 result=0
+    if [[ "$list_cases" == true ]]; then
+        printf '%s\t%s\n' "$label" "$selection"
+        return 0
+    fi
     local reports=app/build/outputs/androidTest-results/connected
     rm -rf "$reports"
-    bash scripts/run_android17_checked_command.sh "$out/$label-recovery" -- ./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$selection" --console=plain || result=$?
+    local connected=(./gradlew :app:connectedDebugAndroidTest)
+    if [[ "${NOVAOS_SECURITY_COMPANION:-}" == focused_comparison ]]; then
+        connected=(bash scripts/run_novaos_security_connected.sh :app:connectedDebugAndroidTest)
+    fi
+    bash scripts/run_android17_checked_command.sh "$out/$label-recovery" -- "${connected[@]}" \
+        "-Pandroid.testInstrumentationRunnerArguments.class=$selection" --console=plain || result=$?
     if [[ -d "$reports" ]]; then
         mkdir -p "$out/$label"
         cp -a "$reports/." "$out/$label/"
+        if [[ "${NOVAOS_SECURITY_COMPANION:-}" == focused_comparison ]]; then
+            printf '%s\n' "$selection" > "$out/$label/selection.txt"
+            printf '%s\n' "$result" > "$out/$label/exit-status.txt"
+        fi
         python3 scripts/verify_selected_android1762.py "$out/$label" "$selection" || result=1
     else
         result=1

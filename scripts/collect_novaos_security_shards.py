@@ -15,6 +15,7 @@ from zipfile import ZipFile
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
+from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (
     BINDINGS, OUT, STAGE, SUMMARY, compose_seed, context, full_proof, materialize_prepare,
@@ -215,6 +216,21 @@ def authorized_retry(api, run):
         require(previous["conclusion"] in evidence.RERUNNABLE, f"Only a failed shard can be rerun: {name}")
 
 
+def authorized_companion_retry(api, run, mode):
+    if run["run_attempt"] == 1:
+        return
+    name = COMPANION_JOBS[mode]
+    for attempt in range(run["run_attempt"] - 1, 0, -1):
+        matching = [row for row in jobs(api, run, attempt)["jobs"] if row["name"] == name]
+        if matching:
+            previous, = matching
+            allowed = evidence.RERUNNABLE | ({"skipped"} if mode == "focused_comparison" else set())
+            require(previous["status"] == "completed" and previous["conclusion"] in allowed,
+                    f"Only a failed or previously gated companion can be rerun: {name}")
+            return
+    raise ValueError(f"No first-attempt companion job exists: {name}")
+
+
 def timings(job, step=None):
     row = job if step is None else next(row for row in job["steps"] if row["name"] == step)
     start = utc_timestamp(row["started_at"], "runtime start")
@@ -282,7 +298,7 @@ def aggregate(api, run, source, tree, first, catalog):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("preview", "shard", "aggregate"))
+    parser.add_argument("mode", choices=("preview", "shard", "aggregate", *COMPANION_JOBS))
     mode = parser.parse_args().mode
     api = GitHub(os.environ.pop("GH_TOKEN", ""))
     source, tree, run_text = context("prepare" if mode == "preview" else mode)
@@ -294,12 +310,15 @@ def main():
     require(type(run["run_attempt"]) is int and 1 <= run["run_attempt"] <= 51, "Invalid Actions attempt")
     first = jobs(api, run, 1)
     catalog = pages(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
-    if mode == "shard":
-        authorized_retry(api, run)
+    if mode == "aggregate":
+        aggregate(api, run, source, tree, first, catalog)
+    else:
+        if mode == "shard":
+            authorized_retry(api, run)
+        else:
+            authorized_companion_retry(api, run, mode)
         receive_prepare(api, run, source, tree, first, catalog)
         materialize_prepare(STAGE)
-    else:
-        aggregate(api, run, source, tree, first, catalog)
 
 
 if __name__ == "__main__":
