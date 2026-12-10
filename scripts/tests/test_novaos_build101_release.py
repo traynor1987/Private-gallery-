@@ -15,7 +15,7 @@ from novaos_build101_admission import (
     AUDIT_SCOPE, STATIC_BINDINGS, check_single_dispatch, dispatch_title, verify_audit, verify_rehearsal,
 )
 from novaos_build101_approval_use import PREFIX, approval_record, claim, verify_use
-from novaos_build101_receipts import PHASES, artifact, latest_job, verify_upgrade
+from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verify_upgrade
 from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, REPOSITORY
 from novaos_build101_upgrade import fixture_sources
 from novaos_release_dispatch import BRANCH, OWNER_ID, OWNER_LOGIN, PRODUCTION, REHEARSAL, WORKFLOW
@@ -234,6 +234,16 @@ class ReceiptTests(unittest.TestCase):
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_complete_paged_catalog_and_duplicate_rejection(self):
+        rows = [{"id": identity} for identity in range(1, 102)]
+        api = Mock()
+        api.get.side_effect = [{"total_count": 101, "artifacts": rows[:100]},
+                               {"total_count": 101, "artifacts": rows[100:]}]
+        self.assertEqual(paged_items(api, "artifacts", "artifacts"), rows)
+        api.get.side_effect = [{"total_count": 101, "artifacts": rows[:100]}, {"total_count": 101, "artifacts": [rows[0]]}]
+        with self.assertRaisesRegex(ValueError, "duplicate identity"):
+            paged_items(api, "artifacts", "artifacts")
+
     def test_failed_latest_attempt_blocks_previous_success(self):
         run = {"id": 81, "run_attempt": 2, "head_sha": COMMIT, "head_branch": BRANCH}
         api = API({"actions/runs/81/attempts/1/jobs": inventory("jobs", completed_job()),

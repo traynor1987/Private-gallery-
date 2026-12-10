@@ -43,6 +43,25 @@ def page_items(page, field):
     return rows
 
 
+def paged_items(api, endpoint, field, **query):
+    rows = []
+    total = None
+    for page_number in range(1, 11):
+        response = api.get(endpoint, per_page=100, page=page_number, **query)
+        if total is None:
+            total = response["total_count"]
+        batch = response[field]
+        require(type(total) is int and 0 <= total <= 1000 and response["total_count"] == total
+                and isinstance(batch, list) and len(batch) == min(100, total - len(rows)),
+                f"Incomplete paginated GitHub {field} inventory")
+        rows.extend(batch)
+        if len(rows) == total:
+            require(all(positive_int(row.get("id")) for row in rows) and len({row["id"] for row in rows}) == total,
+                    f"Missing or duplicate identity in GitHub {field} inventory")
+            return rows
+    raise ValueError(f"GitHub {field} inventory exceeds the bounded collection")
+
+
 def check_job(row, run, attempt, name, steps):
     require(row.get("name") == name and positive_int(row.get("id"))
             and row.get("run_id") == run["id"] and row.get("run_attempt") == attempt
@@ -55,12 +74,17 @@ def check_job(row, run, attempt, name, steps):
     return row
 
 
-def latest_job(api, run, name, steps):
-    observed = None
+def attempt_jobs(api, run):
     attempts = run["run_attempt"]
     require(type(attempts) is int and 1 <= attempts <= 51, "Invalid Actions attempt count")
-    for attempt in range(1, attempts + 1):
-        rows = page_items(api.get(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", per_page=100), "jobs")
+    return {attempt: page_items(api.get(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", per_page=100), "jobs")
+            for attempt in range(1, attempts + 1)}
+
+
+def latest_job(api, run, name, steps, *, inventory=None):
+    observed = None
+    jobs = attempt_jobs(api, run) if inventory is None else inventory
+    for attempt, rows in jobs.items():
         matches = [row for row in rows if row["name"] == name]
         require(len(matches) <= 1, f"Duplicate job {name} in attempt {attempt}")
         if matches:
@@ -74,7 +98,7 @@ def verified_run(api, run_id, workflow_id, workflow, source, tree, branch, event
     require(registration.get("id") == workflow_id and registration.get("state") == "active"
             and registration.get("path") == workflow, "Actions workflow registration differs from its audited identity")
     run = api.get(f"actions/runs/{run_id}")
-    require(run.get("id") == run_id and run.get("workflow_id") == workflow_id and run.get("path") == workflow
+    require(run.get("id") == run_id and run.get("workflow_id") == workflow_id and run.get("path") in (workflow, f"{workflow}@refs/heads/{branch}")
             and run.get("head_sha") == source and run.get("head_commit", {}).get("tree_id") == tree
             and run.get("head_branch") == branch and run.get("event") == event
             and all(same_repository(run.get(field)) for field in ("repository", "head_repository")),
@@ -85,8 +109,8 @@ def verified_run(api, run_id, workflow_id, workflow, source, tree, branch, event
     return run
 
 
-def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_catalog=False, extra_members=False):
-    catalog = page_items(api.get(f"actions/runs/{run['id']}/artifacts", per_page=100), "artifacts")
+def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_catalog=False, extra_members=False, validate_archive=None):
+    catalog = paged_items(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
     matching = [row for row in catalog if row["name"] == name]
     require(len(matching) == 1 and (not exact_catalog or len(catalog) == 1), f"Unexpected artifact inventory for {name}")
     meta = matching[0]
@@ -113,6 +137,8 @@ def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_cat
                         and not entry.is_dir() for entry in entries)
                 and sum(entry.file_size for entry in entries) <= limit, f"Unexpected contents in {name}")
         data = {member: archive.read(member) for member in members}
+    if validate_archive is not None:
+        validate_archive(raw)
     require(api.get(f"actions/runs/{run['id']}") == run and api.get(f"actions/artifacts/{pin.artifact}") == individual,
             f"Actions provenance changed during {name} verification")
     return data

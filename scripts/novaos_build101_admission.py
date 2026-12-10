@@ -6,6 +6,7 @@ this command can accept an actual first-attempt owner dispatch.
 
 import argparse
 import base64
+from functools import partial
 from hashlib import sha1, sha256
 import os
 from pathlib import Path
@@ -22,8 +23,8 @@ from novaos_build100_intake import commit_tree, git, is_sha, merge_base, require
 from novaos_build100_manual_audit import timestamp
 from novaos_build101_approval_use import require_rules, verify_use
 from novaos_build101_receipts import (
-    RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, latest_job,
-    page_items, parse, verified_run, verify_upgrade,
+    RECEIPT, REHEARSAL_ARTIFACT, REHEARSAL_JOB, REHEARSAL_UPLOAD, SIGN_STEPS, artifact, attempt_jobs, latest_job,
+    page_items, paged_items, parse, verified_run, verify_upgrade,
 )
 from novaos_build101_release_assets import baseline_state, require_unused_tag
 from novaos_release_dispatch import BRANCH, OWNER_ID, PRODUCTION, REHEARSAL, WORKFLOW, owner, verify_dispatch
@@ -191,8 +192,8 @@ def check_single_dispatch(api, run, workflow_id, title):
     require(run.get("display_title") == title and type(run.get("run_attempt")) is int and run["run_attempt"] == 1
             and owner(run.get("actor")) and owner(run.get("triggering_actor")),
             "Expected the authentic first-attempt owner dispatch and intent title")
-    related = page_items(api.get(f"actions/workflows/{workflow_id}/runs", branch=BRANCH, event="workflow_dispatch",
-                                 per_page=100), "workflow_runs")
+    related = paged_items(api, f"actions/workflows/{workflow_id}/runs", "workflow_runs", branch=BRANCH,
+                          event="workflow_dispatch")
     matches = [item for item in related if item.get("display_title") == title]
     require(len(matches) == 1 and matches[0]["id"] == run["id"] and matches[0].get("head_sha") == run["head_sha"],
             "Release intent was replayed or its unique owner dispatch cannot be established")
@@ -226,20 +227,21 @@ def check_shards(api, run, report, focused):
     rows = report["shards"]
     require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
             "Shard summary must contain eight distinct ordered results")
-    catalog = page_items(api.get(f"actions/runs/{run['id']}/artifacts", per_page=100), "artifacts")
+    catalog = paged_items(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
+    history = attempt_jobs(api, run)
     preview = report["focused_preview"]
     require(preview == {"source": report["source"], "tree": report["tree"], "run_id": focused["run"], "job_id": focused["job"],
                         "artifact_id": focused["id"], "artifact_digest": f"sha256:{focused['sha256']}",
                         "screenshots": sorted(PREVIEW_SCREENSHOTS)}, "Shard prerequisite is not the authenticated focused preview")
     prep = report["prepare"]
-    prepare_job = latest_job(api, run, PREPARE, PREPARE_STEPS)
+    prepare_job = latest_job(api, run, PREPARE, PREPARE_STEPS, inventory=history)
     prep_matches = [item for item in catalog if item["name"] == f"novaos-security-inputs-attempt-{prep['attempt']}"]
     require(prep["job_id"] == prepare_job["id"] and prep["attempt"] == prepare_job["run_attempt"] and len(prep_matches) == 1
             and prep_matches[0]["id"] == prep["artifact_id"] and prep_matches[0]["digest"] == prep["artifact_digest"]
             and prep_matches[0]["expired"] is False, "Missing or stale shared security input provenance")
     for row in rows:
         number = row["shard"]
-        job = latest_job(api, run, job_name(number), MANDATORY_STEPS)
+        job = latest_job(api, run, job_name(number), MANDATORY_STEPS, inventory=history)
         previous = [item for item in catalog if item["name"] == artifact_name(number, row["attempt"])]
         require(row["job_id"] == job["id"] and row["attempt"] == job["run_attempt"] and len(previous) == 1
                 and previous[0]["id"] == row["artifact_id"] and previous[0]["digest"] == row["artifact_digest"]
@@ -266,29 +268,29 @@ def verify_evidence(api, repo, intent, evidence):
         require(sha256(verified_payload_source).hexdigest() == row["workflow_sha256"], "CI workflow bytes differ from audit")
         run = verified_run(api, row["run"], row["workflow_id"], row["workflow"], intent["source"], intent["tree"],
                            row["branch"], "push")
-        history = page_items(api.get(f"actions/workflows/{row['workflow_id']}/runs", branch=row["branch"], event="push",
-                                     head_sha=intent["source"], per_page=100), "workflow_runs")
+        history = paged_items(api, f"actions/workflows/{row['workflow_id']}/runs", "workflow_runs", branch=row["branch"],
+                              event="push", head_sha=intent["source"])
         require(len(history) == 1 and history[0]["id"] == run["id"], "CI lane has an unexpected additional run for this source")
         job = latest_job(api, run, row["job_name"], row["required_steps"])
         require(job["id"] == row["job"] and job["run_attempt"] == row["attempt"], "An exact CI job was superseded")
         pin = ArtifactPin(run["id"], row["attempt"], job["id"], row["id"], row["sha256"])
-        members = {RECEIPT} | (PREVIEW_SCREENSHOTS if name == "focused" else set())
-        data = artifact(api, run, job, pin, output_name, row["upload_step"], members,
-                        (64 if name == "focused" else 1) << 20, extra_members=name == "focused")
+        if name == "focused":
+            from collect_novaos_security_shards import read_preview
+
+            validate = partial(read_preview, source=intent["source"], tree=intent["tree"])
+            artifact(api, run, job, pin, output_name, row["upload_step"], {RECEIPT} | PREVIEW_SCREENSHOTS,
+                     64 << 20, extra_members=True, validate_archive=validate)
+            continue
+        data = artifact(api, run, job, pin, output_name, row["upload_step"], {RECEIPT}, 1 << 20)
         receipt = parse(data[RECEIPT])
         require(type(receipt.get("schema")) is int and receipt["schema"] == 1
                 and receipt.get("source") == intent["source"] and receipt.get("tree") == intent["tree"],
                 f"Invalid {name} exact-source receipt")
-        if name == "focused":
-            screens = {screen: sha256(data[screen]).hexdigest() for screen in PREVIEW_SCREENSHOTS}
-            require(receipt.get("result") == "PASS" and receipt.get("screenshots") == screens
-                    and all(data[screen].startswith(b"\x89PNG\r\n\x1a\n") for screen in PREVIEW_SCREENSHOTS),
-                    "Focused preview does not bind all five fictional device screenshots")
-            continue
         require(receipt.get("decision") == "PASS" and receipt.get("run_id") == run["id"] and receipt.get("attempt") == row["attempt"],
                 f"Invalid {name} exact-job receipt")
         if name == "security_shards":
             check_shards(api, run, receipt, evidence["focused"])
+            require(api.get(f"actions/runs/{run['id']}") == run, "Security run changed during the shard provenance recheck")
         else:
             require(receipt.get("lane") == name, "Receipt cannot stand in for another prerequisite")
             required = {"final_four": {"evidence_routes", "vpn_route", "tor_origin", "process_restart"},
