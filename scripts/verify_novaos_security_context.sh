@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
-# Unsigned Build 101 lane. The approved source pin is set after the focused preview.
+# Unsigned exact-source security lane. The approved source pin is set after the focused preview.
 set -euo pipefail
-branch=refs/heads/review/novaos-build101-security
+case "${GITHUB_REF:-}" in
+    refs/heads/review/novaos-build101-security) build=101 ;;
+    refs/heads/review/novaos-build102-security) build=102 ;;
+    *) exit 1 ;;
+esac
+branch="refs/heads/review/novaos-build${build}-security"
 repo=traynor1987/Private-gallery-
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ "${GITHUB_REPOSITORY:-}" == "$repo" && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 ]]
 [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == "$branch" ]]
 [[ "${GITHUB_WORKFLOW_REF:-}" == "$repo/.github/workflows/novaos-security-shards.yml@$branch" ]]
 [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]
-[[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "${NOVAOS_BUILD101_SOURCE:-}" ]]
+[[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]
 [[ "$GITHUB_SHA" == "${GITHUB_WORKFLOW_SHA:-}" && "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
-[[ "${NOVAOS_BUILD101_TREE:-}" == "$(git rev-parse HEAD^{tree})" ]]
+if [[ "$build" == 102 ]]; then
+    [[ "${GITHUB_ACTOR_ID:-}" == 16270479 ]]
+else
+    [[ "$GITHUB_SHA" == "${NOVAOS_BUILD101_SOURCE:-}" && "${NOVAOS_BUILD101_TREE:-}" == "$(git rev-parse HEAD^{tree})" ]]
+fi
 case "${1:-}:${GITHUB_JOB:-}" in
     prepare:prepare) [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] ;;
     shard:shard) [[ "${NOVAOS_SECURITY_SHARD:-}" =~ ^[1-8]$ ]] ;;

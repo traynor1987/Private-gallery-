@@ -9,6 +9,7 @@ import re
 import subprocess
 import time
 from types import SimpleNamespace
+from urllib.parse import urlencode
 import zipfile
 
 import novaos_build97_gate as build97
@@ -254,13 +255,14 @@ def find_release(tag):
 
 
 
-def confirmed_release(tag, expected=None, *, stable=False, release_id=None, previous_release_id=None, attempts=4):
+def confirmed_release(tag, expected=None, *, stable=False, release_id=None, previous_release_id=None,
+                      retry_missing=False, attempts=4):
     """Bounded read-after-write confirmation; missing state is never success."""
     for attempt in range(attempts):
         try:
             release = api("releases/latest") if stable else (api(f"releases/{release_id}") if release_id is not None else find_release(tag))
         except RuntimeError as error:
-            if not stable or "HTTP 404" not in str(error):
+            if not (stable or retry_missing and release_id is not None) or "HTTP 404" not in str(error):
                 raise
             release = None
         if stable and release is not None and release["tag_name"] != tag:
@@ -288,14 +290,98 @@ def require_predecessor(release_id):
             "Latest stable release differs from the expected predecessor")
 
 
+def exact_release(release, release_id, tag):
+    require(isinstance(release, dict) and type(release.get("id")) is int and release["id"] == release_id
+            and release.get("tag_name") == tag and type(release.get("draft")) is bool
+            and release.get("prerelease") is False, "Pinned release belongs to another candidate or state")
+    return release
+
+
+def recorded_asset_ids(release):
+    identities = {asset["name"]: asset.get("id") for asset in release["assets"]}
+    require(len(identities) == len(release["assets"])
+            and all(asset.get("state") == "uploaded" for asset in release["assets"])
+            and all(type(identity) is int and identity > 0 for identity in identities.values())
+            and len(set(identities.values())) == len(identities), "Unexpected GitHub release asset identities")
+    return identities
+
+
+def strict_write(operation, *args):
+    try:
+        response = json.loads(gh("api", *args))
+    except (RuntimeError, ValueError) as error:
+        raise ValueError(f"GitHub {operation} did not return a verified result. Use separately authorized pinned recovery.") from error
+    require(isinstance(response, dict), f"GitHub {operation} returned no exact record. Use separately authorized pinned recovery.")
+    return response
+
+
+def publish_with_predecessor(candidate, assets, expected, *, before_promote):
+    tag, previous = candidate["tag"], candidate["previous_release_id"]
+    release_id = candidate.get("release_id")
+    require(type(previous) is int and previous > 0 and previous != release_id, "Invalid pinned stable predecessor")
+    verify_tag(candidate)
+    if release_id is None:
+        require(find_release(tag) is None, "Existing release requires separately authorized pinned recovery")
+        require_predecessor(previous)
+        created = strict_write("draft creation", "--method", "POST", f"repos/{REPO}/releases",
+                               "--raw-field", f"tag_name={tag}", "--raw-field", f"target_commitish={candidate['source']}",
+                               "--raw-field", f"name=NovaOS {tag[1:]} — Build {candidate['version_code']}",
+                               "--field", f"body=@{assets / 'notes.md'}", "--field", "draft=true", "--field", "prerelease=false")
+        release_id = created.get("id")
+        require(type(release_id) is int and release_id > 0 and release_id != previous,
+                "Missing exact created draft ID. Use separately authorized pinned recovery.")
+        require(exact_release(created, release_id, tag)["draft"] and created.get("assets") == [],
+                "The create response must identify an empty draft")
+        release = confirmed_release(tag, release_id=release_id, retry_missing=True)
+        require(exact_release(release, release_id, tag)["draft"] and release.get("assets") == [],
+                "The newly created draft changed before upload. Use separately authorized pinned recovery.")
+    else:
+        require(type(release_id) is int and release_id > 0, "Invalid pinned release ID")
+        release = exact_release(api(f"releases/{release_id}"), release_id, tag)
+
+    current = check_remote_assets(release, expected, allow_partial=release["draft"])
+    asset_ids = recorded_asset_ids(release)
+    if release["draft"]:
+        require_predecessor(previous)
+        require({name: "sha256:" + digest(assets / name) for name in ASSETS} == expected,
+                "Verified publication bytes changed before draft upload")
+        for name in sorted(expected.keys() - current.keys()):
+            require(f"sha256:{digest(assets / name)}" == expected[name], "Verified asset changed before upload")
+            endpoint = f"https://uploads.github.com/repos/{REPO}/releases/{release_id}/assets?{urlencode({'name': name})}"
+            uploaded = strict_write("asset upload", "--method", "POST", endpoint,
+                                    "--header", "Content-Type: application/octet-stream", "--input", str(assets / name))
+            require(uploaded.get("name") == name and type(uploaded.get("id")) is int and uploaded["id"] > 0
+                    and uploaded.get("state") == "uploaded" and uploaded.get("digest") in (None, expected[name]),
+                    "The upload response does not identify the exact asset. Use separately authorized pinned recovery.")
+            require(uploaded["id"] not in asset_ids.values(), "The upload response reused a release asset ID")
+            asset_ids[name] = uploaded["id"]
+        if before_promote is not None:
+            before_promote()
+        require_predecessor(previous)
+        verify_tag(candidate)
+        sealed = confirmed_release(tag, expected, release_id=release_id, retry_missing=True)
+        require(exact_release(sealed, release_id, tag)["draft"] and recorded_asset_ids(sealed) == asset_ids,
+                "The pinned draft or its verified assets changed before promotion")
+        promoted = strict_write("draft promotion", "--method", "PATCH", f"repos/{REPO}/releases/{release_id}",
+                                "--field", "draft=false", "--raw-field", "make_latest=true")
+        require(not exact_release(promoted, release_id, tag)["draft"], "The promotion response still identifies a draft")
+    latest = confirmed_release(tag, expected, stable=True, release_id=release_id, previous_release_id=previous)
+    require(not exact_release(latest, release_id, tag)["draft"] and recorded_asset_ids(latest) == asset_ids,
+            "The exact stable release or its verified assets changed")
+    verify_tag(candidate)
+    require(all(asset["browser_download_url"] == f"https://github.com/{REPO}/releases/download/{tag}/{asset['name']}"
+                for asset in latest["assets"]), "Updater URLs do not match the verified release")
+    return latest["html_url"]
+
+
 def publish(candidate, assets, attempts=3, *, before_promote=None):
     tag = candidate["tag"]
+    if candidate.get("version_code") == 102 or tag == "v2.2.0":
+        require(candidate.get("previous_release_id") is not None, "Build 102 publication requires the exact stable predecessor")
     expected = {name: "sha256:" + digest(assets / name) for name in ASSETS}
+    if candidate.get("previous_release_id") is not None:
+        return publish_with_predecessor(candidate, assets, expected, before_promote=before_promote)
     release_id = candidate.get("release_id")
-    previous_release_id = candidate.get("previous_release_id")
-    if previous_release_id is not None:
-        require(type(previous_release_id) is int and previous_release_id > 0
-                and previous_release_id != release_id, "Invalid pinned stable predecessor")
     for attempt in range(attempts):
         try:
             if release_id is not None:
@@ -306,24 +392,14 @@ def publish(candidate, assets, attempts=3, *, before_promote=None):
             else:
                 release = find_release(tag)
             if release is None:
-                if previous_release_id is not None:
-                    require_predecessor(previous_release_id)
                 gh("release", "create", tag, "--verify-tag", "--draft", "--repo", REPO,
                    "--title", f"NovaOS {tag[1:]} — Build {candidate['version_code']}",
                    "--notes-file", str(assets / "notes.md"))
                 release = confirmed_release(tag)
             release_id = release.get("id")
-            if previous_release_id is not None:
-                require(type(release_id) is int and release_id > 0 and release_id != previous_release_id,
-                        "Missing exact draft release ID")
             require(not release["prerelease"], "Stable candidate cannot use a prerelease")
             current = check_remote_assets(release, expected, allow_partial=release["draft"])
             if release["draft"]:
-                if previous_release_id is not None:
-                    require_predecessor(previous_release_id)
-                    verify_tag(candidate)
-                    require({name: "sha256:" + digest(assets / name) for name in ASSETS} == expected,
-                            "Verified publication bytes changed before draft upload")
                 missing = [str(assets / name) for name in sorted(expected.keys() - current.keys())]
                 if missing:
                     gh("release", "upload", tag, *missing, "--repo", REPO)
@@ -334,11 +410,8 @@ def publish(candidate, assets, attempts=3, *, before_promote=None):
                     build99.verify_latest(candidate, api, verify_tag, check_remote_assets)
                 if before_promote is not None:
                     before_promote()
-                if previous_release_id is not None:
-                    require_predecessor(previous_release_id)
                 gh("release", "edit", tag, "--draft=false", "--latest", "--repo", REPO)
-            latest = confirmed_release(tag, expected, stable=True, release_id=release_id,
-                                       previous_release_id=previous_release_id)
+            latest = confirmed_release(tag, expected, stable=True, release_id=release_id)
             require(not latest["draft"] and not latest["prerelease"] and latest["tag_name"] == tag,
                     "Candidate is not the latest stable release")
             check_remote_assets(latest, expected)

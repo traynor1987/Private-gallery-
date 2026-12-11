@@ -15,6 +15,7 @@ if [[ "${GITHUB_REF:-}" == "$pr_first" || "${GITHUB_WORKFLOW_REF:-}" == "$whats_
     esac
 fi
 if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_REF:-}" == refs/heads/review/novaos-build102-security ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
     case "$surface:${GITHUB_JOB:-}" in
         vpn:final_four) exec bash scripts/verify_novaos_security_context.sh final_four ;;

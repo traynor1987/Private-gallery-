@@ -409,6 +409,7 @@ def main():
         require(receipt['installed_apk_sha256'] == candidate['apk_sha256'],
                 f'Installed Build {code} bytes differ from the signed upgrade')
     if code == 102:
+        verify_candidate_release(candidate, public_release(args.output), args.output)
         receipt.update(release_id=release['id'], baseline_release_id=BUILD101_RELEASE,
                        baseline_sha256=candidate['baseline_sha256'])
     (args.output / 'live-upgrade.json').write_text(json.dumps(receipt, indent=2)+'\n')
