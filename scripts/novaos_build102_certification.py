@@ -1,16 +1,22 @@
-"""Verify Build 102 unsigned certification evidence and the published Build 101 baseline.
+"""Generate or verify Build 102 unsigned evidence and its published Build 101 baseline.
 
 This read-only intake sub-gate issues no rehearsal, signer or publication authority.
 The future protected caller must supply its own approved exact source and evidence pins.
 """
 
+import argparse
 from functools import partial
 from hashlib import sha256
+import os
+from pathlib import Path
+import sys
 
 from collect_novaos_security_shards import (
     BUILD102_PREVIEW_ARTIFACT, BUILD102_PREVIEW_BRANCH, BUILD102_PREVIEW_SHOTS, BUILD102_PREVIEW_STEPS,
-    BUILD102_PREVIEW_UPLOAD, BUILD102_PREVIEW_WORKFLOW, read_preview,
+    BUILD102_PREVIEW_UPLOAD, BUILD102_PREVIEW_WORKFLOW, owner_run, read_preview,
 )
+from collect_novaos_whats_up_pr_first import GitHub
+from novaos_build100_admission import canonical_json
 from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, require
 from novaos_build101_admission import AGGREGATE_JOB, AGGREGATE_STEPS, check_shards, object_fields, verified_payload
@@ -21,6 +27,7 @@ from novaos_release_dispatch import owner
 from novaos_security_shard_evidence import BUILD102_BRANCH, WORKFLOW_PATH
 
 PIN_FIELDS = {"workflow_id", "workflow_sha256", "run", "attempt", "job", "id", "sha256"}
+AGGREGATE_ARTIFACT = "novaos-security-aggregate-attempt-{attempt}"
 AGGREGATE_UPLOAD = "Retain aggregate evidence"
 
 
@@ -76,7 +83,7 @@ def verify_certification(api, repo, *, source, tree, evidence_bytes, evidence_sh
         api, repo, plan["security_shards"], source, tree, WORKFLOW_PATH, BUILD102_BRANCH, AGGREGATE_JOB, AGGREGATE_STEPS,
     )
     require(owner(run.get("actor")) and owner(run.get("triggering_actor")), "Build 102 security run lacks the authenticated owner push")
-    name = f"novaos-security-aggregate-attempt-{pin.attempt}"
+    name = AGGREGATE_ARTIFACT.format(attempt=pin.attempt)
     payload = artifact(api, run, job, pin, name, AGGREGATE_UPLOAD, {RECEIPT}, 1 << 20)
     report = parse(payload[RECEIPT])
     require(type(report.get("schema")) is int and report["schema"] == 1 and report.get("decision") == "PASS"
@@ -91,3 +98,52 @@ def verify_certification(api, repo, *, source, tree, evidence_bytes, evidence_sh
             "certification_sha256": evidence_sha256, "focused_run": focused["id"], "security_run": run["id"],
             "baseline_release": PUBLISHED_RELEASE,
             "baseline_source": PUBLISHED_SOURCE, "baseline_sha256": PUBLISHED_SHA256}
+
+
+def observed_pin(api, repo, source, tree, run_id, workflow, branch, job_name, steps, artifact_name):
+    run = owner_run(api, run_id, source, tree, branch, workflow, completed=True)
+    job = latest_job(api, run, job_name, steps)
+    attempt = run["run_attempt"]
+    require(job["run_attempt"] == attempt, f"{job_name} did not run in the current Actions attempt")
+    name = artifact_name.format(attempt=attempt)
+    catalog = paged_items(api, f"actions/runs/{run_id}/artifacts", "artifacts")
+    matches = [row for row in catalog if row.get("name") == name]
+    require(len(matches) == 1 and matches[0].get("expired") is False, f"Missing or competing current artifact: {name}")
+    digest = matches[0].get("digest")
+    require(isinstance(digest, str) and digest.startswith("sha256:") and is_sha(digest[7:], 64),
+            f"Missing exact archive digest: {name}")
+    return {"workflow_id": run["workflow_id"], "workflow_sha256": sha256(git(repo, "show", f"{source}:{workflow}")).hexdigest(),
+            "run": run_id, "attempt": attempt, "job": job["id"], "id": matches[0]["id"], "sha256": digest[7:]}
+
+
+def render_plan(api, repo, *, source, tree, focused_run, security_run):
+    """Read the two pinned runs and emit canonical evidence only after full verification."""
+    require(is_sha(source) and is_sha(tree) and commit_tree(repo, source) == tree, "Expected the exact local candidate tree")
+    require(all(positive_int(run) for run in (focused_run, security_run)) and focused_run != security_run,
+            "Expected distinct focused and security run IDs")
+    scope = git(repo, "show", f"{source}:{MANIFEST}")
+    focused = observed_pin(api, repo, source, tree, focused_run, BUILD102_PREVIEW_WORKFLOW, BUILD102_PREVIEW_BRANCH,
+                           "preview", BUILD102_PREVIEW_STEPS, BUILD102_PREVIEW_ARTIFACT)
+    shards = observed_pin(api, repo, source, tree, security_run, WORKFLOW_PATH, BUILD102_BRANCH,
+                          AGGREGATE_JOB, AGGREGATE_STEPS, AGGREGATE_ARTIFACT)
+    raw = canonical_json({"schema": 1, "source": source, "tree": tree, "scope_sha256": sha256(scope).hexdigest(),
+                          "focused": focused, "security_shards": shards})
+    verify_certification(api, repo, source=source, tree=tree, evidence_bytes=raw, evidence_sha256=sha256(raw).hexdigest())
+    return raw
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", required=True, type=Path, help="Local checkout containing the exact candidate object")
+    parser.add_argument("--source", required=True, help="Full candidate commit SHA")
+    parser.add_argument("--tree", required=True, help="Full candidate tree SHA")
+    parser.add_argument("--focused-run", required=True, type=int)
+    parser.add_argument("--security-run", required=True, type=int)
+    args = parser.parse_args()
+    api = GitHub(os.environ.pop("GH_TOKEN", ""))
+    sys.stdout.buffer.write(render_plan(api, args.repo, source=args.source, tree=args.tree,
+                                        focused_run=args.focused_run, security_run=args.security_run))
+
+
+if __name__ == "__main__":
+    main()
