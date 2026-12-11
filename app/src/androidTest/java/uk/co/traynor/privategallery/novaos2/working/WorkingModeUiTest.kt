@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2.working
 
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -9,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,16 +19,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import java.io.File
 import java.time.ZonedDateTime
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
@@ -89,6 +95,37 @@ class WorkingModeUiTest {
         } finally { persisted.clear() }
     }
 
+    @Test fun coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools() {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        val maps = LauncherApp("com.google.android.apps.maps/.Main", "com.google.android.apps.maps", "Test Maps")
+        val music = LauncherApp("com.spotify.music/.Main", "com.spotify.music", "Test Music")
+        val gig = LauncherApp("com.ubercab.driver/.Main", "com.ubercab.driver", "Test Gig App")
+        val launches = mutableListOf<LauncherApp>()
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+                shortcuts = mapOf(
+                    WorkingShortcut.NAVIGATION to maps.component,
+                    WorkingShortcut.AUDIO to music.component,
+                    WorkingShortcut.ROAD_INFORMATION to gig.component,
+                ),
+            ).encode().toString())
+            show(apps = listOf(maps, music, gig), launch = { launches += it; true })
+
+            val navigation = compose.onNodeWithTag("driving-shortcut-navigation")
+            compose.waitUntil(10_000) { navigation.isDisplayed() }
+            compose.onNodeWithText(maps.label).assertIsDisplayed()
+            navigation.assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
+            compose.onNodeWithTag("driving-shortcut-audio").performScrollTo()
+                .assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
+            compose.onNodeWithText(music.label).assertIsDisplayed()
+            compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
+            compose.onNodeWithTag("driving-shortcut-road_information").assertDoesNotExist()
+            compose.onNodeWithText("Work apps").assertDoesNotExist()
+        } finally { persisted.clear() }
+    }
+
     @Test fun innerScheduledWorkingShiftStartsOnceWithoutDriving() {
         val persisted = NovaSystemConfig(compose.activity, "working-mode")
         persisted.clear()
@@ -146,21 +183,22 @@ class WorkingModeUiTest {
         return (0 until childCount).firstNotNullOfOrNull { getChildAt(it).dialogWindow() }
     }
 
-    private fun show(wide: Boolean = false) {
+    private fun show(wide: Boolean = false, apps: List<LauncherApp> = emptyList(), launch: (LauncherApp) -> Boolean = { false }) {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
             PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
-                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, drivingHost(wide))
+                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, drivingHost(wide, apps, launch))
             }
         }
     }
 
-    private fun drivingHost(wide: Boolean = false) = NovaSystemHost(NovaLauncherState(), emptyList(), emptyMap(),
+    private fun drivingHost(wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean) =
+        NovaSystemHost(NovaLauncherState(), apps, emptyMap(),
         LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
             selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> }),
         wide = wide, available = setOf(NovaSystemId.WORKING), onBack = {}, open = { false },
-        platform = LauncherNovaSystemsActions({ true }, { false }, { false }, { false }, { false }),
+        platform = LauncherNovaSystemsActions({ true }, launch, { false }, { false }, { false }),
     )
 }

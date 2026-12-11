@@ -8,11 +8,13 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -241,12 +246,16 @@ internal fun NovaWorkingMode(host: NovaSystemHost) {
             }
         } else if (driving) {
             DrivingReadout(location, elapsedNow)
-            DrivingShortcut("Navigation", target(WorkingShortcut.NAVIGATION), Icons.Default.Navigation) {
+            DrivingShortcut(WorkingShortcut.NAVIGATION, "Navigation", target(WorkingShortcut.NAVIGATION), Icons.Default.Navigation) {
                 open(WorkingShortcut.NAVIGATION)
             }
-            DrivingShortcut("Music", target(WorkingShortcut.AUDIO), Icons.Default.MusicNote) { open(WorkingShortcut.AUDIO) }
+            DrivingShortcut(WorkingShortcut.AUDIO, "Music", target(WorkingShortcut.AUDIO), Icons.Default.MusicNote) {
+                open(WorkingShortcut.AUDIO)
+            }
             target(WorkingShortcut.ROAD_INFORMATION)?.let { roadApp ->
-                DrivingShortcut("Road information", roadApp, Icons.Default.Speed) { open(WorkingShortcut.ROAD_INFORMATION) }
+                DrivingShortcut(WorkingShortcut.ROAD_INFORMATION, "Road information", roadApp, Icons.Default.Speed) {
+                    open(WorkingShortcut.ROAD_INFORMATION)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = ::emergencyPhone, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
@@ -449,13 +458,46 @@ private fun ShiftSummary(duration: Long?, totals: WorkTotals) {
 }
 
 @Composable
-private fun DrivingShortcut(label: String, app: LauncherApp?, fallback: ImageVector, onOpen: () -> Unit) {
-    OutlinedButton(onClick = onOpen, enabled = app != null, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        if (app != null) LauncherAppIcon(app, Modifier.size(38.dp)) else Icon(fallback, null, Modifier.size(32.dp))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            Text(app?.label ?: "Set up while parked", style = MaterialTheme.typography.bodySmall)
+private fun DrivingShortcut(
+    slot: WorkingShortcut,
+    label: String,
+    app: LauncherApp?,
+    fallback: ImageVector,
+    onOpen: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (badge, badgeText) = when (slot) {
+        WorkingShortcut.NAVIGATION -> colors.primaryContainer to colors.onPrimaryContainer
+        WorkingShortcut.AUDIO -> colors.tertiaryContainer to colors.onTertiaryContainer
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
+    }
+    Button(
+        onClick = onOpen,
+        enabled = app != null,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.surfaceContainerHigh,
+            contentColor = colors.onSurface,
+            disabledContainerColor = colors.surfaceContainer,
+            disabledContentColor = colors.onSurfaceVariant,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp)
+            .testTag("driving-shortcut-${slot.name.lowercase(Locale.ROOT)}"),
+    ) {
+        Surface(Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = badge, contentColor = badgeText) {
+            Box(contentAlignment = Alignment.Center) {
+                if (app != null) LauncherAppIcon(app, Modifier.size(48.dp))
+                else Icon(fallback, null, Modifier.size(30.dp))
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(app?.label ?: "Set up while parked", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (app != null) {
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(20.dp), tint = badgeText)
         }
     }
 }

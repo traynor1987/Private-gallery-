@@ -32,7 +32,8 @@ class WhatsUpLauncherTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
         if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
-            method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts") 398 to 880 else null
+            method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
+            method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -113,6 +114,19 @@ class WhatsUpLauncherTest {
             assertFalse(rows.getValue(held.id).reviewed)
             assertTrue(rows.getValue(held.id).whatsUpRead)
         }
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            compose.onNodeWithText("Held fixture").assertDoesNotExist()
+            unlock()
+            waitFor("Held fixture")
+            compose.onAllNodesWithTag("whats-up-unread-count").assertCountEquals(1)
+            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
+            compose.onNodeWithText("Overview").performClick()
+            compose.onNodeWithTag("whats-up-overview-new").assertTextEquals("1")
+            compose.onNodeWithTag("whats-up-overview-total").assertTextEquals("2")
+            compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
+            compose.onNodeWithText(heldBody, substring = true).assertDoesNotExist()
+        }
     }
 
     @Test fun overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts() = fixture {
@@ -148,6 +162,14 @@ class WhatsUpLauncherTest {
 
                 compose.onNodeWithText("Conceal all").performClick()
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
+                backToConversations()
+                compose.onNodeWithText("Dual Messenger").performClick()
+                selectConversation(name)
+                waitFor("Good evening!")
+                backToConversations()
+                compose.onNodeWithText("Main WhatsApp").performClick()
+                selectConversation(name)
+                compose.onNodeWithText(normalBody).assertDoesNotExist()
                 compose.onNodeWithText("Reveal all").performClick()
                 waitFor(normalBody)
                 compose.onNodeWithText(heldBody).assertDoesNotExist()
@@ -157,6 +179,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
                 compose.onNodeWithTag("whats-up-overview-new").assertTextEquals("0")
                 compose.onNodeWithTag("whats-up-overview-total").assertTextEquals("2")
+                compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
+                compose.onNodeWithText(heldBody, substring = true).assertDoesNotExist()
                 compose.onNodeWithText("Dual Messenger").performClick()
                 compose.onNodeWithText("Open a verified one-to-one conversation to add a trusted contact.").assertIsDisplayed()
                 compose.onNodeWithText("Conversations").performClick()
@@ -164,7 +188,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText("Trust contact").assertIsDisplayed()
 
                 backToConversations()
-                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithText("Overview").performClick()
+                compose.onNodeWithText("Manage").performClick()
                 compose.onNodeWithTag("whats-up-settings").assertIsDisplayed()
                 compose.onNodeWithText("No trusted contacts for this account").assertIsDisplayed()
                 compose.onNodeWithText("Main WhatsApp").performClick()
@@ -174,6 +199,35 @@ class WhatsUpLauncherTest {
             }
         } finally {
             store.setWhatsUpContactTrusted(setOf(trustedKey), false)
+        }
+    }
+
+    @Test fun settingsSaveEachNotificationRoutingChoice() = fixture {
+        val prefs = GuardianSafeNotifications.prefs(context)
+        val previous = prefs.getString("alert_routing", null)
+        try {
+            check(prefs.edit().remove("alert_routing").commit())
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
+                unlock()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithText(GuardianAlertRouting.SMART.label).assertIsSelected()
+                for (choice in listOf(GuardianAlertRouting.CLASSIC, GuardianAlertRouting.SMART, GuardianAlertRouting.WHATS_UP)) {
+                    compose.onNodeWithText(choice.label).performClick().assertIsSelected()
+                    assertEquals(choice, GuardianSafeNotifications.alertRouting(context))
+                }
+            }
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithText(GuardianAlertRouting.WHATS_UP.label).assertIsSelected()
+            }
+        } finally {
+            val edit = prefs.edit()
+            if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
+            check(edit.commit())
         }
     }
 
@@ -195,12 +249,16 @@ class WhatsUpLauncherTest {
         val viewable = seed("shortcut:morgan", "Morgan Tate", now - 70_000, "Can we talk about yesterday?", now)
         seed("shortcut:morgan", "Morgan Tate", now - 60_000, "See you later.", now)
         val remainsHidden = seed("shortcut:morgan", "Morgan Tate", now - 50_000, "After everything I have done for you.", now)
-        seed("shortcut:cycling", "Sunday cycling", now - 160_000, "Thanks!", now)
-        seed("shortcut:alex", "Alex Reyes", now - 240_000, "Have a good day!", now)
+        seed("shortcut:cycling", "Sunday cycling", now - 160_000, "Thanks!", now,
+            witness = GuardianWhatsUpIdentity(group = true, groupName = "Sunday cycling"))
+        val alexPerson = "person-key:fictional-alex"
+        seed("shortcut:alex", "Alex Reyes", now - 240_000, "Have a good day!", now,
+            witness = GuardianWhatsUpIdentity(group = false, directAliases = setOf(alexPerson)))
         seed("shortcut:robin", "Robin Nolan", yesterday - 60_000, "Nice to hear from you!", now)
         seed("shortcut:jamie", "Jamie Lee", now - 2_000, "Good evening!", now,
             account = "DUAL_MESSENGER", profile = 10L)
         val isPreview = InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true"
+        val previewTrust = setOf(GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, 0, alexPerson), "MAIN_WHATSAPP"))
         val previousSize = displayOverride("size")
         val previousDensity = displayOverride("density")
         try {
@@ -214,8 +272,13 @@ class WhatsUpLauncherTest {
                 if (isPreview) assertTrue(screenshotPreference.setAllowed(true))
                 preview("cover-conversations")
                 if (isPreview) {
+                    selectConversation("Alex Reyes")
+                    compose.onNodeWithText("Trust contact").performClick()
+                    waitFor("Trusted contact")
+                    backToConversations()
                     compose.onNodeWithText("Overview").performClick()
                     compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
+                    compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
                     preview("cover-overview")
                     compose.onNodeWithText("Conversations").performClick()
                 }
@@ -264,8 +327,12 @@ class WhatsUpLauncherTest {
                 }
             }
         } finally {
-            shell("wm size $previousSize")
-            shell("wm density $previousDensity")
+            try {
+                if (isPreview) store.setWhatsUpContactTrusted(previewTrust, false)
+            } finally {
+                shell("wm size $previousSize")
+                shell("wm density $previousDensity")
+            }
         }
     }
 

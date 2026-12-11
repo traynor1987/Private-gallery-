@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.novaos2
 import android.media.session.MediaSession
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +18,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,7 +34,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -76,6 +80,10 @@ import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
 import uk.co.traynor.privategallery.launcher.LauncherTheme
 import uk.co.traynor.privategallery.launcher.forLauncherApp
+
+private val modeTiles = listOf(ControlTile.WORKING, ControlTile.DESKTOP)
+private val protectionTiles = listOf(ControlTile.SANCTUARY, ControlTile.PRIVACY)
+private val featuredTiles = modeTiles + protectionTiles
 
 @Composable
 internal fun NovaControlCentre(host: NovaSystemHost) {
@@ -256,19 +264,28 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
 
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().testTag(if (host.wide) "control-centre-inner" else "control-centre-cover")) {
-        TextButton(
-            onClick = {
-                expanded = !expanded
-                editing = false
-                selectingApps = false
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(
+                onClick = {
+                    expanded = !expanded
+                    editing = false
+                    selectingApps = false
+                    scope.launch { scroll.scrollTo(0) }
+                },
+                modifier = Modifier.testTag("control-panel-expansion").semantics {
+                    stateDescription = if (expanded) "Expanded" else "Collapsed"
+                },
+            ) {
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                Text(if (expanded) "Collapse controls" else "Expand controls", Modifier.padding(start = 4.dp))
+            }
+            if (expanded) TextButton(enabled = current != null && !saving && foreground, onClick = {
+                editing = !editing
+                if (!editing) selectingApps = false
                 scope.launch { scroll.scrollTo(0) }
-            },
-            modifier = Modifier.padding(horizontal = 16.dp).testTag("control-panel-expansion").semantics {
-                stateDescription = if (expanded) "Expanded" else "Collapsed"
-            },
-        ) {
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-            Text(if (expanded) "Collapse controls" else "Expand controls", Modifier.padding(start = 6.dp))
+            }) {
+                Text(if (editing) "Done" else "Arrange quick actions")
+            }
         }
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll)
@@ -281,70 +298,99 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                 if (!loading) Text("Control Centre could not read its saved settings.")
                 return@body
             }
-            val placement = current.placement(host.wide)
-            val deviceControls: @Composable () -> Unit = {
-                NovaSystemSection("Quick actions") {
-                    if (expanded) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(enabled = !saving && foreground, onClick = {
-                            editing = !editing
-                            if (!editing) selectingApps = false
-                        }) { Text(if (editing) "Done" else "Arrange quick actions") }
-                    }
-                    if (expanded && editing) ControlLayoutEditor(
-                        placement, available, host.wide, !saving, { change ->
-                            save(current.changePlacement(host.wide, change))
-                        },
-                    )
-                    else {
-                        val shown = placement.visible(available)
-                        ControlTileGrid(shown, status, host, foreground, ::act)
-                        if (ControlTile.FLASHLIGHT in shown && status != null && status?.torchOn == null) {
-                            Text("The flashlight is unavailable.", style = MaterialTheme.typography.bodySmall)
+            val savedPlacement = current.placement(host.wide)
+            val standardOrder = savedPlacement.order == ControlTile.entries
+            val placement = if (standardOrder) savedPlacement.copy(
+                order = featuredTiles + savedPlacement.order.filterNot(featuredTiles::contains),
+            ) else savedPlacement
+            val shown = placement.visible(available)
+            val grouped = standardOrder && expanded
+            val quickTiles = if (grouped) shown.filterNot(featuredTiles::contains) else shown
+            val deviceControls: @Composable () -> Unit = device@{
+                if (expanded && editing) {
+                    NovaSystemSection("Quick actions") {
+                        ControlLayoutEditor(placement, available, host.wide, !saving) { change ->
+                            save(current.changePlacement(host.wide) { change(placement) })
                         }
                     }
+                    return@device
                 }
-                NovaSystemSection("Device") {
-                    ControlSystemStatus(status) { act(ControlTile.INTERNET) }
-                    if (expanded && window != null && brightness != null) {
-                        Text("NovaOS window brightness")
-                        Slider(
-                            value = (brightness ?: .04f).coerceAtLeast(.04f),
-                            valueRange = .04f..1f,
-                            enabled = foreground,
-                            onValueChange = { requested ->
-                                if (permitted()) {
-                                    if (restoredBrightness == null) restoredBrightness = window.attributes.screenBrightness
-                                    brightness = requested
-                                    window.attributes = window.attributes.apply { screenBrightness = requested }
-                                }
-                            },
-                            modifier = Modifier.testTag("control-window-brightness"),
-                        )
+                if (grouped) {
+                    val modes = shown.filter(modeTiles::contains)
+                    if (modes.isNotEmpty()) {
+                        ControlLabel("Modes")
+                        ControlTileGrid(modes, status, host, foreground, ::act, featured = true)
+                    }
+                    val protection = shown.filter(protectionTiles::contains)
+                    if (protection.isNotEmpty()) {
+                        ControlLabel("Privacy")
+                        ControlTileGrid(protection, status, host, foreground, ::act, featured = true)
+                    }
+                }
+                if (!grouped) {
+                    ControlLabel("Quick actions")
+                    ControlTileGrid(quickTiles, status, host, foreground, ::act)
+                }
+                if (expanded) {
+                    ControlLabel("Display and sound")
+                    if (window != null && brightness != null) {
+                        val level = (brightness ?: .04f).coerceAtLeast(.04f)
+                        ControlSliderRow(Icons.Default.Brightness6, "NovaOS window brightness", (level * 100).roundToInt()) {
+                            Slider(
+                                value = level, valueRange = .04f..1f, enabled = foreground,
+                                onValueChange = { requested ->
+                                    if (permitted()) {
+                                        if (restoredBrightness == null) restoredBrightness = window.attributes.screenBrightness
+                                        brightness = requested
+                                        window.attributes = window.attributes.apply { screenBrightness = requested }
+                                    }
+                                },
+                                modifier = Modifier.testTag("control-window-brightness"),
+                            )
+                        }
                         if (restoredBrightness != null) TextButton(onClick = ::resetBrightness) {
                             Text("Restore previous brightness")
                         }
-                    } else if (expanded) {
+                    } else {
                         TextButton(onClick = { launchSettings(Settings.ACTION_DISPLAY_SETTINGS) }) { Text("Display settings") }
                     }
-                    if (expanded) mediaVolume?.let { volume ->
-                        Text("Media volume")
-                        Slider(
-                            value = (pendingVolume ?: volume.current).toFloat(),
-                            valueRange = volume.range.first.toFloat()..volume.range.last.toFloat(),
-                            steps = volume.range.last - volume.range.first - 1,
-                            enabled = foreground,
-                            onValueChange = { if (permitted()) pendingVolume = it.roundToInt() },
-                            onValueChangeFinished = {
-                                val requested = pendingVolume
-                                pendingVolume = null
-                                if (permitted() && requested != null && requested != volume.current) {
-                                    val actual = device.setMediaVolume(requested)
-                                    mediaVolume = actual
-                                    if (actual == null) message = "Media volume is managed by Android."
-                                }
-                            },
-                            modifier = Modifier.testTag("control-media-volume"),
-                        )
+                    mediaVolume?.let { volume ->
+                        val level = pendingVolume ?: volume.current
+                        val percentage = (level - volume.range.first) * 100f / (volume.range.last - volume.range.first)
+                        ControlSliderRow(Icons.AutoMirrored.Filled.VolumeUp, "Media volume", percentage.roundToInt()) {
+                            Slider(
+                                value = level.toFloat(),
+                                valueRange = volume.range.first.toFloat()..volume.range.last.toFloat(),
+                                steps = volume.range.last - volume.range.first - 1, enabled = foreground,
+                                onValueChange = { if (permitted()) pendingVolume = it.roundToInt() },
+                                onValueChangeFinished = {
+                                    val requested = pendingVolume
+                                    pendingVolume = null
+                                    if (permitted() && requested != null && requested != volume.current) {
+                                        val actual = device.setMediaVolume(requested)
+                                        mediaVolume = actual
+                                        if (actual == null) message = "Media volume is managed by Android."
+                                    }
+                                },
+                                modifier = Modifier.testTag("control-media-volume"),
+                            )
+                        }
+                    }
+                }
+                if (grouped) {
+                    ControlLabel("Quick actions")
+                    ControlTileGrid(quickTiles, status, host, foreground, ::act)
+                }
+                ControlSystemStatus(status) { act(ControlTile.INTERNET) }
+                if (expanded) Surface(
+                    onClick = host.onBack, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Layers, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("NovaOS Systems", style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }
@@ -430,6 +476,28 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
 }
 
 @Composable
+private fun ControlLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun ControlSliderRow(icon: ImageVector, label: String, percent: Int, slider: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, null, Modifier.size(19.dp), tint = colors.primary)
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text("$percent%", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            slider()
+        }
+    }
+}
+
+@Composable
 private fun ControlPrivacyStatus(permissions: ControlPrivacyPermissions?) {
     if (permissions == null) {
         Text("NovaOS permissions unavailable")
@@ -454,7 +522,7 @@ private fun ControlSystemStatus(status: ControlDeviceStatus?, onInternet: () -> 
 
 @Composable
 private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatus?, host: NovaSystemHost,
-    enabled: Boolean, onAction: (ControlTile) -> Unit) {
+    enabled: Boolean, onAction: (ControlTile) -> Unit, featured: Boolean = false) {
     if (order.isEmpty()) Text("No quick actions shown. Use Arrange quick actions to add one.")
     order.chunked(2).forEach { tiles ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -465,12 +533,18 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
                     else -> false
                 }
                 val colors = MaterialTheme.colorScheme
+                val (background, foregroundColor) = when {
+                    active || featured && tile == ControlTile.SANCTUARY -> colors.primaryContainer to colors.onPrimaryContainer
+                    featured && tile == ControlTile.DESKTOP -> colors.tertiaryContainer to colors.onTertiaryContainer
+                    featured && tile == ControlTile.PRIVACY -> colors.secondaryContainer to colors.onSecondaryContainer
+                    else -> colors.surfaceContainerHigh to colors.onSurface
+                }
                 Surface(
                     onClick = { onAction(tile) },
                     enabled = enabled && (tile != ControlTile.FLASHLIGHT || status?.torchOn != null),
                     shape = RoundedCornerShape(15.dp),
-                    color = if (active) colors.primaryContainer else colors.surfaceContainerHigh,
-                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
+                    color = background,
+                    contentColor = foregroundColor,
                     modifier = Modifier.weight(1f).testTag("control-tile-${tile.name.lowercase()}")
                         .semantics {
                             when (tile) {
@@ -484,16 +558,28 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
                             }
                         },
                 ) {
-                    Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(tile.icon(), null, Modifier.size(19.dp))
-                        Text(tile.label(status, host), style = MaterialTheme.typography.labelLarge)
+                    Column(Modifier.heightIn(min = if (featured) 65.dp else 49.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(tile.icon(), null, Modifier.size(19.dp))
+                            Text(tile.label(status, host), style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (featured) Text(tile.detail(), Modifier.padding(start = 27.dp, top = 2.dp),
+                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
             if (tiles.size == 1) Box(Modifier.weight(1f))
         }
     }
+}
+
+private fun ControlTile.detail(): String = when (this) {
+    ControlTile.WORKING -> "Driving and shifts"
+    ControlTile.DESKTOP -> "Inner workspace"
+    ControlTile.SANCTUARY -> "Protection controls"
+    ControlTile.PRIVACY -> "App permissions"
+    else -> ""
 }
 
 @Composable
@@ -594,7 +680,7 @@ private fun ControlTile.icon() = when (this) {
     ControlTile.FLASHLIGHT -> Icons.Default.FlashlightOn
     ControlTile.ROTATION -> Icons.Default.ScreenRotation
     ControlTile.SANCTUARY -> Icons.Default.NightsStay
-    ControlTile.WORKING -> Icons.Default.Work
+    ControlTile.WORKING -> Icons.Default.DirectionsCar
     ControlTile.THEME -> Icons.Default.Palette
     ControlTile.PRIVACY -> Icons.Default.Security
     ControlTile.DESKTOP -> Icons.Default.DesktopWindows

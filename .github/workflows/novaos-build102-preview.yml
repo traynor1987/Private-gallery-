@@ -11,7 +11,7 @@ jobs:
   preview:
     if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -40,12 +40,13 @@ jobs:
             --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
             --tests '*WorkingStateTest' --tests '*DesktopLayoutTest' --tests '*ControlCentreLayoutTest' \
             --tests '*LauncherCellGridTest' --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' \
-            -PnovaosBuild102Preview=true -Pkotlin.incremental=false --no-daemon --console=plain
+            -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
+            -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Prepare a disposable Android 17 emulator
         run: |
           sudo chmod 666 /dev/kvm
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
-      - name: Capture the fictional Android preview
+      - name: Run focused Android UI checks and capture the fictional preview
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'
@@ -62,7 +63,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
           script: bash scripts/run_novaos_build102_preview.sh
-      - name: Retain verified fictional Android screenshots
+      - name: Retain verified Android UI results and fictional screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-build102-fictional-preview
@@ -76,7 +77,9 @@ jobs:
           name: novaos-build102-fictional-preview-diagnostics
           path: |
             app/build/build102-preview/*.txt
+            app/build/build102-preview/debug-inputs.sha256
             app/build/build102-preview/android17-sdk.json
+            app/build/build102-preview/functional-tests
             app/build/outputs/androidTest-results/connected/debug
             app/build/test-results/testDebugUnitTest
           if-no-files-found: ignore

@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -193,7 +195,7 @@ private fun WhatsUpList(
                     style = MaterialTheme.typography.headlineMedium)
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "What’s Up settings") }
             }
-            Text("Incoming messages captured on this device",
+            Text(if (showOverview) "Your captured activity" else "Incoming messages captured on this device",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = !showOverview, onClick = { onOverview(false) }, label = { Text("Conversations") })
@@ -203,7 +205,7 @@ private fun WhatsUpList(
         }
         failure?.let { WhatsUpError(it) }
         if (showOverview) {
-            WhatsUpOverview(entries, trusted, onSelect)
+            WhatsUpOverview(entries, trusted, onSelect, onSettings)
             return@Column
         }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("whats-up-conversations"),
@@ -300,39 +302,89 @@ private fun WhatsUpSettings(
 @Composable
 private fun WhatsUpOverview(
     entries: List<WhatsUpConversationEntry>, trusted: Set<GuardianTrustedContactKey>, onSelect: (WhatsUpConversationEntry) -> Unit,
+    onManage: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val trustedEntries = entries.filter { entry -> entry.trustKeys.any { it in trusted } }
+    val recent = entries.asSequence().filter { entry -> entry.trustKeys.none(trusted::contains) }.take(5).toList()
+    val protected = entries.firstNotNullOfOrNull { entry ->
+        val count = entry.messages.count { it.section == GuardianInboxSection.COOLING || it.whatsUpHeld }
+        count.takeIf { it > 0 }?.let { entry to it }
+    }
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-overview"),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WhatsUpOverviewCount("New", entries.sumOf { it.unreadCount }, Modifier.weight(1f),
-                    MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                    colors.primaryContainer, colors.onPrimaryContainer)
                 WhatsUpOverviewCount("Total", entries.sumOf { it.count }, Modifier.weight(1f),
-                    MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface)
+                    colors.surfaceContainerHigh, colors.onSurface)
             }
-            Text("${entries.size} captured conversations", Modifier.padding(top = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        item { Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), tint = colors.primary)
+                Text("Trusted contacts", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onManage) { Text("Manage") }
+            }
+        }
         items(trustedEntries, key = { it.stableId }) { entry ->
-            ListItem(headlineContent = { Text(entry.title) },
-                supportingContent = { Text("${entry.unreadCount} new · ${entry.count} total") },
-                leadingContent = { WhatsUpAvatar(entry) },
-                modifier = Modifier.clickable { onSelect(entry) })
+            WhatsUpOverviewConversation(entry, "Trusted contact") { onSelect(entry) }
         }
         if (trustedEntries.isEmpty()) item {
-            Text("Open a verified one-to-one conversation to add a trusted contact.")
+            Text("Open a verified one-to-one conversation to add a trusted contact.",
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        val recent = entries.filterNot { it in trustedEntries }.take(5)
+        protected?.let { (entry, count) ->
+            item {
+                Surface(onClick = { onSelect(entry) }, modifier = Modifier.fillMaxWidth().testTag("whats-up-overview-protected"),
+                    shape = RoundedCornerShape(16.dp), color = colors.tertiaryContainer,
+                    contentColor = colors.onTertiaryContainer) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Protected messages", style = MaterialTheme.typography.titleSmall)
+                            Text("${entry.title} · $count hidden", style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("Open conversation", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
         if (recent.isNotEmpty()) item {
             Text("Recent conversations", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         }
         items(recent, key = { it.stableId }) { entry ->
-            ListItem(headlineContent = { Text(entry.title) },
-                supportingContent = { Text("${entry.unreadCount} new · ${entry.count} total") },
-                leadingContent = { WhatsUpAvatar(entry) },
-                modifier = Modifier.clickable { onSelect(entry) })
+            WhatsUpOverviewConversation(entry, if (entry.key.group == true) "Group" else null) { onSelect(entry) }
+        }
+    }
+}
+
+@Composable
+private fun WhatsUpOverviewConversation(entry: WhatsUpConversationEntry, category: String?, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val time = if (dateOf(entry.messageAt) == LocalDate.now()) timeOf(entry.messageAt) else dateLabel(dateOf(entry.messageAt))
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WhatsUpAvatar(entry)
+                Column(Modifier.weight(1f)) {
+                    Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(category, time).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Surface(shape = CircleShape, color = if (entry.unreadCount > 0) colors.primaryContainer else colors.surfaceContainerHighest,
+                    contentColor = if (entry.unreadCount > 0) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                    Text("${entry.unreadCount} new · ${entry.count} total", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            Text(entry.preview?.let { "Latest · $it" } ?: entry.status, style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -343,7 +395,8 @@ private fun WhatsUpOverviewCount(
     containerColor: Color, contentColor: Color,
 ) {
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = containerColor, contentColor = contentColor) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(count.toString(), Modifier.testTag("whats-up-overview-${label.lowercase()}"),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(label, style = MaterialTheme.typography.labelLarge)

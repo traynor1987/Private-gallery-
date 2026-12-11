@@ -147,6 +147,8 @@ class NovaLauncher70UiTest {
         compose.onNodeWithContentDescription("Launcher menu").performClick()
         compose.onNodeWithText("Edit Home").performClick()
         val editor = compose.onNodeWithTag("launcher-layout-editor")
+        editor.performScrollToNode(hasTestTag("launcher-edit-list-controls"))
+        compose.onNodeWithTag("launcher-edit-list-controls").performClick()
         editor.performScrollToNode(hasTestTag("launcher-drag-page-0"))
         compose.onNodeWithTag("launcher-drag-page-0").performTouchInput {
             down(center)
@@ -239,7 +241,9 @@ class NovaLauncher70UiTest {
         compose.onNodeWithTag("launcher-app-${hidden.component}").assertDoesNotExist()
         compose.onNodeWithContentDescription("Launcher menu").performClick()
         compose.onNodeWithText("Edit Home").performClick()
-        compose.onNodeWithText("Add page").performClick()
+        val editor = compose.onNodeWithTag("launcher-layout-editor")
+        editor.performScrollToNode(hasTestTag("launcher-home-add-page"))
+        compose.onNodeWithTag("launcher-home-add-page").performClick()
         compose.onNodeWithTag("launcher-layout-page").assertTextEquals("Page 2 of 2")
         compose.runOnIdle {
             assertEquals(2, state.layout(wide).pages.size)
