@@ -348,13 +348,19 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     fun knowledgeValidation(
         scope: NovaBrainValidationScope = NovaBrainValidationScope.CONVERSATION,
     ): NovaBrainValidation? = synchronized(lock) {
+        readKnowledgeValidation(scope)
+    }
+
+    private fun readKnowledgeValidation(
+        scope: NovaBrainValidationScope, archiveRows: List<JSONObject>? = null,
+    ): NovaBrainValidation? {
         val result = validationArchive().read().singleOrNull {
             it.optString("scope", NovaBrainValidationScope.CONVERSATION.name) == scope.name
-        } ?: return@synchronized null
-        val rows = retainedRows(GuardianCapture.retention(context), System.currentTimeMillis())
-        if (result.getString("model") != validationModel(examples(rows), trainingSourceIds(rows))) return@synchronized null
+        } ?: return null
+        val rows = archiveRows ?: retainedRows(GuardianCapture.retention(context), System.currentTimeMillis())
+        if (result.getString("model") != validationModel(examples(rows), trainingSourceIds(rows))) return null
         val metrics = result.getJSONObject("categoryResults")
-        NovaBrainValidation(
+        return NovaBrainValidation(
             result.getInt("conversations"), result.getInt("upsetting"), result.getInt("ordinary"),
             result.getDouble("precision"), result.getDouble("recall"), result.getDouble("patternRecall"),
             result.getDouble("calibration"), result.getDouble("coverage"), result.getDouble("improvement"),
@@ -758,6 +764,29 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             writeArchive(rows)
         }
         true
+    }
+
+    /** The decision and preview body must come from the same current archive read. */
+    fun automaticAlertPreview(
+        selected: GuardianInboxRow, days: Int, now: GuardianInboxClock, mode: GuardianPresentationMode,
+    ): String? = synchronized(lock) {
+        val conversation = selected.conversation?.takeIf { it.app == GUARDIAN_WHATSAPP } ?: return@synchronized null
+        val rows = retainedRows(days, now.wall)
+        val stored = rows.firstOrNull { it.getString("id") == selected.id && !it.optBoolean("deleted") }
+            ?: return@synchronized null
+        val current = inboxRow(stored, now, days)
+        if (current.conversation != conversation || current.captureAccount != selected.captureAccount) return@synchronized null
+        val eligible = current.section == GuardianInboxSection.READY && current.ownerLabel != GuardianAssessment.UPSETTING
+        val kind = current.noticeKind()
+        if (!eligible || kind != GuardianNoticeKind.LOW) return@synchronized null
+        val routine = mode == GuardianPresentationMode.GUARDIAN && current.assessmentReason == GuardianAssessmentReason.ROUTINE
+        if (!routine) {
+            val validation = readKnowledgeValidation(NovaBrainValidationScope.CONVERSATION, rows)
+            if (!guardianAlertMayPreview(optedIn = true, eligible = eligible, kind = kind, validation = validation)) {
+                return@synchronized null
+            }
+        }
+        stored.getString("text")
     }
 
     fun revealInboxMessage(id: String, days: Int, now: GuardianInboxClock): String? = synchronized(lock) {

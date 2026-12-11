@@ -162,13 +162,9 @@ internal object GuardianSafeNotifications {
         val preview = if (optedIn && eligible && kind == GuardianNoticeKind.LOW &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).refresh() == null) {
             runCatching {
-                val routineInGuardianMode = mode == GuardianPresentationMode.GUARDIAN &&
-                    row.assessmentReason == GuardianAssessmentReason.ROUTINE
-                if (routineInGuardianMode || guardianAlertMayPreview(optedIn, eligible, kind, store.knowledgeValidation())) {
-                    store.revealInboxMessage(row.id, GuardianCapture.retention(context), guardianInboxClock(context))
-                        ?.take(320)?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
-                        ?.takeIf(String::isNotBlank)
-                } else null
+                store.automaticAlertPreview(row, GuardianCapture.retention(context), guardianInboxClock(context), mode)
+                    ?.take(320)?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+                    ?.takeIf(String::isNotBlank)
             }.getOrNull()
         } else null
         val text = listOfNotNull(sender, source).joinToString(" · ")
