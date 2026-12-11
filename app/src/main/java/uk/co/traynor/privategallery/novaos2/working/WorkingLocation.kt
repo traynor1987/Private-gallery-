@@ -44,7 +44,7 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
         if (!active || !foreground) return@produceState
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (!latestAllowed.value()) return@repeatOnLifecycle
-            if (!hasWorkingLocation(context)) {
+            if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 value = WorkingLocation(WorkingLocationStatus.PERMISSION)
                 return@repeatOnLifecycle
             }
@@ -89,9 +89,15 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                     if (subscribed) value = WorkingLocation(WorkingLocationStatus.WAITING)
                 }
             }
-            val acquired = runCatching {
+            val acquired = try {
                 manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, context.mainExecutor, listener)
-            }.isSuccess
+                true
+            } catch (_: SecurityException) {
+                value = WorkingLocation(WorkingLocationStatus.PERMISSION)
+                return@repeatOnLifecycle
+            } catch (_: RuntimeException) {
+                false
+            }
             if (acquired) {
                 value = WorkingLocation(WorkingLocationStatus.WAITING)
                 try { awaitCancellation() } finally {
