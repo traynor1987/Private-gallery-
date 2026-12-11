@@ -96,15 +96,15 @@ class WhatsUpLauncherTest {
             waitForLockScreen()
             unlock()
             waitFor("Held fixture")
-            compose.onAllNodesWithTag("whats-up-unread-count").assertCountEquals(2)
-            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
+            compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(2)
+            compose.onAllNodesWithTag("whats-up-total-count", useUnmergedTree = true).assertCountEquals(2)
             selectConversation("Held fixture")
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             backToConversations()
             compose.waitUntil(5_000) {
-                compose.onAllNodesWithTag("whats-up-unread-count").fetchSemanticsNodes().size == 1
+                compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).fetchSemanticsNodes().size == 1
             }
-            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
+            compose.onAllNodesWithTag("whats-up-total-count", useUnmergedTree = true).assertCountEquals(2)
 
             val reopenedStore = GuardianCaptureStore(context)
             val rows = reopenedStore.whatsUpRows(7, guardianInboxClock(context)).associateBy { it.id }
@@ -119,8 +119,8 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Held fixture").assertDoesNotExist()
             unlock()
             waitFor("Held fixture")
-            compose.onAllNodesWithTag("whats-up-unread-count").assertCountEquals(1)
-            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
+            compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(1)
+            compose.onAllNodesWithTag("whats-up-total-count", useUnmergedTree = true).assertCountEquals(2)
             compose.onNodeWithText("Overview").performClick()
             compose.onNodeWithTag("whats-up-overview-new").assertTextEquals("1")
             compose.onNodeWithTag("whats-up-overview-total").assertTextEquals("2")
@@ -153,7 +153,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
 
                 backToConversations()
-                compose.onNodeWithText("Main WhatsApp").performClick()
+                compose.onNodeWithText("Main").performClick().assertIsSelected()
                 selectConversation(name)
                 waitFor(normalBody)
                 compose.onNodeWithText("Trust contact").performClick()
@@ -167,7 +167,7 @@ class WhatsUpLauncherTest {
                 selectConversation(name)
                 waitFor("Good evening!")
                 backToConversations()
-                compose.onNodeWithText("Main WhatsApp").performClick()
+                compose.onNodeWithText("Main").performClick().assertIsSelected()
                 selectConversation(name)
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
                 compose.onNodeWithText("Reveal all").performClick()
@@ -192,7 +192,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText("Manage").performClick()
                 compose.onNodeWithTag("whats-up-settings").assertIsDisplayed()
                 compose.onNodeWithText("No trusted contacts for this account").assertIsDisplayed()
-                compose.onNodeWithText("Main WhatsApp").performClick()
+                compose.onNodeWithText("Main").performClick().assertIsSelected()
                 compose.onNodeWithText("Remove trust").performClick()
                 waitFor("No trusted contacts for this account")
                 assertTrue(GuardianCaptureStore(context).whatsUpTrustedContacts().isEmpty())
