@@ -126,6 +126,7 @@ internal fun LauncherLibrary(
     pinnedCategories: Set<LauncherCategory> = emptySet(),
     embedded: Boolean = false,
     searchApps: List<LauncherApp>? = null,
+    searchLaunchCounts: Map<String, Int> = emptyMap(),
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -142,6 +143,13 @@ internal fun LauncherLibrary(
     }
     val categoryGrid = rememberLazyGridState()
     val term = query.trim()
+    val matches = remember(searchCatalog, term, searchLaunchCounts) {
+        launcherLibraryMatches(searchCatalog, term, searchLaunchCounts)
+    }
+    fun submitSearch() {
+        keyboard?.hide()
+        if (term.isNotEmpty()) bestLauncherSearchMatch(matches, decisions)?.let(onApp)
+    }
     val browsingAlphabetically = alphabeticalOpen || term.isNotEmpty()
     fun closeAlphabeticalList() {
         alphabeticalOpen = false
@@ -202,6 +210,7 @@ internal fun LauncherLibrary(
                     query, { onQuery(it.take(128)) },
                     modifier = Modifier.fillMaxWidth().testTag("launcher-library-search")
                         .onFocusChanged { if (it.isFocused) alphabeticalOpen = true }
+                        .onLauncherSearchEnter(term.isNotEmpty(), ::submitSearch)
                         .border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(28.dp)),
                     placeholder = { Text("Search apps", color = Color.White.copy(alpha = .8f)) },
                     leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.White) },
@@ -213,7 +222,7 @@ internal fun LauncherLibrary(
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                     colors = TextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                         focusedContainerColor = Color.White.copy(alpha = .20f),
@@ -243,10 +252,6 @@ internal fun LauncherLibrary(
                     label = "App Library navigation",
                 ) { view ->
                     if (view.searching) {
-                        val alphabetical = remember(searchCatalog) { launcherLibraryMatches(searchCatalog, "") }
-                        val matches = remember(alphabetical, term) {
-                            if (term.isEmpty()) alphabetical else alphabetical.filter { it.matchesLibraryTerm(term) }
-                        }
                         LibraryAlphabeticalList(matches, term, appearance, decisions, gestures, onApp)
                     } else if (view.category == null) {
                         LazyVerticalGrid(
@@ -329,8 +334,8 @@ private fun LibraryAlphabeticalList(
 ) {
     val list = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
-    val sections = remember(apps) {
-        apps.groupBy { app ->
+    val sections = remember(apps, term) {
+        if (term.isNotEmpty()) emptyMap() else apps.groupBy { app ->
             val initial = Normalizer.normalize(app.label.trimStart(), Normalizer.Form.NFD).firstOrNull()
             initial?.takeIf(Char::isLetter)?.uppercaseChar()?.toString() ?: "#"
         }
@@ -356,6 +361,9 @@ private fun LibraryAlphabeticalList(
                     if (term.isEmpty()) "No available apps" else "No apps match your search",
                     Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center,
                 )
+            }
+            if (term.isNotEmpty()) items(apps, key = LauncherApp::component) { app ->
+                LibraryAppRow(app, appearance, decisions, gestures) { onApp(app) }
             }
             sections.forEach { (letter, entries) ->
                 item(key = "section:$letter") {

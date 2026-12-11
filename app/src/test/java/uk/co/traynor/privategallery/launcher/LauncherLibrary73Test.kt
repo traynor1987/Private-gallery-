@@ -3,7 +3,9 @@ package uk.co.traynor.privategallery.launcher
 import android.content.pm.ApplicationInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 
 class LauncherLibrary73Test {
     @Test fun categorizesUsingPackageMetadataAndKeepsUnknownAppsSearchable() {
@@ -52,6 +54,30 @@ class LauncherLibrary73Test {
         val personal = app("example.chat", "Chat")
         val work = personal.copy(component = "${personal.component}#42")
         assertEquals(listOf(personal, work), launcherLibraryMatches(listOf(personal, personal, work), "Chat"))
+    }
+
+    @Test fun searchRanksExactPrefixWordPartialAndAliasBeforeFrequency() {
+        val x = app("com.twitter.android", "X")
+        val prefix = app("example.xylophone", "Xylophone")
+        val word = app("example.reader", "Beta · X")
+        val partial = app("example.box", "Box")
+        val apps = listOf(partial, word, prefix, x)
+        val frequency = mapOf(partial.component to 80, word.component to 70, prefix.component to 60)
+        assertEquals(listOf(x, prefix, word, partial), launcherLibraryMatches(apps, " x ", frequency))
+
+        val twitterPrefix = app("example.reader", "Twitter Reader")
+        assertEquals(listOf(twitterPrefix, x), launcherLibraryMatches(listOf(x, twitterPrefix), "Twitter",
+            mapOf(x.component to 90)))
+        assertEquals(emptyList<LauncherApp>(), launcherLibraryMatches(listOf(partial), "Twitter"))
+    }
+
+    @Test fun searchUsesFrequencyWithinARankAndEnterSkipsBlockedIdentities() {
+        val first = app("example.alpha", "Alpha Chat")
+        val frequent = app("example.beta", "Beta Chat")
+        val ranked = launcherLibraryMatches(listOf(first, frequent), "chat", mapOf(frequent.component to 7))
+        assertEquals(listOf(frequent, first), ranked)
+        assertEquals(first, bestLauncherSearchMatch(ranked, mapOf(frequent.component to Decision.UNAPPROVED)))
+        assertNull(bestLauncherSearchMatch(ranked, ranked.associate { it.component to Decision.UNAPPROVED }))
     }
 
     @Test fun cardGridOmitsEmptyCategoriesExceptExplicitPins() {

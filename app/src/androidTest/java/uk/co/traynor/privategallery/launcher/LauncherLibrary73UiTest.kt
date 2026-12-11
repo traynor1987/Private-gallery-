@@ -199,6 +199,39 @@ class LauncherLibrary73UiTest {
         compose.runOnIdle { assertEquals(clone, launched) }
     }
 
+    @Test fun coverRanksXFirstAndSubmitsTheBestAllowedSearchResult() {
+        val x = LauncherApp("com.twitter.android/.Main", "com.twitter.android", "X")
+        val box = LauncherApp("example.box/.Main", "example.box", "Box")
+        val catalog = listOf(box, x)
+        var query by mutableStateOf("")
+        var decisions by mutableStateOf(emptyMap<String, Decision>())
+        var launched: LauncherApp? = null
+        compose.setContent {
+            LauncherLibrary(
+                LauncherAppearance(), launcherLibraryGroups(catalog), null, query, { query = it },
+                {}, {}, {}, { launched = it }, decisions, LauncherIconGestures(false) { null },
+                searchLaunchCounts = mapOf(box.component to 100),
+            )
+        }
+        val field = compose.onNodeWithTag("launcher-library-search")
+        field.performClick().performTextInput("X")
+        val xTop = compose.onNodeWithTag("launcher-app-${x.component}").fetchSemanticsNode().boundsInRoot.top
+        val boxTop = compose.onNodeWithTag("launcher-app-${box.component}").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(xTop < boxTop)
+        field.performImeAction()
+        compose.runOnIdle { assertEquals(x, launched) }
+
+        compose.runOnIdle { decisions = mapOf(x.component to Decision.UNAPPROVED) }
+        field.performImeAction()
+        compose.runOnIdle { assertEquals(box, launched) }
+
+        compose.runOnIdle { decisions = emptyMap() }
+        field.performTextReplacement("Twitter")
+        compose.onNodeWithTag("launcher-app-${box.component}").assertDoesNotExist()
+        field.performImeAction()
+        compose.runOnIdle { assertEquals(x, launched) }
+    }
+
     @Test fun coverExpandedOtherCategoryRendersLargeCollectionLazily() {
         val apps = (1..150).map { index ->
             LauncherApp("example.app$index/.Main", "example.app$index", "Unknown $index")

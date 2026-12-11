@@ -21,6 +21,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -53,6 +55,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -257,6 +260,10 @@ private fun LauncherRuntime(
     }
     val searchApps = remember(apps, launcherProtected, appVisibility, decisions) {
         apps.filter { canDisplay(it.component, appVisibility.hideFromSearch) }
+    }
+    val searchLaunchCounts = remember(state.launchCounts, smartState?.mode, smartState?.excluded) {
+        if (smartState?.mode == LauncherTrackingMode.OFF) emptyMap()
+        else state.launchCounts - smartState?.excluded.orEmpty()
     }
     val smartApps = remember(apps, launcherProtected, decisions) {
         apps.filter { !launcherProtected || approved(it) }
@@ -502,6 +509,7 @@ private fun LauncherRuntime(
                                 pinnedApps = smartState?.pinnedApps(smartApps).orEmpty(),
                                 pinnedCategories = libraryPins,
                                 searchApps = searchApps,
+                                searchLaunchCounts = searchLaunchCounts,
                                 embedded = true,
                             )
                         },
@@ -565,8 +573,7 @@ private fun LauncherRuntime(
                     )
                 }
                 LauncherSurface.DRAWER -> LauncherDrawer(
-                    state.copy(launchCounts = if (smartState?.mode == LauncherTrackingMode.OFF) emptyMap()
-                        else state.launchCounts - smartState?.excluded.orEmpty()),
+                    state.copy(launchCounts = searchLaunchCounts),
                     layout, wide, query, { query = it }, searchRequested,
                     visibleApps, shortcuts, decisions,
                     onBack = { showHome(animateDock = true) },
@@ -594,6 +601,11 @@ private fun LauncherRuntime(
                         categoryTitle = opened?.name,
                         pinnedApps = smartState?.pinnedApps(smartApps).orEmpty(),
                         pinnedCategories = libraryPins,
+                        searchApps = if (opened == null) searchApps else {
+                            val scopedApps = activeGroups.flatMap { it.apps } + smartState?.pinnedApps(smartApps).orEmpty()
+                            scopedApps.filter { canDisplay(it.component, appVisibility.hideFromSearch) }
+                        },
+                        searchLaunchCounts = searchLaunchCounts,
                     )
                 }
                 LauncherSurface.LIBRARY_SETTINGS -> GuardianTheme {
@@ -1341,17 +1353,25 @@ private fun LauncherDrawer(
     searchApps: List<LauncherApp> = apps,
 ) {
     var searchFocused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
     val queryText = query.trim()
     val catalog = if (searchFocused || searchRequested || queryText.isNotEmpty()) searchApps else apps
     val appsByComponent = remember(catalog) { catalog.associateBy { it.component } }
     val matchingApps = remember(catalog, queryText, state.drawer.sort, state.launchCounts, layout.favourites) {
-        val filtered = catalog.filter { it.label.contains(queryText, ignoreCase = true) }
         val name = compareBy<LauncherApp, String>(String.CASE_INSENSITIVE_ORDER) { it.label }
-        filtered.sortedWith(when (state.drawer.sort) {
+        if (queryText.isNotEmpty()) launcherLibraryMatches(catalog, queryText, state.launchCounts)
+        else catalog.sortedWith(when (state.drawer.sort) {
             LauncherSort.NAME -> name
             LauncherSort.FAVOURITES -> compareByDescending<LauncherApp> { it.component in layout.favourites }.then(name)
             LauncherSort.FREQUENT -> compareByDescending<LauncherApp> { state.launchCounts[it.component] ?: 0 }.then(name)
         })
+    }
+    fun submitSearch() {
+        if (queryText.isEmpty()) return
+        bestLauncherSearchMatch(matchingApps, decisions)?.let {
+            keyboard?.hide()
+            onApp(it)
+        }
     }
     val folders = remember(layout, queryText, state.drawer.folders, appsByComponent) {
         if (!state.drawer.folders) emptyList()
@@ -1380,8 +1400,12 @@ private fun LauncherDrawer(
                 label = { Text("Search apps") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    .onFocusChanged { searchFocused = it.hasFocus }.testTag("launcher-drawer-search"),
+                    .onFocusChanged { searchFocused = it.hasFocus }
+                    .onLauncherSearchEnter(queryText.isNotEmpty(), ::submitSearch)
+                    .testTag("launcher-drawer-search"),
             )
         } else {
             Text("Search is available from Home.", style = MaterialTheme.typography.labelMedium)

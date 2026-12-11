@@ -82,15 +82,40 @@ internal fun launcherLibraryGroups(
     }
 }
 
-internal fun launcherLibraryMatches(apps: List<LauncherApp>, query: String): List<LauncherApp> {
+internal fun launcherLibraryMatches(
+    apps: List<LauncherApp>,
+    query: String,
+    launchCounts: Map<String, Int> = emptyMap(),
+): List<LauncherApp> {
     val term = query.trim()
-    return apps.distinctBy(LauncherApp::component)
-        .filter { it.matchesLibraryTerm(term) }
-        .sortedWith(launcherLibraryAppOrder())
+    val distinctApps = apps.distinctBy(LauncherApp::component)
+    val nameOrder = launcherLibraryAppOrder()
+    if (term.isEmpty()) return distinctApps.sortedWith(nameOrder)
+    return distinctApps.mapNotNull { app -> app.searchRank(term)?.let { app to it } }
+        .sortedWith(
+            compareBy<Pair<LauncherApp, LauncherSearchRank>> { it.second }
+                .thenByDescending { launchCounts[it.first.component] ?: 0 }
+                .then(Comparator { first, second -> nameOrder.compare(first.first, second.first) }),
+        )
+        .map { it.first }
 }
 
-internal fun LauncherApp.matchesLibraryTerm(term: String): Boolean =
-    label.contains(term, ignoreCase = true) || profileLabel?.contains(term, ignoreCase = true) == true
+private enum class LauncherSearchRank { EXACT, PREFIX, WORD, PARTIAL, ALIAS }
+
+private val launcherSearchWordBoundary = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+private val launcherSearchAliases = mapOf("com.twitter.android" to listOf("Twitter", "X"))
+
+private fun LauncherApp.searchRank(term: String): LauncherSearchRank? = when {
+    label.equals(term, ignoreCase = true) -> LauncherSearchRank.EXACT
+    label.startsWith(term, ignoreCase = true) -> LauncherSearchRank.PREFIX
+    label.splitToSequence(launcherSearchWordBoundary).any { it.equals(term, ignoreCase = true) } ->
+        LauncherSearchRank.WORD
+    label.contains(term, ignoreCase = true) -> LauncherSearchRank.PARTIAL
+    profileLabel?.contains(term, ignoreCase = true) == true ||
+        launcherSearchAliases[packageName].orEmpty().any { it.contains(term, ignoreCase = true) } ->
+        LauncherSearchRank.ALIAS
+    else -> null
+}
 
 private fun launcherLibraryAppOrder(): Comparator<LauncherApp> {
     val collator = Collator.getInstance()
