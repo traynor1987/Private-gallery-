@@ -14,11 +14,10 @@ from novaos_build100_baseline import APK, digest_file
 from novaos_build100_intake import commit_tree, git, require
 from novaos_build100_whats_up import passing_transcript
 from novaos_build101_receipts import PHASES, parse, verify_upgrade
-from novaos_build101_release_assets import (
-    BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, inspect_candidate, verify_assets,
-)
+from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, VERSION, verify_assets
 from novaos_release_dispatch import BRANCH, OWNER_ID, REPOSITORY, WORKFLOW
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE, rehearsal
+from verify_code80_apk_identity import inspect
 from verify_compiled_upgrade1711 import transform
 from verify_evidence179_distribution import verify as verify_ocr
 from verify_signed_upgrade1711 import verify as verify_fixture_payload
@@ -39,11 +38,11 @@ REPLACEMENTS = (
 )
 
 
-def fixture_sources(repo):
-    fixture = git(repo, "show", f"{BASELINE_SOURCE}:{FIXTURE}")
+def fixture_sources(repo, *, baseline_source=BASELINE_SOURCE, version_replacements=REPLACEMENTS):
+    fixture = git(repo, "show", f"{baseline_source}:{FIXTURE}")
     require(sha256(fixture).hexdigest() == FIXTURE_DIGEST, "Archived original-key instrumentation source differs")
-    build = git(repo, "show", f"{BASELINE_SOURCE}:{BUILD_PATH}")
-    for old, new, count in (*fixture_replacements(), *REPLACEMENTS):
+    build = git(repo, "show", f"{baseline_source}:{BUILD_PATH}")
+    for old, new, count in (*fixture_replacements(), *version_replacements):
         require(fixture.count(old) == count, f"Reviewed fixture anchor differs: {old!r}")
         fixture = fixture.replace(old, new)
     return dict(zip((FIXTURE_PATH, BUILD_PATH), transform(fixture, build), strict=True))
@@ -120,10 +119,10 @@ def home_activity():
 
 def hosted_context(env, authority):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
-            and env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") == "push"
+            and env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_REF") == f"refs/heads/{BRANCH}" and env.get("GITHUB_RUN_ATTEMPT") == "1"
             and env.get("PRODUCTION_UPGRADE") == "1" and env.get("GITHUB_ACTOR_ID") == str(OWNER_ID)
-            and env.get("GITHUB_RUN_ID") == str(authority["run_id"]) and env.get("GITHUB_SHA") == authority["owner_commit"]
+            and env.get("GITHUB_RUN_ID") == str(authority["run_id"]) and env.get("GITHUB_SHA") == authority["controls"]
             and env.get("GITHUB_WORKFLOW_REF") == f"{REPOSITORY}/{WORKFLOW}@refs/heads/{BRANCH}",
             "Expected the authenticated hosted Build 101 release job")
 
@@ -131,19 +130,14 @@ def hosted_context(env, authority):
 def run(root, tools):
     authority = parse((root / "intake.json").read_bytes())
     hosted_context(os.environ, authority)
-    candidate, instrumentation = root / "candidate.apk", root / "instrumentation.apk"
-    compiled = root / "transfer" / "compiled-instrumentation.apk"
+    candidate, compiled, instrumentation = (root / name for name in ("candidate.apk", "compiled-instrumentation.apk", "instrumentation.apk"))
     source = authority["build_source"]
     require(git(root / "source", "rev-parse", "HEAD").decode().strip() == source
             and commit_tree(root / "source", source) == authority["tree"]
             and not git(root / "source", "status", "--porcelain", "--untracked-files=no"), "Signed source checkout differs")
     baseline = verify_assets(root / "baseline", tools, BASELINE_SHA256, baseline=True)
-    apk_hash = inspect_candidate(candidate, tools)
+    apk_hash = inspect(candidate, tools, CODE, VERSION)
     fixture_hash, compiled_hash = digest_file(instrumentation), digest_file(compiled)
-    signing_inputs = parse((root / "signed-inputs.json").read_bytes())
-    require(signing_inputs == {"unsigned_apk_sha256": digest_file(root / "transfer" / "app-unsigned.apk"),
-                              "compiled_fixture_sha256": compiled_hash, "signed_apk_sha256": apk_hash,
-                              "signed_fixture_sha256": fixture_hash}, "Signed APKs changed before populated upgrade")
     command(tools / "zipalign", "-c", "-P", "16", "4", candidate)
     check_fixture_manifest(tools, instrumentation)
     check_fixture_signature(tools, compiled, instrumentation)
@@ -183,13 +177,12 @@ def run(root, tools):
     require(attempt.returncode != 0 and refused in attempt.stdout + attempt.stderr,
             "Android did not reject the authentic Build 100 downgrade")
     fields = ("stage", "tree", "controls", "controls_tree", "run_id", "owner_id", "intent_sha256", "audit",
-              "security_evidence_sha256", "technical_audit_sha256", "owner_commit", "owner_tree", "rehearsal")
+              "security_evidence_sha256", "technical_audit_sha256", "rehearsal")
     receipt = {**{key: authority[key] for key in fields}, "schema": 1, "result": "PASS", "source": source,
                "certificate_sha256": CERTIFICATE, "baseline_sha256": baseline, "candidate_sha256": apk_hash,
                "instrumentation_sha256": fixture_hash, "compiled_fixture_sha256": compiled_hash,
                "packaging": {"tor": True, "ocr": True, "backup_exclusions": True}, "phases": phases, "updater": update,
-               "downgrade": refused, "after_downgrade": installed_identity(apk_hash, fixture_hash, CODE),
-               "signing_inputs": signing_inputs}
+               "downgrade": refused, "after_downgrade": installed_identity(apk_hash, fixture_hash, CODE)}
     verify_upgrade(receipt, authority, run_id=authority["run_id"], source=source, stage=authority["stage"])
     with (root / "receipt.json").open("x") as stream:
         json.dump(receipt, stream, sort_keys=True)

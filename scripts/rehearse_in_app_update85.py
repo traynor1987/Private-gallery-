@@ -22,7 +22,7 @@ PACKAGE = 'uk.co.traynor.privategallery'
 CERTIFICATE = '94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17'
 # Production never published Build 98. Wave A must exercise the installed Build 97 updater.
 UPGRADE_IDENTITIES = {96: (95, "1.7.50"), 97: (96, "1.7.51"), 98: (97, "1.7.52"), 99: (97, "2.0.0"),
-                      101: (100, "2.1.1")}
+                      101: (100, "2.1.1"), 102: (101, "2.2.0")}
 
 def adb(*args):
     return subprocess.run(['adb', *args], check=True, capture_output=True, text=True, timeout=35).stdout

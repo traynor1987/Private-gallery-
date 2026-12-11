@@ -24,6 +24,14 @@ BASELINE_ASSETS = {
 VERSION = "2.1.1"
 CODE = 101
 TAG = f"v{VERSION}"
+PUBLISHED_SOURCE = "c0c0cabe9f19f43da94cccd93d8e228ac738597e"
+PUBLISHED_RELEASE = 478231194
+PUBLISHED_SHA256 = "a21be5ca9de68623e31674f61272631e8f13e8c7024569a302db59abf78566f4"
+PUBLISHED_ASSETS = {
+    APK: (865518827, 152959063, PUBLISHED_SHA256),
+    CHECKSUM: (865518828, 94, "c0604c9bf165f48f448fc079fe9708412f22116e6a9c32021578eeaeb463e08f"),
+    METADATA: (865518829, 249, "2fe08b0314aea1ace66e39fa0d03a98923a3980fa50d4c9c8968aeab359a1056"),
+}
 
 
 def url(tag, name):
@@ -35,21 +43,31 @@ def expected_metadata(digest, version, code):
             "apkSha256": digest, "certificateSha256": CERTIFICATE}
 
 
-def baseline_release(release, ref):
-    require(ref.get("ref") == f"refs/tags/{BASELINE_TAG}" and ref.get("object", {}).get("type") == "commit"
-            and ref["object"].get("sha") == BASELINE_SOURCE, "Published Build 100 tag differs")
-    require(release.get("id") == BASELINE_RELEASE and release.get("tag_name") == BASELINE_TAG
+def check_published_release(release, ref, *, tag, source, release_id, asset_pins, code):
+    require(ref.get("ref") == f"refs/tags/{tag}" and ref.get("object", {}).get("type") == "commit"
+            and ref["object"].get("sha") == source, f"Published Build {code} tag differs")
+    require(release.get("id") == release_id and release.get("tag_name") == tag
             and release.get("draft") is False and release.get("prerelease") is False,
-            "Original stable Build 100 release differs")
+            f"Original stable Build {code} release differs")
     assets = release["assets"]
-    require(len(assets) == len(BASELINE_ASSETS) and {asset.get("name") for asset in assets} == BASELINE_ASSETS.keys(),
-            "Published Build 100 must have its three original updater assets")
+    require(len(assets) == len(asset_pins) and {asset.get("name") for asset in assets} == asset_pins.keys(),
+            f"Published Build {code} must have its three original updater assets")
     for asset in assets:
         name = asset["name"]
-        identity, size, digest = BASELINE_ASSETS[name]
+        identity, size, digest = asset_pins[name]
         require(asset.get("id") == identity and asset.get("size") == size and asset.get("state") == "uploaded"
-                and asset.get("digest") == f"sha256:{digest}" and asset.get("browser_download_url") == url(BASELINE_TAG, name),
-                f"Published Build 100 {name} differs")
+                and asset.get("digest") == f"sha256:{digest}" and asset.get("browser_download_url") == url(tag, name),
+                f"Published Build {code} {name} differs")
+
+
+def baseline_release(release, ref):
+    check_published_release(release, ref, tag=BASELINE_TAG, source=BASELINE_SOURCE, release_id=BASELINE_RELEASE,
+                            asset_pins=BASELINE_ASSETS, code=BASELINE_CODE)
+
+
+def published_release(release, ref):
+    check_published_release(release, ref, tag=TAG, source=PUBLISHED_SOURCE, release_id=PUBLISHED_RELEASE,
+                            asset_pins=PUBLISHED_ASSETS, code=CODE)
 
 
 def baseline_state(api, *, require_latest=True):
@@ -74,12 +92,6 @@ def regular(path):
     return path.is_file() and not path.is_symlink()
 
 
-def inspect_candidate(apk: Path, tools: Path) -> str:
-    # API 37 prefers v3 when both schemes are present. Starting signature
-    # verification at API 24 checks v2 as well without changing APK badging.
-    return inspect(apk, tools, CODE, VERSION, signature_min_sdk=24)
-
-
 def verify_assets(folder: Path, tools: Path, digest, *, baseline=False):
     version, code = (BASELINE_TAG[1:], BASELINE_CODE) if baseline else (VERSION, CODE)
     for name in BASELINE_ASSETS:
@@ -91,8 +103,6 @@ def verify_assets(folder: Path, tools: Path, digest, *, baseline=False):
     require(json.loads((folder / METADATA).read_bytes(), object_pairs_hook=unique_receipt_object)
             == expected_metadata(digest, version, code), "Updater metadata differs from the signed APK")
     require((folder / CHECKSUM).read_text().strip() == f"{digest}  {APK}", "Updater checksum differs")
-    apk = folder / APK
-    signed_hash = inspect(apk, tools, code, version) if baseline else inspect_candidate(apk, tools)
-    require(signed_hash == digest, "Signed APK differs from the measured upgrade")
+    require(inspect(folder / APK, tools, code, version) == digest, "Signed APK differs from the measured upgrade")
     subprocess.run([str(tools / "zipalign"), "-c", "-P", "16", "4", str(folder / APK)], check=True)
     return digest

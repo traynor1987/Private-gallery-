@@ -1,0 +1,17 @@
+{
+  "android": [
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+    "uk.co.traynor.privategallery.launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
+    "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation",
+    "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#stationaryWorkingModeHandlesNearbyDevicesPermissionChanges",
+    "uk.co.traynor.privategallery.novaos2.desktop.DesktopModeUiTest#AndroidPlacementUsesLauncherIntentAndDeniesUnavailableOrPrivateTargets",
+    "uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest#coverVehicleSettingsMaskIdentifierAndUseAProtectedChooser"
+  ],
+  "jvm": [
+    "uk.co.traynor.privategallery.launcher.LauncherHomeCellsTest#populatedLegacyPagesFitWithoutDroppingEntriesOrChangingSavedData",
+    "uk.co.traynor.privategallery.launcher.LauncherHomeCellsTest#sharedLayoutUsesTheSameAnchorsAndIsolatesIndependentInnerState",
+    "uk.co.traynor.privategallery.novaos2.desktop.DesktopLayoutTest#pinLimitsAndComponentIdentityRejectMalformedRecords",
+    "uk.co.traynor.privategallery.novaos2.working.WorkingStateTest#configuredWorkAppsCannotUseADrivingShortcutAsABypass",
+    "uk.co.traynor.privategallery.novaos2.working.WorkingStateTest#vehicleRequiresVerifiedProfilesAndAnExplicitOfferAcceptanceByDefault"
+  ]
+}

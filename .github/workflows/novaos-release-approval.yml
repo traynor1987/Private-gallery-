@@ -1,28 +1,23 @@
 # Review template for the dedicated protected controls branch only.
-# Build 101 retains the original repository signer under the owner decision tracked in issue #118.
-# The two owner commits add an approval file whose one line is: approve <intent SHA-256>.
-name: NovaOS Build 101 release approval
+# Build 102 retains the original repository signer under the owner decision tracked in issue #118.
+# The rehearsal line binds the intent and audit blob. Production binds the completed rehearsal and merge.
+name: NovaOS Build 102 release approval
 on:
   push:
     branches: [release-controls/novaos-build101]
     paths:
       - .github/workflows/novaos-release-approval.yml
-      - .novaos-build101-rehearsal-approval
-      - .novaos-build101-production-approval
+      - .novaos-build102-rehearsal-approval
+      - .novaos-build102-production-approval
 permissions: {}
 concurrency:
-  group: novaos-build101-owner-release
+  group: novaos-build102-owner-release
   cancel-in-progress: false
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  NOVAOS_BUILD101_REHEARSAL_INTENT: ${{ vars.NOVAOS_BUILD101_REHEARSAL_INTENT }}
-  NOVAOS_BUILD101_PRODUCTION_INTENT: ${{ vars.NOVAOS_BUILD101_PRODUCTION_INTENT }}
-  # The original read-only AI report is retained as a Git blob after the owner
-  # verifies it in the separate task. The owner commit accepts its exact SHA-256.
-  NOVAOS_BUILD101_AUDIT_BLOB: ${{ vars.NOVAOS_BUILD101_AUDIT_BLOB }}
 jobs:
   preflight:
-    name: Identify approval or verify live Build 101 controls
+    name: Identify approval or verify live Build 102 controls
     if: >-
       github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
       github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
@@ -41,7 +36,7 @@ jobs:
       - name: Determine whether the exact Git tree contains an owner marker
         id: route
         run: |
-          markers=$(git ls-tree --name-only HEAD -- .novaos-build101-rehearsal-approval .novaos-build101-production-approval)
+          markers=$(git ls-tree --name-only HEAD -- .novaos-build102-rehearsal-approval .novaos-build102-production-approval)
           if [[ -n "$markers" ]]; then
             printf 'owner_marker_present=true\n' >> "$GITHUB_OUTPUT"
           else
@@ -51,7 +46,7 @@ jobs:
         if: steps.route.outputs.owner_marker_present == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/novaos_build101_admission.py . --preflight
+        run: python3 -B scripts/novaos_build102_admission.py . --preflight
   authenticate_owner:
     name: Authenticate the exact owner approval commit
     needs: preflight
@@ -77,9 +72,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          root="$RUNNER_TEMP/novaos101-authentication"
+          root="$RUNNER_TEMP/novaos102-authentication"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build102_admission.py . "$root/intake.json"
           python3 -B - "$root/intake.json" >> "$GITHUB_OUTPUT" <<'PY'
           import json
           import sys
@@ -87,7 +82,7 @@ jobs:
               print("stage=" + json.load(source)["stage"])
           PY
   prepare_unsigned:
-    name: Prepare unsigned Build 101 release and instrumentation
+    name: Prepare unsigned Build 102 release and instrumentation
     needs: authenticate_owner
     if: needs.authenticate_owner.result == 'success'
     runs-on: ubuntu-24.04
@@ -106,9 +101,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          root="$RUNNER_TEMP/novaos101-intake"
+          root="$RUNNER_TEMP/novaos102-intake"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build102_admission.py . "$root/intake.json"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Build unsigned release, lint and baseline instrumentation
@@ -116,24 +111,24 @@ jobs:
           bash .github/scripts/prepare_build100_api37_sdk.sh
           bash scripts/prime_gradle95_ci.sh
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
-          bash scripts/prepare_novaos_build101_hosted_inputs.sh build
-          python3 -B scripts/novaos_build101_signing_inputs.py build "$RUNNER_TEMP/novaos101-intake"
+          bash scripts/prepare_novaos_build102_hosted_inputs.sh build
+          python3 -B scripts/novaos_build102_signing_inputs.py build "$RUNNER_TEMP/novaos102-intake"
       - name: Transfer verified unsigned signing inputs
         id: transfer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build101-unsigned-signer-inputs
-          path: ${{ runner.temp }}/novaos101-intake/transfer
+          name: novaos-build102-unsigned-signer-inputs
+          path: ${{ runner.temp }}/novaos102-intake/transfer
           if-no-files-found: error
           retention-days: 1
       - name: Remove local unsigned signing inputs
         if: always()
         run: |
-          root="$RUNNER_TEMP/novaos101-intake"
+          root="$RUNNER_TEMP/novaos102-intake"
           trap 'rm -rf -- "$root"' EXIT
           if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
   protected_upgrade:
-    name: ${{ needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && 'Build 101 receipt-only populated rehearsal' || 'Build 101 signed upgrade' }}
+    name: ${{ needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && 'Build 102 receipt-only populated rehearsal' || 'Build 102 signed upgrade' }}
     needs: [prepare_unsigned, authenticate_owner]
     if: needs.prepare_unsigned.result == 'success'
     runs-on: ubuntu-24.04
@@ -153,30 +148,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          root="$RUNNER_TEMP/novaos101-intake"
+          root="$RUNNER_TEMP/novaos102-intake"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build102_admission.py . "$root/intake.json"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Prepare the authentic public baseline and tooling on the clean signing runner
         run: |
           bash .github/scripts/prepare_build100_api37_sdk.sh
-          bash scripts/prepare_novaos_build101_hosted_inputs.sh runtime
+          bash scripts/prepare_novaos_build102_hosted_inputs.sh runtime
       - name: Authenticate and verify the exact unsigned preparation artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD101_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
-          BUILD101_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
+          BUILD102_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
+          BUILD102_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
         run: |
-          python3 -B scripts/novaos_build101_signing_inputs.py collect "$RUNNER_TEMP/novaos101-intake" \
-            --artifact "$BUILD101_UNSIGNED_ARTIFACT" --sha256 "$BUILD101_UNSIGNED_SHA256"
+          python3 -B scripts/novaos_build102_signing_inputs.py collect "$RUNNER_TEMP/novaos102-intake" \
+            --artifact "$BUILD102_UNSIGNED_ARTIFACT" --sha256 "$BUILD102_UNSIGNED_SHA256"
       - name: Recheck the owner approval and exact unsigned inputs
         id: authorize
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          root="$RUNNER_TEMP/novaos101-intake"
-          python3 -B scripts/novaos_build101_admission.py . "$root/intake.json" --recheck
+          root="$RUNNER_TEMP/novaos102-intake"
+          python3 -B scripts/novaos_build102_admission.py . "$root/intake.json" --recheck
           python3 -B - "$root" <<'PY'
           import json
           from pathlib import Path
@@ -188,7 +183,7 @@ jobs:
               return subprocess.check_output(["git", "-C", str(root / "source"), *args], text=True).strip()
           if (git("rev-parse", "HEAD") != receipt["build_source"] or git("rev-parse", "HEAD^{tree}") != receipt["tree"]
               or git("status", "--porcelain", "--untracked-files=all", "--ignored=matching")):
-              raise SystemExit("Build 101 signing checkout differs from the approved pristine tree")
+              raise SystemExit("Build 102 signing checkout differs from the approved pristine tree")
           PY
           printf 'authorized=true\n' >> "$GITHUB_OUTPUT"
       - name: Sign with the original production certificate
@@ -200,7 +195,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_PASSWORD }}
         run: |
           : "${KEYSTORE_BASE64:?Missing original signer}" "${STORE_PASSWORD:?Missing signer password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
-          root="$RUNNER_TEMP/novaos101-intake"
+          root="$RUNNER_TEMP/novaos102-intake"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           umask 077
           signer=$(mktemp -d "$root/key.XXXXXXXX")
@@ -217,10 +212,10 @@ jobs:
             --v3-signing-enabled true --v4-signing-enabled false --out "$root/instrumentation.apk" "$root/transfer/compiled-instrumentation.apk"
           chmod 0400 "$root/candidate.apk" "$root/instrumentation.apk"
       - name: Verify both signed payloads match the prepared bytes and original certificate
-        run: python3 -B scripts/novaos_build101_signing_inputs.py signed "$RUNNER_TEMP/novaos101-intake"
+        run: python3 -B scripts/novaos_build102_signing_inputs.py signed "$RUNNER_TEMP/novaos102-intake"
       - name: Enable disposable emulator acceleration
         run: sudo chmod 666 /dev/kvm
-      - name: Exercise populated Build 100 to 101 update
+      - name: Exercise populated Build 101 to 102 update
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           PRODUCTION_UPGRADE: '1'
@@ -228,7 +223,7 @@ jobs:
           api-level: '37.0'
           target: google_apis
           arch: x86_64
-          avd-name: novaos101-original-key-upgrade
+          avd-name: novaos102-original-key-upgrade
           force-avd-creation: true
           profile: pixel_2
           cores: 4
@@ -237,35 +232,35 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: python3 -B scripts/novaos_build101_upgrade.py run "$RUNNER_TEMP/novaos101-intake" "$ANDROID_HOME/build-tools/36.0.0"
+          script: python3 -B scripts/novaos_build102_runtime.py run "$RUNNER_TEMP/novaos102-intake" "$ANDROID_HOME/build-tools/36.0.0"
       - name: Retain only the populated rehearsal receipt
         if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build101-rehearsal-receipt
-          path: ${{ runner.temp }}/novaos101-intake/receipt.json
+          name: novaos-build102-rehearsal-receipt
+          path: ${{ runner.temp }}/novaos102-intake/receipt.json
           if-no-files-found: error
           retention-days: 30
       - name: Stage verified production inputs
         if: needs.authenticate_owner.outputs.stage == 'production-release'
-        run: python3 -B scripts/novaos_build101_publish.py stage "$RUNNER_TEMP/novaos101-intake"
+        run: python3 -B scripts/novaos_build102_publish.py stage "$RUNNER_TEMP/novaos102-intake"
       - name: Retain only verified production inputs
         id: retain_production
         if: needs.authenticate_owner.outputs.stage == 'production-release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build101-verified-production
-          path: ${{ runner.temp }}/novaos101-intake/publication
+          name: novaos-build102-verified-production
+          path: ${{ runner.temp }}/novaos102-intake/publication
           if-no-files-found: error
           retention-days: 30
       - name: Remove disposable key, APK and device files
         if: always()
         run: |
-          root="$RUNNER_TEMP/novaos101-intake"
+          root="$RUNNER_TEMP/novaos102-intake"
           trap 'rm -rf -- "$root"' EXIT
           if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
           if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
-            rm -rf -- "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.avd" "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.ini"
+            rm -rf -- "$ANDROID_AVD_HOME/novaos102-original-key-upgrade.avd" "$ANDROID_AVD_HOME/novaos102-original-key-upgrade.ini"
           fi
   cleanup_transfer:
     name: Remove disposable unsigned signing inputs
@@ -282,13 +277,13 @@ jobs:
       - name: Delete and verify removal of the temporary unsigned transfer
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD101_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
-          BUILD101_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
+          BUILD102_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
+          BUILD102_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
         run: |
-          python3 -B scripts/novaos_build101_signing_inputs.py delete "$RUNNER_TEMP" \
-            --artifact "$BUILD101_UNSIGNED_ARTIFACT" --sha256 "$BUILD101_UNSIGNED_SHA256"
+          python3 -B scripts/novaos_build102_signing_inputs.py delete "$RUNNER_TEMP" \
+            --artifact "$BUILD102_UNSIGNED_ARTIFACT" --sha256 "$BUILD102_UNSIGNED_SHA256"
   publish:
-    name: Publish Build 101 and verify the live updater
+    name: Publish Build 102 and verify the live updater
     needs: [protected_upgrade, cleanup_transfer, authenticate_owner]
     if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success' && needs.cleanup_transfer.result == 'success'
     runs-on: ubuntu-24.04
@@ -318,16 +313,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOVAOS_TAG_TOKEN: ${{ steps.release_app.outputs.token }}
-          BUILD101_ARTIFACT: ${{ needs.protected_upgrade.outputs.production_artifact }}
-          BUILD101_ARTIFACT_SHA256: ${{ needs.protected_upgrade.outputs.production_sha256 }}
+          BUILD102_ARTIFACT: ${{ needs.protected_upgrade.outputs.production_artifact }}
+          BUILD102_ARTIFACT_SHA256: ${{ needs.protected_upgrade.outputs.production_sha256 }}
         run: |
           umask 077
-          root="$RUNNER_TEMP/novaos101-publication"
+          root="$RUNNER_TEMP/novaos102-publication"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build101_publish.py publish "$root" --artifact "$BUILD101_ARTIFACT" --artifact-sha256 "$BUILD101_ARTIFACT_SHA256"
+          python3 -B scripts/novaos_build102_publish.py publish "$root" --artifact "$BUILD102_ARTIFACT" --artifact-sha256 "$BUILD102_ARTIFACT_SHA256"
       - name: Enable disposable emulator acceleration
         run: sudo chmod 666 /dev/kvm
-      - name: Verify the authentic Build 100 updater against the live stable feed
+      - name: Verify the authentic Build 101 updater against the live stable feed
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'
@@ -342,15 +337,15 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos101-publication/candidate.json" --output "$RUNNER_TEMP/novaos101-live"
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos102-publication/candidate.json" --output "$RUNNER_TEMP/novaos102-live"
       - name: Retain live updater evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build101-live-updater-evidence
-          path: ${{ runner.temp }}/novaos101-live
+          name: novaos-build102-live-updater-evidence
+          path: ${{ runner.temp }}/novaos102-live
           if-no-files-found: ignore
           retention-days: 30
       - name: Remove public verification inputs
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/novaos101-publication" "$RUNNER_TEMP/novaos101-live" "$RUNNER_TEMP/authentic-build100.apk"
+        run: rm -rf -- "$RUNNER_TEMP/novaos102-publication" "$RUNNER_TEMP/novaos102-live" "$RUNNER_TEMP/authentic-build101.apk"

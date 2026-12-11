@@ -1,0 +1,103 @@
+"""Prepare an allowlisted signed output and verify it again before publication."""
+
+import argparse
+from pathlib import Path
+import os
+import shutil
+
+from collect_novaos_whats_up_pr_first import GitHub, canonical, ref
+from novaos_build100_baseline import APK, CHECKSUM, METADATA, digest_file
+from novaos_build100_evidence import ArtifactPin, positive_int
+from novaos_build100_intake import is_sha, require
+from novaos_build102_admission import hosted
+from novaos_build102_receipts import (
+    PRODUCTION_ARTIFACT, PRODUCTION_JOB, PRODUCTION_UPLOAD, RECEIPT, SIGN_STEPS, artifact, attempt_jobs, latest_job,
+    parse, verified_run, verify_upgrade,
+)
+from novaos_build101_release_assets import PUBLISHED_RELEASE
+from novaos_build102_release_assets import BASELINE_CODE, BASELINE_SHA256, CODE, TAG, VERSION, baseline_state, expected_metadata, verify_assets
+from novaos_build102_signing_inputs import BUILD, BUILD_JOB, CLEANUP_JOB, DELETE, UPLOAD
+from novaos_build102_dispatch import BRANCH, PRODUCTION, WORKFLOW
+import publish_verified_novaos as stable
+
+PUBLISH_INPUTS = {APK, CHECKSUM, METADATA, "notes.md", RECEIPT}
+
+
+def staged_receipt(receipt, authority):
+    require(authority["stage"] == PRODUCTION and receipt.get("audit") == authority["audit"]
+            and receipt.get("rehearsal") == authority["rehearsal"] and authority["rehearsal"],
+            "Production upgrade receipt does not bind the same approved rehearsal and audit")
+    return verify_upgrade(receipt, authority, run_id=authority["run_id"], source=authority["build_source"], stage=PRODUCTION)
+
+
+def stage(root, tools):
+    authority = parse((root / "intake.json").read_bytes())
+    receipt = parse((root / RECEIPT).read_bytes())
+    digest = staged_receipt(receipt, authority)
+    assets = root / "publication"
+    assets.mkdir(mode=0o700)
+    shutil.copyfile(root / "candidate.apk", assets / APK)
+    shutil.copyfile(root / RECEIPT, assets / RECEIPT)
+    (assets / CHECKSUM).write_text(f"{digest}  {APK}\n")
+    (assets / METADATA).write_text(canonical(expected_metadata(digest, VERSION, CODE)) + "\n")
+    (assets / "notes.md").write_text("NovaOS 2.2.0 Build 102 adds Driving and Desktop modes, launcher and widget editing, and What’s Up refinements.\n")
+    verify_assets(assets, tools, digest, extras=("notes.md", RECEIPT))
+
+
+def publish(api, root, tools, artifact_id, archive_digest):
+    require(positive_int(artifact_id) and is_sha(archive_digest, 64), "Missing exact signed production archive identity")
+    authority = hosted(Path.cwd(), publication=True)
+    run = verified_run(api, authority["run_id"], authority["workflow_id"], WORKFLOW, authority["owner_commit"],
+                       authority["owner_tree"], BRANCH, "push", running=True)
+    history = attempt_jobs(api, run)
+    latest_job(api, run, BUILD_JOB, {BUILD, UPLOAD}, inventory=history)
+    latest_job(api, run, CLEANUP_JOB, {DELETE}, inventory=history)
+    job = latest_job(api, run, PRODUCTION_JOB, SIGN_STEPS | {PRODUCTION_UPLOAD, "Stage verified production inputs"}, inventory=history)
+    pin = ArtifactPin(run["id"], 1, job["id"], artifact_id, archive_digest)
+    raw = artifact(api, run, job, pin, PRODUCTION_ARTIFACT, PRODUCTION_UPLOAD, PUBLISH_INPUTS,
+                   256 << 20, exact_catalog=True)
+    digest = staged_receipt(parse(raw[RECEIPT]), authority)
+    assets = root / "assets"
+    assets.mkdir(mode=0o700)
+    for name in PUBLISH_INPUTS - {RECEIPT}:
+        (assets / name).write_bytes(raw[name])
+    verify_assets(assets, tools, digest, extras=("notes.md",))
+    candidate = {"previous_release_id": PUBLISHED_RELEASE, "tag": TAG, "version_code": CODE, "baseline_code": BASELINE_CODE, "baseline_sha256": BASELINE_SHA256,
+                 "source": authority["build_source"], "apk_sha256": digest}
+    expected = {name: "sha256:" + digest_file(assets / name) for name in stable.ASSETS}
+
+    def guard():
+        require(hosted(Path.cwd(), publication=True) == authority, "Authority changed before publishing Build 102")
+        ref(api, "main", candidate["source"])
+        baseline_state(api)
+        verify_assets(assets, tools, digest, extras=("notes.md",))
+        require({name: "sha256:" + digest_file(assets / name) for name in stable.ASSETS} == expected,
+                "Verified release bytes changed before publication")
+
+    guard()
+    require(stable.find_release(TAG) is None and not stable.verify_tag(candidate, allow_missing=True),
+            "Existing Build 102 tag or release requires separately reviewed recovery")
+    stable.ensure_tag(candidate)
+    print(stable.publish(candidate, assets, before_promote=guard))
+    latest = stable.confirmed_release(TAG, expected, stable=True, release_id=candidate["release_id"],
+                                      previous_release_id=PUBLISHED_RELEASE)
+    candidate.update(release_id=latest["id"], asset_sha256={name: value[7:] for name, value in expected.items()})
+    (root / "candidate.json").write_text(canonical(candidate) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("stage", "publish"))
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--artifact", type=int)
+    parser.add_argument("--artifact-sha256")
+    args = parser.parse_args()
+    tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
+    if args.mode == "stage":
+        stage(args.root, tools)
+    else:
+        publish(GitHub(os.environ.get("GH_TOKEN", "")), args.root, tools, args.artifact, args.artifact_sha256)
+
+
+if __name__ == "__main__":
+    main()

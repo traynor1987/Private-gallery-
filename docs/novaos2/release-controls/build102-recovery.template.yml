@@ -1,0 +1,76 @@
+name: Recover verified NovaOS Build 102 publication
+on:
+  push:
+    branches: [release-controls/novaos-build101]
+    paths: [.novaos-build102-publication-recovery]
+permissions: {}
+concurrency:
+  group: novaos-build102-owner-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Recover Build 102 and verify the live updater
+    if: >-
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+      github.triggering_actor == 'traynor1987' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: novaos-production-publication
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Obtain the existing scoped release application token
+        if: vars.NOVAOS_RELEASE_APP_ID != ''
+        id: release_app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.NOVAOS_RELEASE_APP_ID }}
+          private-key: ${{ secrets.NOVAOS_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Authenticate the original signing run and publish its verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_TAG_TOKEN: ${{ steps.release_app.outputs.token }}
+        run: |
+          umask 077
+          python3 -B scripts/novaos_build102_recover_publication.py "$RUNNER_TEMP/novaos102-publication"
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify the authentic Build 101 updater against the live stable feed
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos102-publication/candidate.json" --output "$RUNNER_TEMP/novaos102-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build102-live-updater-evidence
+          path: ${{ runner.temp }}/novaos102-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos102-publication" "$RUNNER_TEMP/novaos102-live" "$RUNNER_TEMP/authentic-build101.apk"
