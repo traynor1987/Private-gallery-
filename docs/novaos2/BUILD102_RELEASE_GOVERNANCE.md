@@ -1,6 +1,6 @@
 # NovaOS Build 102 release governance proposal
 
-**Status: draft for independent review.** This proposal is based on the Build 101 preview merge `c0c0cabe9f19f43da94cccd93d8e228ac738597e`, tree `4584ee4183cbfcdf736f861363b0eb9766e46f0d`. Wave B's Working, Driving and Desktop Mode requirements are recorded in the Build 101 replan. [Build 101 acceptance and Wave B scope](BUILD101_ACCEPTANCE_REPAIR.md)
+**Status: local implementation for independent review.** This proposal is based on the Build 101 preview merge `c0c0cabe9f19f43da94cccd93d8e228ac738597e`, tree `4584ee4183cbfcdf736f861363b0eb9766e46f0d`. Wave B's Working, Driving and Desktop Mode requirements are recorded in the Build 101 replan. [Build 101 acceptance and Wave B scope](BUILD101_ACCEPTANCE_REPAIR.md)
 
 ## Release sequence
 
@@ -47,6 +47,10 @@ Where a publish response is ambiguous, require readback of the exact release ID,
 
 ## Adoption boundary
 
-At the reviewed baseline the protected Build 101 workflow is a documentation template. The registered workflow and the activation-policy file required by admission are absent from this checkout. Adoption requires a separate implementation, independent review and owner authorization of exact hosted wiring. For Build 102, extend the live updater verifier to verify the exact selected baseline and Build 102 APK identities and installed bytes, and require the pinned publication ID during stable readback. Validate the review attribution and exact-input gates, receipt-only rehearsal and production split, approval replay rejection, bounded recovery, publication readback and cleanup against disposable fixtures before relying on those controls. Select the starting APK from authenticated stable release evidence at Build 102 intake.
+At the reviewed baseline the protected Build 101 workflow is a documentation template. Local changes wire native review into that template, which retains its Build 100 to 101 release identity. The registered workflow and activation-policy file remain absent. Build 102 still needs exact candidate and stable baseline bindings, a pinned publication ID during stable readback, and extension of live updater verification to the selected Build 102 and baseline APK identities. Adoption requires independent review and owner authorization of the exact hosted wiring.
+
+The local template requires schema 2 policy with authorized `reviewer_ids`, plus schema 2 owner intents that bind `review_id` and `technical_audit_sha256`. Authorize reviewers independent of all changes under review. Admission checks that the reviewer is a different GitHub user from the owner and product PR author. The review renderer creates the exact binding header from the draft intent, evidence and policy. The reviewer submits the header and findings through native GitHub review. The renderer’s `--submitted-review` option binds that GitHub response into the canonical intent. Protected admission verifies the live review, current decision and exact body digest again at use. [Review renderer and verifier](../../scripts/novaos_release_review.py)
+
+The local retry covers eventual consistency of the approval tag after successful creation. Existing publication readback remains bounded. A fresh protected recovery intent, recovery of existing drafts and remote cleanup still need separately reviewed hosted wiring. Validate the review attribution, exact-input gates, rehearsal and production split, replay rejection, publication readback and cleanup in hosted disposable fixtures before adoption.
 
 This document records a proposal and repository inspection. It grants no approval to activate workflows, change rules or environments, access or move credentials, start protected work, or mutate GitHub. [Build 101 planning](BUILD101_ACCEPTANCE_REPAIR.md) · [Template and activation policy checks](../../scripts/novaos_build101_admission.py)

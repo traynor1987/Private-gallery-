@@ -5,9 +5,8 @@ this command can accept an actual first-attempt owner dispatch.
 """
 
 import argparse
-import base64
 from functools import partial
-from hashlib import sha1, sha256
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -29,6 +28,7 @@ from novaos_build101_receipts import (
 )
 from novaos_build101_release_assets import baseline_state, require_unused_tag
 from novaos_release_dispatch import BRANCH, OWNER_ID, PRODUCTION, REHEARSAL, WORKFLOW, owner, verify_dispatch
+from novaos_release_review import verify_review
 from novaos_security_shard_evidence import MANDATORY_STEPS, WORKFLOW_PATH, artifact_name, job_name
 from novaos_security_shards import SHARDS
 
@@ -46,11 +46,6 @@ PREVIEW_UPLOAD = "Retain verified fictional Android screenshots"
 PREVIEW_ARTIFACT = "novaos-build101-fictional-preview"
 PREVIEW_SCREENSHOTS = {"cover-conversations.png", "cover-thread.png", "cover-hidden.png", "cover-revealed.png", "inner-dark.png"}
 LANES = {"focused", "final_four", "populated_debug", "security_shards"}
-STATIC_BINDINGS = ("pull_request", "pull_request_id", "source", "tree", "controls", "controls_tree",
-                   "security_evidence_sha256")
-AUDIT_SCOPE = {"owner_authorization", "artifact_provenance", "signer_custody", "replay_prevention",
-               "populated_rehearsal", "production_upgrade_and_updater", "cleanup_and_recovery"}
-AUDIT_TASK_URL = re.compile(r"https://chatgpt\.com/c/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def object_fields(value, expected, label):
@@ -67,10 +62,14 @@ def read_policy(repo, controls):
     raw = git(repo, "show", f"{controls}:{POLICY_PATH}")
     policy = parse(raw)
     object_fields(policy, {"schema", "workflow_id", "controls_rulesets", "approval_ruleset",
-                           "signer_environment", "publication_environment"}, "activation policy")
-    require(type(policy["schema"]) is int and policy["schema"] == 1 and positive_int(policy["workflow_id"])
+                           "signer_environment", "publication_environment", "reviewer_ids"}, "activation policy")
+    require(type(policy["schema"]) is int and policy["schema"] == 2 and positive_int(policy["workflow_id"])
             and positive_int(policy["approval_ruleset"]),
             "Invalid activation policy identity")
+    reviewers = policy["reviewer_ids"]
+    require(isinstance(reviewers, list) and reviewers
+            and all(positive_int(identity) and identity != OWNER_ID for identity in reviewers)
+            and len(set(reviewers)) == len(reviewers), "Missing authorized independent reviewer IDs")
     ids = policy["controls_rulesets"]
     require(isinstance(ids, list) and ids and all(positive_int(value) for value in ids) and len(set(ids)) == len(ids),
             "Invalid audited controls rulesets")
@@ -145,46 +144,6 @@ def verify_product(api, repo, intent, base):
     return pr
 
 
-def audit_bytes(api, blob):
-    require(is_sha(blob), "Missing immutable independent audit blob")
-    record = api.get(f"git/blobs/{blob}")
-    size = record.get("size")
-    encoded = record.get("content")
-    require(record.get("sha") == blob and record.get("encoding") == "base64" and type(size) is int
-            and 0 < size <= 32 << 10 and isinstance(encoded, str) and len(encoded) <= 45 << 10,
-            "Missing or invalid authenticated GitHub audit blob")
-    raw = base64.b64decode(encoded.replace("\n", ""), validate=True)
-    git_object = f"blob {len(raw)}\0".encode() + raw
-    require(len(raw) == size and sha1(git_object, usedforsecurity=False).hexdigest() == blob,
-            "Independent audit bytes differ from the authenticated Git object")
-    return raw
-
-
-def verify_audit(api, intent, policy_digest, base, audit_blob, before):
-    """Verify the report the authenticated owner accepted after inspecting the original separate task."""
-    raw = audit_bytes(api, audit_blob)
-    digest = intent["technical_audit_sha256"]
-    report = verified_payload(raw, digest, 32 << 10, "independent technical audit")
-    object_fields(report, {"schema", "kind", "task_url", "performed_read_only", "completed_at", "verdict",
-                           "blocking_findings", "checks", "findings", "main_base", "activation_policy_sha256",
-                           *STATIC_BINDINGS}, "independent technical audit")
-    task = report["task_url"]
-    require(type(report["schema"]) is int and report["schema"] == 1
-            and report["kind"] == "build101-independent-ai-technical-audit" and report["performed_read_only"] is True
-            and isinstance(task, str) and AUDIT_TASK_URL.fullmatch(task)
-            and task.rsplit("/", 1)[-1] != "00000000-0000-0000-0000-000000000000"
-            and timestamp(report["completed_at"], "technical audit completion") < before
-            and report["verdict"] == "PASS" and report["blocking_findings"] == []
-            and report["checks"] == dict.fromkeys(AUDIT_SCOPE, "PASS")
-            and isinstance(report["findings"], list) and report["findings"]
-            and all(isinstance(finding, str) and finding.strip() for finding in report["findings"]),
-            "Independent audit must record a separate read-only AI task covering the release controls with no blockers")
-    fields = {key: intent[key] for key in STATIC_BINDINGS}
-    require(report["main_base"] == base and report["activation_policy_sha256"] == policy_digest
-            and all(report[key] == value for key, value in fields.items()), "Audit does not cover the tested release bindings")
-    return {"blob": audit_blob, "task_url": task, "completed_at": report["completed_at"], "sha256": digest}
-
-
 def dispatch_title(stage, digest):
     return f"NovaOS Build 101 / {stage} / {digest}"
 
@@ -224,7 +183,7 @@ def load_evidence_plan(raw, intent):
 def check_shards(api, run, report, focused):
     require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
         "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
-    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 799, "JVM case inventory regressed")
+    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 806, "JVM case inventory regressed")
     rows = report["shards"]
     require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
             "Shard summary must contain eight distinct ordered results")
@@ -249,10 +208,11 @@ def check_shards(api, run, report, focused):
                 and previous[0]["expired"] is False and positive_int(row["android_cases"]),
                 f"Shard {number} summary is stale, incomplete or does not match GitHub provenance")
     require(report.get("android_cases") == sum(row["android_cases"] for row in rows)
-            and report["android_cases"] >= 1325, "Android case inventory regressed")
+            and report["android_cases"] >= 1329, "Android case inventory regressed")
 
 
 def verify_evidence(api, repo, intent, evidence):
+    completion_times = []
     for name in sorted(LANES):
         row = evidence[name]
         output_name = row["artifact_name"]
@@ -279,6 +239,7 @@ def verify_evidence(api, repo, intent, evidence):
         require(len(history) == 1 and history[0]["id"] == run["id"], "CI lane has an unexpected additional run for this source")
         job = latest_job(api, run, row["job_name"], row["required_steps"])
         require(job["id"] == row["job"] and job["run_attempt"] == row["attempt"], "An exact CI job was superseded")
+        completion_times.append(timestamp(job.get("completed_at"), f"{name} job completion"))
         pin = ArtifactPin(run["id"], row["attempt"], job["id"], row["id"], row["sha256"])
         if name == "focused":
             from collect_novaos_security_shards import read_preview
@@ -310,6 +271,7 @@ def verify_evidence(api, repo, intent, evidence):
             require(receipt.get("lane") == name, "Receipt cannot stand in for another prerequisite")
             required = {"evidence_routes", "vpn_route", "tor_origin", "process_restart"}
             require(receipt.get("checks") == dict.fromkeys(required, "PASS"), f"Incomplete {name} release prerequisites")
+    return max(completion_times)
 
 
 def verify_rehearsal(api, intent, current, audit, ruleset):
@@ -334,11 +296,11 @@ def verify_rehearsal(api, intent, current, audit, ruleset):
     return {"run": run["id"], "job": job["id"], "artifact": pin.artifact, "sha256": pin.sha256}
 
 
-def admit(api, repo, env, event, intent_bytes, evidence_bytes, audit_blob, *, use=False, publication=False):
+def admit(api, repo, env, event, intent_bytes, evidence_bytes, *, use=False, publication=False):
     controls = git(repo, "rev-parse", "HEAD").decode().strip()
     policy, policy_digest = read_policy(repo, controls)
     run_id = int(env.get("GITHUB_RUN_ID", "0"))
-    require(positive_int(run_id) and is_sha(audit_blob), "Missing release run or independent audit identity")
+    require(positive_int(run_id), "Missing release run identity")
     run = api.get(f"actions/runs/{run_id}")
     workflow_id = policy["workflow_id"]
     workflow = api.get(f"actions/workflows/{workflow_id}")
@@ -355,17 +317,19 @@ def admit(api, repo, env, event, intent_bytes, evidence_bytes, audit_blob, *, us
     base = evidence["main_base"]
     product = verify_product(api, repo, intent, base)
     before = timestamp(run.get("created_at"), "release approval dispatch")
-    audit = verify_audit(api, intent, policy_digest, base, audit_blob, before)
     baseline_state(api)
     require_rules(api, policy["approval_ruleset"])
     if not publication:
         require_unused_tag(api)
-    verify_evidence(api, repo, intent, evidence)
+    evidence_completed = verify_evidence(api, repo, intent, evidence)
+    audit = verify_review(api, intent, policy_digest, base, policy["reviewer_ids"], product["user"]["id"],
+                          evidence_completed, before)
     rehearsal = (verify_rehearsal(api, intent, run, audit, policy["approval_ruleset"])
                  if intent["stage"] == PRODUCTION else None)
     ref(api, BRANCH, controls)
     require(verify_product(api, repo, intent, base) == product and api.get(f"actions/runs/{run_id}") == run
-            and verify_audit(api, intent, policy_digest, base, audit_blob, before) == audit,
+            and verify_review(api, intent, policy_digest, base, policy["reviewer_ids"], product["user"]["id"],
+                              evidence_completed, before) == audit,
             "Product, owner dispatch or technical audit changed during admission")
     check_single_dispatch(api, run, workflow_id, title)
     authority = {**intent, "intent_sha256": dispatch_digest, "audit": audit, "owner_id": OWNER_ID,
@@ -380,7 +344,7 @@ def hosted(repo, *, use=False, publication=False):
     env = os.environ
     return admit(GitHub(env.get("GH_TOKEN", "")), repo, env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()),
                  env.get("NOVAOS_BUILD101_INTENT", "").encode(), env.get("NOVAOS_BUILD101_EVIDENCE", "").encode(),
-                 env.get("NOVAOS_BUILD101_AUDIT_BLOB", ""), use=use, publication=publication)
+                 use=use, publication=publication)
 
 
 def main():

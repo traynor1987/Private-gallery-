@@ -22,7 +22,7 @@ PRODUCTION = "production-release"
 COMMON = {
     "schema", "stage", "release_version", "version_code", "previous_version_code",
     "pull_request", "pull_request_id", "source", "tree", "controls", "controls_tree",
-    "security_evidence_sha256", "technical_audit_sha256",
+    "security_evidence_sha256", "review_id", "technical_audit_sha256",
 }
 PRODUCTION_FIELDS = {"merge", "rehearsal_run", "rehearsal_artifact", "rehearsal_sha256"}
 
@@ -35,12 +35,12 @@ def owner(record):
 def verify_intent(intent, stage):
     require(isinstance(intent, dict) and stage in (REHEARSAL, PRODUCTION), "Unexpected release stage")
     require(intent.keys() == COMMON | (PRODUCTION_FIELDS if stage == PRODUCTION else set())
-            and type(intent["schema"]) is int and intent["schema"] == 1 and intent["stage"] == stage
+            and type(intent["schema"]) is int and intent["schema"] == 2 and intent["stage"] == stage
             and intent["release_version"] == "2.1.1" and type(intent["version_code"]) is int and intent["version_code"] == 101
             and type(intent["previous_version_code"]) is int and intent["previous_version_code"] == 100,
             "Authorization does not name Build 100 → 101 or has the wrong stage bindings")
-    require(all(positive_int(intent[key]) for key in ("pull_request", "pull_request_id")),
-            "Invalid product PR identity")
+    require(all(positive_int(intent[key]) for key in ("pull_request", "pull_request_id", "review_id")),
+            "Invalid product PR or independent review identity")
     require(all(is_sha(intent[key]) for key in ("source", "tree", "controls", "controls_tree"))
             and all(is_sha(intent[key], 64) for key in ("security_evidence_sha256", "technical_audit_sha256")),
             "Missing frozen source, controls, security evidence or audit")
