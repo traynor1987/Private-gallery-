@@ -20,14 +20,15 @@ class HomeNavigation1710Test {
   @Suppress("UNCHECKED_CAST") val route=MainActivity::class.java.getDeclaredField("route\$delegate").apply{isAccessible=true}.get(activity) as MutableState<Route>
   val settings=activity.getSharedPreferences("private-gallery-settings",0)
   val prior=settings.getBoolean("home-existing-install",true)
-  val priorScreenshots=settings.getString("allow-screenshots",null)
+  val screenshotPolicy=uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(activity)
+  val priorScreenshots=screenshotPolicy.isAllowed
   settings.edit().putBoolean("home-existing-install",true).commit()
   val key=ByteArray(32){32}
   try {
    compose.runOnIdle{route.value=Route.LOCK;state.key=null;state.session.lock();activity.returnPrivateHome()}
    compose.onNodeWithTag("preview-home").assertDoesNotExist()
    compose.onNodeWithTag("private-home1710").assertDoesNotExist()
-   compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;MainActivity::class.java.getDeclaredMethod("applyAllowScreenshots",Boolean::class.javaPrimitiveType).apply{isAccessible=true}.invoke(activity,true);activity.returnPrivateHome()}
+   compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;check(screenshotPolicy.setAllowed(true));activity.returnPrivateHome()}
    compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
    compose.onNodeWithText("Primary Space").assertExists()
    compose.runOnIdle{
@@ -47,7 +48,7 @@ class HomeNavigation1710Test {
    assertFalse(state.hidden.session.isUnlocked);assertFalse(state.session.isUnlocked)
   }finally{
    compose.runOnIdle{state.hidden.leave();state.session.lock();state.key=null;route.value=Route.LOCK}
-   settings.edit().putBoolean("home-existing-install",prior).apply{if(priorScreenshots==null)remove("allow-screenshots")else putString("allow-screenshots",priorScreenshots)}.commit();key.fill(0)
+   settings.edit().putBoolean("home-existing-install",prior).commit();check(screenshotPolicy.setAllowed(priorScreenshots));key.fill(0)
   }
  }
 }

@@ -35,6 +35,7 @@ internal data class GuardianCaptureEvent(
     val holdUncertain: Boolean = false,
     val requiresContactConsent: Boolean = false,
     val captureAccount: String? = null,
+    val whatsUpIdentity: GuardianWhatsUpIdentity? = null,
 )
 
 internal data class GuardianCaptureResult(val added: Int, val retained: Int, val partial: Boolean, val allDurable: Boolean = false, val addedIds: Set<String> = emptySet())
@@ -63,6 +64,10 @@ internal data class GuardianInboxRow(
     val learningRevisions: Int = 0,
     val localModelVersion: Int? = null,
     val assessmentReason: GuardianAssessmentReason? = null,
+    val whatsUpIdentity: GuardianWhatsUpIdentity? = null,
+    val whatsUpRepost: String? = null,
+    val whatsUpRead: Boolean = false,
+    val whatsUpHeld: Boolean = false,
 )
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
@@ -572,6 +577,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .put("messageAt", entry.time).put("capturedAt", event.observedAt).put("text", entry.text)
             row.put("partialCapture", partial)
             event.captureAccount?.let { row.put("captureAccount", it) }
+            event.whatsUpIdentity?.let {
+                row.put("whatsUpIdentity", JSONObject().put("group", it.group)
+                    .put("direct", JSONArray(it.directAliases)).put("groupName", it.groupName))
+            }
             row.put("patterns", JSONArray(recogniseNovaBrainPatterns(entry.text).map { it.name }))
             guardianSenderDisplayName(entry.displayName)?.let { row.put("displayName", it) }
             if (assess && id !in existing && id !in incoming && examples.isNotEmpty()) {
@@ -585,7 +594,13 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val ids = retained.mapTo(HashSet()) { it.getString("id") }
         val addedIds = incoming.keys.filterTo(linkedSetOf()) { it in ids && it !in existing }
         val added = addedIds.size
-        if (retained.size > MAX_CAPTURE_RECORDS || !fits(retained)) {
+        var withinCapacity = retained.size <= MAX_CAPTURE_RECORDS && fits(retained)
+        if (!withinCapacity && event.whatsUpIdentity != null && added > 0 && retained.size <= MAX_CAPTURE_RECORDS) {
+            // Retry without optional metadata before rejecting this batch.
+            addedIds.forEach { incoming[it]?.remove("whatsUpIdentity") }
+            withinCapacity = fits(retained)
+        }
+        if (!withinCapacity) {
             return@synchronized GuardianCaptureResult(0, stored.count { !it.optBoolean("deleted") }, true, false)
         }
         if (added > 0) write(retained)
@@ -691,6 +706,58 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     fun inboxRows(days: Int, now: GuardianInboxClock): List<GuardianInboxRow> = synchronized(lock) {
         retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }.map { inboxRow(it, now, days) }
+    }
+
+    fun whatsUpRows(days: Int, now: GuardianInboxClock): List<GuardianInboxRow> = synchronized(lock) {
+        retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }.map { stored ->
+            val row = inboxRow(stored, now, days)
+            val identity = stored.optJSONObject("whatsUpIdentity")?.let {
+                val group = it.opt("group") as? Boolean ?: return@let null
+                val direct = it.optJSONArray("direct")
+                val aliases = (0 until (direct?.length() ?: 0)).mapNotNull { index ->
+                    direct?.optString(index)?.takeIf(String::guardianStablePersonId)
+                }.toSet()
+                GuardianWhatsUpIdentity(group, aliases, guardianSenderDisplayName(it.optString("groupName")))
+            }
+            val conversation = row.conversation
+            val repost = if (conversation?.app == GUARDIAN_WHATSAPP &&
+                (conversation.conversation.guardianStablePersonId() || conversation.conversation.startsWith("shortcut:"))) {
+                val fields = JSONArray().put(row.time).put(stored.getString("sender")).put(stored.getString("text"))
+                fingerprint(fields.toString().toByteArray(Charsets.UTF_8))
+            } else null
+            row.copy(whatsUpIdentity = identity, whatsUpRepost = repost,
+                whatsUpRead = stored.optBoolean("whatsUpRead"), whatsUpHeld = stored.has("hold"))
+        }
+    }
+
+    /** Automatic display requires a current low-risk decision. Explicit review has its own flow. */
+    fun whatsUpSafeBodies(ids: Set<String>, days: Int, now: GuardianInboxClock, maxLength: Int = 2048): Map<String, String> =
+        synchronized(lock) {
+            require(maxLength in 1..2048)
+            if (ids.isEmpty()) return@synchronized emptyMap()
+            buildMap {
+                for (stored in retainedRows(days, now.wall)) {
+                    val id = stored.getString("id")
+                    if (id in ids && !stored.optBoolean("deleted") && !stored.has("hold") &&
+                        inboxRow(stored, now, days).mayShowWhatsUpBody()) {
+                        put(id, stored.getString("text").take(maxLength).trimEnd(Char::isHighSurrogate))
+                    }
+                }
+            }
+        }
+
+    /** Read markers are private to What's Up and do not acknowledge Guardian or source notifications. */
+    fun markWhatsUpRead(ids: Set<String>, days: Int, now: GuardianInboxClock): Boolean = synchronized(lock) {
+        if (ids.isEmpty()) return@synchronized true
+        val rows = retainedRows(days, now.wall)
+        val unread = rows.filter { it.getString("id") in ids && !it.optBoolean("deleted") && !it.optBoolean("whatsUpRead") }
+        if (unread.isNotEmpty()) {
+            unread.forEach { it.put("whatsUpRead", true) }
+            // The caller retains its in-session read state if this bounded archive is full.
+            if (!fits(rows)) return@synchronized false
+            writeArchive(rows)
+        }
+        true
     }
 
     fun revealInboxMessage(id: String, days: Int, now: GuardianInboxClock): String? = synchronized(lock) {
@@ -1213,11 +1280,15 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
     }
 
-    private fun write(rows: List<JSONObject>) {
-        if (alias == KEY_ALIAS) preserveRecovery()
+    private fun writeArchive(rows: List<JSONObject>) {
         val blob = encode(rows)
         writeBlob(atomic, blob)
         check(readBlob()?.contentEquals(blob) == true)
+    }
+
+    private fun write(rows: List<JSONObject>) {
+        if (alias == KEY_ALIAS) preserveRecovery()
+        writeArchive(rows)
         if (alias == KEY_ALIAS) archiveRevision.value += 1
         if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
     }

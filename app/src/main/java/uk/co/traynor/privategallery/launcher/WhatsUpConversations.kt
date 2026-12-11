@@ -1,37 +1,231 @@
 package uk.co.traynor.privategallery.launcher
 
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Process
+import android.os.UserManager
+import android.provider.ContactsContract
+import java.security.MessageDigest
+import java.util.HexFormat
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.guardianStablePersonId
+import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 
-/** Guardian supplies metadata only; this projection neither loads nor holds a message body. */
-internal data class WhatsUpConversationEntry(
+internal data class WhatsUpConversationKey(
     val thread: GuardianConversationKey?,
+    val captureAccount: String?,
+    val isolatedId: String? = null,
+    val group: Boolean? = null,
+)
+
+internal data class WhatsUpConversationEntry(
+    val key: WhatsUpConversationKey,
+    val messages: List<GuardianInboxRow>,
+    val sourceIds: Set<String>,
     val newestId: String,
     val arrivedAt: Long,
+    val messageAt: Long,
     val title: String,
     val status: String,
     val count: Int,
-)
+    val preview: String?,
+    val unreadCount: Int,
+    val avatarInitials: String?,
+    val avatarPhone: String?,
+) {
+    val thread get() = key.thread
+    val captureAccount get() = key.captureAccount?.takeIf { it in whatsUpAccounts }
+    val stableId = key.isolatedId?.let { "capture:$it" } ?: run {
+        val fields = listOf(thread?.app, thread?.profile?.toString(), thread?.conversation, key.captureAccount, key.group?.toString())
+        val identity = fields.joinToString("") { if (it == null) "-" else "${it.length}:$it" }
+        "conversation:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()))
+    }
+}
+
+private val whatsUpAccounts = setOf("MAIN_WHATSAPP", "DUAL_MESSENGER")
+private val whatsUpMessageOrder = compareBy<GuardianInboxRow>({ it.time }, { it.arrivedAt }, { it.id })
+private val whatsUpEntryOrder = compareByDescending<WhatsUpConversationEntry> { it.messageAt }
+    .thenByDescending { it.arrivedAt }.thenBy { it.newestId }
+private val whatsUpPhone = Regex("""\+[1-9][0-9]{6,14}""")
+private val whatsUpSpaces = Regex("""\s+""")
 
 internal fun whatsUpConversationEntries(
     rows: List<GuardianInboxRow>, showSenders: Boolean,
+    safePreviews: Map<String, String> = emptyMap(), readIds: Set<String> = emptySet(),
 ): List<WhatsUpConversationEntry> {
-    fun entry(thread: GuardianConversationKey?, messages: List<GuardianInboxRow>): WhatsUpConversationEntry {
-        val newest = messages.maxBy { it.arrivedAt }
-        val status = when (newest.section) {
-            GuardianInboxSection.COOLING -> "Cooling down · content hidden"
-            GuardianInboxSection.PENDING -> "Awaiting analysis · content hidden"
-            GuardianInboxSection.PROTECTED -> "Protected · content hidden"
-            GuardianInboxSection.READY -> "Ready for review"
-            GuardianInboxSection.HISTORY -> "Archived capture"
+    val unique = rows.distinctBy { it.id }
+    val accountsByProfile = unique.filter { it.conversation?.app == GUARDIAN_WHATSAPP && it.captureAccount in whatsUpAccounts }
+        .groupBy { it.conversation?.profile }
+        .mapValues { (_, captures) -> captures.mapNotNull { it.captureAccount }.distinct().singleOrNull() }
+    fun account(row: GuardianInboxRow): String? =
+        row.captureAccount ?: row.conversation?.takeIf { it.app == GUARDIAN_WHATSAPP }?.let { accountsByProfile[it.profile] }
+
+    return unique.groupBy { row ->
+        val thread = row.conversation
+        Triple(thread?.app, thread?.profile, account(row))
+    }.flatMap { (scope, captures) ->
+        val aliases = WhatsUpAliases(captures.takeIf { scope.first == GUARDIAN_WHATSAPP }.orEmpty())
+        captures.groupBy { row -> aliases.key(row, scope.third) }.map { (key, messages) ->
+            whatsUpEntry(key, messages, aliases, showSenders, safePreviews, readIds)
         }
-        return WhatsUpConversationEntry(thread, newest.id, newest.arrivedAt,
-            newest.senderName?.takeIf { showSenders && it.isNotBlank() } ?: "Captured conversation",
-            status, messages.size)
+    }.sortedWith(whatsUpEntryOrder)
+}
+
+/** Pair two Android Person identifiers only after seeing both on one unambiguous direct capture. */
+private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
+    private data class ShortcutSightings(val groupSeen: Boolean, val directs: Set<String>)
+
+    private val directByUri: Map<String, String>
+    private val uriByDirect: Map<String, String>
+    private val shortcuts: Map<String, ShortcutSightings>
+
+    init {
+        val pairs = rows.mapNotNull { row ->
+            val identities = directWitness(row) ?: return@mapNotNull null
+            val key = identities.singleOrNull { it.startsWith("person-key:") } ?: return@mapNotNull null
+            val uri = identities.singleOrNull { it.startsWith("person-uri:") } ?: return@mapNotNull null
+            uri to key
+        }.distinct()
+        val keysByUri = pairs.groupBy({ it.first }, { it.second })
+        val urisByKey = pairs.groupBy({ it.second }, { it.first })
+        directByUri = keysByUri.mapNotNull { (uri, keys) ->
+            val key = keys.singleOrNull()?.takeIf { urisByKey[it]?.singleOrNull() == uri } ?: return@mapNotNull null
+            uri to key
+        }.toMap()
+        uriByDirect = directByUri.entries.associate { (uri, direct) -> direct to uri }
+        shortcuts = rows.filter { it.conversation?.conversation?.startsWith("shortcut:") == true }
+            .groupBy { checkNotNull(it.conversation).conversation }
+            .mapValues { (_, captures) ->
+                ShortcutSightings(captures.any { it.whatsUpIdentity?.group == true }, captures.mapNotNull(::observedDirect).toSet())
+            }
     }
-    val grouped = rows.filter { it.conversation != null }.groupBy { checkNotNull(it.conversation) }
-    return (grouped.map { (thread, messages) -> entry(thread, messages) } +
-        rows.filter { it.conversation == null }.map { entry(null, listOf(it)) })
-        .sortedByDescending { it.arrivedAt }
+
+    fun key(row: GuardianInboxRow, account: String?): WhatsUpConversationKey {
+        val thread = row.conversation
+            ?.takeIf { it.app.isNotBlank() && it.profile >= 0 && it.conversation.isNotBlank() &&
+                !it.conversation.startsWith("notification:") }
+            ?: return WhatsUpConversationKey(null, account, isolatedId = row.id)
+        val id = thread.conversation
+        if (id.guardianStablePersonId() && row.whatsUpIdentity?.group != true) {
+            return WhatsUpConversationKey(thread.copy(conversation = canonical(id)), account, group = false)
+        }
+        val sightings = shortcuts[id]
+        if (row.whatsUpIdentity?.group == true) return WhatsUpConversationKey(thread, account, group = true)
+        val direct = observedDirect(row) ?: sightings?.directs?.singleOrNull()
+            ?.takeIf { row.whatsUpIdentity == null && !sightings.groupSeen }
+        if (direct != null) return WhatsUpConversationKey(thread.copy(conversation = direct), account, group = false)
+        if (sightings?.directs?.isNotEmpty() == true || row.whatsUpIdentity?.group == false) {
+            return WhatsUpConversationKey(null, account, isolatedId = row.id)
+        }
+        return WhatsUpConversationKey(thread, account, group = true.takeIf { sightings?.groupSeen == true })
+    }
+
+    fun phone(key: WhatsUpConversationKey): String? {
+        val id = key.thread?.takeIf { key.group == false && it.app == GUARDIAN_WHATSAPP }?.conversation ?: return null
+        val uri = uriByDirect[id] ?: id
+        return uri.removePrefix("person-uri:tel:").takeIf { uri.startsWith("person-uri:tel:") && whatsUpPhone.matches(it) }
+    }
+
+    private fun canonical(id: String): String = directByUri[id] ?: id
+
+    private fun observedDirect(row: GuardianInboxRow): String? =
+        directWitness(row)?.map(::canonical)?.distinct()?.singleOrNull()
+
+    private fun directWitness(row: GuardianInboxRow): Set<String>? {
+        val id = row.conversation?.takeIf { it.app == GUARDIAN_WHATSAPP }?.conversation ?: return null
+        val witness = row.whatsUpIdentity?.takeIf { !it.group } ?: return null
+        return witness.directAliases.takeIf {
+            it.isNotEmpty() && it.size <= 2 && it.all(String::guardianStablePersonId) &&
+                (id.startsWith("shortcut:") || id in it)
+        }
+    }
+}
+
+private fun whatsUpEntry(
+    key: WhatsUpConversationKey, captures: List<GuardianInboxRow>, aliases: WhatsUpAliases,
+    showSenders: Boolean, safePreviews: Map<String, String>, readIds: Set<String>,
+): WhatsUpConversationEntry {
+    val byRepost = captures.groupBy { message ->
+        message.whatsUpRepost?.takeIf { key.group == false } ?: message.id
+    }
+    val messages = byRepost.values.flatMap { copies ->
+        // One record per original Android identity provides a unique alias match. Keep ambiguous matches separate.
+        if (copies.map { it.conversation }.distinct().size == copies.size) listOf(copies) else copies.map(::listOf)
+    }.map { copies ->
+        val message = copies.maxWith(compareBy<GuardianInboxRow>(::whatsUpProtection)
+            .thenBy { it.remainingMillis }.then(whatsUpMessageOrder))
+        message.copy(whatsUpRead = copies.any { it.whatsUpRead || it.id in readIds })
+    }.sortedWith(whatsUpMessageOrder)
+    val newest = messages.last()
+    val name = if (showSenders) messages.asReversed().firstNotNullOfOrNull {
+        (if (key.group == true) it.whatsUpIdentity?.groupName else it.senderName)?.takeIf(String::isNotBlank)
+    } else null
+    val initials = name?.split(whatsUpSpaces)?.take(2)?.mapNotNull { word ->
+        word.codePoints().findFirst().takeIf { it.isPresent }?.asInt?.let(Character::toUpperCase)
+            ?.let { String(Character.toChars(it)) }
+    }?.joinToString("")?.takeIf(String::isNotBlank)
+    val status = when (newest.section) {
+        GuardianInboxSection.COOLING -> "Cooling down · content hidden"
+        GuardianInboxSection.PENDING -> "Awaiting analysis · content hidden"
+        GuardianInboxSection.PROTECTED -> "Protected · content hidden"
+        GuardianInboxSection.READY -> "Ready for review"
+        GuardianInboxSection.HISTORY -> "Archived capture"
+    }
+    return WhatsUpConversationEntry(
+        key = key, messages = messages, sourceIds = captures.mapTo(linkedSetOf()) { it.id },
+        newestId = newest.id, arrivedAt = newest.arrivedAt, messageAt = newest.time,
+        title = name ?: if (key.group == true) "Captured group" else "Captured conversation",
+        status = status, count = messages.size,
+        preview = safePreviews[newest.id]?.takeIf { newest.mayShowWhatsUpBody() }
+            ?.replace(whatsUpSpaces, " ")?.trim()?.takeIf(String::isNotEmpty),
+        unreadCount = messages.count { !it.whatsUpRead },
+        avatarInitials = initials, avatarPhone = aliases.phone(key).takeIf { showSenders },
+    )
+}
+
+private fun whatsUpProtection(row: GuardianInboxRow) = when {
+    row.section == GuardianInboxSection.COOLING -> 4
+    row.section == GuardianInboxSection.PROTECTED || row.whatsUpHeld -> 3
+    row.section == GuardianInboxSection.PENDING -> 2
+    !row.mayShowWhatsUpBody() -> 1
+    else -> 0
+}
+
+/** Called off the UI thread after authorization. Contacts permission is optional. */
+internal fun whatsUpContactPicture(context: Context, entry: WhatsUpConversationEntry): Bitmap? {
+    val phone = entry.avatarPhone?.takeIf(whatsUpPhone::matches) ?: return null
+    val thread = entry.thread?.takeIf { it.app == GUARDIAN_WHATSAPP } ?: return null
+    if (entry.key.captureAccount !in setOf(null, "MAIN_WHATSAPP") ||
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+
+    return runCatching {
+        val profile = context.getSystemService(UserManager::class.java)?.getSerialNumberForUser(Process.myUserHandle())
+        if (thread.profile != profile) return@runCatching null
+        val resolver = context.contentResolver
+        val lookup = ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(phone).build()
+        val columns = arrayOf(ContactsContract.PhoneLookup.CONTACT_ID, ContactsContract.PhoneLookup.NORMALIZED_NUMBER)
+        val ids = resolver.query(lookup, columns, null, null, null)?.use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) if (cursor.getString(1) == phone) add(cursor.getLong(0))
+            }
+        }
+        val id = ids?.singleOrNull()?.takeIf { it > 0L } ?: return@runCatching null
+        val contact = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id)
+        val bytes = ContactsContract.Contacts.openContactPhotoInputStream(resolver, contact)
+            ?.use { it.readNBytes(256 * 1024 + 1) }?.takeIf { it.size <= 256 * 1024 } ?: return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return@runCatching null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }.getOrNull()
 }

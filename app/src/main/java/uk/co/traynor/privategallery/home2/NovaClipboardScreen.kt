@@ -213,6 +213,7 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
         } else {
             val saved = snippets.find { it.id == current.id }
             val protectedEditing = current.sensitive || snapshot?.protectAllCopies == true
+            if (protectedEditing) uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(current.title, { editor = current.copy(title = it.take(200)) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, enabled = !busy, singleLine = true)

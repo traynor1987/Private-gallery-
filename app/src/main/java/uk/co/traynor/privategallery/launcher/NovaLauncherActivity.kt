@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,6 +82,7 @@ import uk.co.traynor.privategallery.privateNovaUpdatesIntent
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
+import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
 
 /** Android Home task. Protected launcher changes verify the Primary PIN without starting a vault session. */
 class NovaLauncherActivity : ComponentActivity() {
@@ -120,6 +122,9 @@ class NovaLauncherActivity : ComponentActivity() {
     private var showNotificationBar by mutableStateOf(true)
     private var homeTopResumed by mutableStateOf(false)
     private var homeWindowFocused by mutableStateOf(false)
+    private val screenCapture by lazy {
+        AuthenticatedScreenCapture(this, { homeTopResumed && !launcherProtected }, ::finish)
+    }
     private lateinit var launcherExit: LauncherExitProtection
     private var outsideProtection by mutableStateOf(true)
     private var homeGeneration by mutableIntStateOf(0)
@@ -210,6 +215,7 @@ class NovaLauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenCapture.start()
         launcherExit = LauncherExitProtection(
             this,
             sessionId = { sanctuary.refresh()?.id },
@@ -322,6 +328,7 @@ class NovaLauncherActivity : ComponentActivity() {
             },
         )
         setContent {
+            SideEffect { screenCapture.contentCommitted() }
             val smart by tracking.state.collectAsState()
             LaunchedEffect(smart.excluded) {
                 val counts = model.launchCounts - smart.excluded
@@ -412,6 +419,7 @@ class NovaLauncherActivity : ComponentActivity() {
         applyNotificationBar()
         reloadWorkspaceLayout()
         refreshProtection()
+        screenCapture.resume()
         askDefaultHome = store.askForDefaultHome()
         pendingUsageRefresh = true
         val homeRoleChanged = updateDefaultHome()
@@ -420,6 +428,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        screenCapture.pause()
         usageRefresh?.cancel()
         launcherExit.cancel()
         window.insetsController?.show(android.view.WindowInsets.Type.statusBars())
@@ -436,6 +445,7 @@ class NovaLauncherActivity : ComponentActivity() {
         launcherProtected = active
         appVisibility = SanctuaryLauncherPolicy.visibility(this)
         if (active) {
+            screenCapture.protect()
             tracking.suspendExtended()
             picker = null
             widgetFrames.forEach(GuardedWidgetFrame::disableContent)
@@ -445,6 +455,7 @@ class NovaLauncherActivity : ComponentActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         homeTopResumed = isTopResumedActivity
+        if (isTopResumedActivity) screenCapture.contentCommitted() else screenCapture.protect()
         applyNotificationBar()
         if (isTopResumedActivity) SanctuaryLauncherPolicy.launcherResumed(this)
         else {
@@ -467,11 +478,17 @@ class NovaLauncherActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        screenCapture.focusChanged()
         homeWindowFocused = hasFocus
         if (hasFocus) {
             askDefaultHome = store.askForDefaultHome()
             if (updateDefaultHome()) refreshCatalogue()
         }
+    }
+
+    override fun onUserLeaveHint() {
+        screenCapture.userLeaving()
+        super.onUserLeaveHint()
     }
 
     override fun onStop() {
@@ -490,6 +507,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        screenCapture.close()
         if (isFinishing) releasePendingWidget()
         super.onDestroy()
     }

@@ -122,10 +122,8 @@ internal fun MediaDetailsDialog(
 
  }
  editingDate?.let {initial ->
-  val secure=android.view.WindowManager.LayoutParams.FLAG_SECURE
-  val ownerFlags=ownerActivity?.window?.attributes?.flags ?: secure
   MediaDisplayDateTimeDialog(initial,
-   properties=DialogProperties(securePolicy=if(ownerFlags and secure != 0)SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff),
+   properties=DialogProperties(securePolicy=if(ownerActivity==null)SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
    onDismiss={editingDate=null},onSelect={selected,hour,minute ->
     editingDate=null
     if(alive.get())runCatching {uk.co.traynor.privategallery.core.media.DisplayDateTime.resolve(selected.year,selected.monthValue,selected.dayOfMonth,hour,minute,0,initial.zone.id)}

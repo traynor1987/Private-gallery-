@@ -7,21 +7,28 @@ ns=uk.co.traynor.privategallery
 config=/data/local/tmp/hidden-vpn1762.conf
 apk=app/build/outputs/apk/debug/app-debug.apk
 reports=app/build/outputs/androidTest-results/connected
-mkdir -p "$out"
-test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-test "$(python3 scripts/debug_apk_identity1762.py "$apk")" = "$package"
-bash scripts/verify_android17_device.sh "$out"
-[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
-git rev-parse HEAD 'HEAD^{tree}' HEAD:app HEAD:app/src/main > "$out/source.txt"
-sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$out/debug-inputs.sha256"
-adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard
-adb shell wm size 1200x1800
-adb shell wm density 160
-adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
-adb shell chmod 600 "$config"
-trap 'adb shell rm -f "$config" >/dev/null' EXIT
+list_cases=false
+if [[ $# == 1 && "$1" == --list-cases ]]; then
+    list_cases=true
+    FOUR_ORIGINAL=false
+else
+    [[ $# == 0 ]]
+    mkdir -p "$out"
+    test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+    test "$(python3 scripts/debug_apk_identity1762.py "$apk")" = "$package"
+    bash scripts/verify_android17_device.sh "$out"
+    [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+    git rev-parse HEAD 'HEAD^{tree}' HEAD:app HEAD:app/src/main > "$out/source.txt"
+    sha256sum "$apk" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$out/debug-inputs.sha256"
+    adb shell settings put secure immersive_mode_confirmations confirmed
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
+    adb shell wm size 1200x1800
+    adb shell wm density 160
+    adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" "$config"
+    adb shell chmod 600 "$config"
+    trap 'adb shell rm -f "$config" >/dev/null' EXIT
+fi
 
 prepare_focused_launcher() {
     local dest=$1
@@ -47,8 +54,20 @@ prepare_focused_launcher() {
 
 case_run() {
     local name=$1 selection=$2 status=0
+    if [[ "$list_cases" == true ]]; then
+        printf '%s\t%s\n' "$name" "$selection"
+        return 0
+    fi
     local dest="$out/$name"
     mkdir "$dest"
+    if [[ "${NOVAOS_SECURITY_COMPANION:-}" == final_four ]]; then
+        # Define each recorded display even if the preceding test resized it.
+        case "$name" in
+            cover) adb shell wm size 720x1600; adb shell wm density 320 ;;
+            inner) adb shell wm size 1768x2208; adb shell wm density 320 ;;
+            *) adb shell wm size 1200x1800; adb shell wm density 160 ;;
+        esac
+    fi
     adb shell wm size > "$dest/display.txt"
     adb shell wm density >> "$dest/display.txt"
     echo "$selection" > "$dest/selection.txt"
@@ -67,7 +86,11 @@ case_run() {
         done
     ) > "$dest/focus-during.txt" &
     local focus_observer=$!
-    ./gradlew :app:connectedDebugAndroidTest --console=plain \
+    local connected=(./gradlew :app:connectedDebugAndroidTest --console=plain)
+    if [[ "${NOVAOS_SECURITY_COMPANION:-}" == final_four ]]; then
+        connected=(bash scripts/run_novaos_security_connected.sh :app:connectedDebugAndroidTest --console=plain)
+    fi
+    "${connected[@]}" \
         "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
         "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
         -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
@@ -110,10 +133,12 @@ if [[ "$FOUR_ORIGINAL" != true ]]; then
     case_run browser-behavior "$ns.ui.BrowserPolishTest" || failed=1
     case_run launcher-guardian "$ns.launcher.LauncherHomeLibraryPager73UiTest#coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock,$ns.launcher.LauncherHomeLibraryPager73UiTest#foldGuardianDisplaysTheRealPanicSnapshotAndCanBeDisabled,$ns.launcher.GuardianInbox77UiTest#privateInboxStartsLockedEvenWhenArchiveContainsMessages" || failed=1
     # Use the same cover and inner sizes as the existing Hidden Space verification.
-    adb shell wm density 320
-    adb shell wm size 720x1600
+    if [[ "$list_cases" == false ]]; then
+        adb shell wm density 320
+        adb shell wm size 720x1600
+    fi
     case_run cover "$four" || failed=1
-    adb shell wm size 1768x2208
+    if [[ "$list_cases" == false ]]; then adb shell wm size 1768x2208; fi
     case_run inner "$four" || failed=1
 fi
 exit "$failed"

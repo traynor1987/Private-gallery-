@@ -59,7 +59,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             ?: guardianDirectMessageIdentity(notification) ?: return null
         val entries = guardianCaptureEntries(notification)
         if (entries.isEmpty()) return null
-        return GuardianCaptureEvent(serial, identity, observedAt, entries, requiresContactConsent = true, captureAccount = "DUAL_MESSENGER")
+        return GuardianCaptureEvent(serial, identity, observedAt, entries, requiresContactConsent = true,
+            captureAccount = "DUAL_MESSENGER", whatsUpIdentity = guardianWhatsUpIdentity(notification))
     }
 
     private fun captureFriendsMessage(sbn: StatusBarNotification, serial: Long, enabled: Boolean, discovering: Boolean, trace: Long?) {
@@ -993,8 +994,25 @@ internal fun guardianMainNotificationEvent(
         ?: guardianDirectMessageIdentity(notification)
         ?: "notification:$notificationKey".takeIf { notificationKey.isNotBlank() && it.length <= 512 }
         ?: return null
-    return GuardianCaptureEvent(profileSerial, conversation, now, messages, captureAccount = "MAIN_WHATSAPP")
+    return GuardianCaptureEvent(profileSerial, conversation, now, messages, captureAccount = "MAIN_WHATSAPP",
+        whatsUpIdentity = guardianWhatsUpIdentity(notification))
 }
+
+private fun guardianWhatsUpIdentity(notification: Notification): GuardianWhatsUpIdentity? = runCatching {
+    val extras = notification.extras
+    if (!extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)) return@runCatching null
+    if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, true)) {
+        val name = guardianSenderDisplayName(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString())
+        return@runCatching GuardianWhatsUpIdentity(group = true, groupName = name)
+    }
+    val self = extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
+    val senderAliases = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+        ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray).orEmpty()
+        .mapNotNull { it.senderPerson }.filterNot { guardianIsOwnMessage(self, it) }
+        .map { guardianWhatsUpDirectAliases(it.key, it.uri) }.distinct().singleOrNull()
+        ?.takeIf { it.isNotEmpty() } ?: return@runCatching null
+    GuardianWhatsUpIdentity(group = false, directAliases = senderAliases)
+}.getOrNull()
 
 private fun guardianDirectMessageIdentity(notification: Notification): String? = runCatching {
     val extras = notification.extras

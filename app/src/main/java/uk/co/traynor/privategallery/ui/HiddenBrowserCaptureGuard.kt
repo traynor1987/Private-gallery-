@@ -108,7 +108,7 @@ internal class HiddenBrowserCaptureGuard(
                 if(epoch!=revision)return true
                 previousAccessibility?.let {decor.importantForAccessibility=it};previousAccessibility=null
                 windows.uncoverSecondaryWindows();curtain?.visibility=View.GONE
-                if(allowed && protectedPages.isEmpty()) {
+                if(allowed && protectedPages.isEmpty() && activity.captureDeviceUnlocked()) {
                     if(!windows.restore(true)){failed();return true}
                     activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else protect()

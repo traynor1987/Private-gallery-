@@ -13,17 +13,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.editor.*
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Synthetic pixels only. Exercises selection, real rendering, consent and provider/save boundaries. */
 class AiEditorProfessionalTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
+        if (method == "bothSourcesCanBeReplacedWithoutChangingExactPromptAndResultCanBeDiscarded") 1200 to 1800 else null
+    }).around(compose)
 
     private fun image(colour: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(64, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }
@@ -35,8 +42,18 @@ class AiEditorProfessionalTest {
     }
 
     private fun assertThumbnail(tag: String, red: Float, green: Float, blue: Float) {
-        val pixels = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
-        val pixel = pixels[pixels.width / 2, pixels.height / 2]
+        val thumbnail = compose.onNodeWithTag(tag, useUnmergedTree = true)
+        fun centrePixel(): androidx.compose.ui.graphics.Color {
+            val pixels = thumbnail.captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 2]
+        }
+        // A replacement can keep the same semantics tag while its bitmap is still decoding.
+        compose.waitUntil(10_000) {
+            val current = centrePixel()
+            kotlin.math.abs(red - current.red) <= .04f && kotlin.math.abs(green - current.green) <= .04f &&
+                kotlin.math.abs(blue - current.blue) <= .04f
+        }
+        val pixel = centrePixel()
         assertEquals(red, pixel.red, .04f)
         assertEquals(green, pixel.green, .04f)
         assertEquals(blue, pixel.blue, .04f)
@@ -74,6 +91,12 @@ class AiEditorProfessionalTest {
             }, provider = provider, combineCandidates = listOf("green", "red")) }
         compose.onNodeWithText("AI Edit").performClick()
         compose.onNodeWithText("Describe your change").performScrollTo().performTextInput(exactPrompt)
+        val window = compose.activity.window
+        val decor = window.decorView
+        compose.runOnIdle { WindowCompat.getInsetsController(window, decor).hide(WindowInsetsCompat.Type.ime()) }
+        compose.waitUntil(5_000) {
+            compose.runOnIdle { ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
+        }
         compose.onNodeWithTag("ai-source-2").performScrollTo().performClick()
         waitFor("ai-candidate-thumbnail-green")
         assertThumbnail("ai-candidate-thumbnail-green", 0f, 1f, 0f)

@@ -9,8 +9,8 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.browser.hidden.HiddenConnectionPolicy
+import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 import uk.co.traynor.privategallery.ui.BrowserBetaAcknowledgement
-import uk.co.traynor.privategallery.ui.HiddenPreferences
 
 class HiddenSpaceDashboardUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -18,12 +18,12 @@ class HiddenSpaceDashboardUiTest {
     @Test fun hiddenDashboardOpensSharedNotesAndLocksWithoutExposingPrivateTiles() {
         val activity = compose.activity
         val state = ViewModelProvider(activity)[ProtectedSessionState::class.java]
-        val preferences = HiddenPreferences(activity)
-        val previousCapture = preferences.allowScreenshots
+        val preferences = ScreenPrivacyPreference(activity)
+        val previousCapture = preferences.isAllowed
         try {
             compose.onNodeWithTag("hidden-space-apps").assertDoesNotExist()
             compose.runOnIdle {
-                preferences.allowScreenshots = true
+                check(preferences.setAllowed(true))
                 openHiddenSpaceFixtureDashboard(activity, state)
             }
             openOverviewFromWorkspace()
@@ -39,7 +39,7 @@ class HiddenSpaceDashboardUiTest {
             compose.runOnIdle { assertFalse(state.hidden.session.isUnlocked) }
         } finally {
             compose.runOnIdle {
-                preferences.allowScreenshots = previousCapture
+                check(preferences.setAllowed(previousCapture))
                 activity.panicExit()
             }
         }

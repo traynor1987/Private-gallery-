@@ -276,7 +276,7 @@ def confirmed_release(tag, expected=None, *, stable=False, release_id=None, atte
             time.sleep(2 ** attempt)
     raise ValueError("GitHub did not confirm the complete " + ("latest stable release" if stable else "draft release") + " within the bounded readback window")
 
-def publish(candidate, assets, attempts=3):
+def publish(candidate, assets, attempts=3, *, before_promote=None):
     tag = candidate["tag"]
     expected = {name: "sha256:" + digest(assets / name) for name in ASSETS}
     for attempt in range(attempts):
@@ -305,6 +305,8 @@ def publish(candidate, assets, attempts=3):
                 if build99.selected(candidate):
                     build99.verify_owner_marker(Path(build99.MANIFEST), api)
                     build99.verify_latest(candidate, api, verify_tag, check_remote_assets)
+                if before_promote is not None:
+                    before_promote()
                 gh("release", "edit", tag, "--draft=false", "--latest", "--repo", REPO)
             latest = confirmed_release(tag, expected, stable=True)
             require(not latest["draft"] and not latest["prerelease"] and latest["tag_name"] == tag,

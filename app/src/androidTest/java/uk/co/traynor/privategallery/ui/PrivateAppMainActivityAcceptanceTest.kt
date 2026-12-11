@@ -66,8 +66,10 @@ class PrivateAppMainActivityAcceptanceTest {
         val activity=compose.activity
         val state=ViewModelProvider(activity)[ProtectedSessionState::class.java]
         val settings=activity.getSharedPreferences("private-gallery-settings",0)
-        val names=listOf("browser-vpn-required","browser-vpn-auto-connect","browser-save-history","browser-clear-data-on-lock","auto-lock-timeout","hide-content","allow-screenshots")
+        val names=listOf("browser-vpn-required","browser-vpn-auto-connect","browser-save-history","browser-clear-data-on-lock","auto-lock-timeout","hide-content")
         val previous=names.associateWith {settings.all[it]}
+        val screenshotPolicy=uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference(activity)
+        val previousCapture=screenshotPolicy.isAllowed
         val beta=activity.getSharedPreferences("nova-browser-beta",0)
         val oldBeta=mapOf("notice-revision" to beta.all["notice-revision"])
         val backup=listOf("private-apps","browser-session","evidence-state/home2","evidence-state/home1710").map {Backup(File(activity.filesDir,it))}
@@ -81,7 +83,7 @@ class PrivateAppMainActivityAcceptanceTest {
                 invoke(activity,"applyClearBrowserDataOnLock",false)
                 invoke(activity,"applyAutoLockTimeout",AutoLockTimeout.MINUTES_5)
                 invoke(activity,"applyHideContent",false)
-                if(allowCapture)invoke(activity,"applyAllowScreenshots",true)
+                check(screenshotPolicy.setAllowed(allowCapture))
                 state.hidden.leave();state.key=key;state.session.unlock()
                 state.homePrimaryAuthentication=state.session.captureAuthenticationEpoch();state.homeVisible=false
                 route(activity).value=Route.VAULT
@@ -120,7 +122,7 @@ class PrivateAppMainActivityAcceptanceTest {
             compose.activityRule.scenario.close()
             runBlocking {lifetime?.children?.toList()?.joinAll()}
             backup.forEach {it.restore()}
-            restoreSettings(settings,previous);restoreSettings(beta,oldBeta);key.fill(0)
+            restoreSettings(settings,previous);restoreSettings(beta,oldBeta);check(screenshotPolicy.setAllowed(previousCapture));key.fill(0)
         }
     }
 

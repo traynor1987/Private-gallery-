@@ -23,7 +23,9 @@ capture() {
   exit "$status"
 }
 trap capture EXIT
-bash scripts/run_android17_checked_command.sh "$output" -- ./gradlew connectedDebugAndroidTest \
+gradle=(./gradlew)
+if [[ -n "${NOVAOS_SECURITY_SHARD:-}" ]]; then gradle=(bash scripts/run_novaos_security_connected.sh); fi
+bash scripts/run_android17_checked_command.sh "$output" -- "${gradle[@]}" connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class="$selected_test_identity" \
   -Pandroid.enableAdditionalTestOutput=true \
   -Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir="/sdcard/Android/media/$test_app/additional_test_output" \

@@ -2,6 +2,9 @@
 from pathlib import Path
 import argparse
 import hashlib
+import json
+import os
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -10,6 +13,39 @@ BASE = "cc8aaed81b8d6ed27c71c9923edbf51334466cb2"
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 MANIFEST = "app/src/main/AndroidManifest.xml"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101"),
+                    default="build99")
+context = parser.parse_args().version_context
+BUILD100 = "95390f48bd753b1b1c519fee8b002aa146bd7151"
+core_review = {}
+if context == "owner-repair-build101":
+    manifest = ROOT / "docs/novaos2/review/build101-protected-scope.json"
+    raw = manifest.read_bytes()
+    assert re.fullmatch(r"[a-f0-9]{64}", os.environ.get("NOVAOS_BUILD101_SCOPE_SHA256", "")), (
+        "Build 101 requires the independently reviewed protected-source SHA-256"
+    )
+    assert hashlib.sha256(raw).hexdigest() == os.environ["NOVAOS_BUILD101_SCOPE_SHA256"]
+    review = json.loads(raw)
+    assert set(review) == {"schema", "core"} and review["schema"] == 1 and isinstance(review["core"], dict)
+    core_review = review["core"]
+    observed = subprocess.check_output(
+        ["git", "diff", "--name-only", "-z", BUILD100, "HEAD", "--", CORE], cwd=ROOT,
+    ).decode().rstrip("\0").split("\0")
+    assert set(core_review) == set(filter(None, observed)), "Unreviewed Build 101 protected-source change"
+    for path, wanted in core_review.items():
+        path = ROOT / path
+        assert isinstance(wanted, str) and re.fullmatch(r"[a-f0-9]{64}", wanted)
+        assert path.is_file() and not path.is_symlink()
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == wanted, "Reviewed Build 101 protected tree differs"
+
+
+def checked_core_file(path):
+    if path in core_review:
+        return subprocess.check_output(["git", "show", f"{BUILD100}:{path}"], cwd=ROOT)
+    return (ROOT / path).read_bytes()
+
+
 ALLOWED_SANCTUARY = {
     f"{CORE}/sanctuary/{name}" for name in (
         "SanctuaryLauncherPolicy.kt", "SanctuaryGuardian.kt", "SanctuaryGuardianService.kt",
@@ -108,7 +144,7 @@ for path, replacements in CODE81_BACKUP_WIRING.items():
     for before, after in replacements:
         assert expected.count(before) == 1, f"Backup baseline moved: {path}"
         expected = expected.replace(before, after, 1)
-    assert (ROOT / path).read_text() == expected, f"Unexpected protected backup wiring: {path}"
+    assert checked_core_file(path).decode() == expected, f"Unexpected protected backup wiring: {path}"
 
 # These two adapters are pinned byte-for-byte, including
 # the archive reader compatibility and the new, stricter Files import limit.
@@ -165,14 +201,14 @@ HIDDEN_SPACE_EXACT_ADAPTERS = {
 }
 # The only change to the previously approved VPN child is to dismiss Settings
 # when a toolbar Bookmarks action arrives during the dialog transition.
-hidden_child = (ROOT / CORE / "browser/hidden/HiddenVpnBrowserActivity.kt").read_bytes()
+hidden_child = checked_core_file(f"{CORE}/browser/hidden/HiddenVpnBrowserActivity.kt")
 menu_handoff = (b"        // A toolbar action can arrive before the Settings dialog takes focus. Back returns to the browser.\n"
                 b"        menu=false\n        libraryKind=kind\n")
 assert hidden_child.count(menu_handoff) == 1
 previous_child = hidden_child.replace(menu_handoff, b"        libraryKind=kind\n", 1)
 assert hashlib.sha256(previous_child).hexdigest() == "06f4551a8a195b7754da744f852ee96054f56ae07bd9e2cbc099a883a1020883"
 for path, checksum in (CODE81_EXACT_ADAPTERS | HIDDEN_SPACE_EXACT_ADAPTERS).items():
-    assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == checksum, f"Unexpected protected adapter changes: {path}"
+    assert hashlib.sha256(checked_core_file(path)).hexdigest() == checksum, f"Unexpected protected adapter changes: {path}"
 
 for revision in (("HEAD",), ()):
     raw = subprocess.check_output(
@@ -180,14 +216,13 @@ for revision in (("HEAD",), ()):
     )
     unexpected = (set(raw.splitlines()) - ALLOWED_SANCTUARY - ALLOWED_GUARDIAN
                   - ALLOWED_CORE_APP_ADAPTERS - CODE81_BACKUP_WIRING.keys() - CODE81_EXACT_ADAPTERS.keys()
-                  - HIDDEN_SPACE_EXACT_ADAPTERS.keys())
+                  - HIDDEN_SPACE_EXACT_ADAPTERS.keys() - core_review.keys())
     assert not unexpected, f"Unexpected protected-core changes: {sorted(unexpected)}"
 
 build_file = "app/build.gradle.kts"
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--version-context", choices=("build99", "whats-up-build100"), default="build99")
-context = parser.parse_args().version_context
-code, version = (99, "2.0.0") if context == "build99" else (100, "2.1.0")
+code, version = {
+    "build99": (99, "2.0.0"), "whats-up-build100": (100, "2.1.0"), "owner-repair-build101": (101, "2.1.1"),
+}[context]
 expected = original(build_file).replace("versionCode = 69", f"versionCode = {code}", 1).replace(
     'versionName = "1.7.34"', f'versionName = "{version}"', 1,
 )
@@ -224,6 +259,12 @@ assert (ROOT / build_file).read_text() == expected, "Unexpected production packa
 
 before = ET.fromstring(original(MANIFEST))
 after = ET.parse(ROOT / MANIFEST).getroot()
+if context == "owner-repair-build101":
+    # Direct What’s Up biometric entry adds this one ordinary permission.
+    biometric = "android.permission.USE_BIOMETRIC"
+    matching = [node for node in after.findall("uses-permission") if node.get(ANDROID + "name") == biometric]
+    assert len(matching) == 1 and matching[0].attrib == {ANDROID + "name": biometric} and not len(matching[0])
+    after.remove(matching[0])
 application = after.find("application")
 launcher, = [node for node in application.findall("activity")
              if node.get(ANDROID + "name") == ".launcher.NovaLauncherActivity"]

@@ -15,6 +15,7 @@ import uk.co.traynor.privategallery.launcher.openIntelligenceGuardian
 import androidx.compose.ui.platform.testTag
 
 import uk.co.traynor.privategallery.ui.playerActivity
+import uk.co.traynor.privategallery.ui.captureDeviceUnlocked
 import android.os.Bundle
 import android.os.Build
 import android.Manifest
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.view.WindowManager
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -685,6 +688,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private var activityResumed by mutableStateOf(false)
+    private var leavingForeground = false
     private var activityResumeRevision by mutableIntStateOf(0)
     private var panicCoverPending by mutableStateOf(false)
     private var panicUncoverScheduled = false
@@ -703,7 +707,15 @@ class MainActivity : FragmentActivity() {
         val token=++protectedPageGeneration;protectedPages.add(token);applyScreenPrivacy();return token
     }
     internal fun endProtectedPage(token:Long) {
-        if(protectedPages.remove(token) && !isDestroyed && !isChangingConfigurations && !isFinishing)applyScreenPrivacy()
+        if (token !in protectedPages || isDestroyed || isChangingConfigurations || isFinishing) return
+        val decor = window.decorView
+        // Secret pixels can still be in the previous frame when Compose disposes the page.
+        decor.viewTreeObserver.registerFrameCommitCallback {
+            if (protectedPages.remove(token) && !isDestroyed && !isChangingConfigurations && !isFinishing) {
+                applyScreenPrivacy()
+            }
+        }
+        decor.invalidate()
     }
 
     internal fun beginPermissionWindow():Long {
@@ -720,8 +732,10 @@ class MainActivity : FragmentActivity() {
         }
     }
     private val privacyWindows=uk.co.traynor.privategallery.ui.PrivacyWindowTracker(this) {focused ->
-        if(focused)authenticationFocusLost=false
-        else protectOnWindowFocusLoss()
+        if (focused) {
+            authenticationFocusLost = false
+            leavingForeground = false
+        } else protectOnWindowFocusLoss()
         schedulePrivacyFocusCheck()
     }
     private fun protectOnWindowFocusLoss() {
@@ -797,6 +811,7 @@ class MainActivity : FragmentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) {
+            leavingForeground = false
             seenOwnedWindowFocus=true;authenticationFocusLost=false
             resumeFocusHandoffUntil=0;privacyWindows.focusAcquired()
             if(activityResumed)applyScreenPrivacy()
@@ -807,6 +822,7 @@ class MainActivity : FragmentActivity() {
     override fun onUserLeaveHint() {
         // Permission/floating activities also raise this hint. Secure snapshots immediately;
         // only actual invisibility (onStop) conceals/releases the viewer.
+        leavingForeground = true
         if(!privacyWindows.protect()) lock()
         super.onUserLeaveHint()
     }
@@ -815,6 +831,7 @@ class MainActivity : FragmentActivity() {
         novaUpdater.refreshInstalled()
         if (installAfterUpdatePermission) requestUpdateInstall()
         activityResumed = true
+        leavingForeground = false
         activityResumeRevision++
         retryPendingNovaPrivateApp()
         applyPendingHiddenDownloads()
@@ -911,9 +928,9 @@ class MainActivity : FragmentActivity() {
         super.onPause()
     }
 
-    /** Never resolve a native Hidden policy from the Primary screenshot preference. */
     internal fun hiddenBrowserTheme():AppTheme=hiddenAppTheme
-    internal fun hiddenBrowserCaptureAllowed():Boolean = retained.hidden.selected && retained.hidden.session.isUnlocked && hiddenAllowScreenshots
+    internal fun hiddenBrowserCaptureAllowed():Boolean = screenPrivacy.isAllowed &&
+        retained.hidden.selected && retained.hidden.authenticated && retained.hidden.session.isUnlocked
     internal var hiddenBrowserOwner: uk.co.traynor.privategallery.core.browser.hidden.HiddenBrowserRuntime? = null
     private var hiddenTorPermissionPending:Pair<uk.co.traynor.privategallery.core.browser.hidden.HiddenBrowserRuntime,kotlinx.coroutines.CompletableDeferred<Boolean>>?=null
     private val hiddenTorPermissionLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {result ->
@@ -1061,8 +1078,9 @@ class MainActivity : FragmentActivity() {
     private fun nativeThemeUsesHidden():Boolean = retained.hidden.selected &&
         (homeVisible || !(route==Route.GALLERY && retained.primaryGallery && !retained.hidden.visible))
     private fun selectedNativeTheme():AppTheme = if(nativeThemeUsesHidden())hiddenAppTheme else appTheme
+    private val screenPrivacy by lazy { ScreenPrivacyPreference(this) }
     private var allowScreenshots by mutableStateOf(false)
-    private var hiddenAllowScreenshots by mutableStateOf(false)
+    private var screenshotPreferenceObservation: AutoCloseable? = null
     private var hideContent by mutableStateOf(false)
     @Volatile private var hideGate = false
     internal val contentIsConcealed: Boolean get() = hideGate
@@ -1373,6 +1391,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         uk.co.traynor.privategallery.core.evidence.EvidenceStagingCleanup.cleanOnce(applicationContext)
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setRecentsScreenshotEnabled(false)
         // Recreated external workflows must obtain fresh vault authentication; no old result owner survives.
         if(savedInstanceState!=null && (externalRecoveryStore(false).ids().isNotEmpty()||externalRecoveryStore(true).ids().isNotEmpty())) {
             retained.key?.fill(0);retained.key=null;retained.session.lock();retained.hidden.leave();retained.route=Route.LOCK
@@ -1398,8 +1418,11 @@ class MainActivity : FragmentActivity() {
         }
         autoLockTimeout = AutoLockPreference.decode(appSettings.getString("auto-lock-timeout", null))
         appTheme = ThemePreference.decode(appSettings.getString("app-theme", null))
-        allowScreenshots = !ScreenPrivacyPreference.secureWindow(appSettings.getString("allow-screenshots", null))
-        hiddenAllowScreenshots = uk.co.traynor.privategallery.ui.HiddenPreferences(this).allowScreenshots
+        allowScreenshots = screenPrivacy.isAllowed
+        screenshotPreferenceObservation = screenPrivacy.observe {
+            allowScreenshots = screenPrivacy.isAllowed
+            if (!allowScreenshots) applyScreenPrivacy()
+        }
         hideContent = uk.co.traynor.privategallery.core.security.HideContentPolicy.decode(
             appSettings.contains("hide-content"), runCatching { appSettings.getString("hide-content", null) }.getOrNull())
         hideGate = hideContent
@@ -1464,7 +1487,7 @@ class MainActivity : FragmentActivity() {
                 val retainedBrowserCover=if(browserUnderHome) Modifier.graphicsLayer(alpha=0f).focusProperties {canFocus=false}.pointerInput(Unit) {
                     awaitPointerEventScope {while(true)awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach {it.consume()}}
                 } else Modifier
-                if(!displayPrivateHome() || browserUnderHome) Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), if(retained.hidden.selected) hiddenAllowScreenshots else allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = phoneMoveStatus, onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
+                if(!displayPrivateHome() || browserUnderHome) Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = phoneMoveStatus, onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
                 privateAppAuthentication?.let { uk.co.traynor.privategallery.ui.PrivateAppAuthentication(it) }
                 HomePresentation()
                 novaBackupOwner?.let { owner -> androidx.compose.runtime.key(owner) {uk.co.traynor.privategallery.home2.BackupHost(owner,activityResumed,onClose={if(novaBackupOwner===owner)novaBackupOwner=null},onSettingsRestored=::lockNovaSpace)} }
@@ -1706,6 +1729,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         workspaceActivities.remove(this)
+        screenshotPreferenceObservation?.close()
+        screenshotPreferenceObservation = null
         novaBlackScreenController?.close();novaBlackScreenController=null
         novaWallpaperRequest?.owner?.close();novaWallpaperRequest=null
         ownedPanicWindows.entries.toList().forEach {(window,binding)->if(window.callback===binding.callback)window.callback=binding.original}
@@ -1887,6 +1912,7 @@ class MainActivity : FragmentActivity() {
     private fun lock() = lockPrimary(revokeHidden = true)
 
     private fun lockPrimary(revokeHidden: Boolean) {
+        privacyWindows.protect()
         pendingNovaPrimary = null
         if (uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(launcherEntry)) {
             launcherEntry = ACTION_OPEN_PRIVATE_WORKSPACE
@@ -3361,30 +3387,28 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun applyAllowScreenshots(allowed: Boolean) {
-        if (retained.hidden.selected) {
-            if (!retained.hidden.session.isUnlocked) return
-            hiddenAllowScreenshots = allowed
-            uk.co.traynor.privategallery.ui.HiddenPreferences(this).allowScreenshots = allowed
-        } else {
-            allowScreenshots = allowed
-            appSettings.edit().putString("allow-screenshots", allowed.toString()).apply()
+        if (route != Route.SETTINGS || retained.hidden.selected || !session.isUnlocked || sessionKey == null ||
+            !activityResumed || !captureDeviceUnlocked()) return
+        if (!screenPrivacy.setAllowed(allowed)) {
+            android.widget.Toast.makeText(this, "The screen capture setting could not be saved.", android.widget.Toast.LENGTH_SHORT).show()
         }
-        applyScreenPrivacy()
     }
 
-    private fun currentScreenshotPreference(): Boolean =
-        if (retained.hidden.selected && homeVisible) false
-        else if(retained.hidden.selected && !(route==Route.GALLERY && retained.primaryGallery && !retained.hidden.visible)) hiddenAllowScreenshots else allowScreenshots
+    private fun currentScreenshotPreference(): Boolean {
+        if (!allowScreenshots || route !in setOf(Route.GALLERY, Route.VAULT, Route.FAVOURITE, Route.BROWSER, Route.SETTINGS)) return false
+        if (nativeThemeUsesHidden()) {
+            return !homeVisible && retained.hidden.authenticated && retained.hidden.session.isUnlocked
+        }
+        return session.isUnlocked && sessionKey != null
+    }
 
     private fun applyScreenPrivacy(allowed: Boolean = currentScreenshotPreference()) {
-        if (allowed && activityResumed && !privacyCoverVisible() && privacyWindows.hasFocus() && permissionWindows.isEmpty() && protectedPages.isEmpty()) {
+        if (allowed && currentScreenshotPreference() && activityResumed && !leavingForeground && captureDeviceUnlocked() &&
+            !privacyCoverVisible() && privacyWindows.hasFocus() && permissionWindows.isEmpty() && protectedPages.isEmpty()) {
             if(!privacyWindows.restore(true)) {lock();return}
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             if(!privacyWindows.protect()) {lock();return}
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            setRecentsScreenshotEnabled(false)
         }
     }
 
@@ -4472,6 +4496,7 @@ private fun PrivateGalleryApp(
                         } else done(Result.failure(IllegalStateException("Hidden locked")))
                     } else metadataActivity?.primaryStorageSummary {result->if(visible())done(result)}
                 }) } }),
+                showCaptureSettings = !hiddenState.selected,
                 hiddenBrowserSettings = if(hiddenState.selected && hiddenState.authenticated && hiddenState.session.isUnlocked) ({ uk.co.traynor.privategallery.ui.HiddenBrowserPreferences() }) else null,
                 allowHiddenDiagnostics = hiddenState.selected && hiddenState.authenticated && hiddenState.session.isUnlocked,
                 hiddenSettings = if(hiddenState.selected && hiddenState.authenticated) ({
@@ -4988,6 +5013,7 @@ private fun RecoveryKeySetup(recoveryKey: String, onFinish: (CharArray) -> Resul
 
 @Composable
 private fun RecoveryKeyUnlock(onRecover: (CharArray, CharArray) -> Result<Unit>, onCancel: () -> Unit) {
+    uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
     var recoveryKey by remember { mutableStateOf("") }
     var replacementPin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -5156,6 +5182,7 @@ internal fun SettingsHome(
     hiddenBrowserSettings: (@Composable () -> Unit)? = null,
     allowHiddenDiagnostics: Boolean = false,
     storagePanel: (@Composable () -> Unit)? = null,
+    showCaptureSettings: Boolean = true,
 ) {
     val updateOwner = LocalContext.current.playerActivity() as? MainActivity
     val liveUpdater = updateOwner?.novaUpdater
@@ -5354,16 +5381,19 @@ internal fun SettingsHome(
                 })
             }
         }
-        if (category == SettingsCategory.SECURITY && !secretOpen) SettingsSection("Screen capture") {
+        if (category == SettingsCategory.SECURITY && !secretOpen && showCaptureSettings) SettingsSection("Screen capture") {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Allow screenshots", style = MaterialTheme.typography.titleMedium)
-                    Text("Allows capture on eligible app screens. PIN/password entry, AI credentials, export passwords, Recents and background privacy covers remain protected. Android or protected website content may still block capture.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Applies across NovaOS. Screenshots and recordings can expose sensitive photos, messages and browsing outside the app. NovaOS protects PINs, recovery keys, credentials, Recents previews and background content. Android and protected content can also restrict capture.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 androidx.compose.material3.Switch(
                     modifier = Modifier.testTag("privacy-allow-screenshots"),
                     checked = allowScreenshots,
-                    onCheckedChange = { enabled -> if (enabled && hiddenBrowserSettings == null) authAction = java.util.UUID.randomUUID().toString() to "screenshots" else onAllowScreenshotsChanged(enabled) },
+                    onCheckedChange = { enabled ->
+                        authAction = java.util.UUID.randomUUID().toString() to
+                            if (enabled) "enable-screenshots" else "disable-screenshots"
+                    },
                 )
             }
         }
@@ -5495,6 +5525,9 @@ internal fun SettingsHome(
         SecretAuthenticationDialog(
             requestId = requested.first,
             biometricEnabled = biometricEnabled,
+            explanation = if (requested.second == "enable-screenshots")
+                "Allow capture across NovaOS? Screenshots and recordings can expose sensitive content outside the app."
+                else if (requested.second == "disable-screenshots") "Turn off screenshots across NovaOS?" else null,
             onBiometric = { finished -> onAuthenticateSensitive { valid -> if (authAction == requested) finished(valid) } },
             onVerifyPin = onVerifySecretPin,
             onDone = { authenticated ->
@@ -5505,7 +5538,12 @@ internal fun SettingsHome(
                         "diagnostics" -> if (category == SettingsCategory.ABOUT) { diagnosticsAuthenticated = true; category = SettingsCategory.DEBUG }
                         "enter" -> if (secretDiscovered) secretOpen = true
                         "reveal" -> if (secretOpen && hideContent) onHideContentChanged(false)
-                        "screenshots" -> if (category == SettingsCategory.SECURITY && !secretOpen && !allowScreenshots) onAllowScreenshotsChanged(true)
+                        "enable-screenshots", "disable-screenshots" -> {
+                            val enabled = requested.second == "enable-screenshots"
+                            if (category == SettingsCategory.SECURITY && !secretOpen && showCaptureSettings && allowScreenshots != enabled) {
+                                onAllowScreenshotsChanged(enabled)
+                            }
+                        }
                     }
                 }
             },
@@ -5532,19 +5570,25 @@ internal fun SecretAuthenticationDialog(
     onBiometric: ((Boolean) -> Unit) -> Unit,
     onVerifyPin: (CharArray) -> Boolean,
     onDone: (Boolean) -> Unit,
+    explanation: String? = null,
 ) {
     uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(requestId) {
-        if (biometricEnabled) onBiometric { valid -> if (valid) onDone(true) }
+        if (biometricEnabled && explanation == null) onBiometric { valid -> if (valid) onDone(true) }
     }
     AlertDialog(scrollBody = false,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         onDismissRequest = { onDone(false) },
         title = { Text("Confirm owner identity") },
         text = {
             Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                explanation?.let { Text(it) }
                 Text("Use your NovaOS PIN${if (biometricEnabled) " or biometrics" else ""}.")
+                if (biometricEnabled && explanation != null) {
+                    TextButton(onClick = { onBiometric { valid -> if (valid) onDone(true) } }) { Text("Use biometrics") }
+                }
                 OutlinedTextField(pin, { pin = it.filter(Char::isDigit) }, label = { Text("PIN") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
@@ -5562,11 +5606,13 @@ internal fun SecretAuthenticationDialog(
 
 @Composable
 internal fun ChangePinDialog(onChangePin: (CharArray, CharArray) -> Result<Unit>, onDismiss: () -> Unit) {
+    uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
     var current by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(scrollBody = false,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         onDismissRequest = onDismiss,
         title = { Text("Change PIN") },
         text = {
@@ -6330,7 +6376,7 @@ internal fun RestoreEncryptedVaultDialog(requestId:Uri,onDismiss:()->Unit,onRest
     var confirm by remember(requestId){mutableStateOf("")}
     var restoring by remember(requestId){mutableStateOf(false)}
     var error by remember(requestId){mutableStateOf("")}
-    AlertDialog(scrollBody=false,onDismissRequest={if(!restoring)onDismiss()},title={Text("Restore encrypted Vault")},
+    AlertDialog(scrollBody=false,properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest={if(!restoring)onDismiss()},title={Text("Restore encrypted Vault")},
         text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Enter the offline recovery key saved with this Vault. Choose a new PIN for this device.")
             OutlinedTextField(recovery,{recovery=it},label={Text("Recovery key")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
@@ -6354,7 +6400,7 @@ internal fun RestoreEncryptedVaultDialog(requestId:Uri,onDismiss:()->Unit,onRest
 internal fun VerifyRecoveryExportDialog(requestId:Uri,onExport:(CharArray)->Unit,onDismiss:()->Unit) {
     var recovery by remember(requestId){mutableStateOf("")}
     var error by remember(requestId){mutableStateOf("")}
-    AlertDialog(scrollBody=false,onDismissRequest=onDismiss,title={Text("Verify recovery key")},
+    AlertDialog(scrollBody=false,properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest=onDismiss,title={Text("Verify recovery key")},
         text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Only encrypted Vault media and metadata will be saved. Your PIN, Browser and AI settings are excluded.")
             OutlinedTextField(recovery,{recovery=it},label={Text("Offline recovery key")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))

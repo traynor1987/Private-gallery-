@@ -4,7 +4,9 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true ]]
 full_driver=false
 if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v11 ||
-      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ]]; then
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ||
+      "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh hidden
     full_driver=true
 elif [[ "${GITHUB_WORKFLOW:-}" == "NovaOS Build 99 full Android 17 security" ]]; then
@@ -76,7 +78,9 @@ run_cases() {
             done
         fi
     fi
-    ./gradlew :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
+    local gradle=(./gradlew)
+    if [[ -n "${NOVAOS_SECURITY_SHARD:-}" ]]; then gradle=(bash scripts/run_novaos_security_connected.sh); fi
+    "${gradle[@]}" :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
         -Pandroid.enableAdditionalTestOutput=true "$@" --stacktrace || status=$?
     if [[ -d "$reports" ]]; then
         cp -R "$reports" "$evidence/$label"

@@ -5,20 +5,17 @@ import unittest
 from zipfile import ZipFile
 
 from novaos_build97_gate import CERTIFICATE
-from novaos_build100_upgrade_receipts import verify_debug_upgrade_receipts
+from novaos_build100_upgrade_receipts import WAVE_B_WORKSPACE, upgrade_phases, verify_debug_upgrade_receipts
 
 
 SOURCE, TREE = "a" * 40, "b" * 40
 BASELINE, CANDIDATE, TEST, SIGNER = (value * 64 for value in "1234")
 PACKAGE = "uk.co.traynor.privategallery"
 DEBUG = PACKAGE + ".hiddenprototype"
-HIDDEN = PACKAGE + ".core.hidden.HiddenUpgrade94Test"
-LAUNCHER = PACKAGE + ".launcher.LauncherProcess70Test"
-HIDDEN_METHOD = "encryptedRecordsSurviveReplacement"
 
 
-def synthetic_debug_phase_reports(source, tree):
-    root = "/home/runner/work/_temp/wave-b-debug-upgrade"
+def synthetic_debug_phase_reports(source, tree, workspace=WAVE_B_WORKSPACE):
+    root = f"/home/runner/work/_temp/{workspace}"
     reports = {
         "apks.sha256": (
             f"{BASELINE}  {root}/baseline/app/build/outputs/apk/debug/app-debug.apk\n"
@@ -28,13 +25,8 @@ def synthetic_debug_phase_reports(source, tree):
         "debug-signers.txt": (SIGNER + "\n") * 3,
     }
     phases = []
-    for phase, role, version, apk, test_class, method in (
-        ("hidden-seed", "baseline", 99, BASELINE, HIDDEN, HIDDEN_METHOD),
-        ("launcher-seed", "baseline", 99, BASELINE, LAUNCHER, "seedConfiguredLauncher"),
-        ("hidden-verify", "candidate", 100, CANDIDATE, HIDDEN, HIDDEN_METHOD),
-        ("hidden-restart", "candidate", 100, CANDIDATE, HIDDEN, HIDDEN_METHOD),
-        ("launcher-restart", "candidate", 100, CANDIDATE, LAUNCHER, "verifyConfiguredLauncherAfterProcessDeath"),
-    ):
+    for phase, (role, version, test_class, method) in upgrade_phases(workspace).items():
+        apk = BASELINE if role == "baseline" else CANDIDATE
         identity = f"INSTRUMENTATION_STATUS: class={test_class}\nINSTRUMENTATION_STATUS: test={method}\n"
         transcript = (
             identity + "INSTRUMENTATION_STATUS_CODE: 1\n"

@@ -5,7 +5,7 @@ public final class BrowserScreenshotPolicy {
     private BrowserScreenshotPolicy() {}
     public static final long MAX_PIXELS = 4_194_304L;
     public static final int MAX_PNG_BYTES = 16 * 1024 * 1024;
-    public static final String REFUSAL = "Screenshot unavailable: allow screenshots in this Vault's settings, keep this page visible, and use a page without video or embedded content. Protected content is never captured.";
+    public static final String REFUSAL = "Screenshot unavailable. Allow screenshots in NovaOS Privacy & Security settings and keep an eligible page visible. Video, embedded content and other protected pages can restrict capture.";
     public static boolean allowed(boolean confirmed, boolean authorized, boolean secure, boolean focused,
                                   boolean attached, boolean safeDocument, int width, int height) {
         return confirmed && authorized && !secure && focused && attached && safeDocument &&
