@@ -273,7 +273,11 @@ def fetch_baseline_assets(destination, tools, tag, pins, digest, *, build100=Fal
             require(len(raw) == size and sha256(raw).hexdigest() == expected_digest,
                     f'Public {tag} updater asset differs: {name}')
             (assets / name).write_bytes(raw)
-        verify_baseline_assets(assets, tools, digest, baseline=build100)
+        if build100:
+            verify_baseline_assets(assets, tools, digest, baseline=True)
+        else:
+            from novaos_build102_release_assets import verify_assets
+            verify_assets(assets, tools, digest, baseline=True)
         (assets / APK).replace(destination)
 
 

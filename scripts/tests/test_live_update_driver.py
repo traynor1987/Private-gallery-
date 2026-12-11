@@ -13,6 +13,20 @@ from novaos_build101_release_assets import PUBLISHED_SOURCE
 
 
 class RealUpdateActions(unittest.TestCase):
+    def test_published_101_uses_dual_scheme_verifier(self):
+        from tempfile import TemporaryDirectory
+        from io import BytesIO
+        from hashlib import sha256
+        raw = b"fixture"
+        digest = sha256(raw).hexdigest()
+        with TemporaryDirectory() as root, patch.object(driver.urllib.request, "urlopen", return_value=BytesIO(raw)), \
+                patch("novaos_build102_release_assets.verify_assets") as verify:
+            destination = Path(root) / "baseline.apk"
+            driver.fetch_baseline_assets(destination, Path("tools"), "v2.1.1", {driver.APK: (1, len(raw), digest)}, digest)
+            self.assertEqual(destination.read_bytes(), raw)
+            verify.assert_called_once()
+            self.assertEqual(verify.call_args.kwargs, {"baseline": True})
+
     def test_build99_starts_from_the_published_original_key_build97(self):
         candidate = {"tag": "v2.0.0", "version_code": 99, "baseline_code": 97,
                      "baseline_sha256": driver.BUILD97_DIGEST}

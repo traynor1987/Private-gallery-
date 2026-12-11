@@ -25,8 +25,8 @@ def verify_apk(apk, tools, digest, *, baseline=False):
     return digest
 
 
-def verify_assets(folder, tools, digest, *, baseline=False):
-    require(not folder.is_symlink() and {p.name for p in folder.iterdir()} == set(PUBLISHED_ASSETS),
+def verify_assets(folder, tools, digest, *, baseline=False, extras=()):
+    require(not folder.is_symlink() and {p.name for p in folder.iterdir()} == set(PUBLISHED_ASSETS) | set(extras) and all(regular(folder / name) for name in extras),
             "Unexpected updater inventory")
     for name, (_, size, expected) in PUBLISHED_ASSETS.items():
         path = folder / name
@@ -39,3 +39,29 @@ def verify_assets(folder, tools, digest, *, baseline=False):
             "Updater metadata differs from the measured APK")
     require((folder / CHECKSUM).read_text().strip() == f"{digest}  {APK}", "Updater checksum differs")
     return verify_apk(folder / APK, tools, digest, baseline=baseline)
+
+
+BASELINE_CODE = PREVIOUS_CODE
+BASELINE_SHA256 = PUBLISHED_SHA256
+TAG = "v2.2.0"
+from novaos_build101_release_assets import PUBLISHED_SOURCE as BASELINE_SOURCE, published_release
+
+
+def baseline_state(api):
+    published_release(api.get("releases/latest"), api.get("git/ref/tags/v2.1.1"))
+
+
+def require_unused_tag(api):
+    from urllib.error import HTTPError
+    try:
+        api.get(f"git/ref/tags/{TAG}")
+    except HTTPError as error:
+        with error:
+            require(error.code == 404 and json.loads(error.read(4097)).get("message") == "Not Found",
+                    "Could not establish free Build 102 tag")
+            return
+    raise ValueError("Build 102 tag already exists")
+
+
+def inspect_candidate(apk, tools):
+    return inspect(apk, tools, CODE, VERSION, signature_min_sdk=24)

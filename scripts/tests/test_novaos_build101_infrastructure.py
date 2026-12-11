@@ -157,10 +157,10 @@ class DispatchTests(unittest.TestCase):
         self.branch = self.ref.removeprefix("refs/heads/")
         owner = {"type": "User", "login": OWNER_LOGIN, "id": OWNER_ID}
         repository = {"full_name": REPOSITORY, "id": REPO_ID}
-        self.intent = {"schema": 2, "stage": REHEARSAL, "release_version": "2.1.1", "version_code": 101,
+        self.intent = {"schema": 1, "stage": REHEARSAL, "release_version": "2.1.1", "version_code": 101,
                        "previous_version_code": 100, "pull_request": 122, "pull_request_id": 109,
                        "source": SOURCE, "tree": TREE, "controls": SOURCE, "controls_tree": TREE,
-                       "security_evidence_sha256": DIGEST, "review_id": 14, "technical_audit_sha256": DIGEST}
+                       "security_evidence_sha256": DIGEST, "technical_audit_sha256": DIGEST}
         self.workflow = {"id": 12, "path": WORKFLOW, "state": "active"}
         self.run = {"id": 13, "workflow_id": 12, "head_sha": SOURCE, "status": "in_progress", "run_attempt": 1,
                     "event": "workflow_dispatch", "path": WORKFLOW, "head_branch": self.branch,

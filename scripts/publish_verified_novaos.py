@@ -211,8 +211,12 @@ def ensure_tag(candidate):
         env=push_env, capture_output=True, text=True, check=False,
     )
     # A concurrent publisher may have created the tag. Trust only the remote target.
-    if verify_tag(candidate, allow_missing=True):
-        return
+    waits = (0, 1, 2, 4) if candidate.get("version_code") == 102 else (0,)
+    for delay in waits:
+        if delay:
+            time.sleep(delay)
+        if verify_tag(candidate, allow_missing=True):
+            return
     if result.returncode:
         detail = "\n".join(stream.strip() for stream in (result.stdout, result.stderr) if stream.strip())
         raise ValueError(
@@ -371,6 +375,8 @@ def publish_with_predecessor(candidate, assets, expected, *, before_promote):
     verify_tag(candidate)
     require(all(asset["browser_download_url"] == f"https://github.com/{REPO}/releases/download/{tag}/{asset['name']}"
                 for asset in latest["assets"]), "Updater URLs do not match the verified release")
+    if candidate.get("version_code") == 102:
+        candidate["release_id"] = release_id
     return latest["html_url"]
 
 

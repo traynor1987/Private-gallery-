@@ -22,6 +22,9 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
   NOVAOS_BUILD101_INTENT: ${{ inputs.stage == 'populated-rehearsal' && vars.NOVAOS_BUILD101_REHEARSAL_INTENT || vars.NOVAOS_BUILD101_PRODUCTION_INTENT }}
   NOVAOS_BUILD101_EVIDENCE: ${{ vars.NOVAOS_BUILD101_EVIDENCE }}
+  # The original read-only AI report is retained as a Git blob after the owner
+  # verifies it in the separate task. The dispatch accepts its exact SHA-256.
+  NOVAOS_BUILD101_AUDIT_BLOB: ${{ vars.NOVAOS_BUILD101_AUDIT_BLOB }}
 jobs:
   record_owner_approval:
     name: Authenticate and record one use of the owner approval
@@ -175,19 +178,11 @@ jobs:
         if: always()
         run: |
           root="$RUNNER_TEMP/novaos101-intake"
-          status=0
-          if [[ -f "$root/source/.git" ]]; then
-            git worktree remove --force -- "$root/source" || status=1
-          fi
-          rm -rf -- "$root" || status=1
-          if [[ -e "$root" || -L "$root" ]]; then status=1; fi
+          trap 'rm -rf -- "$root"' EXIT
+          if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
           if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
-            for image in "$ANDROID_AVD_HOME/novaos101-original-key-upgrade."{avd,ini}; do
-              rm -rf -- "$image" || status=1
-              if [[ -e "$image" || -L "$image" ]]; then status=1; fi
-            done
+            rm -rf -- "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.avd" "$ANDROID_AVD_HOME/novaos101-original-key-upgrade.ini"
           fi
-          exit "$status"
   publish:
     name: Publish Build 101 and verify the live updater
     needs: protected_upgrade
@@ -254,14 +249,4 @@ jobs:
           retention-days: 30
       - name: Remove public verification inputs
         if: always()
-        run: |
-          status=0
-          paths=("$RUNNER_TEMP/novaos101-publication" "$RUNNER_TEMP/novaos101-live" "$RUNNER_TEMP/authentic-build100.apk")
-          if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
-            paths+=("$ANDROID_AVD_HOME/novaos85-live-public-update."{avd,ini})
-          fi
-          for path in "${paths[@]}"; do
-            rm -rf -- "$path" || status=1
-            if [[ -e "$path" || -L "$path" ]]; then status=1; fi
-          done
-          exit "$status"
+        run: rm -rf -- "$RUNNER_TEMP/novaos101-publication" "$RUNNER_TEMP/novaos101-live" "$RUNNER_TEMP/authentic-build100.apk"

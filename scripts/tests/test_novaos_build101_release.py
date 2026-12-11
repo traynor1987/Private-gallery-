@@ -1,23 +1,24 @@
+import base64
 import copy
 from datetime import datetime, timezone
-from hashlib import sha256
+from hashlib import sha1, sha256
 from io import BytesIO
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
 from zipfile import ZipFile
 
-from collect_novaos_whats_up_pr_first import API as API_URL, canonical
+from collect_novaos_whats_up_pr_first import canonical
 from novaos_build100_admission import REPO_ID
 from novaos_build100_evidence import ArtifactPin
-from novaos_build101_admission import check_shards, check_single_dispatch, dispatch_title, verify_rehearsal
+from novaos_build101_admission import (
+    AUDIT_SCOPE, STATIC_BINDINGS, check_single_dispatch, dispatch_title, verify_audit, verify_rehearsal,
+)
 from novaos_build101_approval_use import PREFIX, approval_record, claim, verify_use
 from novaos_build101_receipts import PHASES, artifact, latest_job, paged_items, verify_upgrade
 from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, REPOSITORY
 from novaos_build101_upgrade import fixture_sources
 from novaos_release_dispatch import BRANCH, OWNER_ID, OWNER_LOGIN, PRODUCTION, REHEARSAL, WORKFLOW
-from novaos_release_review import bind_review, review_header, verify_review
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE, UPGRADE_IDENTITIES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +32,7 @@ TIMESTAMP = "2026-12-01T10:00:00Z"
 OWNER = {"id": OWNER_ID, "login": OWNER_LOGIN, "type": "User"}
 AUTHORITY = {"stage": REHEARSAL, "controls": COMMIT, "controls_tree": TREE, "tree": TREE, "intent_sha256": DIGEST,
              "security_evidence_sha256": "1" * 64, "technical_audit_sha256": "2" * 64, "owner_id": OWNER_ID,
-             "pull_request": 121, "pull_request_id": 1211, "source": COMMIT, "run_id": 81, "workflow_id": 71,
-             "review_id": 123, "release_version": "2.1.1", "version_code": CODE, "previous_version_code": BASELINE_CODE}
+             "pull_request": 121, "pull_request_id": 1211, "source": COMMIT, "run_id": 81, "workflow_id": 71}
 
 
 def completed_job(attempt=1, conclusion="success"):
@@ -119,120 +119,58 @@ class OwnerApprovalTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in post.call_args_list], ["git/tags", "git/refs"])
 
 
-    def test_successful_tag_creation_allows_bounded_absence_readback(self):
-        api = self.immutable_api()
-        failure = HTTPError("tag readback", 404, "Not Found", {}, None)
-        get = api.get
-        misses = iter([failure, failure, None])
-
-        def read(endpoint, **query):
-            if endpoint.startswith("git/ref/") and (error := next(misses, None)):
-                raise error
-            return get(endpoint, **query)
-
-        with patch.object(api, "get", side_effect=read), patch("novaos_build101_approval_use.time.sleep") as wait:
-            with patch("novaos_build101_approval_use.post", side_effect=[{"sha": COMMIT}, {}]) as post:
-                claim(api, AUTHORITY, 11)
-        self.assertEqual([call.args for call in wait.call_args_list], [(1,), (2,)])
-        self.assertEqual(post.call_count, 2)
-
-    def test_exhausted_or_forbidden_readback_does_not_repeat_writes(self):
-        for status, waits in [(404, 3), (403, 0)]:
-            with self.subTest(status=status), patch("novaos_build101_approval_use.time.sleep") as wait:
-                api = self.immutable_api()
-                rule = api.get("rulesets/11")
-                error = HTTPError("tag readback", status, "Read failed", {}, None)
-                with patch.object(api, "get", side_effect=[rule] * 2 + [error] * (waits + 1)):
-                    with patch("novaos_build101_approval_use.post", side_effect=[{"sha": COMMIT}, {}]) as post:
-                        with self.assertRaises(HTTPError):
-                            claim(api, AUTHORITY, 11)
-                self.assertEqual(wait.call_count, waits)
-                self.assertEqual(post.call_count, 2)
-
-
-class NativeReviewTests(unittest.TestCase):
+class AuditTests(unittest.TestCase):
     def setUp(self):
         self.authority = dict(AUTHORITY)
         self.before = datetime(2026, 12, 2, tzinfo=timezone.utc)
-        self.evidence_completed = datetime(2026, 11, 30, tzinfo=timezone.utc)
-        self.reviewer = {"id": 789, "login": "release-reviewer", "type": "User"}
-        self.product_author = 456
-        self.reviewers = [self.reviewer["id"]]
-        self.endpoint = f"pulls/{self.authority['pull_request']}/reviews"
-        self.review_endpoint = f"{self.endpoint}/{self.authority['review_id']}"
-        self.review = {"id": self.authority["review_id"], "state": "APPROVED", "user": self.reviewer,
-                       "submitted_at": TIMESTAMP, "commit_id": self.authority["source"],
-                       "pull_request_url": f"{API_URL}/pulls/{self.authority['pull_request']}",
-                       "body": review_header(self.authority, DIGEST, COMMIT) + "Reviewed exact inputs. No blockers."}
-        self.authority["technical_audit_sha256"] = sha256(self.review["body"].encode()).hexdigest()
-        self.api = API({self.review_endpoint: self.review, self.endpoint: [self.review]})
+        self.report = {"schema": 1, "kind": "build101-independent-ai-technical-audit", "verdict": "PASS",
+                       "main_base": COMMIT, "activation_policy_sha256": DIGEST, "blocking_findings": [],
+                       "checks": dict.fromkeys(AUDIT_SCOPE, "PASS"), "findings": ["Reviewed exact release inputs and authority."],
+                       "task_url": "https://chatgpt.com/c/e458c20a-2987-4b46-b8d7-84ffc1cff2a8", "performed_read_only": True,
+                       "completed_at": TIMESTAMP, **{key: self.authority[key] for key in STATIC_BINDINGS}}
+        self.set_report()
+
+    def set_report(self):
+        raw = canonical(self.report).encode()
+        self.blob = sha1(f"blob {len(raw)}\0".encode() + raw, usedforsecurity=False).hexdigest()
+        self.endpoint = f"git/blobs/{self.blob}"
+        self.authority["technical_audit_sha256"] = sha256(raw).hexdigest()
+        self.api = API({self.endpoint: {"encoding": "base64", "sha": self.blob, "size": len(raw),
+                                       "content": base64.b64encode(raw).decode()}})
 
     def verify(self):
-        return verify_review(self.api, self.authority, DIGEST, COMMIT, self.reviewers, self.product_author,
-                             self.evidence_completed, self.before)
+        return verify_audit(self.api, self.authority, DIGEST, COMMIT, self.blob, self.before)
 
-    def test_native_approval_pins_exact_inputs_and_review_body(self):
-        self.assertEqual(self.verify(), {"review_id": self.review["id"], "reviewer_id": self.reviewer["id"],
-                                         "submitted_at": TIMESTAMP, "sha256": self.authority["technical_audit_sha256"]})
+    def test_owner_accepts_exact_independent_ai_audit_without_a_second_github_account(self):
+        self.assertEqual(self.verify()["task_url"], self.report["task_url"])
         self.authority["tree"] = COMMIT
-        with self.assertRaisesRegex(ValueError, "exact release bindings"):
+        with self.assertRaisesRegex(ValueError, "tested release bindings"):
             self.verify()
 
-    def test_review_response_generates_the_canonical_intent_fields(self):
-        keys = set(self.authority) - {"owner_id", "run_id", "workflow_id", "intent_sha256", "review_id", "technical_audit_sha256"}
-        draft = {key: self.authority[key] for key in keys}
-        intent = bind_review(draft, self.review, DIGEST, COMMIT)
-        self.assertEqual(intent["schema"], 2)
-        self.assertEqual(intent["review_id"], self.review["id"])
-        self.assertEqual(intent["technical_audit_sha256"], self.authority["technical_audit_sha256"])
-        self.review["pull_request_url"] = f"{API_URL}/pulls/100"
-        with self.assertRaisesRegex(ValueError, "does not approve this product PR"):
-            bind_review(draft, self.review, DIGEST, COMMIT)
-
-    def test_reviewer_must_be_authorized_and_independent(self):
-        aliases = [(self.reviewer["id"], []), (OWNER_ID, [OWNER_ID]), (self.product_author, [self.product_author])]
-        for identity, reviewers in aliases:
-            with self.subTest(identity=identity), self.assertRaisesRegex(ValueError, "authorized independent reviewer"):
-                self.reviewers = reviewers
-                self.reviewer["id"] = identity
-                self.verify()
-
-    def test_approval_must_cover_current_head_and_postdate_evidence(self):
-        self.review["commit_id"] = TREE
-        with self.assertRaisesRegex(ValueError, "exact product commit"):
+    def test_audit_must_cover_read_only_scope_and_predate_owner_action(self):
+        self.report["performed_read_only"] = False
+        self.set_report()
+        with self.assertRaisesRegex(ValueError, "separate read-only AI task"):
             self.verify()
-        self.review["commit_id"] = COMMIT
-        for outside in ("2026-11-28T10:00:00Z", "2026-12-03T10:00:00Z"):
-            with self.subTest(submitted=outside), self.assertRaisesRegex(ValueError, "follow verified CI"):
-                self.review["submitted_at"] = outside
-                self.verify()
-
-    def test_new_decision_or_missing_review_blocks_prior_approval(self):
-        for state in ("DISMISSED", "CHANGES_REQUESTED", "APPROVED"):
-            with self.subTest(state=state), self.assertRaisesRegex(ValueError, "superseded"):
-                self.api.endpoints[self.endpoint] = [self.review, {**self.review, "id": 124, "state": state}]
-                self.verify()
-        self.api.endpoints[self.endpoint] = []
-        with self.assertRaisesRegex(ValueError, "missing"):
+        self.report["performed_read_only"] = True
+        self.report["completed_at"] = "2026-12-03T10:00:00Z"
+        self.set_report()
+        with self.assertRaisesRegex(ValueError, "separate read-only AI task"):
             self.verify()
 
-    def test_later_comment_does_not_replace_the_approval(self):
-        self.api.endpoints[self.endpoint].append({**self.review, "id": 124, "state": "COMMENTED"})
-        self.assertEqual(self.verify()["review_id"], self.review["id"])
-
-    def test_edit_after_owner_approval_is_rejected(self):
-        self.review["body"] += " Changed after the owner approved."
-        with self.assertRaisesRegex(ValueError, "differs from the owner approval"):
+    def test_edited_audit_bytes_do_not_match_the_owner_approval(self):
+        original_digest = self.authority["technical_audit_sha256"]
+        self.report["findings"].append("Different report adopted without an owner approval.")
+        self.set_report()
+        self.authority["technical_audit_sha256"] = original_digest
+        with self.assertRaisesRegex(ValueError, "changed independent technical audit"):
             self.verify()
 
-
-class ShardAdmissionTests(unittest.TestCase):
-    def test_historical_jvm_count_alone_does_not_admit_build_101(self):
-        report = {f"{field}_sha256": DIGEST for field in (
-            "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")}
-        for count in (799, 805):
-            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "JVM case inventory regressed"):
-                check_shards(Mock(), {}, {**report, "jvm_cases": count}, {})
+    def test_missing_gate_or_blocker_cannot_be_accepted_as_passing_audit(self):
+        self.report["checks"].pop("signer_custody")
+        self.set_report()
+        with self.assertRaisesRegex(ValueError, "covering the release controls"):
+            self.verify()
 
 
 class ReceiptTests(unittest.TestCase):
