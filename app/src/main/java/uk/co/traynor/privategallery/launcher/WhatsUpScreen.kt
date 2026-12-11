@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -304,10 +305,14 @@ private fun WhatsUpOverview(
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-overview"),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("${entries.sumOf { it.unreadCount }} new · ${entries.sumOf { it.count }} total",
-                Modifier.testTag("whats-up-overview-count"),
-                style = MaterialTheme.typography.titleMedium)
-            Text("${entries.size} captured conversations", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WhatsUpOverviewCount("New", entries.sumOf { it.unreadCount }, Modifier.weight(1f),
+                    MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                WhatsUpOverviewCount("Total", entries.sumOf { it.count }, Modifier.weight(1f),
+                    MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface)
+            }
+            Text("${entries.size} captured conversations", Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         item { Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
         items(trustedEntries, key = { it.stableId }) { entry ->
@@ -328,6 +333,20 @@ private fun WhatsUpOverview(
                 supportingContent = { Text("${entry.unreadCount} new · ${entry.count} total") },
                 leadingContent = { WhatsUpAvatar(entry) },
                 modifier = Modifier.clickable { onSelect(entry) })
+        }
+    }
+}
+
+@Composable
+private fun WhatsUpOverviewCount(
+    label: String, count: Int, modifier: Modifier,
+    containerColor: Color, contentColor: Color,
+) {
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = containerColor, contentColor = contentColor) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(count.toString(), Modifier.testTag("whats-up-overview-${label.lowercase()}"),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

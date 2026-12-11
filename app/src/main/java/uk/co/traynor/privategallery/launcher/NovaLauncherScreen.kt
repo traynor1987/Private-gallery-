@@ -79,6 +79,7 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.NovaSystemHost
 import uk.co.traynor.privategallery.novaos2.NovaSystemId
+import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
 import uk.co.traynor.privategallery.novaos2.NovaSystemsPanel
 import uk.co.traynor.privategallery.novaos2.novaSystemFeatures
 
@@ -904,8 +905,11 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
-        else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        if (builtin == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(Color.Black.copy(alpha = .45f)))
+        } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
 
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -1635,6 +1639,7 @@ private fun LauncherDrawer(
 
 @Composable
 internal fun LauncherPanel(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

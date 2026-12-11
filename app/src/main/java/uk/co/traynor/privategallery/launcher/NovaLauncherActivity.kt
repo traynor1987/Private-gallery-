@@ -25,6 +25,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -236,7 +237,10 @@ class NovaLauncherActivity : ComponentActivity() {
             openAndroidHomeSettings = ::openAndroidHomeSettings,
         )
         setIntent(neutralHomeIntent())
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         val guardianProbeBuild = BuildConfig.DEBUG && packageName.endsWith(".guardianprobe")
         model = store.read().let { if (guardianProbeBuild) it.copy(configured = true) else it }
         smartFolderPresentation = identitySettings.smartFolderPresentation()

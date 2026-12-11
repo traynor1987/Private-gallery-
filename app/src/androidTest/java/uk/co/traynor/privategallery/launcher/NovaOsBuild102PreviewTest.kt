@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -166,7 +167,8 @@ class NovaOsBuild102PreviewTest {
         fun eligible(): Boolean {
             var allowed = false
             scenario.onActivity {
-                allowed = it.hasWindowFocus() && it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0
+                allowed = it.hasWindowFocus() && it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0 &&
+                    !WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars
             }
             return allowed
         }
