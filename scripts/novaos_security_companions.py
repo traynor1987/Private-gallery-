@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from novaos_build100_whats_up import GROUPS, passing_transcript
-from novaos_security_shard_evidence import BINDINGS, read_archive
+from novaos_security_shard_evidence import BINDINGS, BUILD102_BRANCH, read_archive
 from novaos_security_shard_runtime import (
     APP, BUILD, OUT, STAGE, TEST, artifact_manifest, context, copy_proof, read_json, write_json,
 )
@@ -47,6 +47,9 @@ WAVE_CLASSES = {f"{PACKAGE}.{name}" for name in (
     "launcher.LauncherThemesStudioUiTest", "HiddenDiscoverabilityRegressionTest",
     "core.hidden.HiddenCredentialSeparationTest", "core.sanctuary.SanctuaryLauncherPolicy70Test",
     "core.update.Updater85RuntimeTest", "core.update.Updater86UiTest",
+)}
+WAVE_B_CLASSES = {f"{PACKAGE}.{name}" for name in (
+    "novaos2.WaveBNavigationTest", "novaos2.desktop.DesktopModeUiTest", "novaos2.working.WorkingModeUiTest",
 )}
 WAVE_SHOTS = {
     "control-cover-collapsed.png", "control-cover.png", "control-inner.png", "themes-cover-original.png",
@@ -148,13 +151,15 @@ def focused_comparison(root, receipt, classes):
     return results
 
 
-def focused_companion(root, receipt, classes):
+def focused_companion(root, receipt, classes, *, build=101):
     reports = root / REPORTS["focused_companion"]
     same_text(reports / "source.txt", f"{receipt['source']}\n{receipt['tree']}")
     require({path.name for path in reports.iterdir() if path.is_dir()} == set(DEVICES),
             "Missing a fresh focused emulator group")
     results = {}
     serials = set()
+    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build == 102 else WAVE_CLASSES
+    require(wave_classes <= classes.keys(), "Missing mandatory NovaOS systems test discovery")
     for name in DEVICES:
         group = reports / name
         serial, avd = (group / "emulator.txt").read_text().splitlines()
@@ -164,14 +169,14 @@ def focused_companion(root, receipt, classes):
         device_proof(group, receipt["build_fingerprint"])
         staged_inputs(group / "debug-inputs.sha256", receipt)
         same_text(group / "installed-apks.txt", f"{receipt['app_sha256']}\n{receipt['instrumentation_sha256']}")
-        expected = (set().union(*(classes[cls] for cls in WAVE_CLASSES)) if name == "wave-a" else FOCUSED_TESTS[name])
+        expected = (set().union(*(classes[cls] for cls in wave_classes)) if name == "wave-a" else FOCUSED_TESTS[name])
         results[name] = passing_transcript((group / "instrumentation.txt").read_text(), expected)
-    verify_wave_a(reports / "wave-a")
+    verify_wave_a(reports / "wave-a", wave_classes)
     return results
 
 
-def verify_wave_a(wave):
-    exact_cases(set((wave / "test-selection.txt").read_text().splitlines()), WAVE_CLASSES, "Wave A focused groups")
+def verify_wave_a(wave, wave_classes=WAVE_CLASSES):
+    exact_cases(set((wave / "test-selection.txt").read_text().splitlines()), wave_classes, "NovaOS systems focused groups")
     samples = dict(line.split("=", 1) for line in (wave / "wave-a-emulator-samples.txt").read_text().splitlines())
     require(samples.keys() == WAVE_TIMINGS and all(re.fullmatch(r"[1-9][0-9]*", value) for value in samples.values()),
             "Missing Wave A timing or memory sample")
@@ -185,10 +190,10 @@ def verify_wave_a(wave):
                 f"Invalid Wave A PNG: {shot}")
 
 
-VALIDATORS = {"final_four": final_four, "focused_companion": focused_companion, "focused_comparison": focused_comparison}
+VALIDATORS = {"final_four": final_four, "focused_comparison": focused_comparison}
 
 
-def verify_contents(root, receipt):
+def verify_contents(root, receipt, *, build=101):
     lane = receipt["lane"]
     require(sha256_file(root / OUT / "discovery.txt") == receipt["discovery_sha256"],
             "Companion discovery differs from the shared APK inventory")
@@ -197,16 +202,18 @@ def verify_contents(root, receipt):
     classes = defaultdict(set)
     for identity in discovered_cases((root / OUT / "discovery.txt").read_text()):
         classes[identity.split("#")[0]].add(identity)
+    if lane == "focused_companion":
+        return focused_companion(root, receipt, classes, build=build)
     return VALIDATORS[lane](root, receipt, classes)
 
 
-def verify_archive(payload, metadata, lane):
+def verify_archive(payload, metadata, lane, *, build=101):
     with TemporaryDirectory(prefix="novaos-companion-") as temporary:
         root = Path(temporary) / "evidence"
         receipt = read_archive(payload, metadata, root)
         require(receipt["schema"] == 1 and receipt["lane"] == lane and receipt["decision"] == "PASS"
                 and receipt["checks"] == dict.fromkeys(CHECKS[lane], "PASS"), "Wrong companion receipt")
-        require(receipt["groups"] == verify_contents(root, receipt), "Companion groups differ from their raw evidence")
+        require(receipt["groups"] == verify_contents(root, receipt, build=build), "Companion groups differ from their raw evidence")
         return receipt
 
 
@@ -225,7 +232,8 @@ def retain(job, source, tree, run_id):
                "plan_sha256": sha256_file(STAGE / "plan.json"),
                "build_fingerprint": (STAGE / OUT / "build-fingerprint.txt").read_text().strip(),
                **{key: plan[key] for key in BINDINGS}}
-    receipt["groups"] = verify_contents(root, receipt)
+    build = 102 if os.environ["GITHUB_REF"] == f"refs/heads/{BUILD102_BRANCH}" else 101
+    receipt["groups"] = verify_contents(root, receipt, build=build)
     receipt.update(decision="PASS", checks=dict.fromkeys(CHECKS[lane], "PASS"), files=artifact_manifest(root))
     write_json(root / "receipt.json", receipt)
 

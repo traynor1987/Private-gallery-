@@ -64,7 +64,7 @@ def verify_baseline(api):
     published_release(api.get("releases/latest"), api.get(f"git/ref/tags/{TAG}"))
 
 
-def verify_certification(api, repo, *, source, tree, evidence_bytes, evidence_sha256):
+def verify_certification(api, repo, *, source, tree, evidence_bytes, evidence_sha256, inspect_aggregate=None):
     plan = load_plan(evidence_bytes, evidence_sha256, source, tree)
     scope = git(repo, "show", f"{source}:{MANIFEST}")
     require(commit_tree(repo, source) == tree and sha256(scope).hexdigest() == plan["scope_sha256"],
@@ -91,6 +91,8 @@ def verify_certification(api, repo, *, source, tree, evidence_bytes, evidence_sh
             and report.get("run_id") == run["id"] and report.get("attempt") == pin.attempt,
             "Build 102 aggregate receipt differs from the exact successful attempt")
     check_shards(api, run, report, plan["focused"], scope_sha256=plan["scope_sha256"])
+    if inspect_aggregate is not None:
+        inspect_aggregate(api, run, report)
     require(api.get(f"actions/runs/{run['id']}") == run and api.get(f"actions/runs/{focused['id']}") == focused,
             "Build 102 evidence changed during the last provenance recheck")
     verify_baseline(api)
@@ -116,7 +118,7 @@ def observed_pin(api, repo, source, tree, run_id, workflow, branch, job_name, st
             "run": run_id, "attempt": attempt, "job": job["id"], "id": matches[0]["id"], "sha256": digest[7:]}
 
 
-def render_plan(api, repo, *, source, tree, focused_run, security_run):
+def render_plan(api, repo, *, source, tree, focused_run, security_run, inspect_aggregate=None):
     """Read the two pinned runs and emit canonical evidence only after full verification."""
     require(is_sha(source) and is_sha(tree) and commit_tree(repo, source) == tree, "Expected the exact local candidate tree")
     require(all(positive_int(run) for run in (focused_run, security_run)) and focused_run != security_run,
@@ -128,7 +130,8 @@ def render_plan(api, repo, *, source, tree, focused_run, security_run):
                           AGGREGATE_JOB, AGGREGATE_STEPS, AGGREGATE_ARTIFACT)
     raw = canonical_json({"schema": 1, "source": source, "tree": tree, "scope_sha256": sha256(scope).hexdigest(),
                           "focused": focused, "security_shards": shards})
-    verify_certification(api, repo, source=source, tree=tree, evidence_bytes=raw, evidence_sha256=sha256(raw).hexdigest())
+    verify_certification(api, repo, source=source, tree=tree, evidence_bytes=raw, evidence_sha256=sha256(raw).hexdigest(),
+                         inspect_aggregate=inspect_aggregate)
     return raw
 
 
