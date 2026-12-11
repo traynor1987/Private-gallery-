@@ -62,6 +62,7 @@ class GuardianInbox77UiTest {
             }
             check(preferences.edit().putBoolean("enabled", true).putBoolean("main", true)
                 .putBoolean("quiet", false).putString("alert_sender", "HIDDEN").putInt("duration", 5).commit())
+            GuardianSafeNotifications.setAlertRouting(context, uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting.CLASSIC)
             assertTrue(sanctuary.startFoldTest(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.PANIC))
             val session = checkNotNull(sanctuary.refresh()).id
             val row = uk.co.traynor.privategallery.core.guardian.GuardianInboxRow(
@@ -88,7 +89,7 @@ class GuardianInbox77UiTest {
             })
             assertTrue(alert.contentIntent.isImmutable)
             org.junit.Assert.assertEquals(context.packageName, alert.contentIntent.creatorPackage)
-            val open = alert.actions.single { it.title.toString() == "Open Safe Notifications" }.actionIntent
+            val open = alert.actions.single { it.title.toString() == "Open Guardian Inbox" }.actionIntent
             org.junit.Assert.assertEquals(alert.contentIntent, open)
             val later = alert.actions.single { it.title.toString() == "Review later" }.actionIntent
             assertTrue(later.isImmutable)

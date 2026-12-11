@@ -184,6 +184,25 @@ class ControlCentreAndroid17Test {
         compose.onNodeWithText("Camera · $camera").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes() {
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            NovaSystemsPanel(listOf(feature), feature.id, host(false, openSettings = { actions += it; true }))
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("control-tile-internet")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("control-tile-internet").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-rotation").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-volume").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-flashlight").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Media controls").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_DISPLAY_SETTINGS,
+                Settings.Panel.ACTION_VOLUME), actions)
+        }
+    }
+
     @Test fun innerBrightnessRestoresWhenTopResumeIsLost() {
         val activity = compose.activity
         val window = activity.window

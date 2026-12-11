@@ -20,7 +20,16 @@ internal enum class WorkingShortcut(val label: String, val knownPackages: Set<St
     UBER("Uber Driver", setOf("com.ubercab.driver")),
     DELIVEROO("Deliveroo"),
     JUST_EAT("Just Eat"),
-    AUDIO("Audio", setOf("com.google.android.apps.youtube.music")),
+    AUDIO("Audio", setOf("com.google.android.apps.youtube.music"));
+
+    fun allowedInDriving(packageName: String): Boolean = when (this) {
+        NAVIGATION -> packageName in knownPackages || packageName in setOf("com.waze", "net.osmand", "net.osmand.plus")
+        AUDIO -> packageName in knownPackages || packageName in setOf("com.spotify.music", "com.amazon.mp3", "deezer.android.app")
+        ROAD_INFORMATION -> packageName in knownPackages
+        else -> false
+    }
+
+    val isDrivingShortcut: Boolean get() = this == NAVIGATION || this == AUDIO || this == ROAD_INFORMATION
 }
 
 internal data class WorkTotals(
@@ -277,6 +286,9 @@ internal data class WorkingSpeed(
     fun isCurrent(now: Long) = measuredElapsedMillis in 1L..now && now - measuredElapsedMillis <= SPEED_FRESHNESS_MILLIS
 
     fun mph(now: Long): Int? = if (isCurrent(now)) metersPerSecond.toMph() else null
+
+    fun isMoving(now: Long): Boolean? =
+        metersPerSecond?.takeIf { isCurrent(now) && it.isFinite() && it in 0f..1_000f }?.let { it > 0f }
 
     fun accuracy(now: Long): Int? = if (isCurrent(now)) speedAccuracyMetersPerSecond.toMph() else null
 

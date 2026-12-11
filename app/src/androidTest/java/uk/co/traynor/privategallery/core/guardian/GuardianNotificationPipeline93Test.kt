@@ -105,6 +105,8 @@ class GuardianNotificationPipeline93Test {
             assertEquals(hostile, GuardianCaptureStore(context).revealInboxMessage(held.id, 0, future))
             val replacement = alerts().single()
             assertEquals("Nova Guardian", replacement.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertEquals("Open What’s Up", replacement.notification.actions.first().title.toString())
+            assertTrue(replacement.notification.contentIntent.isImmutable)
             assertTrue(replacement.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
                 .contains("Message protected until Guardian review"))
             assertFalse(alertText(replacement.notification).contains(hostile))
@@ -130,7 +132,8 @@ class GuardianNotificationPipeline93Test {
             assertTrue(sourceActive(30))
             assertEquals(GuardianAssessment.LOW_RISK, rows().maxBy { it.time }.assessment)
             assertTrue(alerts().any { it.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
-                .contains("New message · open Guardian to read") })
+                .contains("New message · open What’s Up to read") })
+            assertEquals(2, alerts().map { it.notification.contentIntent }.distinct().size)
 
             GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.SMART)
             send("uncertain")
@@ -139,12 +142,15 @@ class GuardianNotificationPipeline93Test {
             }
             assertEquals(2, alerts().size)
             GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.GUARDIAN)
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.CLASSIC)
             GuardianCapture.setHoldUncertainByDefault(context, true)
             send("held-uncertain")
             await("The configured uncertainty hold removed the source and posted a neutral alert") {
                 rows().size == 5 && !sourceActive(20) && alerts().size == 3
             }
             assertEquals(GuardianInboxSection.COOLING, rows().maxBy { it.time }.section)
+            val classic = alerts().single { it.tag == "guardian-safe:${checkNotNull(rowFor(20)).id}" }.notification
+            assertEquals("Open Guardian Inbox", classic.actions.first().title.toString())
 
             val excluded = GuardianConversationKey(GUARDIAN_WHATSAPP, profile, "shortcut:fixture-21")
             val quiet = GuardianConversationKey(GUARDIAN_WHATSAPP, profile, "shortcut:fixture-22")
@@ -170,6 +176,7 @@ class GuardianNotificationPipeline93Test {
 
             val validation = checkNotNull(store.measureKnowledge(previewHoldout()))
             assertTrue(guardianAlertMayPreview(true, true, GuardianNoticeKind.LOW, validation))
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.WHATS_UP)
             assertTrue(preferences.edit().putBoolean("main", true).putBoolean("alert_validated_preview", true).commit())
             shell("input keyevent KEYCODE_SLEEP")
             await("The emulator screen is off") { !power.isInteractive }
@@ -187,6 +194,7 @@ class GuardianNotificationPipeline93Test {
             assertEquals("Only one new message was retained", 8, rows().size)
             assertEquals("Only the matching safe alert was added", 4, alerts().size)
             val safe = alerts().single { it.tag == safeTag }.notification
+            assertEquals("Open What’s Up", safe.actions.first().title.toString())
             assertTrue("The opted-in safe preview is visible in the posted notification",
                 alertText(safe).contains("Good afternoon"))
             assertEquals(Notification.VISIBILITY_SECRET, safe.visibility)

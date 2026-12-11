@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -90,6 +91,19 @@ class IntelligenceLauncherUiTest {
         compose.onNodeWithText("Open held messages?").assertIsDisplayed()
         compose.onNodeWithText("Open Guardian").performClick()
         compose.runOnIdle { assertEquals(IntelligenceDestination.HELD, destinations.last()) }
+    }
+
+    @Test fun coverComposerStaysAtTheBottomOfTheConversation() {
+        show()
+        openWithSwipes()
+        compose.onNodeWithText("Ask Nova").performClick()
+        val field = compose.onNodeWithTag("intelligence-input").assertIsDisplayed()
+        val screen = compose.onNodeWithTag("nova-home-intelligence").fetchSemanticsNode().boundsInRoot
+        val fieldBottom = field.fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(fieldBottom > screen.top + screen.height * .9f)
+        repeat(4) { send("Open Nova Notes") }
+        assertEquals(fieldBottom, field.fetchSemanticsNode().boundsInRoot.bottom, 2f)
+        compose.runOnIdle { assertEquals(List(4) { IntelligenceDestination.NOTES }, destinations) }
     }
 
     @Test fun coverSanctuaryPausesPrivateAndCloudQuestions() {

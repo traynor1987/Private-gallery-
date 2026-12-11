@@ -70,6 +70,10 @@ class WorkingStateTest {
         assertNull(fix.copy(metersPerSecond = null).mph(10_000L))
         assertEquals(0, fix.copy(metersPerSecond = 0f).mph(10_000L))
         assertNull(fix.copy(measuredElapsedMillis = 0L).mph(1L))
+        assertEquals(true, fix.copy(metersPerSecond = .1f).isMoving(10_000L))
+        assertEquals(false, fix.copy(metersPerSecond = 0f).isMoving(10_000L))
+        assertNull(fix.isMoving(15_001L))
+        assertNull(fix.copy(metersPerSecond = Float.NaN).isMoving(10_000L))
     }
 
     @Test fun shiftSurvivesRoundTripAndRetainsTotalsWhenClockCannotBeValidated() {
@@ -104,6 +108,14 @@ class WorkingStateTest {
         }
         assertThrows(IllegalArgumentException::class.java) { WorkingState.decode(corrupted) }
         assertFalse(state.encode().has("location"))
+    }
+
+    @Test fun configuredWorkAppsCannotUseADrivingShortcutAsABypass() {
+        assertEquals(true, WorkingShortcut.NAVIGATION.allowedInDriving("com.waze"))
+        assertEquals(true, WorkingShortcut.AUDIO.allowedInDriving("com.spotify.music"))
+        assertFalse(WorkingShortcut.AUDIO.allowedInDriving(SHIFT_TRACKER_PACKAGE))
+        assertFalse(WorkingShortcut.NAVIGATION.allowedInDriving("com.ubercab.driver"))
+        assertFalse(WorkingShortcut.DOMINOS.allowedInDriving("com.google.android.apps.maps"))
     }
 
     @Test fun overnightScheduleStartsOnceOnTheConfiguredDayAndNeverEntersDriving() {

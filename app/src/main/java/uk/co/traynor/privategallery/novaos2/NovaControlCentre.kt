@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -29,12 +31,12 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -93,6 +97,8 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
     var selectingApps by rememberSaveable { mutableStateOf(false) }
     var brightness by remember(window) { mutableStateOf<Float?>(null) }
     var restoredBrightness by remember(window) { mutableStateOf<Float?>(null) }
+    var mediaVolume by remember { mutableStateOf<ControlMediaVolume?>(null) }
+    var pendingVolume by remember { mutableStateOf<Int?>(null) }
     val enabled = layout?.mediaEnabled == true
     // Fold multi-window can keep this lifecycle resumed after the launcher loses top-resume.
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && host.foregroundAllowed()
@@ -106,7 +112,11 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
         if (mediaForeground) controlPrivacyPermissions(context) else null
     }
     val available = ControlTile.entries.filter {
-        it != ControlTile.WORKING || NovaSystemId.WORKING in host.available
+        when (it) {
+            ControlTile.WORKING -> NovaSystemId.WORKING in host.available
+            ControlTile.DESKTOP -> NovaSystemId.DESKTOP in host.available
+            else -> true
+        }
     }.toSet()
 
     fun permitted() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
@@ -126,6 +136,8 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
         if (!foreground) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             brightness = currentBrightness()
+            mediaVolume = device.mediaVolume()
+            pendingVolume = null
             device.watch().collect { status = it }
         }
     }
@@ -209,6 +221,7 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
             }
             ControlTile.SANCTUARY -> host.actions.openSanctuary()
             ControlTile.WORKING -> if (!host.open(NovaSystemId.WORKING)) message = "Working Mode could not be opened."
+            ControlTile.DESKTOP -> if (!host.open(NovaSystemId.DESKTOP)) message = "Desktop Mode could not be opened."
             ControlTile.PRIVACY -> {
                 if (NovaSystemId.PRIVACY !in host.available || !host.open(NovaSystemId.PRIVACY)) {
                     launchSettings(Settings.ACTION_PRIVACY_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
@@ -270,8 +283,28 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
             }
             val placement = current.placement(host.wide)
             val deviceControls: @Composable () -> Unit = {
+                NovaSystemSection("Quick actions") {
+                    if (expanded) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(enabled = !saving && foreground, onClick = {
+                            editing = !editing
+                            if (!editing) selectingApps = false
+                        }) { Text(if (editing) "Done" else "Arrange quick actions") }
+                    }
+                    if (expanded && editing) ControlLayoutEditor(
+                        placement, available, host.wide, !saving, { change ->
+                            save(current.changePlacement(host.wide, change))
+                        },
+                    )
+                    else {
+                        val shown = placement.visible(available)
+                        ControlTileGrid(shown, status, host, foreground, ::act)
+                        if (ControlTile.FLASHLIGHT in shown && status != null && status?.torchOn == null) {
+                            Text("The flashlight is unavailable.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 NovaSystemSection("Device") {
-                    ControlSystemStatus(status) { launchSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
+                    ControlSystemStatus(status) { act(ControlTile.INTERNET) }
                     if (expanded && window != null && brightness != null) {
                         Text("NovaOS window brightness")
                         Slider(
@@ -293,49 +326,25 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                     } else if (expanded) {
                         TextButton(onClick = { launchSettings(Settings.ACTION_DISPLAY_SETTINGS) }) { Text("Display settings") }
                     }
-                }
-                NovaSystemSection("Quick actions") {
-                    if (expanded) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(enabled = !saving && foreground, onClick = {
-                            editing = !editing
-                            if (!editing) selectingApps = false
-                        }) { Text(if (editing) "Done" else "Arrange quick actions") }
-                    }
-                    if (expanded && editing) ControlLayoutEditor(
-                        placement, available, host.wide, !saving, { change ->
-                            save(current.changePlacement(host.wide, change))
-                        },
-                    )
-                    else {
-                        val shown = placement.visible(available)
-                        ControlTileGrid(shown, status, host, foreground, ::act)
-                        if (ControlTile.FLASHLIGHT in shown && status != null && status?.torchOn == null) {
-                            Text("The flashlight is unavailable.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                if (expanded) NovaSystemSection("Quick launch") {
-                    val pinned = placement.pinnedApps.mapNotNull { id -> allowedApps.firstOrNull { it.component == id } }
-                    if (pinned.isEmpty()) Text("No apps pinned for this display.")
-                    pinned.forEach { app ->
-                        TextButton(onClick = {
-                            if (permitted() && !host.launch(app)) message = "The selected app is unavailable."
-                        }) { Text(app.controlName()) }
-                    }
-                    val unavailable = placement.pinnedApps.filter { id -> pinned.none { it.component == id } }
-                    unavailable.forEach { id ->
-                        TextButton(enabled = !saving, onClick = {
-                            save(current.changePlacement(host.wide) { it.toggleApp(id) })
-                        }) { Text("Remove unavailable pin") }
-                    }
-                    TextButton(enabled = !saving, onClick = { selectingApps = !selectingApps }) {
-                        Text(if (selectingApps) "Close app picker" else "Choose pinned apps")
-                    }
-                    if (selectingApps) {
-                        if (allowedApps.isEmpty()) Text("No approved apps are available.")
-                        else ControlAppPicker(allowedApps, placement, saving) { app ->
-                            save(current.changePlacement(host.wide) { it.toggleApp(app.component) })
-                        }
+                    if (expanded) mediaVolume?.let { volume ->
+                        Text("Media volume")
+                        Slider(
+                            value = (pendingVolume ?: volume.current).toFloat(),
+                            valueRange = volume.range.first.toFloat()..volume.range.last.toFloat(),
+                            steps = volume.range.last - volume.range.first - 1,
+                            enabled = foreground,
+                            onValueChange = { if (permitted()) pendingVolume = it.roundToInt() },
+                            onValueChangeFinished = {
+                                val requested = pendingVolume
+                                pendingVolume = null
+                                if (permitted() && requested != null && requested != volume.current) {
+                                    val actual = device.setMediaVolume(requested)
+                                    mediaVolume = actual
+                                    if (actual == null) message = "Media volume is managed by Android."
+                                }
+                            },
+                            modifier = Modifier.testTag("control-media-volume"),
+                        )
                     }
                 }
             }
@@ -363,9 +372,31 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                     if (enabled && mediaForeground && mediaAccess == false) TextButton(onClick = {
                         launchSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     }) { Text("Open notification access settings") }
-                    TextButton(onClick = {
-                        launchSettings(Settings.Panel.ACTION_VOLUME, Settings.ACTION_SOUND_SETTINGS)
-                    }) { Text("Sound settings") }
+                    TextButton(onClick = { act(ControlTile.VOLUME) }) { Text("Sound settings") }
+                }
+                if (expanded) NovaSystemSection("Quick launch") {
+                    val pinned = placement.pinnedApps.mapNotNull { id -> allowedApps.firstOrNull { it.component == id } }
+                    if (pinned.isEmpty()) Text("No apps pinned for this display.")
+                    pinned.forEach { app ->
+                        TextButton(onClick = {
+                            if (permitted() && !host.launch(app)) message = "The selected app is unavailable."
+                        }) { Text(app.controlName()) }
+                    }
+                    val unavailable = placement.pinnedApps.filter { id -> pinned.none { it.component == id } }
+                    unavailable.forEach { id ->
+                        TextButton(enabled = !saving, onClick = {
+                            save(current.changePlacement(host.wide) { it.toggleApp(id) })
+                        }) { Text("Remove unavailable pin") }
+                    }
+                    TextButton(enabled = !saving, onClick = { selectingApps = !selectingApps }) {
+                        Text(if (selectingApps) "Close app picker" else "Choose pinned apps")
+                    }
+                    if (selectingApps) {
+                        if (allowedApps.isEmpty()) Text("No approved apps are available.")
+                        else ControlAppPicker(allowedApps, placement, saving) { app ->
+                            save(current.changePlacement(host.wide) { it.toggleApp(app.component) })
+                        }
+                    }
                 }
                 NovaSystemSection("Privacy") {
                     ControlPrivacyStatus(privacy)
@@ -412,11 +443,13 @@ private fun ControlPrivacyStatus(permissions: ControlPrivacyPermissions?) {
 
 @Composable
 private fun ControlSystemStatus(status: ControlDeviceStatus?, onInternet: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.BatteryStd, null, modifier = Modifier.size(20.dp))
-        Text(status?.battery?.let { "$it%${if (status.charging) " · Charging" else ""}" } ?: "Battery unavailable")
+        Text(status?.battery?.let { "$it%${if (status.charging) " · Charging" else ""}" } ?: "Battery unavailable",
+            Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+        TextButton(onClick = onInternet) { Text(status?.connection ?: "Internet") }
     }
-    TextButton(onClick = onInternet) { Text(status?.connection ?: "Network unavailable") }
 }
 
 @Composable
@@ -426,10 +459,19 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
     order.chunked(2).forEach { tiles ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tiles.forEach { tile ->
-                FilledTonalButton(
+                val active = when (tile) {
+                    ControlTile.FLASHLIGHT -> status?.torchOn == true
+                    ControlTile.ROTATION -> status?.autoRotate == true
+                    else -> false
+                }
+                val colors = MaterialTheme.colorScheme
+                Surface(
                     onClick = { onAction(tile) },
                     enabled = enabled && (tile != ControlTile.FLASHLIGHT || status?.torchOn != null),
-                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).testTag("control-tile-${tile.name.lowercase()}")
+                    shape = RoundedCornerShape(15.dp),
+                    color = if (active) colors.primaryContainer else colors.surfaceContainerHigh,
+                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
+                    modifier = Modifier.weight(1f).testTag("control-tile-${tile.name.lowercase()}")
                         .semantics {
                             when (tile) {
                                 ControlTile.ROTATION -> contentDescription = "Open Android display settings"
@@ -442,8 +484,11 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
                             }
                         },
                 ) {
-                    Icon(tile.icon(), null, Modifier.size(18.dp))
-                    Text(tile.label(status, host), Modifier.padding(start = 6.dp))
+                    Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(tile.icon(), null, Modifier.size(19.dp))
+                        Text(tile.label(status, host), style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
             if (tiles.size == 1) Box(Modifier.weight(1f))
@@ -552,6 +597,7 @@ private fun ControlTile.icon() = when (this) {
     ControlTile.WORKING -> Icons.Default.Work
     ControlTile.THEME -> Icons.Default.Palette
     ControlTile.PRIVACY -> Icons.Default.Security
+    ControlTile.DESKTOP -> Icons.Default.DesktopWindows
 }
 
 private fun ControlTile.label(status: ControlDeviceStatus?, host: NovaSystemHost): String = when (this) {
@@ -568,4 +614,5 @@ private fun ControlTile.label(status: ControlDeviceStatus?, host: NovaSystemHost
     ControlTile.THEME -> if (NovaSystemId.THEMES in host.available) "Themes Studio"
         else "Theme · ${host.state.appearance.theme.name.lowercase()}"
     ControlTile.PRIVACY -> "Privacy"
+    ControlTile.DESKTOP -> "Desktop Mode"
 }

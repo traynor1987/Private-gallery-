@@ -24,6 +24,7 @@ internal fun GuardianAlertSettings(page: GuardianAlertPage, onBack: () -> Unit) 
     val context = LocalContext.current
     val preferences = remember(context) { GuardianSafeNotifications.prefs(context) }
     var presentation by remember { mutableStateOf(GuardianSafeNotifications.presentationMode(context)) }
+    var routing by remember { mutableStateOf(GuardianSafeNotifications.alertRouting(context)) }
     var holdUncertain by remember { mutableStateOf(GuardianCapture.holdUncertainByDefault(context)) }
     var retention by remember { mutableStateOf(GuardianSafeNotifications.retention(context)) }
     var sender by remember { mutableStateOf(GuardianSafeNotifications.senderMode(context)) }
@@ -43,6 +44,15 @@ internal fun GuardianAlertSettings(page: GuardianAlertPage, onBack: () -> Unit) 
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (page) {
                     GuardianAlertPage.PRESENTATION -> {
+                        Text("Open notifications in", style = MaterialTheme.typography.titleSmall)
+                        GuardianAlertRouting.entries.forEach { option ->
+                            AlertOption(option.label, routing == option) {
+                                GuardianSafeNotifications.setAlertRouting(context, option)
+                                routing = option
+                            }
+                        }
+                        Text("Smart opens captured WhatsApp alerts in their What’s Up conversation. Other alerts open Guardian Inbox.")
+                        Text("When Guardian replaces an alert", style = MaterialTheme.typography.titleSmall)
                         GuardianPresentationMode.entries.forEach { option ->
                             AlertOption(option.label, presentation == option) {
                                 GuardianSafeNotifications.setPresentationMode(context, option)

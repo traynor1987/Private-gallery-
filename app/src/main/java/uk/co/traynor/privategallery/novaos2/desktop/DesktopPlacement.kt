@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -16,17 +15,17 @@ internal sealed interface DesktopPlacement {
     data class External(val displayId: Int) : DesktopPlacement
 }
 
-internal fun publicDesktopDisplays(context: Context): List<Display> {
-    if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) {
+internal fun publicDesktopDisplays(activity: Activity): List<Display> {
+    if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)) {
         return emptyList()
     }
-    return context.getSystemService(DisplayManager::class.java)
+    return activity.getSystemService(DisplayManager::class.java)
         ?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).orEmpty()
-        .filter { it.isValid && it.displayId != Display.DEFAULT_DISPLAY && it.displayId != context.display?.displayId &&
+        .filter { it.isValid && it.displayId != Display.DEFAULT_DISPLAY && it.displayId != activity.display.displayId &&
             it.flags and Display.FLAG_PRIVATE == 0 }
 }
 
-private fun desktopLauncherIntent(component: ComponentName, adjacent: Boolean): Intent =
+internal fun desktopLauncherIntent(component: ComponentName, adjacent: Boolean): Intent =
     Intent.makeMainActivity(component).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (adjacent) addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)

@@ -31,7 +31,8 @@ class WhatsUpLauncherTest {
     private val compose = createEmptyComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
         if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
-            method == "openingAConversationClearsOnlyItsLocalBadge") 398 to 880 else null
+            method == "openingAConversationClearsOnlyItsLocalBadge" ||
+            method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -95,12 +96,14 @@ class WhatsUpLauncherTest {
             unlock()
             waitFor("Held fixture")
             compose.onAllNodesWithTag("whats-up-unread-count").assertCountEquals(2)
+            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
             selectConversation("Held fixture")
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             backToConversations()
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithTag("whats-up-unread-count").fetchSemanticsNodes().size == 1
             }
+            compose.onAllNodesWithTag("whats-up-total-count").assertCountEquals(2)
 
             val reopenedStore = GuardianCaptureStore(context)
             val rows = reopenedStore.whatsUpRows(7, guardianInboxClock(context)).associateBy { it.id }
@@ -109,6 +112,58 @@ class WhatsUpLauncherTest {
             assertEquals(GuardianInboxSection.COOLING, rows.getValue(held.id).section)
             assertFalse(rows.getValue(held.id).reviewed)
             assertTrue(rows.getValue(held.id).whatsUpRead)
+        }
+    }
+
+    @Test fun overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts() = fixture {
+        val now = System.currentTimeMillis()
+        val identity = GuardianWhatsUpIdentity(group = false, directAliases = setOf("person-key:shared"))
+        val heldBody = "After everything I have done for you. Synthetic held fixture."
+        val normalBody = "See you tomorrow."
+        val name = "Shared fixture"
+        val held = seed("shortcut:shared", name, now - 2, heldBody, now, witness = identity)
+        seed("shortcut:shared", name, now - 1, normalBody, now, witness = identity)
+        val dual = seed("shortcut:shared", name, now, "Good evening!", now,
+            account = "DUAL_MESSENGER", profile = 10, witness = identity)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        val trustedKey = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, 0, "person-key:shared"),
+            "MAIN_WHATSAPP")
+        try {
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context, dual.id)).use {
+                waitForLockScreen()
+                compose.onNodeWithText(name).assertDoesNotExist()
+                assertSecureInbox()
+                unlock()
+                waitFor("Good evening!")
+                compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
+                compose.onNodeWithText(normalBody).assertDoesNotExist()
+
+                backToConversations()
+                compose.onNodeWithText("Main WhatsApp").performClick()
+                selectConversation(name)
+                waitFor(normalBody)
+                compose.onNodeWithText("Trust contact").performClick()
+                waitFor("Trusted contact")
+                assertEquals(setOf(trustedKey), GuardianCaptureStore(context).whatsUpTrustedContacts())
+
+                compose.onNodeWithText("Conceal all").performClick()
+                compose.onNodeWithText(normalBody).assertDoesNotExist()
+                compose.onNodeWithText("Reveal all").performClick()
+                waitFor(normalBody)
+                compose.onNodeWithText(heldBody).assertDoesNotExist()
+
+                backToConversations()
+                compose.onNodeWithText("Overview").performClick()
+                compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-overview-count").assertTextEquals("0 new · 2 total")
+                compose.onNodeWithText("Dual Messenger").performClick()
+                compose.onNodeWithText("Open a verified one-to-one conversation to add a trusted contact.").assertIsDisplayed()
+                compose.onNodeWithText("Conversations").performClick()
+                selectConversation(name)
+                compose.onNodeWithText("Trust contact").assertIsDisplayed()
+            }
+        } finally {
+            store.setWhatsUpContactTrusted(setOf(trustedKey), false)
         }
     }
 
@@ -148,6 +203,12 @@ class WhatsUpLauncherTest {
                 compose.onAllNodesWithText("Jamie Lee").assertCountEquals(1)
                 if (isPreview) assertTrue(screenshotPreference.setAllowed(true))
                 preview("cover-conversations")
+                if (isPreview) {
+                    compose.onNodeWithText("Overview").performClick()
+                    compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
+                    preview("cover-overview")
+                    compose.onNodeWithText("Conversations").performClick()
+                }
                 selectConversation("Jamie Lee")
                 val latestBubble = hasAnyAncestor(hasTestTag("whats-up-message-${latest.id}")) and
                     hasText("See you tomorrow.")
@@ -233,9 +294,10 @@ class WhatsUpLauncherTest {
     private fun seed(
         identity: String, name: String, time: Long, body: String, now: Long,
         account: String = "MAIN_WHATSAPP", profile: Long = 0L,
+        witness: GuardianWhatsUpIdentity? = null,
     ): GuardianInboxRow {
         val event = GuardianCaptureEvent(profile, identity, now,
-            listOf(GuardianCaptureEntry(time, identity, body, name)), captureAccount = account)
+            listOf(GuardianCaptureEntry(time, identity, body, name)), captureAccount = account, whatsUpIdentity = witness)
         val clock = guardianInboxClock(context)
         check(store.append(event, 7, now, assess = false, clock = clock).allDurable)
         store.assessCaptured(event, 7, clock, classifyWithoutExamples = true)

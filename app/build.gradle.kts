@@ -3,6 +3,10 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
+val novaosVersionCode = 102
+val novaosVersionName = "2.2.0"
+
 android {
   namespace = "uk.co.traynor.privategallery"
   compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -10,8 +14,8 @@ android {
     applicationId = "uk.co.traynor.privategallery"
     minSdk = 37
     targetSdk = 37
-    versionCode = 101
-    versionName = "2.1.1"
+    versionCode = novaosVersionCode
+    versionName = novaosVersionName
     resValue("string", "app_name", "NovaOS")
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
@@ -61,12 +65,14 @@ android {
   }
 }
 
-// The isolated Fold preview advances independently of the production release.
+// The Build 102 preview has its own opt-in identity. Historical upgrade fixtures still use debug build 71.
 androidComponents {
   onVariants(selector().withBuildType("debug")) { variant ->
     variant.outputs.forEach { output ->
-      output.versionCode.set(71)
-      output.versionName.set("1.7.38.7-TEST-ONLY")
+      output.versionCode.set(novaosBuild102Preview.map { if (it) novaosVersionCode else 71 })
+      output.versionName.set(novaosBuild102Preview.map {
+        if (it) "$novaosVersionName-TEST-ONLY" else "1.7.38.7-TEST-ONLY"
+      })
     }
   }
 }

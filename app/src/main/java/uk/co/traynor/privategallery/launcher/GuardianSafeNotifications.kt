@@ -37,6 +37,12 @@ internal object GuardianSafeNotifications {
         prefs(context).edit().putString("presentation_mode", mode.name).apply()
     }
 
+    fun alertRouting(context: Context) = GuardianAlertRouting.read(prefs(context).getString("alert_routing", null))
+
+    fun setAlertRouting(context: Context, routing: GuardianAlertRouting) {
+        prefs(context).edit().putString("alert_routing", routing.name).apply()
+    }
+
     fun previewsEnabled(context: Context, mode: GuardianPresentationMode = presentationMode(context)): Boolean =
         prefs(context).getBoolean("alert_validated_preview", mode == GuardianPresentationMode.GUARDIAN)
 
@@ -169,7 +175,16 @@ internal object GuardianSafeNotifications {
         } else null
         val text = listOfNotNull(sender, source).joinToString(" · ")
         val icon = if (kind == GuardianNoticeKind.LOW && settings.getBoolean("tick", true)) "✓ " else ""
-        val route = PendingIntent.getActivity(context, 0, GuardianInboxActivity.safeNotificationsIntent(context),
+        val target = guardianAlertTarget(alertRouting(context),
+            whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
+            whatsUpSupported = source == "SMS/MMS")
+        val destination = when (target) {
+            GuardianAlertTarget.WHATS_UP_CONVERSATION -> GuardianInboxActivity.whatsUpIntent(context, row.id)
+            GuardianAlertTarget.WHATS_UP -> GuardianInboxActivity.whatsUpIntent(context)
+            GuardianAlertTarget.GUARDIAN_INBOX -> GuardianInboxActivity.notificationInboxIntent(context, row.id)
+        }.setIdentifier("guardian:${target.name}:${row.id}")
+        val openLabel = if (target == GuardianAlertTarget.GUARDIAN_INBOX) "Guardian Inbox" else "What’s Up"
+        val route = PendingIntent.getActivity(context, 0, destination,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val tag = ROW_TAG + row.id
         val reviewLater = PendingIntent.getBroadcast(context, 0,
@@ -190,7 +205,7 @@ internal object GuardianSafeNotifications {
             .setStyle(Notification.BigTextStyle().bigText("$icon$text\n${kind.title}\n" +
                 (preview ?: if (kind == GuardianNoticeKind.LOW ||
                     kind == GuardianNoticeKind.UNCERTAIN && row.section != GuardianInboxSection.COOLING)
-                    "New message · open Guardian to read."
+                    "New message · open $openLabel to read."
                     else "Message protected until Guardian review.")))
             .applyGuardianAlertPolicy(retention(context), lockScreen, publicVersion)
             .setLocalOnly(true)
@@ -202,7 +217,7 @@ internal object GuardianSafeNotifications {
             })
             .setContentIntent(route)
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_lock_lock),
-                "Open Safe Notifications", route).build())
+                "Open $openLabel", route).build())
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_recent_history),
                 "Review later", reviewLater).build())
             .build()

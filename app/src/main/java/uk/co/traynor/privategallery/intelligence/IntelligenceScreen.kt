@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -17,12 +18,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import uk.co.traynor.privategallery.launcher.GuardianNavy
 import uk.co.traynor.privategallery.launcher.GuardianTheme
 import uk.co.traynor.privategallery.launcher.LauncherExpandedWidth
 import uk.co.traynor.privategallery.launcher.guardianCardColors
+import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
 
 internal class IntelligenceConversation {
     val history = mutableStateOf(emptyList<IntelligenceExchange>())
@@ -91,8 +95,20 @@ internal fun IntelligenceScreen(
     GuardianTheme {
         Surface(Modifier.fillMaxSize().testTag("nova-home-intelligence"), color = GuardianNavy) {
             if (active) key(protectedBySanctuary) {
+                NovaSurfaceBarAppearance()
                 IntelligenceContent(guardianVisible, protectedBySanctuary, openPrivate, openDestination,
                     workspace, apps, openApp, openEvidence, onBack, emailProvider, conversation)
+            } else {
+                // Keep the incoming page visible while the pager settles. Its data is loaded by the active page.
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IntelligenceHeader()
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(72.dp),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {}
+                }
             }
         }
     }
@@ -464,22 +480,33 @@ private fun IntelligenceContent(
 
     val conversation: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            IntelligenceCard("Ask Nova") {
-                Text("Try “Summarise my day”, “What’s on tomorrow?” or “Open Nova Notes”.", color = GuardianMuted)
-                if (workspace != null && privateAllowed) {
-                    TextButton(onClick = { manageMemory = true }, enabled = !busy) { Text("Assistant memory") }
-                }
+            if (privateAllowed) {
+                TextButton(onClick = { manageMemory = true }, enabled = !busy) { Text("Assistant memory") }
             }
             val scroll = rememberScrollState()
             LaunchedEffect(chat.size, busy) { scroll.scrollTo(scroll.maxValue) }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (chat.isEmpty() && !busy) {
+                    Text("What can I help with?", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SuggestionChip(onClick = { navigate(IntelligenceDestination.NOTES) },
+                            label = { Text("Open Nova Notes") })
+                        SuggestionChip(onClick = { navigate(IntelligenceDestination.TASKS) },
+                            label = { Text("Open Nova Tasks") })
+                    }
+                }
                 chat.forEach { message ->
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.align(Alignment.End)) {
                         Text(message.question, Modifier.padding(12.dp))
                     }
-                    IntelligenceCard(if (message.cloud) "Nova Brain · cloud" else "Nova · local") { Text(message.answer) }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (message.cloud) "Nova Brain" else "Nova",
+                            style = MaterialTheme.typography.labelMedium, color = GuardianMuted)
+                        Text(message.answer, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 if (privatePrompt) TextButton(onClick = { openPrivate?.invoke() }) { Text("Continue in private briefing") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -494,12 +521,7 @@ private fun IntelligenceContent(
         val expanded = maxWidth >= (LauncherExpandedWidth - 32).dp
         var showChat by chatSession.showCoverChat
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Icon(Icons.Filled.AutoAwesome, null, tint = GuardianMint, modifier = Modifier.size(20.dp))
-                Text("Nova Intelligence", style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f).semantics { heading() })
-            }
+            IntelligenceHeader(onBack)
             feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (expanded) {
                 Row(Modifier.weight(1f).testTag("intelligence-inner"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -575,6 +597,16 @@ private fun IntelligenceContent(
 }
 
 @Composable
+private fun IntelligenceHeader(onBack: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        Icon(Icons.Filled.AutoAwesome, null, tint = GuardianMint, modifier = Modifier.size(20.dp))
+        Text("Nova Intelligence", style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).semantics { heading() })
+    }
+}
+
+@Composable
 private fun IntelligenceCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(shape = MaterialTheme.shapes.large, colors = guardianCardColors(), border = BorderStroke(1.dp, GuardianBorder)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -596,15 +628,30 @@ private fun agendaLine(label: String, entries: List<String>) =
 
 @Composable
 private fun IntelligenceInput(input: String, onText: (String) -> Unit, busy: Boolean, focus: FocusManager, send: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(value = input, onValueChange = onText, label = { Text("Message Nova") },
-            modifier = Modifier.weight(1f).testTag("intelligence-input"), singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (!busy) { focus.clearFocus(); send() } }))
-        IconButton(onClick = send, enabled = input.isNotBlank() && !busy) {
-            Icon(Icons.AutoMirrored.Filled.Send, "Send message")
-        }
-    }
+    val canSend = input.isNotBlank() && !busy
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh
+    TextField(
+        value = input,
+        onValueChange = onText,
+        modifier = Modifier.fillMaxWidth().testTag("intelligence-input")
+            .semantics { contentDescription = "Message Nova" },
+        placeholder = { Text("Message Nova") },
+        shape = RoundedCornerShape(28.dp),
+        maxLines = 4,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = container,
+            unfocusedContainerColor = container,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        trailingIcon = {
+            FilledIconButton(onClick = send, enabled = canSend, modifier = Modifier.padding(end = 6.dp)) {
+                Icon(Icons.AutoMirrored.Filled.Send, "Send message")
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { if (canSend) { focus.clearFocus(); send() } }),
+    )
 }
 
 @Composable

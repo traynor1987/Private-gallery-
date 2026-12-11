@@ -10,6 +10,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIdentity
 import uk.co.traynor.privategallery.core.guardian.NovaBrainPattern
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
@@ -33,6 +34,32 @@ class WhatsUpConversationsTest {
         assertEquals(listOf(main, dual, null), entries.map { it.thread })
         assertEquals(listOf("Cooling down · content hidden", "Protected · content hidden", "Archived capture"),
             entries.map { it.status })
+    }
+
+    @Test fun trustRequiresAnExplicitAccountAndVerifiedDirectIdentity() {
+        val person = main.copy(conversation = "person-key:trusted")
+        val uri = "person-uri:tel:+447700900321"
+        val witness = GuardianWhatsUpIdentity(false, setOf(person.conversation, uri))
+        val mainCapture = row("main", 1, GuardianInboxSection.READY, person).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = witness,
+        )
+        val dualCapture = mainCapture.copy(id = "dual", conversation = person.copy(profile = dual.profile),
+            captureAccount = "DUAL_MESSENGER")
+        val inferred = row("legacy", 3, GuardianInboxSection.READY, main.copy(conversation = "person-key:legacy"))
+        val group = row("group", 4, GuardianInboxSection.READY, main.copy(conversation = "shortcut:group")).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(group = true),
+        )
+        val entries = whatsUpConversationEntries(listOf(mainCapture, dualCapture, inferred, group), true).associateBy { it.newestId }
+        assertEquals(setOf(GuardianTrustedContactKey(person, "MAIN_WHATSAPP"),
+            GuardianTrustedContactKey(person.copy(conversation = uri), "MAIN_WHATSAPP")), entries.getValue("main").trustKeys)
+        assertTrue(entries.getValue("main").trustKeys.intersect(entries.getValue("dual").trustKeys).isEmpty())
+        assertTrue(entries.getValue("legacy").trustKeys.isEmpty())
+        assertTrue(entries.getValue("group").trustKeys.isEmpty())
+
+        val second = person.copy(conversation = "person-key:conflict")
+        val conflict = mainCapture.copy(id = "conflict", conversation = second,
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(second.conversation, uri)))
+        assertTrue(whatsUpConversationEntries(listOf(mainCapture, conflict), true).all { it.trustKeys.isEmpty() })
     }
 
     @Test fun senderPreferenceHidesEveryRowTitleWithoutCombiningThreads() {

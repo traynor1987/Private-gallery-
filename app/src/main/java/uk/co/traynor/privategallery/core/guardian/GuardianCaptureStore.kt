@@ -86,12 +86,13 @@ internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
 )
 
 /** Private, bounded archive. The capture phase exposes aggregate counts only. */
-internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false) {
+internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false) {
     constructor(context: Context) : this(context.applicationContext, false)
 
-    private val destination = File(context.noBackupFilesDir, when { peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
-    private val alias = when { peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
+    private val destination = File(context.noBackupFilesDir, when { whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
+    private val alias = when { whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
     private val aad = when {
+        whatsUpTrust -> "NovaOS Whats Up trusted contacts v1".toByteArray(Charsets.UTF_8)
         peace -> "NovaOS Keep My Peace v1".toByteArray(Charsets.UTF_8)
         personalImpact -> "NovaOS Personal Impact v1".toByteArray(Charsets.UTF_8)
         callHistory -> "NovaOS Guardian call history v1".toByteArray(Charsets.UTF_8)
@@ -444,6 +445,29 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .put("alertSender", it.alertSender?.name).put("alertAlias", it.alertAlias)
         })
     }
+
+    private fun whatsUpTrustArchive() = GuardianCaptureStore(context, training = false, whatsUpTrust = true)
+
+    fun whatsUpTrustedContacts(): Set<GuardianTrustedContactKey> = synchronized(lock) {
+        whatsUpTrustArchive().read().mapTo(linkedSetOf()) {
+            GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, it.getLong("profile"),
+                it.getString("conversation")), it.getString("account"))
+        }
+    }
+
+    fun setWhatsUpContactTrusted(matches: Set<GuardianTrustedContactKey>, trusted: Boolean): Set<GuardianTrustedContactKey> =
+        synchronized(lock) {
+            val primary = matches.first()
+            require(matches.all { it.account == primary.account && it.thread.profile == primary.thread.profile })
+            val current = whatsUpTrustedContacts()
+            val updated = (current - matches) + if (trusted) setOf(primary) else emptySet()
+            require(updated.size <= MAX_RECORDS)
+            if (updated != current) whatsUpTrustArchive().writeArchive(updated.map {
+                JSONObject().put("profile", it.thread.profile).put("account", it.account)
+                    .put("conversation", it.thread.conversation)
+            })
+            updated
+        }
 
     fun searchInbox(query: String, days: Int, now: GuardianInboxClock): Set<String> = synchronized(lock) {
         retainedRows(days, now.wall).asSequence().filterNot { it.optBoolean("deleted") }.filter { row ->

@@ -6,6 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardianNoticePolicyTest {
+    @Test fun replacementDestinationsKeepSmartDefaultAndFallBackWhenUnsupported() {
+        val smart = GuardianAlertRouting.SMART
+        val preferred = GuardianAlertRouting.WHATS_UP
+        val classic = GuardianAlertRouting.CLASSIC
+        val conversation = GuardianAlertTarget.WHATS_UP_CONVERSATION
+        val guardian = GuardianAlertTarget.GUARDIAN_INBOX
+        assertEquals(smart, GuardianAlertRouting.read(null))
+        assertEquals(smart, GuardianAlertRouting.read("invalid"))
+        assertEquals(conversation, guardianAlertTarget(smart, whatsappCapture = true, whatsUpSupported = true))
+        assertEquals(conversation, guardianAlertTarget(preferred, whatsappCapture = true, whatsUpSupported = true))
+        assertEquals(guardian, guardianAlertTarget(smart, whatsappCapture = false, whatsUpSupported = true))
+        assertEquals(GuardianAlertTarget.WHATS_UP, guardianAlertTarget(preferred, whatsappCapture = false, whatsUpSupported = true))
+        assertEquals(guardian, guardianAlertTarget(preferred, whatsappCapture = false, whatsUpSupported = false))
+        assertEquals(guardian, guardianAlertTarget(classic, whatsappCapture = true, whatsUpSupported = true))
+    }
+
     @Test fun minuteScheduleSupportsOvernightAndRejectsInvalidInput() {
         val start = checkNotNull(guardianNoticeTime("22:35"))
         val end = checkNotNull(guardianNoticeTime("06:15"))

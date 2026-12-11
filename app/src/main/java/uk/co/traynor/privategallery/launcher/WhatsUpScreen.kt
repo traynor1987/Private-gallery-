@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import java.text.DateFormat
 import java.time.Instant
@@ -56,10 +57,14 @@ internal fun WhatsUpScreen(
     revealed: Pair<String, String>?,
     failure: String?,
     showSenders: Boolean,
+    trusted: Set<GuardianTrustedContactKey>,
+    concealed: Boolean,
     onSelect: (WhatsUpConversationEntry) -> Unit,
     onBack: () -> Unit,
     onVisible: (Set<String>) -> Unit,
     onView: (GuardianInboxRow) -> Unit,
+    onTrust: (WhatsUpConversationEntry, Boolean) -> Unit,
+    onConcealThread: (WhatsUpConversationEntry, Boolean) -> Unit,
     onConceal: () -> Unit,
 ) {
     val stream = rememberLazyListState()
@@ -70,13 +75,20 @@ internal fun WhatsUpScreen(
         entries.any { entry -> entry.accountBucket() == "other" }
     })
     var requestedAccount by remember { mutableStateOf<String?>(null) }
-    val selectedAccount = requestedAccount?.takeIf { it in accounts }
+    var showOverview by remember { mutableStateOf(false) }
+    LaunchedEffect(thread?.key) {
+        if (thread != null) {
+            requestedAccount = thread.accountBucket()
+            showOverview = false
+        }
+    }
+    val selectedAccount = thread?.accountBucket() ?: requestedAccount?.takeIf { it in accounts }
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     BackHandler(thread != null, onBack = onBack)
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
         val availableWidth = maxWidth
-        val split = availableWidth >= 600.dp
+        val split = availableWidth >= 600.dp && !showOverview
         Row(Modifier.fillMaxSize()) {
             if (split || thread == null) {
                 val panel = if (split) Modifier.width((availableWidth * .38f).coerceIn(228.dp, 340.dp))
@@ -88,7 +100,17 @@ internal fun WhatsUpScreen(
                         requestedAccount = account
                         if (thread != null) onBack()
                     },
-                    onSelect = onSelect, modifier = panel,
+                    onSelect = { entry ->
+                        requestedAccount = entry.accountBucket()
+                        showOverview = false
+                        onSelect(entry)
+                    },
+                    trusted = trusted, showOverview = showOverview,
+                    onOverview = { overview ->
+                        showOverview = overview
+                        if (overview && thread != null) onBack()
+                    },
+                    modifier = panel,
                 )
             }
             if (split) VerticalDivider()
@@ -112,8 +134,10 @@ internal fun WhatsUpScreen(
                 }
                 WhatsUpThread(
                     thread, visible, descending, history, bodies, revealed, expanded, failure, split, showSenders,
+                    trusted = thread.trustKeys.any { it in trusted }, concealed = concealed,
                     onBack = onBack, onExpand = { expanded = if (expanded == it) null else it },
                     onView = { row -> expanded = null; onView(row) },
+                    onTrust = { onTrust(thread, it) }, onConcealThread = { onConcealThread(thread, it) },
                     onConceal = onConceal, modifier = Modifier.weight(1f),
                 )
             } else if (split) {
@@ -137,6 +161,9 @@ private fun WhatsUpList(
     failure: String?,
     onAccount: (String) -> Unit,
     onSelect: (WhatsUpConversationEntry) -> Unit,
+    trusted: Set<GuardianTrustedContactKey>,
+    showOverview: Boolean,
+    onOverview: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier.fillMaxHeight()) {
@@ -144,6 +171,10 @@ private fun WhatsUpList(
             Text("What’s Up", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             Text("Incoming messages captured on this device",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !showOverview, onClick = { onOverview(false) }, label = { Text("Conversations") })
+                FilterChip(selected = showOverview, onClick = { onOverview(true) }, label = { Text("Overview") })
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 accounts.forEach { account ->
                     FilterChip(selected = account == selectedAccount, onClick = { onAccount(account) },
@@ -152,6 +183,10 @@ private fun WhatsUpList(
             }
         }
         failure?.let { WhatsUpError(it) }
+        if (showOverview) {
+            WhatsUpOverview(entries, trusted, onSelect)
+            return@Column
+        }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("whats-up-conversations"),
             contentPadding = PaddingValues(bottom = 12.dp)) {
             items(entries, key = { it.stableId }) { entry ->
@@ -168,6 +203,7 @@ private fun WhatsUpList(
                         Text(entry.preview ?: "Hidden message",
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (entry.trustKeys.any { it in trusted }) Text("Trusted contact", style = MaterialTheme.typography.labelSmall)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (dateOf(entry.messageAt) == LocalDate.now()) timeOf(entry.messageAt)
@@ -175,11 +211,13 @@ private fun WhatsUpList(
                             style = MaterialTheme.typography.labelSmall)
                         if (entry.unreadCount > 0) {
                             Surface(shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary) {
-                                Text(entry.unreadCount.toString(), Modifier.defaultMinSize(minWidth = 18.dp)
+                                Text("${entry.unreadCount} new", Modifier.defaultMinSize(minWidth = 18.dp)
                                     .padding(horizontal = 5.dp, vertical = 2.dp).testTag("whats-up-unread-count"),
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                        Text("${entry.count} total", Modifier.testTag("whats-up-total-count"),
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = colors.outlineVariant)
@@ -188,6 +226,42 @@ private fun WhatsUpList(
                 Text("No captured conversations", Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+@Composable
+private fun WhatsUpOverview(
+    entries: List<WhatsUpConversationEntry>, trusted: Set<GuardianTrustedContactKey>, onSelect: (WhatsUpConversationEntry) -> Unit,
+) {
+    val trustedEntries = entries.filter { entry -> entry.trustKeys.any { it in trusted } }
+    LazyColumn(Modifier.fillMaxSize().testTag("whats-up-overview"),
+        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("${entries.sumOf { it.unreadCount }} new · ${entries.sumOf { it.count }} total",
+                Modifier.testTag("whats-up-overview-count"),
+                style = MaterialTheme.typography.titleMedium)
+            Text("${entries.size} captured conversations", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item { Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
+        items(trustedEntries, key = { it.stableId }) { entry ->
+            ListItem(headlineContent = { Text(entry.title) },
+                supportingContent = { Text("${entry.unreadCount} new · ${entry.count} total") },
+                leadingContent = { WhatsUpAvatar(entry) },
+                modifier = Modifier.clickable { onSelect(entry) })
+        }
+        if (trustedEntries.isEmpty()) item {
+            Text("Open a verified one-to-one conversation to add a trusted contact.")
+        }
+        val recent = entries.filterNot { it in trustedEntries }.take(5)
+        if (recent.isNotEmpty()) item {
+            Text("Recent conversations", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        }
+        items(recent, key = { it.stableId }) { entry ->
+            ListItem(headlineContent = { Text(entry.title) },
+                supportingContent = { Text("${entry.unreadCount} new · ${entry.count} total") },
+                leadingContent = { WhatsUpAvatar(entry) },
+                modifier = Modifier.clickable { onSelect(entry) })
         }
     }
 }
@@ -204,9 +278,13 @@ private fun WhatsUpThread(
     failure: String?,
     split: Boolean,
     showSenders: Boolean,
+    trusted: Boolean,
+    concealed: Boolean,
     onBack: () -> Unit,
     onExpand: (String) -> Unit,
     onView: (GuardianInboxRow) -> Unit,
+    onTrust: (Boolean) -> Unit,
+    onConcealThread: (Boolean) -> Unit,
     onConceal: () -> Unit,
     modifier: Modifier,
 ) {
@@ -225,6 +303,15 @@ private fun WhatsUpThread(
                     style = MaterialTheme.typography.bodySmall)
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (thread.trustKeys.isNotEmpty()) {
+                FilterChip(selected = trusted, onClick = { onTrust(!trusted) },
+                    label = { Text(if (trusted) "Trusted contact" else "Trust contact") })
+            }
+            TextButton(onClick = { onConcealThread(!concealed) }) {
+                Text(if (concealed) "Reveal all" else "Conceal all")
+            }
+        }
         failure?.let { WhatsUpError(it) }
         Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
             val scope = rememberCoroutineScope()
@@ -235,7 +322,7 @@ private fun WhatsUpThread(
                 visible.forEachIndexed { index, row ->
                     item(key = "message-${row.id}") {
                         val explicit = revealed?.takeIf { it.first == row.id }?.second
-                        MessageBubble(row, bodies[row.id], explicit, expanded == row.id,
+                        MessageBubble(row, bodies[row.id], explicit, expanded == row.id, !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal)
                     }
@@ -269,6 +356,7 @@ private fun MessageBubble(
     safe: String?,
     explicit: String?,
     expanded: Boolean,
+    showSafe: Boolean,
     sender: String?,
     onExpand: () -> Unit,
     onView: () -> Unit,
@@ -277,7 +365,7 @@ private fun MessageBubble(
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
     val revealed = explicit.takeUnless { cooling }
-    val canShowSafe = row.mayShowWhatsUpBody()
+    val canShowSafe = showSafe && row.mayShowWhatsUpBody()
     val body = revealed ?: safe.takeIf { canShowSafe }
     val loading = body == null && canShowSafe
     val hidden = body == null && !loading
