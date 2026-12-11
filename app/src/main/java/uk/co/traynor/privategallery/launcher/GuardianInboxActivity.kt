@@ -208,7 +208,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 return@setContent
             }
             val displayAuthorized = authenticated && !deviceLocked() && !diagnostic
-            SideEffect { if (displayAuthorized) screenshotPolicy.contentCommitted() else screenshotPolicy.protect() }
+            SideEffect { updateCaptureAfterComposition(displayAuthorized) }
             GuardianTheme {
                 Surface(Modifier.fillMaxSize(), color = GuardianNavy, contentColor = GuardianPrimary) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -501,6 +501,13 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private fun canReview() = authenticated && !deviceLocked() && whatsUpAllowed() &&
         if (whatsUp) whatsUpInForeground() else lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    private fun updateCaptureAfterComposition(displayAuthorized: Boolean) {
+        runOnUiThread {
+            // Window changes belong to the UI thread, and the policy rechecks current authority.
+            if (displayAuthorized) screenshotPolicy.contentCommitted() else screenshotPolicy.protect()
+        }
+    }
 
     private fun refresh(): Unit = loadArchive({ store, days, now ->
         store.inboxRows(days, now) to store.evidenceStorageBytes()
@@ -1044,7 +1051,7 @@ class GuardianInboxActivity : ComponentActivity() {
         val protection by whatsUpSanctuary.current.collectAsState()
         val allowed = protection == null && whatsUpAllowed()
         val active = allowed && canReview()
-        SideEffect { if (active) screenshotPolicy.contentCommitted() else screenshotPolicy.protect() }
+        SideEffect { updateCaptureAfterComposition(active) }
         LaunchedEffect(allowed) {
             if (!allowed) {
                 authenticationPending = false

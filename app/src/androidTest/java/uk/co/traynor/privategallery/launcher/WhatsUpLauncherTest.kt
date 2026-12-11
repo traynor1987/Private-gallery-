@@ -105,6 +105,7 @@ class WhatsUpLauncherTest {
                 compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).fetchSemanticsNodes().size == 1
             }
             compose.onAllNodesWithTag("whats-up-total-count", useUnmergedTree = true).assertCountEquals(2)
+            assertSecureInbox()
 
             val reopenedStore = GuardianCaptureStore(context)
             val rows = reopenedStore.whatsUpRows(7, guardianInboxClock(context)).associateBy { it.id }
@@ -126,6 +127,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-overview-total").assertTextEquals("2")
             compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
             compose.onNodeWithText(heldBody, substring = true).assertDoesNotExist()
+            assertSecureInbox()
         }
     }
 
