@@ -275,6 +275,57 @@ class ReleaseChecks(unittest.TestCase):
                 release.confirmed_release(CANDIDATE["tag"])
             self.assertEqual(4, find.call_count)
 
+    def test_stable_readback_distinguishes_pinned_predecessor_from_conflicting_release(self):
+        latest = dict(id=123, tag_name=CANDIDATE['tag'], draft=False, prerelease=False, assets=[])
+        previous = dict(latest, id=122, tag_name='v1.0.0')
+        with patch.object(release, 'api', side_effect=[previous, latest]), patch.object(release.time, 'sleep') as sleep:
+            self.assertEqual(latest, release.confirmed_release(CANDIDATE['tag'], {}, stable=True, release_id=123,
+                                                               previous_release_id=122))
+            sleep.assert_called_once_with(1)
+        for conflict in (dict(latest, id=124), dict(previous, id=124)):
+            with self.subTest(conflict=conflict), patch.object(release, 'api', return_value=conflict), \
+                    patch.object(release.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(ValueError, 'another candidate|expected predecessor'):
+                    release.confirmed_release(CANDIDATE['tag'], {}, stable=True, release_id=123,
+                                              previous_release_id=122)
+                sleep.assert_not_called()
+
+    def test_draft_recovery_with_wrong_stable_predecessor_is_read_only(self):
+        draft = dict(id=123, tag_name=CANDIDATE['tag'], draft=True, prerelease=False, assets=[])
+        conflict = dict(draft, id=124, tag_name='v1.0.0', draft=False)
+        with patch.object(release, 'api', side_effect=[draft, conflict]) as api, \
+                patch.object(release, 'gh') as gh, patch.object(release, 'digest', return_value='unchanged'):
+            with self.assertRaisesRegex(ValueError, 'expected predecessor'):
+                release.publish(dict(CANDIDATE, release_id=123, previous_release_id=122), Path('unused'))
+            self.assertEqual([entry.args[0] for entry in api.call_args_list], ['releases/123', 'releases/latest'])
+            gh.assert_not_called()
+
+    def test_recovery_retry_keeps_the_pinned_draft_and_only_uploads_missing_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in release.ASSETS:
+                (root / name).write_text(name)
+            tag = CANDIDATE['tag']
+            prefix = f'https://github.com/{release.REPO}/releases/download/{tag}/'
+            assets = [dict(name=name, digest='sha256:' + release.digest(root / name), browser_download_url=prefix + name)
+                      for name in sorted(release.ASSETS)]
+            draft = dict(id=123, tag_name=tag, draft=True, prerelease=False, assets=assets[:1])
+            predecessor = dict(id=122, tag_name='v1.0.0', draft=False, prerelease=False)
+            resumed = dict(draft, assets=assets[:2])
+            full = dict(draft, assets=assets)
+            stable = dict(full, draft=False, html_url=URL)
+            responses = [draft, predecessor, resumed, predecessor, full, predecessor, stable]
+            with patch.object(release, 'api', side_effect=responses) as api, \
+                    patch.object(release, 'gh', side_effect=[RuntimeError('HTTP 503'), b'', b'']) as gh, \
+                    patch.object(release, 'verify_tag'), patch.object(release.time, 'sleep') as sleep:
+                self.assertEqual(URL, release.publish(dict(CANDIDATE, release_id=123, previous_release_id=122), root))
+            self.assertEqual([entry.args[0] for entry in api.call_args_list],
+                             ['releases/123', 'releases/latest', 'releases/123', 'releases/latest', 'releases/123',
+                              'releases/latest', 'releases/latest'])
+            self.assertEqual(gh.call_args_list[0].args[3:-2], tuple(str(root / asset['name']) for asset in assets[1:]))
+            self.assertEqual(gh.call_args_list[1].args[3:-2], (str(root / assets[-1]['name']),))
+            sleep.assert_called_once_with(1)
+
     def test_upgrade_receipts_are_bound_to_source_and_apk(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

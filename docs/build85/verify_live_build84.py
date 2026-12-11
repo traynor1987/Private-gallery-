@@ -6,12 +6,15 @@ or replacement adb installation is used. The Android installer performs the upda
 The protected production rehearsal separately verifies populated encrypted records.
 """
 import argparse
+from functools import partial
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 import urllib.request
 import urllib.error
@@ -24,7 +27,9 @@ from novaos_build97_gate import BASELINE_DIGEST, fetch_build96
 from novaos_build98_rehearsal import BASELINE_DIGEST as BUILD97_DIGEST, fetch_baseline as fetch_build97
 from novaos_build101_release_assets import (
     APK, BASELINE_ASSETS as BUILD100_ASSETS, BASELINE_SHA256 as BUILD100_DIGEST, BASELINE_TAG as BUILD100_TAG,
-    url as asset_url, verify_assets as verify_build100_assets,
+    PUBLISHED_ASSETS as BUILD101_ASSETS, PUBLISHED_RELEASE as BUILD101_RELEASE,
+    PUBLISHED_SHA256 as BUILD101_DIGEST, TAG as BUILD101_TAG,
+    published_release as verify_build101_release, url as asset_url, verify_assets as verify_baseline_assets,
 )
 from novaos_build101_upgrade import installed_apk
 
@@ -238,9 +243,9 @@ def save_ui(root, output):
                 n.set(key, '[synthetic credential redacted]')
     ET.ElementTree(root).write(output, encoding='utf-8', xml_declaration=True)
 
-def public_release(output):
+def public_release(output, endpoint='releases/latest'):
     deadline = time.monotonic() + 65 * 60
-    url = f'https://api.github.com/repos/{REPO}/releases/latest'
+    url = f'https://api.github.com/repos/{REPO}/{endpoint}'
     while True:
         try:
             request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'NovaOS-public-upgrade-verification'})
@@ -259,20 +264,59 @@ def public_release(output):
             while time.time() < retry_at:
                 time.sleep(max(0.05, min(30, retry_at - time.time())))
 
-def fetch_build100(destination, tools):
+def fetch_baseline_assets(destination, tools, tag, pins, digest, *, build100=False):
     with TemporaryDirectory(dir=destination.parent) as directory:
         assets = Path(directory)
-        for name, (_, size, _) in BUILD100_ASSETS.items():
-            with urllib.request.urlopen(asset_url(BUILD100_TAG, name), timeout=90) as response:
+        for name, (_, size, expected_digest) in pins.items():
+            with urllib.request.urlopen(asset_url(tag, name), timeout=90) as response:
                 raw = response.read(size + 1)
-            require(len(raw) == size, f"Unexpected public Build 100 asset size: {name}")
+            require(len(raw) == size and sha256(raw).hexdigest() == expected_digest,
+                    f'Public {tag} updater asset differs: {name}')
             (assets / name).write_bytes(raw)
-        verify_build100_assets(assets, tools, BUILD100_DIGEST, baseline=True)
+        verify_baseline_assets(assets, tools, digest, baseline=build100)
         (assets / APK).replace(destination)
+
+
+def fetch_build100(destination, tools):
+    fetch_baseline_assets(destination, tools, BUILD100_TAG, BUILD100_ASSETS, BUILD100_DIGEST, build100=True)
+
+
+def fetch_build101(destination, tools, *, output):
+    verify_build101_release(public_release(output, f'releases/{BUILD101_RELEASE}'),
+                            public_release(output, f'git/ref/tags/{BUILD101_TAG}'))
+    fetch_baseline_assets(destination, tools, BUILD101_TAG, BUILD101_ASSETS, BUILD101_DIGEST)
+
+
+def verify_candidate_release(candidate, release, output):
+    tag = candidate['tag']
+    require(release['tag_name'] == tag and release['draft'] is False and release['prerelease'] is False,
+            'Not the actual latest stable release')
+    if candidate['version_code'] == 102:
+        require(type(candidate.get('release_id')) is int and candidate['release_id'] > 0
+                and release.get('id') == candidate['release_id'], 'Live Build 102 release ID differs')
+        source = candidate['source']
+        require(isinstance(source, str) and re.fullmatch(r'[a-f0-9]{40}', source), 'Missing frozen Build 102 source')
+        ref = public_release(output, f'git/ref/tags/{tag}')
+        require(ref.get('ref') == f'refs/tags/{tag}' and ref.get('object', {}).get('type') == 'commit'
+                and ref['object'].get('sha') == source, 'Live Build 102 tag differs from the verified source')
+        digests = candidate.get('asset_sha256')
+        require(isinstance(digests, dict) and digests.keys() == BUILD101_ASSETS.keys()
+                and all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value) for value in digests.values())
+                and digests[APK] == candidate['apk_sha256'], 'Missing exact Build 102 updater assets')
+        assets = release['assets']
+        require(len(assets) == len(digests) and {asset['name'] for asset in assets} == digests.keys()
+                and all(asset['digest'] == f"sha256:{digests[asset['name']]}" and asset.get('state') == 'uploaded'
+                        and asset.get('browser_download_url') == asset_url(tag, asset['name']) for asset in assets),
+                'Live Build 102 asset inventory differs from the signed release')
+    apk = next(asset for asset in release['assets'] if asset['name'] == APK)
+    require(apk['digest'] == 'sha256:' + candidate['apk_sha256'], 'Live APK differs from the verified candidate')
 
 
 def baseline_for(candidate):
     identity = candidate['tag'], candidate['version_code'], candidate['baseline_code']
+    if identity == ('v2.2.0', 102, 101):
+        require(candidate['baseline_sha256'] == BUILD101_DIGEST, 'Wrong Build 101 baseline digest')
+        return '2.1.1', fetch_build101
     if identity == ('v2.1.1', 101, 100):
         require(candidate['baseline_sha256'] == BUILD100_DIGEST, 'Wrong Build 100 baseline digest')
         return '2.1.0', fetch_build100
@@ -309,16 +353,17 @@ def main():
     available_label = installed_label + ' available'
     up_to_date = version + ' · Up to date'
     release = public_release(args.output)
-    require(release['tag_name'] == candidate['tag'] and not release['draft'] and not release['prerelease'], 'Not the actual latest stable release')
-    apk = next(a for a in release['assets'] if a['name'] == 'private-gallery-release.apk')
-    require(apk['digest'] == 'sha256:' + candidate['apk_sha256'], 'Live APK differs from the verified candidate')
+    verify_candidate_release(candidate, release, args.output)
     (args.output / 'live-release.json').write_text(json.dumps(release, indent=2)+'\n')
     baseline = args.output.parent / f'authentic-build{prior}.apk'
+    if code == 102:
+        fetch_baseline = partial(fetch_baseline, output=args.output)
     fetch_baseline(baseline, Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0')
     adb('install', '--no-streaming', baseline)
     require(installed() == prior, f'Authentic Build {prior} installation not observed')
-    if code == 101:
-        require(installed_apk(PACKAGE) == BUILD100_DIGEST, 'Installed Build 100 bytes differ from the published baseline')
+    if code in (101, 102):
+        require(installed_apk(PACKAGE) == candidate['baseline_sha256'],
+                f'Installed Build {prior} bytes differ from the published baseline')
     adb('shell', 'svc', 'power', 'stayon', 'true')
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', 'wm', 'dismiss-keyguard')
@@ -359,9 +404,13 @@ def main():
     after = wait_for(lambda t: has(t, installed_label) and has(t, up_to_date), f'Build {code} real up-to-date screen')
     save_ui(after, args.output / f'build{prior}-live-up-to-date.xml')
     receipt = dict(schema=1, result='PASS', source=candidate['source'], apk_sha256=candidate['apk_sha256'], baseline_code=prior, installed_code=code, live_github_discovery='PASS', live_download='PASS', android_installer='confirmed', restart_and_same_pin='PASS', up_to_date_screen='PASS', instrumentation='none', physical_fold='owner_confirmation_pending')
-    if code == 101:
+    if code in (101, 102):
         receipt['installed_apk_sha256'] = installed_apk(PACKAGE)
-        require(receipt['installed_apk_sha256'] == candidate['apk_sha256'], 'Installed Build 101 bytes differ from the signed upgrade')
+        require(receipt['installed_apk_sha256'] == candidate['apk_sha256'],
+                f'Installed Build {code} bytes differ from the signed upgrade')
+    if code == 102:
+        receipt.update(release_id=release['id'], baseline_release_id=BUILD101_RELEASE,
+                       baseline_sha256=candidate['baseline_sha256'])
     (args.output / 'live-upgrade.json').write_text(json.dumps(receipt, indent=2)+'\n')
     print(f'PASS: real public in-app update from Build {prior} to Build {code}, restart and Up to date', flush=True)
 

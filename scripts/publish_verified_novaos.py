@@ -254,7 +254,7 @@ def find_release(tag):
 
 
 
-def confirmed_release(tag, expected=None, *, stable=False, release_id=None, attempts=4):
+def confirmed_release(tag, expected=None, *, stable=False, release_id=None, previous_release_id=None, attempts=4):
     """Bounded read-after-write confirmation; missing state is never success."""
     for attempt in range(attempts):
         try:
@@ -263,9 +263,14 @@ def confirmed_release(tag, expected=None, *, stable=False, release_id=None, atte
             if not stable or "HTTP 404" not in str(error):
                 raise
             release = None
+        if stable and release is not None and release["tag_name"] != tag:
+            require(release_id is None or release.get("id") != release_id, "Release ID refers to another candidate")
+            require(previous_release_id is None or release.get("id") == previous_release_id,
+                    "Latest stable release differs from the expected predecessor")
+            release = None
         if release is not None and release_id is not None:
             require(release["id"] == release_id and release["tag_name"] == tag, "Release ID refers to another candidate")
-        if release is not None and (not stable or release["tag_name"] == tag):
+        if release is not None:
             require(not release["prerelease"], "Stable candidate cannot use a prerelease")
             if expected is None:
                 return release
@@ -276,12 +281,23 @@ def confirmed_release(tag, expected=None, *, stable=False, release_id=None, atte
             time.sleep(2 ** attempt)
     raise ValueError("GitHub did not confirm the complete " + ("latest stable release" if stable else "draft release") + " within the bounded readback window")
 
+
+def require_predecessor(release_id):
+    latest = api("releases/latest")
+    require(latest.get("id") == release_id and latest.get("draft") is False and latest.get("prerelease") is False,
+            "Latest stable release differs from the expected predecessor")
+
+
 def publish(candidate, assets, attempts=3, *, before_promote=None):
     tag = candidate["tag"]
     expected = {name: "sha256:" + digest(assets / name) for name in ASSETS}
+    release_id = candidate.get("release_id")
+    previous_release_id = candidate.get("previous_release_id")
+    if previous_release_id is not None:
+        require(type(previous_release_id) is int and previous_release_id > 0
+                and previous_release_id != release_id, "Invalid pinned stable predecessor")
     for attempt in range(attempts):
         try:
-            release_id = candidate.get("release_id")
             if release_id is not None:
                 require(type(release_id) is int and release_id > 0, "Invalid pinned release ID")
                 release = api(f"releases/{release_id}")
@@ -290,25 +306,39 @@ def publish(candidate, assets, attempts=3, *, before_promote=None):
             else:
                 release = find_release(tag)
             if release is None:
+                if previous_release_id is not None:
+                    require_predecessor(previous_release_id)
                 gh("release", "create", tag, "--verify-tag", "--draft", "--repo", REPO,
                    "--title", f"NovaOS {tag[1:]} — Build {candidate['version_code']}",
                    "--notes-file", str(assets / "notes.md"))
                 release = confirmed_release(tag)
+            release_id = release.get("id")
+            if previous_release_id is not None:
+                require(type(release_id) is int and release_id > 0 and release_id != previous_release_id,
+                        "Missing exact draft release ID")
             require(not release["prerelease"], "Stable candidate cannot use a prerelease")
             current = check_remote_assets(release, expected, allow_partial=release["draft"])
             if release["draft"]:
+                if previous_release_id is not None:
+                    require_predecessor(previous_release_id)
+                    verify_tag(candidate)
+                    require({name: "sha256:" + digest(assets / name) for name in ASSETS} == expected,
+                            "Verified publication bytes changed before draft upload")
                 missing = [str(assets / name) for name in sorted(expected.keys() - current.keys())]
                 if missing:
                     gh("release", "upload", tag, *missing, "--repo", REPO)
-                confirmed_release(tag, expected, release_id=release.get("id"))
+                confirmed_release(tag, expected, release_id=release_id)
                 verify_tag(candidate)
                 if build99.selected(candidate):
                     build99.verify_owner_marker(Path(build99.MANIFEST), api)
                     build99.verify_latest(candidate, api, verify_tag, check_remote_assets)
                 if before_promote is not None:
                     before_promote()
+                if previous_release_id is not None:
+                    require_predecessor(previous_release_id)
                 gh("release", "edit", tag, "--draft=false", "--latest", "--repo", REPO)
-            latest = confirmed_release(tag, expected, stable=True)
+            latest = confirmed_release(tag, expected, stable=True, release_id=release_id,
+                                       previous_release_id=previous_release_id)
             require(not latest["draft"] and not latest["prerelease"] and latest["tag_name"] == tag,
                     "Candidate is not the latest stable release")
             check_remote_assets(latest, expected)
