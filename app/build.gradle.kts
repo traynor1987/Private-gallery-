@@ -23,7 +23,9 @@ android {
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
   if (novaosBuild102Preview.get()) {
-    sourceSets.getByName("androidTest").java.srcDir("src/build102PreviewAndroidTest/java")
+    sourceSets.named("androidTest") {
+      kotlin.directories += "src/build102PreviewAndroidTest/java"
+    }
   }
   val acceptanceDiagnostics = providers.gradleProperty("PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS").orNull == "true"
   val releaseStoreFile = providers.gradleProperty("PRIVATE_GALLERY_STORE_FILE").orNull
