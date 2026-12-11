@@ -1173,6 +1173,23 @@ class GuardianInboxActivity : ComponentActivity() {
         closeWhatsUpThread()
         whatsUpSelected = entry.key
         whatsUpAnchor = entry.newestId
+        if (entry.unreadCount == 0) return
+
+        // Save the local acknowledgement independently of content access and Guardian review.
+        val ids = entry.sourceIds - whatsUpReadIds
+        lifecycleScope.launch {
+            if (!canReview()) return@launch
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    GuardianCaptureStore(applicationContext).markWhatsUpRead(
+                        ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext),
+                    )
+                }.getOrDefault(false)
+            }
+            if (!canReview()) return@launch
+            if (saved) whatsUpReadIds = whatsUpReadIds + ids
+            else if (whatsUpAnchor in entry.sourceIds) failure = "The new-message badge could not be cleared."
+        }
     }
 
     private fun closeWhatsUpThread() {

@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +30,8 @@ import java.time.ZoneId
 class WhatsUpLauncherTest {
     private val compose = createEmptyComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(BrowserViewportRule { method ->
-        if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText") 398 to 880 else null
+        if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
+            method == "openingAConversationClearsOnlyItsLocalBadge") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -78,6 +80,35 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             assertLosesReaderWhenSystemShadeTakesFocus()
+        }
+    }
+
+    @Test fun openingAConversationClearsOnlyItsLocalBadge() = fixture {
+        val now = System.currentTimeMillis()
+        val heldBody = "After everything I have done for you. Synthetic held fixture."
+        val held = seed("shortcut:synthetic-held", "Held fixture", now, heldBody, now)
+        val other = seed("shortcut:synthetic-other", "Other fixture", now - 1, "Hi there.", now)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            unlock()
+            waitFor("Held fixture")
+            compose.onAllNodesWithTag("whats-up-unread-count").assertCountEquals(2)
+            selectConversation("Held fixture")
+            compose.onNodeWithText(heldBody).assertDoesNotExist()
+            backToConversations()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("whats-up-unread-count").fetchSemanticsNodes().size == 1
+            }
+
+            val reopenedStore = GuardianCaptureStore(context)
+            val rows = reopenedStore.whatsUpRows(7, guardianInboxClock(context)).associateBy { it.id }
+            assertEquals(setOf(held.id, other.id), rows.keys)
+            assertFalse(rows.getValue(other.id).whatsUpRead)
+            assertEquals(GuardianInboxSection.COOLING, rows.getValue(held.id).section)
+            assertFalse(rows.getValue(held.id).reviewed)
+            assertTrue(rows.getValue(held.id).whatsUpRead)
         }
     }
 
