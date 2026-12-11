@@ -14,7 +14,7 @@ from zipfile import ZipFile
 
 from novaos_build97_gate import CERTIFICATE
 from novaos_build100_upgrade_receipts import (
-    BUILD101_WORKSPACE, DEBUG_PACKAGE, PHASES, WHATS_UP_WORKSPACE, apk_digests, upgrade_phases,
+    BUILD101_WORKSPACE, BUILD102_WORKSPACE, DEBUG_PACKAGE, PHASES, WHATS_UP_WORKSPACE, apk_digests, upgrade_phases,
     verify_debug_upgrade_receipts, verify_transcript,
 )
 
@@ -128,7 +128,7 @@ def assemble(reports, records, source, tree, workspace=WHATS_UP_WORKSPACE):
         archive.writestr("phase-receipts.json", manifest)
     with ZipFile(check) as archive:
         verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=workspace)
-    if workspace == BUILD101_WORKSPACE:
+    if workspace in {BUILD101_WORKSPACE, BUILD102_WORKSPACE}:
         with (reports / "after-downgrade.json").open("x") as output:
             json.dump({"version_code": candidate_code, "app_sha256": app, "instrumentation_sha256": instrumentation,
                        "signer_sha256": signer, "downgrade_sha256": sha256(downgrade).hexdigest()}, output, sort_keys=True)
@@ -145,7 +145,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", type=Path)
     parser.add_argument("records", type=Path)
-    parser.add_argument("--workspace", choices=(WHATS_UP_WORKSPACE, BUILD101_WORKSPACE), default=WHATS_UP_WORKSPACE)
+    parser.add_argument("--workspace", choices=(WHATS_UP_WORKSPACE, BUILD101_WORKSPACE, BUILD102_WORKSPACE), default=WHATS_UP_WORKSPACE)
     subcommands = parser.add_subparsers(dest="command", required=True)
     run = subcommands.add_parser("phase")
     run.add_argument("name", choices=PHASES)

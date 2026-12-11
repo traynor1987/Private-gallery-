@@ -37,13 +37,15 @@ PHASES = {
 
 WAVE_B_WORKSPACE = "wave-b-debug-upgrade"
 WHATS_UP_WORKSPACE = "whats-up-debug-upgrade"
+BUILD102_WORKSPACE = "build102-debug-upgrade"
 BUILD101_WORKSPACE = "build101-debug-upgrade"
 
 
 def upgrade_phases(workspace):
-    require(workspace in {WAVE_B_WORKSPACE, WHATS_UP_WORKSPACE, BUILD101_WORKSPACE}, "Unknown populated upgrade scope")
-    if workspace == BUILD101_WORKSPACE:
-        return {phase: (role, code + 1, test_class, method) for phase, (role, code, test_class, method) in PHASES.items()}
+    require(workspace in {WAVE_B_WORKSPACE, WHATS_UP_WORKSPACE, BUILD101_WORKSPACE, BUILD102_WORKSPACE}, "Unknown populated upgrade scope")
+    if workspace in {BUILD101_WORKSPACE, BUILD102_WORKSPACE}:
+        offset = 2 if workspace == BUILD102_WORKSPACE else 1
+        return {phase: (role, code + offset, test_class, method) for phase, (role, code, test_class, method) in PHASES.items()}
     return PHASES
 
 
