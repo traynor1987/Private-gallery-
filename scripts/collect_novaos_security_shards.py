@@ -66,6 +66,7 @@ BUILD102_FUNCTIONAL_TESTS = {
         "launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice",
         "novaos2.ControlCentreAndroid17Test#coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes",
         "novaos2.ControlCentreAndroid17Test#coverArrangementIsEncryptedAndInnerStaysIndependent",
+        "novaos2.NovaWaveAIntegrationTest#coverSwipeAndThemeContrastRespectSanctuary",
         "novaos2.working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools",
     )
 }

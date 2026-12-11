@@ -30,6 +30,7 @@ FUNCTIONAL_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice",
     f"{SYSTEMS}.ControlCentreAndroid17Test#coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes",
     f"{SYSTEMS}.ControlCentreAndroid17Test#coverArrangementIsEncryptedAndInnerStaysIndependent",
+    f"{SYSTEMS}.NovaWaveAIntegrationTest#coverSwipeAndThemeContrastRespectSanctuary",
     f"{SYSTEMS}.working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools",
 }
 CAPTURES = {
