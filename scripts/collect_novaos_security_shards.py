@@ -60,6 +60,8 @@ BUILD102_FUNCTIONAL_TESTS = {
         "launcher.LauncherVisualEdit102UiTest#placesShortcutInEmptyCellAndKeepsGap",
         "launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
         "launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+        "launcher.NovaLauncher72GesturesTest#holdAndMoveReordersDirectlyOnHomeAndSurvivesStoreReopen",
+        "launcher.NovaLauncher72GesturesTest#rightToLeftInsertionFollowsTheDisplayedOrder",
         "launcher.NovaLauncherPlatform70Test#deniedNativeWidgetBindingRemovesUnownedHostId",
         "launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts",
         "launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",

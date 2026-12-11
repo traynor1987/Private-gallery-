@@ -24,6 +24,8 @@ FUNCTIONAL_TESTS = {
     f"{PACKAGE}.LauncherVisualEdit102UiTest#placesShortcutInEmptyCellAndKeepsGap",
     f"{PACKAGE}.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
     f"{PACKAGE}.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+    f"{PACKAGE}.NovaLauncher72GesturesTest#holdAndMoveReordersDirectlyOnHomeAndSurvivesStoreReopen",
+    f"{PACKAGE}.NovaLauncher72GesturesTest#rightToLeftInsertionFollowsTheDisplayedOrder",
     f"{PACKAGE}.NovaLauncherPlatform70Test#deniedNativeWidgetBindingRemovesUnownedHostId",
     f"{PACKAGE}.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts",
     f"{PACKAGE}.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
