@@ -8,18 +8,26 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
+from novaos_build102_scope import BUILD101_SOURCE, verified_scope
+
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "cc8aaed81b8d6ed27c71c9923edbf51334466cb2"
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 MANIFEST = "app/src/main/AndroidManifest.xml"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101"),
+parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101", "wave-b-build102"),
                     default="build99")
 context = parser.parse_args().version_context
 BUILD100 = "95390f48bd753b1b1c519fee8b002aa146bd7151"
 core_review = {}
-if context == "owner-repair-build101":
+wave_b_review = {}
+if context == "wave-b-build102":
+    wave_b_review = verified_scope(ROOT)["files"]
+    core_review = json.loads(subprocess.check_output(
+        ["git", "show", f"{BUILD101_SOURCE}:docs/novaos2/review/build101-protected-scope.json"], cwd=ROOT,
+    ))["core"]
+elif context == "owner-repair-build101":
     manifest = ROOT / "docs/novaos2/review/build101-protected-scope.json"
     raw = manifest.read_bytes()
     assert re.fullmatch(r"[a-f0-9]{64}", os.environ.get("NOVAOS_BUILD101_SCOPE_SHA256", "")), (
@@ -43,6 +51,8 @@ if context == "owner-repair-build101":
 def checked_core_file(path):
     if path in core_review:
         return subprocess.check_output(["git", "show", f"{BUILD100}:{path}"], cwd=ROOT)
+    if path in wave_b_review:
+        return subprocess.check_output(["git", "show", f"{BUILD101_SOURCE}:{path}"], cwd=ROOT)
     return (ROOT / path).read_bytes()
 
 
@@ -216,12 +226,13 @@ for revision in (("HEAD",), ()):
     )
     unexpected = (set(raw.splitlines()) - ALLOWED_SANCTUARY - ALLOWED_GUARDIAN
                   - ALLOWED_CORE_APP_ADAPTERS - CODE81_BACKUP_WIRING.keys() - CODE81_EXACT_ADAPTERS.keys()
-                  - HIDDEN_SPACE_EXACT_ADAPTERS.keys() - core_review.keys())
+                  - HIDDEN_SPACE_EXACT_ADAPTERS.keys() - core_review.keys() - wave_b_review.keys())
     assert not unexpected, f"Unexpected protected-core changes: {sorted(unexpected)}"
 
 build_file = "app/build.gradle.kts"
 code, version = {
     "build99": (99, "2.0.0"), "whats-up-build100": (100, "2.1.0"), "owner-repair-build101": (101, "2.1.1"),
+    "wave-b-build102": (101, "2.1.1"),
 }[context]
 expected = original(build_file).replace("versionCode = 69", f"versionCode = {code}", 1).replace(
     'versionName = "1.7.34"', f'versionName = "{version}"', 1,
@@ -255,12 +266,31 @@ expected = expected.replace(
     '  implementation("info.guardianproject:jtorctl:0.4.5.7")',
     1,
 )
+if context == "wave-b-build102":
+    expected = expected.replace(
+        "\nandroid {", '\nval novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)\n'
+        'val novaosVersionCode = 102\nval novaosVersionName = "2.2.0"\n\nandroid {', 1,
+    ).replace('versionCode = 101\n    versionName = "2.1.1"',
+              'versionCode = novaosVersionCode\n    versionName = novaosVersionName', 1)
+    feature_line = '  buildFeatures { compose = true; buildConfig = true; resValues = true }\n'
+    expected = expected.replace(feature_line, feature_line +
+                                '  if (novaosBuild102Preview.get()) {\n'
+                                '    sourceSets.named("androidTest") {\n'
+                                '      kotlin.directories += "src/build102PreviewAndroidTest/java"\n'
+                                '    }\n'
+                                '  }\n', 1)
+    expected = expected.replace('// The isolated Fold preview advances independently of the production release.',
+                                '// The Build 102 preview has its own opt-in identity. Historical upgrade fixtures still use debug build 71.', 1)
+    expected = expected.replace('      output.versionCode.set(71)\n      output.versionName.set("1.7.38.7-TEST-ONLY")',
+                                '      output.versionCode.set(novaosBuild102Preview.map { if (it) novaosVersionCode else 71 })\n'
+                                '      output.versionName.set(novaosBuild102Preview.map {\n'
+                                '        if (it) "$novaosVersionName-TEST-ONLY" else "1.7.38.7-TEST-ONLY"\n'
+                                '      })', 1)
 assert (ROOT / build_file).read_text() == expected, "Unexpected production package or build configuration change"
 
 before = ET.fromstring(original(MANIFEST))
 after = ET.parse(ROOT / MANIFEST).getroot()
-if context == "owner-repair-build101":
-    # Direct What’s Up biometric entry adds this one ordinary permission.
+if context in {"owner-repair-build101", "wave-b-build102"}:
     biometric = "android.permission.USE_BIOMETRIC"
     matching = [node for node in after.findall("uses-permission") if node.get(ANDROID + "name") == biometric]
     assert len(matching) == 1 and matching[0].attrib == {ANDROID + "name": biometric} and not len(matching[0])

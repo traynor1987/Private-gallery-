@@ -63,7 +63,11 @@ host_checks() {
       bash scripts/verify_controlled_onion_readiness.sh
       bash scripts/no_secret_scan.sh
       python3 scripts/verify_backup_exclusions.py
-      python3 scripts/verify_sanctuary_browser_scope.py --version-context owner-repair-build101
+      local version_context=owner-repair-build101
+      if [[ "$GITHUB_REF" == refs/heads/review/novaos-build102-security ]]; then
+          version_context=wave-b-build102
+      fi
+      python3 scripts/verify_sanctuary_browser_scope.py --version-context "$version_context"
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_build99_broad_batches.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py

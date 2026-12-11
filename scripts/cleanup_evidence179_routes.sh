@@ -3,6 +3,7 @@ set -u
 if [[ "${GITHUB_REF:-}" != refs/heads/release/1.7.9-evidence-locker || "${GITHUB_ACTIONS:-}" != true ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ||
       "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_REF:-}" == refs/heads/review/novaos-build102-security ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh evidence || exit 1
 fi

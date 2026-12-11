@@ -1,4 +1,4 @@
-"""Collect and verify Build 101 evidence using authenticated read-only Actions requests."""
+"""Collect and verify exact-source evidence using authenticated read-only Actions requests."""
 
 import argparse
 from datetime import datetime, timezone
@@ -15,6 +15,7 @@ from zipfile import ZipFile
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
+from novaos_build102_scope import authenticate_scope
 from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (
@@ -42,12 +43,43 @@ PREVIEW_TESTS = {
 }
 PREVIEW_SHOTS = {"cover-conversations.png", "cover-thread.png", "cover-hidden.png", "cover-revealed.png",
                  "inner-dark.png"}
+BUILD102_PREVIEW_BRANCH = "review/novaos-build102-preview"
+BUILD102_PREVIEW_WORKFLOW = ".github/workflows/novaos-build102-preview.yml"
+BUILD102_PREVIEW_ARTIFACT = "novaos-build102-fictional-preview"
+BUILD102_PREVIEW_UPLOAD = "Retain verified Android UI results and fictional screenshots"
+BUILD102_PREVIEW_STEPS = {"Prepare pinned Android 17 preview inputs",
+                          "Build the test-only package and run focused unit tests",
+                          "Run focused Android UI checks and capture the fictional preview", BUILD102_PREVIEW_UPLOAD}
+BUILD102_PREVIEW_TESTS = {
+    f"uk.co.traynor.privategallery.launcher.NovaOsBuild102PreviewTest#{name}"
+    for name in ("capturesCoverHomeEditorAndWidgetStudio", "capturesControlCentreAndSystems", "capturesDrivingMode",
+                 "capturesInnerHomeAndDesktop", "capturesAskNova")
+} | {"uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"}
+BUILD102_FUNCTIONAL_TESTS = {
+    f"uk.co.traynor.privategallery.{name}" for name in (
+        "launcher.LauncherVisualEdit102UiTest#placesShortcutInEmptyCellAndKeepsGap",
+        "launcher.LauncherVisualEdit102UiTest#resizesWidgetFromVisualGridAndRetainsBindingIdentity",
+        "launcher.LauncherVisualEdit102UiTest#changesOneDisplayAndPreservesPopulatedLegacyPreferences",
+        "launcher.NovaLauncherPlatform70Test#deniedNativeWidgetBindingRemovesUnownedHostId",
+        "launcher.WhatsUpLauncherTest#overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts",
+        "launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge",
+        "launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice",
+        "novaos2.ControlCentreAndroid17Test#coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes",
+        "novaos2.ControlCentreAndroid17Test#coverArrangementIsEncryptedAndInnerStaysIndependent",
+        "novaos2.working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools",
+    )
+}
+BUILD102_PREVIEW_SHOTS = PREVIEW_SHOTS | {
+    "cover-home.png", "edit-home.png", "widget-studio.png", "control-centre.png", "novaos-systems.png",
+    "driving-mode.png", "inner-home.png", "desktop-mode.png", "ask-nova.png", "cover-overview.png",
+}
 PREPARE_JOB = "Prepare shared Android 17 security inputs"
 PREPARE_ARTIFACT = "novaos-security-inputs-attempt-1"
 PREPARE_UPLOAD = "Retain shared security inputs"
 PREPARE_STEPS = {"Require verified focused preview", "Build and check exact-source debug artifacts",
                  "Run host security gates", "Discover exact APK tests and verify ARM64 runtime",
                  "Verify and plan shared security inputs", PREPARE_UPLOAD}
+BUILD102_SCOPE_STEP = "Verify the exact Build 102 protected scope"
 DOWNLOAD_LIMIT = 256 << 20
 
 
@@ -77,11 +109,11 @@ def owner_run(api, run_id, source, tree, branch, workflow, *, completed):
     return run
 
 
-def pages(api, endpoint, key):
+def pages(api, endpoint, key, **query):
     total = None
     rows = []
     for page in range(1, 11):
-        document = api.get(endpoint, per_page=100, page=page)
+        document = api.get(endpoint, per_page=100, page=page, **query)
         if total is None:
             total = document["total_count"]
         require(type(total) is int and 0 <= total <= 1000 and document["total_count"] == total,
@@ -149,7 +181,14 @@ def authenticate_artifact(api, run, job, observed, name, upload):
     return payload, pin
 
 
-def read_preview(payload, source, tree):
+def verify_preview_results(archive, names, tests):
+    with TemporaryDirectory(prefix="novaos-preview-") as temporary:
+        for index, name in enumerate(sorted(names), start=1):
+            (Path(temporary) / f"TEST-{index}.xml").write_bytes(archive.read(name))
+        exact_cases(xml_cases(Path(temporary)), tests, "Focused preview Android tests")
+
+
+def read_preview(payload, source, tree, *, build=101):
     with ZipFile(BytesIO(payload)) as archive:
         members = archive.infolist()
         require(len(members) == len({member.filename for member in members})
@@ -158,40 +197,77 @@ def read_preview(payload, source, tree):
                 "Unexpected focused preview archive members")
         receipt = json.loads(archive.read("receipt.json"), object_pairs_hook=unique_receipt_object)
         screenshots = receipt["screenshots"]
+        expected_shots = BUILD102_PREVIEW_SHOTS if build == 102 else PREVIEW_SHOTS
+        expected_tests = BUILD102_PREVIEW_TESTS if build == 102 else PREVIEW_TESTS
         require(receipt["schema"] == 1 and receipt["source"] == source and receipt["tree"] == tree
                 and receipt["result"] == "PASS" and isinstance(screenshots, dict)
-                and set(screenshots) == PREVIEW_SHOTS, "Missing exact passing focused preview screenshots")
+                and set(screenshots) == expected_shots, "Missing exact passing focused preview screenshots")
         require(len(set(screenshots.values())) == len(screenshots), "Focused preview reused an image")
         for name, digest in screenshots.items():
             data = archive.read(name)
+            width = 790 if name.startswith("inner") or name == "desktop-mode.png" else 398
             require(len(data) >= 8192 and data.startswith(b"\x89PNG\r\n\x1a\n")
-                    and unpack(">II", data[16:24]) == (790 if name.startswith("inner") else 398, 880)
+                    and unpack(">II", data[16:24]) == (width, 880)
                     and sha256(data).hexdigest() == digest,
                     f"Focused preview screenshot bytes or viewport differ: {name}")
         reports = [member.filename for member in members if re.fullmatch(r"android-[1-9][0-9]*[.]xml", member.filename)]
-        with TemporaryDirectory(prefix="novaos-preview-") as temporary:
-            for name in reports:
-                (Path(temporary) / f"TEST-{name}").write_bytes(archive.read(name))
-            exact_cases(xml_cases(Path(temporary)), PREVIEW_TESTS, "Focused preview Android tests")
+        if build == 102:
+            functional = [member.filename for member in members
+                          if re.fullmatch(r"functional-tests/(?:[^/]+/)*TEST-[^/]+[.]xml", member.filename)]
+            app = receipt.get("debug_apk_sha256", "")
+            instrumentation = receipt.get("test_apk_sha256", "")
+            require(receipt.get("purpose") == "fictional Android preview"
+                    and all(re.fullmatch(r"[a-f0-9]{64}", value) for value in (app, instrumentation))
+                    and app != instrumentation, "Missing Build 102 preview APK receipt")
+            expected_apks = (f"{app}  app/build/outputs/apk/debug/app-debug.apk\n"
+                             f"{instrumentation}  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
+            require(archive.read("debug-inputs.sha256").decode() == expected_apks, "Build 102 preview APK receipts differ")
+            require(receipt.get("functional_tests") == sorted(BUILD102_FUNCTIONAL_TESTS)
+                    and receipt.get("snapshot_tests") == sorted(BUILD102_PREVIEW_TESTS),
+                    "Build 102 focused Android report inventory differs")
+            require(receipt.get("android_reports") == {name: sha256(archive.read(name)).hexdigest()
+                                                        for name in functional + reports},
+                    "Build 102 Android report hashes differ")
+            verify_preview_results(archive, functional, BUILD102_FUNCTIONAL_TESTS)
+        verify_preview_results(archive, reports, expected_tests)
         return sorted(screenshots)
 
 
-def preview(api, source, tree):
-    run_id = positive_env("NOVAOS_BUILD101_PREVIEW_RUN")
-    artifact_id = positive_env("NOVAOS_BUILD101_PREVIEW_ARTIFACT")
-    digest = os.environ.get("NOVAOS_BUILD101_PREVIEW_SHA256", "")
-    require(re.fullmatch(r"[a-f0-9]{64}", digest), "Missing independently pinned focused preview archive digest")
-    run = owner_run(api, run_id, source, tree, PREVIEW_BRANCH, PREVIEW_WORKFLOW, completed=True)
+def preview(api, source, tree, *, build=101):
+    if build == 102:
+        branch, workflow = BUILD102_PREVIEW_BRANCH, BUILD102_PREVIEW_WORKFLOW
+        job_name, artifact, steps, upload = "preview", BUILD102_PREVIEW_ARTIFACT, BUILD102_PREVIEW_STEPS, BUILD102_PREVIEW_UPLOAD
+        endpoint = f"actions/workflows/{Path(workflow).name}/runs"
+        runs = pages(api, endpoint, "workflow_runs", branch=branch, head_sha=source, event="push")["workflow_runs"]
+        require(len(runs) == 1, "Build 102 requires one authoritative exact-source focused run")
+        run_id = runs[0]["id"]
+    else:
+        branch, workflow = PREVIEW_BRANCH, PREVIEW_WORKFLOW
+        job_name, artifact, steps, upload = PREVIEW_JOB, PREVIEW_ARTIFACT, PREVIEW_STEPS, PREVIEW_UPLOAD
+        run_id = positive_env("NOVAOS_BUILD101_PREVIEW_RUN")
+    run = owner_run(api, run_id, source, tree, branch, workflow, completed=True)
     attempt = run["run_attempt"]
     require(type(attempt) is int and 1 <= attempt <= 51, "Invalid focused preview attempt")
-    job = successful(jobs(api, run, attempt)["jobs"], PREVIEW_JOB, PREVIEW_STEPS)
+    job = successful(jobs(api, run, attempt)["jobs"], job_name, steps)
     catalog = pages(api, f"actions/runs/{run_id}/artifacts", "artifacts")
-    observed = artifact_for(catalog, PREVIEW_ARTIFACT)
-    require(observed["id"] == artifact_id and observed["digest"] == "sha256:" + digest,
-            "Focused preview artifact differs from its independent pin")
-    payload, pin = authenticate_artifact(api, run, job, observed, PREVIEW_ARTIFACT, PREVIEW_UPLOAD)
+    observed = artifact_for(catalog, artifact)
+    if build == 101:
+        artifact_id = positive_env("NOVAOS_BUILD101_PREVIEW_ARTIFACT")
+        digest = os.environ.get("NOVAOS_BUILD101_PREVIEW_SHA256", "")
+        require(re.fullmatch(r"[a-f0-9]{64}", digest) and observed["id"] == artifact_id
+                and observed["digest"] == "sha256:" + digest, "Focused preview artifact differs from its independent pin")
+    payload, pin = authenticate_artifact(api, run, job, observed, artifact, upload)
+    require(api.get(f"actions/runs/{run_id}") == run, "Focused preview changed during authentication")
     return {"source": source, "tree": tree, "run_id": run_id, "job_id": pin.job, "artifact_id": pin.artifact,
-            "artifact_digest": row_digest(pin), "screenshots": read_preview(payload, source, tree)}
+            "artifact_digest": row_digest(pin), "screenshots": read_preview(payload, source, tree, build=build)}
+
+
+def prerequisite(api, run, source, tree, build):
+    if build == 101:
+        return preview(api, source, tree, build=build)
+    event = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))
+    scope = authenticate_scope(api, Path.cwd(), run, source, tree, event)
+    return {**preview(api, source, tree, build=build), "protected_scope": scope}
 
 
 def row_digest(pin):
@@ -199,7 +275,8 @@ def row_digest(pin):
 
 
 def receive_prepare(api, run, source, tree, first_attempt, catalog):
-    job = successful(first_attempt["jobs"], PREPARE_JOB, PREPARE_STEPS)
+    steps = PREPARE_STEPS | ({BUILD102_SCOPE_STEP} if run["head_branch"] == evidence.BUILD102_BRANCH else set())
+    job = successful(first_attempt["jobs"], PREPARE_JOB, steps)
     observed = artifact_for(catalog, PREPARE_ARTIFACT)
     payload, pin = authenticate_artifact(api, run, job, observed, PREPARE_ARTIFACT, PREPARE_UPLOAD)
     shared = evidence.read_archive(payload, observed, STAGE)
@@ -257,7 +334,9 @@ def aggregate(api, run, source, tree, first, catalog):
     require(all(row["name"] != PREPARE_JOB for attempt, page in attempts.items() if attempt > 1 for row in page["jobs"]),
             "Shared inputs must come from the original preparation job")
     plan, producer, pin = receive_prepare(api, run, source, tree, first, catalog)
-    focused = preview(api, source, tree)
+    branch = run["head_branch"]
+    build = 102 if branch == evidence.BUILD102_BRANCH else 101
+    focused = prerequisite(api, run, source, tree, build)
     require(read_json(STAGE / OUT / "focused-preview.json") == focused,
             "The shared inputs used a different focused preview")
     latest = evidence.latest_jobs(run, attempts)
@@ -273,7 +352,7 @@ def aggregate(api, run, source, tree, first, catalog):
     with TemporaryDirectory(prefix="novaos-security-") as temporary:
         scratch = Path(temporary)
         result = evidence.verify((STAGE / "plan.json").read_bytes(), plan, run, run["workflow_id"],
-                                 evidence.BRANCH, attempts, catalog, download, unpack=scratch)
+                                 branch, attempts, catalog, download, unpack=scratch)
         result["fixtures"] = full_proof(
             scratch / "complete", STAGE, {i: scratch / f"shard-{i}" for i in range(1, SHARDS + 1)}, plan)
     for row in result["shards"]:
@@ -293,6 +372,10 @@ def aggregate(api, run, source, tree, first, catalog):
                       {"name": job["name"], "job_id": job["id"], "conclusion": job["conclusion"]}
                       for job in page["jobs"] if job["name"] in {evidence.job_name(i) for i in range(1, SHARDS + 1)}
                   ]} for attempt, page in attempts.items()])
+    if build == 102:
+        require(result["android_cases"] >= 1329 and result["jvm_cases"] >= 806,
+                "Build 102 security suite fell below the required identity floor")
+        result["scope_sha256"] = plan["scope_sha256"]
     SUMMARY.mkdir()
     write_json(SUMMARY / "receipt.json", result)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
@@ -312,10 +395,12 @@ def main():
     mode = parser.parse_args().mode
     api = GitHub(os.environ.pop("GH_TOKEN", ""))
     source, tree, run_text = context("prepare" if mode == "preview" else mode)
-    run = owner_run(api, int(run_text), source, tree, evidence.BRANCH, evidence.WORKFLOW_PATH, completed=False)
+    branch = os.environ["GITHUB_REF"].removeprefix("refs/heads/")
+    build = 102 if branch == evidence.BUILD102_BRANCH else 101
+    run = owner_run(api, int(run_text), source, tree, branch, evidence.WORKFLOW_PATH, completed=False)
     if mode == "preview":
         OUT.mkdir(parents=True, exist_ok=True)
-        write_json(OUT / "focused-preview.json", preview(api, source, tree))
+        write_json(OUT / "focused-preview.json", prerequisite(api, run, source, tree, build))
         return
     require(type(run["run_attempt"]) is int and 1 <= run["run_attempt"] <= 51, "Invalid Actions attempt")
     first = jobs(api, run, 1)

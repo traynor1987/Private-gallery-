@@ -1,0 +1,11 @@
+{
+  "baseline": "c0c0cabe9f19f43da94cccd93d8e228ac738597e",
+  "files": {
+    "app/build.gradle.kts": "269e618e2f5c749c3fa7f929fb77f894b91274262276db0b404b66795c562222",
+    "app/src/main/AndroidManifest.xml": "31d736f1da80162c06eab096b850595f6e97bd1cf88f772ab37224af5c31c516",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapturePolicy.kt": "1be5799ee743dd66a6cc5b569feb1015bbca1eb63db7c3c2c30bd47c80d2fabc",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "ce446c292019285c613ebc33e1d6e0a02a8fd7b0626d2ea15eefd40d0b136ec6",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNoticePolicy.kt": "69e0aebab9777cdb572c7d64d131df4b6c64c7e1e1c5810d1b73e5564c2c9c8c"
+  },
+  "schema": 1
+}
