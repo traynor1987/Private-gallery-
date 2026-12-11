@@ -147,9 +147,8 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 compose.onNodeWithText(name).assertDoesNotExist()
                 assertSecureInbox()
-                unlock()
+                unlock(destination = "whats-up-thread")
                 waitFor("Good evening!")
-                compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
 
                 backToConversations()
@@ -410,7 +409,7 @@ class WhatsUpLauncherTest {
         }
     }
 
-    private fun unlock() {
+    private fun unlock(destination: String = "whats-up-conversations") {
         compose.onNodeWithText("Use device PIN").performClick()
         fun credentialFocused() = shell("dumpsys window").lineSequence().any {
             "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
@@ -440,7 +439,10 @@ class WhatsUpLauncherTest {
             }
             compose.waitUntil(15_000) { returned() }
         }
-        compose.onNodeWithTag("whats-up-conversations").assertIsDisplayed()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag(destination).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+        compose.onNodeWithTag(destination).assertIsDisplayed()
     }
 
     private fun assertLosesReaderWhenSystemShadeTakesFocus() {
