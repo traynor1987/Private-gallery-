@@ -14,10 +14,11 @@ from novaos_build100_baseline import APK, digest_file
 from novaos_build100_intake import commit_tree, git, require
 from novaos_build100_whats_up import passing_transcript
 from novaos_build101_receipts import PHASES, parse, verify_upgrade
-from novaos_build101_release_assets import BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, VERSION, verify_assets
+from novaos_build101_release_assets import (
+    BASELINE_CODE, BASELINE_SHA256, BASELINE_SOURCE, CODE, inspect_candidate, verify_assets,
+)
 from novaos_release_dispatch import BRANCH, OWNER_ID, REPOSITORY, WORKFLOW
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE, rehearsal
-from verify_code80_apk_identity import inspect
 from verify_compiled_upgrade1711 import transform
 from verify_evidence179_distribution import verify as verify_ocr
 from verify_signed_upgrade1711 import verify as verify_fixture_payload
@@ -137,7 +138,7 @@ def run(root, tools):
             and commit_tree(root / "source", source) == authority["tree"]
             and not git(root / "source", "status", "--porcelain", "--untracked-files=no"), "Signed source checkout differs")
     baseline = verify_assets(root / "baseline", tools, BASELINE_SHA256, baseline=True)
-    apk_hash = inspect(candidate, tools, CODE, VERSION)
+    apk_hash = inspect_candidate(candidate, tools)
     fixture_hash, compiled_hash = digest_file(instrumentation), digest_file(compiled)
     signing_inputs = parse((root / "signed-inputs.json").read_bytes())
     require(signing_inputs == {"unsigned_apk_sha256": digest_file(root / "transfer" / "app-unsigned.apk"),

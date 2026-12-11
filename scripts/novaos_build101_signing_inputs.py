@@ -15,11 +15,10 @@ from novaos_build100_baseline import digest_file
 from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, require
 from novaos_build101_receipts import artifact, latest_job, parse, verified_run
-from novaos_build101_release_assets import CODE, VERSION
+from novaos_build101_release_assets import CODE, VERSION, inspect_candidate
 from novaos_build101_upgrade import check_fixture_manifest, check_fixture_signature
 from novaos_release_dispatch import BRANCH, WORKFLOW
 from rehearse_in_app_update85 import PACKAGE
-from verify_code80_apk_identity import inspect
 from verify_signed_upgrade1711 import SIGNATURE, verify as verify_payload
 
 BUILD_JOB = "Prepare unsigned Build 101 release and instrumentation"
@@ -146,7 +145,7 @@ def verify_signed(root, tools, authority):
     original = git(verify_checkout(root, authority), "show", f"HEAD:{RELEASE_BUILD}")
     verify_prepared(folder, tools, authority, original, prepared)
     candidate, instrumentation = root / "candidate.apk", root / "instrumentation.apk"
-    apk_hash = inspect(candidate, tools, CODE, VERSION)
+    apk_hash = inspect_candidate(candidate, tools)
     subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", candidate], check=True, timeout=120)
     verify_payload(folder / UNSIGNED, candidate)
     check_fixture_signature(tools, folder / COMPILED, instrumentation)

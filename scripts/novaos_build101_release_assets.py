@@ -74,6 +74,12 @@ def regular(path):
     return path.is_file() and not path.is_symlink()
 
 
+def inspect_candidate(apk: Path, tools: Path) -> str:
+    # API 37 prefers v3 when both schemes are present. Starting signature
+    # verification at API 24 checks v2 as well without changing APK badging.
+    return inspect(apk, tools, CODE, VERSION, signature_min_sdk=24)
+
+
 def verify_assets(folder: Path, tools: Path, digest, *, baseline=False):
     version, code = (BASELINE_TAG[1:], BASELINE_CODE) if baseline else (VERSION, CODE)
     for name in BASELINE_ASSETS:
@@ -85,6 +91,8 @@ def verify_assets(folder: Path, tools: Path, digest, *, baseline=False):
     require(json.loads((folder / METADATA).read_bytes(), object_pairs_hook=unique_receipt_object)
             == expected_metadata(digest, version, code), "Updater metadata differs from the signed APK")
     require((folder / CHECKSUM).read_text().strip() == f"{digest}  {APK}", "Updater checksum differs")
-    require(inspect(folder / APK, tools, code, version) == digest, "Signed APK differs from the measured upgrade")
+    apk = folder / APK
+    signed_hash = inspect(apk, tools, code, version) if baseline else inspect_candidate(apk, tools)
+    require(signed_hash == digest, "Signed APK differs from the measured upgrade")
     subprocess.run([str(tools / "zipalign"), "-c", "-P", "16", "4", str(folder / APK)], check=True)
     return digest
