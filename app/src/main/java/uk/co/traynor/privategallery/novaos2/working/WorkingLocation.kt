@@ -1,0 +1,107 @@
+package uk.co.traynor.privategallery.novaos2.working
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
+import java.util.concurrent.TimeUnit
+
+internal enum class WorkingLocationStatus(val description: String) {
+    OFF("GPS is off outside Driving Mode."),
+    PERMISSION("Allow precise foreground location to see GPS speed."),
+    DISABLED("Location services are off."),
+    WAITING("Waiting for a fresh location reading."),
+    RECEIVING("Location active on this screen."),
+    UNAVAILABLE("The phone could not start location updates."),
+}
+
+internal data class WorkingLocation(val status: WorkingLocationStatus, val speed: WorkingSpeed? = null)
+
+internal fun hasWorkingLocation(context: Context) =
+    context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: () -> Boolean): State<WorkingLocation> {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestAllowed = rememberUpdatedState(allowed)
+    // Home can lose its top-resumed position on a Fold while Android still reports RESUMED.
+    val foreground = allowed()
+    return produceState(WorkingLocation(WorkingLocationStatus.OFF), active, foreground, permissionRevision, lifecycle) {
+        value = WorkingLocation(WorkingLocationStatus.OFF)
+        if (!active || !foreground) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (!latestAllowed.value()) return@repeatOnLifecycle
+            if (!hasWorkingLocation(context)) {
+                value = WorkingLocation(WorkingLocationStatus.PERMISSION)
+                return@repeatOnLifecycle
+            }
+            val manager = context.getSystemService(LocationManager::class.java)
+            if (manager == null || !manager.hasProvider(LocationManager.GPS_PROVIDER)) {
+                value = WorkingLocation(WorkingLocationStatus.UNAVAILABLE)
+                return@repeatOnLifecycle
+            }
+            if (!manager.isLocationEnabled || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                value = WorkingLocation(WorkingLocationStatus.DISABLED)
+                return@repeatOnLifecycle
+            }
+            var subscribed = true
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (!subscribed || !latestAllowed.value()) return
+                    if (!hasWorkingLocation(context)) {
+                        value = WorkingLocation(WorkingLocationStatus.PERMISSION)
+                        return
+                    }
+                    if (location.provider != LocationManager.GPS_PROVIDER || location.isMock) {
+                        value = WorkingLocation(WorkingLocationStatus.WAITING)
+                        return
+                    }
+                    // Coordinates never leave the callback. Only sensor measurements are retained.
+                    val measuredAt = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
+                    val speed = WorkingSpeed(
+                        measuredAt, location.speed.takeIf { location.hasSpeed() },
+                        location.accuracy.takeIf { location.hasAccuracy() },
+                        location.speedAccuracyMetersPerSecond.takeIf { location.hasSpeedAccuracy() },
+                    )
+                    value = if (speed.isCurrent(SystemClock.elapsedRealtime())) {
+                        WorkingLocation(WorkingLocationStatus.RECEIVING, speed)
+                    } else WorkingLocation(WorkingLocationStatus.WAITING)
+                }
+
+                override fun onProviderDisabled(provider: String) {
+                    if (subscribed) value = WorkingLocation(WorkingLocationStatus.DISABLED)
+                }
+
+                override fun onProviderEnabled(provider: String) {
+                    if (subscribed) value = WorkingLocation(WorkingLocationStatus.WAITING)
+                }
+            }
+            val acquired = runCatching {
+                manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, context.mainExecutor, listener)
+            }.isSuccess
+            if (acquired) {
+                value = WorkingLocation(WorkingLocationStatus.WAITING)
+                try { awaitCancellation() } finally {
+                    subscribed = false
+                    runCatching { manager.removeUpdates(listener) }
+                    value = WorkingLocation(WorkingLocationStatus.OFF)
+                }
+            } else value = WorkingLocation(
+                if (hasWorkingLocation(context)) WorkingLocationStatus.UNAVAILABLE else WorkingLocationStatus.PERMISSION,
+            )
+        }
+    }
+}
