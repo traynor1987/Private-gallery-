@@ -158,6 +158,24 @@ class LauncherLayoutStore70Test {
         }
     }
 
+    @Test fun spatialLayoutRoundTripsAndBrokenGeometryKeepsLegacyContentsAndWidgetIds() {
+        val fixture = NovaLauncherState(configured = true, cover = LauncherLayout(
+            pages = listOf(listOf(LauncherItem.App(browser)), emptyList()), startPage = 1,
+            pageCells = mapOf(0 to listOf(LauncherCell(2, 2))),
+        ), widgets = listOf(widget.copy(wide = false, footprint = LauncherCell(0, 3).rect(LauncherCellSpan(3, 2)))))
+        val bytes = LauncherLayoutCodec.encode(fixture, portable = false)
+        assertEquals(fixture, LauncherLayoutCodec.decode(bytes, portable = false))
+        val portable = LauncherLayoutCodec.encode(fixture, portable = true)
+        assertFalse(JSONObject(portable).has("widgets"))
+        assertEquals(fixture.cover, LauncherLayoutCodec.decode(portable, portable = true).cover)
+        val broken = JSONObject(bytes)
+        broken.getJSONObject("cover").getJSONObject("cells").getJSONArray("0").getJSONArray(0).put(0, -1)
+        broken.getJSONArray("widgets").getJSONObject(0).getJSONArray("footprint").put(2, 0)
+        val recovered = LauncherLayoutCodec.decode(broken.toString(), portable = false)
+        assertEquals(fixture.cover.copy(pageCells = emptyMap()), recovered.cover)
+        assertEquals(listOf(widget.copy(wide = false)), recovered.widgets)
+    }
+
     @Test fun legacyStockDuplicateIsRemovedWithoutRecreatingOwnerDockOrWidgets() {
         val store = NovaLauncherStore(context)
         val before = store.read()

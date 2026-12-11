@@ -49,6 +49,7 @@ internal data class LauncherIconOrigin(val item: LauncherItem, val slot: Launche
 internal data class LauncherIconMenuAnchor(val origin: LauncherIconOrigin, val windowBounds: Rect)
 internal data class LauncherIconDrag(val origin: LauncherIconOrigin, val position: Offset)
 internal data class LauncherDropPreview(val drop: LauncherDrop, val bounds: Rect, val hasTile: Boolean)
+private data class LauncherGridBounds(val origin: Offset, val bounds: Rect, val geometry: LauncherCellGrid, val cellWidth: Float, val cellHeight: Float)
 
 /** Owned by the runtime above Home and Drawer so a held pointer survives their transition. */
 internal class LauncherIconGestures(
@@ -56,6 +57,7 @@ internal class LauncherIconGestures(
     private val root: () -> LayoutCoordinates?,
 ) {
     private val pageContents = mutableStateMapOf<Int, Rect>()
+    private val pageGrids = mutableStateMapOf<Int, LauncherGridBounds>()
     private val tiles = mutableStateMapOf<Any, Pair<LauncherIconOrigin, Rect>>()
     var pageBounds by mutableStateOf(Rect.Zero)
         private set
@@ -71,12 +73,22 @@ internal class LauncherIconGestures(
 
     fun setPage(coordinates: LayoutCoordinates) { pageBounds = bounds(coordinates) }
     fun setPageContent(page: Int, coordinates: LayoutCoordinates) { pageContents[page] = bounds(coordinates) }
-    fun clearPageContent(page: Int) { pageContents.remove(page) }
+    fun setPageGrid(page: Int, geometry: LauncherCellGrid, coordinates: LayoutCoordinates) {
+        val root = root()?.takeIf { it.isAttached && coordinates.isAttached } ?: return
+        val cellWidth = coordinates.size.width.toFloat() / geometry.columns
+        val cellHeight = coordinates.size.height.toFloat() / geometry.rows
+        if (cellWidth > 0f && cellHeight > 0f) pageGrids[page] = LauncherGridBounds(
+            root.localPositionOf(coordinates, Offset.Zero), bounds(coordinates), geometry, cellWidth, cellHeight,
+        )
+    }
+    fun clearPageGrid(page: Int) { pageGrids.remove(page) }
+    fun clearPageContent(page: Int) { pageContents.remove(page); clearPageGrid(page) }
     fun setDock(coordinates: LayoutCoordinates) { dockBounds = bounds(coordinates) }
     fun clearDock() { dockBounds = Rect.Zero }
     fun clearHome() {
         pageBounds = Rect.Zero
         pageContents.clear()
+        pageGrids.clear()
         clearDock()
     }
 
@@ -123,7 +135,20 @@ internal class LauncherIconGestures(
             if (central && groupLauncherApp(source.item, origin.item) != null) {
                 return LauncherDropPreview(LauncherDrop(slot, group = true), bounds, hasTile = true)
             }
-            return insertionAt(slot, bounds, isAfter(point.x, bounds))
+            if (destinationPage == null || destinationPage !in pageGrids) return insertionAt(slot, bounds, isAfter(point.x, bounds))
+        }
+        if (destinationPage != null && destinationPage in pageGrids) {
+            val grid = pageGrids.getValue(destinationPage)
+            if (point !in grid.bounds) return null
+            val x = ((point.x - grid.origin.x) / grid.cellWidth).toInt()
+            val row = ((point.y - grid.origin.y) / grid.cellHeight).toInt()
+            val column = if (rightToLeft) grid.geometry.columns - 1 - x else x
+            val cell = LauncherCell(column, row)
+            if (cell.rect() !in grid.geometry) return null
+            val left = grid.origin.x + x * grid.cellWidth
+            val top = grid.origin.y + row * grid.cellHeight
+            val drop = LauncherDrop(LauncherSlot(destinationPage, items.size), cell = cell)
+            return LauncherDropPreview(drop, Rect(left, top, left + grid.cellWidth, top + grid.cellHeight), hasTile = false)
         }
         val nearby = candidates.filter { (_, bounds) -> point.y in (bounds.top - rowTolerance)..(bounds.bottom + rowTolerance) }
             .minByOrNull { (_, bounds) -> abs(bounds.center.x - point.x) }

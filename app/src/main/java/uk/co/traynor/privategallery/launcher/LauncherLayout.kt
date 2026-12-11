@@ -68,6 +68,8 @@ internal data class LauncherLayout(
     val pages: List<List<LauncherItem>> = listOf(emptyList()),
     val dock: List<LauncherItem> = listOf(LauncherItem.Workspace),
     val favourites: Set<String> = emptySet(),
+    val pageCells: Map<Int, List<LauncherCell?>> = emptyMap(),
+    val startPage: Int = 0,
 )
 
 private val stockSmartFolders = listOf(
@@ -91,10 +93,16 @@ internal fun LauncherLayout.withSmartFolderTemplate(
     val nextPages = List(maxOf(pages.size, page + 1)) { index ->
         if (index == page) items + additions else pages.getOrNull(index).orEmpty()
     }
-    return copy(pages = nextPages)
+    return withProjectedPages(nextPages)
 }
 
-internal data class LauncherWidget(val id: Int, val provider: String, val wide: Boolean, val page: Int = 0)
+internal data class LauncherWidget(
+    val id: Int,
+    val provider: String,
+    val wide: Boolean,
+    val page: Int = 0,
+    val footprint: LauncherCellRect? = null,
+)
 
 internal data class LauncherShortcutPosition(val page: Int, val item: Int)
 
@@ -113,6 +121,8 @@ internal data class NovaLauncherState(
     val innerCleanupUndo: List<List<LauncherItem>>? = null,
     val dockOptions: LauncherDockOptions = LauncherDockOptions(),
     val newAppPlacement: LauncherNewAppPlacement = LauncherNewAppPlacement.LIBRARY_ONLY,
+    val coverCleanupCells: Map<Int, List<LauncherCell?>> = emptyMap(),
+    val innerCleanupCells: Map<Int, List<LauncherCell?>> = emptyMap(),
 ) {
     fun removeUninstalledFolderMembers(packageName: String, profileSerial: Long?): NovaLauncherState {
         val removed = sequenceOf(cover, inner).flatMap { layout ->
@@ -137,13 +147,23 @@ internal data class NovaLauncherState(
                 else -> if (apps == item.apps) item else item.copy(apps = apps)
             }
         }
-        fun reconcile(layout: LauncherLayout) = layout.copy(
-            pages = layout.pages.map { reconcile(it) }, dock = reconcile(layout.dock),
-        )
+        fun reconcile(layout: LauncherLayout): LauncherLayout = layout.copy(dock = reconcile(layout.dock)).let { updated ->
+            layout.pages.foldIndexed(updated) { page, next, items ->
+                val cells = next.pageCells[page]
+                val retained = items.mapIndexedNotNull { index, item ->
+                    reconcile(listOf(item)).singleOrNull()?.let { it to cells?.getOrNull(index) }
+                }
+                next.withPageItems(page, retained.map { it.first }, retained.map { it.second })
+            }
+        }
+        val coverUndo = coverCleanupUndo?.let { reconcile(LauncherLayout(pages = it, pageCells = coverCleanupCells)) }
+        val innerUndo = innerCleanupUndo?.let { reconcile(LauncherLayout(pages = it, pageCells = innerCleanupCells)) }
         return copy(
             cover = reconcile(cover), inner = reconcile(inner),
-            coverCleanupUndo = coverCleanupUndo?.map { reconcile(it) },
-            innerCleanupUndo = innerCleanupUndo?.map { reconcile(it) },
+            coverCleanupUndo = coverUndo?.pages,
+            innerCleanupUndo = innerUndo?.pages,
+            coverCleanupCells = coverUndo?.pageCells.orEmpty(),
+            innerCleanupCells = innerUndo?.pageCells.orEmpty(),
         )
     }
 
@@ -151,19 +171,31 @@ internal data class NovaLauncherState(
 
     fun withLayout(wide: Boolean, layout: LauncherLayout): NovaLauncherState =
         if (wide && separateDisplays) copy(
-            inner = layout, innerCleanupUndo = innerCleanupUndo.takeIf { inner.pages == layout.pages },
+            inner = layout, innerCleanupUndo = innerCleanupUndo.takeIf { inner.sameHomePages(layout) },
+            innerCleanupCells = innerCleanupCells.takeIf { inner.sameHomePages(layout) }.orEmpty(),
         ) else copy(
-            cover = layout, coverCleanupUndo = coverCleanupUndo.takeIf { cover.pages == layout.pages },
+            cover = layout, coverCleanupUndo = coverCleanupUndo.takeIf { cover.sameHomePages(layout) },
+            coverCleanupCells = coverCleanupCells.takeIf { cover.sameHomePages(layout) }.orEmpty(),
         )
 
     fun withoutPage(wide: Boolean, page: Int): NovaLauncherState {
         val current = layout(wide)
         if (current.pages.size <= 1 || page !in current.pages.indices) return this
         val usesInner = wide && separateDisplays
-        val next = withLayout(wide, current.copy(pages = current.pages.filterIndexed { index, _ -> index != page }))
+        val next = withLayout(wide, current.withPageOrder(current.pages.indices.filter { it != page }))
         return next.copy(widgets = widgets.map { widget ->
             if (widget.wide != usesInner || widget.page < page) widget
             else widget.copy(page = (widget.page - 1).coerceAtLeast(0))
+        })
+    }
+
+    fun movePage(wide: Boolean, from: Int, to: Int): NovaLauncherState {
+        val current = layout(wide)
+        val order = current.pages.indices.toList().movingLauncherItem(from, to)
+        if (order == current.pages.indices.toList()) return this
+        val inner = wide && separateDisplays
+        return withLayout(wide, current.withPageOrder(order)).copy(widgets = widgets.map { widget ->
+            if (widget.wide == inner) widget.copy(page = order.indexOf(widget.page)) else widget
         })
     }
 
@@ -172,26 +204,32 @@ internal data class NovaLauncherState(
 
     fun cleanUpShortcuts(wide: Boolean, selected: Set<LauncherShortcutPosition>): NovaLauncherState {
         val current = layout(wide)
-        val cleaned = current.pages.mapIndexed { page, items ->
-            items.filterIndexed { index, item ->
-                item !is LauncherItem.App || LauncherShortcutPosition(page, index) !in selected
+        val cleaned = current.pages.indices.fold(current) { layout, page ->
+            val items = current.pages[page]
+            val kept = items.indices.filter { index ->
+                items[index] !is LauncherItem.App || LauncherShortcutPosition(page, index) !in selected
             }
+            layout.withPageItems(page, kept.map(items::get), kept.map { current.pageCells[page]?.getOrNull(it) })
         }
-        if (cleaned == current.pages) return this
+        if (cleaned == current) return this
         val usesInner = wide && separateDisplays
         val lastWidgetPage = widgets.filter { it.wide == usesInner }.maxOfOrNull(LauncherWidget::page) ?: 0
-        var pageCount = cleaned.size
-        while (pageCount > lastWidgetPage + 1 &&
-            cleaned[pageCount - 1].isEmpty() && current.pages[pageCount - 1].isNotEmpty()
+        var pageCount = cleaned.pages.size
+        while (pageCount > maxOf(lastWidgetPage, current.startPage) + 1 &&
+            cleaned.pages[pageCount - 1].isEmpty() && current.pages[pageCount - 1].isNotEmpty()
         ) pageCount--
-        val next = withLayout(wide, current.copy(pages = cleaned.take(pageCount)))
+        val next = withLayout(wide, cleaned.withPageOrder((0 until pageCount).toList()))
         val before = shortcutCleanupUndo(wide) ?: current.pages
-        return if (usesInner) next.copy(innerCleanupUndo = before) else next.copy(coverCleanupUndo = before)
+        return if (usesInner) next.copy(innerCleanupUndo = before,
+            innerCleanupCells = if (innerCleanupUndo == null) current.pageCells else innerCleanupCells)
+        else next.copy(coverCleanupUndo = before,
+            coverCleanupCells = if (coverCleanupUndo == null) current.pageCells else coverCleanupCells)
     }
 
     fun undoShortcutCleanup(wide: Boolean): NovaLauncherState {
         val before = shortcutCleanupUndo(wide) ?: return this
-        return withLayout(wide, layout(wide).copy(pages = before))
+        val cells = if (wide && separateDisplays) innerCleanupCells else coverCleanupCells
+        return withLayout(wide, layout(wide).copy(pages = before, pageCells = cells))
     }
 
     fun withSuccessfulLaunch(component: String): NovaLauncherState {
@@ -216,8 +254,8 @@ internal data class NovaLauncherState(
         val removedInner = duplicates(inner, wide = true, hasUndo = innerCleanupUndo != null)
         if (removedCover.isEmpty() && removedInner.isEmpty()) return this
         return copy(
-            cover = cover.copy(pages = cover.pages.filterIndexed { index, _ -> index !in removedCover }),
-            inner = inner.copy(pages = inner.pages.filterIndexed { index, _ -> index !in removedInner }),
+            cover = cover.withPageOrder(cover.pages.indices.filterNot(removedCover::contains)),
+            inner = inner.withPageOrder(inner.pages.indices.filterNot(removedInner::contains)),
             widgets = widgets.map { widget ->
                 val removed = if (widget.wide) removedInner else removedCover
                 widget.copy(page = widget.page - removed.count { it < widget.page })
@@ -259,7 +297,7 @@ private fun LauncherLayout.withNewlyInstalledApps(components: List<String>, capa
         else if (updated.size < MAX_LAUNCHER_PAGES) updated.add(listOf(item))
         else break
     }
-    return if (updated == pages) this else copy(pages = updated)
+    return if (updated == pages) this else withProjectedPages(updated)
 }
 
 internal fun <T> List<T>.movingLauncherItem(from: Int, to: Int): List<T> =

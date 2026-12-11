@@ -363,12 +363,13 @@ private fun LauncherThemePreview(
 internal fun LauncherStyledWidget(
     frame: LauncherWidgetFrame,
     minHeight: Int = 104,
+    fillCell: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = minHeight.dp)
+    val modifier = if (fillCell) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = minHeight.dp)
     if (frame == LauncherWidgetFrame.NATIVE) content(modifier.padding(bottom = 8.dp))
     else Surface(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(22.dp),
+        (if (fillCell) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).padding(bottom = 8.dp), shape = RoundedCornerShape(22.dp),
         color = if (frame == LauncherWidgetFrame.GLASS) Color.White.copy(alpha = .16f)
         else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {

@@ -31,6 +31,12 @@ internal class NovaLauncherStore(context: Context) {
         if (decoded != reconciled && save(reconciled)) reconciled else decoded
     }
 
+    fun savedWidgetIds(): Set<Int>? = synchronized(lock) {
+        val raw = prefs.getString(LAUNCHER_STATE_KEY, null) ?: return@synchronized emptySet()
+        runCatching { LauncherLayoutCodec.decode(raw, portable = false).widgets.mapTo(mutableSetOf(), LauncherWidget::id) }
+            .getOrNull()
+    }
+
     fun save(state: NovaLauncherState): Boolean = synchronized(lock) {
         val encoded = runCatching { LauncherLayoutCodec.encode(state.reconcileUserFolders(), portable = false) }.getOrNull()
             ?: return@synchronized false
@@ -103,6 +109,7 @@ internal object LauncherLayoutCodec {
     private val layoutKeys = setOf("type", "schema", "separateDisplays", "cover", "inner", "appearance", "drawer", "gesture", "hideBlocked")
     private val optionalLayoutKeys = setOf("dockOptions", "newAppPlacement")
     private val localKeys = setOf("configured", "widgets", "launchCounts")
+    private val cleanupKeys = setOf("coverCleanupUndo", "innerCleanupUndo", "coverCleanupCells", "innerCleanupCells")
 
     fun encode(state: NovaLauncherState, portable: Boolean): String {
         val appearance = state.appearance
@@ -136,7 +143,12 @@ internal object LauncherLayoutCodec {
                 val pageRange = if (widget.wide) state.inner.pages.indices else state.cover.pages.indices
                 require(widget.id > 0 && isLauncherComponent(widget.provider) && widget.page in pageRange)
                 widgets.put(JSONObject().put("id", widget.id).put("provider", widget.provider)
-                    .put("wide", widget.wide).put("page", widget.page))
+                    .put("wide", widget.wide).put("page", widget.page).apply {
+                        widget.footprint?.let { rect ->
+                            require(rect.span.columns <= MAX_HOME_CELL_COLUMNS && rect.span.rows <= MAX_HOME_WIDGET_ROWS)
+                            put("footprint", encodeCell(rect.cell).put(rect.span.columns).put(rect.span.rows))
+                        }
+                    })
             }
             require(state.launchCounts.size <= MAX_LAUNCH_COUNTS)
             val counts = JSONObject()
@@ -147,6 +159,12 @@ internal object LauncherLayoutCodec {
             root.put("configured", state.configured).put("widgets", widgets).put("launchCounts", counts)
             state.coverCleanupUndo?.let { root.put("coverCleanupUndo", pages(it)) }
             state.innerCleanupUndo?.let { root.put("innerCleanupUndo", pages(it)) }
+            if (state.coverCleanupCells.isNotEmpty()) {
+                root.put("coverCleanupCells", encodePageCells(requireNotNull(state.coverCleanupUndo), state.coverCleanupCells))
+            }
+            if (state.innerCleanupCells.isNotEmpty()) {
+                root.put("innerCleanupCells", encodePageCells(requireNotNull(state.innerCleanupUndo), state.innerCleanupCells))
+            }
         }
 
         return root.toString().also { require(it.encodeToByteArray().size <= MAX_LAUNCHER_BACKUP_BYTES) }
@@ -158,7 +176,7 @@ internal object LauncherLayoutCodec {
         val reader = JSONTokener(raw)
         val root = reader.nextValue() as? JSONObject ?: error("Invalid launcher file")
         require(reader.nextClean() == '\u0000')
-        val optionalLocalKeys = setOf("coverCleanupUndo", "innerCleanupUndo").filter(root::has)
+        val optionalLocalKeys = cleanupKeys.filter(root::has)
         val knownLayoutKeys = layoutKeys + optionalLayoutKeys.filter(root::has)
         root.requireKeys(if (portable) knownLayoutKeys else knownLayoutKeys + localKeys + optionalLocalKeys)
         require(root.string("type") == TYPE && root.number("schema") == SCHEMA)
@@ -167,12 +185,12 @@ internal object LauncherLayoutCodec {
         val drawer = root.getJSONObject("drawer")
         drawer.requireKeys(setOf("orientation", "search", "sort", "folders", "frequent", "shortcutSearch"))
 
-        val cover = parseLayout(root.getJSONObject("cover"))
-        val inner = parseLayout(root.getJSONObject("inner"))
+        val cover = parseLayout(root.getJSONObject("cover"), portable)
+        val inner = parseLayout(root.getJSONObject("inner"), portable)
         val widgets = if (portable) emptyList() else root.getJSONArray("widgets").read(0..MAX_LAUNCHER_WIDGETS) { entry ->
             val widget = entry as JSONObject
             val legacyKeys = setOf("id", "provider", "wide")
-            widget.requireKeys(if (widget.has("page")) legacyKeys + "page" else legacyKeys)
+            widget.requireKeys(legacyKeys + setOf("page", "footprint").filter(widget::has))
             val wide = widget.boolean("wide")
             val pageRange = if (wide) inner.pages.indices else cover.pages.indices
             LauncherWidget(
@@ -180,6 +198,8 @@ internal object LauncherLayoutCodec {
                 widget.string("provider").also { require(isLauncherComponent(it)) },
                 wide,
                 (if (widget.has("page")) widget.number("page") else 0).also { require(it in pageRange) },
+                if (widget.has("footprint")) runCatching { parseFootprint(widget.getJSONArray("footprint")) }.getOrNull()
+                else null,
             )
         }.also { require(it.distinctBy(LauncherWidget::id).size == it.size) }
 
@@ -191,6 +211,8 @@ internal object LauncherLayoutCodec {
             }
         }
 
+        val coverUndo = if (root.has("coverCleanupUndo")) parsePages(root.getJSONArray("coverCleanupUndo")) else null
+        val innerUndo = if (root.has("innerCleanupUndo")) parsePages(root.getJSONArray("innerCleanupUndo")) else null
         val state = NovaLauncherState(
             configured = !portable && root.boolean("configured"),
             separateDisplays = root.boolean("separateDisplays"),
@@ -209,8 +231,10 @@ internal object LauncherLayoutCodec {
             hideBlocked = root.boolean("hideBlocked"),
             widgets = widgets,
             launchCounts = counts,
-            coverCleanupUndo = if (root.has("coverCleanupUndo")) parsePages(root.getJSONArray("coverCleanupUndo")) else null,
-            innerCleanupUndo = if (root.has("innerCleanupUndo")) parsePages(root.getJSONArray("innerCleanupUndo")) else null,
+            coverCleanupUndo = coverUndo,
+            innerCleanupUndo = innerUndo,
+            coverCleanupCells = parseOptionalPageCells(root, "coverCleanupCells", coverUndo.orEmpty(), portable = false),
+            innerCleanupCells = parseOptionalPageCells(root, "innerCleanupCells", innerUndo.orEmpty(), portable = false),
             dockOptions = if (root.has("dockOptions")) root.getJSONObject("dockOptions").let { dock ->
                 dock.requireKeys(setOf("locked", "showInLibrary", "labels"))
                 LauncherDockOptions(dock.boolean("locked"), dock.boolean("showInLibrary"), dock.boolean("labels"))
@@ -306,7 +330,11 @@ internal object LauncherLayoutCodec {
         return JSONObject()
             .put("pages", pages(value.pages))
             .put("dock", JSONArray(value.dock.map(::item)))
-            .put("favourites", JSONArray(value.favourites))
+            .put("favourites", JSONArray(value.favourites)).apply {
+                if (value.pageCells.isNotEmpty()) put("cells", encodePageCells(value.pages, value.pageCells))
+                require(value.startPage in value.pages.indices)
+                if (value.startPage != 0) put("startPage", value.startPage)
+            }
     }
 
     private fun pages(value: List<List<LauncherItem>>): JSONArray {
@@ -339,16 +367,68 @@ internal object LauncherLayoutCodec {
         LauncherItem.Workspace -> JSONObject().put("type", "workspace")
     }
 
-    private fun parseLayout(value: JSONObject): LauncherLayout {
-        value.requireKeys(setOf("pages", "dock", "favourites"))
+    private fun parseLayout(value: JSONObject, portable: Boolean): LauncherLayout {
+        value.requireKeys(setOf("pages", "dock", "favourites") + setOf("cells", "startPage").filter(value::has))
+        val pages = parsePages(value.getJSONArray("pages"))
         return LauncherLayout(
-            pages = parsePages(value.getJSONArray("pages")),
+            pages = pages,
             dock = value.getJSONArray("dock").read(0..MAX_LAUNCHER_DOCK_ITEMS) { parseItem(it as JSONObject) },
             favourites = value.getJSONArray("favourites").read(0..MAX_LAUNCHER_FAVOURITES) {
                 (it as String).also { component -> require(LauncherAppIdentity.isValidKey(component)) }
             }.toSet(),
+            pageCells = parseOptionalPageCells(value, "cells", pages, portable),
+            startPage = if (value.has("startPage")) optionalGeometry(portable, 0) {
+                value.number("startPage").also { require(it in pages.indices) }
+            } else 0,
         )
     }
+
+    private fun encodeCell(cell: LauncherCell): JSONArray {
+        require(cell.column in 0 until MAX_HOME_CELL_COLUMNS && cell.row in 0 until MAX_HOME_CELL_ROWS)
+        return JSONArray().put(cell.column).put(cell.row)
+    }
+
+    private fun parseCell(value: JSONArray): LauncherCell = LauncherCell(value.get(0) as Int, value.get(1) as Int).also {
+        require(it.column in 0 until MAX_HOME_CELL_COLUMNS && it.row in 0 until MAX_HOME_CELL_ROWS)
+    }
+
+    private fun parseFootprint(value: JSONArray): LauncherCellRect {
+        require(value.length() == 4)
+        val span = LauncherCellSpan(value.get(2) as Int, value.get(3) as Int)
+        require(span.columns <= MAX_HOME_CELL_COLUMNS && span.rows <= MAX_HOME_WIDGET_ROWS)
+        return parseCell(value).rect(span)
+    }
+
+    private fun encodePageCells(pages: List<List<LauncherItem>>, cells: Map<Int, List<LauncherCell?>>): JSONObject =
+        JSONObject().apply {
+            cells.forEach { (page, entries) ->
+                require(page in pages.indices && entries.size == pages[page].size && entries.filterNotNull().distinct().size == entries.count { it != null })
+                put(page.toString(), JSONArray().also { row ->
+                    entries.forEach { row.put(if (it == null) JSONObject.NULL else encodeCell(it)) }
+                })
+            }
+        }
+
+    private fun parseOptionalPageCells(
+        value: JSONObject, key: String, pages: List<List<LauncherItem>>, portable: Boolean,
+    ): Map<Int, List<LauncherCell?>> {
+        if (!value.has(key)) return emptyMap()
+        return optionalGeometry(portable, emptyMap()) {
+            val coordinates = value.getJSONObject(key)
+            coordinates.keys().asSequence().associate { index ->
+                val page = index.toInt()
+                require(page in pages.indices && index == page.toString())
+                val entries = coordinates.getJSONArray(index).read(pages[page].size..pages[page].size) { entry ->
+                    if (entry == JSONObject.NULL) null else parseCell((entry as JSONArray).also { require(it.length() == 2) })
+                }
+                require(entries.filterNotNull().distinct().size == entries.count { it != null })
+                page to entries
+            }
+        }
+    }
+
+    private inline fun <T> optionalGeometry(portable: Boolean, fallback: T, read: () -> T): T =
+        if (portable) read() else runCatching(read).getOrDefault(fallback)
 
     private fun parsePages(pages: JSONArray): List<List<LauncherItem>> = pages.read(1..MAX_LAUNCHER_PAGES) { page ->
         (page as JSONArray).read(0..MAX_LAUNCHER_PAGE_ITEMS) { parseItem(it as JSONObject) }

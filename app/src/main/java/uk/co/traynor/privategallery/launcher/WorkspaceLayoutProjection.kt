@@ -71,11 +71,12 @@ internal fun NovaLauncherState.mergePrimaryProjection(
     }
     fun merge(previous: LauncherLayout): LauncherLayout {
         val count = maxOf(previous.pages.size, projection.pages.size).coerceIn(1, MAX_LAUNCHER_PAGES)
-        return previous.copy(
-            pages = List(count) { index ->
+        return previous.withProjectedPages(
+            List(count) { index ->
                 mergeSharedSlots(previous.pages.getOrElse(index) { emptyList() },
                     projection.pages.getOrElse(index) { emptyList() }, MAX_LAUNCHER_PAGE_ITEMS, ::shared)
             },
+        ).copy(
             dock = mergeSharedSlots(previous.dock, projection.dock, MAX_LAUNCHER_DOCK_ITEMS, ::shared),
         )
     }
@@ -89,6 +90,8 @@ internal fun NovaLauncherState.mergePrimaryProjection(
         ),
         coverCleanupUndo = null,
         innerCleanupUndo = null,
+        coverCleanupCells = emptyMap(),
+        innerCleanupCells = emptyMap(),
     )
 }
 

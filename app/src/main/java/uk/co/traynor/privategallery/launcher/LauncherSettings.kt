@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -319,6 +325,7 @@ internal fun LauncherLayoutEditor(
     actions: LauncherUiActions,
     onBack: () -> Unit,
     protectedBySanctuary: Boolean = false,
+    onDisplay: ((Boolean) -> Unit)? = null,
 ) {
     val byComponent = remember(apps) { apps.associateBy { it.component } }
     val current = layout.pages[page]
@@ -329,11 +336,10 @@ internal fun LauncherLayoutEditor(
     var drag by remember(page, wide) { mutableStateOf<LauncherEditorDrag?>(null) }
     val listState = rememberLazyListState()
     val display = if (!state.separateDisplays) "Shared layout" else if (wide) "Unfolded layout" else "Cover layout"
-    fun savePage(next: List<LauncherItem>) {
-        val pages = layout.pages.toMutableList()
-        pages[page] = next
-        onEdit(layout.copy(pages = pages))
-    }
+    val positioned = remember(state, wide, page) { state.positionedLayout(wide, setOf(page)) }
+    var editingWidget by remember(wide) { mutableStateOf<LauncherWidget?>(null) }
+    var showOptions by remember(page, wide) { mutableStateOf(false) }
+    fun savePage(next: List<LauncherItem>) = onEdit(positioned.withItemsAt(page, next))
     fun label(item: LauncherItem): String = when (item) {
         LauncherItem.Workspace -> "Open NovaOS"
         is LauncherItem.App -> byComponent[item.component]?.label ?: if (protectedBySanctuary) "Unavailable shortcut"
@@ -377,8 +383,54 @@ internal fun LauncherLayoutEditor(
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("launcher-layout-editor"), state = listState,
             contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Choose a page to edit", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onBack) { Text("Done") }
+                }
+                if (state.separateDisplays && onDisplay != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !wide, onClick = { onDisplay(false) }, label = { Text("Cover") })
+                    FilterChip(selected = wide, onClick = { onDisplay(true) }, label = { Text("Inner") })
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    layout.pages.indices.forEach { index ->
+                        val geometry = remember(state, wide, index) { state.homePage(wide, index) }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            OutlinedCard(onClick = { onPage(index) }, modifier = Modifier.width(76.dp).height(110.dp)
+                                .testTag("launcher-home-preview-$index"),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, if (index == page) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant)) {
+                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize())
+                            }
+                            Text(if (index == layout.startPage) "Home" else "Page ${index + 1}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (layout.pages.size < MAX_LAUNCHER_PAGES) OutlinedCard(
+                        onClick = { onEdit(layout.copy(pages = layout.pages + listOf(emptyList()))); onPage(layout.pages.size) },
+                        modifier = Modifier.width(76.dp).height(110.dp),
+                    ) {
+                        Box(Modifier.fillMaxSize().padding(5.dp), contentAlignment = Alignment.Center) {
+                            Text("+ Add page", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 Text(display, style = MaterialTheme.typography.titleMedium)
                 Text("Page ${page + 1} of ${layout.pages.size}", modifier = Modifier.testTag("launcher-layout-page"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showOptions = !showOptions }) { Text("Page options") }
+                    TextButton(onClick = actions.chooseWallpaper, enabled = !protectedBySanctuary) { Text("Wallpaper") }
+                }
+                DropdownMenu(expanded = showOptions, onDismissRequest = { showOptions = false }) {
+                    DropdownMenuItem(text = { Text("Set as Home page") }, enabled = page != layout.startPage,
+                        onClick = { onEdit(layout.copy(startPage = page)); showOptions = false })
+                    DropdownMenuItem(text = { Text("Move page earlier") }, enabled = page > 0, onClick = {
+                        if (actions.save(state.movePage(wide, page, page - 1))) onPage(page - 1)
+                        showOptions = false
+                    })
+                    DropdownMenuItem(text = { Text("Move page later") }, enabled = page < layout.pages.lastIndex, onClick = {
+                        if (actions.save(state.movePage(wide, page, page + 1))) onPage(page + 1)
+                        showOptions = false
+                    })
+                }
                 Text("Hold and drag a shortcut handle to reorder it, or use its arrow buttons.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -405,13 +457,16 @@ internal fun LauncherLayoutEditor(
             items(current.size, key = { LauncherEditSection.PAGE.itemKey(it) }) { index ->
                 val item = current[index]
                 val section = LauncherEditSection.PAGE
-                val move: (Int) -> Unit = { to -> savePage(current.movingLauncherItem(index, to)) }
+                val move: (Int) -> Unit = { to ->
+                    val cells = positioned.pageCells[page] ?: List(current.size) { null }
+                    onEdit(positioned.withPageItems(page, current.movingLauncherItem(index, to), cells))
+                }
                 LauncherItemEditRow(label(item), index, current.size,
                     onMove = move,
                     dragHandle = dragHandle(section, index, current.size, move)
                         .testTag("launcher-drag-${section.itemKey(index)}"),
                     dropTarget = drag?.let { it.section == section && it.target == index } == true,
-                    onDelete = { savePage(current.filterIndexed { position, _ -> position != index }) },
+                    onDelete = { onEdit(positioned.withoutItemAt(LauncherSlot(page, index))) },
                     onEdit = if (item is LauncherItem.Folder) ({ folderEdit = LauncherFolderEdit(index, item) }) else null,
                 )
             }
@@ -441,7 +496,10 @@ internal fun LauncherLayoutEditor(
                 Text("Android widgets", style = MaterialTheme.typography.titleMedium)
                 Text("Select a Home page to move widgets there. Sanctuary pauses their interactive content during protection.",
                     style = MaterialTheme.typography.bodySmall)
-                Button(enabled = state.widgets.size < MAX_LAUNCHER_WIDGETS, onClick = { actions.addWidget(wide && state.separateDisplays) }) {
+                Button(enabled = !protectedBySanctuary && state.widgets.size < MAX_LAUNCHER_WIDGETS, onClick = {
+                    val inner = wide && state.separateDisplays
+                    actions.addWidgetAt?.invoke(inner, page) ?: actions.addWidget(inner)
+                }) {
                     Text("Add Android widget")
                 }
             }
@@ -453,15 +511,13 @@ internal fun LauncherLayoutEditor(
                     supportingContent = {
                         Column {
                             Text("Page ${widget.page + 1}")
-                            if (widget.page != page) TextButton(onClick = {
-                                actions.save(state.copy(widgets = state.widgets.map {
-                                    if (it.id == widget.id) it.copy(page = page) else it
-                                }))
-                            }) { Text("Move to page ${page + 1}") }
+                            if (!protectedBySanctuary && actions.widgetSizes != null) {
+                                TextButton(onClick = { editingWidget = widget }) { Text("Move or resize") }
+                            }
                         }
                     },
                     trailingContent = {
-                        IconButton(onClick = { actions.removeWidget(widget) }) {
+                        IconButton(onClick = { actions.removeWidget(widget) }, enabled = !protectedBySanctuary) {
                             Icon(Icons.Default.DeleteOutline, "Remove $widgetLabel widget")
                         }
                     },
@@ -480,6 +536,12 @@ internal fun LauncherLayoutEditor(
                     TextButton(onClick = { actions.save(state.undoShortcutCleanup(wide)) }) { Text("Undo cleanup") }
                 }
             }
+        }
+    }
+    editingWidget?.takeUnless { protectedBySanctuary }?.let { widget ->
+        val sizes = actions.widgetSizes?.invoke(widget).orEmpty()
+        LauncherWidgetPlacementDialog(state, widget, page, sizes, onDismiss = { editingWidget = null }) { next ->
+            if (actions.save(next)) editingWidget = null
         }
     }
     if (confirmRemoval) GuardianAlertDialog(
@@ -511,6 +573,29 @@ internal fun LauncherLayoutEditor(
             if (actions.save(state.cleanUpShortcuts(wide, selected))) showCleanup = false
         },
     )
+}
+
+@Composable
+private fun LauncherPageThumbnail(page: LauncherHomePage, wallpaper: LauncherWallpaper, modifier: Modifier) {
+    val background = when (wallpaper) {
+        LauncherWallpaper.OCEAN -> Color(0xFF19374B)
+        LauncherWallpaper.PLUM -> Color(0xFF402B50)
+        LauncherWallpaper.MIDNIGHT, LauncherWallpaper.DEVICE -> Color(0xFF172840)
+    }
+    val ink = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
+    Canvas(modifier.background(background)) {
+        val width = size.width / page.grid.columns
+        val height = (size.height * .85f) / page.grid.rows
+        fun paint(rect: LauncherCellRect, color: Color) {
+            drawRoundRect(color, Offset(width * (rect.column + .14f), height * (rect.row + .14f)),
+                Size(width * (rect.span.columns - .28f), height * (rect.span.rows - .28f)), CornerRadius(2.dp.toPx()))
+        }
+        page.shortcuts.forEach { paint(it, accent) }
+        page.widgets.values.forEach { paint(it, ink) }
+        drawRoundRect(ink.copy(alpha = .4f), Offset(size.width * .12f, size.height * .9f),
+            Size(size.width * .76f, size.height * .05f), CornerRadius(2.dp.toPx()))
+    }
 }
 
 @Composable

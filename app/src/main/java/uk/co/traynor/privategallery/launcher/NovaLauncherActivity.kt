@@ -25,6 +25,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +54,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -85,6 +88,7 @@ import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 import uk.co.traynor.privategallery.novaos2.desktop.startDesktopApp
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
 import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
+import kotlin.math.ceil
 
 /** Android Home task. Protected launcher changes verify the Primary PIN without starting a vault session. */
 class NovaLauncherActivity : ComponentActivity() {
@@ -140,8 +144,11 @@ class NovaLauncherActivity : ComponentActivity() {
     private var callbacksRegistered = false
     private val widgetFrames = mutableSetOf<GuardedWidgetFrame>()
 
-    private data class WidgetPicker(val wide: Boolean, val providers: List<AppWidgetProviderInfo>)
-    private data class PendingWidget(val id: Int, val provider: ComponentName, val wide: Boolean)
+    private data class WidgetPicker(val wide: Boolean, val page: Int, val providers: List<AppWidgetProviderInfo>)
+    private data class PendingWidget(
+        val id: Int, val provider: ComponentName, val wide: Boolean, val page: Int,
+        val span: LauncherCellSpan, val cell: LauncherCell?,
+    )
 
     private var appVisibility by mutableStateOf(SanctuaryAppVisibility())
     private val pendingAddedPackages = mutableSetOf<Pair<String, UserHandle>>()
@@ -245,7 +252,14 @@ class NovaLauncherActivity : ComponentActivity() {
             val id = saved.getInt(WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             val provider = saved.getString(WIDGET_PROVIDER)?.let(ComponentName::unflattenFromString)
             if (id != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
-                PendingWidget(id, provider, saved.getBoolean(WIDGET_WIDE))
+                val columns = saved.getInt(WIDGET_COLUMNS, 1)
+                val rows = saved.getInt(WIDGET_ROWS, 1)
+                if (columns in 1..MAX_HOME_CELL_COLUMNS && rows in 1..MAX_HOME_WIDGET_ROWS) PendingWidget(
+                    id, provider, saved.getBoolean(WIDGET_WIDE), saved.getInt(WIDGET_PAGE), LauncherCellSpan(columns, rows),
+                    if (saved.containsKey(WIDGET_COLUMN) && saved.containsKey(WIDGET_ROW)) {
+                        LauncherCell(saved.getInt(WIDGET_COLUMN), saved.getInt(WIDGET_ROW))
+                    } else null,
+                ) else null
             } else null
         }
         reconcileWidgetIds()
@@ -288,7 +302,7 @@ class NovaLauncherActivity : ComponentActivity() {
                 }
             },
             chooseWallpaper = ::chooseDeviceWallpaper,
-            addWidget = ::pickWidget,
+            addWidget = { pickWidget(it, 0) },
             removeWidget = ::removeWidget,
             exportLayout = { layoutExport.launch("Nova-Launcher-layout.json") },
             importLayout = { layoutImport.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
@@ -307,6 +321,8 @@ class NovaLauncherActivity : ComponentActivity() {
                 if (identitySettings.setSmartFolderPresentation(mode)) smartFolderPresentation = mode
                 else message("The smart folder presentation could not be saved.")
             },
+            addWidgetAt = ::pickWidget,
+            widgetSizes = ::widgetSizes,
         )
         val intelligence = LauncherIntelligenceActions(
             openPrivate = {
@@ -374,7 +390,7 @@ class NovaLauncherActivity : ComponentActivity() {
                 }
                 SanctuaryDialogs()
                 LauncherExitProtectionDialogs(launcherExit)
-                WidgetPickerDialog()
+                WidgetPickerSurface()
                 RenameLauncherAppDialog()
             }
         }
@@ -522,6 +538,13 @@ class NovaLauncherActivity : ComponentActivity() {
             outState.putInt(WIDGET_ID, it.id)
             outState.putString(WIDGET_PROVIDER, it.provider.flattenToString())
             outState.putBoolean(WIDGET_WIDE, it.wide)
+            outState.putInt(WIDGET_PAGE, it.page)
+            outState.putInt(WIDGET_COLUMNS, it.span.columns)
+            outState.putInt(WIDGET_ROWS, it.span.rows)
+            it.cell?.let { cell ->
+                outState.putInt(WIDGET_COLUMN, cell.column)
+                outState.putInt(WIDGET_ROW, cell.row)
+            }
         }
     }
 
@@ -935,7 +958,7 @@ class NovaLauncherActivity : ComponentActivity() {
         }
     }
 
-    private fun pickWidget(wide: Boolean) {
+    private fun pickWidget(wide: Boolean, page: Int) {
         if (SanctuaryLauncherPolicy.launcherProtectionActive(this)) {
             message("Widget actions are paused during Sanctuary.")
             return
@@ -947,47 +970,58 @@ class NovaLauncherActivity : ComponentActivity() {
         lifecycleScope.launch {
             val installed = withContext(Dispatchers.IO) {
                 runCatching {
-                    widgetManager.getInstalledProvidersForProfile(Process.myUserHandle()).filter {
-                        it.provider.packageName != packageName &&
-                            (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
-                    }.sortedBy { it.loadLabel(packageManager).lowercase() }
+                    widgetManager.getInstalledProvidersForProfile(Process.myUserHandle()).filter(::isHomeWidget)
+                        .sortedBy { it.loadLabel(packageManager).lowercase() }
                 }.getOrDefault(emptyList())
             }
-            if (isFinishing) return@launch
+            if (isFinishing || SanctuaryLauncherPolicy.launcherProtectionActive(this@NovaLauncherActivity)) return@launch
             if (installed.isEmpty()) message("No Home widgets are available.")
-            else picker = WidgetPicker(wide, installed)
+            else picker = WidgetPicker(wide, page, installed)
         }
     }
 
     @Composable
-    private fun WidgetPickerDialog() {
+    private fun WidgetPickerSurface() {
         val request = picker ?: return
-        GuardianAlertDialog(
-            onDismissRequest = { picker = null },
-            title = { Text("Add an Android widget") },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(request.providers, key = { it.provider.flattenToString() }) { provider ->
-                        TextButton(onClick = { picker = null; bindWidget(provider, request.wide) }) {
-                            Text(provider.loadLabel(packageManager))
-                        }
-                    }
-                }
+        BackHandler { picker = null }
+        val entries = remember(request) { request.providers.map { provider ->
+            LauncherWidgetChoice(provider.provider.flattenToString(), provider.loadLabel(packageManager).toString())
+        } }
+        LauncherWidgetStudio(model.homePage(request.wide, request.page), entries,
+            sizes = { choice -> widgetSizes(request.providers[entries.indexOf(choice)], request.wide) },
+            preview = { choice ->
+                val provider = request.providers[entries.indexOf(choice)]
+                runCatching { provider.loadPreviewImage(this, resources.displayMetrics.densityDpi)
+                    ?.toBitmap(width = 320, height = 160)?.asImageBitmap() }.getOrNull()
             },
-            confirmButton = { TextButton(onClick = { picker = null }) { Text("Cancel") } },
+            onBack = { picker = null },
+            onPlace = { choice, span, cell ->
+                picker = null
+                bindWidget(request.providers[entries.indexOf(choice)], request.wide, request.page, span, cell)
+            },
         )
     }
 
     internal fun bindWidget(provider: AppWidgetProviderInfo, wide: Boolean) {
-        if (provider.profile != Process.myUserHandle() || provider.provider.packageName == packageName ||
+        val span = widgetSizes(provider, wide).firstOrNull() ?: return
+        bindWidget(provider, wide, 0, span, null)
+    }
+
+    private fun bindWidget(provider: AppWidgetProviderInfo, wide: Boolean, page: Int, span: LauncherCellSpan, cell: LauncherCell?) {
+        if (!isHomeWidget(provider) ||
             SanctuaryLauncherPolicy.launcherProtectionActive(this) || model.widgets.size >= MAX_LAUNCHER_WIDGETS ||
             pendingWidget != null) return
+        val testWidget = LauncherWidget(0, provider.provider.flattenToString(), wide, page)
+        if (span !in widgetSizes(provider, wide) || model.placeWidget(testWidget, page, span, cell) == null) {
+            message("This widget size cannot fit on the selected page.")
+            return
+        }
         val id = runCatching { widgetHost.allocateAppWidgetId() }.getOrNull()
         if (id == null || id == AppWidgetManager.INVALID_APPWIDGET_ID) {
             message("The widget host could not allocate a widget.")
             return
         }
-        val request = PendingWidget(id, provider.provider, wide)
+        val request = PendingWidget(id, provider.provider, wide, page, span, cell)
         pendingWidget = request
         val alreadyAllowed = runCatching { widgetManager.bindAppWidgetIdIfAllowed(id, provider.provider) }.getOrDefault(false)
         if (alreadyAllowed) configureOrSaveWidget(request)
@@ -1026,15 +1060,23 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun saveWidget(request: PendingWidget) {
-        if (validWidgetInfo(request.id, request.provider) == null ||
-            SanctuaryLauncherPolicy.launcherProtectionActive(this) ||
-            !save(model.copy(widgets = model.widgets + LauncherWidget(request.id, request.provider.flattenToString(), request.wide)))) {
+        val provider = validWidgetInfo(request.id, request.provider)
+        if (provider == null || SanctuaryLauncherPolicy.launcherProtectionActive(this)) {
             releasePendingWidget()
+            return
+        }
+        val widget = LauncherWidget(request.id, request.provider.flattenToString(), request.wide)
+        val next = if (request.span in widgetSizes(provider, request.wide)) {
+            model.placeWidget(widget, request.page, request.span, request.cell)
+        } else null
+        if (next == null || !save(next)) {
+            releasePendingWidget()
+            if (next == null) message("The selected widget space is no longer available.")
         } else pendingWidget = null
     }
 
     private fun removeWidget(widget: LauncherWidget) {
-        if (widget !in model.widgets) return
+        if (widget !in model.widgets || SanctuaryLauncherPolicy.launcherProtectionActive(this)) return
         if (save(model.copy(widgets = model.widgets - widget))) releaseWidgetId(widget.id)
     }
 
@@ -1049,15 +1091,52 @@ class NovaLauncherActivity : ComponentActivity() {
 
     private fun reconcileWidgetIds() {
         val owned = runCatching { widgetHost.appWidgetIds.toSet() }.getOrNull() ?: return
-        val placed = model.widgets.mapTo(mutableSetOf()) { it.id }
+        val placed = store.savedWidgetIds()?.toMutableSet() ?: return
         pendingWidget?.let { placed += it.id }
         (owned - placed).forEach(::releaseWidgetId)
     }
 
     private fun validWidgetInfo(id: Int, component: ComponentName): AppWidgetProviderInfo? = runCatching {
         if (component.packageName == packageName || id !in widgetHost.appWidgetIds) return null
-        widgetManager.getAppWidgetInfo(id)?.takeIf { it.provider == component && it.profile == Process.myUserHandle() }
+        widgetManager.getAppWidgetInfo(id)?.takeIf { it.provider == component && isHomeWidget(it) }
     }.getOrNull()
+
+    private fun isHomeWidget(provider: AppWidgetProviderInfo): Boolean =
+        provider.profile == Process.myUserHandle() && provider.provider.packageName != packageName &&
+            (provider.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
+
+    private fun widgetSizes(widget: LauncherWidget): List<LauncherCellSpan> {
+        val component = ComponentName.unflattenFromString(widget.provider) ?: return emptyList()
+        val provider = validWidgetInfo(widget.id, component) ?: return emptyList()
+        val current = model.homePage(widget.wide, widget.page).widgets[widget.id]?.span ?: return emptyList()
+        return widgetSizes(provider, widget.wide, current)
+    }
+
+    private fun widgetSizes(provider: AppWidgetProviderInfo, wide: Boolean, current: LauncherCellSpan? = null): List<LauncherCellSpan> {
+        val grid = model.homeGrid(wide)
+        val configurationWidth = resources.configuration.screenWidthDp
+        val width = if (wide) maxOf(configurationWidth, LauncherExpandedWidth) else minOf(configurationWidth, 360)
+        val cellWidth = ((width - if (wide) 52 else 28).coerceAtLeast(1) * resources.displayMetrics.density) / grid.columns
+        val cellHeight = launcherHomeRowHeight(model.appearance) * resources.displayMetrics.density
+        val horizontal = (provider.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
+        val vertical = (provider.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
+        fun sizes(minimum: Int, minResize: Int, maxResize: Int, target: Int, cell: Float, limit: Int,
+                  resizable: Boolean, selected: Int?): List<Int> {
+            val minPixels = if (selected != null && resizable && minResize > 0) minResize else minimum
+            val min = ceil(minPixels / cell).toInt().coerceAtLeast(1)
+            val max = if (resizable && maxResize > 0) (maxResize / cell).toInt().coerceAtMost(limit) else limit
+            val preferred = maxOf(min, target)
+            if (selected != null && !resizable) return listOf(selected)
+            if (max < min) return selected?.let(::listOf).orEmpty()
+            if (!resizable) return listOf(preferred.coerceAtMost(max))
+            return (listOf(selected ?: preferred.coerceAtMost(max)) + (min..max)).distinct()
+        }
+        val columns = sizes(provider.minWidth, provider.minResizeWidth, provider.maxResizeWidth, provider.targetCellWidth,
+            cellWidth, grid.columns, horizontal, current?.columns)
+        val rows = sizes(provider.minHeight, provider.minResizeHeight, provider.maxResizeHeight, provider.targetCellHeight,
+            cellHeight, grid.rows, vertical, current?.rows)
+        return columns.flatMap { column -> rows.map { row -> LauncherCellSpan(column, row) } }
+    }
 
     @Composable
     private fun WidgetView(widget: LauncherWidget, modifier: Modifier) {
@@ -1145,5 +1224,10 @@ class NovaLauncherActivity : ComponentActivity() {
         private const val WIDGET_ID = "nova-launcher-pending-widget"
         private const val WIDGET_PROVIDER = "nova-launcher-pending-provider"
         private const val WIDGET_WIDE = "nova-launcher-pending-wide"
+        private const val WIDGET_PAGE = "nova-launcher-pending-page"
+        private const val WIDGET_COLUMNS = "nova-launcher-pending-columns"
+        private const val WIDGET_ROWS = "nova-launcher-pending-rows"
+        private const val WIDGET_COLUMN = "nova-launcher-pending-column"
+        private const val WIDGET_ROW = "nova-launcher-pending-row"
     }
 }
