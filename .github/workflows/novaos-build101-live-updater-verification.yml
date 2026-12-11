@@ -1,0 +1,58 @@
+name: Verify the published NovaOS Build 101 updater
+on:
+  push:
+    branches: [review/build101-live-updater-verification]
+    paths:
+      - .github/workflows/novaos-build101-live-updater-verification.yml
+      - docs/build85/verify_live_build84.py
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify Build 100 can install published Build 101
+    if: github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Select the verified public Build 101
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/novaos101-publication"
+          cat > "$RUNNER_TEMP/novaos101-publication/candidate.json" <<'JSON'
+          {"tag":"v2.1.1","version_code":101,"baseline_code":100,"baseline_sha256":"75e5fe355eb41c417472ec3c6b98dc08755e45edb391fcc01087dc64672fcb56","source":"c0c0cabe9f19f43da94cccd93d8e228ac738597e","apk_sha256":"a21be5ca9de68623e31674f61272631e8f13e8c7024569a302db59abf78566f4"}
+          JSON
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify the authentic Build 100 updater against the live stable feed
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos101-publication/candidate.json" --output "$RUNNER_TEMP/novaos101-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build101-live-updater-evidence
+          path: ${{ runner.temp }}/novaos101-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos101-publication" "$RUNNER_TEMP/novaos101-live" "$RUNNER_TEMP/authentic-build100.apk"
