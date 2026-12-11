@@ -148,6 +148,48 @@ class WorkflowWiringTests(unittest.TestCase):
         for platform, cases in required_regressions().items():
             self.assertFalse(set(cases).intersection(history[platform]))
 
+    def test_build102_companion_requires_each_wave_b_test_alongside_wave_a(self):
+        wave_classes = companions.WAVE_CLASSES | companions.WAVE_B_CLASSES
+        classes = {name: {f"{name}#requiredCase"} for name in wave_classes}
+        receipt = dict(source=SOURCE, tree=TREE, build_fingerprint="synthetic-fingerprint",
+                       app_sha256="1" * 64, instrumentation_sha256="2" * 64)
+
+        def transcript(cases):
+            rows = []
+            for identity in sorted(cases):
+                name, method = identity.split("#")
+                for status in (1, 0):
+                    rows.extend([f"INSTRUMENTATION_STATUS: class={name}", f"INSTRUMENTATION_STATUS: test={method}",
+                                 f"INSTRUMENTATION_STATUS_CODE: {status}"])
+            count = len(cases)
+            return "\n".join([*rows, f"OK ({count} {'test' if count == 1 else 'tests'})", "INSTRUMENTATION_CODE: -1", ""])
+
+        with TemporaryDirectory() as directory, patch.object(companions, "verify_wave_a") as visual:
+            root = Path(directory)
+            focused = root / companions.REPORTS["focused_companion"]
+            focused.mkdir(parents=True)
+            (focused / "source.txt").write_text(f"{SOURCE}\n{TREE}\n")
+            for index, name in enumerate(companions.DEVICES, 5554):
+                group = focused / name
+                group.mkdir()
+                (group / "emulator.txt").write_text(f"emulator-{index}\nbuild101-focus-{name}\n")
+                (group / "sdk.txt").write_text("37\n")
+                (group / "android-release.txt").write_text("17\n")
+                (group / "build-fingerprint.txt").write_text(receipt["build_fingerprint"] + "\n")
+                (group / "debug-inputs.sha256").write_text(f"{'1' * 64}  {companions.APP}\n{'2' * 64}  {companions.TEST}\n")
+                (group / "installed-apks.txt").write_text(f"{'1' * 64}\n{'2' * 64}\n")
+                cases = set().union(*classes.values()) if name == "wave-a" else companions.FOCUSED_TESTS[name]
+                (group / "instrumentation.txt").write_text(transcript(cases))
+            self.assertEqual(companions.focused_companion(root, receipt, classes, build=102)["wave-a"], len(wave_classes))
+            visual.assert_called_once_with(focused / "wave-a", wave_classes)
+            with self.assertRaisesRegex(ValueError, "Unexpected Android case"):
+                companions.focused_companion(root, receipt, classes, build=101)
+            wave = focused / "wave-a" / "instrumentation.txt"
+            wave.write_text(transcript(set().union(*(classes[name] for name in companions.WAVE_CLASSES))))
+            self.assertEqual(companions.focused_companion(root, receipt, classes)["wave-a"], len(companions.WAVE_CLASSES))
+            with self.assertRaisesRegex(ValueError, "Incomplete or substituted Android feature report"):
+                companions.focused_companion(root, receipt, classes, build=102)
+
 
 class PreviewArchiveTests(unittest.TestCase):
     def archive(self, *, changed=None, lost_test=False, build=101, lost_functional=False, changed_report=False):
