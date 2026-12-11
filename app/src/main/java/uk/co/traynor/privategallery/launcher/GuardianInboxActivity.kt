@@ -196,7 +196,7 @@ class GuardianInboxActivity : ComponentActivity() {
             ?.takeIf { it.length == 64 && it.all { character -> character in '0'..'9' || character in 'a'..'f' } } else null
         showSenders = privacy.getBoolean("authenticated_sender_names", true)
         screenshotPolicy = AuthenticatedScreenCapture(this,
-            authorized = { canReview() && !diagnostic },
+            authorized = { canReview() && !diagnostic && (!whatsUp || whatsUpSanctuary.current.value == null) },
             onProtectionFailed = { lock(protectWindow = false); finish() })
         screenshotPolicy.start()
         selected = GuardianInboxSection.entries.firstOrNull { it.name == intent.getStringExtra(SECTION) }
