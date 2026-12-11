@@ -4,34 +4,43 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 
-internal data class LauncherWidgetChoice(val id: String, val label: String)
+internal data class LauncherWidgetChoice(val id: String, val label: String, val appLabel: String)
 
 @Composable
 internal fun LauncherWidgetStudio(
     page: LauncherHomePage,
     choices: List<LauncherWidgetChoice>,
     sizes: (LauncherWidgetChoice) -> List<LauncherCellSpan>,
-    preview: (LauncherWidgetChoice) -> ImageBitmap?,
+    artwork: (LauncherWidgetChoice, Boolean) -> ImageBitmap?,
     onBack: () -> Unit,
     onPlace: (LauncherWidgetChoice, LauncherCellSpan, LauncherCell) -> Unit,
 ) {
@@ -39,10 +48,10 @@ internal fun LauncherWidgetStudio(
     var selection by remember(choices) { mutableStateOf(choices.firstOrNull()) }
     val selected = selection
     val options = selected?.let(sizes).orEmpty()
-    val previewImage = remember(selected) { selected?.let(preview) }
+    val previewImage = remember(selected) { selected?.let { artwork(it, true) } }
     var selectedSpan by remember(selected) { mutableStateOf<LauncherCellSpan?>(null) }
     val span = selectedSpan?.takeIf { it in options } ?: options.firstOrNull()
-    var anchor by remember(selected, span) { mutableStateOf<LauncherCell?>(null) }
+    var anchor by remember(selected) { mutableStateOf<LauncherCell?>(null) }
     val occupied = page.occupied()
     val destination = span?.let { footprint ->
         anchor?.takeIf { page.grid.canPlace(it.rect(footprint), occupied) }
@@ -68,19 +77,31 @@ internal fun LauncherWidgetStudio(
                         else {
                             Text("Grid size", style = MaterialTheme.typography.labelLarge)
                             LauncherWidgetSizeChoices(options, span) { selectedSpan = it }
-                            WidgetTargetGrid(page.grid, occupied, span, destination, onSelect = { anchor = it })
+                            WidgetTargetGrid(page.grid, occupied, span, destination, options,
+                                onSelect = { anchor = it }, onChange = { rect -> selectedSpan = rect.span; anchor = rect.cell })
                             if (destination == null) Text("This size needs more free space on this page.")
                         }
                     }
                 }
             }
             val matches = choices.filter { it.label.contains(query.trim(), ignoreCase = true) ||
-                it.id.substringBefore('/').contains(query.trim(), ignoreCase = true) }
+                it.appLabel.contains(query.trim(), ignoreCase = true) }
             if (matches.isEmpty()) item { Text("No matching widgets") }
-            items(matches, key = LauncherWidgetChoice::id) { choice ->
-                OutlinedCard(onClick = { selection = choice }, modifier = Modifier.fillMaxWidth()) {
-                    ListItem(headlineContent = { Text(choice.label) }, supportingContent = { Text(choice.id.substringBefore('/')) },
-                        leadingContent = { Icon(Icons.Default.Widgets, null) })
+            matches.groupBy { it.id.substringBefore('/') }.forEach { (app, appWidgets) ->
+                item("provider:$app") {
+                    val icon = remember(app) { artwork(appWidgets.first(), false) }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (icon == null) Icon(Icons.Default.Widgets, null, Modifier.size(24.dp))
+                        else Image(icon, null, Modifier.size(24.dp))
+                        Text(appWidgets.first().appLabel, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+                items(appWidgets, key = LauncherWidgetChoice::id) { choice ->
+                    OutlinedCard(onClick = { selection = choice }, modifier = Modifier.fillMaxWidth()) {
+                        ListItem(headlineContent = { Text(choice.label) },
+                            leadingContent = { Icon(Icons.Default.Widgets, null) })
+                    }
                 }
             }
         }
@@ -106,7 +127,7 @@ internal fun LauncherWidgetPlacementDialog(
     val selected = span
     val target = state.homePage(widget.wide, page)
     val occupied = target.occupied(exceptWidget = widget.id)
-    var cell by remember(widget, page, selected) { mutableStateOf(current?.cell?.takeIf { widget.page == page }) }
+    var cell by remember(widget, page) { mutableStateOf(current?.cell?.takeIf { widget.page == page }) }
     val anchor = selected?.let { size ->
         cell?.takeIf { target.grid.canPlace(it.rect(size), occupied) } ?: target.grid.firstVacancy(size, occupied)?.cell
     }
@@ -119,7 +140,8 @@ internal fun LauncherWidgetPlacementDialog(
                 Text("Page ${page + 1}")
                 if (selected == null) Text("This widget is unavailable.") else {
                     LauncherWidgetSizeChoices(options, selected) { span = it }
-                    WidgetTargetGrid(target.grid, occupied, selected, anchor) { cell = it }
+                    WidgetTargetGrid(target.grid, occupied, selected, anchor, options,
+                        onSelect = { cell = it }, onChange = { rect -> span = rect.span; cell = rect.cell })
                     if (anchor == null) Text("This size needs more free space on this page.")
                 }
             }
@@ -145,29 +167,96 @@ private fun WidgetTargetGrid(
     occupied: List<LauncherCellRect>,
     span: LauncherCellSpan,
     destination: LauncherCell?,
+    sizes: List<LauncherCellSpan>,
     onSelect: (LauncherCell) -> Unit,
+    onChange: (LauncherCellRect) -> Unit,
 ) {
     val preview = destination?.rect(span)
     val colors = MaterialTheme.colorScheme
     val rows = maxOf(minOf(grid.rows, 6), (preview?.row ?: 0) + span.rows)
     val firstRow = (destination?.row ?: 0).coerceAtMost(rows - minOf(rows, 6)).coerceAtLeast(0)
-    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(4.dp)) {
-        for (row in firstRow until minOf(grid.rows, firstRow + 6)) Row(Modifier.fillMaxWidth()) {
-            for (column in 0 until grid.columns) {
-                val cell = LauncherCell(column, row)
-                val unit = cell.rect()
-                val available = grid.canPlace(cell.rect(span), occupied)
-                val background = when {
-                    preview?.overlaps(unit) == true -> colors.primaryContainer
-                    occupied.any(unit::overlaps) -> colors.surfaceVariant
-                    else -> colors.surfaceContainerLow
+    val lastRow = minOf(grid.rows, firstRow + 6)
+    val rowHeight = 28.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(4.dp)) {
+        Column {
+            for (row in firstRow until lastRow) Row(Modifier.fillMaxWidth()) {
+                for (column in 0 until grid.columns) {
+                    val cell = LauncherCell(column, row)
+                    val unit = cell.rect()
+                    val available = grid.canPlace(cell.rect(span), occupied)
+                    val background = when {
+                        preview?.overlaps(unit) == true -> colors.primaryContainer
+                        occupied.any(unit::overlaps) -> colors.surfaceVariant
+                        else -> colors.surfaceContainerLow
+                    }
+                    Box(Modifier.weight(1f).height(rowHeight).padding(1.dp)
+                        .background(background, RoundedCornerShape(4.dp))
+                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(4.dp))
+                        .clickable(enabled = available, role = Role.Button, onClick = { onSelect(cell) })
+                        .semantics { contentDescription = "Column ${column + 1}, row ${row + 1}" })
                 }
-                Box(Modifier.weight(1f).height(26.dp).padding(1.dp)
-                    .background(background, RoundedCornerShape(4.dp))
-                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(4.dp))
-                    .clickable(enabled = available, role = Role.Button, onClick = { onSelect(cell) })
-                    .semantics { contentDescription = "Column ${column + 1}, row ${row + 1}" })
             }
         }
+        if (preview == null || preview.row < firstRow || preview.row + span.rows > lastRow) return@BoxWithConstraints
+        val cellWidth = maxWidth / grid.columns
+        val start = cellWidth * preview.column
+        val top = rowHeight * (preview.row - firstRow)
+        val width = cellWidth * span.columns
+        val height = rowHeight * span.rows
+        val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val density = LocalDensity.current
+        val size = with(density) { Offset(cellWidth.toPx(), rowHeight.toPx()) }
+        val latestPreview by rememberUpdatedState(preview)
+        val latestChange by rememberUpdatedState(onChange)
+        val handles = buildList {
+            add(WidgetDrag.MOVE)
+            if (sizes.any { it.rows == span.rows && it.columns != span.columns }) addAll(listOf(WidgetDrag.START, WidgetDrag.END))
+            if (sizes.any { it.columns == span.columns && it.rows != span.rows }) addAll(listOf(WidgetDrag.TOP, WidgetDrag.BOTTOM))
+        }
+        handles.forEach { handle ->
+            val horizontal = when (handle) {
+                WidgetDrag.START -> start
+                WidgetDrag.END -> start + width - 16.dp
+                else -> start + width / 2 - 8.dp
+            }
+            val vertical = when (handle) {
+                WidgetDrag.TOP -> top
+                WidgetDrag.BOTTOM -> top + height - 16.dp
+                else -> top + height / 2 - 8.dp
+            }
+            Box(Modifier.offset(horizontal, vertical).size(16.dp)
+                .background(colors.primary, CircleShape)
+                .semantics { contentDescription = handle.label }
+                .pointerInput(handle, grid, occupied, sizes, size, rightToLeft) {
+                    var original = latestPreview
+                    var distance = Offset.Zero
+                    detectDragGestures(
+                        onDragStart = { original = latestPreview; distance = Offset.Zero },
+                        onDrag = { change, delta ->
+                            change.consume()
+                            distance += delta
+                            val dx = (distance.x / size.x).roundToInt() * if (rightToLeft) -1 else 1
+                            val dy = (distance.y / size.y).roundToInt()
+                            val candidate = handle.change(original, dx, dy)
+                            if (candidate != null && candidate.span in sizes && grid.canPlace(candidate, occupied)) latestChange(candidate)
+                        },
+                    )
+                }, contentAlignment = Alignment.Center) {
+                if (handle == WidgetDrag.MOVE) Icon(Icons.Default.OpenWith, null, Modifier.size(13.dp), tint = colors.onPrimary)
+            }
+        }
+    }
+}
+
+private enum class WidgetDrag(val label: String) {
+    MOVE("Drag widget"), START("Resize from start"), END("Resize from end"), TOP("Resize from top"), BOTTOM("Resize from bottom");
+
+    fun change(rect: LauncherCellRect, columns: Int, rows: Int): LauncherCellRect? {
+        val width = rect.span.columns + when (this) { START -> -columns; END -> columns; else -> 0 }
+        val height = rect.span.rows + when (this) { TOP -> -rows; BOTTOM -> rows; else -> 0 }
+        if (width <= 0 || height <= 0) return null
+        val x = rect.column + if (this == MOVE || this == START) columns else 0
+        val y = rect.row + if (this == MOVE || this == TOP) rows else 0
+        return LauncherCellRect(x, y, LauncherCellSpan(width, height))
     }
 }

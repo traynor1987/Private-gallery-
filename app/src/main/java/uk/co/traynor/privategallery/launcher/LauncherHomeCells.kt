@@ -18,10 +18,11 @@ internal data class LauncherHomePage(
     val grid: LauncherCellGrid,
     val shortcuts: List<LauncherCellRect>,
     val widgets: Map<Int, LauncherCellRect>,
+    val legacyWidgetStack: Set<Int> = emptySet(),
 ) {
     fun occupied(exceptShortcut: Int? = null, exceptWidget: Int? = null): List<LauncherCellRect> =
         shortcuts.filterIndexed { index, _ -> index != exceptShortcut } +
-            widgets.filterKeys { id -> id != exceptWidget }.values
+            widgets.filterKeys { id -> id != exceptWidget }.values.distinct()
 }
 
 internal fun NovaLauncherState.homeGrid(wide: Boolean): LauncherCellGrid {
@@ -49,14 +50,20 @@ internal fun NovaLauncherState.homePage(wide: Boolean, page: Int): LauncherHomeP
         val preferred = widget.footprint
         widget.id to preferred?.let { reserve(it) }
     }
-    val shortcuts = savedShortcuts.map { it ?: next(SHORTCUT_SPAN) }
+    val legacyStack = if (appearance.studio.look == LauncherLook.FLOATING) {
+        pageWidgets.filter { it.footprint == null }.map(LauncherWidget::id).takeIf { it.size > 1 }.orEmpty().toSet()
+    } else emptySet()
+    var stack: LauncherCellRect? = null
     val widgetRects = pageWidgets.associate { widget ->
         val saved = widget.footprint?.span
         val span = LauncherCellSpan(saved?.columns?.coerceAtMost(base.columns) ?: base.columns, saved?.rows ?: 2)
-        widget.id to (savedWidgets[widget.id] ?: next(span))
+        val rect = if (widget.id in legacyStack) stack ?: next(span).also { stack = it }
+            else savedWidgets[widget.id] ?: next(span)
+        widget.id to rect
     }
+    val shortcuts = savedShortcuts.map { it ?: next(SHORTCUT_SPAN) }
     val rows = maxOf(base.rows, occupied.maxOfOrNull { it.row + it.span.rows } ?: 0)
-    return LauncherHomePage(base.copy(rows = rows), shortcuts, widgetRects)
+    return LauncherHomePage(base.copy(rows = rows), shortcuts, widgetRects, legacyStack)
 }
 
 internal fun LauncherLayout.withPageItems(page: Int, items: List<LauncherItem>, cells: List<LauncherCell?>): LauncherLayout {
@@ -109,6 +116,7 @@ internal fun NovaLauncherState.placeShortcut(
     source: LauncherSlot?,
     drop: LauncherDrop,
 ): NovaLauncherState {
+    if (homeOptions.layoutLocked && (drop.slot.page != null || source?.page != null)) return this
     if (dockOptions.locked && (drop.slot.page == null || source?.let { it.page == null } == true)) return this
     val page = drop.slot.page
     val cell = drop.cell
@@ -130,6 +138,7 @@ internal fun NovaLauncherState.placeWidget(
     span: LauncherCellSpan,
     anchor: LauncherCell? = null,
 ): NovaLauncherState? {
+    if (homeOptions.layoutLocked) return null
     val layout = if (widget.wide) inner else cover
     if (page !in layout.pages.indices || span.columns > MAX_HOME_CELL_COLUMNS || span.rows > MAX_HOME_WIDGET_ROWS) return null
     val geometry = (if (widget.wide && !separateDisplays) copy(separateDisplays = true) else this).homePage(widget.wide, page)

@@ -37,8 +37,9 @@ jobs:
         run: |
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
             assembleDebug assembleDebugAndroidTest testDebugUnitTest \
-            --tests '*WhatsUpConversationsTest' --tests '*WorkingStateTest' \
-            --tests '*DesktopLayoutTest' --tests '*LauncherCellGridTest' --tests '*ControlCentreLayoutTest' \
+            --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
+            --tests '*WorkingStateTest' --tests '*DesktopLayoutTest' --tests '*ControlCentreLayoutTest' \
+            --tests '*LauncherCellGridTest' --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' \
             -PnovaosBuild102Preview=true -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Prepare a disposable Android 17 emulator
         run: |

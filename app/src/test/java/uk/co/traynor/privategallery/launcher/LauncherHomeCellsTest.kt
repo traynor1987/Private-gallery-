@@ -23,14 +23,15 @@ class LauncherHomeCellsTest {
         page.occupied().forEachIndexed { index, rect ->
             assertFalse(page.occupied().drop(index + 1).any(rect::overlaps))
         }
-        assertEquals(LauncherCell(2, 0), page.shortcuts[2].cell)
+        assertEquals(LauncherCell(2, MAX_LAUNCHER_WIDGETS * 2), page.shortcuts[2].cell)
         assertTrue(state.cover.pageCells.isEmpty())
         assertEquals(items, state.cover.pages.last())
         assertEquals(widgets, state.widgets)
     }
 
     @Test fun droppedShortcutKeepsEmptyCellsAndCannotDisplaceAWidgetOrLockedDock() {
-        val state = NovaLauncherState(cover = LauncherLayout(pages = listOf(listOf(mail, maps))), widgets = listOf(clock))
+        val placedClock = clock.copy(footprint = LauncherCell(0, 2).rect(LauncherCellSpan(4, 2)))
+        val state = NovaLauncherState(cover = LauncherLayout(pages = listOf(listOf(mail, maps))), widgets = listOf(placedClock))
         val source = LauncherSlot(0, 0)
         val target = LauncherCell(3, 0)
         val moved = state.placeShortcut(false, mail, source, LauncherDrop(LauncherSlot(0, 2), cell = target))
@@ -39,6 +40,33 @@ class LauncherHomeCellsTest {
         val widget = moved.homePage(false, 0).widgets.getValue(clock.id).cell
         assertEquals(moved, moved.placeShortcut(false, mail, source, LauncherDrop(LauncherSlot(0, 2), cell = widget)))
         assertEquals(moved, moved.placeShortcut(false, mail, source, LauncherDrop(LauncherSlot(null, 0))))
+    }
+
+    @Test fun floatingLegacyStackRetainsBothBindingsAndUsesOneFootprintBeforeShortcuts() {
+        val second = clock.copy(id = 8, provider = "com.example.timer/.Widget")
+        val state = NovaLauncherState(cover = LauncherLayout(pages = listOf(listOf(mail))), widgets = listOf(clock, second),
+            appearance = LauncherAppearance(studio = LauncherStudioStyle(look = LauncherLook.FLOATING)))
+        val home = state.homePage(false, 0)
+        assertEquals(setOf(clock.id, second.id), home.legacyWidgetStack)
+        assertEquals(home.widgets.getValue(clock.id), home.widgets.getValue(second.id))
+        assertEquals(LauncherCell(0, 2), home.shortcuts.single().cell)
+        assertEquals(2, home.occupied().size)
+        val edited = checkNotNull(state.placeWidget(clock, 0, LauncherCellSpan(1, 1), LauncherCell(1, 2)))
+        assertTrue(edited.homePage(false, 0).legacyWidgetStack.isEmpty())
+        assertEquals(state.widgets.map(LauncherWidget::id), edited.widgets.map(LauncherWidget::id))
+    }
+
+    @Test fun homeOptionsRoundTripAndLayoutLockPreventsHomePlacement() {
+        val state = NovaLauncherState(
+            configured = true, cover = LauncherLayout(pages = listOf(listOf(mail))),
+            widgets = listOf(clock),
+            homeOptions = LauncherHomeOptions(layoutLocked = true, showHeading = false, showSanctuaryBanner = false),
+        )
+        val restored = LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, portable = false), portable = false)
+        assertEquals(state, restored)
+        val destination = LauncherDrop(LauncherSlot(0, 1), cell = LauncherCell(3, 0))
+        assertEquals(state, state.placeShortcut(false, mail, LauncherSlot(0, 0), destination))
+        assertNull(state.placeWidget(clock, 0, LauncherCellSpan(1, 1), LauncherCell(3, 0)))
     }
 
     @Test fun sharedLayoutUsesTheSameAnchorsAndIsolatesIndependentInnerState() {

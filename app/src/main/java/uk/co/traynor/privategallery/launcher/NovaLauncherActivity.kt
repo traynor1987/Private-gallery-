@@ -648,6 +648,12 @@ class NovaLauncherActivity : ComponentActivity() {
 
     private fun save(next: NovaLauncherState): Boolean {
         val reconciled = next.reconcileUserFolders()
+        if (model.homeOptions.layoutLocked && (!model.cover.sameHomePages(reconciled.cover) ||
+                !model.inner.sameHomePages(reconciled.inner) || model.cover.startPage != reconciled.cover.startPage ||
+                model.inner.startPage != reconciled.inner.startPage || model.widgets != reconciled.widgets)) {
+            message("Unlock Home layout in Launcher settings to change shortcuts or widgets.")
+            return false
+        }
         if (!store.save(reconciled)) {
             message("The launcher layout could not be saved.")
             return false
@@ -959,6 +965,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun pickWidget(wide: Boolean, page: Int) {
+        if (model.homeOptions.layoutLocked) return
         if (SanctuaryLauncherPolicy.launcherProtectionActive(this)) {
             message("Widget actions are paused during Sanctuary.")
             return
@@ -985,14 +992,21 @@ class NovaLauncherActivity : ComponentActivity() {
         val request = picker ?: return
         BackHandler { picker = null }
         val entries = remember(request) { request.providers.map { provider ->
-            LauncherWidgetChoice(provider.provider.flattenToString(), provider.loadLabel(packageManager).toString())
+            val packageName = provider.provider.packageName
+            val label = provider.loadLabel(packageManager)?.toString()?.takeIf(String::isNotBlank) ?: provider.provider.shortClassName
+            val appLabel = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString() }
+                .getOrDefault(packageName)
+            LauncherWidgetChoice(provider.provider.flattenToString(), label, appLabel)
         } }
         LauncherWidgetStudio(model.homePage(request.wide, request.page), entries,
             sizes = { choice -> widgetSizes(request.providers[entries.indexOf(choice)], request.wide) },
-            preview = { choice ->
+            artwork = { choice, preview ->
                 val provider = request.providers[entries.indexOf(choice)]
-                runCatching { provider.loadPreviewImage(this, resources.displayMetrics.densityDpi)
-                    ?.toBitmap(width = 320, height = 160)?.asImageBitmap() }.getOrNull()
+                val density = resources.displayMetrics.densityDpi
+                runCatching {
+                    if (preview) provider.loadPreviewImage(this, density)?.toBitmap(width = 320, height = 160)?.asImageBitmap()
+                    else provider.loadIcon(this, density)?.toBitmap(width = 64, height = 64)?.asImageBitmap()
+                }.getOrNull()
             },
             onBack = { picker = null },
             onPlace = { choice, span, cell ->

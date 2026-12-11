@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
+import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
@@ -59,12 +61,15 @@ internal fun WhatsUpScreen(
     showSenders: Boolean,
     trusted: Set<GuardianTrustedContactKey>,
     concealed: Boolean,
+    routing: GuardianAlertRouting,
     onSelect: (WhatsUpConversationEntry) -> Unit,
     onBack: () -> Unit,
     onVisible: (Set<String>) -> Unit,
     onView: (GuardianInboxRow) -> Unit,
     onTrust: (WhatsUpConversationEntry, Boolean) -> Unit,
     onConcealThread: (WhatsUpConversationEntry, Boolean) -> Unit,
+    onRouting: (GuardianAlertRouting) -> Unit,
+    onForgetTrust: (GuardianTrustedContactKey) -> Unit,
     onConceal: () -> Unit,
 ) {
     val stream = rememberLazyListState()
@@ -76,6 +81,7 @@ internal fun WhatsUpScreen(
     })
     var requestedAccount by remember { mutableStateOf<String?>(null) }
     var showOverview by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     LaunchedEffect(thread?.key) {
         if (thread != null) {
             requestedAccount = thread.accountBucket()
@@ -85,7 +91,15 @@ internal fun WhatsUpScreen(
     val selectedAccount = thread?.accountBucket() ?: requestedAccount?.takeIf { it in accounts }
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
-    BackHandler(thread != null, onBack = onBack)
+    BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
+    if (showSettings) {
+        val matched = entries.filter { it.accountBucket() == selectedAccount && it.trustKeys.any(trusted::contains) }
+        val unavailable = trusted.filter { it.account == selectedAccount } - matched.flatMap { it.trustKeys }.toSet()
+        WhatsUpSettings(matched, unavailable, accounts, selectedAccount, routing, failure,
+            onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
+            onForgetTrust = onForgetTrust, onBack = { showSettings = false })
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
         val availableWidth = maxWidth
         val split = availableWidth >= 600.dp && !showOverview
@@ -109,6 +123,10 @@ internal fun WhatsUpScreen(
                     onOverview = { overview ->
                         showOverview = overview
                         if (overview && thread != null) onBack()
+                    },
+                    onSettings = {
+                        if (thread != null) onBack()
+                        showSettings = true
                     },
                     modifier = panel,
                 )
@@ -164,23 +182,23 @@ private fun WhatsUpList(
     trusted: Set<GuardianTrustedContactKey>,
     showOverview: Boolean,
     onOverview: (Boolean) -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier.fillMaxHeight()) {
         Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp)) {
-            Text("What’s Up", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("What’s Up", Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium)
+                IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "What’s Up settings") }
+            }
             Text("Incoming messages captured on this device",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = !showOverview, onClick = { onOverview(false) }, label = { Text("Conversations") })
                 FilterChip(selected = showOverview, onClick = { onOverview(true) }, label = { Text("Overview") })
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                accounts.forEach { account ->
-                    FilterChip(selected = account == selectedAccount, onClick = { onAccount(account) },
-                        label = { Text(accountLabel(account, short = true)) })
-                }
-            }
+            WhatsUpAccountChips(accounts, selectedAccount, onAccount)
         }
         failure?.let { WhatsUpError(it) }
         if (showOverview) {
@@ -227,6 +245,54 @@ private fun WhatsUpList(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhatsUpAccountChips(accounts: List<String>, selected: String, onAccount: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        accounts.forEach { account ->
+            FilterChip(selected = account == selected, onClick = { onAccount(account) },
+                label = { Text(accountLabel(account, short = true)) })
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhatsUpSettings(
+    trustedEntries: List<WhatsUpConversationEntry>, unavailable: List<GuardianTrustedContactKey>, accounts: List<String>,
+    selected: String, routing: GuardianAlertRouting,
+    failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
+    onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from What’s Up settings") }
+                Text("What’s Up settings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+            Text("Notification routing", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GuardianAlertRouting.entries.forEach { option ->
+                    FilterChip(selected = option == routing, onClick = { onRouting(option) }, label = { Text(option.label) })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            WhatsUpAccountChips(accounts, selected, onAccount)
+            failure?.let { WhatsUpError(it) }
+        }
+        items(trustedEntries, key = { it.stableId }) { entry ->
+            ListItem(headlineContent = { Text(entry.title) }, leadingContent = { WhatsUpAvatar(entry) },
+                trailingContent = { TextButton(onClick = { onUntrust(entry) }) { Text("Remove trust") } })
+        }
+        items(unavailable) { contact ->
+            ListItem(headlineContent = { Text("Unavailable conversation") },
+                trailingContent = { TextButton(onClick = { onForgetTrust(contact) }) { Text("Remove trust") } })
+        }
+        if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
     }
 }
 

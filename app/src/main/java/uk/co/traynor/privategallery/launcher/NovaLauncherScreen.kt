@@ -387,7 +387,11 @@ private fun LauncherRuntime(
             else -> false
         }
         fun edit(next: LauncherLayout) {
+            if (state.homeOptions.layoutLocked && !next.sameHomePages(layout)) return
             if (!state.dockOptions.locked || next.dock == layout.dock) actions.save(state.withLayout(wide, next))
+        }
+        fun openHomeEditor() {
+            if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
         }
 
         val screenWidth = constraints.maxWidth
@@ -486,7 +490,7 @@ private fun LauncherRuntime(
                         onControlCentre = if (showSystems && NovaSystemId.CONTROL in availableSystems) {
                             { openSystems(NovaSystemId.CONTROL); Unit }
                         } else null,
-                        onEdit = { surface = LauncherSurface.EDIT },
+                        onEdit = ::openHomeEditor,
                         onItem = { open(it) },
                         onFolder = { item, slot -> open(item, slot, isInner) },
                         gestures = gestures,
@@ -652,7 +656,7 @@ private fun LauncherRuntime(
                     LauncherSettings(
                         state, decisions, visibleApps, actions, isDefaultHome, outsideProtection, launcherProtected,
                         onBack = { showHome() },
-                        onEdit = { surface = LauncherSurface.EDIT },
+                        onEdit = ::openHomeEditor,
                         category = launcherSettingsCategory,
                         onCategory = { launcherSettingsCategory = it },
                         onLibrarySettings = { surface = LauncherSurface.LIBRARY_SETTINGS },
@@ -693,6 +697,9 @@ private fun LauncherRuntime(
                         onBack = ::closeEditor,
                         protectedBySanctuary = launcherProtected,
                         onDisplay = { editInner = it },
+                        onThemes = if (showSystems && NovaSystemId.THEMES in availableSystems) {
+                            { openSystems(NovaSystemId.THEMES); Unit }
+                        } else null,
                     )
                 }
             }
@@ -701,7 +708,8 @@ private fun LauncherRuntime(
                 val selected = opened.item
                 val sourceLayout = state.layout(opened.inner)
                 val slot = opened.slot
-                val mayEdit = !launcherProtected && slot != null && (slot.page != null || !state.dockOptions.locked) &&
+                val mayEdit = !launcherProtected && slot != null &&
+                    (if (slot.page != null) !state.homeOptions.layoutLocked else !state.dockOptions.locked) &&
                     sourceLayout.itemsAt(slot.page)?.getOrNull(slot.index) == selected
                 val preferences = remember(context, opened, state.appearance.studio.folder) {
                     state.appearance.studio.folder ?: LauncherFolderAppearance.read(context)
@@ -751,7 +759,7 @@ private fun LauncherRuntime(
                         launcherProtected, actions,
                         dismiss = gestures::dismissMenu,
                         open = { open(anchor.origin.item, anchor.origin.slot, isInner) },
-                        editHome = { surface = LauncherSurface.EDIT },
+                        editHome = ::openHomeEditor,
                         save = ::edit,
                         onEditSmartFolder = { slot, item -> editingFolder = slot to item },
                         recentPinned = component != null && component in smartState?.pinned.orEmpty(),
@@ -928,9 +936,36 @@ internal fun LauncherHome(
                     }
                     val index = page - firstHome
                     val activePage = pager.settledPage == page
+                    var homeMenu by remember(index) { mutableStateOf(false) }
+                    val canEditHome = !state.homeOptions.layoutLocked
+                    val canAddWidget = canEditHome && !protectedBySanctuary
+                    val widgetsForPage: () -> Unit = {
+                        val inner = wide && state.separateDisplays
+                        actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
+                    }
                     Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 26.dp else 14.dp)) {
-                        LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings, onEdit, onControlCentre)
-                        LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact, onOpen = actions.openSanctuary)
+                        Box {
+                            LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
+                                onEdit.takeIf { canEditHome }, onControlCentre, widgetsForPage.takeIf { canAddWidget })
+                            DropdownMenu(expanded = homeMenu, onDismissRequest = { homeMenu = false }) {
+                                if (canEditHome) DropdownMenuItem(text = { Text("Edit Home") }, onClick = {
+                                    homeMenu = false
+                                    editLayout()
+                                })
+                                if (canAddWidget) DropdownMenuItem(text = { Text("Widgets") }, onClick = {
+                                    homeMenu = false
+                                    widgetsForPage()
+                                })
+                                DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
+                                    homeMenu = false
+                                    onSettings()
+                                })
+                            }
+                        }
+                        if (state.homeOptions.showSanctuaryBanner) {
+                            LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact,
+                                onOpen = actions.openSanctuary)
+                        }
                         if (state.drawer.search != LauncherSearchPlacement.DRAWER) {
                             OutlinedButton(
                                 onClick = { onDrawer(true) },
@@ -957,12 +992,10 @@ internal fun LauncherHome(
                                 widget.wide == (wide && state.separateDisplays) && widget.page == index
                             }
                             val geometry = remember(state, wide, index) { state.homePage(wide, index) }
-                            val legacyStack = appearance.studio.look == LauncherLook.FLOATING && widgets.size > 1 &&
-                                widgets.all { it.footprint == null } && index !in layout.pageCells
-                            val expandedFolders = !legacyStack && widgets.isEmpty() && index !in layout.pageCells &&
+                            val expandedFolders = widgets.isEmpty() && index !in layout.pageCells &&
                                 items.any { it is LauncherItem.SmartFolder } &&
                                 smartFolderPresentation.expands(homeWidth, homeHeight, items)
-                            val showClock = index == layout.startPage
+                            val showClock = state.homeOptions.showHeading && index == layout.startPage
                             val content: @Composable (Modifier) -> Unit = { modifier ->
                                 Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                                     val drawWidget: @Composable (LauncherWidget, Boolean) -> Unit = { widget, fillCell ->
@@ -976,27 +1009,7 @@ internal fun LauncherHome(
                                             } else Spacer(Modifier.height(104.dp))
                                         }
                                     }
-                                    if (legacyStack) {
-                                        val widgetPager = rememberPagerState { widgets.size }
-                                        HorizontalPager(widgetPager, Modifier.fillMaxWidth().testTag("launcher-widget-stack"),
-                                            key = { widgets[it].id }) { widgetPage ->
-                                            drawWidget(widgets[widgetPage], false)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            val selectedWidget = widgetPager.currentPage
-                                            IconButton(onClick = { scope.launch { widgetPager.moveForTheme(selectedWidget - 1, motion) } },
-                                                enabled = selectedWidget > 0) {
-                                                Icon(Icons.Default.KeyboardArrowLeft, "Previous widget")
-                                            }
-                                            Text("${selectedWidget + 1} of ${widgets.size}", style = MaterialTheme.typography.labelMedium)
-                                            IconButton(onClick = { scope.launch { widgetPager.moveForTheme(selectedWidget + 1, motion) } },
-                                                enabled = selectedWidget + 1 < widgets.size) {
-                                                Icon(Icons.Default.KeyboardArrowRight, "Next widget")
-                                            }
-                                        }
-                                    }
-                                    if (expandedFolders || legacyStack) {
+                                    if (expandedFolders) {
                                         LauncherHomeGrid(
                                             items, geometry.grid.columns, appearance, apps, decisions, onItem,
                                             gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
@@ -1008,16 +1021,20 @@ internal fun LauncherHome(
                                             index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                             gestures.takeIf { activePage }, onItem, onFolder,
                                             renderWidget = { drawWidget(it, true) },
-                                            onEdit = { editLayout() },
+                                            renderStack = { stackWidgets ->
+                                                LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it, true) }
+                                            },
+                                            onEdit = { homeMenu = true },
                                         )
                                     } else Box {
                                         LauncherSpatialPage(
                                             index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                             gestures.takeIf { activePage }, onItem, onFolder,
-                                            renderWidget = {}, onEdit = { editLayout() },
+                                            renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
                                         )
                                         LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
-                                            { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"))
+                                            { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
+                                            onMenu = { homeMenu = true }, editable = canEditHome)
                                     }
                                     if (items.isEmpty() && widgets.isEmpty()) return@Column
                                     Box(
@@ -1026,7 +1043,7 @@ internal fun LauncherHome(
                                             .pointerInput(Unit) {
                                                 detectTapGestures(
                                                     onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
-                                                    onLongPress = { editLayout() },
+                                                    onLongPress = { homeMenu = true },
                                                 )
                                             }
                                             .pointerInput(Unit) {
@@ -1126,8 +1143,9 @@ private fun LauncherHeader(
     actions: LauncherUiActions,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
     onControlCentre: (() -> Unit)?,
+    onWidgets: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     val openControls by rememberUpdatedState(onControlCentre)
@@ -1158,13 +1176,14 @@ private fun LauncherHeader(
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Launcher menu") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                val entries = listOf(
-                    "Edit Home" to onEdit,
-                    "Open Sanctuary" to actions.openSanctuary,
-                    "Sanctuary rules" to actions.reviewSanctuary,
-                    "Phone and emergency access" to actions.emergencyPhone,
-                    "Android Home app settings" to actions.selectHome,
-                )
+                val entries = buildList {
+                    onEdit?.let { add("Edit Home" to it) }
+                    onWidgets?.let { add("Widgets" to it) }
+                    add("Open Sanctuary" to actions.openSanctuary)
+                    add("Sanctuary rules" to actions.reviewSanctuary)
+                    add("Phone and emergency access" to actions.emergencyPhone)
+                    add("Android Home app settings" to actions.selectHome)
+                }
                 entries.forEach { (name, action) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; action() })
                 }
@@ -1217,14 +1236,16 @@ private fun LauncherHomeGestureArea(
     edit: () -> Unit,
     openDrawer: () -> Unit,
     modifier: Modifier,
+    onMenu: () -> Unit,
+    editable: Boolean,
 ) {
     val activeGesture by rememberUpdatedState(gesture)
     val workspace by rememberUpdatedState(openWorkspace)
-    val editLayout by rememberUpdatedState(edit)
+    val showMenu by rememberUpdatedState(onMenu)
     val drawer by rememberUpdatedState(openDrawer)
     Box(modifier.pointerInput(Unit) {
         detectTapGestures(onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) workspace() },
-            onLongPress = { editLayout() })
+            onLongPress = { showMenu() })
     }.pointerInput(Unit) {
         var distance = 0f
         detectVerticalDragGestures(
@@ -1236,7 +1257,7 @@ private fun LauncherHomeGestureArea(
             },
         )
     }, contentAlignment = Alignment.Center) {
-        TextButton(onClick = edit, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+        if (editable) TextButton(onClick = edit, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
             Text("Edit this Home page")
         }
     }
@@ -1257,6 +1278,7 @@ private fun LauncherSpatialPage(
     onItem: (LauncherItem) -> Unit,
     onFolder: ((LauncherItem.Folder, LauncherSlot) -> Unit)?,
     renderWidget: @Composable (LauncherWidget) -> Unit,
+    renderStack: @Composable (List<LauncherWidget>) -> Unit,
     onEdit: () -> Unit,
 ) {
     val cellHeight = launcherHomeRowHeight(appearance).dp
@@ -1282,9 +1304,38 @@ private fun LauncherSpatialPage(
                     folderMembers = { folder -> folder.apps.filter { visible(LauncherItem.App(it)) }.mapNotNull(apps::get) })
             }
         }
-        widgets.forEach { widget ->
+        val stack = widgets.filter { it.id in geometry.legacyWidgetStack }
+        stack.firstOrNull()?.let { widget ->
+            geometry.widgets[widget.id]?.let { rect ->
+                Box(bounds(rect).padding(horizontal = 3.dp, vertical = 2.dp)) { renderStack(stack) }
+            }
+        }
+        widgets.filterNot { it.id in geometry.legacyWidgetStack }.forEach { widget ->
             val rect = geometry.widgets[widget.id] ?: return@forEach
             Box(bounds(rect).padding(horizontal = 3.dp, vertical = 2.dp)) { renderWidget(widget) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LauncherHomeWidgetStack(
+    widgets: List<LauncherWidget>, motion: LauncherMotion, renderWidget: @Composable (LauncherWidget) -> Unit,
+) {
+    val pager = rememberPagerState { widgets.size }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).testTag("launcher-widget-stack"),
+            key = { widgets[it].id }) { page -> renderWidget(widgets[page]) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val selected = pager.currentPage
+            IconButton(onClick = { scope.launch { pager.moveForTheme(selected - 1, motion) } }, enabled = selected > 0) {
+                Icon(Icons.Default.KeyboardArrowLeft, "Previous widget")
+            }
+            Text("${selected + 1} of ${widgets.size}", style = MaterialTheme.typography.labelMedium)
+            IconButton(onClick = { scope.launch { pager.moveForTheme(selected + 1, motion) } }, enabled = selected + 1 < widgets.size) {
+                Icon(Icons.Default.KeyboardArrowRight, "Next widget")
+            }
         }
     }
 }

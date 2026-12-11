@@ -107,7 +107,7 @@ internal object LauncherLayoutCodec {
     private const val SCHEMA = 1
     private const val TYPE = "nova-launcher-layout"
     private val layoutKeys = setOf("type", "schema", "separateDisplays", "cover", "inner", "appearance", "drawer", "gesture", "hideBlocked")
-    private val optionalLayoutKeys = setOf("dockOptions", "newAppPlacement")
+    private val optionalLayoutKeys = setOf("dockOptions", "newAppPlacement", "homeOptions")
     private val localKeys = setOf("configured", "widgets", "launchCounts")
     private val cleanupKeys = setOf("coverCleanupUndo", "innerCleanupUndo", "coverCleanupCells", "innerCleanupCells")
 
@@ -135,6 +135,10 @@ internal object LauncherLayoutCodec {
                 .put("showInLibrary", state.dockOptions.showInLibrary)
                 .put("labels", state.dockOptions.labels))
             .put("newAppPlacement", state.newAppPlacement.name)
+        if (state.homeOptions != LauncherHomeOptions()) root.put("homeOptions", JSONObject()
+            .put("layoutLocked", state.homeOptions.layoutLocked)
+            .put("showHeading", state.homeOptions.showHeading)
+            .put("showSanctuaryBanner", state.homeOptions.showSanctuaryBanner))
 
         if (!portable) {
             require(state.widgets.size <= MAX_LAUNCHER_WIDGETS && state.widgets.distinctBy(LauncherWidget::id).size == state.widgets.size)
@@ -242,6 +246,11 @@ internal object LauncherLayoutCodec {
             newAppPlacement = if (root.has("newAppPlacement")) {
                 LauncherNewAppPlacement.valueOf(root.string("newAppPlacement"))
             } else LauncherNewAppPlacement.LIBRARY_ONLY,
+            homeOptions = if (root.has("homeOptions")) root.getJSONObject("homeOptions").let { home ->
+                home.requireKeys(setOf("layoutLocked", "showHeading", "showSanctuaryBanner"))
+                LauncherHomeOptions(home.boolean("layoutLocked"), home.boolean("showHeading"),
+                    home.boolean("showSanctuaryBanner"))
+            } else LauncherHomeOptions(),
         )
         // Local Code 73 state predates the dock options. Preserve intentional duplicates in
         // portable imports and in layouts saved after this upgrade.

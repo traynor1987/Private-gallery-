@@ -159,7 +159,18 @@ internal fun LauncherSettings(
                             LauncherToggle("Separate Fold layouts", state.separateDisplays) {
                                 actions.save(state.copy(separateDisplays = it))
                             }
-                            OutlinedButton(onClick = onEdit) { Text("Edit Home pages, dock and widgets") }
+                            LauncherToggle("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
+                                actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
+                            }
+                            LauncherToggle("Show large Home heading", state.homeOptions.showHeading) { shown ->
+                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
+                            }
+                            LauncherToggle("Show Sanctuary banner on Home", state.homeOptions.showSanctuaryBanner) { shown ->
+                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showSanctuaryBanner = shown)))
+                            }
+                            OutlinedButton(onClick = onEdit, enabled = !state.homeOptions.layoutLocked) {
+                                Text("Edit Home pages, dock and widgets")
+                            }
                             LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
                                 val appearance = state.appearance
                                 val next = if (wide) appearance.copy(studio = appearance.studio.copy(innerGrid = it))
@@ -326,6 +337,7 @@ internal fun LauncherLayoutEditor(
     onBack: () -> Unit,
     protectedBySanctuary: Boolean = false,
     onDisplay: ((Boolean) -> Unit)? = null,
+    onThemes: (() -> Unit)? = null,
 ) {
     val byComponent = remember(apps) { apps.associateBy { it.component } }
     val current = layout.pages[page]
@@ -418,6 +430,7 @@ internal fun LauncherLayoutEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { showOptions = !showOptions }) { Text("Page options") }
                     TextButton(onClick = actions.chooseWallpaper, enabled = !protectedBySanctuary) { Text("Wallpaper") }
+                    onThemes?.let { TextButton(onClick = it) { Text("Themes") } }
                 }
                 DropdownMenu(expanded = showOptions, onDismissRequest = { showOptions = false }) {
                     DropdownMenuItem(text = { Text("Set as Home page") }, enabled = page != layout.startPage,

@@ -161,6 +161,15 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText("Conversations").performClick()
                 selectConversation(name)
                 compose.onNodeWithText("Trust contact").assertIsDisplayed()
+
+                backToConversations()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").assertIsDisplayed()
+                compose.onNodeWithText("No trusted contacts for this account").assertIsDisplayed()
+                compose.onNodeWithText("Main WhatsApp").performClick()
+                compose.onNodeWithText("Remove trust").performClick()
+                waitFor("No trusted contacts for this account")
+                assertTrue(GuardianCaptureStore(context).whatsUpTrustedContacts().isEmpty())
             }
         } finally {
             store.setWhatsUpContactTrusted(setOf(trustedKey), false)

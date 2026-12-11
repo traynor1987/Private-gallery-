@@ -78,6 +78,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpVisible by mutableStateOf(emptySet<String>())
     private var whatsUpReveal by mutableStateOf<Pair<String, String>?>(null)
     private var whatsUpTrusted by mutableStateOf(emptySet<GuardianTrustedContactKey>())
+    private var whatsUpAlertRouting by mutableStateOf(GuardianAlertRouting.SMART)
     private var whatsUpConcealed by mutableStateOf(emptyMap<WhatsUpConversationKey, Set<String>>())
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
@@ -1052,6 +1053,7 @@ class GuardianInboxActivity : ComponentActivity() {
         }
         LaunchedEffect(active) {
             if (active) {
+                whatsUpAlertRouting = GuardianSafeNotifications.alertRouting(this@GuardianInboxActivity)
                 val trusted = withContext(Dispatchers.IO) {
                     runCatching { GuardianCaptureStore(applicationContext).whatsUpTrustedContacts() }.getOrDefault(emptySet())
                 }
@@ -1093,10 +1095,11 @@ class GuardianInboxActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     if (active) {
                         WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, failure, showSenders,
-                            whatsUpTrusted, concealed,
+                            whatsUpTrusted, concealed, whatsUpAlertRouting,
                             onSelect = ::openWhatsUpThread, onBack = ::closeWhatsUpThread,
                             onVisible = { whatsUpVisible = it }, onView = ::viewWhatsUpMessage,
                             onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
+                            onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null })
                     } else {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1247,7 +1250,7 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     private fun setWhatsUpTrusted(thread: WhatsUpConversationEntry, trusted: Boolean) {
-        if (!canReview() || whatsUpAnchor !in thread.sourceIds || thread.trustKeys.isEmpty()) return
+        if (!canReview() || (trusted && whatsUpAnchor !in thread.sourceIds) || thread.trustKeys.isEmpty()) return
         loadArchive({ store, days, now ->
             val current = whatsUpConversationEntries(store.whatsUpRows(days, now), showSenders = false)
                 .firstOrNull { thread.newestId in it.sourceIds && it.key == thread.key }
@@ -1257,6 +1260,17 @@ class GuardianInboxActivity : ComponentActivity() {
             if (saved == null) failure = "This conversation’s identity could not be verified."
             else whatsUpTrusted = saved
         }
+    }
+
+    private fun changeWhatsUpAlertRouting(routing: GuardianAlertRouting) {
+        if (!canReview()) return
+        GuardianSafeNotifications.setAlertRouting(this, routing)
+        whatsUpAlertRouting = routing
+    }
+
+    private fun forgetWhatsUpTrust(key: GuardianTrustedContactKey) {
+        if (!canReview() || key !in whatsUpTrusted) return
+        loadArchive({ store, _, _ -> store.setWhatsUpContactTrusted(setOf(key), false) }) { whatsUpTrusted = it }
     }
 
     private fun viewWhatsUpMessage(row: GuardianInboxRow) {

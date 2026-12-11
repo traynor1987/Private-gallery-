@@ -51,6 +51,12 @@ internal data class LauncherDockOptions(
     val labels: Boolean = false,
 )
 
+internal data class LauncherHomeOptions(
+    val layoutLocked: Boolean = false,
+    val showHeading: Boolean = true,
+    val showSanctuaryBanner: Boolean = true,
+)
+
 internal sealed interface LauncherItem {
     data class App(val component: String) : LauncherItem
     data class Folder(val name: String, val apps: List<String>) : LauncherItem
@@ -123,6 +129,7 @@ internal data class NovaLauncherState(
     val newAppPlacement: LauncherNewAppPlacement = LauncherNewAppPlacement.LIBRARY_ONLY,
     val coverCleanupCells: Map<Int, List<LauncherCell?>> = emptyMap(),
     val innerCleanupCells: Map<Int, List<LauncherCell?>> = emptyMap(),
+    val homeOptions: LauncherHomeOptions = LauncherHomeOptions(),
 ) {
     fun removeUninstalledFolderMembers(packageName: String, profileSerial: Long?): NovaLauncherState {
         val removed = sequenceOf(cover, inner).flatMap { layout ->
@@ -264,7 +271,8 @@ internal data class NovaLauncherState(
     }
 
     fun withNewlyInstalledApps(components: Collection<String>): NovaLauncherState {
-        if (!configured || newAppPlacement != LauncherNewAppPlacement.HOME || components.isEmpty()) return this
+        if (!configured || homeOptions.layoutLocked || newAppPlacement != LauncherNewAppPlacement.HOME ||
+            components.isEmpty()) return this
         val valid = components.filter(LauncherAppIdentity::isValidKey).distinct()
         var next = this
         for (wide in if (separateDisplays) listOf(false, true) else listOf(false)) {
