@@ -38,11 +38,11 @@ REPLACEMENTS = (
 )
 
 
-def fixture_sources(repo):
-    fixture = git(repo, "show", f"{BASELINE_SOURCE}:{FIXTURE}")
+def fixture_sources(repo, *, baseline_source=BASELINE_SOURCE, version_replacements=REPLACEMENTS):
+    fixture = git(repo, "show", f"{baseline_source}:{FIXTURE}")
     require(sha256(fixture).hexdigest() == FIXTURE_DIGEST, "Archived original-key instrumentation source differs")
-    build = git(repo, "show", f"{BASELINE_SOURCE}:{BUILD_PATH}")
-    for old, new, count in (*fixture_replacements(), *REPLACEMENTS):
+    build = git(repo, "show", f"{baseline_source}:{BUILD_PATH}")
+    for old, new, count in (*fixture_replacements(), *version_replacements):
         require(fixture.count(old) == count, f"Reviewed fixture anchor differs: {old!r}")
         fixture = fixture.replace(old, new)
     return dict(zip((FIXTURE_PATH, BUILD_PATH), transform(fixture, build), strict=True))

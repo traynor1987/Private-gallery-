@@ -275,6 +275,190 @@ class ReleaseChecks(unittest.TestCase):
                 release.confirmed_release(CANDIDATE["tag"])
             self.assertEqual(4, find.call_count)
 
+    def test_stable_readback_distinguishes_pinned_predecessor_from_conflicting_release(self):
+        latest = dict(id=123, tag_name=CANDIDATE['tag'], draft=False, prerelease=False, assets=[])
+        previous = dict(latest, id=122, tag_name='v1.0.0')
+        with patch.object(release, 'api', side_effect=[previous, latest]), patch.object(release.time, 'sleep') as sleep:
+            self.assertEqual(latest, release.confirmed_release(CANDIDATE['tag'], {}, stable=True, release_id=123,
+                                                               previous_release_id=122))
+            sleep.assert_called_once_with(1)
+        for conflict in (dict(latest, id=124), dict(previous, id=124)):
+            with self.subTest(conflict=conflict), patch.object(release, 'api', return_value=conflict), \
+                    patch.object(release.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(ValueError, 'another candidate|expected predecessor'):
+                    release.confirmed_release(CANDIDATE['tag'], {}, stable=True, release_id=123,
+                                              previous_release_id=122)
+                sleep.assert_not_called()
+
+    def test_build102_must_use_strict_publication(self):
+        with patch.object(release, 'gh') as gh, patch.object(release, 'find_release') as listing:
+            with self.assertRaisesRegex(ValueError, 'exact stable predecessor'):
+                release.publish(dict(CANDIDATE, tag='v2.2.0', version_code=102), Path('unused'))
+        gh.assert_not_called()
+        listing.assert_not_called()
+
+    def test_draft_recovery_with_wrong_stable_predecessor_is_read_only(self):
+        draft = dict(id=123, tag_name=CANDIDATE['tag'], draft=True, prerelease=False, assets=[])
+        conflict = dict(draft, id=124, tag_name='v1.0.0', draft=False)
+        with patch.object(release, 'api', side_effect=[draft, conflict]) as api, \
+                patch.object(release, 'gh') as gh, patch.object(release, 'digest', return_value='unchanged'), \
+                patch.object(release, 'verify_tag'):
+            with self.assertRaisesRegex(ValueError, 'expected predecessor'):
+                release.publish(dict(CANDIDATE, release_id=123, previous_release_id=122), Path('unused'))
+            self.assertEqual([entry.args[0] for entry in api.call_args_list], ['releases/123', 'releases/latest'])
+            gh.assert_not_called()
+
+    def strict_release_fixture(self, root):
+        for name in release.ASSETS:
+            (root / name).write_text(name)
+        tag = CANDIDATE['tag']
+        prefix = f'https://github.com/{release.REPO}/releases/download/{tag}/'
+        assets = [dict(name=name, id=index, state='uploaded', digest='sha256:' + release.digest(root / name),
+                       browser_download_url=prefix + name) for index, name in enumerate(sorted(release.ASSETS), 601)]
+        draft = dict(id=123, tag_name=tag, draft=True, prerelease=False, assets=[])
+        previous = dict(id=122, tag_name='v1.0.0', draft=False, prerelease=False)
+        full = dict(draft, assets=assets)
+        stable = dict(full, draft=False, html_url=URL)
+        return draft, previous, full, stable
+
+    def test_strict_first_publication_never_adopts_a_preexisting_draft(self):
+        draft = dict(id=123, tag_name=CANDIDATE['tag'], draft=True, prerelease=False, assets=[])
+        with patch.object(release, 'find_release', return_value=draft) as listing, \
+                patch.object(release, 'verify_tag'), patch.object(release, 'digest', return_value='unchanged'), \
+                patch.object(release, 'gh') as gh:
+            with self.assertRaisesRegex(ValueError, 'Existing release requires separately authorized pinned recovery'):
+                release.publish(dict(CANDIDATE, previous_release_id=122), Path('unused'))
+        listing.assert_called_once_with(CANDIDATE['tag'])
+        gh.assert_not_called()
+
+    def test_strict_create_error_never_discovers_or_adopts_a_draft(self):
+        previous = dict(id=122, tag_name='v1.0.0', draft=False, prerelease=False)
+        with patch.object(release, 'find_release', side_effect=[None, dict(id=123)]) as listing, \
+                patch.object(release, 'api', return_value=previous) as api, patch.object(release, 'verify_tag'), \
+                patch.object(release, 'digest', return_value='unchanged'), \
+                patch.object(release, 'gh', side_effect=RuntimeError('HTTP 503')) as gh, \
+                patch.object(release.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(ValueError, 'draft creation.*separately authorized pinned recovery'):
+                release.publish(dict(CANDIDATE, previous_release_id=122), Path('unused'))
+        listing.assert_called_once_with(CANDIDATE['tag'])
+        api.assert_called_once_with('releases/latest')
+        self.assertEqual(gh.call_args.args[:4], ('api', '--method', 'POST', f'repos/{release.REPO}/releases'))
+        sleep.assert_not_called()
+
+    def test_created_draft_substitution_prevents_numeric_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            draft, previous, _, _ = self.strict_release_fixture(root)
+            substitution = dict(draft, id=124)
+            with patch.object(release, 'find_release', return_value=None) as listing, \
+                    patch.object(release, 'api', side_effect=[previous, substitution]) as api, \
+                    patch.object(release, 'verify_tag'), patch.object(release, 'gh', return_value=json.dumps(draft)) as gh:
+                with self.assertRaisesRegex(ValueError, 'Release ID refers to another candidate'):
+                    release.publish(dict(CANDIDATE, previous_release_id=122), root)
+        listing.assert_called_once()
+        gh.assert_called_once()
+        self.assertEqual([entry.args[0] for entry in api.call_args_list], ['releases/latest', 'releases/123'])
+
+    def test_strict_publication_pins_create_id_and_mutates_only_by_numeric_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            draft, previous, full, stable = self.strict_release_fixture(root)
+            responses = [previous, RuntimeError('HTTP 404'), draft, previous, previous, full, previous, stable]
+            writes = [draft, *full['assets'], stable]
+            with patch.object(release, 'api', side_effect=responses) as api, \
+                    patch.object(release, 'find_release', return_value=None) as listing, \
+                    patch.object(release, 'gh', side_effect=[json.dumps(row) for row in writes]) as gh, \
+                    patch.object(release, 'verify_tag'), patch.object(release.time, 'sleep') as sleep:
+                self.assertEqual(URL, release.publish(dict(CANDIDATE, previous_release_id=122), root))
+            listing.assert_called_once_with(CANDIDATE['tag'])
+            self.assertEqual([entry.args[0] for entry in api.call_args_list],
+                             ['releases/latest', 'releases/123', 'releases/123', 'releases/latest', 'releases/latest',
+                              'releases/123', 'releases/latest', 'releases/latest'])
+            readbacks = release.REPO + '/releases/123'
+            self.assertEqual([entry.args[3] for entry in gh.call_args_list[1:-1]],
+                             [f'https://uploads.github.com/repos/{readbacks}/assets?name={asset["name"]}'
+                              for asset in full['assets']])
+            self.assertEqual(gh.call_args.args[:4], ('api', '--method', 'PATCH', f'repos/{readbacks}'))
+            self.assertEqual([entry.args[0] for entry in sleep.call_args_list], [1, 1])
+
+    def test_ambiguous_upload_stops_and_separate_pinned_recovery_uploads_only_missing_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            draft, previous, full, stable = self.strict_release_fixture(root)
+            candidate = dict(CANDIDATE, release_id=123, previous_release_id=122)
+            attempted = dict(draft, assets=full['assets'][:1])
+            with patch.object(release, 'api', side_effect=[attempted, previous]), \
+                    patch.object(release, 'gh', side_effect=RuntimeError('HTTP 503')) as gh, \
+                    patch.object(release, 'find_release') as listing, patch.object(release, 'verify_tag'), \
+                    patch.object(release.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(ValueError, 'asset upload.*separately authorized pinned recovery'):
+                    release.publish(candidate, root)
+                gh.assert_called_once()
+                listing.assert_not_called()
+                sleep.assert_not_called()
+            resumed = dict(draft, assets=full['assets'][:2])
+            with patch.object(release, 'api', side_effect=[resumed, previous, previous, full, stable]), \
+                    patch.object(release, 'gh', side_effect=[json.dumps(full['assets'][-1]), json.dumps(stable)]) as gh, \
+                    patch.object(release, 'find_release') as listing, patch.object(release, 'verify_tag'):
+                self.assertEqual(URL, release.publish(candidate, root))
+                self.assertEqual(gh.call_args_list[0].args[-1], str(root / full['assets'][-1]['name']))
+                self.assertEqual(gh.call_args_list[1].args[3], f'repos/{release.REPO}/releases/123')
+                listing.assert_not_called()
+
+    def test_uploaded_asset_id_substitution_blocks_promotion_even_for_identical_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            draft, previous, full, _ = self.strict_release_fixture(root)
+            candidate = dict(CANDIDATE, release_id=123, previous_release_id=122)
+            responses = [dict(draft, assets=full['assets'][:2]), previous, previous, full]
+            replacement = dict(full['assets'][-1], id=700)
+            with patch.object(release, 'api', side_effect=responses), patch.object(release, 'verify_tag'), \
+                    patch.object(release, 'gh', return_value=json.dumps(replacement)) as gh:
+                with self.assertRaisesRegex(ValueError, 'verified assets changed before promotion'):
+                    release.publish(candidate, root)
+        gh.assert_called_once()
+
+    def test_strict_promotion_rechecks_the_exact_sealed_draft_after_admission_callback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, previous, full, _ = self.strict_release_fixture(root)
+            candidate = dict(CANDIDATE, release_id=123, previous_release_id=122)
+            remote = {"draft": full}
+
+            def mutate_after_admission():
+                changed = dict(full['assets'][-1], id=700)
+                remote['draft'] = dict(full, assets=[*full['assets'][:-1], changed])
+
+            def read(endpoint):
+                return remote['draft'] if endpoint == 'releases/123' else previous
+
+            with patch.object(release, 'api', side_effect=read), patch.object(release, 'verify_tag'), \
+                    patch.object(release, 'gh') as gh:
+                with self.assertRaisesRegex(ValueError, 'verified assets changed before promotion'):
+                    release.publish(candidate, root, before_promote=mutate_after_admission)
+        gh.assert_not_called()
+
+    def test_ambiguous_promotion_needs_separate_pinned_recovery_and_never_repeats_the_patch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, previous, full, stable = self.strict_release_fixture(root)
+            candidate = dict(CANDIDATE, release_id=123, previous_release_id=122)
+            with patch.object(release, 'api', side_effect=[full, previous, previous, full]), \
+                    patch.object(release, 'verify_tag'), patch.object(release, 'find_release') as listing, \
+                    patch.object(release, 'gh', side_effect=RuntimeError('HTTP 503')) as gh, \
+                    patch.object(release.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(ValueError, 'draft promotion.*separately authorized pinned recovery'):
+                    release.publish(candidate, root)
+                gh.assert_called_once()
+                self.assertEqual(gh.call_args.args[:4], ('api', '--method', 'PATCH', f'repos/{release.REPO}/releases/123'))
+                listing.assert_not_called()
+                sleep.assert_not_called()
+            with patch.object(release, 'api', side_effect=[stable, stable]), patch.object(release, 'verify_tag'), \
+                    patch.object(release, 'find_release') as listing, patch.object(release, 'gh') as gh:
+                self.assertEqual(URL, release.publish(candidate, root))
+                gh.assert_not_called()
+                listing.assert_not_called()
+
     def test_upgrade_receipts_are_bound_to_source_and_apk(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -9,8 +9,24 @@ spec = importlib.util.spec_from_file_location('live_update_driver', path)
 driver = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(driver)
 
+from novaos_build101_release_assets import PUBLISHED_SOURCE
+
 
 class RealUpdateActions(unittest.TestCase):
+    def test_published_101_uses_dual_scheme_verifier(self):
+        from tempfile import TemporaryDirectory
+        from io import BytesIO
+        from hashlib import sha256
+        raw = b"fixture"
+        digest = sha256(raw).hexdigest()
+        with TemporaryDirectory() as root, patch.object(driver.urllib.request, "urlopen", return_value=BytesIO(raw)), \
+                patch("novaos_build102_release_assets.verify_assets") as verify:
+            destination = Path(root) / "baseline.apk"
+            driver.fetch_baseline_assets(destination, Path("tools"), "v2.1.1", {driver.APK: (1, len(raw), digest)}, digest)
+            self.assertEqual(destination.read_bytes(), raw)
+            verify.assert_called_once()
+            self.assertEqual(verify.call_args.kwargs, {"baseline": True})
+
     def test_build99_starts_from_the_published_original_key_build97(self):
         candidate = {"tag": "v2.0.0", "version_code": 99, "baseline_code": 97,
                      "baseline_sha256": driver.BUILD97_DIGEST}
@@ -19,6 +35,60 @@ class RealUpdateActions(unittest.TestCase):
             driver.baseline_for(dict(candidate, baseline_sha256="0" * 64))
         with self.assertRaisesRegex(RuntimeError, "Wrong release candidate"):
             driver.baseline_for(dict(candidate, baseline_code=98))
+
+    def test_build102_requires_the_exact_published_build101_baseline(self):
+        candidate = {'tag': 'v2.2.0', 'version_code': 102, 'baseline_code': 101,
+                     'baseline_sha256': driver.BUILD101_DIGEST}
+        self.assertEqual(('2.1.1', driver.fetch_build101), driver.baseline_for(candidate))
+        with self.assertRaisesRegex(RuntimeError, 'Wrong Build 101 baseline digest'):
+            driver.baseline_for(dict(candidate, baseline_sha256='0' * 64))
+        with patch.object(driver, 'public_release', side_effect=[{}, {}]) as public, \
+                patch.object(driver, 'fetch_baseline_assets') as download:
+            with self.assertRaisesRegex(ValueError, 'Published Build 101 tag differs'):
+                driver.fetch_build101(Path('unused'), Path('tools'), output=Path('reports'))
+        self.assertEqual(public.call_args_list, [call(Path('reports'), f'releases/{driver.BUILD101_RELEASE}'),
+                                                 call(Path('reports'), 'git/ref/tags/v2.1.1')])
+        download.assert_not_called()
+
+    def test_build101_baseline_readback_pins_all_original_assets_before_download(self):
+        tag = 'v2.1.1'
+        release = {'id': driver.BUILD101_RELEASE, 'tag_name': tag, 'draft': False, 'prerelease': False,
+                   'assets': [dict(id=identity, name=name, size=size, state='uploaded', digest='sha256:' + digest,
+                                   browser_download_url=driver.asset_url(tag, name))
+                              for name, (identity, size, digest) in driver.BUILD101_ASSETS.items()]}
+        ref = {'ref': 'refs/tags/v2.1.1', 'object': {'type': 'commit', 'sha': PUBLISHED_SOURCE}}
+        target, tools, output = Path('apk'), Path('tools'), Path('reports')
+        with patch.object(driver, 'public_release', side_effect=[release, ref]), \
+                patch.object(driver, 'fetch_baseline_assets') as download:
+            driver.fetch_build101(target, tools, output=output)
+        download.assert_called_once_with(target, tools, tag, driver.BUILD101_ASSETS, driver.BUILD101_DIGEST)
+        release['assets'][0] = dict(release['assets'][0], id=0)
+        with patch.object(driver, 'public_release', side_effect=[release, ref]), \
+                patch.object(driver, 'fetch_baseline_assets') as download:
+            with self.assertRaisesRegex(ValueError, 'Published Build 101'):
+                driver.fetch_build101(target, tools, output=output)
+        download.assert_not_called()
+
+    def test_build102_latest_release_uses_exact_id_tag_source_and_all_signed_assets(self):
+        digests = {name: '1' * 64 for name in driver.BUILD101_ASSETS}
+        candidate = {'tag': 'v2.2.0', 'version_code': 102, 'release_id': 525, 'source': 'a' * 40,
+                     'apk_sha256': digests[driver.APK], 'asset_sha256': digests}
+        assets = [{'name': name, 'digest': f'sha256:{digest}', 'state': 'uploaded',
+                   'browser_download_url': driver.asset_url(candidate['tag'], name)} for name, digest in digests.items()]
+        latest = {'id': candidate['release_id'], 'tag_name': candidate['tag'], 'draft': False,
+                  'prerelease': False, 'assets': assets}
+        ref = {'ref': 'refs/tags/v2.2.0', 'object': {'type': 'commit', 'sha': candidate['source']}}
+        output = Path('reports')
+        with patch.object(driver, 'public_release', return_value=ref) as public:
+            driver.verify_candidate_release(candidate, latest, output)
+            public.assert_called_once_with(output, 'git/ref/tags/v2.2.0')
+            with self.assertRaisesRegex(RuntimeError, 'release ID differs'):
+                driver.verify_candidate_release(candidate, dict(latest, id=526), output)
+            with self.assertRaisesRegex(RuntimeError, 'asset inventory differs'):
+                driver.verify_candidate_release(candidate, dict(latest, assets=assets[:-1]), output)
+        with patch.object(driver, 'public_release', return_value=dict(ref, object={'type': 'commit', 'sha': 'b' * 40})):
+            with self.assertRaisesRegex(RuntimeError, 'tag differs'):
+                driver.verify_candidate_release(candidate, latest, output)
 
     def test_available_version_with_long_notes_scrolls_to_actual_download_action(self):
         summary = ET.fromstring('<hierarchy><node text="Installed"/><node text="1.7.41 · Build 87 available"/><node text="Long release notes"/></hierarchy>')

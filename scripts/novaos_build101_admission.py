@@ -221,21 +221,29 @@ def load_evidence_plan(raw, intent):
     return evidence
 
 
-def check_shards(api, run, report, focused):
+def check_shards(api, run, report, focused, *, scope_sha256=None):
     require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
         "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
-    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 799, "JVM case inventory regressed")
+    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 806, "JVM case inventory regressed")
     rows = report["shards"]
     require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
             "Shard summary must contain eight distinct ordered results")
     catalog = paged_items(api, f"actions/runs/{run['id']}/artifacts", "artifacts")
     history = attempt_jobs(api, run)
-    preview = report["focused_preview"]
-    require(preview == {"source": report["source"], "tree": report["tree"], "run_id": focused["run"], "job_id": focused["job"],
-                        "artifact_id": focused["id"], "artifact_digest": f"sha256:{focused['sha256']}",
-                        "screenshots": sorted(PREVIEW_SCREENSHOTS)}, "Shard prerequisite is not the authenticated focused preview")
+    expected_preview = {"source": report["source"], "tree": report["tree"], "run_id": focused["run"],
+                        "job_id": focused["job"], "artifact_id": focused["id"],
+                        "artifact_digest": f"sha256:{focused['sha256']}", "screenshots": sorted(PREVIEW_SCREENSHOTS)}
+    prepare_steps = PREPARE_STEPS
+    if scope_sha256 is not None:
+        from collect_novaos_security_shards import BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP
+
+        require(report.get("scope_sha256") == scope_sha256, "Build 102 aggregate has a different protected-scope digest")
+        expected_preview["screenshots"] = sorted(BUILD102_PREVIEW_SHOTS)
+        expected_preview["protected_scope"] = {"sha256": scope_sha256, "source": report["source"], "tree": report["tree"]}
+        prepare_steps = PREPARE_STEPS | {BUILD102_SCOPE_STEP}
+    require(report["focused_preview"] == expected_preview, "Shard prerequisite is not the authenticated focused preview")
     prep = report["prepare"]
-    prepare_job = latest_job(api, run, PREPARE, PREPARE_STEPS, inventory=history)
+    prepare_job = latest_job(api, run, PREPARE, prepare_steps, inventory=history)
     prep_matches = [item for item in catalog if item["name"] == f"novaos-security-inputs-attempt-{prep['attempt']}"]
     require(prep["job_id"] == prepare_job["id"] and prep["attempt"] == prepare_job["run_attempt"] and len(prep_matches) == 1
             and prep_matches[0]["id"] == prep["artifact_id"] and prep_matches[0]["digest"] == prep["artifact_digest"]
@@ -249,7 +257,7 @@ def check_shards(api, run, report, focused):
                 and previous[0]["expired"] is False and positive_int(row["android_cases"]),
                 f"Shard {number} summary is stale, incomplete or does not match GitHub provenance")
     require(report.get("android_cases") == sum(row["android_cases"] for row in rows)
-            and report["android_cases"] >= 1325, "Android case inventory regressed")
+            and report["android_cases"] >= 1329, "Android case inventory regressed")
 
 
 def verify_evidence(api, repo, intent, evidence):

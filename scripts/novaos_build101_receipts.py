@@ -15,11 +15,18 @@ from novaos_security_shard_evidence import original_attempt_jobs
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE
 
 RECEIPT = "receipt.json"
-PHASES = {
-    "seed": ("seed", BASELINE_CODE), "default_before": ("verifySelectedDefaultHome", BASELINE_CODE),
-    "default_upgrade": ("verifySelectedDefaultHome", CODE), "default_restart": ("verifySelectedDefaultHome", CODE),
-    "verify": ("verify", CODE), "after_restart": ("verify", CODE),
-}
+
+
+def upgrade_phases(baseline_code, candidate_code):
+    return {
+        "seed": ("seed", baseline_code), "default_before": ("verifySelectedDefaultHome", baseline_code),
+        "default_upgrade": ("verifySelectedDefaultHome", candidate_code),
+        "default_restart": ("verifySelectedDefaultHome", candidate_code),
+        "verify": ("verify", candidate_code), "after_restart": ("verify", candidate_code),
+    }
+
+
+PHASES = upgrade_phases(BASELINE_CODE, CODE)
 REHEARSAL_JOB = "Build 101 receipt-only populated rehearsal"
 PRODUCTION_JOB = "Build 101 signed upgrade"
 SIGN_STEPS = {
@@ -150,6 +157,11 @@ def artifact(api, run, job, pin, name, upload_step, members, limit, *, exact_cat
 
 
 def verify_upgrade(receipt, authority, *, run_id, source, stage):
+    return verify_populated_upgrade(receipt, authority, run_id=run_id, source=source, stage=stage,
+                                    baseline_code=BASELINE_CODE, baseline_sha256=BASELINE_SHA256, candidate_code=CODE)
+
+
+def verify_populated_upgrade(receipt, authority, *, run_id, source, stage, baseline_code, baseline_sha256, candidate_code):
     fields = {"schema", "result", "stage", "run_id", "source", "tree", "controls", "controls_tree", "owner_id",
               "intent_sha256", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
               "certificate_sha256", "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256",
@@ -163,30 +175,32 @@ def verify_upgrade(receipt, authority, *, run_id, source, stage):
             and receipt.get("intent_sha256") == authority["intent_sha256"]
             and receipt.get("technical_audit_sha256") == authority["technical_audit_sha256"]
             and receipt.get("security_evidence_sha256") == authority["security_evidence_sha256"]
-            and receipt.get("baseline_sha256") == BASELINE_SHA256 and receipt.get("certificate_sha256") == CERTIFICATE,
-            "Upgrade receipt differs from Build 101 authorization or original certificate")
+            and receipt.get("baseline_sha256") == baseline_sha256 and receipt.get("certificate_sha256") == CERTIFICATE,
+            f"Upgrade receipt differs from Build {candidate_code} authorization or original certificate")
     apk, fixture = receipt["candidate_sha256"], receipt["instrumentation_sha256"]
     require(all(is_sha(receipt.get(key), 64) for key in (
         "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256"))
-        and len({apk, fixture, receipt["compiled_fixture_sha256"], BASELINE_SHA256}) == 4,
+        and len({apk, fixture, receipt["compiled_fixture_sha256"], baseline_sha256}) == 4,
         "Missing or reused signed inputs")
     require(receipt["packaging"] == {"tor": True, "ocr": True, "backup_exclusions": True},
             "Release packaging checks are incomplete")
     require(receipt.get("updater") == {
-        "schema": 1, "baseline_code": BASELINE_CODE, "candidate_code": CODE, "installed_code": CODE,
+        "schema": 1, "baseline_code": baseline_code, "candidate_code": candidate_code, "installed_code": candidate_code,
         "result": "PASS", "source": source, "apk_sha256": apk, "transport": "controlled-loopback",
         "baseline_application": "authentic-unmodified", "discovery": "PASS", "download_and_verification": "PASS",
         "android_installer": "confirmed", "live_github_discovery": "requires_postpublication_confirmation",
-    }, "Rehearsal must exercise the authentic Build 100 updater and the exact signed Build 101 APK")
-    require(set(receipt["phases"]) == set(PHASES), "Missing populated upgrade phases")
-    for label, (method, code) in PHASES.items():
+    }, f"Rehearsal must exercise the authentic Build {baseline_code} updater and the exact signed Build {candidate_code} APK")
+    phases = upgrade_phases(baseline_code, candidate_code)
+    require(set(receipt["phases"]) == set(phases), "Missing populated upgrade phases")
+    for label, (method, code) in phases.items():
         phase = receipt["phases"][label]
-        installed = {"app_sha256": BASELINE_SHA256 if code == BASELINE_CODE else apk,
+        installed = {"app_sha256": baseline_sha256 if code == baseline_code else apk,
                      "instrumentation_sha256": fixture, "version_code": code}
         require(phase.keys() == {"test", "before", "after", "transcript_sha256"} and phase.get("test") == f"{PACKAGE}.upgrade.UpgradeFixtureTest#{method}"
                 and phase.get("before") == phase.get("after") == installed
                 and is_sha(phase.get("transcript_sha256"), 64), f"Wrong installed bytes or test witness in {label}")
     require(receipt.get("downgrade") == "INSTALL_FAILED_VERSION_DOWNGRADE"
-            and receipt.get("after_downgrade") == {"app_sha256": apk, "instrumentation_sha256": fixture, "version_code": CODE},
-            "Downgrade rejection did not retain the signed Build 101 installation")
+            and receipt.get("after_downgrade") == {"app_sha256": apk, "instrumentation_sha256": fixture,
+                                                   "version_code": candidate_code},
+            f"Downgrade rejection did not retain the signed Build {candidate_code} installation")
     return apk

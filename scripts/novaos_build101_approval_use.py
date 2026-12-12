@@ -4,6 +4,8 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import time
+from urllib.error import HTTPError
 
 from collect_novaos_whats_up_pr_first import GitHub, canonical
 from novaos_build100_evidence import positive_int
@@ -35,18 +37,32 @@ def tag_name(record):
     return f"{PREFIX}{record['intent_sha256']}"
 
 
-def verify_use(api, authority, ruleset):
+def verify_use(api, authority, ruleset, *, created_sha=None):
     require_rules(api, ruleset)
     record = approval_record(authority)
     tag = tag_name(record)
-    entry = api.get(f"git/ref/tags/{tag}")
+    entry = approval_read(api, f"git/ref/tags/{tag}", created_sha)
     obj = entry.get("object", {})
-    require(entry.get("ref") == f"refs/tags/{tag}" and obj.get("type") == "tag" and is_sha(obj.get("sha")),
+    require(entry.get("ref") == f"refs/tags/{tag}" and obj.get("type") == "tag" and is_sha(obj.get("sha"))
+            and (created_sha is None or obj["sha"] == created_sha),
             "Missing immutable record for this release approval")
-    observed = api.get(f"git/tags/{obj['sha']}")
+    observed = approval_read(api, f"git/tags/{obj['sha']}", created_sha)
     require(observed.get("sha") == obj["sha"] and observed.get("tag") == tag
             and observed.get("object", {}).get("type") == "commit" and observed["object"].get("sha") == BASELINE_SOURCE
             and observed.get("message") == canonical(record), "Approval was reserved by a different owner dispatch")
+
+
+def approval_read(api, endpoint, created_sha):
+    """Retry propagation reads only after the exact tag was created in this run."""
+    if created_sha is not None:
+        for delay in (1, 2, 4):
+            try:
+                return api.get(endpoint)
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+            time.sleep(delay)
+    return api.get(endpoint)
 
 
 def post(endpoint, payload):
@@ -64,7 +80,7 @@ def claim(api, authority, ruleset):
     annotated = post("git/tags", {"tag": tag, "object": BASELINE_SOURCE, "type": "commit", "message": canonical(record)})
     require(is_sha(annotated.get("sha")), "GitHub did not create the approval tag object")
     post("git/refs", {"ref": f"refs/tags/{tag}", "sha": annotated["sha"]})
-    verify_use(api, authority, ruleset)
+    verify_use(api, authority, ruleset, created_sha=annotated["sha"])
 
 
 def main():
