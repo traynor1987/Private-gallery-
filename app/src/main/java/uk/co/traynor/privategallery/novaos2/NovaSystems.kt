@@ -64,6 +64,7 @@ import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
+import uk.co.traynor.privategallery.launcher.novaNotificationSwipe
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.launcher.forLauncherApp
@@ -154,7 +155,7 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
     Surface(Modifier.fillMaxSize().testTag("novaos2-panel")) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                Modifier.widthIn(max = 1180.dp).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                Modifier.widthIn(max = 1180.dp).fillMaxWidth().heightIn(min = 56.dp).novaNotificationSwipe().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

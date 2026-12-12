@@ -139,7 +139,8 @@ internal fun NovaLauncherScreen(
             val openCentre: (() -> Unit)? = if (state.workspaceGesture == LauncherGesture.NOTIFICATIONS &&
                 !launcherProtected && sanctuaryStatus == null) {
                 {
-                    if (LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL) {
+                    if (LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+                        uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)) {
                         actions.launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(context.packageName).component)
                     }
                 }
@@ -1036,9 +1037,11 @@ internal fun LauncherHome(
                             }
                         }
                         val pageScroll = rememberScrollState()
+                        val widgetTouch = remember { WidgetTouchOrigin() }
                         Box(Modifier.weight(1f).fillMaxWidth().novaNotificationSwipe(
                             enabled = activePage && gestures.drag == null && gestures.menu == null,
                             atTop = { !pageScroll.canScrollBackward && !pager.isScrollInProgress },
+                            widgetTouch = widgetTouch,
                         )) {
                             if (activePage) {
                                 DisposableEffect(gestures, index) { onDispose { gestures.clearPageContent(index) } }
@@ -1059,7 +1062,7 @@ internal fun LauncherHome(
                                 smartFolderPresentation.expands(homeWidth, homeHeight, items)
                             val showClock = state.homeOptions.showHeading && index == layout.startPage
                             val content: @Composable (Modifier) -> Unit = { modifier ->
-                                val scroll = rememberScrollState()
+                                val scroll = pageScroll
                                 val threshold = with(LocalDensity.current) { 24.dp.toPx() }
                                 val direction = if (activePage) gestures.scrollDirection(index, threshold) else 0
                                 LaunchedEffect(direction, scroll) {
@@ -1075,7 +1078,7 @@ internal fun LauncherHome(
                                                     decisions.forLauncherApp(app)?.canLaunch == true
                                             }
                                             if (permitted) LauncherStyledWidget(appearance.studio.widgetFrame, fillCell = fillCell) { modifier ->
-                                                actions.renderWidget(widget, modifier)
+                                                actions.renderWidget(widget, modifier.recordWidgetTouch(widgetTouch))
                                             } else Spacer(Modifier.height(104.dp))
                                         }
                                     }
@@ -1157,7 +1160,9 @@ internal fun LauncherHome(
                     }
                 }
                 if (!atIntelligence) Column(
-                    Modifier.fillMaxWidth().clipToBounds().testTag("launcher-home-footer").layout { measurable, constraints ->
+                    Modifier.fillMaxWidth().clipToBounds().novaNotificationSwipe(
+                        enabled = !atGuardian && !atLibrary && gestures.drag == null && gestures.menu == null,
+                    ).testTag("launcher-home-footer").layout { measurable, constraints ->
                         val footer = measurable.measure(constraints.copy(minHeight = 0))
                         val position = pager.currentPage + pager.currentPageOffsetFraction
                         // Both special pages precede Home. Keep the footer hidden between them, too.
@@ -1708,7 +1713,7 @@ internal fun LauncherPanel(title: String, onBack: () -> Unit, content: @Composab
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().novaNotificationSwipe().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

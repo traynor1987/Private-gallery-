@@ -117,7 +117,7 @@ internal fun WhatsUpScreen(
     if (showSettings) {
         val matched = entries.filter { it.accountBucket() == selectedAccount && it.trustKeys.any(trusted::contains) }
         val unavailable = trusted.filter { it.account == selectedAccount } - matched.flatMap { it.trustKeys }.toSet()
-        WhatsUpSettings(matched, unavailable, accounts, selectedAccount, routing, failure,
+        WhatsUpSettings(matched, unavailable, accounts, selectedAccount, routing, failure = failure,
             opening = opening, onOpening = {
                 opening = it
                 display.edit().putString("opening", it.name).putBoolean("last_overview", selectedOverview).apply()

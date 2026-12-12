@@ -37,10 +37,9 @@ run_tests functional || functional_status=$?
 if [[ -d "$reports" ]]; then
     mv "$reports" "$out/functional-tests"
 fi
-if ((functional_status != 0)); then
-    exit "$functional_status"
+if ((functional_status == 0)); then
+    python3 -B "$collector" verify-functional "$out" || functional_status=$?
 fi
-python3 -B "$collector" verify-functional "$out"
 sha256sum --check "$out/debug-inputs.sha256"
 
 # Give the screenshot fixtures a newly installed copy of the same test app.
@@ -55,4 +54,5 @@ run_tests snapshot \
     -Pandroid.testInstrumentationRunnerArguments.novaosBuild101Preview=true \
     "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/$app/additional_test_output"
 sha256sum --check "$out/debug-inputs.sha256"
+if ((functional_status != 0)); then exit "$functional_status"; fi
 python3 -B "$collector" collect "$out" "$apk" "$test_apk"

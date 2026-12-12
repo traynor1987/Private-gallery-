@@ -13,6 +13,7 @@ PACKAGE = "uk.co.traynor.privategallery.launcher"
 SYSTEMS = "uk.co.traynor.privategallery.novaos2"
 LAUNCHER_TEST = f"{PACKAGE}.NovaOsBuild102PreviewTest"
 SNAPSHOT_TESTS = {
+    f"{PACKAGE}.WhatsUpLauncherTest#notificationSwipeOpensAuthenticatedCentre",
     f"{PACKAGE}.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference",
     f"{PACKAGE}.NovaLauncher103GridTest#coverTopRowAndPageDrag",
     f"{PACKAGE}.NovaLauncher103GridTest#foldTopRowAndPageDrag",
@@ -60,6 +61,13 @@ CAPTURES = {
     "cover-revealed": 398,
     "inner-dark": 790,
 }
+ADDITIONAL_CAPTURES = (
+    "cover-before-reveal", "cover-after-reveal-before-conceal", "cover-after-conceal",
+    "cover-trusted-history-and-new", "cover-opening-settings", "grid-cover-before",
+    "grid-cover-top-row", "grid-inner-before", "grid-inner-top-row", "widget-before",
+    "widget-resized", "widget-unfolded",
+    "cover-notification-centre",
+)
 ANDROID_OUTPUT = Path("app/build/outputs")
 PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
 
@@ -104,12 +112,7 @@ def collect(output: Path, apk: Path, test_apk: Path) -> None:
     if len({digest_hex for _, digest_hex in captures.values()}) != len(captures):
         raise ValueError("Repeated capture in Android preview set")
 
-    for name in (
-        "cover-before-reveal", "cover-after-reveal-before-conceal", "cover-after-conceal",
-        "cover-trusted-history-and-new", "cover-opening-settings", "grid-cover-before",
-        "grid-cover-top-row", "grid-inner-before", "grid-inner-top-row", "widget-before",
-        "widget-resized", "widget-unfolded",
-    ):
+    for name in ADDITIONAL_CAPTURES:
         filename = f"{name}.png"
         paths = list(additional.rglob(filename))
         if len(paths) != 1 or not paths[0].read_bytes().startswith(PNG_HEADER):

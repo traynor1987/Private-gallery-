@@ -34,6 +34,7 @@ class WhatsUpLauncherTest {
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
             method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
             method == "bulkVisibilityAndOpeningPreference" ||
+            method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -482,6 +483,45 @@ class WhatsUpLauncherTest {
 
     private fun backToConversations() = compose.onNodeWithContentDescription("Back to conversations").performClick()
 
+    @Test fun notificationSwipeOpensAuthenticatedCentre() = fixture {
+        val original = launcher.read()
+        val component = LauncherBuiltIn.CALCULATOR.app(context.packageName).component
+        val configured = original.copy(
+            workspaceGesture = LauncherGesture.NOTIFICATIONS,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App(component)))),
+            homeOptions = original.homeOptions.copy(showHeading = false, showSanctuaryBanner = false),
+        )
+        check(launcher.save(configured))
+        assertEquals(LauncherGesture.NOTIFICATIONS, launcher.read().workspaceGesture)
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use {
+            val icon = compose.onNode(hasTestTag("launcher-app-$component") and
+                !hasAnyAncestor(hasTestTag("launcher-app-library")))
+            compose.waitUntil(15_000) { icon.isDisplayed() }
+            val pager = compose.onNodeWithTag("launcher-home-pages")
+            val start = icon.fetchSemanticsNode().boundsInRoot.center - pager.fetchSemanticsNode().boundsInRoot.topLeft
+            pager.performTouchInput { swipe(start, start + androidx.compose.ui.geometry.Offset(0f, height * .35f), 240L) }
+            compose.waitUntil(15_000) {
+                instrumentation.runOnMainSync {
+                    inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<GuardianInboxActivity>().singleOrNull()
+                }
+                inbox != null && compose.onAllNodesWithText("Unlock Guardian Inbox")
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithText("Safe Notifications").assertIsDisplayed()
+            compose.onNodeWithTag("guardian-safe-centre").assertDoesNotExist()
+            assertSecureInbox()
+            unlock(destination = "guardian-safe-centre", action = "Unlock Guardian Inbox")
+            compose.onNodeWithText("Protected notifications").assertIsDisplayed()
+            if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                check(screenshotPreference.setAllowed(true))
+                preview("cover-notification-centre")
+            }
+        }
+    }
+
     private fun waitForLockScreen() {
         compose.waitUntil(15_000) {
             var focused = false
@@ -495,8 +535,8 @@ class WhatsUpLauncherTest {
         }
     }
 
-    private fun unlock(destination: String = "whats-up-conversations") {
-        compose.onNodeWithText("Use device PIN").performClick()
+    private fun unlock(destination: String = "whats-up-conversations", action: String = "Use device PIN") {
+        compose.onNodeWithText(action).performClick()
         fun credentialFocused() = shell("dumpsys window").lineSequence().any {
             "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
         }
