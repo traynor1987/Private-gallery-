@@ -24,6 +24,11 @@ jobs:
           JSON
       - name: Enable disposable emulator acceleration
         run: sudo chmod 666 /dev/kvm
+      - name: Pass the runner's upstream DNS to the emulator
+        run: |
+          resolver=$(awk '/^nameserver / && $2 ~ /^[0-9.]+$/ && $2 !~ /^127[.]/ { print $2; exit }' /run/systemd/resolve/resolv.conf /etc/resolv.conf)
+          test -n "$resolver"
+          echo "AVD_DNS=$resolver" >> "$GITHUB_ENV"
       - name: Verify the authentic Build 101 updater against the live stable feed
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
@@ -38,8 +43,15 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           disable-animations: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos102-publication/candidate.json" --output "$RUNNER_TEMP/novaos102-live"
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -dns-server ${{ env.AVD_DNS }}
+          script: |
+            adb shell svc data enable
+            adb shell svc wifi disable
+            sleep 12
+            adb shell date -u
+            adb shell ip route
+            adb shell 'ping -c 1 -W 2 api.github.com || true'
+            python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos102-publication/candidate.json" --output "$RUNNER_TEMP/novaos102-live"
       - name: Retain live updater evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
