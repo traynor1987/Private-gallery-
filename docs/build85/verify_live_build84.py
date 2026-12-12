@@ -105,6 +105,20 @@ def wait_for(predicate, label, seconds=60):
         time.sleep(1)
     raise RuntimeError('UI timeout: ' + label)
 
+def checked_screen(expected, label, output):
+    """Retry only explicit transport failures through the real Check button."""
+    for attempt in range(4):
+        screen = wait_for(lambda view: expected(view) or has(view, 'Network error'), label)
+        if expected(screen):
+            return screen
+        save_ui(screen, output / f'network-error-{label.replace(" ", "-")}-{attempt}.xml')
+        if attempt == 3:
+            raise RuntimeError(f'{label}: updater reported Network error after three retries')
+        time.sleep(5 * 2**attempt)
+        click(reveal_action('Check for updates'), 'Check for updates')
+        updates_summary()
+
+
 def fields(root):
     return [n for n in root.iter('node') if n.get('class') == 'android.widget.EditText']
 
@@ -377,11 +391,11 @@ def main():
     require(has(before, f'{prior_version} · Build {prior}'), 'Baseline screen does not identify its real installed version')
     # The installed build starts its first real check on About entry. Wait for
     # that completed result before exercising the explicit check action.
-    before = wait_for(lambda t: has(t, available_label), f'Build {prior} automatic first check')
+    before = checked_screen(lambda t: has(t, available_label), f'Build {prior} automatic first check', args.output)
     save_ui(before, args.output / f'build{prior}-first-public-discovery.xml')
     click(reveal_action('Check for updates'), 'Check for updates')
     updates_summary()
-    available = wait_for(lambda t: has(t, available_label), f'Build {prior} real public update discovery')
+    available = checked_screen(lambda t: has(t, available_label), f'Build {prior} real public update discovery', args.output)
     save_ui(available, args.output / f'build{prior}-live-update-available.xml')
     print(f'PASS: authentic installed Build {prior} discovers Build {code} through its real UI and public GitHub feed', flush=True)
     download = reveal_action('Download update')
@@ -402,10 +416,10 @@ def main():
     require(has(after, installed_label), f'Restart did not show the installed Build {code}')
     # PackageManager has already confirmed the upgrade. Explicitly refresh the real feed
     # after restart as well as verifying the installed version.
-    after = wait_for(lambda t: has(t, up_to_date), 'installed-version confirmation')
+    after = checked_screen(lambda t: has(t, up_to_date), 'installed-version confirmation', args.output)
     click(reveal_action('Check for updates'), 'Check for updates')
     updates_summary()
-    after = wait_for(lambda t: has(t, installed_label) and has(t, up_to_date), f'Build {code} real up-to-date screen')
+    after = checked_screen(lambda t: has(t, installed_label) and has(t, up_to_date), f'Build {code} real up-to-date screen', args.output)
     save_ui(after, args.output / f'build{prior}-live-up-to-date.xml')
     receipt = dict(schema=1, result='PASS', source=candidate['source'], apk_sha256=candidate['apk_sha256'], baseline_code=prior, installed_code=code, live_github_discovery='PASS', live_download='PASS', android_installer='confirmed', restart_and_same_pin='PASS', up_to_date_screen='PASS', instrumentation='none', physical_fold='owner_confirmation_pending')
     if code in (101, 102):
