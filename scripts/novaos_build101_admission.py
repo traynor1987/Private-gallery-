@@ -221,10 +221,12 @@ def load_evidence_plan(raw, intent):
     return evidence
 
 
-def check_shards(api, run, report, focused, *, scope_sha256=None):
+def check_shards(api, run, report, focused, *, scope_sha256=None, build=102):
+    require(build in (102, 103) and (build != 103 or is_sha(scope_sha256, 64)), "Missing protected scope")
+    android_floor, jvm_floor = (1357, 836) if build == 103 else (1329, 806)
     require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
         "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
-    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= 806, "JVM case inventory regressed")
+    require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= jvm_floor, "JVM case inventory regressed")
     rows = report["shards"]
     require(isinstance(rows, list) and [row.get("shard") for row in rows] == list(range(1, SHARDS + 1)),
             "Shard summary must contain eight distinct ordered results")
@@ -235,12 +237,17 @@ def check_shards(api, run, report, focused, *, scope_sha256=None):
                         "artifact_digest": f"sha256:{focused['sha256']}", "screenshots": sorted(PREVIEW_SCREENSHOTS)}
     prepare_steps = PREPARE_STEPS
     if scope_sha256 is not None:
-        from collect_novaos_security_shards import BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP
+        from collect_novaos_security_shards import (
+            BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP, BUILD103_PREVIEW_SHOTS, BUILD103_SCOPE_STEP,
+        )
 
-        require(report.get("scope_sha256") == scope_sha256, "Build 102 aggregate has a different protected-scope digest")
-        expected_preview["screenshots"] = sorted(BUILD102_PREVIEW_SHOTS)
+        shots, step = ((BUILD103_PREVIEW_SHOTS, BUILD103_SCOPE_STEP) if build == 103
+                       else (BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP))
+
+        require(report.get("scope_sha256") == scope_sha256, f"Build {build} aggregate has a different protected-scope digest")
+        expected_preview["screenshots"] = sorted(shots)
         expected_preview["protected_scope"] = {"sha256": scope_sha256, "source": report["source"], "tree": report["tree"]}
-        prepare_steps = PREPARE_STEPS | {BUILD102_SCOPE_STEP}
+        prepare_steps = PREPARE_STEPS | {step}
     require(report["focused_preview"] == expected_preview, "Shard prerequisite is not the authenticated focused preview")
     prep = report["prepare"]
     prepare_job = latest_job(api, run, PREPARE, prepare_steps, inventory=history)
@@ -257,7 +264,7 @@ def check_shards(api, run, report, focused, *, scope_sha256=None):
                 and previous[0]["expired"] is False and positive_int(row["android_cases"]),
                 f"Shard {number} summary is stale, incomplete or does not match GitHub provenance")
     require(report.get("android_cases") == sum(row["android_cases"] for row in rows)
-            and report["android_cases"] >= 1329, "Android case inventory regressed")
+            and report["android_cases"] >= android_floor, "Android case inventory regressed")
 
 
 def verify_evidence(api, repo, intent, evidence):
