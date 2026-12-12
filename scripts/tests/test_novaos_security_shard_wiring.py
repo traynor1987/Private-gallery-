@@ -73,11 +73,12 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_workflow_requires_the_pinned_source_and_preview(self):
         path = REPO / aggregate.WORKFLOW_PATH
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH]}})
+        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH]}})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"prepare", "shard", "aggregate", *companions.JOBS})
         for job in jobs.values():
+            self.assertIn("refs/heads/" + aggregate.BUILD103_BRANCH, job["if"])
             self.assertIn("github.sha == vars.NOVAOS_BUILD101_SOURCE", job["if"])
             self.assertIn("github.actor_id == '16270479'", job["if"])
             self.assertEqual(job["permissions"], {"contents": "read", "actions": "read"})
@@ -87,6 +88,7 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertNotIn("vars.NOVAOS_BUILD102_", prepare["if"])
         steps = [step.get("name") for step in prepare["steps"]]
         self.assertLess(steps.index(actions.BUILD102_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
+        self.assertLess(steps.index(actions.BUILD103_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         shard = jobs["shard"]
         self.assertEqual(shard["strategy"], {
             "fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]},
@@ -127,6 +129,26 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertNotEqual(0, guard("shard", **pins))
         self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
         self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
+
+        branch103 = "refs/heads/" + aggregate.BUILD103_BRANCH
+        pins = {"GITHUB_REF": branch103, "GITHUB_WORKFLOW_REF": f"{repo}/{aggregate.WORKFLOW_PATH}@{branch103}"}
+        self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_SHA=SOURCE))
+
+    def test_103_includes_full_102_plan_and_wave_b_corrections(self):
+        # Build 102 run 48877413964, shared artifact 16570393814, plus five Android and one JVM cases.
+        history = baseline()
+        expected = {
+            "android": (1357, "a4f6f90daf40824298a2a77e6d618e7fd93049bb3e7a62afc335b33a0728d37e"),
+            "jvm": (836, "519bb6dd963056094e47cb850bface6963a30d57d9eb0f6581e9873b05f8fcbf"),
+        }
+        for platform, (count, digest) in expected.items():
+            cases = set(history[platform])
+            for build in (101, 102, 103):
+                cases.update(required_regressions(REPO / f"docs/novaos2/review/build{build}-security-regressions.json")[platform])
+            self.assertEqual(len(cases), count)
+            self.assertEqual(sha256(("\n".join(sorted(cases)) + "\n").encode()).hexdigest(), digest)
 
     def test_final_four_preserves_the_wide_and_fresh_group_assignments(self):
         cases = companions.group_table("run_build99_final_four.sh")
@@ -195,8 +217,12 @@ class PreviewArchiveTests(unittest.TestCase):
     def archive(self, *, changed=None, lost_test=False, build=101, lost_functional=False, changed_report=False):
         shots = actions.BUILD102_PREVIEW_SHOTS if build == 102 else actions.PREVIEW_SHOTS
         tests = actions.BUILD102_PREVIEW_TESTS if build == 102 else actions.PREVIEW_TESTS
+        functional_tests = actions.BUILD102_FUNCTIONAL_TESTS
+        if build == 103:
+            shots, tests = actions.BUILD103_PREVIEW_SHOTS, actions.preview103.SNAPSHOT_TESTS
+            functional_tests = actions.preview103.FUNCTIONAL_TESTS
         pngs = {name: b"\x89PNG\r\n\x1a\n" + b"\0" * 8
-                + pack(">II", 790 if name.startswith("inner") or name == "desktop-mode.png" else 398, 880)
+                + pack(">II", 790 if name.startswith(("inner", "grid-inner")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398, 880)
                 + b"\0" * 8192 + name.encode() for name in shots}
         receipt = {"schema": 1, "source": SOURCE, "tree": TREE, "result": "PASS",
                    "screenshots": {name: sha256(data).hexdigest() for name, data in pngs.items()}}
@@ -207,17 +233,17 @@ class PreviewArchiveTests(unittest.TestCase):
 
         reports = {"android-1.xml": report(sorted(tests)[1 if lost_test else 0:])}
         functional = "functional-tests/TEST-test.xml"
-        if build == 102:
-            reports[functional] = report(sorted(actions.BUILD102_FUNCTIONAL_TESTS)[1 if lost_functional else 0:])
+        if build in (102, 103):
+            reports[functional] = report(sorted(functional_tests)[1 if lost_functional else 0:])
             receipt.update(purpose="fictional Android preview", debug_apk_sha256="c" * 64, test_apk_sha256="d" * 64,
-                           functional_tests=sorted(actions.BUILD102_FUNCTIONAL_TESTS), snapshot_tests=sorted(tests),
+                           functional_tests=sorted(functional_tests), snapshot_tests=sorted(tests),
                            android_reports={name: sha256(xml).hexdigest() for name, xml in reports.items()})
         payload = BytesIO()
         with ZipFile(payload, "w") as archive:
             archive.writestr("receipt.json", json.dumps(receipt))
             for name, data in pngs.items():
                 archive.writestr(name, data if name != changed else data[:-1])
-            if build == 102:
+            if build in (102, 103):
                 archive.writestr("debug-inputs.sha256", f"{'c' * 64}  app/build/outputs/apk/debug/app-debug.apk\n"
                                  f"{'d' * 64}  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
             for name, xml in reports.items():
@@ -247,6 +273,24 @@ class PreviewArchiveTests(unittest.TestCase):
             actions.read_preview(self.archive(build=102, lost_functional=True), SOURCE, TREE, build=102)
         with self.assertRaisesRegex(ValueError, "Android report hashes differ"):
             actions.read_preview(self.archive(build=102, changed_report=True), SOURCE, TREE, build=102)
+
+    def test_build103_requires_corrective_interactions_and_complete_reports(self):
+        self.assertEqual(set(actions.read_preview(self.archive(build=103), SOURCE, TREE, build=103)),
+                         actions.BUILD103_PREVIEW_SHOTS)
+        with self.assertRaisesRegex(ValueError, "exact passing focused preview"):
+            actions.read_preview(self.archive(build=102), SOURCE, TREE, build=103)
+        for kwargs in (dict(changed="grid-inner-top-row.png"), dict(lost_functional=True),
+                       dict(lost_test=True), dict(changed_report=True)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                actions.read_preview(self.archive(build=103, **kwargs), SOURCE, TREE, build=103)
+
+    def test_build103_uses_only_exact_preview_source(self):
+        api = Mock()
+        api.get.return_value = {"total_count": 0, "workflow_runs": []}
+        with self.assertRaisesRegex(ValueError, "one authoritative exact-source focused run"):
+            actions.preview(api, SOURCE, TREE, build=103)
+        api.get.assert_called_once_with("actions/workflows/novaos-build103-preview.yml/runs", per_page=100, page=1,
+                                        branch="review/novaos-build103-preview", head_sha=SOURCE, event="push")
 
     def test_build102_automatically_requires_one_exact_focused_run(self):
         api = Mock()

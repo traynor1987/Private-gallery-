@@ -33,6 +33,8 @@ class WhatsUpLauncherTest {
         if (method == "launcherOpensSecureLocalConversationsAndWithholdsHeldText" ||
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
             method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
+            method == "bulkVisibilityAndOpeningPreference" ||
+            method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -200,6 +202,89 @@ class WhatsUpLauncherTest {
             }
         } finally {
             store.setWhatsUpContactTrusted(setOf(trustedKey), false)
+        }
+    }
+
+    @Test fun bulkVisibilityAndOpeningPreference() = fixture {
+        val now = System.currentTimeMillis()
+        val witness = GuardianWhatsUpIdentity(group = false, directAliases = setOf("person-key:fictional-sam"))
+        val key = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, 0, "person-key:fictional-sam"),
+            "MAIN_WHATSAPP")
+        val prefs = context.getSharedPreferences(WHATS_UP_DISPLAY, android.content.Context.MODE_PRIVATE)
+        check(prefs.all.isEmpty())
+        val oldBody = "I found the blue notebook."
+        val newBody = "The parcel is on the porch."
+        val heldBody = "After everything I have done for you."
+        val otherBody = "The library closes at six."
+        val old = seed("shortcut:sam", "Sam Reed", now - 4, oldBody, now, witness = witness)
+        assertEquals(GuardianAssessment.UNCERTAIN, old.assessment)
+        check(store.reviewInboxMessage(old.id, GuardianInboxAction.ARCHIVE, 7, guardianInboxClock(context)))
+        val held = seed("shortcut:sam", "Sam Reed", now - 3, heldBody, now, witness = witness)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        val dual = seed("shortcut:sam", "Sam Reed", now - 2, otherBody, now, "DUAL_MESSENGER", 10, witness)
+        val capture = InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true"
+        try {
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                selectConversation("Sam Reed")
+                compose.onNodeWithTag("whats-up-hidden-${old.id}").assertIsDisplayed()
+                compose.onNodeWithText(oldBody).assertDoesNotExist()
+                if (capture) check(screenshotPreference.setAllowed(true))
+                preview("cover-before-reveal")
+                compose.onNodeWithText("Reveal all").performClick()
+                waitFor(oldBody)
+                compose.onNodeWithText(oldBody).assertIsDisplayed()
+                compose.onNodeWithText(heldBody).assertDoesNotExist()
+                compose.onNodeWithText("cooldown active", substring = true).assertIsDisplayed()
+                compose.onNodeWithText("Conceal all").assertIsDisplayed()
+                preview("cover-after-reveal-before-conceal")
+                compose.onNodeWithText("Conceal all").performClick()
+                compose.onNodeWithText(oldBody).assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-hidden-${old.id}").assertIsDisplayed()
+                preview("cover-after-conceal")
+                compose.onNodeWithText("Trust contact").performClick()
+                waitFor(oldBody)
+                val fresh = seed("shortcut:sam", "Sam Reed", now, newBody, now, witness = witness)
+                assertEquals(GuardianAssessment.UNCERTAIN, fresh.assessment)
+                waitFor(newBody)
+                waitFor(oldBody)
+                compose.onNodeWithText("Trusted contact").assertIsDisplayed()
+                compose.onNodeWithText(heldBody).assertDoesNotExist()
+                compose.onNodeWithText(otherBody).assertDoesNotExist()
+                preview("cover-trusted-history-and-new")
+                backToConversations()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithText("Conversations").assertIsSelected()
+                compose.onNodeWithText("Overview").performClick().assertIsSelected()
+                preview("cover-opening-settings")
+            }
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock("whats-up-overview")
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithText("Remember last opened tab").performClick().assertIsSelected()
+                compose.onNodeWithContentDescription("Back from What’s Up settings").performClick()
+                compose.onNodeWithText("Conversations").performClick()
+            }
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithText("Overview").performClick()
+            }
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context, dual.id)).use {
+                waitForLockScreen()
+                unlock("whats-up-thread")
+                compose.onNodeWithText("Trust contact").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-hidden-${dual.id}").assertIsDisplayed()
+                compose.onNodeWithText(otherBody).assertDoesNotExist()
+                compose.onNodeWithText(oldBody).assertDoesNotExist()
+                backToConversations()
+                compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
+            }
+        } finally {
+            check(prefs.edit().clear().commit())
+            store.setWhatsUpContactTrusted(setOf(key), false)
         }
     }
 
@@ -398,6 +483,45 @@ class WhatsUpLauncherTest {
 
     private fun backToConversations() = compose.onNodeWithContentDescription("Back to conversations").performClick()
 
+    @Test fun notificationSwipeOpensAuthenticatedCentre() = fixture {
+        val original = launcher.read()
+        val component = LauncherBuiltIn.CALCULATOR.app(context.packageName).component
+        val configured = original.copy(
+            workspaceGesture = LauncherGesture.NOTIFICATIONS,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App(component)))),
+            homeOptions = original.homeOptions.copy(showHeading = false, showSanctuaryBanner = false),
+        )
+        check(launcher.save(configured))
+        assertEquals(LauncherGesture.NOTIFICATIONS, launcher.read().workspaceGesture)
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use {
+            val icon = compose.onNode(hasTestTag("launcher-app-$component") and
+                !hasAnyAncestor(hasTestTag("launcher-app-library")))
+            compose.waitUntil(15_000) { icon.isDisplayed() }
+            val pager = compose.onNodeWithTag("launcher-home-pages")
+            val start = icon.fetchSemanticsNode().boundsInRoot.center - pager.fetchSemanticsNode().boundsInRoot.topLeft
+            pager.performTouchInput { swipe(start, start + androidx.compose.ui.geometry.Offset(0f, height * .35f), 240L) }
+            compose.waitUntil(15_000) {
+                instrumentation.runOnMainSync {
+                    inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<GuardianInboxActivity>().singleOrNull()
+                }
+                inbox != null && compose.onAllNodesWithText("Unlock Guardian Inbox")
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            compose.onNodeWithText("Safe Notifications").assertIsDisplayed()
+            compose.onNodeWithTag("guardian-safe-centre").assertDoesNotExist()
+            assertSecureInbox()
+            unlock(destination = "guardian-safe-centre", action = "Unlock Guardian Inbox")
+            compose.onNodeWithText("Protected notifications").assertIsDisplayed()
+            if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                check(screenshotPreference.setAllowed(true))
+                preview("cover-notification-centre")
+            }
+        }
+    }
+
     private fun waitForLockScreen() {
         compose.waitUntil(15_000) {
             var focused = false
@@ -411,8 +535,8 @@ class WhatsUpLauncherTest {
         }
     }
 
-    private fun unlock(destination: String = "whats-up-conversations") {
-        compose.onNodeWithText("Use device PIN").performClick()
+    private fun unlock(destination: String = "whats-up-conversations", action: String = "Use device PIN") {
+        compose.onNodeWithText(action).performClick()
         fun credentialFocused() = shell("dumpsys window").lineSequence().any {
             "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
         }

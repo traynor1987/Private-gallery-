@@ -27,8 +27,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
-import uk.co.traynor.privategallery.novaos2.working.WorkingSession
-import uk.co.traynor.privategallery.novaos2.working.WorkingState
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 
 /** Captures real launcher routes on a fresh, opt-in Android emulator installation. */
@@ -69,28 +68,48 @@ class NovaOsBuild102PreviewTest {
         capture(scenario, "novaos-systems", COVER_WIDTH)
     }
 
-    @Test fun capturesDrivingMode() {
+    @Test fun capturesDrivingMode() = withLauncher { scenario ->
+        val layout = launcher.read()
         val config = NovaSystemConfig(context, "working-mode")
-        withLauncher(
-            beforeLaunch = {
-                check(config.read() == null) { "Driving preview requires a disposable installation." }
-                val shift = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true)
-                config.write(WorkingState(active = shift).encode().toString())
-            },
-            afterClose = { config.clear() },
-        ) { scenario ->
-            openSystem("Working Mode")
-            waitForTag("driving-speed")
-            capture(scenario, "driving-mode", COVER_WIDTH)
-        }
+        val priorShift = config.read()
+        enterHomeMode(scenario, "driving", "driving-home")
+        waitForTag("driving-speed")
+        capture(scenario, "driving-mode", COVER_WIDTH)
+        compose.onNodeWithText("Leave Driving Mode").performClick()
+        compose.onNodeWithText("I’m parked").performClick()
+        waitForTag("launcher-home-pages")
+        check(config.read() == priorShift) { "Driving Home modified a separate work shift" }
+        check(launcher.read().cover == layout.cover && launcher.read().inner == layout.inner)
     }
 
     @Test fun capturesInnerHomeAndDesktop() = withLauncher { scenario ->
         compose.onNodeWithTag("nova-launcher-inner").assertIsDisplayed()
+        val layout = launcher.read()
         capture(scenario, "inner-home", INNER_WIDTH)
-        openSystem("Desktop Mode")
-        waitForTag("desktop-workspace")
+        enterHomeMode(scenario, "desktop", "desktop-workspace")
+        waitForTag("desktop-taskbar")
         capture(scenario, "desktop-mode", INNER_WIDTH)
+        compose.onNodeWithContentDescription("Exit desktop").performClick()
+        waitForTag("launcher-home-pages")
+        check(launcher.read().cover == layout.cover && launcher.read().inner == layout.inner)
+    }
+
+    private fun enterHomeMode(scenario: ActivityScenario<NovaLauncherActivity>, tile: String, home: String) {
+        compose.onNodeWithContentDescription("Open Control Centre").performClick()
+        waitForTag("control-tile-$tile")
+        compose.onNodeWithTag("control-tile-$tile").performClick()
+        waitForTag(home)
+        compose.onNodeWithTag("novaos2-panel").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-home-pages").assertDoesNotExist()
+        scenario.onActivity { activity ->
+            activity.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .setClass(activity, NovaLauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        instrumentation.waitForIdleSync()
+        waitForTag(home)
+        scenario.recreate()
+        waitForTag(home)
+        compose.onNodeWithTag("launcher-home-pages").assertDoesNotExist()
     }
 
     @Test fun capturesAskNova() = withLauncher { scenario ->
@@ -99,14 +118,6 @@ class NovaOsBuild102PreviewTest {
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithContentDescription("Message Nova").assertIsDisplayed()
         capture(scenario, "ask-nova", COVER_WIDTH)
-    }
-
-    private fun openSystem(name: String) {
-        compose.onNodeWithContentDescription("Launcher settings").performClick()
-        compose.onNodeWithText("NovaOS Systems", ignoreCase = true).performClick()
-        waitForTag("novaos-systems-hub")
-        compose.onNodeWithTag("novaos-systems-hub").performScrollToNode(hasText(name))
-        compose.onNodeWithText(name).performClick()
     }
 
     private fun waitForTag(tag: String) {
@@ -124,8 +135,9 @@ class NovaOsBuild102PreviewTest {
         check(Build.VERSION.SDK_INT == 37 && shell("getprop ro.kernel.qemu").trim() == "1")
         check(context.packageName == "uk.co.traynor.privategallery.hiddenprototype")
         val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-        check(installed.longVersionCode == 102L && installed.versionName == "2.2.0-TEST-ONLY")
+        check(installed.longVersionCode == 103L && installed.versionName == "2.2.1-TEST-ONLY")
         val baseline = launcher.read()
+        check(LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL)
         val priorPrompt = launcher.askForDefaultHome()
         val priorCapture = privacy.isAllowed
         check(!baseline.configured) { "Preview fixtures require a disposable, unused launcher." }
@@ -151,6 +163,7 @@ class NovaOsBuild102PreviewTest {
             try {
                 if (fixtureReady) afterClose()
             } finally {
+                LauncherEnvironment.NORMAL.activate(context)
                 val restoredLayout = launcher.save(baseline)
                 val restoredPrompt = launcher.setAskForDefaultHome(priorPrompt)
                 val restoredCapture = privacy.setAllowed(priorCapture)

@@ -327,6 +327,9 @@ internal fun <T : Enum<T>> LauncherOptions(
                 FilterChip(selected == choice, onClick = { change(choice) },
                     label = {
                         Text(when (choice) {
+                            LauncherGesture.NOTIFICATIONS -> "Swipe down · Nova Notification Centre"
+                            LauncherGesture.SWIPE_DOWN -> "Swipe down · Workspace"
+                            LauncherGesture.DOUBLE_TAP -> "Double tap · Workspace"
                             is LauncherIconStyle -> choice.label
                             is LauncherLook -> choice.label
                             is LauncherExitMode -> choice.toString()

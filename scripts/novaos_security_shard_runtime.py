@@ -13,7 +13,7 @@ from build99_tor_origin import PATHS as TOR_ORIGINS, PRIVATE_APPS, PRIVATE_APP_R
 from build99_tor_origin import validate as validate_origin, validate_private_apps_result
 from novaos_build100_evidence import unique_receipt_object
 from novaos_security_shards import REPO, build_plan, expand, required_regressions
-from novaos_security_shard_evidence import BINDINGS
+from novaos_security_shard_evidence import BINDINGS, SECURITY_BUILDS
 from verify_android17_media_environment import validate as validate_media
 from verify_build99_arm64_runtime import install as install_apk, uninstall_debug_packages
 from verify_novaos99_full_evidence import (
@@ -81,7 +81,7 @@ def write_json(path, data):
 
 def context(mode):
     subprocess.run(["bash", "scripts/verify_novaos_security_context.sh", mode], check=True)
-    if os.environ["GITHUB_REF"] == "refs/heads/review/novaos-build102-security":
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:
         tree = os.environ["NOVAOS_BUILD101_TREE"]
@@ -179,19 +179,19 @@ def verify_apk_metadata(root):
 
 
 def plan_directory(root, source, tree, run):
-    build102 = os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build102-security"
+    build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
-    if build102:
-        wave_b = required_regressions(REPO / "docs/novaos2/review/build102-security-regressions.json")
+    for version in range(102, build + 1):
+        wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
         regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
-    if build102:
-        scope = REPO / "docs/novaos2/review/build102-protected-scope.json"
+    if build in (102, 103):
+        scope = REPO / f"docs/novaos2/review/build{build}-protected-scope.json"
         plan["scope_sha256"] = sha256_file(scope)
         focus = read_json(root / OUT / "focused-preview.json")
         require(focus["protected_scope"] == {"sha256": plan["scope_sha256"], "source": source, "tree": tree},
-                "Build 102 shard plan has a different protected-scope pin")
+                f"Build {build} shard plan has a different protected-scope pin")
     return plan
 
 

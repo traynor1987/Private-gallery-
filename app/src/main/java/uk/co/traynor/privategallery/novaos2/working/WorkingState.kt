@@ -15,8 +15,9 @@ private const val MPH_PER_MPS = 2.23693629
 internal enum class WorkingShortcut(val label: String, val knownPackages: Set<String> = emptySet()) {
     NAVIGATION("Navigation", setOf("com.google.android.apps.maps")),
     ROAD_INFORMATION("Road information", setOf("uk.co.traynor.speedbuddy")),
-    DOMINOS("Domino’s delivery"),
+    DOMINOS("Domino’s Delivery Experience"),
     SHIFT_TRACKER("Shift Tracker", setOf(SHIFT_TRACKER_PACKAGE)),
+    GIG_TRACKER("Gig Tracker", setOf("site.chatgpt.traynor1987.gigtracker")),
     UBER("Uber Driver", setOf("com.ubercab.driver")),
     DELIVEROO("Deliveroo"),
     JUST_EAT("Just Eat"),

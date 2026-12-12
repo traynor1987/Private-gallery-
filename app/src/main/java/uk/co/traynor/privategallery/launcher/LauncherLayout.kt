@@ -11,7 +11,7 @@ internal enum class LauncherNewAppPlacement { LIBRARY_ONLY, HOME }
 internal enum class LauncherDrawerOrientation { VERTICAL, HORIZONTAL }
 internal enum class LauncherSearchPlacement { HOME, DRAWER, BOTH }
 internal enum class LauncherSort { NAME, FAVOURITES, FREQUENT }
-internal enum class LauncherGesture { NONE, SWIPE_DOWN, DOUBLE_TAP }
+internal enum class LauncherGesture { NONE, SWIPE_DOWN, DOUBLE_TAP, NOTIFICATIONS }
 internal enum class LauncherTemplate { MINIMAL, CLASSIC, PRODUCTIVITY, GAMING }
 internal enum class LauncherStartingLayout { COPY_CURRENT, START_FRESH, TEMPLATE }
 
@@ -55,6 +55,7 @@ internal data class LauncherHomeOptions(
     val layoutLocked: Boolean = false,
     val showHeading: Boolean = true,
     val showSanctuaryBanner: Boolean = true,
+    val showHeader: Boolean = true,
 )
 
 internal sealed interface LauncherItem {

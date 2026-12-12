@@ -81,6 +81,16 @@ internal class LauncherIconGestures(
             root.localPositionOf(coordinates, Offset.Zero), bounds(coordinates), geometry, cellWidth, cellHeight,
         )
     }
+    fun scrollDirection(page: Int, threshold: Float): Int {
+        val point = drag?.position ?: return 0
+        val viewport = pageGrids[page]?.bounds ?: return 0
+        if (point !in viewport) return 0
+        return when {
+            point.y < viewport.top + threshold -> -1
+            point.y > viewport.bottom - threshold -> 1
+            else -> 0
+        }
+    }
     fun clearPageGrid(page: Int) { pageGrids.remove(page) }
     fun clearPageContent(page: Int) { pageContents.remove(page); clearPageGrid(page) }
     fun setDock(coordinates: LayoutCoordinates) { dockBounds = bounds(coordinates) }
@@ -294,6 +304,10 @@ internal fun BoxScope.LauncherDragOverlay(
         Canvas(Modifier.fillMaxSize().testTag("launcher-drop-target")) {
             val bounds = preview.bounds
             if (preview.drop.group || !preview.hasTile) {
+                drawRoundRect(
+                    accent.copy(alpha = .32f), topLeft = bounds.topLeft, size = Size(bounds.width, bounds.height),
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                )
                 drawRoundRect(
                     accent, topLeft = bounds.topLeft, size = Size(bounds.width, bounds.height),
                     cornerRadius = CornerRadius(12.dp.toPx()),

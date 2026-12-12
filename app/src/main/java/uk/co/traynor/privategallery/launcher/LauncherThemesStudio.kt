@@ -367,12 +367,12 @@ internal fun LauncherStyledWidget(
     content: @Composable (Modifier) -> Unit,
 ) {
     val modifier = if (fillCell) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = minHeight.dp)
-    if (frame == LauncherWidgetFrame.NATIVE) content(modifier.padding(bottom = 8.dp))
+    if (frame == LauncherWidgetFrame.NATIVE) content(if (fillCell) modifier else modifier.padding(bottom = 8.dp))
     else Surface(
-        (if (fillCell) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).padding(bottom = 8.dp), shape = RoundedCornerShape(22.dp),
+        (if (fillCell) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = 8.dp)), shape = RoundedCornerShape(22.dp),
         color = if (frame == LauncherWidgetFrame.GLASS) Color.White.copy(alpha = .16f)
         else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        content(modifier.padding(6.dp))
+        content(if (fillCell) modifier else modifier.padding(6.dp))
     }
 }
