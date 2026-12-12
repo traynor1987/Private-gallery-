@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from novaos_build100_whats_up import GROUPS, passing_transcript
-from novaos_security_shard_evidence import BINDINGS, BUILD102_BRANCH, read_archive
+from novaos_security_shard_evidence import BINDINGS, SECURITY_BUILDS, read_archive
 from novaos_security_shard_runtime import (
     APP, BUILD, OUT, STAGE, TEST, artifact_manifest, context, copy_proof, read_json, write_json,
 )
@@ -158,7 +158,7 @@ def focused_companion(root, receipt, classes, *, build=101):
             "Missing a fresh focused emulator group")
     results = {}
     serials = set()
-    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build == 102 else WAVE_CLASSES
+    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103) else WAVE_CLASSES
     require(wave_classes <= classes.keys(), "Missing mandatory NovaOS systems test discovery")
     for name in DEVICES:
         group = reports / name
@@ -232,7 +232,7 @@ def retain(job, source, tree, run_id):
                "plan_sha256": sha256_file(STAGE / "plan.json"),
                "build_fingerprint": (STAGE / OUT / "build-fingerprint.txt").read_text().strip(),
                **{key: plan[key] for key in BINDINGS}}
-    build = 102 if os.environ["GITHUB_REF"] == f"refs/heads/{BUILD102_BRANCH}" else 101
+    build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     receipt["groups"] = verify_contents(root, receipt, build=build)
     receipt.update(decision="PASS", checks=dict.fromkeys(CHECKS[lane], "PASS"), files=artifact_manifest(root))
     write_json(root / "receipt.json", receipt)

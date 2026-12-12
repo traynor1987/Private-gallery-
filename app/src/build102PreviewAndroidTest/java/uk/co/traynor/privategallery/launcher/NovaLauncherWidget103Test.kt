@@ -97,24 +97,31 @@ class NovaLauncherWidget103Test {
         val grid = layout.homeGrid(width >= LauncherExpandedWidth)
         val expectedWidth = (width - if (width >= LauncherExpandedWidth) 52 else 28) * rect.span.columns / grid.columns
         val expectedHeight = launcherHomeRowHeight(layout.appearance) * rect.span.rows
-        compose.waitUntil(20_000) {
-            var ready = false
-            runCatching {
-                scenario.onActivity { activity ->
-                    if (!activity.hasWindowFocus() || activity.window.decorView.width != width ||
-                        activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) return@onActivity
-                    val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
-                    val view = root.descendants.filterIsInstance<AppWidgetHostView>()
-                        .singleOrNull { it.appWidgetId == widget.id } ?: return@onActivity
-                    val content = view.findViewById<TextView>(android.R.id.text1) ?: return@onActivity
-                    val availableWidth = view.width - view.paddingLeft - view.paddingRight
-                    val availableHeight = view.height - view.paddingTop - view.paddingBottom
-                    ready = kotlin.math.abs(view.width - expectedWidth) <= 1 && view.height == expectedHeight &&
-                        view.isShown && content.width == availableWidth && content.height == availableHeight &&
-                        content.text.toString() == "Playback · $availableWidth × $availableHeight dp"
-                }
+        var last = "waiting for focused activity"
+        try {
+            compose.waitUntil(20_000) {
+                var ready = false
+                runCatching {
+                    scenario.onActivity { activity ->
+                        if (!activity.hasWindowFocus() || activity.window.decorView.width != width ||
+                            activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) return@onActivity
+                        val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                        val view = root.descendants.filterIsInstance<AppWidgetHostView>()
+                            .singleOrNull { it.appWidgetId == widget.id } ?: return@onActivity
+                        last = "host ${view.width}×${view.height}, waiting for provider content"
+                        val content = view.findViewById<TextView>(android.R.id.text1) ?: return@onActivity
+                        val availableWidth = view.width - view.paddingLeft - view.paddingRight
+                        val availableHeight = view.height - view.paddingTop - view.paddingBottom
+                        last = "host ${view.width}×${view.height}, available $availableWidth×$availableHeight, content ${content.width}×${content.height}: ${content.text}"
+                        ready = kotlin.math.abs(view.width - expectedWidth) <= 1 && view.height == expectedHeight &&
+                            view.isShown && content.width == availableWidth && content.height == availableHeight &&
+                            content.text.toString() == "Playback · $availableWidth × $availableHeight dp"
+                    }
+                }.onFailure { last = it.toString() }
+                ready
             }
-            ready
+        } catch (failure: Throwable) {
+            throw AssertionError("Expected $expectedWidth×$expectedHeight for $width, observed $last", failure)
         }
         check(manager.getAppWidgetInfo(widget.id)?.provider == component && store.read().widgets == listOf(widget))
         if (name != null) {
