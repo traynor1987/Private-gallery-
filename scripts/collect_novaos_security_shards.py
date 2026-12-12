@@ -12,6 +12,7 @@ from struct import unpack
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+import collect_novaos_build103_preview as preview103
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
@@ -82,6 +83,7 @@ PREPARE_UPLOAD = "Retain shared security inputs"
 PREPARE_STEPS = {"Require verified focused preview", "Build and check exact-source debug artifacts",
                  "Run host security gates", "Discover exact APK tests and verify ARM64 runtime",
                  "Verify and plan shared security inputs", PREPARE_UPLOAD}
+BUILD103_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview103.CAPTURES, *preview103.ADDITIONAL_CAPTURES)}
 BUILD102_SCOPE_STEP = "Verify the exact Build 102 protected scope"
 DOWNLOAD_LIMIT = 256 << 20
 
@@ -202,47 +204,64 @@ def read_preview(payload, source, tree, *, build=101):
         screenshots = receipt["screenshots"]
         expected_shots = BUILD102_PREVIEW_SHOTS if build == 102 else PREVIEW_SHOTS
         expected_tests = BUILD102_PREVIEW_TESTS if build == 102 else PREVIEW_TESTS
+        functional_tests = BUILD102_FUNCTIONAL_TESTS
+        if build == 103:
+            expected_shots = BUILD103_PREVIEW_SHOTS
+            expected_tests = preview103.SNAPSHOT_TESTS
+            functional_tests = preview103.FUNCTIONAL_TESTS
         require(receipt["schema"] == 1 and receipt["source"] == source and receipt["tree"] == tree
                 and receipt["result"] == "PASS" and isinstance(screenshots, dict)
                 and set(screenshots) == expected_shots, "Missing exact passing focused preview screenshots")
-        require(len(set(screenshots.values())) == len(screenshots), "Focused preview reused an image")
+        # Restoring concealment may legitimately reproduce the pre-reveal frame.
+        distinct = {f"{stem}.png" for stem in preview103.CAPTURES} if build == 103 else expected_shots
+        require(len({screenshots[name] for name in distinct}) == len(distinct), "Focused preview reused an image")
+        if build == 103:
+            for before, after in (("grid-cover-before", "grid-cover-top-row"), ("grid-inner-before", "grid-inner-top-row"),
+                                  ("widget-before", "widget-resized"), ("cover-before-reveal", "cover-after-reveal-before-conceal"),
+                                  ("cover-after-reveal-before-conceal", "cover-after-conceal")):
+                require(screenshots[before + ".png"] != screenshots[after + ".png"], "Unchanged interaction captures")
         for name, digest in screenshots.items():
             data = archive.read(name)
-            width = 790 if name.startswith("inner") or name == "desktop-mode.png" else 398
+            width = 790 if name.startswith(("inner", "grid-inner-")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398
+            # The drag test captures the Compose root, which can exclude system bars.
+            height = int.from_bytes(data[20:24], "big") if name.startswith("grid-") else 880
             require(len(data) >= 8192 and data.startswith(b"\x89PNG\r\n\x1a\n")
-                    and unpack(">II", data[16:24]) == (width, 880)
+                    and 0 < height <= 880 and unpack(">II", data[16:24]) == (width, height)
                     and sha256(data).hexdigest() == digest,
                     f"Focused preview screenshot bytes or viewport differ: {name}")
         reports = [member.filename for member in members if re.fullmatch(r"android-[1-9][0-9]*[.]xml", member.filename)]
-        if build == 102:
+        if build in (102, 103):
             functional = [member.filename for member in members
                           if re.fullmatch(r"functional-tests/(?:[^/]+/)*TEST-[^/]+[.]xml", member.filename)]
             app = receipt.get("debug_apk_sha256", "")
             instrumentation = receipt.get("test_apk_sha256", "")
             require(receipt.get("purpose") == "fictional Android preview"
                     and all(re.fullmatch(r"[a-f0-9]{64}", value) for value in (app, instrumentation))
-                    and app != instrumentation, "Missing Build 102 preview APK receipt")
+                    and app != instrumentation, f"Missing Build {build} preview APK receipt")
             expected_apks = (f"{app}  app/build/outputs/apk/debug/app-debug.apk\n"
                              f"{instrumentation}  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
-            require(archive.read("debug-inputs.sha256").decode() == expected_apks, "Build 102 preview APK receipts differ")
-            require(receipt.get("functional_tests") == sorted(BUILD102_FUNCTIONAL_TESTS)
-                    and receipt.get("snapshot_tests") == sorted(BUILD102_PREVIEW_TESTS),
-                    "Build 102 focused Android report inventory differs")
+            require(archive.read("debug-inputs.sha256").decode() == expected_apks, f"Build {build} preview APK receipts differ")
+            require(receipt.get("functional_tests") == sorted(functional_tests)
+                    and receipt.get("snapshot_tests") == sorted(expected_tests),
+                    f"Build {build} focused Android report inventory differs")
             require(receipt.get("android_reports") == {name: sha256(archive.read(name)).hexdigest()
                                                         for name in functional + reports},
-                    "Build 102 Android report hashes differ")
-            verify_preview_results(archive, functional, BUILD102_FUNCTIONAL_TESTS)
+                    f"Build {build} Android report hashes differ")
+            verify_preview_results(archive, functional, functional_tests)
         verify_preview_results(archive, reports, expected_tests)
         return sorted(screenshots)
 
 
 def preview(api, source, tree, *, build=101):
-    if build == 102:
+    if build in (102, 103):
         branch, workflow = BUILD102_PREVIEW_BRANCH, BUILD102_PREVIEW_WORKFLOW
         job_name, artifact, steps, upload = "preview", BUILD102_PREVIEW_ARTIFACT, BUILD102_PREVIEW_STEPS, BUILD102_PREVIEW_UPLOAD
+        if build == 103:
+            branch, workflow = "review/novaos-build103-preview", ".github/workflows/novaos-build103-preview.yml"
+            artifact = "novaos-build103-fictional-preview"
         endpoint = f"actions/workflows/{Path(workflow).name}/runs"
         runs = pages(api, endpoint, "workflow_runs", branch=branch, head_sha=source, event="push")["workflow_runs"]
-        require(len(runs) == 1, "Build 102 requires one authoritative exact-source focused run")
+        require(len(runs) == 1, f"Build {build} requires one authoritative exact-source focused run")
         run_id = runs[0]["id"]
     else:
         branch, workflow = PREVIEW_BRANCH, PREVIEW_WORKFLOW
