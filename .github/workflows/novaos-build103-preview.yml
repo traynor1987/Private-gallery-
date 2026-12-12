@@ -1,0 +1,87 @@
+name: NovaOS Build 103 focused Android acceptance
+on:
+  push:
+    branches: [review/novaos-build103-preview]
+permissions:
+  contents: read
+concurrency:
+  group: novaos-build103-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Prepare pinned Android 17 preview inputs
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build103-preview/android17-sdk.json
+      - name: Build the test-only package and run focused unit tests
+        run: |
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+            assembleDebug assembleDebugAndroidTest testDebugUnitTest \
+            --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
+            --tests '*WorkingStateTest' --tests '*DesktopLayoutTest' --tests '*ControlCentreLayoutTest' \
+            --tests '*LauncherCellGridTest' --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' \
+            -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
+            -Pkotlin.incremental=false --no-daemon --console=plain
+      - name: Prepare a disposable Android 17 emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Run focused Android UI checks and capture the fictional preview
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos-build103-preview
+          force-avd-creation: true
+          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/run_novaos_build103_preview.sh
+      - name: Retain verified Android UI results and fictional screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build103-fictional-preview
+          path: app/build/build103-preview/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain failed preview diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build103-fictional-preview-diagnostics
+          path: |
+            app/build/outputs/connected_android_test_additional_output/**/*.png
+            app/build/build103-preview/*.txt
+            app/build/build103-preview/debug-inputs.sha256
+            app/build/build103-preview/android17-sdk.json
+            app/build/build103-preview/functional-tests
+            app/build/outputs/androidTest-results/connected/debug
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 14

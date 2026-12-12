@@ -1,0 +1,9 @@
+{
+  "baseline": "2a1fc6bffb86ab89005394c9ab0db31e51b1e931",
+  "files": {
+    "app/build.gradle.kts": "6357b61efae4d64bbde37d0bae93ff6b8aeaee76d153ded4a7c36ce7306cc322",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "6ee3bf1ec2fd6d1fa6ef592dc5fb5ce0bc53615482eef23cf4723575fea328ba",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianInboxPolicy.kt": "c6a9303e718aa6c6942abcd55cbdb3ce743566f5a8c71973aa590c7c1174841c"
+  },
+  "schema": 1
+}

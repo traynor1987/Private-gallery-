@@ -4,6 +4,7 @@ set -euo pipefail
 case "${GITHUB_REF:-}" in
     refs/heads/review/novaos-build101-security) build=101 ;;
     refs/heads/review/novaos-build102-security) build=102 ;;
+    refs/heads/review/novaos-build103-security) build=103 ;;
     *) exit 1 ;;
 esac
 branch="refs/heads/review/novaos-build${build}-security"
@@ -15,7 +16,7 @@ repo=traynor1987/Private-gallery-
 [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]
 [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]
 [[ "$GITHUB_SHA" == "${GITHUB_WORKFLOW_SHA:-}" && "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
-if [[ "$build" == 102 ]]; then
+if [[ "$build" == 102 || "$build" == 103 ]]; then
     [[ "${GITHUB_ACTOR_ID:-}" == 16270479 ]]
 else
     [[ "$GITHUB_SHA" == "${NOVAOS_BUILD101_SOURCE:-}" && "${NOVAOS_BUILD101_TREE:-}" == "$(git rev-parse HEAD^{tree})" ]]

@@ -105,7 +105,7 @@ import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun NovaDesktopMode(host: NovaSystemHost) {
+internal fun NovaDesktopMode(host: NovaSystemHost, desktopExit: (() -> Unit)? = null) {
     val context = LocalContext.current
     val config = remember(context) { NovaSystemConfig(context, "desktop-mode") }
     val scope = rememberCoroutineScope()
@@ -142,7 +142,12 @@ internal fun NovaDesktopMode(host: NovaSystemHost) {
 
     val current = settings
     if (current == null) {
-        Text(notice ?: "Opening Desktop Mode…", Modifier.padding(16.dp))
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(24.dp)) {
+                Text(notice ?: "Opening Desktop Mode…")
+                if (desktopExit != null) TextButton(onClick = desktopExit) { Text("Exit desktop") }
+            }
+        }
         return
     }
     val layout = current.current
@@ -203,7 +208,11 @@ internal fun NovaDesktopMode(host: NovaSystemHost) {
         }
     }
 
-    Column(Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent { event ->
+    if (desktopExit != null) {
+        DesktopSurface(host, current, pinnedApps, personalApps, externalDisplays, busy, notice, focus,
+            onSave = { next -> save(next) }, onOpen = ::launchPinned,
+            onPlacement = { launchDestination = it }, onExit = desktopExit)
+    } else Column(Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyUp || !event.isAltPressed || !host.foregroundAllowed()) return@onPreviewKeyEvent false
         val preset = when (event.key) {
             Key.One -> DesktopPreset.PRODUCTIVITY

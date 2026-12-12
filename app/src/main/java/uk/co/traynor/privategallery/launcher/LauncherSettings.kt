@@ -163,7 +163,10 @@ internal fun LauncherSettings(
                             LauncherToggle("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
                             }
-                            LauncherToggle("Show large Home heading", state.homeOptions.showHeading) { shown ->
+                            LauncherToggle("Show launcher header", state.homeOptions.showHeader) { shown ->
+                                actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeader = shown)))
+                            }
+                            LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
                             }
                             LauncherToggle("Show Sanctuary banner on Home", state.homeOptions.showSanctuaryBanner) { shown ->
@@ -203,10 +206,11 @@ internal fun LauncherSettings(
                     }
 
                     LauncherSettingsCategory.GESTURES -> item {
-                        LauncherOptions("Open NovaOS gesture", LauncherGesture.entries, state.workspaceGesture, {
+                        LauncherOptions("Home gesture", LauncherGesture.entries, state.workspaceGesture, {
                             actions.save(state.copy(workspaceGesture = it))
                         })
-                        Text("Use the selected gesture in the empty area below the Home grid.", style = MaterialTheme.typography.bodySmall)
+                        Text("Swipe down on a Home page or a Nova panel title for Nova Notification Centre. The top edge stays with Android.",
+                            style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         NovaNavigationHapticsSetting()
                     }

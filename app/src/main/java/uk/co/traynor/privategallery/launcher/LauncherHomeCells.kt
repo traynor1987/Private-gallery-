@@ -12,7 +12,11 @@ internal val SHORTCUT_SPAN = LauncherCellSpan(1, 1)
 internal val LauncherCellRect.cell get() = LauncherCell(column, row)
 
 internal fun launcherHomeRowHeight(appearance: LauncherAppearance): Int =
-    if (appearance.iconSize == LauncherIconSize.LARGE && appearance.labels) 98 else 82
+    when {
+        !appearance.labels -> 82
+        appearance.iconSize == LauncherIconSize.LARGE -> 108
+        else -> 96
+    }
 
 internal data class LauncherHomePage(
     val grid: LauncherCellGrid,
@@ -115,18 +119,29 @@ internal fun NovaLauncherState.placeShortcut(
     item: LauncherItem,
     source: LauncherSlot?,
     drop: LauncherDrop,
+    visible: (LauncherItem) -> Boolean = { true },
 ): NovaLauncherState {
     if (homeOptions.layoutLocked && (drop.slot.page != null || source?.page != null)) return this
     if (dockOptions.locked && (drop.slot.page == null || source?.let { it.page == null } == true)) return this
     val page = drop.slot.page
     val cell = drop.cell
+    var current = positionedLayout(wide, setOfNotNull(source?.page, page))
     if (page != null && cell != null) {
         if (page !in layout(wide).pages.indices || cell.row >= MAX_HOME_CELL_ROWS) return this
         val geometry = homePage(wide, page)
         val sourceIndex = source?.takeIf { it.page == page }?.index
-        if (!geometry.grid.canPlace(cell.rect(), geometry.occupied(exceptShortcut = sourceIndex))) return this
+        if (cell.rect() !in geometry.grid || geometry.widgets.values.any { it.overlaps(cell.rect()) }) return this
+        val occupant = geometry.shortcuts.indexOf(cell.rect())
+        if (occupant >= 0 && occupant != sourceIndex) {
+            val items = current.pages[page]
+            if (visible(items[occupant])) return this
+            // A missing app or filtered shortcut looks empty. Preserve it at the vacated
+            // position, or let the next projection find space for an incoming drag.
+            val cells = current.pageCells.getValue(page).toMutableList()
+            cells[occupant] = sourceIndex?.let { cells.getOrNull(it) }
+            current = current.withPageItems(page, items, cells)
+        }
     }
-    val current = positionedLayout(wide, setOfNotNull(source?.page, page))
     val next = current.dropLauncherItem(item, source, drop)
     return if (current == next) this else withLayout(wide, next)
 }

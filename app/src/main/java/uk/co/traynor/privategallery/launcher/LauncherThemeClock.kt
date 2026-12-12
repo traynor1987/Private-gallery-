@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,7 @@ internal fun LauncherThemeClock(
     appearance: LauncherAppearance,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -60,6 +62,20 @@ internal fun LauncherThemeClock(
     val frame = modifier.fillMaxWidth().testTag("launcher-theme-clock-${look.name.lowercase(Locale.ROOT)}")
     val timeStyle = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium
     val dateStyle = MaterialTheme.typography.bodyMedium
+
+    if (singleLine) {
+        val rounded = look == LauncherLook.ROUNDED
+        Surface(frame, shape = RoundedCornerShape(16.dp),
+            color = if (rounded) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF101B2D),
+            contentColor = if (rounded) MaterialTheme.colorScheme.onSurface else Color.White) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(time, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(date, style = dateStyle)
+            }
+        }
+        return
+    }
 
     when (look) {
         LauncherLook.NOVA -> Column(

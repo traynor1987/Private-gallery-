@@ -30,6 +30,17 @@ internal fun GuardianInboxRow.mayShowWhatsUpBody(): Boolean =
         patterns.orEmpty().none { it == NovaBrainPattern.THREAT || it == NovaBrainPattern.INSULT || it == NovaBrainPattern.HOSTILE_COMMAND } &&
         assessmentReason != GuardianAssessmentReason.CONCERNING_CUE && noticeKind() == GuardianNoticeKind.LOW
 
+/** Only the authenticated thread can opt in to unflagged, low-context captures.
+ * Previews and automatic notifications still require the ordinary low-risk decision. */
+internal fun GuardianInboxRow.mayOpenInWhatsUpThread(): Boolean =
+    mayShowWhatsUpBody() || (
+        section in setOf(GuardianInboxSection.READY, GuardianInboxSection.HISTORY) &&
+            remainingMillis == 0L && !whatsUpHeld && assessment == GuardianAssessment.UNCERTAIN &&
+            assessmentReason == GuardianAssessmentReason.INSUFFICIENT_CONTEXT &&
+            originalAssessment != GuardianAssessment.UPSETTING && patterns.orEmpty().isEmpty() &&
+            (ownerLabel == null || ownerLabel == GuardianAssessment.LOW_RISK)
+        )
+
 internal data class GuardianInboxCounts(
     val pending: Int, val ready: Int, val cooling: Int, val protected: Int, val history: Int,
     val refreshAfterMillis: Long?,

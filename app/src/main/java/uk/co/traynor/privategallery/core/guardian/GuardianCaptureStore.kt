@@ -762,14 +762,19 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     /** Automatic display requires a current low-risk decision. Explicit review has its own flow. */
     fun whatsUpSafeBodies(ids: Set<String>, days: Int, now: GuardianInboxClock, maxLength: Int = 2048): Map<String, String> =
-        synchronized(lock) {
+        whatsUpThreadBodies(ids, days, now, emptySet(), maxLength)
+
+    fun whatsUpThreadBodies(
+        ids: Set<String>, days: Int, now: GuardianInboxClock, opened: Set<String>, maxLength: Int = 2048,
+    ): Map<String, String> = synchronized(lock) {
             require(maxLength in 1..2048)
             if (ids.isEmpty()) return@synchronized emptyMap()
             buildMap {
                 for (stored in retainedRows(days, now.wall)) {
                     val id = stored.getString("id")
-                    if (id in ids && !stored.optBoolean("deleted") && !stored.has("hold") &&
-                        inboxRow(stored, now, days).mayShowWhatsUpBody()) {
+                    if (id !in ids || stored.optBoolean("deleted") || stored.has("hold")) continue
+                    val current = inboxRow(stored, now, days)
+                    if (current.mayShowWhatsUpBody() || (id in opened && current.mayOpenInWhatsUpThread())) {
                         put(id, stored.getString("text").take(maxLength).trimEnd(Char::isHighSurrogate))
                     }
                 }

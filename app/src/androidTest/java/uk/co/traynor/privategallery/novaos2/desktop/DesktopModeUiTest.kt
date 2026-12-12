@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,6 +37,7 @@ import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
+import uk.co.traynor.privategallery.novaos2.NovaDesktopHome
 import uk.co.traynor.privategallery.novaos2.NovaDesktopMode
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.NovaSystemHost
@@ -164,10 +166,43 @@ class DesktopModeUiTest {
         } finally { config.clear() }
     }
 
+    @Test fun desktopStartPinsPersistByWorkspaceAndTaskbarDispatchesTheSelectedComponent() {
+        val config = NovaSystemConfig(compose.activity, "desktop-mode")
+        config.clear()
+        val viewer = LauncherApp("example.desktop/.Viewer", "example.desktop", "Viewer")
+        var opened: LauncherApp? = null
+        var exited = false
+        val host = desktopHost(true, apps = listOf(viewer), launch = { opened = it; true }) {}
+        try {
+            compose.setContent { MaterialTheme { NovaDesktopHome(host) { exited = true } } }
+            val taskbar = compose.onNodeWithTag("desktop-taskbar")
+            compose.waitUntil(10_000) { taskbar.isDisplayed() }
+            compose.onNodeWithContentDescription("Start menu").performClick()
+            compose.onNodeWithContentDescription("Pin Viewer").performClick()
+            compose.waitUntil(10_000) { compose.onNodeWithContentDescription("Unpin Viewer").isDisplayed() }
+            assertEquals(listOf(viewer.component), DesktopSettings.decode(config.read()).current.pins)
+            compose.onNodeWithContentDescription("Start menu").performClick()
+            val pinned = compose.onNodeWithContentDescription("Open Viewer from taskbar")
+            pinned.performClick()
+            compose.runOnIdle { assertEquals(viewer, opened) }
+            compose.onNodeWithText("Productivity").performClick()
+            compose.onNodeWithText("Gaming").performClick()
+            compose.waitUntil(10_000) { DesktopSettings.decode(config.read()).preset == DesktopPreset.GAMING }
+            compose.waitUntil(10_000) { !pinned.isDisplayed() }
+            taskbar.assertIsDisplayed()
+            compose.onNodeWithText("Gaming").performClick()
+            compose.onNodeWithText("Productivity").performClick()
+            compose.waitUntil(10_000) { pinned.isDisplayed() }
+            compose.onNodeWithContentDescription("Exit desktop").performClick()
+            compose.runOnIdle { assertTrue(exited) }
+        } finally { config.clear() }
+    }
+
     private fun desktopHost(
         wide: Boolean,
         apps: List<LauncherApp> = emptyList(),
         foreground: () -> Boolean = { true },
+        launch: (LauncherApp) -> Boolean = { false },
         placed: (LauncherApp, DesktopPlacement) -> Boolean = { _, _ -> false },
         openApp: (NovaCoreApp) -> Unit,
     ) = NovaSystemHost(
@@ -177,6 +212,6 @@ class DesktopModeUiTest {
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> }),
         wide = wide, available = setOf(NovaSystemId.DESKTOP), onBack = {}, open = { false },
-        platform = LauncherNovaSystemsActions(foreground, { false }, { app -> openApp(app); true }, { false }, { false }, placed),
+        platform = LauncherNovaSystemsActions(foreground, launch, { app -> openApp(app); true }, { false }, { false }, placed),
     )
 }

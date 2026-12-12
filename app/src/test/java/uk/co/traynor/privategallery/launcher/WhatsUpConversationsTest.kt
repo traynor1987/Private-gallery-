@@ -14,6 +14,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIdentity
 import uk.co.traynor.privategallery.core.guardian.NovaBrainPattern
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
+import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 
 class WhatsUpConversationsTest {
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
@@ -177,6 +178,33 @@ class WhatsUpConversationsTest {
         assertEquals(setOf(first.id, second.id), forOneSource.messages.map { it.id }.toSet())
         val ambiguous = whatsUpConversationEntries(listOf(first, second, alias), true).single()
         assertEquals(setOf(first.id, second.id, alias.id), ambiguous.messages.map { it.id }.toSet())
+    }
+
+    @Test fun authenticatedThreadVisibilityExcludesMandatoryRestrictionsAndInferredAccounts() {
+        val person = main.copy(conversation = "person-key:fixture")
+        val direct = row("old", 1, GuardianInboxSection.HISTORY, person).copy(
+            assessment = GuardianAssessment.UNCERTAIN, assessmentReason = GuardianAssessmentReason.INSUFFICIENT_CONTEXT,
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)),
+        )
+        assertFalse(direct.mayShowWhatsUpBody())
+        assertTrue(direct.mayOpenInWhatsUpThread())
+        listOf(
+            direct.copy(whatsUpHeld = true), direct.copy(remainingMillis = 100),
+            direct.copy(originalAssessment = GuardianAssessment.UPSETTING),
+            direct.copy(assessment = GuardianAssessment.UPSETTING), direct.copy(ownerLabel = GuardianAssessment.UPSETTING),
+            direct.copy(assessmentReason = GuardianAssessmentReason.CONCERNING_CUE),
+            direct.copy(section = GuardianInboxSection.PROTECTED), direct.copy(section = GuardianInboxSection.PENDING),
+            direct.copy(patterns = setOf(NovaBrainPattern.THREAT)),
+        ).forEach { assertFalse(it.mayOpenInWhatsUpThread()) }
+
+        val inferred = direct.copy(id = "legacy", captureAccount = null)
+        val dualCapture = direct.copy(id = "dual", conversation = person.copy(profile = 2), captureAccount = "DUAL_MESSENGER")
+        val conversations = whatsUpConversationEntries(listOf(direct, inferred, dualCapture), true)
+        val trusted = setOf(GuardianTrustedContactKey(person, "MAIN_WHATSAPP"))
+        val primary = conversations.single { direct.id in it.sourceIds }
+        assertEquals(setOf(direct.id), primary.openedIds(trusted, emptySet()))
+        assertEquals(setOf(inferred.id), primary.openedIds(emptySet(), setOf(inferred.id, dualCapture.id)))
+        assertTrue(conversations.single { dualCapture.id in it.sourceIds }.openedIds(trusted, emptySet()).isEmpty())
     }
 
     @Test fun cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold() {

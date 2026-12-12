@@ -138,6 +138,7 @@ internal object LauncherLayoutCodec {
         if (state.homeOptions != LauncherHomeOptions()) root.put("homeOptions", JSONObject()
             .put("layoutLocked", state.homeOptions.layoutLocked)
             .put("showHeading", state.homeOptions.showHeading)
+            .apply { if (!state.homeOptions.showHeader) put("showHeader", false) }
             .put("showSanctuaryBanner", state.homeOptions.showSanctuaryBanner))
 
         if (!portable) {
@@ -247,9 +248,10 @@ internal object LauncherLayoutCodec {
                 LauncherNewAppPlacement.valueOf(root.string("newAppPlacement"))
             } else LauncherNewAppPlacement.LIBRARY_ONLY,
             homeOptions = if (root.has("homeOptions")) root.getJSONObject("homeOptions").let { home ->
-                home.requireKeys(setOf("layoutLocked", "showHeading", "showSanctuaryBanner"))
+                home.requireKeys(setOf("layoutLocked", "showHeading", "showSanctuaryBanner") +
+                    setOf("showHeader").filter(home::has))
                 LauncherHomeOptions(home.boolean("layoutLocked"), home.boolean("showHeading"),
-                    home.boolean("showSanctuaryBanner"))
+                    home.boolean("showSanctuaryBanner"), !home.has("showHeader") || home.boolean("showHeader"))
             } else LauncherHomeOptions(),
         )
         // Local Code 73 state predates the dock options. Preserve intentional duplicates in

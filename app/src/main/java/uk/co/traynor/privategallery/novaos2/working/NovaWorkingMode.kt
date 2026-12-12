@@ -166,6 +166,9 @@ internal fun NovaWorkingMode(host: NovaSystemHost) {
     val scheduledDay = current.eligibleSchedule(localNow)
     val duration = session?.duration(clock.wallMillis, clock.elapsedMillis)
     val driving = session?.driving == true
+    LaunchedEffect(driving, foreground) {
+        if (driving && foreground) host.enterEnvironment?.invoke(LauncherEnvironment.DRIVING)
+    }
     val monitoredVehicle = current.vehicle?.identifier?.takeUnless { driving }
     val vehicleSignal by key(monitoredVehicle, foreground, vehiclePermissionRevision, lifecycleState) {
         workingVehicleSignal(monitoredVehicle, vehiclePermissionRevision, host.foregroundAllowed)

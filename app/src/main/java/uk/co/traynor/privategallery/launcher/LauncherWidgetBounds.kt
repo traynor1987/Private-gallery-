@@ -1,0 +1,45 @@
+package uk.co.traynor.privategallery.launcher
+
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
+import kotlin.math.ceil
+
+/** Android supplies pixel dimensions for provider content. Host dimensions include framework
+ * padding, which updateAppWidgetSize removes when it advertises the content size. */
+internal class LauncherWidgetBounds(context: Context, info: AppWidgetProviderInfo) {
+    private val padding = AppWidgetHostView.getDefaultPaddingForWidget(context, info.provider, null)
+    val horizontal = Axis(info.minWidth, info.minResizeWidth, info.maxResizeWidth, info.targetCellWidth,
+        info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0, padding.left + padding.right)
+    val vertical = Axis(info.minHeight, info.minResizeHeight, info.maxResizeHeight, info.targetCellHeight,
+        info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0, padding.top + padding.bottom)
+
+    class Axis(
+        private val initial: Int,
+        minResize: Int,
+        maxResize: Int,
+        private val target: Int,
+        private val resizable: Boolean,
+        private val padding: Int,
+    ) {
+        private val minimum = if (resizable && minResize > 0) minResize else initial
+        private val maximum = maxResize.takeIf { resizable && it > 0 && it >= minimum }
+
+        fun hostSize(available: Int): Int {
+            val content = (available - padding).coerceIn(minimum.coerceAtLeast(1), maximum ?: Int.MAX_VALUE)
+            return content + padding
+        }
+
+        fun spans(cellPixels: Float, count: Int, saved: Int?): List<Int> {
+            fun cells(content: Int) = ceil((content + padding) / cellPixels).toInt().coerceAtLeast(1)
+            val first = cells(minimum)
+            // The last cell can be partly occupied when the provider's maximum falls between cells.
+            val last = maximum?.let { minOf(count, cells(it)) } ?: count
+            if (saved != null && !resizable) return listOf(saved)
+            if (last < first) return listOfNotNull(saved)
+            val preferred = maxOf(cells(initial), target).coerceIn(first, last)
+            if (!resizable) return listOf(preferred)
+            return (listOf(saved ?: preferred) + (first..last)).distinct()
+        }
+    }
+}
