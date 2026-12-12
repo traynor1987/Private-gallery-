@@ -1038,7 +1038,7 @@ internal fun LauncherHome(
                         }
                         val pageScroll = rememberScrollState()
                         val widgetTouch = remember { WidgetTouchOrigin() }
-                        Box(Modifier.weight(1f).fillMaxWidth().novaNotificationSwipe(
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().novaNotificationSwipe(
                             enabled = activePage && gestures.drag == null && gestures.menu == null,
                             atTop = { !pageScroll.canScrollBackward && !pager.isScrollInProgress },
                             widgetTouch = widgetTouch,
@@ -1056,6 +1056,7 @@ internal fun LauncherHome(
                             val widgets = state.widgets.filter { widget ->
                                 widget.wide == (wide && state.separateDisplays) && widget.page == index
                             }
+                            val pageHeight = maxHeight
                             val geometry = remember(state, wide, index) { state.homePage(wide, index) }
                             val expandedFolders = widgets.isEmpty() && index !in layout.pageCells &&
                                 items.any { it is LauncherItem.SmartFolder } &&
@@ -1149,9 +1150,18 @@ internal fun LauncherHome(
                                 }
                             } else {
                                 Column(pageModifier) {
-                                    if (showClock) LauncherThemeClock(appearance, compact, Modifier.padding(
-                                        top = if (compact) 6.dp else 18.dp, bottom = if (compact) 10.dp else 20.dp,
-                                    ))
+                                    if (showClock) {
+                                        // Keep the first shortcut row in reach below tall widgets. Measure the
+                                        // page after the header, Sanctuary banner, dock and insets are reserved.
+                                        val firstRow = geometry.shortcuts.minOfOrNull { it.row } ?: 0
+                                        val gridHeight = (launcherHomeRowHeight(appearance) * (firstRow + 1)).dp
+                                        val inlineClock = wide && widgets.isNotEmpty() && firstRow > 0 &&
+                                            gridHeight + 152.dp > pageHeight
+                                        LauncherThemeClock(appearance, compact, Modifier.padding(
+                                            top = if (inlineClock) 2.dp else if (compact) 6.dp else 18.dp,
+                                            bottom = if (inlineClock) 4.dp else if (compact) 10.dp else 20.dp,
+                                        ), singleLine = inlineClock)
+                                    }
                                     content(Modifier.weight(1f))
                                 }
                             }
