@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -205,9 +206,10 @@ private fun WidgetTargetGrid(
         val height = rowHeight * span.rows
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         val density = LocalDensity.current
-        val size = with(density) { Offset(cellWidth.toPx(), rowHeight.toPx()) }
+        val cellSize = with(density) { Offset(cellWidth.toPx(), rowHeight.toPx()) }
         val latestPreview by rememberUpdatedState(preview)
         val latestChange by rememberUpdatedState(onChange)
+        val latestSelect by rememberUpdatedState(onSelect)
         val handles = buildList {
             add(WidgetDrag.MOVE)
             if (sizes.any { it.rows == span.rows && it.columns != span.columns }) addAll(listOf(WidgetDrag.START, WidgetDrag.END))
@@ -227,7 +229,18 @@ private fun WidgetTargetGrid(
             Box(Modifier.offset(horizontal, vertical).size(16.dp)
                 .background(colors.primary, CircleShape)
                 .semantics { contentDescription = handle.label }
-                .pointerInput(handle, grid, occupied, sizes, size, rightToLeft) {
+                // A grip overlays the cell below it. Preserve taps on that cell while
+                // reserving actual drags for the move and resize gesture detector.
+                .pointerInput(horizontal, vertical, firstRow, grid, occupied, span, cellSize, rightToLeft) {
+                    detectTapGestures { point ->
+                        val x = horizontal.toPx() + if (rightToLeft) this.size.width - point.x else point.x
+                        val y = vertical.toPx() + point.y
+                        if (x < 0f || y < 0f) return@detectTapGestures
+                        val cell = LauncherCell((x / cellSize.x).toInt(), firstRow + (y / cellSize.y).toInt())
+                        if (grid.canPlace(cell.rect(span), occupied)) latestSelect(cell)
+                    }
+                }
+                .pointerInput(handle, grid, occupied, sizes, cellSize, rightToLeft) {
                     var original = latestPreview
                     var distance = Offset.Zero
                     detectDragGestures(
@@ -235,8 +248,8 @@ private fun WidgetTargetGrid(
                         onDrag = { change, delta ->
                             change.consume()
                             distance += delta
-                            val dx = (distance.x / size.x).roundToInt() * if (rightToLeft) -1 else 1
-                            val dy = (distance.y / size.y).roundToInt()
+                            val dx = (distance.x / cellSize.x).roundToInt() * if (rightToLeft) -1 else 1
+                            val dy = (distance.y / cellSize.y).roundToInt()
                             val candidate = handle.change(original, dx, dy)
                             if (candidate != null && candidate.span in sizes && grid.canPlace(candidate, occupied)) latestChange(candidate)
                         },

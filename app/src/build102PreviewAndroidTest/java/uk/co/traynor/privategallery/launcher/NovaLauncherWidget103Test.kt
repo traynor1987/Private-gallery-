@@ -69,10 +69,12 @@ class NovaLauncherWidget103Test {
                 compose.onNodeWithTag("launcher-layout-editor").performScrollToNode(hasTestTag(tile))
                 compose.onNodeWithTag(tile).performClick()
                 compose.onNodeWithText("3 × 2").performScrollTo().performClick()
-                compose.onNodeWithContentDescription("Column 2, row 2").performClick()
+                compose.onNodeWithContentDescription("Column 2, row 2").assertIsEnabled().performTouchInput { click(center) }
                 compose.onNodeWithText("Apply").performClick()
                 val moved = widget.copy(footprint = LauncherCell(1, 1).rect(LauncherCellSpan(3, 2)))
-                compose.waitUntil(5_000) { store.read().widgets == listOf(moved) }
+                compose.waitForIdle()
+                val actual = store.read().widgets.single()
+                check(actual == moved) { "Expected ${moved.footprint}, saved ${actual.footprint}, same binding: ${actual.id == widget.id}" }
                 compose.onNodeWithTag("launcher-layout-editor").performScrollToIndex(0)
                 compose.onNodeWithText("Done").performClick()
                 verifyHost(scenario, moved, "widget-resized", 398)
