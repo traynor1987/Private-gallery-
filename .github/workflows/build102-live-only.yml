@@ -1,0 +1,53 @@
+name: Build 102 live updater verification only
+on:
+  push:
+    branches: [verify/build102-live-updater-48978624712]
+    paths: [.github/workflows/build102-live-only.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '3db325f4b71187fa3e3e7bebc3d8ad72365c4440', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Pin published release and assets from run 48978624712
+        run: |
+          mkdir -p "$RUNNER_TEMP/novaos102-publication"
+          cat > "$RUNNER_TEMP/novaos102-publication/candidate.json" <<'JSON'
+          {"previous_release_id":478231194,"tag":"v2.2.0","version_code":102,"baseline_code":101,"baseline_sha256":"a21be5ca9de68623e31674f61272631e8f13e8c7024569a302db59abf78566f4","source":"2a1fc6bffb86ab89005394c9ab0db31e51b1e931","apk_sha256":"3830aa2755567f9492c539acdec4b75f761c72251ea44cda8bb40169c8689edb","release_id":479510827,"asset_sha256":{"private-gallery-release.apk":"3830aa2755567f9492c539acdec4b75f761c72251ea44cda8bb40169c8689edb","private-gallery-release.apk.sha256":"aa79637ef991b1c41a7e79bfbc4bd5a761a5b4fa43d84b733f075a61c0f631e9","private-gallery-release.metadata.json":"51724969e3b8ba660cb42422a2eaed8f0a6619ddcb6f0176e280b0f7a0c5818d"}}
+          JSON
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify the authentic Build 101 updater against the live stable feed
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos102-publication/candidate.json" --output "$RUNNER_TEMP/novaos102-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build102-live-updater-evidence
+          path: ${{ runner.temp }}/novaos102-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos102-publication" "$RUNNER_TEMP/novaos102-live" "$RUNNER_TEMP/authentic-build101.apk"
