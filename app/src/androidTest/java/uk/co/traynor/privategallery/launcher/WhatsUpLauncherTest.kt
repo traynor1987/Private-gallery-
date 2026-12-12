@@ -283,7 +283,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-overview").assertIsDisplayed()
             }
         } finally {
-            check(prefs.edit().clear().commit())
+            check(prefs.edit().remove("opening").remove("last_overview").commit())
             store.setWhatsUpContactTrusted(setOf(key), false)
         }
     }
@@ -438,12 +438,25 @@ class WhatsUpLauncherTest {
         val baseline = launcher.read()
         val defaultHome = launcher.askForDefaultHome()
         val previousCapture = screenshotPreference.isAllowed
+        // Several tests switch tabs. Restore both display choices after the activity exits
+        // so the next test sees the original installation, even in a shared shard.
+        val display = context.getSharedPreferences(WHATS_UP_DISPLAY, android.content.Context.MODE_PRIVATE)
+        val opening = display.getString("opening", null)
+        val overview = if (display.contains("last_overview")) display.getBoolean("last_overview", false) else null
         check(store.inboxRows(7, guardianInboxClock(context)).isEmpty()) { "Provide a disposable, empty Android test installation." }
         withSyntheticCredentialCleanup(keyguard, pin, ::shell,
             { instrumentation.runOnMainSync { inbox?.finish() } },
             { store.clear() }, { check(launcher.save(baseline)) },
             { check(launcher.setAskForDefaultHome(defaultHome)) },
             { check(screenshotPreference.setAllowed(previousCapture)) },
+            {
+                val edit = display.edit().putString("opening", opening)
+                if (overview == null) edit.remove("last_overview") else edit.putBoolean("last_overview", overview)
+                check(edit.commit())
+                check(display.getString("opening", null) == opening)
+                check(display.contains("last_overview") == (overview != null))
+                if (overview != null) check(display.getBoolean("last_overview", !overview) == overview)
+            },
         ) {
             check(screenshotPreference.setAllowed(false))
             assertTrue(shell("locksettings set-pin $pin").contains("Pin set", ignoreCase = true))
