@@ -3,6 +3,7 @@ set -u
 if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos100-whats-up-pr-first-checks-v11 ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@* ||
       "${GITHUB_REF:-}" == refs/heads/review/novaos-build101-security ||
+      "${GITHUB_REF:-}" == refs/heads/review/novaos-build102-security ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@* ]]; then
     bash scripts/verify_novaos_fixture_context.sh vpn || exit 1
 else

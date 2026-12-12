@@ -86,7 +86,7 @@ internal fun LauncherIconMenu(
                     add(LauncherMenuAction("Edit smart folder", Icons.Default.Edit) { onEditSmartFolder(source, item) })
                 }
                 add(LauncherMenuAction(if (source.page == null) "Remove from dock" else "Remove from this page", Icons.Default.Close) {
-                    save(layout.withItemsAt(source.page, original.filterIndexed { index, _ -> index != source.index }))
+                    save(layout.withoutItemAt(source))
                 })
             }
         }

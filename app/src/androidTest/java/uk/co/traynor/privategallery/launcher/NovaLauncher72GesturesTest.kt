@@ -65,20 +65,17 @@ class NovaLauncher72GesturesTest {
         val store = NovaLauncherStore(compose.activity)
         val before = store.read()
         try {
+            assertTrue(store.save(state))
             showLauncher(actions.copy(save = { next ->
                 store.save(next).also { if (it) state = next }
             }))
-            val source = app(phone).fetchSemanticsNode().boundsInRoot
-            val target = app(music).fetchSemanticsNode().boundsInRoot
-            app(phone).performTouchInput {
-                down(center)
-                advanceEventTime(800)
-                moveBy(Offset(target.right - target.width * .10f, target.center.y) - source.center)
-                up()
-            }
+            val column = state.homeGrid(wide = false).columns - 1
+            movePhoneToCoverColumn(column)
             compose.onNodeWithTag("launcher-icon-menu").assertDoesNotExist()
             compose.runOnIdle {
-                assertEquals(listOf(musicItem, phoneItem), NovaLauncherStore(compose.activity).read().cover.pages.single())
+                val reopened = NovaLauncherStore(compose.activity).read().cover
+                assertEquals(listOf(phoneItem, musicItem), reopened.pages.single())
+                assertEquals(listOf(LauncherCell(column, 0), LauncherCell(1, 0)), reopened.pageCells.getValue(0))
             }
         } finally {
             assertTrue(store.save(before))
@@ -91,16 +88,14 @@ class NovaLauncher72GesturesTest {
                 NovaLauncherScreen(state, listOf(phone, music), emptyList(), emptyMap(), true, false, actions)
             }
         }
-        val source = app(phone).fetchSemanticsNode().boundsInRoot
-        val target = app(music).fetchSemanticsNode().boundsInRoot
-        assertTrue(source.center.x > target.center.x)
-        app(phone).performTouchInput {
-            down(center)
-            advanceEventTime(800)
-            moveBy(Offset(target.left + target.width * .10f, target.center.y) - source.center)
-            up()
+        assertTrue(app(phone).fetchSemanticsNode().boundsInRoot.center.x > app(music).fetchSemanticsNode().boundsInRoot.center.x)
+        val column = state.homeGrid(wide = false).columns - 1
+        movePhoneToCoverColumn(column, rightToLeft = true)
+        compose.runOnIdle {
+            assertEquals(listOf(phoneItem, musicItem), state.cover.pages.single())
+            assertEquals(listOf(LauncherCell(column, 0), LauncherCell(1, 0)), state.cover.pageCells.getValue(0))
         }
-        compose.runOnIdle { assertEquals(listOf(musicItem, phoneItem), state.cover.pages.single()) }
+        assertTrue(app(phone).fetchSemanticsNode().boundsInRoot.center.x < app(music).fetchSemanticsNode().boundsInRoot.center.x)
     }
 
     @Test fun drawerHoldAndMoveCanDropOntoAnEmptyHomePage() {
@@ -199,6 +194,20 @@ class NovaLauncher72GesturesTest {
 
     private fun showLauncher(uiActions: LauncherUiActions = actions) = compose.setContent {
         NovaLauncherScreen(state, listOf(phone, music), emptyList(), emptyMap(), true, false, uiActions)
+    }
+
+    private fun movePhoneToCoverColumn(column: Int, rightToLeft: Boolean = false) {
+        val columns = state.homeGrid(wide = false).columns
+        val displayedColumn = if (rightToLeft) columns - 1 - column else column
+        val grid = compose.onNodeWithTag("launcher-home-cell-grid").fetchSemanticsNode().boundsInRoot
+        val source = app(phone).fetchSemanticsNode().boundsInRoot.center
+        val target = Offset(grid.left + grid.width * (displayedColumn + .5f) / columns, source.y)
+        app(phone).performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            moveBy(target - source)
+            up()
+        }
     }
 
     private fun app(app: LauncherApp) = compose.onNodeWithTag("launcher-app-${app.component}")

@@ -4,13 +4,13 @@ package uk.co.traynor.privategallery.novaos2
 internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
     add(NovaSystemFeature(NovaSystemId.THEMES, "Themes Studio", "Preview and save Home appearance for both displays.") { NovaThemesStudio(it) })
 
-    // WORKING
+    add(NovaSystemFeature(NovaSystemId.WORKING, "Working Mode", "Track shifts and open the driving dashboard.") { NovaWorkingMode(it) })
 
     add(NovaSystemFeature(NovaSystemId.CONTROL, "Control Centre", "Device controls and safe notification status.") { NovaControlCentre(it) })
 
     // LOCK
 
-    // DESKTOP
+    add(NovaSystemFeature(NovaSystemId.DESKTOP, "Desktop Mode", "Arrange app shortcuts and workspace panels.") { NovaDesktopMode(it) })
 
     // HEALTH
 

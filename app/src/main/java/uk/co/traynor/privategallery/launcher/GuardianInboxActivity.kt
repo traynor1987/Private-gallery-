@@ -77,6 +77,9 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpBodies by mutableStateOf(emptyMap<String, String>())
     private var whatsUpVisible by mutableStateOf(emptySet<String>())
     private var whatsUpReveal by mutableStateOf<Pair<String, String>?>(null)
+    private var whatsUpTrusted by mutableStateOf(emptySet<GuardianTrustedContactKey>())
+    private var whatsUpAlertRouting by mutableStateOf(GuardianAlertRouting.SMART)
+    private var whatsUpConcealed by mutableStateOf(emptyMap<WhatsUpConversationKey, Set<String>>())
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
@@ -129,6 +132,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var expiry: Job? = null
     private var countdown: Job? = null
     private var linkedMessageId: String? = null
+    private var whatsUpLinkedMessageId: String? = null
 
     private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val requested = authenticationPending
@@ -188,9 +192,11 @@ class GuardianInboxActivity : ComponentActivity() {
         safeCentre = !whatsUp && intent.getBooleanExtra(SAFE_CENTRE, false)
         linkedMessageId = if (whatsUp) null else intent.getStringExtra(LINKED_MESSAGE)
         intent.removeExtra(LINKED_MESSAGE)
+        whatsUpLinkedMessageId = if (whatsUp) intent.getStringExtra(WHATS_UP_LINKED_MESSAGE)
+            ?.takeIf { it.length == 64 && it.all { character -> character in '0'..'9' || character in 'a'..'f' } } else null
         showSenders = privacy.getBoolean("authenticated_sender_names", true)
         screenshotPolicy = AuthenticatedScreenCapture(this,
-            authorized = { canReview() && !diagnostic },
+            authorized = { canReview() && !diagnostic && (!whatsUp || whatsUpSanctuary.current.value == null) },
             onProtectionFailed = { lock(protectWindow = false); finish() })
         screenshotPolicy.start()
         selected = GuardianInboxSection.entries.firstOrNull { it.name == intent.getStringExtra(SECTION) }
@@ -202,7 +208,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 return@setContent
             }
             val displayAuthorized = authenticated && !deviceLocked() && !diagnostic
-            SideEffect { if (displayAuthorized) screenshotPolicy.contentCommitted() else screenshotPolicy.protect() }
+            SideEffect { updateCaptureAfterComposition(displayAuthorized) }
             GuardianTheme {
                 Surface(Modifier.fillMaxSize(), color = GuardianNavy, contentColor = GuardianPrimary) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -427,6 +433,8 @@ class GuardianInboxActivity : ComponentActivity() {
             closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
             whatsUpReadIds = emptySet()
+            whatsUpTrusted = emptySet()
+            whatsUpConcealed = emptyMap()
         }
         cloudConversations = emptySet()
         operation?.cancel()
@@ -493,6 +501,13 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private fun canReview() = authenticated && !deviceLocked() && whatsUpAllowed() &&
         if (whatsUp) whatsUpInForeground() else lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    private fun updateCaptureAfterComposition(displayAuthorized: Boolean) {
+        runOnUiThread {
+            // Window changes belong to the UI thread, and the policy rechecks current authority.
+            if (displayAuthorized) screenshotPolicy.contentCommitted() else screenshotPolicy.protect()
+        }
+    }
 
     private fun refresh(): Unit = loadArchive({ store, days, now ->
         store.inboxRows(days, now) to store.evidenceStorageBytes()
@@ -1036,7 +1051,7 @@ class GuardianInboxActivity : ComponentActivity() {
         val protection by whatsUpSanctuary.current.collectAsState()
         val allowed = protection == null && whatsUpAllowed()
         val active = allowed && canReview()
-        SideEffect { if (active) screenshotPolicy.contentCommitted() else screenshotPolicy.protect() }
+        SideEffect { updateCaptureAfterComposition(active) }
         LaunchedEffect(allowed) {
             if (!allowed) {
                 authenticationPending = false
@@ -1044,7 +1059,15 @@ class GuardianInboxActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(active) {
-            if (active) GuardianCaptureStore.archiveChanges.collectLatest { updateWhatsUp() }
+            if (active) {
+                whatsUpAlertRouting = GuardianSafeNotifications.alertRouting(this@GuardianInboxActivity)
+                val trusted = withContext(Dispatchers.IO) {
+                    runCatching { GuardianCaptureStore(applicationContext).whatsUpTrustedContacts() }.getOrDefault(emptySet())
+                }
+                if (!canReview()) return@LaunchedEffect
+                whatsUpTrusted = trusted
+                GuardianCaptureStore.archiveChanges.collectLatest { updateWhatsUp() }
+            }
         }
         val remaining = remember(rows) { rows.map { it.remainingMillis }.filter { it > 0L }.minOrNull() }
         LaunchedEffect(active, remaining, whatsUpLoad) {
@@ -1053,13 +1076,16 @@ class GuardianInboxActivity : ComponentActivity() {
                 updateWhatsUp()
             }
         }
-        val entries = remember(rows, showSenders, whatsUpPreviews, whatsUpReadIds) {
-            whatsUpConversationEntries(rows, showSenders, whatsUpPreviews, whatsUpReadIds)
+        val entries = remember(rows, showSenders, whatsUpPreviews, whatsUpReadIds, whatsUpConcealed) {
+            whatsUpConversationEntries(rows, showSenders, whatsUpPreviews, whatsUpReadIds).map { entry ->
+                if (whatsUpThreadConcealed(entry)) entry.copy(preview = null) else entry
+            }
         }
         val thread = entries.firstOrNull { it.key == whatsUpSelected }
             ?: whatsUpAnchor?.let { anchor -> entries.firstOrNull { entry -> anchor in entry.sourceIds } }
-        LaunchedEffect(active, thread?.key, whatsUpVisible, whatsUpLoad) {
-            if (active && thread != null && whatsUpVisible.isNotEmpty()) {
+        val concealed = thread?.let(::whatsUpThreadConcealed) == true
+        LaunchedEffect(active, thread?.key, whatsUpVisible, whatsUpLoad, concealed) {
+            if (active && thread != null && !concealed && whatsUpVisible.isNotEmpty()) {
                 val allowedIds = thread.messages.mapTo(hashSetOf()) { it.id }
                 val visibleIds = whatsUpVisible.intersect(allowedIds)
                 if (visibleIds.isNotEmpty()) loadWhatsUpBodies(visibleIds, thread)
@@ -1076,8 +1102,11 @@ class GuardianInboxActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     if (active) {
                         WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, failure, showSenders,
+                            whatsUpTrusted, concealed, whatsUpAlertRouting,
                             onSelect = ::openWhatsUpThread, onBack = ::closeWhatsUpThread,
                             onVisible = { whatsUpVisible = it }, onView = ::viewWhatsUpMessage,
+                            onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
+                            onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null })
                     } else {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1111,12 +1140,13 @@ class GuardianInboxActivity : ComponentActivity() {
                 val days = GuardianCapture.retention(applicationContext)
                 val now = guardianInboxClock(applicationContext)
                 val snapshot = store.whatsUpRows(days, now)
-                val latest = whatsUpConversationEntries(snapshot, showSenders).mapTo(hashSetOf()) { it.newestId }
-                snapshot to store.whatsUpSafeBodies(latest, days, now, maxLength = 120)
+                val entries = whatsUpConversationEntries(snapshot, showSenders)
+                val latest = entries.mapTo(hashSetOf()) { it.newestId }
+                Triple(snapshot, entries, store.whatsUpSafeBodies(latest, days, now, maxLength = 120))
             }
         }
         if (!canReview() || generation != whatsUpArchiveGeneration) return
-        result.onSuccess { (snapshot, previews) ->
+        result.onSuccess { (snapshot, entries, previews) ->
             // Drop bodies immediately when Guardian's live metadata retracts eligibility.
             val safeIds = snapshot.filter { it.mayShowWhatsUpBody() }.mapTo(hashSetOf()) { it.id }
             whatsUpBodies = whatsUpBodies.filterKeys { it in safeIds }
@@ -1126,6 +1156,13 @@ class GuardianInboxActivity : ComponentActivity() {
             rows = snapshot
             whatsUpPreviews = previews
             ++whatsUpLoad
+            whatsUpLinkedMessageId?.let { id ->
+                whatsUpLinkedMessageId = null
+                intent.removeExtra(WHATS_UP_LINKED_MESSAGE)
+                val linked = entries.firstOrNull { id in it.sourceIds }
+                if (linked != null) openWhatsUpThread(linked)
+                else failure = "The linked message is no longer available."
+            }
         }.onFailure {
             closeWhatsUpThread()
             whatsUpPreviews = emptyMap()
@@ -1149,7 +1186,8 @@ class GuardianInboxActivity : ComponentActivity() {
                 store.whatsUpSafeBodies(unload, days, clock)
             }
         }
-        if (!canReview() || generation != whatsUpArchiveGeneration || whatsUpAnchor !in thread.sourceIds) return
+        if (!canReview() || generation != whatsUpArchiveGeneration || whatsUpAnchor !in thread.sourceIds ||
+            whatsUpThreadConcealed(thread)) return
         result.onSuccess { bodies ->
             whatsUpBodies = whatsUpBodies + bodies
             val readIds = bodies.keys.intersect(unread)
@@ -1173,6 +1211,23 @@ class GuardianInboxActivity : ComponentActivity() {
         closeWhatsUpThread()
         whatsUpSelected = entry.key
         whatsUpAnchor = entry.newestId
+        if (entry.unreadCount == 0) return
+
+        // Save the local acknowledgement independently of content access and Guardian review.
+        val ids = entry.sourceIds - whatsUpReadIds
+        lifecycleScope.launch {
+            if (!canReview()) return@launch
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    GuardianCaptureStore(applicationContext).markWhatsUpRead(
+                        ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext),
+                    )
+                }.getOrDefault(false)
+            }
+            if (!canReview()) return@launch
+            if (saved) whatsUpReadIds = whatsUpReadIds + ids
+            else if (whatsUpAnchor in entry.sourceIds) failure = "The new-message badge could not be cleared."
+        }
     }
 
     private fun closeWhatsUpThread() {
@@ -1183,6 +1238,46 @@ class GuardianInboxActivity : ComponentActivity() {
         ++whatsUpRevealVersion
         whatsUpReveal = null
         failure = null
+    }
+
+    private fun whatsUpThreadConcealed(thread: WhatsUpConversationEntry): Boolean =
+        thread.key in whatsUpConcealed || whatsUpConcealed.values.any { ids -> ids.any(thread.sourceIds::contains) }
+
+    private fun setWhatsUpThreadConcealed(thread: WhatsUpConversationEntry, concealed: Boolean) {
+        if (!canReview() || whatsUpAnchor !in thread.sourceIds) return
+        if (concealed) {
+            whatsUpConcealed = whatsUpConcealed + (thread.key to thread.sourceIds)
+            whatsUpBodies = emptyMap()
+            ++whatsUpRevealVersion
+            whatsUpReveal = null
+        } else {
+            whatsUpConcealed = (whatsUpConcealed - thread.key).mapValues { (_, ids) -> ids - thread.sourceIds }
+                .filterValues { it.isNotEmpty() }
+        }
+    }
+
+    private fun setWhatsUpTrusted(thread: WhatsUpConversationEntry, trusted: Boolean) {
+        if (!canReview() || (trusted && whatsUpAnchor !in thread.sourceIds) || thread.trustKeys.isEmpty()) return
+        loadArchive({ store, days, now ->
+            val current = whatsUpConversationEntries(store.whatsUpRows(days, now), showSenders = false)
+                .firstOrNull { thread.newestId in it.sourceIds && it.key == thread.key }
+            val keys = current?.trustKeys?.takeIf { it == thread.trustKeys }
+            keys?.let { store.setWhatsUpContactTrusted(it, trusted) }
+        }) { saved ->
+            if (saved == null) failure = "This conversation’s identity could not be verified."
+            else whatsUpTrusted = saved
+        }
+    }
+
+    private fun changeWhatsUpAlertRouting(routing: GuardianAlertRouting) {
+        if (!canReview()) return
+        GuardianSafeNotifications.setAlertRouting(this, routing)
+        whatsUpAlertRouting = routing
+    }
+
+    private fun forgetWhatsUpTrust(key: GuardianTrustedContactKey) {
+        if (!canReview() || key !in whatsUpTrusted) return
+        loadArchive({ store, _, _ -> store.setWhatsUpContactTrusted(setOf(key), false) }) { whatsUpTrusted = it }
     }
 
     private fun viewWhatsUpMessage(row: GuardianInboxRow) {
@@ -1516,8 +1611,11 @@ class GuardianInboxActivity : ComponentActivity() {
 
     companion object {
         private const val WHATS_UP = "guardian-whats-up"
-        internal fun whatsUpIntent(context: android.content.Context) =
-            Intent(context, GuardianInboxActivity::class.java).putExtra(WHATS_UP, true)
+        private const val WHATS_UP_LINKED_MESSAGE = "guardian-whats-up-linked-message"
+        internal fun whatsUpIntent(context: android.content.Context, messageId: String? = null) =
+            Intent(context, GuardianInboxActivity::class.java).putExtra(WHATS_UP, true).apply {
+                if (messageId != null) putExtra(WHATS_UP_LINKED_MESSAGE, messageId)
+            }
 
         private const val SAFE_CENTRE = "guardian-safe-centre"
         internal fun safeNotificationsIntent(context: android.content.Context) =
@@ -1536,12 +1634,15 @@ class GuardianInboxActivity : ComponentActivity() {
         }
         private const val LINKED_MESSAGE = "guardian-linked-message"
 
+        internal fun notificationInboxIntent(context: android.content.Context, messageId: String) =
+            Intent(context, GuardianInboxActivity::class.java).putExtra(LINKED_MESSAGE, messageId)
+
         internal fun openPersonalImpact(activity: Activity) {
             activity.startActivity(Intent(activity, GuardianInboxActivity::class.java).putExtra(OPEN_IMPACT, true))
         }
 
         internal fun openEvidenceSource(context: android.content.Context, messageId: String) {
-            context.startActivity(Intent(context, GuardianInboxActivity::class.java).putExtra(LINKED_MESSAGE, messageId))
+            context.startActivity(notificationInboxIntent(context, messageId))
         }
 
         internal fun open(activity: Activity, section: GuardianInboxSection) {

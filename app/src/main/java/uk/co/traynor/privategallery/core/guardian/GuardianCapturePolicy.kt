@@ -40,6 +40,13 @@ internal data class GuardianWhatsUpIdentity(
     val group: Boolean, val directAliases: Set<String> = emptySet(), val groupName: String? = null,
 )
 
+internal data class GuardianTrustedContactKey(val thread: GuardianConversationKey, val account: String) {
+    init {
+        require(thread.app == GUARDIAN_WHATSAPP && thread.profile >= 0 && thread.conversation.guardianStablePersonId())
+        require(account == "MAIN_WHATSAPP" || account == "DUAL_MESSENGER")
+    }
+}
+
 internal fun guardianWhatsUpDirectAliases(key: String?, uri: String?): Set<String> = listOfNotNull(
     guardianConversationId(null, key, null, group = false),
     guardianConversationId(null, null, uri, group = false),

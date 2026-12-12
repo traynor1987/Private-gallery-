@@ -9,6 +9,44 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class GuardianCaptureStore77Test {
+    @Test fun automaticAlertPreviewUsesCurrentArchivePolicyAfterOwnerActions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = GuardianCaptureStore(context)
+        store.clear()
+        try {
+            store.resetLearning()
+            val now = guardianInboxClock(context)
+            val message = "See you tomorrow."
+            val event = GuardianCaptureEvent(0, "shortcut:preview-fixture", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "fixture", message)), captureAccount = "MAIN_WHATSAPP")
+            val mode = GuardianPresentationMode.GUARDIAN
+            assertTrue(store.append(event, 7, now.wall, assess = false, clock = now).allDurable)
+            assertNull(store.automaticAlertPreview(store.notificationRows(event, 7, now).single(), 7, now, mode))
+            store.assessCaptured(event, 7, now, classifyWithoutExamples = true)
+            val selected = store.notificationRows(event, 7, now).single()
+            assertEquals(GuardianAssessmentReason.ROUTINE, selected.assessmentReason)
+            assertEquals(message, store.automaticAlertPreview(selected, 7, now, mode))
+            assertNull(store.automaticAlertPreview(selected, 7, now, GuardianPresentationMode.SMART))
+            assertNull(store.automaticAlertPreview(selected.copy(captureAccount = "DUAL_MESSENGER"), 7, now, mode))
+
+            assertTrue(store.reviewInboxMessage(selected.id, GuardianInboxAction.ARCHIVE, 7, now))
+            assertNull(store.automaticAlertPreview(selected, 7, now, mode))
+            assertTrue(store.reviewInboxMessage(selected.id, GuardianInboxAction.RESTORE, 7, now))
+            assertEquals(message, store.automaticAlertPreview(selected, 7, now, mode))
+
+            assertTrue(store.labelConversationMessage(selected.id, GuardianAssessment.UPSETTING, 7, now))
+            assertNull(store.automaticAlertPreview(selected, 7, now, mode))
+            assertEquals(message, store.revealInboxMessage(selected.id, 7, now))
+
+            assertTrue(store.labelConversationMessage(selected.id, null, 7, now))
+            assertEquals(message, store.automaticAlertPreview(selected, 7, now, mode))
+            assertTrue(store.reviewInboxMessage(selected.id, GuardianInboxAction.HOLD, 7, now))
+            assertNull(store.automaticAlertPreview(selected, 7, now, mode))
+        } finally {
+            store.clear()
+        }
+    }
+
     @Test fun archiveReloadDoesNotReviewAndOwnerLabelDoesNotRewriteOriginalAssessment() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = GuardianCaptureStore(context)

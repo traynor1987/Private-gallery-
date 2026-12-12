@@ -29,6 +29,25 @@ internal enum class GuardianPresentationMode(val label: String) {
 
 internal enum class GuardianPresentationAction { KEEP_ORIGINAL, DISMISS_SILENTLY, REPLACE }
 
+internal enum class GuardianAlertRouting(val label: String) {
+    SMART("Smart"), WHATS_UP("What’s Up preferred"), CLASSIC("Classic Guardian Inbox");
+
+    companion object {
+        fun read(value: String?) = entries.firstOrNull { it.name == value } ?: SMART
+    }
+}
+
+internal enum class GuardianAlertTarget { WHATS_UP_CONVERSATION, WHATS_UP, GUARDIAN_INBOX }
+
+internal fun guardianAlertTarget(
+    routing: GuardianAlertRouting, whatsappCapture: Boolean, whatsUpSupported: Boolean,
+): GuardianAlertTarget = when {
+    routing == GuardianAlertRouting.CLASSIC -> GuardianAlertTarget.GUARDIAN_INBOX
+    whatsappCapture -> GuardianAlertTarget.WHATS_UP_CONVERSATION
+    routing == GuardianAlertRouting.WHATS_UP && whatsUpSupported -> GuardianAlertTarget.WHATS_UP
+    else -> GuardianAlertTarget.GUARDIAN_INBOX
+}
+
 internal fun guardianPresentationAction(
     mode: GuardianPresentationMode, automatic: Boolean, quietCollection: Boolean,
     held: Boolean, assessedReplacement: Boolean, replacementAvailable: Boolean,

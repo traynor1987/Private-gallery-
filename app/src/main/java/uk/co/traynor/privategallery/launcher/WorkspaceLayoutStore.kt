@@ -101,8 +101,10 @@ internal class WorkspaceLayoutStore(context: Context) {
             cover = previous.cover.withWidgetPages(current.widgets.filterNot(LauncherWidget::wide)),
             inner = previous.inner.withWidgetPages(current.widgets.filter(LauncherWidget::wide)),
             separateDisplays = previous.separateDisplays,
-            coverCleanupUndo = current.coverCleanupUndo.takeIf { current.cover.pages == previous.cover.pages },
-            innerCleanupUndo = current.innerCleanupUndo.takeIf { current.inner.pages == previous.inner.pages },
+            coverCleanupUndo = current.coverCleanupUndo.takeIf { current.cover.sameHomePages(previous.cover) },
+            innerCleanupUndo = current.innerCleanupUndo.takeIf { current.inner.sameHomePages(previous.inner) },
+            coverCleanupCells = current.coverCleanupCells.takeIf { current.cover.sameHomePages(previous.cover) }.orEmpty(),
+            innerCleanupCells = current.innerCleanupCells.takeIf { current.inner.sameHomePages(previous.inner) }.orEmpty(),
             appearance = current.appearance.copy(
                 wallpaper = previous.appearance.wallpaper,
                 grid = previous.appearance.grid,

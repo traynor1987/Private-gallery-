@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
@@ -34,6 +35,7 @@ internal data class ControlDeviceStatus(
 )
 
 internal data class ControlPrivacyPermissions(val camera: Boolean, val microphone: Boolean, val location: String)
+internal data class ControlMediaVolume(val current: Int, val range: IntRange)
 
 /** Reports NovaOS permission grants. Android manages the device-wide activity indicators and dashboard. */
 internal fun controlPrivacyPermissions(context: Context): ControlPrivacyPermissions {
@@ -53,6 +55,7 @@ internal class ControlCentreDevice(context: Context) {
     private val context = context.applicationContext
     private val network = this.context.getSystemService(ConnectivityManager::class.java)
     private val camera = this.context.getSystemService(CameraManager::class.java)
+    private val audio = this.context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val torch = runCatching {
         val manager = camera ?: return@runCatching null
@@ -73,6 +76,22 @@ internal class ControlCentreDevice(context: Context) {
         val manager = camera ?: return false
         return runCatching { manager.setTorchMode(id, on) }.isSuccess
     }
+
+    fun mediaVolume(): ControlMediaVolume? = runCatching {
+        val manager = audio ?: return@runCatching null
+        if (manager.isVolumeFixed) return@runCatching null
+        val stream = AudioManager.STREAM_MUSIC
+        val range = manager.getStreamMinVolume(stream)..manager.getStreamMaxVolume(stream)
+        val current = manager.getStreamVolume(stream)
+        if (range.first >= range.last || current !in range) null else ControlMediaVolume(current, range)
+    }.getOrNull()
+
+    fun setMediaVolume(value: Int): ControlMediaVolume? = runCatching {
+        val current = mediaVolume() ?: return@runCatching null
+        if (value !in current.range) return@runCatching null
+        audio?.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+        mediaVolume()
+    }.getOrNull()
 
     fun watch() = callbackFlow {
         var battery: Intent? = null

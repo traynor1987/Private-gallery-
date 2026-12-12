@@ -15,6 +15,7 @@ from verify_novaos99_full_evidence import exact_cases, require
 
 WORKFLOW_PATH = ".github/workflows/novaos-security-shards.yml"
 BRANCH = "review/novaos-build101-security"
+BUILD102_BRANCH = "review/novaos-build102-security"
 AGGREGATE_JOB = "Aggregate Android 17 security shards"
 AGGREGATE_UPLOAD = "Retain aggregate evidence"
 RERUNNABLE = {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}

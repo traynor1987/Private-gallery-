@@ -15,6 +15,7 @@ import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.guardianStablePersonId
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 
@@ -39,6 +40,7 @@ internal data class WhatsUpConversationEntry(
     val unreadCount: Int,
     val avatarInitials: String?,
     val avatarPhone: String?,
+    val trustKeys: Set<GuardianTrustedContactKey>,
 ) {
     val thread get() = key.thread
     val captureAccount get() = key.captureAccount?.takeIf { it in whatsUpAccounts }
@@ -84,6 +86,7 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
 
     private val directByUri: Map<String, String>
     private val uriByDirect: Map<String, String>
+    private val conflictingAliases: Set<String>
     private val shortcuts: Map<String, ShortcutSightings>
 
     init {
@@ -100,6 +103,8 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
             uri to key
         }.toMap()
         uriByDirect = directByUri.entries.associate { (uri, direct) -> direct to uri }
+        conflictingAliases = pairs.filter { (uri, key) -> directByUri[uri] != key }
+            .flatMap { (uri, key) -> listOf(uri, key) }.toSet()
         shortcuts = rows.filter { it.conversation?.conversation?.startsWith("shortcut:") == true }
             .groupBy { checkNotNull(it.conversation).conversation }
             .mapValues { (_, captures) ->
@@ -131,6 +136,17 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
         val id = key.thread?.takeIf { key.group == false && it.app == GUARDIAN_WHATSAPP }?.conversation ?: return null
         val uri = uriByDirect[id] ?: id
         return uri.removePrefix("person-uri:tel:").takeIf { uri.startsWith("person-uri:tel:") && whatsUpPhone.matches(it) }
+    }
+
+    fun trustKeys(key: WhatsUpConversationKey, captures: List<GuardianInboxRow>): Set<GuardianTrustedContactKey> {
+        val account = key.captureAccount?.takeIf { it in whatsUpAccounts } ?: return emptySet()
+        val thread = key.thread?.takeIf { key.group == false && it.app == GUARDIAN_WHATSAPP &&
+            it.conversation.guardianStablePersonId() && it.conversation !in conflictingAliases } ?: return emptySet()
+        val id = thread.conversation
+        if (captures.none { it.captureAccount == account && observedDirect(it) == id }) return emptySet()
+        return listOfNotNull(id, uriByDirect[id]).mapTo(linkedSetOf()) {
+            GuardianTrustedContactKey(thread.copy(conversation = it), account)
+        }
     }
 
     private fun canonical(id: String): String = directByUri[id] ?: id
@@ -187,6 +203,7 @@ private fun whatsUpEntry(
             ?.replace(whatsUpSpaces, " ")?.trim()?.takeIf(String::isNotEmpty),
         unreadCount = messages.count { !it.whatsUpRead },
         avatarInitials = initials, avatarPhone = aliases.phone(key).takeIf { showSenders },
+        trustKeys = aliases.trustKeys(key, captures),
     )
 }
 

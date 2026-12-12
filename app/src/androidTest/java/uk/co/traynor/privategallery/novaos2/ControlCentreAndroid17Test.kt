@@ -57,7 +57,7 @@ class ControlCentreAndroid17Test {
             compose.waitUntil(10_000) { compose.onAllNodes(
                 androidx.compose.ui.test.hasTestTag("control-tile-internet")).fetchSemanticsNodes().isNotEmpty() }
             captureNovaSystem("control-cover")
-            compose.onNodeWithText("Arrange quick actions").performScrollTo().performClick()
+            compose.onNodeWithText("Arrange quick actions").assertIsDisplayed().performClick()
             compose.onNodeWithTag("control-arrange-internet").performScrollTo().performClick()
             compose.waitUntil(10_000) {
                 ControlTile.INTERNET in ControlCentreLayout.decode(store.read()).cover.hidden
@@ -65,7 +65,7 @@ class ControlCentreAndroid17Test {
             val encrypted = File(context.noBackupFilesDir, "ai-provider-novaos2-control-centre.enc")
             assertTrue(encrypted.isFile)
             assertFalse(encrypted.readBytes().decodeToString().contains("control-centre-v1"))
-            compose.onNodeWithText("Done").performScrollTo().performClick()
+            compose.onNodeWithText("Done").assertIsDisplayed().performClick()
             compose.onNodeWithTag("control-tile-internet").assertDoesNotExist()
             compose.runOnIdle { wide.value = true }
             compose.onNodeWithTag("control-centre-inner").assertIsDisplayed()
@@ -182,6 +182,25 @@ class ControlCentreAndroid17Test {
             "Denied"
         }
         compose.onNodeWithText("Camera · $camera").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes() {
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            NovaSystemsPanel(listOf(feature), feature.id, host(false, openSettings = { actions += it; true }))
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("control-tile-internet")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("control-tile-internet").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-rotation").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-volume").performScrollTo().performClick()
+        compose.onNodeWithTag("control-tile-flashlight").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Media controls").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.ACTION_DISPLAY_SETTINGS,
+                Settings.Panel.ACTION_VOLUME), actions)
+        }
     }
 
     @Test fun innerBrightnessRestoresWhenTopResumeIsLost() {

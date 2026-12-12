@@ -30,4 +30,6 @@ internal data class LauncherUiActions(
     val reloadWorkspaceLayout: (() -> Unit)? = null,
     val configureExitProtection: (() -> Unit)? = null,
     val setSmartFolderPresentation: ((LauncherSmartFolderPresentation) -> Unit)? = null,
+    val addWidgetAt: ((Boolean, Int) -> Unit)? = null,
+    val widgetSizes: ((LauncherWidget) -> List<LauncherCellSpan>)? = null,
 )

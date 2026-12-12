@@ -21,6 +21,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -53,6 +55,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -76,6 +79,7 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.NovaSystemHost
 import uk.co.traynor.privategallery.novaos2.NovaSystemId
+import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
 import uk.co.traynor.privategallery.novaos2.NovaSystemsPanel
 import uk.co.traynor.privategallery.novaos2.novaSystemFeatures
 
@@ -224,8 +228,8 @@ private fun LauncherRuntime(
         else showHome()
     }
     var query by rememberSaveable(homeGeneration) { mutableStateOf("") }
-    var coverPage by rememberSaveable(homeGeneration) { mutableIntStateOf(0) }
-    var innerPage by rememberSaveable(homeGeneration) { mutableIntStateOf(0) }
+    var coverPage by rememberSaveable(homeGeneration) { mutableIntStateOf(state.cover.startPage) }
+    var innerPage by rememberSaveable(homeGeneration) { mutableIntStateOf(state.inner.startPage) }
     var coverLibrary by rememberSaveable(homeGeneration) { mutableStateOf<LauncherLibraryEntry?>(null) }
     var innerLibrary by rememberSaveable(homeGeneration) { mutableStateOf<LauncherLibraryEntry?>(null) }
     var coverLibraryQuery by rememberSaveable(homeGeneration) { mutableStateOf("") }
@@ -257,6 +261,10 @@ private fun LauncherRuntime(
     }
     val searchApps = remember(apps, launcherProtected, appVisibility, decisions) {
         apps.filter { canDisplay(it.component, appVisibility.hideFromSearch) }
+    }
+    val searchLaunchCounts = remember(state.launchCounts, smartState?.mode, smartState?.excluded) {
+        if (smartState?.mode == LauncherTrackingMode.OFF) emptyMap()
+        else state.launchCounts - smartState?.excluded.orEmpty()
     }
     val smartApps = remember(apps, launcherProtected, decisions) {
         apps.filter { !launcherProtected || approved(it) }
@@ -380,7 +388,11 @@ private fun LauncherRuntime(
             else -> false
         }
         fun edit(next: LauncherLayout) {
+            if (state.homeOptions.layoutLocked && !next.sameHomePages(layout)) return
             if (!state.dockOptions.locked || next.dock == layout.dock) actions.save(state.withLayout(wide, next))
+        }
+        fun openHomeEditor() {
+            if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
         }
 
         val screenWidth = constraints.maxWidth
@@ -464,8 +476,8 @@ private fun LauncherRuntime(
                 val origin = gestures.drag?.origin
                 if (origin != null && surface == LauncherSurface.HOME) {
                     gestures.targetAt(layout, pageForDrop(), position, rowTolerance)?.let { target ->
-                        val next = layout.dropLauncherItem(origin.item, origin.slot, target.drop)
-                        if (next != layout) edit(next)
+                        val next = state.placeShortcut(wide, origin.item, origin.slot, target.drop)
+                        if (next != state) actions.save(next)
                     }
                 }
             },
@@ -479,7 +491,7 @@ private fun LauncherRuntime(
                         onControlCentre = if (showSystems && NovaSystemId.CONTROL in availableSystems) {
                             { openSystems(NovaSystemId.CONTROL); Unit }
                         } else null,
-                        onEdit = { surface = LauncherSurface.EDIT },
+                        onEdit = ::openHomeEditor,
                         onItem = { open(it) },
                         onFolder = { item, slot -> open(item, slot, isInner) },
                         gestures = gestures,
@@ -502,6 +514,7 @@ private fun LauncherRuntime(
                                 pinnedApps = smartState?.pinnedApps(smartApps).orEmpty(),
                                 pinnedCategories = libraryPins,
                                 searchApps = searchApps,
+                                searchLaunchCounts = searchLaunchCounts,
                                 embedded = true,
                             )
                         },
@@ -565,8 +578,7 @@ private fun LauncherRuntime(
                     )
                 }
                 LauncherSurface.DRAWER -> LauncherDrawer(
-                    state.copy(launchCounts = if (smartState?.mode == LauncherTrackingMode.OFF) emptyMap()
-                        else state.launchCounts - smartState?.excluded.orEmpty()),
+                    state.copy(launchCounts = searchLaunchCounts),
                     layout, wide, query, { query = it }, searchRequested,
                     visibleApps, shortcuts, decisions,
                     onBack = { showHome(animateDock = true) },
@@ -594,6 +606,11 @@ private fun LauncherRuntime(
                         categoryTitle = opened?.name,
                         pinnedApps = smartState?.pinnedApps(smartApps).orEmpty(),
                         pinnedCategories = libraryPins,
+                        searchApps = if (opened == null) searchApps else {
+                            val scopedApps = activeGroups.flatMap { it.apps } + smartState?.pinnedApps(smartApps).orEmpty()
+                            scopedApps.filter { canDisplay(it.component, appVisibility.hideFromSearch) }
+                        },
+                        searchLaunchCounts = searchLaunchCounts,
                     )
                 }
                 LauncherSurface.LIBRARY_SETTINGS -> GuardianTheme {
@@ -640,7 +657,7 @@ private fun LauncherRuntime(
                     LauncherSettings(
                         state, decisions, visibleApps, actions, isDefaultHome, outsideProtection, launcherProtected,
                         onBack = { showHome() },
-                        onEdit = { surface = LauncherSurface.EDIT },
+                        onEdit = ::openHomeEditor,
                         category = launcherSettingsCategory,
                         onCategory = { launcherSettingsCategory = it },
                         onLibrarySettings = { surface = LauncherSurface.LIBRARY_SETTINGS },
@@ -664,19 +681,36 @@ private fun LauncherRuntime(
                         state, apps, decisions, actions, wide, availableSystems, ::closeSystems, ::openSystems, novaSystems,
                     ))
                 }
-                LauncherSurface.EDIT -> LauncherLayoutEditor(
-                    state, layout, wide, currentPage, apps.filter { canDisplay(it.component) }, decisions,
-                    onEdit = ::edit, onPage = updatePage, actions = actions,
-                    onBack = ::closeEditor,
-                    protectedBySanctuary = launcherProtected,
-                )
+                LauncherSurface.EDIT -> {
+                    var editInner by rememberSaveable { mutableStateOf(isInner) }
+                    val targetInner = editInner && state.separateDisplays
+                    val editable = state.layout(targetInner)
+                    val active = (if (targetInner) innerPage else coverPage).coerceIn(editable.pages.indices)
+                    LauncherLayoutEditor(
+                        state, editable, targetInner, active, apps.filter { canDisplay(it.component) }, decisions,
+                        onEdit = { updated ->
+                            if (!state.dockOptions.locked || updated.dock == editable.dock) {
+                                actions.save(state.withLayout(targetInner, updated))
+                            }
+                        },
+                        onPage = { if (targetInner) innerPage = it else coverPage = it },
+                        actions = actions,
+                        onBack = ::closeEditor,
+                        protectedBySanctuary = launcherProtected,
+                        onDisplay = { editInner = it },
+                        onThemes = if (showSystems && NovaSystemId.THEMES in availableSystems) {
+                            { openSystems(NovaSystemId.THEMES); Unit }
+                        } else null,
+                    )
+                }
             }
 
             folder?.let { opened ->
                 val selected = opened.item
                 val sourceLayout = state.layout(opened.inner)
                 val slot = opened.slot
-                val mayEdit = !launcherProtected && slot != null && (slot.page != null || !state.dockOptions.locked) &&
+                val mayEdit = !launcherProtected && slot != null &&
+                    (if (slot.page != null) !state.homeOptions.layoutLocked else !state.dockOptions.locked) &&
                     sourceLayout.itemsAt(slot.page)?.getOrNull(slot.index) == selected
                 val preferences = remember(context, opened, state.appearance.studio.folder) {
                     state.appearance.studio.folder ?: LauncherFolderAppearance.read(context)
@@ -721,11 +755,12 @@ private fun LauncherRuntime(
                 if (component == null || app != null && (canDisplay(component) ||
                     ((libraryQuery.isNotBlank() || query.isNotBlank()) && canDisplay(component, appVisibility.hideFromSearch)))) {
                     LauncherIconMenu(
-                        anchor, app, layout, currentPage, state.appearance.dock != LauncherDock.HIDDEN,
+                        anchor, app, state.positionedLayout(wide, setOfNotNull(anchor.origin.slot?.page, currentPage)),
+                        currentPage, state.appearance.dock != LauncherDock.HIDDEN,
                         launcherProtected, actions,
                         dismiss = gestures::dismissMenu,
                         open = { open(anchor.origin.item, anchor.origin.slot, isInner) },
-                        editHome = { surface = LauncherSurface.EDIT },
+                        editHome = ::openHomeEditor,
                         save = ::edit,
                         onEditSmartFolder = { slot, item -> editingFolder = slot to item },
                         recentPinned = component != null && component in smartState?.pinned.orEmpty(),
@@ -749,7 +784,7 @@ private fun LauncherRuntime(
             ) {
                 val app = (activeDrag.origin.item as? LauncherItem.App)?.let { appsByComponent[it.component] }
                 val preview = gestures.targetAt(layout, pageForDrop(), activeDrag.position, rowTolerance)
-                    ?.takeIf { layout.dropLauncherItem(activeDrag.origin.item, activeDrag.origin.slot, it.drop) != layout }
+                    ?.takeIf { state.placeShortcut(wide, activeDrag.origin.item, activeDrag.origin.slot, it.drop) != state }
                 LauncherDragOverlay(activeDrag, preview, app, launcherAccent(state.appearance),
                     app?.let { decisions.forLauncherApp(it)?.canLaunch == false } == true)
             }
@@ -870,8 +905,11 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
-        else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        if (builtin == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(Color.Black.copy(alpha = .45f)))
+        } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
 
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -902,9 +940,36 @@ internal fun LauncherHome(
                     }
                     val index = page - firstHome
                     val activePage = pager.settledPage == page
+                    var homeMenu by remember(index) { mutableStateOf(false) }
+                    val canEditHome = !state.homeOptions.layoutLocked
+                    val canAddWidget = canEditHome && !protectedBySanctuary
+                    val widgetsForPage: () -> Unit = {
+                        val inner = wide && state.separateDisplays
+                        actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
+                    }
                     Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 26.dp else 14.dp)) {
-                        LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings, onEdit, onControlCentre)
-                        LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact, onOpen = actions.openSanctuary)
+                        Box {
+                            LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
+                                onEdit.takeIf { canEditHome }, onControlCentre, widgetsForPage.takeIf { canAddWidget })
+                            DropdownMenu(expanded = homeMenu, onDismissRequest = { homeMenu = false }) {
+                                if (canEditHome) DropdownMenuItem(text = { Text("Edit Home") }, onClick = {
+                                    homeMenu = false
+                                    editLayout()
+                                })
+                                if (canAddWidget) DropdownMenuItem(text = { Text("Widgets") }, onClick = {
+                                    homeMenu = false
+                                    widgetsForPage()
+                                })
+                                DropdownMenuItem(text = { Text("Launcher settings") }, onClick = {
+                                    homeMenu = false
+                                    onSettings()
+                                })
+                            }
+                        }
+                        if (state.homeOptions.showSanctuaryBanner) {
+                            LauncherSanctuaryStatusCard(sanctuaryStatus, expanded = wide && !compact,
+                                onOpen = actions.openSanctuary)
+                        }
                         if (state.drawer.search != LauncherSearchPlacement.DRAWER) {
                             OutlinedButton(
                                 onClick = { onDrawer(true) },
@@ -930,55 +995,59 @@ internal fun LauncherHome(
                             val widgets = state.widgets.filter { widget ->
                                 widget.wide == (wide && state.separateDisplays) && widget.page == index
                             }
-                            val showClock = index == 0
+                            val geometry = remember(state, wide, index) { state.homePage(wide, index) }
+                            val expandedFolders = widgets.isEmpty() && index !in layout.pageCells &&
+                                items.any { it is LauncherItem.SmartFolder } &&
+                                smartFolderPresentation.expands(homeWidth, homeHeight, items)
+                            val showClock = state.homeOptions.showHeading && index == layout.startPage
                             val content: @Composable (Modifier) -> Unit = { modifier ->
                                 Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                                    val drawWidget: @Composable (LauncherWidget) -> Unit = { widget ->
+                                    val drawWidget: @Composable (LauncherWidget, Boolean) -> Unit = { widget, fillCell ->
                                         key(widget.id) {
                                             val permitted = !protectedBySanctuary || apps.values.any { app ->
                                                 app.profileSerial == null && app.packageName == widget.provider.substringBefore('/') &&
                                                     decisions.forLauncherApp(app)?.canLaunch == true
                                             }
-                                            if (permitted) LauncherStyledWidget(appearance.studio.widgetFrame) { modifier ->
+                                            if (permitted) LauncherStyledWidget(appearance.studio.widgetFrame, fillCell = fillCell) { modifier ->
                                                 actions.renderWidget(widget, modifier)
                                             } else Spacer(Modifier.height(104.dp))
                                         }
                                     }
-                                    if (appearance.studio.look == LauncherLook.FLOATING && widgets.size > 1) {
-                                        val widgetPager = rememberPagerState { widgets.size }
-                                        HorizontalPager(widgetPager, Modifier.fillMaxWidth().testTag("launcher-widget-stack"),
-                                            key = { widgets[it].id }) { widgetPage ->
-                                            drawWidget(widgets[widgetPage])
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            val selectedWidget = widgetPager.currentPage
-                                            IconButton(onClick = { scope.launch { widgetPager.moveForTheme(selectedWidget - 1, motion) } },
-                                                enabled = selectedWidget > 0) {
-                                                Icon(Icons.Default.KeyboardArrowLeft, "Previous widget")
-                                            }
-                                            Text("${selectedWidget + 1} of ${widgets.size}", style = MaterialTheme.typography.labelMedium)
-                                            IconButton(onClick = { scope.launch { widgetPager.moveForTheme(selectedWidget + 1, motion) } },
-                                                enabled = selectedWidget + 1 < widgets.size) {
-                                                Icon(Icons.Default.KeyboardArrowRight, "Next widget")
-                                            }
-                                        }
-                                    } else widgets.forEach { drawWidget(it) }
-                                    LauncherHomeGrid(
-                                        items, appearance.gridFor(wide).columns(wide), appearance, apps, decisions, onItem,
-                                        gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
-                                        smartMembers = smartMembers, visible = ::visible, onFolder = onFolder,
-                                        expandedSmartFolders = smartFolderPresentation.expands(
-                                            homeWidth, homeHeight, items,
-                                        ),
-                                    )
+                                    if (expandedFolders) {
+                                        LauncherHomeGrid(
+                                            items, geometry.grid.columns, appearance, apps, decisions, onItem,
+                                            gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
+                                            smartMembers = smartMembers, visible = ::visible, onFolder = onFolder,
+                                            expandedSmartFolders = expandedFolders,
+                                        )
+                                    } else if (items.isNotEmpty() || widgets.isNotEmpty()) {
+                                        LauncherSpatialPage(
+                                            index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
+                                            gestures.takeIf { activePage }, onItem, onFolder,
+                                            renderWidget = { drawWidget(it, true) },
+                                            renderStack = { stackWidgets ->
+                                                LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it, true) }
+                                            },
+                                            onEdit = { homeMenu = true },
+                                        )
+                                    } else Box {
+                                        LauncherSpatialPage(
+                                            index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
+                                            gestures.takeIf { activePage }, onItem, onFolder,
+                                            renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
+                                        )
+                                        LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
+                                            { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
+                                            onMenu = { homeMenu = true }, editable = canEditHome)
+                                    }
+                                    if (items.isEmpty() && widgets.isEmpty()) return@Column
                                     Box(
                                         Modifier.fillMaxWidth().heightIn(min = if (items.isEmpty()) 144.dp else 72.dp)
                                             .testTag("launcher-home-gestures")
                                             .pointerInput(Unit) {
                                                 detectTapGestures(
                                                     onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
-                                                    onLongPress = { editLayout() },
+                                                    onLongPress = { homeMenu = true },
                                                 )
                                             }
                                             .pointerInput(Unit) {
@@ -1078,8 +1147,9 @@ private fun LauncherHeader(
     actions: LauncherUiActions,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
     onControlCentre: (() -> Unit)?,
+    onWidgets: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     val openControls by rememberUpdatedState(onControlCentre)
@@ -1110,13 +1180,14 @@ private fun LauncherHeader(
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Launcher menu") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                val entries = listOf(
-                    "Edit Home" to onEdit,
-                    "Open Sanctuary" to actions.openSanctuary,
-                    "Sanctuary rules" to actions.reviewSanctuary,
-                    "Phone and emergency access" to actions.emergencyPhone,
-                    "Android Home app settings" to actions.selectHome,
-                )
+                val entries = buildList {
+                    onEdit?.let { add("Edit Home" to it) }
+                    onWidgets?.let { add("Widgets" to it) }
+                    add("Open Sanctuary" to actions.openSanctuary)
+                    add("Sanctuary rules" to actions.reviewSanctuary)
+                    add("Phone and emergency access" to actions.emergencyPhone)
+                    add("Android Home app settings" to actions.selectHome)
+                }
                 entries.forEach { (name, action) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { menu = false; action() })
                 }
@@ -1157,6 +1228,117 @@ private fun LauncherDots(
                     },
                     Modifier.size(if (isGuardian || isIntelligence) 18.dp else 7.dp),
                     tint = if (index == selected) accent else LocalContentColor.current.copy(alpha = .75f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherHomeGestureArea(
+    gesture: LauncherGesture,
+    openWorkspace: () -> Unit,
+    edit: () -> Unit,
+    openDrawer: () -> Unit,
+    modifier: Modifier,
+    onMenu: () -> Unit,
+    editable: Boolean,
+) {
+    val activeGesture by rememberUpdatedState(gesture)
+    val workspace by rememberUpdatedState(openWorkspace)
+    val showMenu by rememberUpdatedState(onMenu)
+    val drawer by rememberUpdatedState(openDrawer)
+    Box(modifier.pointerInput(Unit) {
+        detectTapGestures(onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) workspace() },
+            onLongPress = { showMenu() })
+    }.pointerInput(Unit) {
+        var distance = 0f
+        detectVerticalDragGestures(
+            onDragStart = { distance = 0f }, onVerticalDrag = { _, delta -> distance += delta },
+            onDragEnd = {
+                val threshold = 60.dp.toPx()
+                if (distance < -threshold) drawer()
+                if (distance > threshold && activeGesture == LauncherGesture.SWIPE_DOWN) workspace()
+            },
+        )
+    }, contentAlignment = Alignment.Center) {
+        if (editable) TextButton(onClick = edit, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+            Text("Edit this Home page")
+        }
+    }
+}
+
+@Composable
+private fun LauncherSpatialPage(
+    page: Int,
+    geometry: LauncherHomePage,
+    items: List<LauncherItem>,
+    widgets: List<LauncherWidget>,
+    appearance: LauncherAppearance,
+    apps: Map<String, LauncherApp>,
+    decisions: Map<String, Decision>,
+    visible: (LauncherItem) -> Boolean,
+    smartMembers: (LauncherItem.SmartFolder) -> List<LauncherApp>,
+    gestures: LauncherIconGestures?,
+    onItem: (LauncherItem) -> Unit,
+    onFolder: ((LauncherItem.Folder, LauncherSlot) -> Unit)?,
+    renderWidget: @Composable (LauncherWidget) -> Unit,
+    renderStack: @Composable (List<LauncherWidget>) -> Unit,
+    onEdit: () -> Unit,
+) {
+    val cellHeight = launcherHomeRowHeight(appearance).dp
+    val edit by rememberUpdatedState(onEdit)
+    if (gestures != null) DisposableEffect(gestures, page) {
+        onDispose { gestures.clearPageGrid(page) }
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(cellHeight * geometry.grid.rows).testTag("launcher-home-cell-grid")
+            .then(if (gestures == null) Modifier else Modifier.onGloballyPositioned { gestures.setPageGrid(page, geometry.grid, it) })
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { edit() }) },
+    ) {
+        val cellWidth = maxWidth / geometry.grid.columns
+        fun bounds(rect: LauncherCellRect) = Modifier
+            .offset(x = cellWidth * rect.column, y = cellHeight * rect.row)
+            .size(cellWidth * rect.span.columns, cellHeight * rect.span.rows)
+        items.forEachIndexed { index, item ->
+            val slot = LauncherSlot(page, index)
+            if (visible(item)) Box(bounds(geometry.shortcuts[index]), contentAlignment = Alignment.Center) {
+                LauncherTile(item, appearance, apps, decisions, {
+                    if (item is LauncherItem.Folder && onFolder != null) onFolder(item, slot) else onItem(item)
+                }, gestures = gestures, origin = LauncherIconOrigin(item, slot), smartMembers = smartMembers,
+                    folderMembers = { folder -> folder.apps.filter { visible(LauncherItem.App(it)) }.mapNotNull(apps::get) })
+            }
+        }
+        val stack = widgets.filter { it.id in geometry.legacyWidgetStack }
+        stack.firstOrNull()?.let { widget ->
+            geometry.widgets[widget.id]?.let { rect ->
+                Box(bounds(rect).padding(horizontal = 3.dp, vertical = 2.dp)) { renderStack(stack) }
+            }
+        }
+        widgets.filterNot { it.id in geometry.legacyWidgetStack }.forEach { widget ->
+            val rect = geometry.widgets[widget.id] ?: return@forEach
+            Box(bounds(rect).padding(horizontal = 3.dp, vertical = 2.dp)) { renderWidget(widget) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LauncherHomeWidgetStack(
+    widgets: List<LauncherWidget>, motion: LauncherMotion, renderWidget: @Composable (LauncherWidget) -> Unit,
+) {
+    val pager = rememberPagerState { widgets.size }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f).testTag("launcher-widget-stack"),
+            key = { widgets[it].id }) { page -> renderWidget(widgets[page]) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val selected = pager.currentPage
+            IconButton(onClick = { scope.launch { pager.moveForTheme(selected - 1, motion) } }, enabled = selected > 0) {
+                Icon(Icons.Default.KeyboardArrowLeft, "Previous widget")
+            }
+            Text("${selected + 1} of ${widgets.size}", style = MaterialTheme.typography.labelMedium)
+            IconButton(onClick = { scope.launch { pager.moveForTheme(selected + 1, motion) } }, enabled = selected + 1 < widgets.size) {
+                Icon(Icons.Default.KeyboardArrowRight, "Next widget")
             }
         }
     }
@@ -1341,17 +1523,25 @@ private fun LauncherDrawer(
     searchApps: List<LauncherApp> = apps,
 ) {
     var searchFocused by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
     val queryText = query.trim()
     val catalog = if (searchFocused || searchRequested || queryText.isNotEmpty()) searchApps else apps
     val appsByComponent = remember(catalog) { catalog.associateBy { it.component } }
     val matchingApps = remember(catalog, queryText, state.drawer.sort, state.launchCounts, layout.favourites) {
-        val filtered = catalog.filter { it.label.contains(queryText, ignoreCase = true) }
         val name = compareBy<LauncherApp, String>(String.CASE_INSENSITIVE_ORDER) { it.label }
-        filtered.sortedWith(when (state.drawer.sort) {
+        if (queryText.isNotEmpty()) launcherLibraryMatches(catalog, queryText, state.launchCounts)
+        else catalog.sortedWith(when (state.drawer.sort) {
             LauncherSort.NAME -> name
             LauncherSort.FAVOURITES -> compareByDescending<LauncherApp> { it.component in layout.favourites }.then(name)
             LauncherSort.FREQUENT -> compareByDescending<LauncherApp> { state.launchCounts[it.component] ?: 0 }.then(name)
         })
+    }
+    fun submitSearch() {
+        if (queryText.isEmpty()) return
+        bestLauncherSearchMatch(matchingApps, decisions)?.let {
+            keyboard?.hide()
+            onApp(it)
+        }
     }
     val folders = remember(layout, queryText, state.drawer.folders, appsByComponent) {
         if (!state.drawer.folders) emptyList()
@@ -1380,8 +1570,12 @@ private fun LauncherDrawer(
                 label = { Text("Search apps") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    .onFocusChanged { searchFocused = it.hasFocus }.testTag("launcher-drawer-search"),
+                    .onFocusChanged { searchFocused = it.hasFocus }
+                    .onLauncherSearchEnter(queryText.isNotEmpty(), ::submitSearch)
+                    .testTag("launcher-drawer-search"),
             )
         } else {
             Text("Search is available from Home.", style = MaterialTheme.typography.labelMedium)
@@ -1445,6 +1639,7 @@ private fun LauncherDrawer(
 
 @Composable
 internal fun LauncherPanel(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
