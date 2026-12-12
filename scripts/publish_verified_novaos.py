@@ -211,7 +211,7 @@ def ensure_tag(candidate):
         env=push_env, capture_output=True, text=True, check=False,
     )
     # A concurrent publisher may have created the tag. Trust only the remote target.
-    waits = (0, 1, 2, 4) if candidate.get("version_code") == 102 else (0,)
+    waits = (0, 1, 2, 4) if candidate.get("version_code") in (102, 103) else (0,)
     for delay in waits:
         if delay:
             time.sleep(delay)
@@ -375,15 +375,15 @@ def publish_with_predecessor(candidate, assets, expected, *, before_promote):
     verify_tag(candidate)
     require(all(asset["browser_download_url"] == f"https://github.com/{REPO}/releases/download/{tag}/{asset['name']}"
                 for asset in latest["assets"]), "Updater URLs do not match the verified release")
-    if candidate.get("version_code") == 102:
+    if candidate.get("version_code") in (102, 103):
         candidate["release_id"] = release_id
     return latest["html_url"]
 
 
 def publish(candidate, assets, attempts=3, *, before_promote=None):
     tag = candidate["tag"]
-    if candidate.get("version_code") == 102 or tag == "v2.2.0":
-        require(candidate.get("previous_release_id") is not None, "Build 102 publication requires the exact stable predecessor")
+    if candidate.get("version_code") in (102, 103) or tag in ("v2.2.0", "v2.2.1"):
+        require(candidate.get("previous_release_id") is not None, "Publication requires the exact stable predecessor")
     expected = {name: "sha256:" + digest(assets / name) for name in ASSETS}
     if candidate.get("previous_release_id") is not None:
         return publish_with_predecessor(candidate, assets, expected, before_promote=before_promote)

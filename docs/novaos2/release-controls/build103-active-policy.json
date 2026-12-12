@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "controls_rulesets": {
+    "updates": {
+      "id": 29206715,
+      "updated_at": "2026-12-10T15:55:02.081+00:00"
+    },
+    "history": {
+      "id": 29206490,
+      "updated_at": "2026-12-10T15:52:17.335+00:00"
+    }
+  },
+  "signer_environment": "novaos-build100-original-key-rehearsal",
+  "publication_environment": "novaos-production-publication"
+}

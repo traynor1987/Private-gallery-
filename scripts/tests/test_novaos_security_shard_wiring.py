@@ -6,6 +6,7 @@ from struct import pack
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
 from zipfile import ZipFile
 
 import yaml
@@ -138,21 +139,40 @@ class WorkflowWiringTests(unittest.TestCase):
 
 
 class PreviewArchiveTests(unittest.TestCase):
-    def archive(self, *, changed=None, lost_test=False):
+    def archive(self, *, changed=None, lost_test=False, build=101, lost_functional=False, changed_report=False):
+        shots = actions.BUILD102_PREVIEW_SHOTS if build == 102 else actions.PREVIEW_SHOTS
+        tests = actions.BUILD102_PREVIEW_TESTS if build == 102 else actions.PREVIEW_TESTS
+        functional_tests = actions.BUILD102_FUNCTIONAL_TESTS
+        if build == 103:
+            shots, tests = actions.BUILD103_PREVIEW_SHOTS, actions.preview103.SNAPSHOT_TESTS
+            functional_tests = actions.preview103.FUNCTIONAL_TESTS
         pngs = {name: b"\x89PNG\r\n\x1a\n" + b"\0" * 8
-                + pack(">II", 790 if name.startswith("inner") else 398, 880) + b"\0" * 8192 + name.encode()
-                for name in actions.PREVIEW_SHOTS}
+                + pack(">II", 790 if name.startswith(("inner", "grid-inner")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398, 880)
+                + b"\0" * 8192 + name.encode() for name in shots}
         receipt = {"schema": 1, "source": SOURCE, "tree": TREE, "result": "PASS",
                    "screenshots": {name: sha256(data).hexdigest() for name, data in pngs.items()}}
-        tests = sorted(actions.PREVIEW_TESTS)[1 if lost_test else 0:]
+        def report(selected):
+            cases = "".join(f'<testcase classname="{cls}" name="{method}"/>'
+                            for cls, method in (test.split("#") for test in selected))
+            return f'<testsuite tests="{len(selected)}">{cases}</testsuite>'.encode()
+
+        reports = {"android-1.xml": report(sorted(tests)[1 if lost_test else 0:])}
+        functional = "functional-tests/TEST-test.xml"
+        if build in (102, 103):
+            reports[functional] = report(sorted(functional_tests)[1 if lost_functional else 0:])
+            receipt.update(purpose="fictional Android preview", debug_apk_sha256="c" * 64, test_apk_sha256="d" * 64,
+                           functional_tests=sorted(functional_tests), snapshot_tests=sorted(tests),
+                           android_reports={name: sha256(xml).hexdigest() for name, xml in reports.items()})
         payload = BytesIO()
         with ZipFile(payload, "w") as archive:
             archive.writestr("receipt.json", json.dumps(receipt))
             for name, data in pngs.items():
                 archive.writestr(name, data if name != changed else data[:-1])
-            cases = "".join(f'<testcase classname="{cls}" name="{method}"/>'
-                            for cls, method in (test.split("#") for test in tests))
-            archive.writestr("android-1.xml", f'<testsuite tests="{len(tests)}">{cases}</testsuite>')
+            if build in (102, 103):
+                archive.writestr("debug-inputs.sha256", f"{'c' * 64}  app/build/outputs/apk/debug/app-debug.apk\n"
+                                 f"{'d' * 64}  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
+            for name, xml in reports.items():
+                archive.writestr(name, xml + b" " if changed_report and name == functional else xml)
         return payload.getvalue()
 
     def test_five_screenshots_backed_by_both_exact_cases(self):
@@ -165,6 +185,45 @@ class PreviewArchiveTests(unittest.TestCase):
             actions.read_preview(self.archive(changed="inner-dark.png"), SOURCE, TREE)
         with self.assertRaisesRegex(ValueError, "Focused preview Android tests"):
             actions.read_preview(self.archive(lost_test=True), SOURCE, TREE)
+
+    def test_build102_requires_all_exact_build102_preview_results(self):
+        actual = set(actions.read_preview(self.archive(build=102), SOURCE, TREE, build=102))
+        self.assertEqual(actual, actions.BUILD102_PREVIEW_SHOTS)
+        with self.assertRaisesRegex(ValueError, "exact passing focused preview"):
+            actions.read_preview(self.archive(), SOURCE, TREE, build=102)
+        with self.assertRaisesRegex(ValueError, "Focused preview Android tests"):
+            actions.read_preview(self.archive(build=102, lost_test=True), SOURCE, TREE, build=102)
+
+        with self.assertRaisesRegex(ValueError, "Focused preview Android tests"):
+            actions.read_preview(self.archive(build=102, lost_functional=True), SOURCE, TREE, build=102)
+        with self.assertRaisesRegex(ValueError, "Android report hashes differ"):
+            actions.read_preview(self.archive(build=102, changed_report=True), SOURCE, TREE, build=102)
+
+    def test_build103_requires_corrective_interactions_and_complete_reports(self):
+        self.assertEqual(set(actions.read_preview(self.archive(build=103), SOURCE, TREE, build=103)),
+                         actions.BUILD103_PREVIEW_SHOTS)
+        with self.assertRaisesRegex(ValueError, "exact passing focused preview"):
+            actions.read_preview(self.archive(build=102), SOURCE, TREE, build=103)
+        for kwargs in (dict(changed="grid-inner-top-row.png"), dict(lost_functional=True),
+                       dict(lost_test=True), dict(changed_report=True)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                actions.read_preview(self.archive(build=103, **kwargs), SOURCE, TREE, build=103)
+
+    def test_build103_uses_only_exact_preview_source(self):
+        api = Mock()
+        api.get.return_value = {"total_count": 0, "workflow_runs": []}
+        with self.assertRaisesRegex(ValueError, "one authoritative exact-source focused run"):
+            actions.preview(api, SOURCE, TREE, build=103)
+        api.get.assert_called_once_with("actions/workflows/novaos-build103-preview.yml/runs", per_page=100, page=1,
+                                        branch="review/novaos-build103-preview", head_sha=SOURCE, event="push")
+
+    def test_build102_automatically_requires_one_exact_focused_run(self):
+        api = Mock()
+        api.get.return_value = {"total_count": 2, "workflow_runs": [{"id": 102}, {"id": 103}]}
+        with self.assertRaisesRegex(ValueError, "one authoritative exact-source focused run"):
+            actions.preview(api, SOURCE, TREE, build=102)
+        api.get.assert_called_once_with("actions/workflows/novaos-build102-preview.yml/runs", per_page=100, page=1,
+                                        branch="review/novaos-build102-preview", head_sha=SOURCE, event="push")
 
 
 if __name__ == "__main__":
