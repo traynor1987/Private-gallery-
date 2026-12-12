@@ -124,7 +124,7 @@ class NovaOsBuild102PreviewTest {
         check(Build.VERSION.SDK_INT == 37 && shell("getprop ro.kernel.qemu").trim() == "1")
         check(context.packageName == "uk.co.traynor.privategallery.hiddenprototype")
         val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-        check(installed.longVersionCode == 102L && installed.versionName == "2.2.0-TEST-ONLY")
+        check(installed.longVersionCode == 103L && installed.versionName == "2.2.1-TEST-ONLY")
         val baseline = launcher.read()
         val priorPrompt = launcher.askForDefaultHome()
         val priorCapture = privacy.isAllowed

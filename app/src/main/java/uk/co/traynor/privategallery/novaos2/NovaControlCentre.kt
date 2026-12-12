@@ -81,7 +81,7 @@ import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
 import uk.co.traynor.privategallery.launcher.LauncherTheme
 import uk.co.traynor.privategallery.launcher.forLauncherApp
 
-private val modeTiles = listOf(ControlTile.WORKING, ControlTile.DESKTOP)
+private val modeTiles = listOf(ControlTile.DRIVING, ControlTile.DESKTOP, ControlTile.WORKING)
 private val protectionTiles = listOf(ControlTile.SANCTUARY, ControlTile.PRIVACY)
 private val featuredTiles = modeTiles + protectionTiles
 
@@ -121,6 +121,7 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
     }
     val available = ControlTile.entries.filter {
         when (it) {
+            ControlTile.DRIVING -> host.enterEnvironment != null && NovaSystemId.WORKING in host.available
             ControlTile.WORKING -> NovaSystemId.WORKING in host.available
             ControlTile.DESKTOP -> NovaSystemId.DESKTOP in host.available
             else -> true
@@ -229,7 +230,12 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
             }
             ControlTile.SANCTUARY -> host.actions.openSanctuary()
             ControlTile.WORKING -> if (!host.open(NovaSystemId.WORKING)) message = "Working Mode could not be opened."
-            ControlTile.DESKTOP -> if (!host.open(NovaSystemId.DESKTOP)) message = "Desktop Mode could not be opened."
+            ControlTile.DRIVING -> host.enterEnvironment?.invoke(LauncherEnvironment.DRIVING)
+            ControlTile.DESKTOP -> {
+                val activate = host.enterEnvironment
+                if (activate != null) activate(LauncherEnvironment.DESKTOP)
+                else if (!host.open(NovaSystemId.DESKTOP)) message = "Desktop Mode could not be opened."
+            }
             ControlTile.PRIVACY -> {
                 if (NovaSystemId.PRIVACY !in host.available || !host.open(NovaSystemId.PRIVACY)) {
                     launchSettings(Settings.ACTION_PRIVACY_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
@@ -575,7 +581,8 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
 }
 
 private fun ControlTile.detail(): String = when (this) {
-    ControlTile.WORKING -> "Driving and shifts"
+    ControlTile.DRIVING -> "GPS and music"
+    ControlTile.WORKING -> "Shifts and apps"
     ControlTile.DESKTOP -> "Inner workspace"
     ControlTile.SANCTUARY -> "Protection controls"
     ControlTile.PRIVACY -> "App permissions"
@@ -680,7 +687,8 @@ private fun ControlTile.icon() = when (this) {
     ControlTile.FLASHLIGHT -> Icons.Default.FlashlightOn
     ControlTile.ROTATION -> Icons.Default.ScreenRotation
     ControlTile.SANCTUARY -> Icons.Default.NightsStay
-    ControlTile.WORKING -> Icons.Default.DirectionsCar
+    ControlTile.DRIVING -> Icons.Default.DirectionsCar
+    ControlTile.WORKING -> Icons.Default.Layers
     ControlTile.THEME -> Icons.Default.Palette
     ControlTile.PRIVACY -> Icons.Default.Security
     ControlTile.DESKTOP -> Icons.Default.DesktopWindows
@@ -696,6 +704,7 @@ private fun ControlTile.label(status: ControlDeviceStatus?, host: NovaSystemHost
         null -> "Rotation settings"
     }
     ControlTile.SANCTUARY -> "Sanctuary"
+    ControlTile.DRIVING -> "Driving Mode"
     ControlTile.WORKING -> "Working Mode"
     ControlTile.THEME -> if (NovaSystemId.THEMES in host.available) "Themes Studio"
         else "Theme · ${host.state.appearance.theme.name.lowercase()}"

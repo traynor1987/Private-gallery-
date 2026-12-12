@@ -50,9 +50,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
@@ -89,7 +86,6 @@ import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 import uk.co.traynor.privategallery.novaos2.desktop.startDesktopApp
 import uk.co.traynor.privategallery.novaos2.novaSystemSettingsIntent
 import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
-import kotlin.math.ceil
 
 /** Android Home task. Protected launcher changes verify the Primary PIN without starting a vault session. */
 class NovaLauncherActivity : ComponentActivity() {
@@ -1132,27 +1128,18 @@ class NovaLauncherActivity : ComponentActivity() {
 
     private fun widgetSizes(provider: AppWidgetProviderInfo, wide: Boolean, current: LauncherCellSpan? = null): List<LauncherCellSpan> {
         val grid = model.homeGrid(wide)
-        val configurationWidth = resources.configuration.screenWidthDp
-        val width = if (wide) maxOf(configurationWidth, LauncherExpandedWidth) else minOf(configurationWidth, 360)
-        val cellWidth = ((width - if (wide) 52 else 28).coerceAtLeast(1) * resources.displayMetrics.density) / grid.columns
-        val cellHeight = launcherHomeRowHeight(model.appearance) * resources.displayMetrics.density
-        val horizontal = (provider.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0
-        val vertical = (provider.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
-        fun sizes(minimum: Int, minResize: Int, maxResize: Int, target: Int, cell: Float, limit: Int,
-                  resizable: Boolean, selected: Int?): List<Int> {
-            val minPixels = if (selected != null && resizable && minResize > 0) minResize else minimum
-            val min = ceil(minPixels / cell).toInt().coerceAtLeast(1)
-            val max = if (resizable && maxResize > 0) (maxResize / cell).toInt().coerceAtMost(limit) else limit
-            val preferred = maxOf(min, target)
-            if (selected != null && !resizable) return listOf(selected)
-            if (max < min) return selected?.let(::listOf).orEmpty()
-            if (!resizable) return listOf(preferred.coerceAtMost(max))
-            return (listOf(selected ?: preferred.coerceAtMost(max)) + (min..max)).distinct()
-        }
-        val columns = sizes(provider.minWidth, provider.minResizeWidth, provider.maxResizeWidth, provider.targetCellWidth,
-            cellWidth, grid.columns, horizontal, current?.columns)
-        val rows = sizes(provider.minHeight, provider.minResizeHeight, provider.maxResizeHeight, provider.targetCellHeight,
-            cellHeight, grid.rows, vertical, current?.rows)
+        val density = resources.displayMetrics.density
+        val metrics = windowManager.currentWindowMetrics
+        val insets = metrics.windowInsets.getInsets(android.view.WindowInsets.Type.systemBars() or
+            android.view.WindowInsets.Type.displayCutout())
+        val windowWidth = metrics.bounds.width()
+        val expanded = windowWidth >= LauncherExpandedWidth * density
+        val pageWidth = windowWidth - insets.left - insets.right - (if (expanded) 52 else 28) * density
+        val cellWidth = pageWidth.coerceAtLeast(1f) / grid.columns
+        val cellHeight = launcherHomeRowHeight(model.appearance) * density
+        val bounds = LauncherWidgetBounds(this, provider)
+        val columns = bounds.horizontal.spans(cellWidth, grid.columns, current?.columns)
+        val rows = bounds.vertical.spans(cellHeight, minOf(grid.rows, MAX_HOME_WIDGET_ROWS), current?.rows)
         return columns.flatMap { column -> rows.map { row -> LauncherCellSpan(column, row) } }
     }
 
@@ -1168,18 +1155,11 @@ class NovaLauncherActivity : ComponentActivity() {
             Box(modifier) { Text("Widget unavailable") }
             return
         }
-        val density = LocalDensity.current.density
-        var size by remember(widget.id) { mutableStateOf(IntSize.Zero) }
         AndroidView(
             factory = { context ->
                 GuardedWidgetFrame(context, widget.id, provider).also { widgetFrames += it }
             },
-            modifier = modifier.fillMaxWidth().onSizeChanged { size = it },
-            update = { frame ->
-                if (size.width > 0 && size.height > 0) {
-                    frame.resize(SizeF(size.width / density, size.height / density))
-                }
-            },
+            modifier = modifier.fillMaxWidth(),
             onReset = null,
             onRelease = { frame -> widgetFrames -= frame; frame.disableContent() },
         )
@@ -1193,6 +1173,7 @@ class NovaLauncherActivity : ComponentActivity() {
         provider: AppWidgetProviderInfo,
     ) : FrameLayout(context) {
         private val widget = runCatching { widgetHost.createView(context, id, provider) }.getOrNull()
+        private val bounds = LauncherWidgetBounds(context, provider)
         private var dimensions: SizeF? = null
 
         init {
@@ -1205,10 +1186,37 @@ class NovaLauncherActivity : ComponentActivity() {
             if (childCount != 0) removeAllViews()
         }
 
-        fun resize(size: SizeF) {
-            if (dimensions == size || childCount == 0) return
-            dimensions = size
-            runCatching { widget?.updateAppWidgetSize(Bundle(), listOf(size)) }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val host = widget ?: return
+            if (childCount == 0 || measuredWidth <= 0 || measuredHeight <= 0) return
+            val width = bounds.horizontal.hostSize(measuredWidth)
+            val height = bounds.vertical.hostSize(measuredHeight)
+            if (host.measuredWidth != width || host.measuredHeight != height) {
+                host.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val host = widget ?: return
+            if (childCount == 0 || width <= 0 || height <= 0) return
+            // A saved footprint may be smaller than the provider minimum after folding.
+            // Keep its ID and cell, and fit the entire measured child including click targets.
+            val w = host.measuredWidth
+            val h = host.measuredHeight
+            val x = (width - w) / 2
+            val y = (height - h) / 2
+            host.layout(x, y, x + w, y + h)
+            val scale = minOf(1f, width.toFloat() / w, height.toFloat() / h)
+            host.scaleX = scale
+            host.scaleY = scale
+            val density = resources.displayMetrics.density
+            val size = SizeF(w / density, h / density)
+            if (dimensions != size) {
+                runCatching { host.updateAppWidgetSize(Bundle(), listOf(size)) }
+                    .onSuccess { dimensions = size }
+            }
         }
 
         private fun intercept(): Boolean = SanctuaryLauncherPolicy.launcherProtectionActive(context).also { active ->

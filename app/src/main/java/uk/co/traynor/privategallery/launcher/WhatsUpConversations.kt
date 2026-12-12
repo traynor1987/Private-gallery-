@@ -51,6 +51,18 @@ internal data class WhatsUpConversationEntry(
     }
 }
 
+/** Trust is resolved against the verified aliases of this account only.
+ * Legacy captures without account provenance can still be opened explicitly. */
+internal fun WhatsUpConversationEntry.openedIds(
+    trusted: Set<GuardianTrustedContactKey>, explicit: Set<String>,
+): Set<String> {
+    val trustedThread = trustKeys.any(trusted::contains)
+    return messages.filter { row ->
+        row.id in explicit || (trustedThread && row.captureAccount == captureAccount &&
+            row.conversation?.profile == thread?.profile && row.whatsUpIdentity?.group != true)
+    }.mapTo(hashSetOf()) { it.id }
+}
+
 private val whatsUpAccounts = setOf("MAIN_WHATSAPP", "DUAL_MESSENGER")
 private val whatsUpMessageOrder = compareBy<GuardianInboxRow>({ it.time }, { it.arrivedAt }, { it.id })
 private val whatsUpEntryOrder = compareByDescending<WhatsUpConversationEntry> { it.messageAt }

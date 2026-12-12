@@ -3,7 +3,7 @@ package uk.co.traynor.privategallery.novaos2
 import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
 
 internal enum class ControlTile {
-    INTERNET, VOLUME, FLASHLIGHT, ROTATION, SANCTUARY, WORKING, THEME, PRIVACY, DESKTOP,
+    INTERNET, VOLUME, FLASHLIGHT, ROTATION, SANCTUARY, WORKING, THEME, PRIVACY, DESKTOP, DRIVING,
 }
 
 internal data class ControlPlacement(
