@@ -9,8 +9,8 @@ concurrency:
   group: novaos-build103-debug-upgrade
   cancel-in-progress: false
 env:
-  NOVAOS_BUILD103_SOURCE: 'ac7e50a9ea36d35a0c7beea78335f0b9ea31efe5'
-  NOVAOS_BUILD103_TREE: 'eb0e5b8917eb5890da69623b5b5f6bf04795e63e'
+  NOVAOS_BUILD103_SOURCE: 'e2ce0371936d701f0aba4541b4b7210a1f7c918d'
+  NOVAOS_BUILD103_TREE: '7ed3c6249d8fecab9ca2deda355fa8164bd71261'
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   debug_upgrade:

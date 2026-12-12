@@ -26,6 +26,7 @@ SNAPSHOT_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
 }
 FUNCTIONAL_TESTS = {
+    f"{PACKAGE}.LauncherThemesStudioUiTest#innerHomeRendersAllThreeThemesAndRetainsAppearanceOnWindowResize",
     f"{PACKAGE}.LauncherLibrary73UiTest#coverRanksXFirstAndSubmitsTheBestAllowedSearchResult",
     f"{PACKAGE}.LauncherHomeLibraryPager73UiTest#coverSwipesAcrossEveryHomePageBeforeLibraryAndBack",
     f"{PACKAGE}.LauncherHomeLibraryPager73UiTest#foldSwipesBetweenItsLastHomePageAndLibrary",
