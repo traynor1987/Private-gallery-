@@ -127,13 +127,45 @@ class NovaLauncherWidget103Test {
         }
         check(manager.getAppWidgetInfo(widget.id)?.provider == component && store.read().widgets == listOf(widget))
         if (name != null) {
-            val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-            try {
-                check(bitmap.width == width && bitmap.height == 880)
-                val directory = File(checkNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
-                File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            } finally {
-                bitmap.recycle()
+            // View layout can precede the compositor by several frames, particularly on a display change.
+            compose.waitForIdle()
+            android.os.SystemClock.sleep(400)
+            compose.waitUntil(12_000) {
+                val bounds = android.graphics.Rect()
+                scenario.onActivity { activity ->
+                    check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
+                    if (!activity.hasWindowFocus() || activity.window.decorView.width != width) return@onActivity
+                    val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                    val view = root.descendants.filterIsInstance<AppWidgetHostView>()
+                        .singleOrNull { it.appWidgetId == widget.id } ?: return@onActivity
+                    val content = view.findViewById<TextView>(android.R.id.text1) ?: return@onActivity
+                    val point = IntArray(2)
+                    content.getLocationOnScreen(point)
+                    if (content.text.toString() == "Playback · ${content.width} × ${content.height} dp" &&
+                        kotlin.math.abs(view.width - expectedWidth) <= 1 && view.height == expectedHeight) {
+                        bounds.set(point[0], point[1], point[0] + content.width, point[1] + content.height)
+                    }
+                }
+                if (bounds.isEmpty || bounds.left < 0 || bounds.right > width ||
+                    bounds.top < 0 || bounds.bottom > 880) return@waitUntil false
+                val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return@waitUntil false
+                try {
+                    if (bitmap.width != width || bitmap.height != 880) return@waitUntil false
+                    // Check all four quadrants against the real provider background, away from its text.
+                    for (x in listOf(bounds.left + 20, bounds.right - 21)) {
+                        for (y in listOf(bounds.top + 14, bounds.bottom - 15)) {
+                            val pixel = bitmap.getPixel(x, y)
+                            if (android.graphics.Color.red(pixel) !in 22..30 ||
+                                android.graphics.Color.green(pixel) !in 50..58 ||
+                                android.graphics.Color.blue(pixel) !in 89..97) return@waitUntil false
+                        }
+                    }
+                    val directory = File(checkNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
+                    File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    true
+                } finally {
+                    bitmap.recycle()
+                }
             }
         }
     }
