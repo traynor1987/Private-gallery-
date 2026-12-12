@@ -161,5 +161,41 @@ class RealUpdateActions(unittest.TestCase):
         self.assertEqual(expected, adb.call_args_list)
 
 
+class Build103PublicUpdate(unittest.TestCase):
+    def test_baseline_and_tag_must_both_match(self):
+        candidate = dict(tag='v2.2.1', version_code=103, baseline_code=102, baseline_sha256=driver.BUILD102_DIGEST)
+        self.assertEqual(driver.baseline_for(candidate), ('2.2.0', driver.fetch_build102))
+        for change in (dict(baseline_code=101), dict(tag='v2.2.0'), dict(baseline_sha256='0'*64)):
+            with self.assertRaises(RuntimeError):
+                driver.baseline_for(dict(candidate, **change))
+        with patch.object(driver, 'public_release', return_value={}), patch.object(driver, 'fetch_baseline_assets') as get:
+            with self.assertRaisesRegex(ValueError, 'Published Build 102 tag differs'):
+                driver.fetch_build102(Path('unused'), Path('tools'), output=Path('reports'))
+            get.assert_not_called()
+
+    def test_only_explicit_network_failure_retries_real_button_and_stops_after_three(self):
+        error = ET.fromstring('<hierarchy><node text="Network error"/></hierarchy>')
+        done = ET.fromstring('<hierarchy><node text="2.2.1 · Build 103 available"/></hierarchy>')
+        expected = lambda ui: driver.has(ui, '2.2.1 · Build 103 available')
+        for failures in (0, 1, 3, 4):
+            with self.subTest(failures=failures), patch.object(driver, 'tree', side_effect=[error]*failures+[done]), \
+                    patch.object(driver, 'save_ui'), patch.object(driver.time, 'sleep') as sleep, \
+                    patch.object(driver, 'reveal_action', return_value=error), patch.object(driver, 'click') as click, \
+                    patch.object(driver, 'updates_summary'):
+                if failures == 4:
+                    with self.assertRaisesRegex(RuntimeError, 'after three retries'):
+                        driver.checked_screen(expected, 'discovery', Path('out'))
+                else:
+                    self.assertIs(driver.checked_screen(expected, 'discovery', Path('out')), done)
+                self.assertEqual(click.call_args_list, [call(error, 'Check for updates')]*min(3, failures))
+                self.assertEqual(sleep.call_args_list, [call(5), call(10), call(20)][:failures])
+
+    def test_other_timeouts_are_not_retried(self):
+        with patch.object(driver, 'wait_for', side_effect=RuntimeError('UI timeout')), patch.object(driver, 'click') as click:
+            with self.assertRaisesRegex(RuntimeError, 'UI timeout'):
+                driver.checked_screen(lambda view: False, 'discovery', Path('out'))
+            click.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
