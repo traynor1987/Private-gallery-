@@ -14,6 +14,7 @@ import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.brain.cloudRequest
 import uk.co.traynor.privategallery.core.editor.AiCredentialStore
 
+private val ownerPreviewModels = setOf("gpt-5-mini-2025-08-07", "gpt-5.4-nano-2026-03-17")
 internal const val OWNER_PREVIEW_ORIGIN = "https://brain.jamestraynor.co.uk:18443"
 private const val CEILING = 250_000L
 private const val RESERVATION = 102_000L
@@ -140,7 +141,7 @@ internal class OwnerPreviewClient(
             val budget = json.getJSONObject("budget")
             require(preview.get("phone_checked") is Boolean && (!status.analysisEnabled || preview.getBoolean("phone_checked")))
             require(json.getJSONObject("cloud_teacher").get("automatic_analysis_enabled") == false)
-            require(status.model == "gpt-5-mini-2025-08-07" &&
+            require(status.model in ownerPreviewModels &&
                 status.fundedAllowance == CEILING && status.cycleLimit == CEILING && status.cycleCeiling == CEILING &&
                 status.monthlyLimit == CEILING && status.reservation == RESERVATION &&
                 budget.get("approved_request_limit").let { it == REQUEST_LIMIT.toInt() || it == REQUEST_LIMIT } &&

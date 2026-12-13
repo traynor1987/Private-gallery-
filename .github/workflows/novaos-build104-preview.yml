@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      NOVAOS104_PREVIEW_TARGET: ${{ (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e' || github.event.before == 'eb5e6df146d53e1964663e6023f7b09a41f1e296') && 'owner-preview' || 'full' }}
+      NOVAOS104_PREVIEW_TARGET: ${{ (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e' || github.event.before == 'eb5e6df146d53e1964663e6023f7b09a41f1e296' || github.event.before == 'fa91ed871190f7a0743fbbdf2c0893e1c984eb4b') && 'owner-preview' || 'full' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', persist-credentials: false }
@@ -77,6 +77,14 @@ jobs:
         with:
           name: novaos-build104-fictional-preview
           path: app/build/build104-preview/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain the verified test-only APK for the Fold preview
+        if: env.NOVAOS104_PREVIEW_TARGET == 'owner-preview'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build104-test-only-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
       - name: Retain failed preview diagnostics
