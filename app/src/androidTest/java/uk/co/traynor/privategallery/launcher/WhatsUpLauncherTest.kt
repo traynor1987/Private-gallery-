@@ -359,7 +359,8 @@ class WhatsUpLauncherTest {
             assertTrue(sanctuary.startFoldTest(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.PANIC))
             compose.waitUntil(8_000) { alerts().isEmpty() }
             post(safe, null, Notification.VISIBILITY_PUBLIC)
-            sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE)
+            assertTrue(sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE))
+            compose.waitUntil(8_000) { sanctuary.refresh() == null }
             store.setWhatsUpContactTrusted(setOf(key), false)
             post(safe, sender, Notification.VISIBILITY_PUBLIC)
             post(safe.copy(senderName = null), null, Notification.VISIBILITY_PUBLIC)
@@ -799,7 +800,12 @@ class WhatsUpLauncherTest {
         fun credentialFocused() = shell("dumpsys window").lineSequence().any {
             "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
         }
-        compose.waitUntil(15_000) { credentialFocused() }
+        try {
+            compose.waitUntil(15_000) { credentialFocused() }
+        } catch (timeout: ComposeTimeoutException) {
+            val focus = shell("dumpsys window").lineSequence().firstOrNull { "mCurrentFocus=" in it }
+            throw AssertionError("System device credential prompt did not gain focus. ${focus.orEmpty().trim()}", timeout)
+        }
         SystemClock.sleep(1_000)
         fun submit() {
             shell("input -d 0 text $pin")

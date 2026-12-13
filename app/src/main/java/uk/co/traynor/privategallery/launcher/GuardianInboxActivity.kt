@@ -406,6 +406,14 @@ class GuardianInboxActivity : ComponentActivity() {
     private fun deviceLocked(): Boolean = getSystemService(KeyguardManager::class.java)
         ?.let { it.isDeviceLocked || it.isKeyguardLocked } ?: true
 
+    private fun requestWhatsUpPin() {
+        if (!whatsUp || authenticated || authenticationPending || !whatsUpAllowed() || deviceLocked()) return
+        // A notification can focus the entry surface before Android sends top-resumed.
+        // Keep the tap until both signals agree. Loss of the route clears it in onStop.
+        whatsUpPinRequested = true
+        resumeWhatsUp()
+    }
+
     @Suppress("DEPRECATION")
     private fun authenticate() {
         if (!whatsUpAllowed() || whatsUp && !whatsUpInForeground()) return
@@ -1140,7 +1148,7 @@ class GuardianInboxActivity : ComponentActivity() {
                         WhatsUpLocked(
                             allowed = allowed, fingerprint = allowed && biometrics.available(),
                             pending = authenticationPending, failure = failure,
-                            onFingerprint = ::openWhatsUpBiometrics, onPin = ::authenticate,
+                            onFingerprint = ::openWhatsUpBiometrics, onPin = ::requestWhatsUpPin,
                         )
                     }
                 }
