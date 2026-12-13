@@ -102,3 +102,18 @@ The [Build 104 collector](../../scripts/collect_novaos_build104_preview.py) defi
 | Gallery, editing, Evidence, settings and update | `GalleryProfessional171Test`, `CollectionDialogs1762Test`, `VaultCameraUiTest`, `PhotoEditorUiTest`, `EvidenceLocker68UiTest`, `EvidenceViewer69UiTest`, `MainModalInventory1762Test`, `SettingsPolish1761Test`, `Updater86UiTest`. | Check large libraries, secure transitions, external providers and updater failure paths. Existing functional/security cases do not certify appearance. |
 
 For each applicable route compare Premium and Classic, Light and Dark, Follow system changes and retained preferences. Exercise cover and inner widths, landscape, font scaling, IME, accessibility focus, gesture and keyboard navigation, process recreation and return from external UI. Include empty, initial loading, populated, refreshing, unavailable, stale, permission denied, error/retry, disabled, protected and relocked states. Include dialogs, sheets, menus, snackbars, prompts, progress, cancellation and destructive confirmation. Use synthetic data, keep secure capture rules intact and record protected checks through behavioural assertions. Distinguish emulator results from physical Fold findings and record untested combinations explicitly.
+
+
+## Premium visual pass
+
+The Premium appearance owns shared typography, component shapes, gradients, edge highlights and segmented controls. Classic follows the existing component treatments and keeps the same actions and data.
+
+| Surface | Direct treatment in this pass |
+| --- | --- |
+| Guardian and Guardian Inbox | Illuminated shield, segmented destinations, Nova Brain learning entry, layered sections, coloured protection counts and privacy-aware sender avatars. |
+| Nova Intelligence | Orbital mark, date and layered briefing header, optional on-device display name, briefing panels and a dedicated connection check in settings. The incoming swipe still renders the public shell without the private briefing. |
+| What's Up | Branded cover header, segmented navigation, stronger conversation hierarchy and layered cards. Existing preview eligibility, lock-screen policy and counter rules remain in their original paths. |
+| App drawer, library and launcher studios | Shared launcher-panel backdrop where the screens use the panel, layered settings and provider cards, and a system-appearance picker. Home wallpaper and native widget content still come from their existing sources. |
+| Sanctuary, Desktop and authenticated workspace | Sanctuary view and mode tiles, Desktop taskbar, the workspace settings shell and Backup sections use shared surfaces. The driving surface retains the high-contrast presentation. |
+
+The inventory also records custom drawing paths. A custom surface needs its own visual check even when its activity inherits the shared theme. Keep third-party content and OS-owned surfaces out of appearance assertions. Keep protected evidence within the existing screenshot policy.

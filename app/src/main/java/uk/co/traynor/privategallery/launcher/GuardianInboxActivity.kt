@@ -664,7 +664,9 @@ class GuardianInboxActivity : ComponentActivity() {
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!redacted) TextButton(onClick = { conversationsOpen = true }) { Text("Conversations") }
+                    if (!redacted) TextButton(onClick = { conversationsOpen = true }) {
+                        Text("Conversations", style = MaterialTheme.typography.titleMedium)
+                    }
                     GuardianInboxSection.entries.forEach { section ->
                         FilterChip(selected = selected == section, onClick = { selected = section },
                             label = { Text(section.label) })
@@ -1033,10 +1035,21 @@ class GuardianInboxActivity : ComponentActivity() {
             val accent = if (cooling) guardianCaution else MaterialTheme.colorScheme.primary
             Row(Modifier.fillMaxWidth().novaPanel(accent, shape = RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (LocalNovaPremium.current) NovaIlluminatedIcon(Icons.Outlined.Lock, tint = accent)
+                val sender = if (showSenders && !redacted) row.senderName else null
+                val initials = if (cooling) "" else sender.orEmpty().trim().split(Regex("\\s+")).take(2)
+                    .mapNotNull { it.firstOrNull()?.takeIf(Char::isLetterOrDigit) }
+                    .joinToString("").uppercase(java.util.Locale.getDefault())
+                if (LocalNovaPremium.current && initials.isNotEmpty()) {
+                    val colors = MaterialTheme.colorScheme
+                    Surface(Modifier.size(42.dp), shape = RoundedCornerShape(50), color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer, border = BorderStroke(1.dp, accent)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(initials, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                } else if (LocalNovaPremium.current) NovaIlluminatedIcon(Icons.Outlined.Lock, tint = accent)
                 else Icon(Icons.Outlined.Lock, null, tint = accent, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val sender = if (showSenders && !redacted) row.senderName else null
                     if (cooling) {
                         GuardianCooldownCopy(if (redacted) null else row.availableAfter,
                             potentiallyUpsetting = row.assessment == GuardianAssessment.UPSETTING)

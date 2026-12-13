@@ -228,6 +228,21 @@ internal fun GuardianHome(
                         "Archive" to { openInbox(GuardianInboxSection.HISTORY) },
                     ))
 
+                    val learning = capture.learningCount
+                    if (LocalNovaPremium.current && activity != null) {
+                        GuardianCard("Nova Brain", badge = "On-device learning") {
+                            Text("Personal learning & protection", style = MaterialTheme.typography.bodyMedium)
+                            Text(when {
+                                capture.busy -> "Checking saved learning examples"
+                                learning == null -> "Learning details are currently unavailable"
+                                learning == 0 -> "Ready for owner-approved examples"
+                                else -> "$learning owner-approved examples"
+                            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            NovaPanelAction("View learning details", Icons.Outlined.BarChart,
+                                { GuardianInboxActivity.openPersonalImpact(activity) })
+                        }
+                    }
+
                     val protection = when {
                         sanctuary == null -> "Protection inactive"
                         sanctuary.paused -> "Launcher protection paused"
@@ -268,7 +283,6 @@ internal fun GuardianHome(
                         }
                     }
 
-                    val learning = capture.learningCount
                     GuardianCard("Guardian assessment", badge = "Local estimates") {
                         if (counts == null) {
                             Text(if (capture.busy) "Checking archive…" else "Archive counts unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
