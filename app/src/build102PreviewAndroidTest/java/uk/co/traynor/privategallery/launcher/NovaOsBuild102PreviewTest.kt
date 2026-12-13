@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -115,9 +116,23 @@ class NovaOsBuild102PreviewTest {
     @Test fun capturesAskNova() = withLauncher { scenario ->
         compose.onNodeWithTag("launcher-home-pages").performScrollToIndex(0)
         compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        if (version == 104L) {
+            compose.onNodeWithText("Briefing").assertIsDisplayed()
+            capture(scenario, "intelligence-briefing", COVER_WIDTH)
+        }
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithContentDescription("Message Nova").assertIsDisplayed()
         capture(scenario, "ask-nova", COVER_WIDTH)
+        if (version == 104L) {
+            check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context).read() == null)
+            compose.onNodeWithTag("intelligence-input").performTextInput("Hello Nova")
+            compose.onNodeWithContentDescription("Send message").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Try “My day”", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            capture(scenario, "ask-nova-local-reply", COVER_WIDTH)
+        }
     }
 
     private fun waitForTag(tag: String) {

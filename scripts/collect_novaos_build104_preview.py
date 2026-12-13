@@ -76,6 +76,7 @@ CAPTURES = {
     "inner-dark": 790,
 }
 ADDITIONAL_CAPTURES = (
+    "intelligence-briefing", "ask-nova-local-reply",
     "appearance-premium", "appearance-classic", "premium-calculator", "premium-updater",
     "grid-392-840-LIGHT", "collections-392-840-LIGHT", "grid-840-900-DARK", "collections-840-900-DARK",
     "sanctuary-selector", "sanctuary-active", "cover-guardian-dashboard", "cover-guardian-inbox",
