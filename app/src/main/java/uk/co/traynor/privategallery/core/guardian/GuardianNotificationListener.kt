@@ -1016,16 +1016,28 @@ internal fun guardianMainNotificationEvent(
 
 private fun guardianWhatsUpIdentity(notification: Notification): GuardianWhatsUpIdentity? = runCatching {
     val extras = notification.extras
-    if (!extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)) return@runCatching null
-    if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, true)) {
-        val name = guardianSenderDisplayName(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString())
-        return@runCatching GuardianWhatsUpIdentity(group = true, groupName = name)
-    }
+    val explicitGroup = if (extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION))
+        extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, true) else null
+    val name = guardianSenderDisplayName(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString())
+    if (explicitGroup == true) return@runCatching GuardianWhatsUpIdentity(group = true, groupName = name)
     val self = extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
     val witnesses = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
         ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray).orEmpty()
         .mapNotNull { it.senderPerson }.filterNot { guardianIsOwnMessage(self, it) }
         .map { guardianWhatsUpDirectAliases(it.key, it.uri) }.distinct()
+    // Some group updates omit the flag. A stable shortcut and two independent incoming
+    // Person identities support a group. A conversation title by itself never does.
+    if (explicitGroup == null) {
+        val distinctSenders = witnesses.filter { it.isNotEmpty() }
+        val separate = distinctSenders.indices.any { index ->
+            distinctSenders.drop(index + 1).any { other ->
+                distinctSenders[index].any { it.startsWith("person-key:") } &&
+                    other.any { it.startsWith("person-key:") } && distinctSenders[index].intersect(other).isEmpty()
+            }
+        }
+        return@runCatching if (!notification.shortcutId.isNullOrBlank() && name != null && separate)
+            GuardianWhatsUpIdentity(group = true, groupName = name) else null
+    }
     // Accept a partial Person only if one actual sender supplied the complete pair.
     // Two disjoint identifiers, a name-only sender or contradictory pairs prove nothing.
     val complete = witnesses.maxByOrNull { it.size } ?: return@runCatching null

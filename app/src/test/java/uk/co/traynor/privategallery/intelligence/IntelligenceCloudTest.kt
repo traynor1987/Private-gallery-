@@ -112,4 +112,47 @@ class IntelligenceCloudTest {
             IntelligenceRequest(question).execute({ configuration }, { allowed }, client)
         }
     }
+    @Test fun contextualPromptRequiresAdvertisedSizeAndScopedDevelopmentBudget() {
+        fun development() = status().put("model", "gpt-5.4-nano-2026-03-17")
+            .put("assistant_context_max_chars", 4096).apply {
+                getJSONObject("budget").put("configured_spending_limit_micro_usd", 5_000_000)
+                    .put("approved_requests_remaining", 19)
+            }
+        assertNull(IntelligenceCloud(get = { development().http() }).status(configuration).unavailableMessage)
+        val missingCapability = development().apply { remove("assistant_context_max_chars") }
+        assertNotNull(IntelligenceCloud(get = { missingCapability.http() }).status(configuration).unavailableMessage)
+        val excessiveSlots = development().apply { getJSONObject("budget").put("approved_requests_remaining", 21) }
+        assertNotNull(IntelligenceCloud(get = { excessiveSlots.http() }).status(configuration).unavailableMessage)
+
+        val request = IntelligenceRequest(IntelligenceQuestion("What happened?"))
+        val approved = "A".repeat(850)
+        var dispatched = false
+        val legacy = IntelligenceCloud(get = { status().http() }, post = { _, _, _ ->
+            dispatched = true
+            error("Legacy server must not receive this payload")
+        })
+        assertFalse(request.execute({ configuration }, { true }, legacy, approvedText = approved).cloud)
+        assertFalse(dispatched)
+        val compatible = IntelligenceCloud(get = { development().http() }, post = { _, bytes, check ->
+            check()
+            dispatched = true
+            val body = JSONObject(bytes.decodeToString())
+            assertEquals(approved, body.getString("message"))
+            development().put("source", "assistant_prediction").put("request_id", request.question.id)
+                .put("provider_billing_verified", false).put("answer", "Fictional reply").http()
+        })
+        assertTrue(request.execute({ configuration }, { true }, compatible, approvedText = approved).cloud)
+        assertTrue(dispatched)
+    }
+
+    @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
+        val question = "Can you explain that?"
+        val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)
+        val text = assistantFollowUp(question, previous, ASSISTANT_QUESTION_LIMIT)
+        assertEquals(ASSISTANT_QUESTION_LIMIT, text.length)
+        assertTrue(text.contains(previous.first))
+        assertTrue(text.endsWith(question))
+        assertEquals(question, assistantFollowUp(question, null, ASSISTANT_QUESTION_LIMIT))
+    }
+
 }

@@ -468,7 +468,7 @@ private fun SanctuaryHero(
                         Text("Session active", color = tint, style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (session != null) {
+                if (session != null && !premium) {
                     val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
                     val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
                     Canvas(Modifier.size(50.dp)) {
@@ -480,7 +480,24 @@ private fun SanctuaryHero(
                     }
                 }
             }
-            if (session != null) {
+            if (session != null && premium) {
+                val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
+                val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(182.dp)) {
+                        val stroke = 7.dp.toPx()
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val origin = Offset(stroke / 2, stroke / 2)
+                        drawArc(tint.copy(alpha = .23f), -90f, 360f, false, origin, arcSize, style = Stroke(stroke))
+                        drawArc(tint, -90f, fraction * 360f, false, origin, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                        Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold, modifier = Modifier.testTag("sanctuary-countdown"))
+                    }
+                }
+            } else if (session != null) {
                 Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("sanctuary-countdown"))

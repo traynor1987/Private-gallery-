@@ -1,9 +1,7 @@
 package uk.co.traynor.privategallery.novaos2
 
 import android.Manifest
-import android.media.AudioManager
 import android.os.SystemClock
-import android.view.KeyEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -36,9 +34,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherAppIcon
+import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
+import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.novaos2.working.*
 
-private enum class ParkedAction { EXIT, LOCATION, OPEN_APP }
+private enum class ParkedAction { EXIT, LOCATION, OPEN_APP, WHATS_UP }
+
+private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
 
 @Composable
 internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
@@ -48,8 +50,11 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     var state by remember { mutableStateOf<WorkingState?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var permissionRevision by remember { mutableIntStateOf(0) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    var requestedLocation by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         permissionRevision++
+        requestedLocation = true
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] != true) message = "Choose Precise location for the GPS speedometer."
     }
     LaunchedEffect(config) {
         val result = withContext(Dispatchers.IO) { runCatching { WorkingState.decode(config.read()?.let(::JSONObject)) } }
@@ -68,17 +73,26 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     }
     val foreground = host.foregroundAllowed()
     val moving = location.speed?.isMoving(now) == true
+    val stopped = location.speed?.isMoving(now) == false
+    val media = remember(context) { ControlCentreMedia(context) }
+    var playback by remember(media) { mutableStateOf<ControlPlayback?>(null) }
+    LaunchedEffect(media, foreground) {
+        if (foreground) media.watch(YOUTUBE_MUSIC).collect { playback = it }
+        else playback = null
+    }
     var parkedAction by remember { mutableStateOf<ParkedAction?>(null) }
     var requestedApp by remember { mutableStateOf<LauncherApp?>(null) }
     var saving by remember { mutableStateOf(false) }
-    LaunchedEffect(foreground, moving) {
-        if (!foreground || moving) parkedAction = null
+    fun requiresStationary(action: ParkedAction?) = action == ParkedAction.OPEN_APP || action == ParkedAction.WHATS_UP
+    LaunchedEffect(foreground, moving, stopped, parkedAction) {
+        if (!foreground || moving || (requiresStationary(parkedAction) && !stopped)) parkedAction = null
     }
     fun open(app: LauncherApp) {
         if (!host.launch(app)) message = "Unable to open ${app.label}."
     }
     fun parked(action: ParkedAction, app: LauncherApp? = null) {
-        if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) != true) {
+        val motion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+        if (host.foregroundAllowed() && motion != true && (!requiresStationary(action) || motion == false)) {
             requestedApp = app
             parkedAction = action
         }
@@ -98,13 +112,9 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             else if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) != true) onExit()
         }
     }
-    fun media(code: Int) {
-        if (!host.foregroundAllowed()) return
-        runCatching {
-            val audio = checkNotNull(context.getSystemService(AudioManager::class.java))
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }.onFailure { message = "Media controls unavailable." }
+    fun transport(action: ControlTransport) {
+        val session = playback ?: return
+        if (host.foregroundAllowed() && !media.send(session.session, action)) message = "YouTube Music controls unavailable."
     }
 
     val targets = remember(host.apps, state) {
@@ -121,6 +131,11 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     val slots = listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION,
         WorkingShortcut.DOMINOS, WorkingShortcut.SHIFT_TRACKER, WorkingShortcut.GIG_TRACKER) +
         listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT).filter { targets[it] != null }
+
+    val samsungInternet = host.apps.firstOrNull {
+        it.profile == null && it.packageName in setOf("com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta")
+    }
+    val chatGpt = host.apps.firstOrNull { it.profile == null && it.packageName == "com.openai.chatgpt" }
 
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize().testTag("driving-home")) {
@@ -154,20 +169,31 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
             if (location.status == WorkingLocationStatus.PERMISSION) {
                 OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = foreground && !moving,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Allow GPS while parked") }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    Text(if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked")
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                IconButton({ media(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }, Modifier.size(60.dp)) {
-                    Icon(Icons.Default.SkipPrevious, "Previous track", Modifier.size(32.dp))
-                }
-                FilledIconButton({ media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }, Modifier.size(60.dp)) {
-                    Icon(Icons.Default.PlayArrow, "Play / pause", Modifier.size(36.dp))
-                }
-                IconButton({ media(KeyEvent.KEYCODE_MEDIA_NEXT) }, Modifier.size(60.dp)) {
-                    Icon(Icons.Default.SkipNext, "Next track", Modifier.size(32.dp))
-                }
-                IconButton({ if (host.foregroundAllowed()) host.actions.emergencyPhone() }, Modifier.size(60.dp)) {
-                    Icon(Icons.Default.Phone, "Emergency phone", Modifier.size(30.dp))
+            Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(playback?.title ?: "YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall)
+                        Text(playback?.artist ?: if (playback == null) "No active playback" else "Now playing",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton({ transport(ControlTransport.PREVIOUS) },
+                        enabled = foreground && playback?.actions?.contains(ControlTransport.PREVIOUS) == true) {
+                        Icon(Icons.Default.SkipPrevious, "Previous track")
+                    }
+                    FilledIconButton({ transport(ControlTransport.PLAY_PAUSE) },
+                        enabled = foreground && playback?.actions?.contains(ControlTransport.PLAY_PAUSE) == true) {
+                        Icon(if (playback?.playing == true) Icons.Default.Pause else Icons.Default.PlayArrow, "Play / pause")
+                    }
+                    IconButton({ transport(ControlTransport.NEXT) },
+                        enabled = foreground && playback?.actions?.contains(ControlTransport.NEXT) == true) {
+                        Icon(Icons.Default.SkipNext, "Next track")
+                    }
                 }
             }
             val columns = if (host.wide) 6 else 3
@@ -175,17 +201,44 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { slot ->
                         val app = targets[slot]
-                        val available = app != null && foreground && (slot.isDrivingShortcut || !moving)
+                        val allowedWhileMoving = app != null &&
+                            (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
+                        val available = app != null && foreground && (allowedWhileMoving || stopped)
                         DrivingTile(slot, app, available, Modifier.weight(1f)) {
                             if (app != null) {
-                                if (slot.allowedInDriving(app.packageName)) open(app) else parked(ParkedAction.OPEN_APP, app)
+                                if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
                             }
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("Work apps require parking. Choose shortcuts in Working Mode.", style = MaterialTheme.typography.bodyMedium)
+            Text("Communication", style = MaterialTheme.typography.titleLarge)
+            if (!stopped) Text("Park to open messaging and browser apps.", style = MaterialTheme.typography.bodySmall)
+            val communication = listOf(
+                Triple("Phone", Icons.Default.Phone, if (foreground) host.actions.emergencyPhone else null),
+                Triple("What’s Up", Icons.Default.ChatBubble, if (foreground && stopped) {
+                    { parked(ParkedAction.WHATS_UP) }
+                } else null),
+                Triple("Samsung Internet", Icons.Default.Language, if (foreground && stopped && samsungInternet != null) {
+                    { parked(ParkedAction.OPEN_APP, samsungInternet) }
+                } else null),
+                Triple("ChatGPT", Icons.Default.Chat, if (foreground && stopped && chatGpt != null) {
+                    { parked(ParkedAction.OPEN_APP, chatGpt) }
+                } else null),
+            )
+            communication.chunked(if (host.wide) 4 else 2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, icon, action) ->
+                        FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp), contentPadding = PaddingValues(8.dp)) {
+                            Icon(icon, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(label, maxLines = 2)
+                        }
+                    }
+                }
+            }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -195,12 +248,20 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     parkedAction = null
-                    if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) != true) {
+                    val motion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+                    if (host.foregroundAllowed() && motion != true && (!requiresStationary(action) || motion == false)) {
                         when (action) {
                             ParkedAction.EXIT -> leave()
-                            ParkedAction.LOCATION -> permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION))
+                            ParkedAction.LOCATION -> {
+                                if (requestedLocation) {
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            android.net.Uri.fromParts("package", context.packageName, null)))
+                                    }.onFailure { message = "Open Android app settings to change location access." }
+                                } else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }
                             ParkedAction.OPEN_APP -> requestedApp?.let(::open)
+                            ParkedAction.WHATS_UP -> host.actions.launchApp(LauncherBuiltIn.WHATS_UP.app(context.packageName).component)
                         }
                     }
                 }) { Text("I’m parked") }
@@ -234,7 +295,7 @@ private fun DrivingTile(slot: WorkingShortcut, app: LauncherApp?, enabled: Boole
             else Icon(fallback, null, Modifier.size(46.dp), tint = MaterialTheme.colorScheme.outline)
             Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge)
-            if (app == null || !slot.isDrivingShortcut) Text(if (app == null) "Unavailable" else "Parked only",
+            if (app == null || !(slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))) Text(if (app == null) "Unavailable" else "Parked only",
                 style = MaterialTheme.typography.labelSmall)
         }
     }

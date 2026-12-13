@@ -32,6 +32,7 @@ SNAPSHOT_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
 }
 FUNCTIONAL_TESTS = {
+    f"{PACKAGE}.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader",
     f"{PACKAGE}.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
@@ -80,6 +81,8 @@ CAPTURES = {
     "cover-conversations": 398,
     "cover-overview": 398,
     "cover-thread": 398,
+    "cover-nova-conversation": 398,
+    "inner-nova-conversation": 790,
     "cover-hidden": 398,
     "cover-revealed": 398,
     "inner-dark": 790,

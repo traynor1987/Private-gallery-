@@ -624,8 +624,8 @@ private fun LauncherRuntime(
                         guardianSelected = guardianSelected,
                         onGuardianSelected = ::selectGuardian,
                         guardianPage = if (guardianOptions.showPage) {
-                            {
-                                GuardianHome(guardianOptions, sanctuaryStatus, apps, decisions,
+                            { active ->
+                                GuardianHome(guardianOptions, sanctuaryStatus, apps, decisions, active = active,
                                     onSettings = {
                                         guardianSettingsFromHome = true
                                         surface = LauncherSurface.GUARDIAN_SETTINGS
@@ -892,7 +892,7 @@ internal fun LauncherHome(
     animateDockEntrance: Boolean = false,
     guardianSelected: Boolean = false,
     onGuardianSelected: (Boolean) -> Unit = {},
-    guardianPage: (@Composable () -> Unit)? = null,
+    guardianPage: (@Composable (Boolean) -> Unit)? = null,
     intelligenceSelected: Boolean = false,
     onIntelligenceSelected: (Boolean) -> Unit = {},
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
@@ -922,8 +922,9 @@ internal fun LauncherHome(
     val atLibrary = libraryPage != null && pager.settledPage == libraryIndex
     val atGuardian = pager.settledPage == guardianIndex
     val atIntelligence = pager.settledPage == intelligenceIndex
-    // Measure the public shell before the first swipe. Only a settled page starts the briefing.
-    val prepareIntelligence = intelligenceIndex != null && pager.settledPage == intelligenceIndex + 1
+    // Premeasure the adjacent public dashboard, without starting archive or briefing work.
+    val leadingPage = pager.settledPage - 1
+    val prepareDashboard = leadingPage == intelligenceIndex || leadingPage == guardianIndex
     val goBackFromLibrary: () -> Unit = {
         focus.clearFocus()
         if (!onLibraryBack()) scope.launch { pager.moveForTheme(libraryIndex - 1, motion) }
@@ -986,17 +987,17 @@ internal fun LauncherHome(
                         }
                     },
                     userScrollEnabled = gestures.drag == null,
-                    beyondViewportPageCount = if (prepareIntelligence) 1 else 0,
+                    beyondViewportPageCount = if (prepareDashboard) 1 else 0,
                 ) { page ->
                     // The pager preloads both neighbours. Avoid starting unrelated widget or library
                     // content on the opposite side while stationary.
-                    if (prepareIntelligence && page > pager.settledPage && !pager.isScrollInProgress) return@HorizontalPager
+                    if (prepareDashboard && page > pager.settledPage && !pager.isScrollInProgress) return@HorizontalPager
                     if (page == intelligenceIndex) {
                         intelligencePage?.invoke(atIntelligence)
                         return@HorizontalPager
                     }
                     if (page == guardianIndex) {
-                        guardianPage?.invoke()
+                        guardianPage?.invoke(atGuardian)
                         return@HorizontalPager
                     }
                     if (page == libraryIndex) {
@@ -1084,15 +1085,15 @@ internal fun LauncherHome(
                                     while (scroll.scrollBy(direction * threshold / 4f) != 0f) delay(24)
                                 }
                                 Column(modifier.fillMaxWidth().verticalScroll(scroll)) {
-                                    val drawWidget: @Composable (LauncherWidget, Boolean) -> Unit = { widget, fillCell ->
+                                    val drawWidget: @Composable (LauncherWidget) -> Unit = { widget ->
                                         key(widget.id) {
                                             val permitted = !protectedBySanctuary || apps.values.any { app ->
                                                 app.profileSerial == null && app.packageName == widget.provider.substringBefore('/') &&
                                                     decisions.forLauncherApp(app)?.canLaunch == true
                                             }
-                                            if (permitted) LauncherStyledWidget(appearance.studio.widgetFrame, fillCell = fillCell) { modifier ->
-                                                actions.renderWidget(widget, modifier.recordWidgetTouch(widgetTouch))
-                                            } else Spacer(Modifier.height(104.dp))
+                                            if (permitted) {
+                                                actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                            }
                                         }
                                     }
                                     if (expandedFolders) {
@@ -1106,10 +1107,10 @@ internal fun LauncherHome(
                                         LauncherSpatialPage(
                                             index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                             gestures.takeIf { activePage }, onItem, onFolder,
-                                            renderWidget = { drawWidget(it, true) },
+                                            renderWidget = { drawWidget(it) },
                                             editable = state.takeIf { activePage && canAddWidget }, widgetActions = actions, widgetTouch = widgetTouch,
                                             renderStack = { stackWidgets ->
-                                                LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it, true) }
+                                                LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it) }
                                             },
                                             onEdit = { homeMenu = true },
                                         )

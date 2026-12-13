@@ -40,6 +40,7 @@ internal class IntelligenceRequest(val question: IntelligenceQuestion) {
             get = { requestTrackedIntelligence(it, track = ::track) },
             post = { config, body, check -> requestTrackedIntelligence(config, body, check, ::track) },
         ),
+        approvedText: String = question.text,
     ): IntelligenceExchange {
         fun failure(reason: String) = IntelligenceExchange(question.text, reason)
         if (!active || !allowed()) throw CancellationException()
@@ -50,7 +51,10 @@ internal class IntelligenceRequest(val question: IntelligenceQuestion) {
             if (!permitted()) throw CancellationException()
             val status = client.status(configuration)
             status.unavailableMessage?.let { return failure(it) }
-            val answer = client.ask(configuration, question.text, true, question.id, status, ::permitted)
+            if (approvedText.length > status.contextLimit) {
+                return failure("This server cannot accept that much context. Select fewer messages or send a question by itself.")
+            }
+            val answer = client.ask(configuration, approvedText, true, question.id, status, ::permitted)
             if (!permitted()) throw CancellationException()
             IntelligenceExchange(question.text, answer, cloud = true)
         } catch (missing: IntelligenceRouteUnavailable) {
@@ -59,4 +63,13 @@ internal class IntelligenceRequest(val question: IntelligenceQuestion) {
             failure(error.failure.userMessage)
         }
     }
+}
+
+internal fun assistantFollowUp(question: String, previous: Pair<String, String>?, limit: Int): String {
+    val header = "Previous Nova exchange (context only):\n"
+    val current = "\nNew question: " + question
+    val room = limit - header.length - current.length
+    if (previous == null || room < 80) return question
+    val context = "Owner: ${previous.first}\nNova: ${previous.second}"
+    return header + context.take(room).trimEnd(Char::isHighSurrogate) + current
 }

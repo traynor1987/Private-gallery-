@@ -144,22 +144,23 @@ internal fun GuardianHome(
     onSettings: () -> Unit,
     onSanctuary: () -> Unit,
     onDiagnostics: () -> Unit,
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val listener by GuardianNotificationListener.state.collectAsState()
     val capture by GuardianCapture.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(context, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    LaunchedEffect(context, lifecycle, active) {
+        if (active) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             GuardianCaptureStore.archiveChanges.collect { GuardianCapture.refresh(context) }
         }
     }
     val access = GuardianNotificationListener.hasAccess(context)
     val dnd = context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
     val counts = capture.inbox
-    val cloudHealth by produceState<Pair<String, String>?>(null, context, options.health) {
-        if (options.health) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    val cloudHealth by produceState<Pair<String, String>?>(null, context, options.health, active) {
+        if (active && options.health) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
                     val record = NovaBrainConnectionStore(context).readRecord()
@@ -183,7 +184,8 @@ internal fun GuardianHome(
             }
         }
     }
-    LaunchedEffect(counts) {
+    LaunchedEffect(counts, active) {
+        if (!active) return@LaunchedEffect
         val remaining = counts?.refreshAfterMillis ?: return@LaunchedEffect
         delay(remaining)
         GuardianCapture.refresh(context)

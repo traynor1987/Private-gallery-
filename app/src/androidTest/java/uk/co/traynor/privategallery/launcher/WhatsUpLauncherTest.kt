@@ -41,7 +41,8 @@ class WhatsUpLauncherTest {
             method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "guardianDashboardAndInbox" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
-            method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
+            method == "settingsSaveEachNotificationRoutingChoice" ||
+            method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -426,6 +427,29 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun novaModeRequiresExplicitConsentAndRetainsReader() = fixture {
+        val now = System.currentTimeMillis()
+        val body = "Hello from the fictional contact."
+        seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-nova-mode").assertDoesNotExist()
+            unlock()
+            selectConversation("Nova mode fixture")
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            val question = "What is a kind boundary?"
+            compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
+            compose.onNodeWithTag("whats-up-nova-review").performClick()
+            compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+            compose.onNodeWithText("Cancel", substring = false).performClick()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
+            compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
+        }
+    }
+
     @Test fun rendersFictionalThreadsOnCoverAndInnerDisplays() = fixture {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
@@ -487,6 +511,12 @@ class WhatsUpLauncherTest {
                 }
                 compose.onNode(latestBubble, useUnmergedTree = true).assertIsDisplayed()
                 preview("cover-thread")
+                if (isPreview && build >= 104) {
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                    compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
+                    preview("cover-nova-conversation")
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                }
                 val history = compose.onNodeWithTag("guardian-conversation-history")
                 history.performScrollToIndex(12)
                 compose.onNodeWithTag("whats-up-jump-latest").performClick()
@@ -517,6 +547,12 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
                 compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
                 preview("inner-dark")
+                if (isPreview && context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= 104) {
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                    compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
+                    preview("inner-nova-conversation")
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                }
                 if (isPreview) {
                     assertTrue(screenshotPreference.setAllowed(false))
                     compose.waitUntil(5_000) { currentSecureInbox() }
@@ -590,6 +626,15 @@ class WhatsUpLauncherTest {
         assertEquals(setOf("person-key:remote", "person-uri:tel:+447700900087"), mixed.whatsUpIdentity?.directAliases)
         assertNull(incoming(Person.Builder().setName("Alex").setKey("stranger").build()).whatsUpIdentity)
         assertNull(incoming(Person.Builder().setName("Alex").build()).whatsUpIdentity)
+        val groupStyle = Notification.MessagingStyle(self).setConversationTitle("Fictional group")
+            .addMessage("Good morning.", now - 3, sender)
+            .addMessage("Hi!", now - 1, Person.Builder().setName("Casey").setKey("casey").build())
+        val groupNotification = Notification.Builder(context, "fictional").setStyle(groupStyle)
+            .setCategory(Notification.CATEGORY_MESSAGE).setShortcutId("fictional-group").build()
+        groupNotification.extras.remove(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val groupEvent = checkNotNull(guardianMainNotificationEvent(groupNotification, ProbeAccount.MAIN,
+            GUARDIAN_WHATSAPP, true, 0L, "group-fixture", now))
+        assertEquals(GuardianWhatsUpIdentity(group = true, groupName = "Fictional group"), groupEvent.whatsUpIdentity)
         val clock = guardianInboxClock(context)
         val legacy = seed("person-uri:tel:+447700900087", "Before rename", now - 8, "Hello.", now)
         seed("person-key:another", "Alex", now - 7, "Same display name.", now)

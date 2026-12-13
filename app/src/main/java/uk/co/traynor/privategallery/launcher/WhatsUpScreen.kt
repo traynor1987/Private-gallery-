@@ -48,6 +48,8 @@ import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
+import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
+import uk.co.traynor.privategallery.intelligence.IntelligenceRequest
 import java.text.DateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -86,9 +88,14 @@ internal fun WhatsUpScreen(
     canChangeAlerts: () -> Boolean,
     onForgetTrust: (GuardianTrustedContactKey) -> Unit,
     onConceal: () -> Unit,
+    prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
+    sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
+    val nova = remember(thread?.key) { WhatsUpNovaState() }
+    val novaHistory = remember(thread?.key) { LazyListState() }
+    val threadHistory = if (nova.enabled) novaHistory else history
     var limit by remember(thread?.key) { mutableIntStateOf(PAGE_SIZE) }
     var expanded by remember(thread?.key) { mutableStateOf<String?>(null) }
     val accounts = listOf(MAIN_ACCOUNT, DUAL_ACCOUNT) + listOfNotNull("other".takeIf {
@@ -169,9 +176,9 @@ internal fun WhatsUpScreen(
                 val visible = descending.take(limit)
                 val descendingKeys = remember(visible) { visible.associateBy { "message-${it.id}" } }
                 val olderWindow = visible.takeLast(4).mapTo(hashSetOf()) { it.id }
-                LaunchedEffect(history, thread.key, descendingKeys, descending.size) {
+                LaunchedEffect(threadHistory, thread.key, descendingKeys, descending.size) {
                     snapshotFlow {
-                        val items = history.layoutInfo.visibleItemsInfo
+                        val items = threadHistory.layoutInfo.visibleItemsInfo
                         val ids = items.mapNotNull { descendingKeys[it.key as? String]?.id }.toSet()
                         val oldest = items.filter { (it.key as? String) in descendingKeys }.maxByOrNull { it.index }
                             ?.let { descendingKeys[it.key as? String]?.id }
@@ -182,12 +189,13 @@ internal fun WhatsUpScreen(
                     }
                 }
                 WhatsUpThread(
-                    thread, visible, descending, history, bodies, revealed, expanded, failure, split, showSenders,
+                    thread, visible, descending, threadHistory, bodies, revealed, expanded, failure, split, showSenders,
                     trusted = thread.trustKeys.any { it in trusted }, concealed = concealed, opened = opened,
                     onBack = onBack, onExpand = { expanded = if (expanded == it) null else it },
                     onView = { row -> expanded = null; onView(row) },
                     onTrust = { onTrust(thread, it) }, onConcealThread = { onConcealThread(thread, it) },
-                    onConceal = onConceal, modifier = Modifier.weight(1f),
+                    onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
+                    prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -566,9 +574,17 @@ private fun WhatsUpThread(
     onConcealThread: (Boolean) -> Unit,
     onConceal: () -> Unit,
     modifier: Modifier,
+    nova: WhatsUpNovaState,
+    prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
+    sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
+    canUseNova: () -> Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxHeight().testTag("whats-up-thread")) {
+    val list = history
+    LaunchedEffect(nova.turns.size, nova.enabled) {
+        if (nova.enabled && nova.turns.isNotEmpty()) list.scrollToItem(0)
+    }
+    Column(modifier.fillMaxHeight().imePadding().testTag("whats-up-thread")) {
         Row(Modifier.fillMaxWidth().padding(start = if (split) 14.dp else 4.dp, end = 12.dp, top = 6.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!split) IconButton(onClick = onBack) {
@@ -587,17 +603,30 @@ private fun WhatsUpThread(
                 FilterChip(selected = trusted, onClick = { onTrust(!trusted) },
                     label = { Text(if (trusted) "Trusted contact" else "Trust contact") })
             }
+            FilterChip(selected = nova.enabled, onClick = {
+                nova.enabled = !nova.enabled
+                if (!nova.enabled) nova.dismiss()
+            }, label = { Text(if (nova.enabled) "Nova on" else "Nova off") },
+                modifier = Modifier.testTag("whats-up-nova-mode"))
             val eligible = thread.messages.filter { it.mayOpenInWhatsUpThread() }
             val canShowMore = eligible.any { row ->
                 row.id != revealed?.first && (concealed || (!row.mayShowWhatsUpBody() && row.id !in opened))
             }
             val showing = revealed != null || (!concealed && eligible.any { it.id in bodies })
-            val conceal = showing && !canShowMore
-            FilledTonalButton(onClick = { onConcealThread(conceal) }, enabled = showing || canShowMore,
-                contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Icon(if (conceal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (conceal) "Conceal all" else "Reveal all")
+            if (canShowMore || !showing) {
+                FilledTonalButton(onClick = { onConcealThread(false) }, enabled = canShowMore,
+                    contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Icon(Icons.Outlined.Visibility, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reveal all")
+                }
+            }
+            if (showing) {
+                FilledTonalButton(onClick = { onConcealThread(true) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Conceal all")
+                }
             }
         }
         val guarded = thread.messages.filter { !it.mayOpenInWhatsUpThread() && it.id != revealed?.first }
@@ -612,17 +641,25 @@ private fun WhatsUpThread(
         failure?.let { WhatsUpError(it) }
         Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
             val scope = rememberCoroutineScope()
-            LazyColumn(state = history, reverseLayout = true,
+            LazyColumn(state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().testTag("guardian-conversation-history"),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
+                if (nova.enabled && !concealed) nova.turns.asReversed().forEachIndexed { index, turn ->
+                    item(key = "nova-${nova.turns.size - index}") { WhatsUpNovaReply(turn) }
+                }
                 visible.forEachIndexed { index, row ->
                     item(key = "message-${row.id}") {
                         val explicit = revealed?.takeIf { it.first == row.id }?.second
                         MessageBubble(row, bodies[row.id], explicit, expanded == row.id,
                             !concealed && (row.mayShowWhatsUpBody() || (row.id in opened && row.mayOpenInWhatsUpThread())),
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
-                            onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal)
+                            onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
+                            onSelectForNova = if (nova.enabled && nova.options && !concealed &&
+                                ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || explicit != null)) ({
+                                nova.range = NovaAnalysisRange.SELECTED
+                                nova.selected = if (row.id in nova.selected) nova.selected - row.id else nova.selected + row.id
+                            }) else null, selectedForNova = row.id in nova.selected)
                     }
                     val date = dateOf(row.time)
                     if (descending.getOrNull(index + 1)?.let { dateOf(it.time) } != date) {
@@ -638,13 +675,14 @@ private fun WhatsUpThread(
                     }
                 }
             }
-            if (history.firstVisibleItemIndex > 1) {
-                FilledTonalButton(onClick = { scope.launch { history.scrollToItem(0) } },
+            if (list.firstVisibleItemIndex > 1) {
+                FilledTonalButton(onClick = { scope.launch { list.scrollToItem(0) } },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).testTag("whats-up-jump-latest")) {
                     Text("Jump to latest")
                 }
             }
         }
+        if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first, prepareNovaExcerpts, sendToNova, canUseNova)
     }
 }
 
@@ -659,6 +697,8 @@ private fun MessageBubble(
     onExpand: () -> Unit,
     onView: () -> Unit,
     onConceal: () -> Unit,
+    onSelectForNova: (() -> Unit)? = null,
+    selectedForNova: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
@@ -679,6 +719,9 @@ private fun MessageBubble(
         Column(Modifier.widthIn(min = if (hidden) 172.dp else 105.dp).padding(horizontal = 11.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (sender != null) Text(sender, color = colors.primary, style = MaterialTheme.typography.labelMedium)
+            if (onSelectForNova != null) FilterChip(selected = selectedForNova, onClick = onSelectForNova,
+                label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") })
+
             if (hidden || revealed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp), tint = colors.primary)

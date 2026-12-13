@@ -350,7 +350,7 @@ private fun IntelligenceContent(
         }) { status -> connection = status }
     }
 
-    fun askCloud(question: IntelligenceQuestion) {
+    fun askCloud(question: IntelligenceQuestion, includeContext: Boolean = false) {
         if (protectedBySanctuary) {
             respond(question.text, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
             return
@@ -376,12 +376,16 @@ private fun IntelligenceContent(
             }
             return
         }
-        val detail = "Only this message goes to your configured VPS and OpenAI. Paid limits apply. No history or records are attached."
-        confirm("Send one question to Nova Brain?", "$detail\n\n${question.text}", "Send question") {
+        val previous = chat.lastOrNull()?.takeIf { includeContext && it.cloud }
+        val payload = assistantFollowUp(question.text, previous?.let { it.question to it.answer }, ASSISTANT_QUESTION_LIMIT)
+        val detail = if (payload == question.text)
+            "Only this question goes to your configured VPS and OpenAI. Paid limits apply."
+        else "This question and the exact excerpt of the previous Nova Brain exchange below go to your configured VPS and OpenAI. Paid limits apply."
+        confirm("Send one question to Nova Brain?", "$detail\n\n$payload", "Send question") {
             if (cloudCall == null && !localBusy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 val request = IntelligenceRequest(question)
                 cloudCall = request
-                retry = question
+                retry = question.takeIf { payload == it.text }
                 ownerScope.launch {
                     try {
                         val result = withContext(Dispatchers.IO) {
@@ -392,7 +396,7 @@ private fun IntelligenceContent(
                             }, allowed = {
                                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                     intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
-                            })
+                            }, approvedText = payload)
                         }
                         if (cloudCall === request && request.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                             if (result.cloud) retry = null
@@ -510,7 +514,7 @@ private fun IntelligenceContent(
             }
             is IntelligenceCommand.Evidence -> confirm("Open Guardian evidence?", "Guardian will authenticate you before opening this record.",
                 "Open evidence") { if (!openEvidence(command.id)) feedback = "Guardian evidence is unavailable." }
-            is IntelligenceCommand.Ask -> askCloud(IntelligenceQuestion(command.question))
+            is IntelligenceCommand.Ask -> askCloud(IntelligenceQuestion(command.question), includeContext = true)
             is IntelligenceCommand.Clarify -> {
                 taskDate = command.taskDue
                 respond(question, command.instruction)

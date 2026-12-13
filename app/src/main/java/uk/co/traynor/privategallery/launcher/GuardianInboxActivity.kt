@@ -61,6 +61,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
+import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
+import uk.co.traynor.privategallery.intelligence.IntelligenceRequest
+import uk.co.traynor.privategallery.intelligence.OwnerPreviewStore
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.ui.AuthenticatedScreenCapture
 import java.io.File
@@ -1169,7 +1173,12 @@ class GuardianInboxActivity : ComponentActivity() {
                             onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
                             onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             canChangeAlerts = ::canReview,
-                            onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null })
+                            onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
+                            prepareNovaExcerpts = { ids -> thread?.let { prepareWhatsUpNova(it, ids) }.orEmpty() },
+                            sendToNova = { request, consent ->
+                                val current = checkNotNull(thread)
+                                sendWhatsUpNova(current, request, consent)
+                            })
                     } else {
                         WhatsUpLocked(
                             allowed = allowed, fingerprint = allowed && biometrics.available(),
@@ -1180,6 +1189,44 @@ class GuardianInboxActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun canUseWhatsUpNova(thread: WhatsUpConversationEntry, withExcerpts: Boolean): Boolean =
+        canReview() && whatsUpAnchor in thread.sourceIds && whatsUpSelected == thread.key &&
+            (!withExcerpts || !whatsUpThreadConcealed(thread))
+
+    private fun readWhatsUpNovaExcerpts(ids: Set<String>): Map<String, String> {
+        val store = GuardianCaptureStore(applicationContext)
+        val days = GuardianCapture.retention(applicationContext)
+        val now = guardianInboxClock(applicationContext)
+        val safe = store.whatsUpSafeBodies(ids, days, now, maxLength = 768)
+        val explicit = whatsUpReveal?.takeIf { it.first in ids && it.first !in safe } ?: return safe
+        val current = store.eligibleEvidenceMessage(explicit.first, days, now)?.takeIf { it == explicit.second } ?: return safe
+        return safe + (explicit.first to current.take(768).trimEnd(Char::isHighSurrogate))
+    }
+
+    private suspend fun prepareWhatsUpNova(thread: WhatsUpConversationEntry, ids: Set<String>): Map<String, String> {
+        if (!canUseWhatsUpNova(thread, withExcerpts = true)) return emptyMap()
+        val excerpts = withContext(Dispatchers.IO) { readWhatsUpNovaExcerpts(ids.intersect(thread.sourceIds)) }
+        return excerpts.takeIf { canUseWhatsUpNova(thread, withExcerpts = true) }.orEmpty()
+    }
+
+    private suspend fun sendWhatsUpNova(
+        thread: WhatsUpConversationEntry, request: IntelligenceRequest, consent: NovaConsent,
+    ): IntelligenceExchange = withContext(Dispatchers.IO) {
+        if (consent.analysis && readWhatsUpNovaExcerpts(consent.excerpts.keys) != consent.excerpts) {
+            return@withContext IntelligenceExchange(consent.question, "Guardian access changed. Review the selection again.")
+        }
+        val store = NovaBrainConnectionStore(applicationContext)
+        val preview = OwnerPreviewStore(applicationContext)
+        request.execute(
+            read = { store.read().takeUnless { preview.isEnabled() } },
+            allowed = {
+                canUseWhatsUpNova(thread, consent.analysis) &&
+                    (!consent.analysis || readWhatsUpNovaExcerpts(consent.excerpts.keys) == consent.excerpts)
+            },
+            approvedText = consent.payload,
+        )
     }
 
     private suspend fun updateWhatsUp() {
