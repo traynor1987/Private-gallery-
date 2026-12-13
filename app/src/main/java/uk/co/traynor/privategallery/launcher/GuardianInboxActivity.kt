@@ -71,6 +71,7 @@ import java.io.File
 import java.util.UUID
 import java.text.DateFormat
 import java.util.Date
+import java.time.ZoneId
 
 /** Device-authenticated reader for the Guardian archive. No Vault authority is created here. */
 class GuardianInboxActivity : ComponentActivity() {
@@ -1481,6 +1482,53 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    private fun canAnalyseGuardianMessage(row: GuardianInboxRow, preview: String): Boolean =
+        canReview() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() &&
+            intelligencePrivateAllowed(this) && conversationPreview == (row.id to preview) &&
+            rows.any { it.id == row.id && it.section != GuardianInboxSection.COOLING }
+
+    private fun currentGuardianNovaExcerpt(row: GuardianInboxRow, preview: String): Map<String, String> {
+        if (!canAnalyseGuardianMessage(row, preview)) return emptyMap()
+        val current = GuardianCaptureStore(applicationContext).eligibleEvidenceMessage(
+            row.id, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext),
+        )
+        return if (current == preview) mapOf(row.id to preview.take(768).trimEnd(Char::isHighSurrogate)) else emptyMap()
+    }
+
+    @Composable
+    private fun GuardianNovaMessage(row: GuardianInboxRow, preview: String) {
+        val state = remember(row.id, preview) { WhatsUpNovaState() }
+        val available = canAnalyseGuardianMessage(row, preview)
+        if (!available) return
+        TextButton(enabled = !busy, onClick = {
+            state.enabled = !state.enabled
+            if (state.enabled) {
+                val approvedExcerpt = preview.take(768).trimEnd(Char::isHighSurrogate)
+                state.consent = novaAnalysisConsent("What patterns does this captured message support?", listOf(row),
+                    mapOf(row.id to approvedExcerpt), ZoneId.systemDefault())
+            } else state.dismiss()
+        }) { Text(if (state.enabled) "Close Nova analysis" else "Analyse with Nova Brain") }
+        if (state.enabled) {
+            state.turns.takeLast(3).forEach { WhatsUpNovaReply(it) }
+            WhatsUpNovaComposer(state, listOf(row), concealed = false, explicitlyRevealed = row.id,
+                prepare = { ids ->
+                    withContext(Dispatchers.IO) {
+                        currentGuardianNovaExcerpt(row, preview).filterKeys { it in ids }
+                    }
+                }, send = { request, consent ->
+                    withContext(Dispatchers.IO) {
+                        val configuration = NovaBrainConnectionStore(applicationContext)
+                        val previewConnection = OwnerPreviewStore(applicationContext)
+                        request.execute(read = { configuration.read().takeUnless { previewConnection.isEnabled() } },
+                            allowed = {
+                                canAnalyseGuardianMessage(row, preview) &&
+                                    (!consent.analysis || currentGuardianNovaExcerpt(row, preview) == consent.excerpts)
+                            }, approvedText = consent.payload)
+                    }
+                }, canUse = { canAnalyseGuardianMessage(row, preview) })
+        }
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun MessageActions(row: GuardianInboxRow) {
@@ -1505,6 +1553,7 @@ class GuardianInboxActivity : ComponentActivity() {
             canReview() && !busy && conversationPreview == (row.id to preview) &&
                 rows.any { it.id == row.id && it.section != GuardianInboxSection.COOLING }
         }
+        GuardianNovaMessage(row, preview)
         val cloudKey = row.conversation
         val cloudAllowed = cloudKey != null && cloudKey in cloudConversations
         if (cloudKey != null && cloudAllowed) {

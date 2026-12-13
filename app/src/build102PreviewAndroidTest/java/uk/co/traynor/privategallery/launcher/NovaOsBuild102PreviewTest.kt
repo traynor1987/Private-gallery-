@@ -77,7 +77,15 @@ class NovaOsBuild102PreviewTest {
         enterHomeMode(scenario, "driving", "driving-home")
         waitForTag("driving-speed")
         capture(scenario, "driving-mode", COVER_WIDTH)
-        compose.onNodeWithText("Leave Driving Mode").performClick()
+        if (context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= 104) {
+            compose.onNodeWithText("Communication").performScrollTo()
+            compose.onNodeWithText("Phone").performScrollTo().assertIsEnabled()
+            compose.onNodeWithText("What’s Up").assertIsNotEnabled()
+            compose.onNodeWithText("Samsung Internet").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("ChatGPT").assertIsNotEnabled()
+            capture(scenario, "driving-communication", COVER_WIDTH)
+        }
+        compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
         compose.onNodeWithText("I’m parked").performClick()
         waitForTag("launcher-home-pages")
         check(config.read() == priorShift) { "Driving Home modified a separate work shift" }

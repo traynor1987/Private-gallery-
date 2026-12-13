@@ -75,6 +75,7 @@ CAPTURES = {
     "control-centre": 398,
     "novaos-systems": 398,
     "driving-mode": 398,
+    "driving-communication": 398,
     "inner-home": 790,
     "desktop-mode": 790,
     "ask-nova": 398,

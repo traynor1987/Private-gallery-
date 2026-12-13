@@ -215,7 +215,7 @@ internal class ControlCentreMedia(context: Context) {
         fun publish() {
             val current = selected
             val snapshot = current?.playbackState?.snapshot(current.sessionToken)
-            val metadata = current?.metadata.takeIf { packageName != null }
+            val metadata = if (packageName != null) runCatching { current?.metadata }.getOrNull() else null
             fun field(key: String) = metadata?.getString(key)?.trim()?.take(100)?.takeIf(String::isNotBlank)
             trySend(snapshot?.copy(title = field(MediaMetadata.METADATA_KEY_TITLE),
                 artist = field(MediaMetadata.METADATA_KEY_ARTIST)))

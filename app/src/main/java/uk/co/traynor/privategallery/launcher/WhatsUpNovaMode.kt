@@ -51,7 +51,9 @@ internal enum class NovaAnalysisRange(val label: String) {
     }
 }
 
-internal data class NovaPrivateTurn(val question: String, val reply: String, val analysis: Boolean)
+internal data class NovaPrivateTurn(val question: String, val reply: String, val analysis: Boolean) {
+    override fun toString() = "NovaPrivateTurn(redacted)"
+}
 internal class NovaConsent(
     val question: String, val payload: String, val excerpts: Map<String, String> = emptyMap(),
     val omitted: Int = 0,
@@ -292,9 +294,9 @@ internal fun WhatsUpNovaReply(turn: NovaPrivateTurn) {
             if (turn.analysis) {
                 val signal = turn.reply.lineSequence().firstOrNull()?.trim()?.lowercase()?.removeSuffix(".")
                 val bars = when (signal) {
-                    "behaviour signal: none" -> 0
-                    "behaviour signal: limited" -> 1
-                    "behaviour signal: clear" -> 2
+                    "behaviour signal: none", "behavior signal: none" -> 0
+                    "behaviour signal: limited", "behavior signal: limited" -> 1
+                    "behaviour signal: clear", "behavior signal: clear" -> 2
                     else -> null
                 }
                 Text("Narcissistic Behaviour Insights", style = MaterialTheme.typography.titleSmall)
@@ -303,7 +305,14 @@ internal fun WhatsUpNovaReply(turn: NovaPrivateTurn) {
                 Text("Advisory on the quoted messages. This cannot diagnose a person.",
                     style = MaterialTheme.typography.bodySmall)
             }
-            Text(turn.reply, style = MaterialTheme.typography.bodyMedium)
+            val lines = turn.reply.lines()
+            val safety = lines.firstOrNull { it.trimStart().startsWith("Safety:", ignoreCase = true) }.takeIf { turn.analysis }
+            if (safety != null) Surface(shape = RoundedCornerShape(10.dp), color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface) {
+                Text(safety, Modifier.padding(horizontal = 9.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            val body = if (safety == null) turn.reply else lines.filterNot { it == safety }.joinToString("\n").trim()
+            if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
