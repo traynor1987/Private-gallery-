@@ -457,7 +457,8 @@ class WhatsUpLauncherTest {
         val previousSize = displayOverride("size")
         val previousDensity = displayOverride("density")
         try {
-            setLayout(LauncherTheme.LIGHT, 398)
+            val build = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            setLayout(if (isPreview && build >= 104) LauncherTheme.DARK else LauncherTheme.LIGHT, 398)
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 assertSecureInbox()

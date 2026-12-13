@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.novaPanel
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -184,7 +185,7 @@ internal fun DesktopSurface(
             notice?.let { Text(it, Modifier.padding(8.dp), color = Color.White) }
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .97f),
                 contentColor = MaterialTheme.colorScheme.onSurface) {
-                Row(Modifier.fillMaxWidth().testTag("desktop-taskbar").padding(vertical = 4.dp),
+                Row(Modifier.fillMaxWidth().testTag("desktop-taskbar").novaPanel().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { start = !start }) { Icon(Icons.Default.Apps, "Start menu", tint = MaterialTheme.colorScheme.primary) }
                     Box {

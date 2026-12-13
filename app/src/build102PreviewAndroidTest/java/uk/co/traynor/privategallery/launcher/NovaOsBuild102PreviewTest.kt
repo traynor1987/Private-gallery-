@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -119,6 +120,10 @@ class NovaOsBuild102PreviewTest {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
         if (version == 104L) {
             compose.onNodeWithText("Briefing").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Intelligence settings").performClick()
+            compose.onNodeWithText("Briefing name").performScrollTo().performTextInput("Jordan")
+            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithText(", Jordan", substring = true).assertIsDisplayed()
             capture(scenario, "intelligence-briefing", COVER_WIDTH)
         }
         compose.onNodeWithText("Ask Nova").performClick()

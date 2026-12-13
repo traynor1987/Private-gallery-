@@ -36,6 +36,7 @@ FUNCTIONAL_TESTS = {
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable",
     "uk.co.traynor.privategallery.intelligence.IntelligenceWorkspaceTest#savedChatsAreIsolatedAndRemainManageableAfterReopen",
     f"{PACKAGE}.WhatsUpLauncherTest#brandedAuthenticationSearchAndAccountFilters",
     f"{PACKAGE}.WhatsUpLauncherTest#messagingStyleIdentityReconcilesOnlyWitnessedDirectMessages",
