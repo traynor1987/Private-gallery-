@@ -8,7 +8,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 
-from novaos_build102_scope import BUILD101_SOURCE, BUILD102_SOURCE, verified_scope
+from novaos_build102_scope import BUILD101_SOURCE, BUILD102_SOURCE, BUILD103_SOURCE, verified_scope
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "cc8aaed81b8d6ed27c71c9923edbf51334466cb2"
@@ -16,18 +16,30 @@ CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 MANIFEST = "app/src/main/AndroidManifest.xml"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101", "wave-b-build102", "wave-b-build103"),
+parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101", "wave-b-build102", "wave-b-build103", "build104"),
                     default="build99")
 context = parser.parse_args().version_context
 BUILD100 = "95390f48bd753b1b1c519fee8b002aa146bd7151"
 core_review = {}
 wave_b_review = {}
-if context in {"wave-b-build102", "wave-b-build103"}:
-    if context == "wave-b-build103":
+if context in {"wave-b-build102", "wave-b-build103", "build104"}:
+    if context in {"wave-b-build103", "build104"}:
         wave_b_review = json.loads(subprocess.check_output(
             ["git", "show", f"{BUILD102_SOURCE}:docs/novaos2/review/build102-protected-scope.json"], cwd=ROOT,
         ))["files"]
-        wave_b_review.update(verified_scope(ROOT, build=103)["files"])
+        if context == "build104":
+            wave_b_review.update(json.loads(subprocess.check_output(
+                ["git", "show", f"{BUILD103_SOURCE}:docs/novaos2/review/build103-protected-scope.json"], cwd=ROOT,
+            ))["files"])
+            wave_b_review.update(verified_scope(ROOT, build=104)["files"])
+            # The browser child keeps its independent Space mode. No transport changes permitted.
+            child = f"{CORE}/browser/hidden/HiddenVpnBrowserActivity.kt"
+            old = subprocess.check_output(["git", "show", f"{BUILD103_SOURCE}:{child}"], cwd=ROOT)
+            old_theme = b"PrivateGalleryTheme(selectedTheme)"
+            assert old.count(old_theme) == 1 and (ROOT / child).read_bytes() == old.replace(
+                old_theme, b"PrivateGalleryTheme(selectedTheme, useSystemAppearanceMode = false)")
+        else:
+            wave_b_review.update(verified_scope(ROOT, build=103)["files"])
     else:
         wave_b_review = verified_scope(ROOT)["files"]
     core_review = json.loads(subprocess.check_output(
@@ -238,7 +250,7 @@ for revision in (("HEAD",), ()):
 build_file = "app/build.gradle.kts"
 code, version = {
     "build99": (99, "2.0.0"), "whats-up-build100": (100, "2.1.0"), "owner-repair-build101": (101, "2.1.1"),
-    "wave-b-build102": (101, "2.1.1"), "wave-b-build103": (101, "2.1.1"),
+    "wave-b-build102": (101, "2.1.1"), "wave-b-build103": (101, "2.1.1"), "build104": (101, "2.1.1"),
 }[context]
 expected = original(build_file).replace("versionCode = 69", f"versionCode = {code}", 1).replace(
     'versionName = "1.7.34"', f'versionName = "{version}"', 1,
@@ -272,7 +284,7 @@ expected = expected.replace(
     '  implementation("info.guardianproject:jtorctl:0.4.5.7")',
     1,
 )
-if context in {"wave-b-build102", "wave-b-build103"}:
+if context in {"wave-b-build102", "wave-b-build103", "build104"}:
     expected = expected.replace(
         "\nandroid {", '\nval novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)\n'
         'val novaosVersionCode = 102\nval novaosVersionName = "2.2.0"\n\nandroid {', 1,
@@ -292,14 +304,17 @@ if context in {"wave-b-build102", "wave-b-build103"}:
                                 '      output.versionName.set(novaosBuild102Preview.map {\n'
                                 '        if (it) "$novaosVersionName-TEST-ONLY" else "1.7.38.7-TEST-ONLY"\n'
                                 '      })', 1)
-if context == "wave-b-build103":
+if context in {"wave-b-build103", "build104"}:
     expected = expected.replace("val novaosVersionCode = 102", "val novaosVersionCode = 103", 1).replace(
         'val novaosVersionName = "2.2.0"', 'val novaosVersionName = "2.2.1"', 1)
+if context == "build104":
+    expected = expected.replace("val novaosVersionCode = 103", "val novaosVersionCode = 104", 1).replace(
+        'val novaosVersionName = "2.2.1"', 'val novaosVersionName = "2.3.0"', 1)
 assert (ROOT / build_file).read_text() == expected, "Unexpected production package or build configuration change"
 
 before = ET.fromstring(original(MANIFEST))
 after = ET.parse(ROOT / MANIFEST).getroot()
-if context in {"owner-repair-build101", "wave-b-build102", "wave-b-build103"}:
+if context in {"owner-repair-build101", "wave-b-build102", "wave-b-build103", "build104"}:
     biometric = "android.permission.USE_BIOMETRIC"
     matching = [node for node in after.findall("uses-permission") if node.get(ANDROID + "name") == biometric]
     assert len(matching) == 1 and matching[0].attrib == {ANDROID + "name": biometric} and not len(matching[0])

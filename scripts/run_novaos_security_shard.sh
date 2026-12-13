@@ -68,6 +68,8 @@ host_checks() {
           version_context=wave-b-build102
       elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build103-security ]]; then
           version_context=wave-b-build103
+      elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build104-security ]]; then
+          version_context=build104
       fi
       python3 scripts/verify_sanctuary_browser_scope.py --version-context "$version_context"
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py

@@ -20,7 +20,16 @@ import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.core.vault.*
 
 class GalleryProfessional171Test {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(BrowserViewportRule { method ->
+        when (method) {
+            "coverLightCollectionsAndSelection" -> 392 to 840
+            "innerDarkCollectionsAndSelection" -> 840 to 900
+            "coverLandscapeDarkCollectionsAndSelection" -> 840 to 392
+            "innerLandscapeLightCollectionsAndSelection" -> 900 to 840
+            else -> null
+        }
+    }).around(compose)
     private val item = VaultItem("synthetic", "image/jpeg", "Synthetic photo", 0L, 32L, byteArrayOf(), byteArrayOf(), VaultItemState.COMPLETE)
 
     @Test fun failedThumbnailShowsDistinctErrorInsteadOfEndlessLoading() {

@@ -158,7 +158,7 @@ def focused_companion(root, receipt, classes, *, build=101):
             "Missing a fresh focused emulator group")
     results = {}
     serials = set()
-    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103) else WAVE_CLASSES
+    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103, 104) else WAVE_CLASSES
     require(wave_classes <= classes.keys(), "Missing mandatory NovaOS systems test discovery")
     for name in DEVICES:
         group = reports / name

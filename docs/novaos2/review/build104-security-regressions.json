@@ -1,0 +1,25 @@
+{
+  "android": [
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceWorkspaceTest#savedChatsAreIsolatedAndRemainManageableAfterReopen",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#brandedAuthenticationSearchAndAccountFilters",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#guardianDashboardAndInbox",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#messagingStyleIdentityReconcilesOnlyWitnessedDirectMessages",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread"
+  ],
+  "jvm": [
+    "uk.co.traynor.privategallery.core.guardian.GuardianImpactAdviceTest#harshWordingDoesNotDecidePersonalExperienceOrReleaseAHold",
+    "uk.co.traynor.privategallery.core.guardian.GuardianImpactAdviceTest#requiresConsentAndPriorIncludedAnswersFromOnlyThisConversation",
+    "uk.co.traynor.privategallery.core.guardian.GuardianNoticePolicyTest#whatsUpBrandOnlyOverridesWhatsAppDestinationsAndNeverRelaxesLockScreenPrivacy",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest#cancellationAndRevocationPreventDispatchAndLatePublication",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest#interruptedRequestsKeepOneLedgerIdentityAndNeverFollowAChangedServer",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCommandsTest#greetingWorkClockAndDailyAgendaStayOffline",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetBounds104Test#compactPlaybackSizesIncludeOnlyDimensionsThatFitWithNativePadding",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetBounds104Test#fixedAxisKeepsSavedFootprintWithoutStretchingTheProvider",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetBounds104Test#legacyUndersizedAxisCannotSeedFreshUnsupportedCombinations",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#androidNotificationFallbackRequiresDirectEvidenceOnEachRecord",
+    "uk.co.traynor.privategallery.launcher.WhatsUpConversationsTest#groupCountSuffixesAreDisplayOnlyAndNeverIdentifyAConversation"
+  ]
+}

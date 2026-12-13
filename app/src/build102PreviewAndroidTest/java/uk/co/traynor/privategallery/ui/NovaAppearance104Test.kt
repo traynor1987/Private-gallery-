@@ -9,6 +9,7 @@ import java.io.File
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
 import uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface
@@ -111,10 +112,10 @@ class NovaAppearance104Test {
         capture("premium-calculator")
         compose.runOnIdle { updater = true }
         compose.onNodeWithTag("update-percent").assertTextEquals("25%")
-        capture("premium-updater")
+        capture("premium-updater", dialog = true)
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, dialog: Boolean = false) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("novaosBuild102Preview") != "true") return
@@ -126,13 +127,14 @@ class NovaAppearance104Test {
         ).bufferedReader().use { it.readText().trim() }
         check(emulator == "1")
         compose.runOnIdle {
-            check(compose.activity.hasWindowFocus() &&
+            check((dialog || compose.activity.hasWindowFocus()) &&
                 compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
         }
         val root = File(checkNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
         val target = File(root, "$name.png")
         check(!target.exists())
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val rootNode = if (dialog) compose.onNode(isDialog()) else compose.onRoot()
+        val bitmap = rootNode.captureToImage().asAndroidBitmap()
         target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 }

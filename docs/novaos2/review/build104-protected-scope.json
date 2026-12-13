@@ -1,0 +1,12 @@
+{
+  "baseline": "1aff12f455dd05a3a678491ac2ead9ec12f04141",
+  "files": {
+    "app/build.gradle.kts": "ccb539c1389982ddb493e0dcb37a38167b94257747ddc20acb104c2d621b8e0f",
+    "app/src/main/java/uk/co/traynor/privategallery/core/browser/hidden/HiddenVpnBrowserActivity.kt": "30861dca22c6931726170241fdc4bd3962935847b6c538aeb7eff7668f54b0e8",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt": "23b99e75ad6417c654a995e5b8aa30379bfd6b8a4e2af335c56a1f8a183a38a6",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianImpactAdvice.kt": "347698d2737e6552947b74a70432eea8e350c5aa098b96a49f526c62778ca050",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNoticePolicy.kt": "fcf163366e03cb6446e35852e44f9cc8b5843b503b6bd309dd4dfe8da0a715d5",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt": "6aa60575bf959d632414bb15f4625afe46df53b5d9ad71642f72b4d72766a7df"
+  },
+  "schema": 1
+}
