@@ -34,7 +34,7 @@ jobs:
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build104-preview/android17-sdk.json
-      - name: Build the test-only package and run focused unit tests when needed
+      - name: Build the test-only package and run focused unit tests
         run: |
           if [[ "$NOVAOS104_PREVIEW_TARGET" == guardian-analysis ]]; then
             ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
