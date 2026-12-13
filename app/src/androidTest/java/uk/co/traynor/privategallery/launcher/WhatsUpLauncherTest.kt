@@ -40,6 +40,7 @@ class WhatsUpLauncherTest {
             method == "brandedAuthenticationSearchAndAccountFilters" ||
             method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "guardianDashboardAndInbox" ||
+            method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
             method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -293,11 +294,106 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread() = fixture {
+        val manager = checkNotNull(context.getSystemService(android.app.NotificationManager::class.java))
+        val profile = checkNotNull(context.getSystemService(android.os.UserManager::class.java))
+            .getSerialNumberForUser(android.os.Process.myUserHandle())
+        val prefs = GuardianSafeNotifications.prefs(context)
+        val listener = android.content.ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        val hadAccess = GuardianNotificationListener.hasAccess(context)
+        val now = System.currentTimeMillis()
+        val sender = "Sample courier"
+        val safeBody = "Good morning."
+        val heldBody = "After everything I have done for you. Synthetic held fixture."
+        val witness = GuardianWhatsUpIdentity(false, setOf("person-key:test-courier"))
+        val key = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, profile, "person-key:test-courier"),
+            "MAIN_WHATSAPP")
+        val safe = seed("shortcut:courier", sender, now - 3, safeBody, now, profile = profile, witness = witness)
+        val held = seed("shortcut:courier", sender, now - 2, heldBody, now, profile = profile, witness = witness)
+        val dual = seed("shortcut:courier", sender, now - 1, "Good evening.", now,
+            account = "DUAL_MESSENGER", profile = profile + 10, witness = witness)
+        val sanctuary = uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)
+        check(sanctuary.refresh() == null)
+        check(prefs.all.isEmpty() && store.whatsUpTrustedContacts().isEmpty())
+        fun alerts() = manager.activeNotifications.filter { it.tag?.startsWith("guardian-safe:") == true }
+        fun posted(row: GuardianInboxRow) = alerts().singleOrNull { it.tag == "guardian-safe:${row.id}" }?.notification
+        fun post(row: GuardianInboxRow, expectedText: String?, visibility: Int): Notification {
+            assertTrue(GuardianSafeNotifications.post(context, row))
+            compose.waitUntil(8_000) {
+                posted(row)?.let { it.visibility == visibility &&
+                    it.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == expectedText } == true
+            }
+            val alert = checkNotNull(posted(row))
+            assertEquals("What’s Up", alert.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertEquals(uk.co.traynor.privategallery.R.drawable.ic_whats_up_notice, checkNotNull(alert.smallIcon).resId)
+            assertTrue(alert.contentIntent.isImmutable)
+            assertEquals(context.packageName, alert.contentIntent.creatorPackage)
+            assertTrue(alert.actions.isNullOrEmpty())
+            assertNull(alert.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+            assertNull(alert.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+            if (expectedText == sender || expectedText == null) assertNull(alert.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            return alert
+        }
+        try {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+            if (!hadAccess) shell("cmd notification allow_listener $listener")
+            compose.waitUntil(10_000) { GuardianNotificationListener.hasAccess(context) && GuardianNotificationListener.state.value.connected }
+            check(prefs.edit().putBoolean("enabled", true).putBoolean("main", true).putBoolean("heads_up", false)
+                .putBoolean("alert_validated_preview", true).putString("alert_sender", "NAME")
+                .putString("alert_lock_screen", "FOLLOW").commit())
+            GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.GUARDIAN)
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.CLASSIC)
+            GuardianSafeNotifications.setWhatsAppBrand(context, GuardianWhatsAppBrand.WHATS_UP)
+            assertFalse(GuardianSafeNotifications.whatsUpLockPreview(context))
+            assertEquals(GuardianInboxSection.COOLING, held.section)
+            assertEquals(GuardianAssessmentReason.ROUTINE, safe.assessmentReason)
+            val untrusted = post(safe, sender, Notification.VISIBILITY_PRIVATE)
+            assertEquals(sender, untrusted.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertNull(untrusted.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            store.setWhatsUpContactTrusted(setOf(key), true)
+            val trusted = post(safe, "$sender · $safeBody", Notification.VISIBILITY_SECRET)
+            assertNull(trusted.publicVersion)
+            assertEquals(1, alerts().size)
+            GuardianSafeNotifications.setWhatsUpLockPreview(context, true)
+            post(safe, "$sender · $safeBody", Notification.VISIBILITY_PUBLIC)
+            assertTrue(sanctuary.startFoldTest(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.PANIC))
+            compose.waitUntil(8_000) { alerts().isEmpty() }
+            post(safe, null, Notification.VISIBILITY_PUBLIC)
+            sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE)
+            store.setWhatsUpContactTrusted(setOf(key), false)
+            post(safe, sender, Notification.VISIBILITY_PUBLIC)
+            post(safe.copy(senderName = null), null, Notification.VISIBILITY_PUBLIC)
+            store.setWhatsUpContactTrusted(setOf(key), true)
+            val heldNotice = post(held, sender, Notification.VISIBILITY_PUBLIC)
+            val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(context, NovaLauncherActivity::class.java)
+            ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
+                home.onActivity { heldNotice.contentIntent.send() }
+                waitForLockScreen()
+                assertSecureInbox()
+                compose.onNodeWithText(sender).assertDoesNotExist()
+                unlock(destination = "whats-up-thread")
+                compose.onNodeWithTag("whats-up-hidden-${held.id}").assertIsDisplayed()
+                compose.onNodeWithText(heldBody).assertDoesNotExist()
+                compose.onNodeWithText("Good evening.").assertDoesNotExist()
+                assertFalse(store.whatsUpRows(7, guardianInboxClock(context)).single { it.id == dual.id }.whatsUpRead)
+            }
+        } finally {
+            if (sanctuary.refresh() != null) sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE)
+            GuardianSafeNotifications.cancel(context)
+            store.setWhatsUpContactTrusted(setOf(key), false)
+            check(prefs.edit().clear().commit())
+            if (!hadAccess) shell("cmd notification disallow_listener $listener")
+        }
+    }
+
     @Test fun settingsSaveEachNotificationRoutingChoice() = fixture {
         val prefs = GuardianSafeNotifications.prefs(context)
         val previous = prefs.getString("alert_routing", null)
+        val brand = prefs.getString("whatsapp_brand", null)
+        val hadLockPreview = prefs.contains("whats_up_lock_preview")
+        val lockPreview = GuardianSafeNotifications.whatsUpLockPreview(context)
         try {
-            check(prefs.edit().remove("alert_routing").commit())
+            check(prefs.edit().remove("alert_routing").remove("whatsapp_brand").remove("whats_up_lock_preview").commit())
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
@@ -308,15 +404,22 @@ class WhatsUpLauncherTest {
                     compose.onNodeWithText(choice.label).performClick().assertIsSelected()
                     assertEquals(choice, GuardianSafeNotifications.alertRouting(context))
                 }
+                compose.onNodeWithTag("whatsapp-brand-GUARDIAN").assertIsSelected()
+                compose.onNodeWithTag("whatsapp-brand-WHATS_UP").performClick().assertIsSelected()
+                compose.onNodeWithTag("whats-up-lock-preview").performScrollTo().assertIsOff().performClick().assertIsOn()
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.WHATS_UP.label).assertIsSelected()
+                compose.onNodeWithTag("whatsapp-brand-WHATS_UP").assertIsSelected()
+                compose.onNodeWithTag("whats-up-lock-preview").assertIsOn()
+                compose.onNodeWithTag("whatsapp-brand-GUARDIAN").performClick().assertIsSelected()
             }
         } finally {
-            val edit = prefs.edit()
+            val edit = prefs.edit().putString("whatsapp_brand", brand)
+            if (hadLockPreview) edit.putBoolean("whats_up_lock_preview", lockPreview) else edit.remove("whats_up_lock_preview")
             if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
             check(edit.commit())
         }

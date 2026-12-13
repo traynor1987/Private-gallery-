@@ -25,6 +25,10 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uk.co.traynor.privategallery.BuildConfig
@@ -121,8 +125,16 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         }
     }
 
+    private var sanctuaryNotices: Job? = null
+
     override fun onListenerConnected() {
         connectedListener = this
+        sanctuaryNotices?.cancel()
+        sanctuaryNotices = CoroutineScope(Dispatchers.Main.immediate).launch {
+            SanctuaryStore.get(applicationContext).current.collect { session ->
+                if (session != null) GuardianSafeNotifications.cancelWhatsUp(applicationContext)
+            }
+        }
         if (SystemClock.elapsedRealtime() >= deadline && probe != null) stopProbe()
         status.value = status.value.copy(connected = true, filter = currentInterruptionFilter)
         if (GuardianCapture.isEnabled(this)) {
@@ -210,9 +222,13 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         }, 300L shl count)
     }
 
-    override fun onListenerDisconnected() = disconnect(this)
+    override fun onListenerDisconnected() {
+        sanctuaryNotices?.cancel()
+        disconnect(this)
+    }
 
     override fun onDestroy() {
+        sanctuaryNotices?.cancel()
         disconnect(this)
         callWorker.shutdownNow()
         super.onDestroy()

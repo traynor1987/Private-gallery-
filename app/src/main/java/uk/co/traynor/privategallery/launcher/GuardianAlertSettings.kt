@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -20,7 +21,7 @@ internal enum class GuardianAlertPage(val title: String) {
 }
 
 @Composable
-internal fun GuardianAlertSettings(page: GuardianAlertPage, onBack: () -> Unit) {
+internal fun GuardianAlertSettings(page: GuardianAlertPage, canChangeAlerts: () -> Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember(context) { GuardianSafeNotifications.prefs(context) }
     var presentation by remember { mutableStateOf(GuardianSafeNotifications.presentationMode(context)) }
@@ -52,6 +53,7 @@ internal fun GuardianAlertSettings(page: GuardianAlertPage, onBack: () -> Unit) 
                             }
                         }
                         Text("Smart opens captured WhatsApp alerts in their What’s Up conversation. Other alerts open Guardian Inbox.")
+                        WhatsAppBrandOptions(canChangeAlerts)
                         Text("When Guardian replaces an alert", style = MaterialTheme.typography.titleSmall)
                         GuardianPresentationMode.entries.forEach { option ->
                             AlertOption(option.label, presentation == option) {
@@ -152,5 +154,41 @@ internal fun GuardianAlertContactOptions(contact: GuardianContact, busy: Boolean
         TextButton(enabled = !busy, onClick = { save(contact.copy(alertAlias = guardianSenderDisplayName(alias))) }) {
             Text("Save nickname")
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WhatsAppBrandOptions(canChange: () -> Boolean) {
+    val context = LocalContext.current
+    var brand by remember { mutableStateOf(GuardianSafeNotifications.whatsAppBrand(context)) }
+    var lockPreview by remember { mutableStateOf(GuardianSafeNotifications.whatsUpLockPreview(context)) }
+    Text("Protected WhatsApp notifications", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (choice in GuardianWhatsAppBrand.entries) {
+            FilterChip(selected = brand == choice, label = { Text(choice.label) },
+                modifier = Modifier.testTag("whatsapp-brand-${choice.name}"), onClick = {
+                    if (canChange()) {
+                        GuardianSafeNotifications.setWhatsAppBrand(context, choice)
+                        brand = choice
+                    }
+                })
+        }
+    }
+    if (brand == GuardianWhatsAppBrand.WHATS_UP) {
+        Text("What’s Up opens the conversation after unlock. Only trusted contacts can show text allowed by Guardian’s safe preview settings. Android controls the app name.",
+            style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Allow trusted previews on the lock screen", Modifier.weight(1f))
+            Switch(checked = lockPreview, modifier = Modifier.testTag("whats-up-lock-preview"),
+                onCheckedChange = { enabled ->
+                    if (canChange()) {
+                        GuardianSafeNotifications.setWhatsUpLockPreview(context, enabled)
+                        lockPreview = enabled
+                    }
+                })
+        }
+        Text("When off, notifications containing message text stay hidden on the lock screen. Showing them also requires Follow unlocked-device preferences in Notification Privacy and permission from Android.",
+            style = MaterialTheme.typography.bodySmall)
     }
 }

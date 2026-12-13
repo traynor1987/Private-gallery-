@@ -3,12 +3,15 @@ package uk.co.traynor.privategallery.launcher
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.Notification
+import android.app.KeyguardManager
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import uk.co.traynor.privategallery.R
 import uk.co.traynor.privategallery.core.guardian.*
 
 internal enum class GuardianAlertDelivery(val label: String) {
@@ -35,6 +38,30 @@ internal object GuardianSafeNotifications {
 
     fun setPresentationMode(context: Context, mode: GuardianPresentationMode) {
         prefs(context).edit().putString("presentation_mode", mode.name).apply()
+    }
+
+    fun whatsAppBrand(context: Context) = GuardianWhatsAppBrand.read(prefs(context).getString("whatsapp_brand", null))
+
+    fun setWhatsAppBrand(context: Context, brand: GuardianWhatsAppBrand) {
+        if (brand == whatsAppBrand(context)) return
+        prefs(context).edit().putString("whatsapp_brand", brand.name).apply()
+        cancelWhatsUp(context)
+    }
+
+    fun whatsUpLockPreview(context: Context) = prefs(context).getBoolean("whats_up_lock_preview", false)
+
+    fun setWhatsUpLockPreview(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("whats_up_lock_preview", enabled).apply()
+        if (!enabled) cancelWhatsUp(context)
+    }
+
+    @Synchronized
+    fun cancelWhatsUp(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.filter {
+            it.id == ID && it.tag?.startsWith(ROW_TAG) == true &&
+                it.notification.smallIcon?.resId == R.drawable.ic_whats_up_notice
+        }.forEach { manager.cancel(it.tag, ID) }
     }
 
     fun alertRouting(context: Context) = GuardianAlertRouting.read(prefs(context).getString("alert_routing", null))
@@ -147,6 +174,27 @@ internal object GuardianSafeNotifications {
         return GuardianAlertDelivery.READY to channel.id
     }
 
+    private fun trustedPreview(
+        context: Context, store: GuardianCaptureStore, row: GuardianInboxRow, mode: GuardianPresentationMode,
+    ): String? {
+        if (row.section != GuardianInboxSection.READY || !row.mayShowWhatsUpBody() ||
+            row.originalAssessment == GuardianAssessment.UPSETTING || row.captureAccount == null) return null
+        val trusted = store.whatsUpTrustedContacts()
+        if (trusted.isEmpty()) return null
+        val days = GuardianCapture.retention(context)
+        val clock = guardianInboxClock(context)
+        // Use the same account/profile, alias-conflict and strongest-repost checks as the reader.
+        val entries = whatsUpConversationEntries(store.whatsUpRows(days, clock), showSenders = false)
+        val entry = entries.singleOrNull { row.id in it.sourceIds } ?: return null
+        val current = entry.messages.singleOrNull { it.id == row.id } ?: return null
+        if (current.conversation != row.conversation || current.captureAccount != row.captureAccount ||
+            current.whatsUpIdentity?.group != false || current.originalAssessment == GuardianAssessment.UPSETTING ||
+            !current.mayShowWhatsUpBody() || row.id !in entry.openedIds(trusted, emptySet())) return null
+        return store.automaticAlertPreview(current, days, clock, mode)
+            ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+            ?.take(320)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
+    }
+
     @Synchronized
     fun post(
         context: Context, row: GuardianInboxRow, allowPreview: Boolean = true,
@@ -162,6 +210,54 @@ internal object GuardianSafeNotifications {
             .getOrElse { return false }
         val sender = guardianAlertSender(contact?.alertSender ?: senderMode(context), row.senderName, contact?.alertAlias)
         val lockScreen = lockScreen(context)
+        val brand = whatsAppBrand(context)
+        val target = guardianAlertTarget(alertRouting(context),
+            whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
+            whatsUpSupported = source == "SMS/MMS", brand = brand)
+        val destination = when (target) {
+            GuardianAlertTarget.WHATS_UP_CONVERSATION -> GuardianInboxActivity.whatsUpIntent(context, row.id)
+            GuardianAlertTarget.WHATS_UP -> GuardianInboxActivity.whatsUpIntent(context)
+            GuardianAlertTarget.GUARDIAN_INBOX -> GuardianInboxActivity.notificationInboxIntent(context, row.id)
+        }.setIdentifier("guardian:${target.name}:${row.id}")
+        val openLabel = if (target == GuardianAlertTarget.GUARDIAN_INBOX) "Guardian Inbox" else "What’s Up"
+        val route = PendingIntent.getActivity(context, 0, destination,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val tag = ROW_TAG + row.id
+        if (brand == GuardianWhatsAppBrand.WHATS_UP && target == GuardianAlertTarget.WHATS_UP_CONVERSATION) {
+            val visibility = lockScreen.forWhatsUp(whatsUpLockPreview(context))
+            val sanctuary = SanctuaryStore.get(context)
+            val unlocked = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+            val preview = if (sender != null && allowPreview && previewsEnabled(context, mode) &&
+                (unlocked || visibility.showPreview) && sanctuary.refresh() == null) {
+                runCatching { trustedPreview(context, store, row, mode) }.getOrNull()
+            } else null
+            val name = sender?.takeIf { sanctuary.refresh() == null }
+            // No source, assessment, fallback body, reply action or messaging history in either view.
+            fun branded() = Notification.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_whats_up_notice)
+                .setContentTitle(brand.label)
+                .apply { if (name != null) setContentText(name) }
+                .setLocalOnly(true)
+            // Android may expose PRIVATE content when the device allows all notifications.
+            // A body requires both lock-screen opt-ins, even when posted while unlocked.
+            val carriesBody = name != null && preview != null
+            val policy = if (carriesBody && !visibility.showPreview) GuardianAlertLockScreen.HIDDEN else visibility
+            val notification = branded()
+                .apply {
+                    if (carriesBody) {
+                        setContentText("$name · $preview")
+                        setStyle(Notification.BigTextStyle().bigText("$name\n$preview"))
+                    }
+                }
+                .applyGuardianAlertPolicy(retention(context), policy, branded().build())
+                .setOnlyAlertOnce(true)
+                .setColor(0xFF157BD6.toInt())
+                .setContentIntent(route)
+                .build()
+            manager.cancel(TAG, ID)
+            manager.notify(tag, ID, notification)
+            return true
+        }
         val optedIn = allowPreview && previewsEnabled(context, mode)
         val eligible = source != "SMS/MMS" && row.section == GuardianInboxSection.READY &&
             row.ownerLabel != GuardianAssessment.UPSETTING
@@ -175,18 +271,6 @@ internal object GuardianSafeNotifications {
         } else null
         val text = listOfNotNull(sender, source).joinToString(" · ")
         val icon = if (kind == GuardianNoticeKind.LOW && settings.getBoolean("tick", true)) "✓ " else ""
-        val target = guardianAlertTarget(alertRouting(context),
-            whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
-            whatsUpSupported = source == "SMS/MMS")
-        val destination = when (target) {
-            GuardianAlertTarget.WHATS_UP_CONVERSATION -> GuardianInboxActivity.whatsUpIntent(context, row.id)
-            GuardianAlertTarget.WHATS_UP -> GuardianInboxActivity.whatsUpIntent(context)
-            GuardianAlertTarget.GUARDIAN_INBOX -> GuardianInboxActivity.notificationInboxIntent(context, row.id)
-        }.setIdentifier("guardian:${target.name}:${row.id}")
-        val openLabel = if (target == GuardianAlertTarget.GUARDIAN_INBOX) "Guardian Inbox" else "What’s Up"
-        val route = PendingIntent.getActivity(context, 0, destination,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val tag = ROW_TAG + row.id
         val reviewLater = PendingIntent.getBroadcast(context, 0,
             Intent(context, GuardianReviewLaterReceiver::class.java).setAction(DISMISS).setIdentifier(tag),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,

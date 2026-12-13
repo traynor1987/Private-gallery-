@@ -789,7 +789,7 @@ class GuardianInboxActivity : ComponentActivity() {
         }
         if (callShieldOpen) GuardianCallShieldScreen { callShieldOpen = false }
         alertPage?.let { page ->
-            GuardianAlertSettings(page) { alertPage = null }
+            GuardianAlertSettings(page, ::canReview) { alertPage = null }
         }
         if (settingsOpen) GuardianAlertDialog(
             onDismissRequest = { settingsOpen = false },
@@ -1134,6 +1134,7 @@ class GuardianInboxActivity : ComponentActivity() {
                             onVisible = { whatsUpVisible = it }, onView = ::viewWhatsUpMessage,
                             onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
                             onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
+                            canChangeAlerts = ::canReview,
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null })
                     } else {
                         WhatsUpLocked(
@@ -1289,6 +1290,7 @@ class GuardianInboxActivity : ComponentActivity() {
             if (saved == null) failure = "This conversation’s identity could not be verified."
             else {
                 whatsUpTrusted = saved
+                if (!trusted) GuardianSafeNotifications.cancelWhatsUp(this)
                 if (whatsUpAnchor in thread.sourceIds) {
                     whatsUpOpened = emptySet()
                     if (!trusted) whatsUpBodies = emptyMap()
@@ -1307,7 +1309,10 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private fun forgetWhatsUpTrust(key: GuardianTrustedContactKey) {
         if (!canReview() || key !in whatsUpTrusted) return
-        loadArchive({ store, _, _ -> store.setWhatsUpContactTrusted(setOf(key), false) }) { whatsUpTrusted = it }
+        loadArchive({ store, _, _ -> store.setWhatsUpContactTrusted(setOf(key), false) }) {
+            whatsUpTrusted = it
+            GuardianSafeNotifications.cancelWhatsUp(this)
+        }
     }
 
     private fun viewWhatsUpMessage(row: GuardianInboxRow) {

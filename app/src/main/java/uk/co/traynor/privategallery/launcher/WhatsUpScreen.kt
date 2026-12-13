@@ -78,6 +78,7 @@ internal fun WhatsUpScreen(
     onTrust: (WhatsUpConversationEntry, Boolean) -> Unit,
     onConcealThread: (WhatsUpConversationEntry, Boolean) -> Unit,
     onRouting: (GuardianAlertRouting) -> Unit,
+    canChangeAlerts: () -> Boolean,
     onForgetTrust: (GuardianTrustedContactKey) -> Unit,
     onConceal: () -> Unit,
 ) {
@@ -122,7 +123,7 @@ internal fun WhatsUpScreen(
                 display.edit().putString("opening", it.name).putBoolean("last_overview", selectedOverview).apply()
             },
             onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
-            onForgetTrust = onForgetTrust, onBack = { showSettings = false })
+            onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false })
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
@@ -385,6 +386,7 @@ private fun WhatsUpSettings(
     selected: String, routing: GuardianAlertRouting,
     opening: WhatsUpOpening, onOpening: (WhatsUpOpening) -> Unit,
     failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
+    canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -406,6 +408,7 @@ private fun WhatsUpSettings(
                     FilterChip(selected = option == routing, onClick = { onRouting(option) }, label = { Text(option.label) })
                 }
             }
+            WhatsAppBrandOptions(canChangeAlerts)
             Spacer(Modifier.height(12.dp))
             Text("Trusted contacts", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             WhatsUpAccountChips(accounts, selected, onAccount)

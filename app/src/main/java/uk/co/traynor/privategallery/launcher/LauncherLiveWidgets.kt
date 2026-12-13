@@ -50,9 +50,9 @@ internal fun BoxScope.LauncherLiveWidgets(
     var preview by remember(editable, widget, cellWidth, cellHeight) { mutableStateOf<LauncherCellRect?>(null) }
     var invalid by remember(editable, widget, cellWidth, cellHeight) { mutableStateOf(false) }
 
-    widgets.forEach { item ->
+    for (item in widgets) {
+        val actual = geometry.widgets[item.id] ?: continue
         key(item.id) {
-            val actual = geometry.widgets[item.id] ?: return@key
             val edit: (() -> Unit)? = if (editable == null || sizes == null) null else ({
                 if (sizes(item).isNotEmpty()) selected = item.id
             })

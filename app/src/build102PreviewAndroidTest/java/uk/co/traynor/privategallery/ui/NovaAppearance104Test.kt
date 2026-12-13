@@ -9,6 +9,15 @@ import java.io.File
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextEquals
+import uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface
+import uk.co.traynor.privategallery.core.update.NovaUpdateState
+import uk.co.traynor.privategallery.core.update.ReleaseMetadata
+import uk.co.traynor.privategallery.core.update.ReleaseVersion
+import uk.co.traynor.privategallery.core.update.UpdatePhase
+import uk.co.traynor.privategallery.launcher.LauncherUtility
+import uk.co.traynor.privategallery.launcher.LauncherUtilityScreen
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +27,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -74,6 +86,32 @@ class NovaAppearance104Test {
         } finally {
             check(prefs.edit().putString("appearance", oldStyle).putString("mode", oldMode).commit())
         }
+    }
+
+    @Test fun capturesUtilityAndUpdaterWithFictionalData() {
+        var updater by androidx.compose.runtime.mutableStateOf(false)
+        val fixture = ReleaseMetadata(
+            ReleaseVersion.parse("2.3.0"), "", "", "", "Fictional release notes",
+            104, apkSizeBytes = 100_000_000,
+        )
+        compose.setContent {
+            PrivateGalleryTheme(AppTheme.DARK) {
+                Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    if (updater) NovaUpdateDownloadInterface(
+                        NovaUpdateState(UpdatePhase.DOWNLOADING, "Downloading…", fixture, 25_000_000, 100_000_000, 2_000_000),
+                        {}, {},
+                    ) else LauncherUtilityScreen(LauncherUtility.CALCULATOR, onBack = {}, onOpenWorkspace = {})
+                }
+            }
+        }
+        for (key in listOf("2", "+", "2", "=")) {
+            compose.onNodeWithTag("calculator-key-$key").performScrollTo().performClick()
+        }
+        compose.onNodeWithTag("calculator-result").assertTextEquals("4")
+        capture("premium-calculator")
+        compose.runOnIdle { updater = true }
+        compose.onNodeWithTag("update-percent").assertTextEquals("25%")
+        capture("premium-updater")
     }
 
     private fun capture(name: String) {

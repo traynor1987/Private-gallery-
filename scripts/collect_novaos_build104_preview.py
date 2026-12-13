@@ -13,6 +13,7 @@ PACKAGE = "uk.co.traynor.privategallery.launcher"
 SYSTEMS = "uk.co.traynor.privategallery.novaos2"
 LAUNCHER_TEST = f"{PACKAGE}.NovaOsBuild102PreviewTest"
 SNAPSHOT_TESTS = {
+    "uk.co.traynor.privategallery.ui.NovaAppearance104Test#capturesUtilityAndUpdaterWithFictionalData",
     "uk.co.traynor.privategallery.ui.NovaAppearance104Test#switchesSharedTokensWithoutChangingHomeAndPersistsChoice",
     "uk.co.traynor.privategallery.home2.SanctuaryAppearance104Test#savedGamingDurationAndActiveSession",
     f"{PACKAGE}.WhatsUpLauncherTest#guardianDashboardAndInbox",
@@ -29,6 +30,9 @@ SNAPSHOT_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
 }
 FUNCTIONAL_TESTS = {
+    f"{PACKAGE}.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread",
+    "uk.co.traynor.privategallery.ui.GalleryProfessional171Test#coverLightCollectionsAndSelection",
+    "uk.co.traynor.privategallery.ui.GalleryProfessional171Test#innerDarkCollectionsAndSelection",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
     "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear",
@@ -72,7 +76,7 @@ CAPTURES = {
     "inner-dark": 790,
 }
 ADDITIONAL_CAPTURES = (
-    "appearance-premium", "appearance-classic",
+    "appearance-premium", "appearance-classic", "premium-calculator", "premium-updater",
     "sanctuary-selector", "sanctuary-active", "cover-guardian-dashboard", "cover-guardian-inbox",
     "widget-cover-handles", "widget-cover-live", "widget-inner-handles", "widget-inner-live",
     "cover-before-reveal", "cover-after-reveal-before-conceal", "cover-after-conceal",
