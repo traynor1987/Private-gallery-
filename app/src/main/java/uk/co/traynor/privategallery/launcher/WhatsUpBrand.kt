@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.novaPremiumBackdrop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -54,9 +56,8 @@ internal fun WhatsUpMark(modifier: Modifier) {
 @Composable
 internal fun whatsUpBackground(): Brush {
     val c = MaterialTheme.colorScheme
-    val accent = if (currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM)
-        lerp(c.surface, c.primary, .12f) else c.surface
-    return Brush.verticalGradient(listOf(accent, c.surface, c.surface, accent))
+    return if (LocalNovaPremium.current) novaPremiumBackdrop()
+    else Brush.verticalGradient(listOf(c.surface, c.surface, c.surface, c.surface))
 }
 
 @Composable

@@ -1,5 +1,11 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaIlluminatedIcon
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Layers
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ClipData
@@ -210,12 +216,12 @@ class GuardianInboxActivity : ComponentActivity() {
                     bars.isAppearanceLightNavigationBars = lightBars
                 }
                 Surface(Modifier.fillMaxSize(), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                         val layer = rememberGraphicsLayer()
                         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().then(if (diagnostic) Modifier.drawWithContent {
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
-                        } else Modifier).background(guardianBackdrop).padding(horizontal = 16.dp)) {
+                        } else Modifier).then(if (LocalNovaPremium.current) Modifier else Modifier.background(guardianBackdrop)).padding(horizontal = 16.dp)) {
                             val thread = conversation.takeIf { authenticated && !deviceLocked() && !diagnostic && !contactsOpen }
                             BackHandler(enabled = retentionOpen || diagnostic || contactsOpen || conversationsOpen || thread != null || detail != null) { navigateBack() }
                             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -641,8 +647,13 @@ class GuardianInboxActivity : ComponentActivity() {
                         Card(onClick = { selected = section }, modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp), colors = guardianCardColors(),
                             border = BorderStroke(1.dp, if (section == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.fillMaxWidth().novaPanel(emphasis = selected == section, shape = RoundedCornerShape(18.dp))
+                                .padding(horizontal = 5.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (LocalNovaPremium.current) NovaIlluminatedIcon(when (section) {
+                                    GuardianInboxSection.PENDING -> Icons.Outlined.HourglassEmpty
+                                    GuardianInboxSection.COOLING -> Icons.Outlined.Lock
+                                    else -> Icons.Outlined.Layers
+                                })
                                 Text(if (busy && rows.isEmpty()) "…" else displayed.count { it.section == section }.toString(),
                                     style = MaterialTheme.typography.headlineSmall)
                                 Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -1019,9 +1030,11 @@ class GuardianInboxActivity : ComponentActivity() {
         }
         Card(onClick = { if (!redacted) reveal(row) }, enabled = !busy && !redacted, modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp), colors = guardianCardColors()) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top,
+            val accent = if (cooling) guardianCaution else MaterialTheme.colorScheme.primary
+            Row(Modifier.fillMaxWidth().novaPanel(accent, shape = RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.Lock, null, tint = if (cooling) guardianCaution else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                if (LocalNovaPremium.current) NovaIlluminatedIcon(Icons.Outlined.Lock, tint = accent)
+                else Icon(Icons.Outlined.Lock, null, tint = accent, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val sender = if (showSenders && !redacted) row.senderName else null
                     if (cooling) {

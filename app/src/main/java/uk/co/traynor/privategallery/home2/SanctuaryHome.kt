@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.home2
 
+import uk.co.traynor.privategallery.ui.novaScene
+import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.launcher.GuardianInboxActivity
 import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
@@ -386,7 +388,7 @@ internal fun SanctuaryScaffold(
     content: @Composable ColumnScope.(wide: Boolean) -> Unit,
 ) {
     val scroll = key(sessionKey) { rememberScrollState() }
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().testTag(tag)) {
+    BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag(tag)) {
         val wide = maxWidth >= 600.dp
         Column(
             Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth()
@@ -528,7 +530,8 @@ private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, sele
             else -> null
         },
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().novaPanel(accent, selected, panel, RoundedCornerShape(17.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             SanctuaryIcon(mode.symbol, accent)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(mode.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

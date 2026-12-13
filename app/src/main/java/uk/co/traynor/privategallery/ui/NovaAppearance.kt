@@ -72,7 +72,8 @@ internal fun NovaAppearanceSettings() {
                 color = colors.surfaceContainer,
                 border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
             ) {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Row(Modifier.fillMaxWidth().novaPanel(emphasis = selected, shape = MaterialTheme.shapes.medium).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.size(width = 56.dp, height = 48.dp).background(
                         Brush.verticalGradient(listOf(preview.surfaceContainerHigh, preview.background)),
@@ -81,7 +82,12 @@ internal fun NovaAppearanceSettings() {
                         Box(Modifier.fillMaxWidth(.65f).height(4.dp).background(preview.primary))
                         repeat(2) { Box(Modifier.fillMaxWidth().height(8.dp).background(preview.surfaceContainer)) }
                     }
-                    Text(style.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(style.title, style = MaterialTheme.typography.titleMedium)
+                        if (LocalNovaPremium.current) Text(
+                            if (style == NovaAppearanceStyle.PREMIUM) "Layered surfaces and illuminated accents" else "Original NovaOS appearance",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     RadioButton(selected, onClick = null)
                 }
             }

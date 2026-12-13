@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
@@ -91,8 +94,19 @@ internal fun novaColorScheme(style: NovaAppearanceStyle, dark: Boolean) = when (
 }
 
 private val PremiumTypography = GalleryTypography.copy(
-    headlineSmall = GalleryTypography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = GalleryTypography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp),
+    headlineSmall = GalleryTypography.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.45).sp),
+    titleMedium = GalleryTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = GalleryTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
     titleLarge = GalleryTypography.titleLarge.copy(letterSpacing = (-.3).sp),
+)
+
+private val PremiumShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 @Composable
@@ -111,7 +125,10 @@ fun PrivateGalleryTheme(
     MaterialTheme(
         colorScheme = novaColorScheme(appearance.style, dark),
         typography = if (appearance.style == NovaAppearanceStyle.PREMIUM) PremiumTypography else GalleryTypography,
-        shapes = androidx.compose.material3.Shapes(small = GalleryTokens.RowShape, medium = GalleryTokens.CardShape, large = GalleryTokens.HeroShape),
-        content = content,
+        shapes = if (appearance.style == NovaAppearanceStyle.PREMIUM) PremiumShapes else
+            androidx.compose.material3.Shapes(small = GalleryTokens.RowShape, medium = GalleryTokens.CardShape, large = GalleryTokens.HeroShape),
+        content = {
+            CompositionLocalProvider(LocalNovaPremium provides (appearance.style == NovaAppearanceStyle.PREMIUM), content = content)
+        },
     )
 }

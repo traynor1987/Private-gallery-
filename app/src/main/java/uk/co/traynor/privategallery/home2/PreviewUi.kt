@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.home2
 
+import uk.co.traynor.privategallery.ui.novaScene
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.R
 
@@ -306,7 +307,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       if(screen !in listOf("browser","chat"))Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
        routeTransition.AnimatedContent(transitionSpec={if(widgets.reduced)androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None,androidx.compose.animation.ExitTransition.None)else androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(),androidx.compose.animation.fadeOut())}){route->
         key(route){when(route){
-         "home-settings"->Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("nova-home-settings")){
+         "home-settings"->Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag("nova-home-settings")){
           PreviewHeader("Nova Settings","Home & appearance",onBack=goHome)
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
      Text("Home tools",style=MaterialTheme.typography.titleMedium)

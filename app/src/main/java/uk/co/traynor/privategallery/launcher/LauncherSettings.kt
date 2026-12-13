@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -117,7 +118,7 @@ internal fun LauncherSettings(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(14.dp),
+                                Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).heightIn(min = 72.dp).padding(14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

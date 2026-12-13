@@ -1,5 +1,29 @@
 package uk.co.traynor.privategallery.intelligence
 
+import uk.co.traynor.privategallery.ui.NovaPanelAction
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Today
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaIlluminatedIcon
+import uk.co.traynor.privategallery.ui.NovaSegment
+import uk.co.traynor.privategallery.ui.NovaSegments
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -102,7 +126,7 @@ internal fun IntelligenceScreen(
                     workspace, apps, openApp, openEvidence, onBack, emailProvider, conversation)
             } else {
                 // Keep the incoming page visible while the pager settles. Its data is loaded by the active page.
-                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                Column(Modifier.fillMaxSize().novaScene().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     IntelligenceHeader()
                     IntelligenceGreeting(ZonedDateTime.now(), Modifier.testTag("intelligence-incoming-briefing"))
@@ -456,9 +480,12 @@ private fun IntelligenceContent(
             runCatching { IntelligenceBriefings.ready(context, now) }.getOrNull()
         }
     }
+    val premium = LocalNovaPremium.current
+    val greetingPreferences = remember(context) { context.getSharedPreferences("nova_intelligence_appearance", Context.MODE_PRIVATE) }
+    var greetingName by remember(greetingPreferences) { mutableStateOf(greetingPreferences.getString("briefing_name", "").orEmpty()) }
     val layout: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            IntelligenceGreeting(now)
+            IntelligenceGreeting(now, name = greetingName)
             briefing?.let { Text("$it briefing ready", color = MaterialTheme.colorScheme.primary) }
             if (insights) {
                 IntelligenceCard("Insights") {
@@ -487,7 +514,9 @@ private fun IntelligenceContent(
                         summary.tasks.firstOrNull()?.let { Text("Outstanding · $it") }
                         summary.reminders.firstOrNull()?.let { Text("Reminder · $it") }
                     }
-                    FlowRow {
+                    if (premium) NovaPanelAction("Safe Notifications", Icons.Outlined.Notifications,
+                        { navigate(IntelligenceDestination.NOTIFICATIONS) })
+                    else FlowRow {
                         TextButton(enabled = !busy, onClick = ::checkCloudChat) { Text("Check cloud chat") }
                         TextButton(onClick = { navigate(IntelligenceDestination.NOTIFICATIONS) }) { Text("Safe Notifications") }
                     }
@@ -501,10 +530,10 @@ private fun IntelligenceContent(
                     Text("${it.pending} awaiting analysis · ${it.reviewable} ready for review", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(if (it.evidencePresent) "Encrypted archive on this device" else "No preserved captures", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(enabled = guardianVisible && !protectedBySanctuary, onClick = {
+                NovaPanelAction("Open Guardian Inbox", Icons.Outlined.Shield, {
                     confirm("Open Guardian Inbox?", "Guardian will apply its own authentication and review rules.",
                         "Open Guardian") { navigate(IntelligenceDestination.GUARDIAN) }
-                }) { Text("Open Guardian Inbox") }
+                }, enabled = guardianVisible && !protectedBySanctuary)
             }
             IntelligenceCard("Tasks & calendar") {
                 val upcoming = agenda?.getOrNull()
@@ -512,7 +541,8 @@ private fun IntelligenceContent(
                     protectedBySanctuary -> Text("Private briefing paused during Sanctuary")
                     workspace == null -> {
                         Text("Unlock Primary Space to see upcoming tasks, events and reminders.")
-                        TextButton(onClick = { openPrivate?.invoke() }, enabled = openPrivate != null) { Text("Unlock private briefing") }
+                        NovaPanelAction("Unlock private briefing", Icons.Outlined.Lock,
+                            { openPrivate?.invoke() }, enabled = openPrivate != null)
                     }
                     agenda == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     upcoming == null -> Text("Tasks and calendar unavailable")
@@ -595,7 +625,7 @@ private fun IntelligenceContent(
     }
 
     // The cover uses tabs. The inner screen keeps the briefing and chat in sight.
-    BoxWithConstraints(Modifier.fillMaxSize().then(if (onBack != null) Modifier.safeDrawingPadding() else Modifier)
+    BoxWithConstraints(Modifier.fillMaxSize().novaScene().then(if (onBack != null) Modifier.safeDrawingPadding() else Modifier)
         .imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         val expanded = maxWidth >= (LauncherExpandedWidth - 32).dp
         var showChat by chatSession.showCoverChat
@@ -611,7 +641,15 @@ private fun IntelligenceContent(
                     conversation(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
-                Row(Modifier.testTag("intelligence-cover"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (premium) NovaSegments(when {
+                    insights -> "Insights"
+                    showChat -> "Ask Nova"
+                    else -> "Briefing"
+                }, listOf(
+                    NovaSegment("Briefing", Icons.Outlined.Home, { showChat = false; insights = false }),
+                    NovaSegment("Ask Nova", Icons.Outlined.ChatBubbleOutline, { showChat = true; insights = false }),
+                    NovaSegment("Insights", Icons.Outlined.BarChart, { showChat = false; insights = true }),
+                ), Modifier.testTag("intelligence-cover")) else Row(Modifier.testTag("intelligence-cover"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!showChat && !insights, onClick = { showChat = false; insights = false }, label = { Text("Briefing") })
                     FilterChip(showChat, onClick = { showChat = true; insights = false }, label = { Text("Ask Nova") })
                     FilterChip(insights, onClick = { showChat = false; insights = true }, label = { Text("Insights") })
@@ -644,6 +682,11 @@ private fun IntelligenceContent(
                         Text("Configure the authenticated server in Nova Brain settings. Checking availability sends no message.")
                         TextButton(enabled = !busy, onClick = ::checkCloudChat) { Text("Check connection") }
                     }
+                    if (premium) OutlinedTextField(greetingName, {
+                        greetingName = it.filterNot(Char::isISOControl).take(32)
+                        greetingPreferences.edit().putString("briefing_name", greetingName.trim()).apply()
+                    }, label = { Text("Briefing name") }, singleLine = true,
+                        supportingText = { Text("Optional. Shown on the launcher briefing.") })
                     Text("Replies arrive in full. No automatic cloud retries. Chat history stays in encrypted Primary Space when saved.")
                     if (privateAllowed) TextButton(onClick = { diagnostics = false; scheduleOpen = true }) { Text("Edit schedule") }
                 }
@@ -705,9 +748,12 @@ private fun IntelligenceContent(
 private fun IntelligenceHeader(onBack: (() -> Unit)? = null, settings: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        val premium = LocalNovaPremium.current
+        if (premium) IntelligenceMark() else
+            Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text("Nova Intelligence", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Text("Nova Intelligence", style = if (premium) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() })
             Text("Your personal NovaOS assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
         if (settings != null) IconButton(onClick = settings) { Icon(Icons.Filled.Settings, "Intelligence settings") }
@@ -715,11 +761,65 @@ private fun IntelligenceHeader(onBack: (() -> Unit)? = null, settings: (() -> Un
 }
 
 @Composable
-private fun IntelligenceGreeting(now: ZonedDateTime, modifier: Modifier = Modifier) {
+private fun IntelligenceMark() {
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(48.dp)) {
+        val d = size.minDimension
+        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .46f), Color.Transparent)))
+        rotate(-29f) {
+            drawOval(accent.copy(alpha = .19f), topLeft = Offset(.02f*d, .245f*d),
+                size = Size(.96f*d, .51f*d), style = Stroke(.12f*d))
+            drawOval(Brush.linearGradient(listOf(accent, accent.copy(alpha = .18f), accent)),
+                topLeft = Offset(.02f*d, .245f*d), size = Size(.96f*d, .51f*d), style = Stroke(.032f*d))
+        }
+        val n = Path().apply {
+            moveTo(.35f*d, .66f*d); lineTo(.35f*d, .33f*d); lineTo(.65f*d, .66f*d); lineTo(.65f*d, .33f*d)
+        }
+        drawPath(n, accent, style = Stroke(.056f*d, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        for (point in listOf(Offset(.77f*d, .20f*d), Offset(.14f*d, .57f*d))) {
+            drawLine(accent, point - Offset(.05f*d, 0f), point + Offset(.05f*d, 0f), .022f*d, StrokeCap.Round)
+            drawLine(accent, point - Offset(0f, .05f*d), point + Offset(0f, .05f*d), .022f*d, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun IntelligenceGreeting(now: ZonedDateTime, modifier: Modifier = Modifier, name: String = "") {
     val greeting = when (now.hour) {
         in 0..11 -> "Good morning"
         in 12..17 -> "Good afternoon"
         else -> "Good evening"
+    }
+    if (LocalNovaPremium.current) {
+        val c = MaterialTheme.colorScheme
+        Box(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
+            Canvas(Modifier.matchParentSize()) {
+                val origin = Offset(size.width * .84f, size.height * .62f)
+                drawRect(Brush.radialGradient(listOf(c.primary.copy(alpha = .44f), c.primary.copy(alpha = .09f), Color.Transparent),
+                    center = origin, radius = size.width * .51f))
+                val ridge = Path().apply {
+                    moveTo(size.width * .35f, size.height)
+                    lineTo(size.width * .56f, size.height * .69f)
+                    lineTo(size.width * .69f, size.height * .82f)
+                    lineTo(size.width * .83f, size.height * .56f)
+                    lineTo(size.width, size.height * .78f)
+                    lineTo(size.width, size.height)
+                    close()
+                }
+                drawPath(ridge, Brush.verticalGradient(listOf(c.primary.copy(alpha = .43f), c.background)))
+            }
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Icon(Icons.Outlined.Event, null, Modifier.size(17.dp), tint = c.onSurfaceVariant)
+                    Text(now.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) + " · " +
+                        now.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)), color = c.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+                Text(name.trim().takeIf { it.isNotBlank() }?.let { "$greeting, $it" } ?: greeting,
+                    style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            }
+        }
+        return
     }
     Column(modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background,
         MaterialTheme.colorScheme.surfaceContainerHigh)), RoundedCornerShape(18.dp)).padding(10.dp)) {
@@ -741,8 +841,16 @@ private fun ColumnScope.QuestionBubble(message: String) {
 @Composable
 private fun IntelligenceCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(shape = MaterialTheme.shapes.large, colors = guardianCardColors(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Column(Modifier.fillMaxWidth().novaPanel(shape = MaterialTheme.shapes.large).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (LocalNovaPremium.current) NovaIlluminatedIcon(when (title) {
+                    "Guardian" -> Icons.Outlined.Shield
+                    "Insights" -> Icons.Outlined.BarChart
+                    "Tasks & calendar" -> Icons.Outlined.Event
+                    else -> Icons.Outlined.Today
+                })
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            }
             content()
         }
     }

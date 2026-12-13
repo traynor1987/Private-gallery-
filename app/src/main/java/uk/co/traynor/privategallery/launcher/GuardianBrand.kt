@@ -1,5 +1,15 @@
 package uk.co.traynor.privategallery.launcher
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Inbox
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaSegment
+import uk.co.traynor.privategallery.ui.NovaSegments
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -20,7 +30,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun GuardianShieldMark() {
     val accent = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(46.dp)) {
+    val premium = LocalNovaPremium.current
+    Canvas(Modifier.size(if (premium) 53.dp else 46.dp)) {
         val u = size.minDimension / 48f
         val shield = Path().apply {
             moveTo(24*u, 4*u)
@@ -30,7 +41,12 @@ internal fun GuardianShieldMark() {
             close()
         }
         drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .32f), Color.Transparent)))
-        drawPath(shield, accent, style = Stroke(2*u, join = StrokeJoin.Round))
+        if (premium) {
+            drawPath(shield, Brush.verticalGradient(listOf(accent.copy(alpha = .42f), Color(0xFF09274C))))
+            drawPath(shield, accent.copy(alpha = .15f), style = Stroke(8*u, join = StrokeJoin.Round))
+            drawPath(shield, Brush.linearGradient(listOf(Color(0xFFB0F3FF), accent, Color(0xFF258FFF))),
+                style = Stroke(2.7f*u, join = StrokeJoin.Round))
+        } else drawPath(shield, accent, style = Stroke(2*u, join = StrokeJoin.Round))
         val mark = Path().apply {
             moveTo(18*u, 29*u); lineTo(18*u, 16*u); lineTo(30*u, 29*u); lineTo(30*u, 16*u)
         }
@@ -41,6 +57,20 @@ internal fun GuardianShieldMark() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GuardianTabs(selected: String, destinations: List<Pair<String, () -> Unit>>) {
+    if (LocalNovaPremium.current) {
+        NovaSegments(selected, destinations.map { (name, open) ->
+            val icon = when (name) {
+                "Guardian" -> Icons.Outlined.Shield
+                "Learning" -> Icons.Outlined.BarChart
+                "Archive" -> Icons.Outlined.Inventory2
+                "Evidence" -> Icons.Outlined.Layers
+                "Teach Guardian" -> Icons.Outlined.School
+                else -> Icons.Outlined.Inbox
+            }
+            NovaSegment(name, icon, open, "guardian-tab-$name")
+        }, stacked = destinations.size > 3)
+        return
+    }
     FlowRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
         .padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         destinations.forEach { (name, open) ->

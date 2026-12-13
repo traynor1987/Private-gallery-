@@ -1,5 +1,12 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaPanelAction
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaIlluminatedIcon
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.AutoAwesome
 import android.app.NotificationManager
 import uk.co.traynor.privategallery.ui.currentNovaAppearance
 import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
@@ -194,7 +201,7 @@ internal fun GuardianHome(
 
     GuardianTheme {
         Surface(Modifier.fillMaxSize().testTag("launcher-guardian-home"), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.fillMaxSize().novaScene(), contentAlignment = Alignment.TopCenter) {
                 val spacing = if (maxWidth < 360.dp) 12.dp else 16.dp
                 Column(
                     Modifier.widthIn(max = 680.dp).fillMaxWidth()
@@ -239,7 +246,8 @@ internal fun GuardianHome(
                             Text("Main WhatsApp · ${rule(main)}   •   Friends · ${rule(friends)}",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
-                        TextButton(onClick = onSanctuary, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        if (LocalNovaPremium.current) NovaPanelAction("Open Sanctuary", Icons.Outlined.Shield, onSanctuary)
+                        else TextButton(onClick = onSanctuary, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Text("Open Sanctuary")
                         }
                     }
@@ -269,9 +277,8 @@ internal fun GuardianHome(
                             Text("${counts.pending} awaiting analysis · ${counts.protected} protected · ${counts.history} in history",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             if (counts.protected > 0) {
-                                TextButton(onClick = { openInbox(GuardianInboxSection.PROTECTED) }) {
-                                    Text("Review protected messages")
-                                }
+                                NovaPanelAction("Review protected messages", Icons.Outlined.Shield,
+                                    { openInbox(GuardianInboxSection.PROTECTED) })
                             }
                         }
                         TextButton(onClick = { openInbox(GuardianInboxSection.READY) }) {
@@ -384,10 +391,24 @@ internal fun GuardianCard(
         colors = guardianCardColors(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val accent = when (title) {
+            "Sanctuary" -> guardianPositive
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Column(Modifier.novaPanel(accent, shape = RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (LocalNovaPremium.current) NovaIlluminatedIcon(
+                        when (title) {
+                            "Sanctuary" -> Icons.Outlined.Shield
+                            "Guardian assessment" -> Icons.Outlined.BarChart
+                            "Nova Brain" -> Icons.Outlined.AutoAwesome
+                            else -> Icons.Outlined.Inbox
+                        }, tint = accent)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                }
                 if (badge != null) {
                     Surface(shape = RoundedCornerShape(20.dp), color = badgeColor.copy(alpha = .12f), contentColor = badgeColor) {
                         Text(badge, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
@@ -412,7 +433,8 @@ private fun GuardianMessageTile(
         Column(Modifier.fillMaxSize().then(if (premium) Modifier.background(Brush.linearGradient(
             listOf(accent.copy(alpha = .16f), Color.Transparent, accent.copy(alpha = .09f))
         )) else Modifier).padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), tint = accent)
+            if (premium) NovaIlluminatedIcon(icon, tint = accent)
+            else Icon(icon, null, Modifier.size(22.dp), tint = accent)
             Text(count?.toString() ?: "Unavailable",
                 style = if (count == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
             Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

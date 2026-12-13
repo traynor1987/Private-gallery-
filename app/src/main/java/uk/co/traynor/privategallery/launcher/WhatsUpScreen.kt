@@ -1,5 +1,10 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaSegment
+import uk.co.traynor.privategallery.ui.NovaSegments
+import uk.co.traynor.privategallery.ui.novaPanel
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -230,14 +235,15 @@ private fun WhatsUpList(
     BackHandler((query != null || filtering) && selectedThread == null) {
         if (filtering) filtering = false else query = null
     }
+    val premium = LocalNovaPremium.current
     Column(modifier.fillMaxHeight().background(whatsUpBackground())) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                WhatsUpMark(Modifier.size(42.dp))
+                WhatsUpMark(Modifier.size(if (premium) 51.dp else 42.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("What’s Up", Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        style = if (premium) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (showOverview) "Your captured activity" else "Captured on this device",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
@@ -248,7 +254,10 @@ private fun WhatsUpList(
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "What’s Up settings") }
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceContainerLow).padding(3.dp)) {
+            if (premium) NovaSegments(if (showOverview) "Overview" else "Conversations", listOf(
+                NovaSegment("Conversations", Icons.Outlined.ChatBubbleOutline, { onOverview(false) }),
+                NovaSegment("Overview", Icons.Outlined.GridView, { onOverview(true) }),
+            )) else Row(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceContainerLow).padding(3.dp)) {
                 for (overview in listOf(false, true)) {
                     val selected = overview == showOverview
                     val label = if (overview) "Overview" else "Conversations"
@@ -313,12 +322,14 @@ private fun WhatsUpList(
                 Surface(onClick = { onSelect(entry) }, shape = RoundedCornerShape(18.dp),
                     color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
                     border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = .4f))) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    Row(Modifier.fillMaxWidth().novaPanel(emphasis = selected, base = colors.surfaceContainerLow, shape = RoundedCornerShape(18.dp))
+                        .padding(horizontal = 10.dp, vertical = if (premium) 11.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         WhatsUpAvatar(entry)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            Text(entry.title, style = if (premium) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (entry.preview == null) Icon(Icons.Outlined.Lock, null, Modifier.size(13.dp), tint = colors.onSurfaceVariant)
@@ -348,6 +359,7 @@ private fun WhatsUpList(
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                        if (premium) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(15.dp), tint = colors.primary)
                     }
                 }
             }
@@ -710,10 +722,10 @@ private fun WhatsUpAvatar(entry: WhatsUpConversationEntry) {
         }
     }
     val colors = MaterialTheme.colorScheme
-    Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = colors.secondaryContainer,
+    Surface(modifier = Modifier.size(if (LocalNovaPremium.current) 47.dp else 40.dp), shape = CircleShape, color = colors.secondaryContainer,
         border = BorderStroke(1.dp, if (entry.key.group == true) colors.tertiary else colors.primary),
         contentColor = colors.onSecondaryContainer) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().novaPanel(base = colors.secondaryContainer, shape = CircleShape), contentAlignment = Alignment.Center) {
             val bitmap = picture
             if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize().clip(CircleShape),
                 contentScale = ContentScale.Crop)
