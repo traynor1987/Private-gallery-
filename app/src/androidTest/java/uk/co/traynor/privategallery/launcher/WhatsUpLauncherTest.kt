@@ -742,7 +742,7 @@ class WhatsUpLauncherTest {
             scenario.onActivity { inbox = it }
             waitFor("Unlock Guardian Inbox")
             assertSecureInbox()
-            unlock("guardian-tab-Inbox", "Unlock Guardian Inbox")
+            unlock("guardian-conversation-history", "Unlock Guardian Inbox")
             waitFor("Review message")
             compose.onNodeWithText(body).assertDoesNotExist()
             compose.onNodeWithText("Review message").performScrollTo().performClick()
