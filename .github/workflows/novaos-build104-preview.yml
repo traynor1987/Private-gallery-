@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      NOVAOS104_PREVIEW_TARGET: ${{ (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e') && 'owner-preview' || 'full' }}
+      NOVAOS104_PREVIEW_TARGET: ${{ (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e' || github.event.before == 'eb5e6df146d53e1964663e6023f7b09a41f1e296') && 'owner-preview' || 'full' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', persist-credentials: false }

@@ -47,20 +47,20 @@ internal class SanctuaryBlockingOverlay(
     private val context = service.createDisplayContext(display).createWindowContext(type, null)
     private val windows = context.getSystemService(WindowManager::class.java)
         ?: throw IllegalStateException("Window service unavailable")
-    private val colors = SanctuaryOverlayColors.read(context)
+    private val palette = SanctuaryOverlayColors.read(context)
     private val timer = TextView(context).apply {
         gravity = Gravity.CENTER
         textSize = 32f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(colors.text)
+        setTextColor(palette.text)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
     private val status = TextView(context).apply {
         gravity = Gravity.CENTER
         textSize = 14f
-        setTextColor(colors.accent)
+        setTextColor(palette.accent)
     }
-    private val ring = CountdownRing(context, colors.track, colors.accent)
+    private val ring = CountdownRing(context, palette.track, palette.accent)
     private val surface = buildSurface(service, session, approvedAndroidApps, onNova, onPhone, onSettings, onApp, onNovaApp)
 
     init {
@@ -115,7 +115,7 @@ internal class SanctuaryBlockingOverlay(
         isClickable = true
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            colors.background,
+            palette.background,
         )
         val frame = FrameLayout(context)
         val column = object : LinearLayout(context) {
@@ -128,22 +128,22 @@ internal class SanctuaryBlockingOverlay(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(36), dp(24), dp(36))
         }
-        column.label("NOVA SANCTUARY  /  ${session.mode.label.uppercase(Locale.ROOT)}", 13f, colors.accent, 8)
-        column.label("Mindfulness", 32f, colors.text, 16, heading = true)
+        column.label("NOVA SANCTUARY  /  ${session.mode.label.uppercase(Locale.ROOT)}", 13f, palette.accent, 8)
+        column.label("Mindfulness", 32f, palette.text, 16, heading = true)
         column.addView(FrameLayout(context).apply {
             addView(ring, FrameLayout.LayoutParams(dp(154), dp(154), Gravity.CENTER))
             addView(timer, FrameLayout.LayoutParams(dp(154), dp(154), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(160), dp(160)).apply { bottomMargin = dp(14) })
         column.addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(8) })
-        column.label("Pause. Breathe out slowly. Choose where to spend your attention.", 14f, colors.muted, 20)
+        column.label("Pause. Breathe out slowly. Choose where to spend your attention.", 14f, palette.muted, 20)
         column.addAction("Return to NovaOS", prominent = true, onClick = onNova)
         val novaApps = SanctuaryGuardian.overlayNovaApps.filterKeys { session.allowsNovaApp(it) }
         if (novaApps.isNotEmpty()) {
-            column.label("Approved NovaOS apps", 16f, colors.text, 8, heading = true, top = 12)
+            column.label("Approved NovaOS apps", 16f, palette.text, 8, heading = true, top = 12)
             novaApps.forEach { (route, label) -> column.addAction(label) { onNovaApp(route) } }
         }
-        column.label("Approved Android apps", 16f, colors.text, 8, heading = true, top = 12)
+        column.label("Approved Android apps", 16f, palette.text, 8, heading = true, top = 12)
         SanctuaryGuardian.installedApps(service)
             .filterKeys { it in approvedAndroidApps }
             .forEach { (pkg, label) ->
@@ -151,7 +151,7 @@ internal class SanctuaryBlockingOverlay(
             }
         column.addAction("Phone and emergency access", onClick = onPhone)
         column.addAction("Android Settings", onClick = onSettings)
-        column.label("Android’s system controls and emergency access stay available.", 13f, colors.muted, 0, top = 8)
+        column.label("Android’s system controls and emergency access stay available.", 13f, palette.muted, 0, top = 8)
         frame.addView(column, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -187,12 +187,12 @@ internal class SanctuaryBlockingOverlay(
             textSize = 15f
             minimumHeight = dp(48)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            setTextColor(if (prominent) colors.onAccent else colors.text)
+            setTextColor(if (prominent) palette.onAccent else palette.text)
             val base = GradientDrawable().apply {
-                setColor(if (prominent) colors.accent else colors.action)
+                setColor(if (prominent) palette.accent else palette.action)
                 cornerRadius = dp(14).toFloat()
             }
-            background = RippleDrawable(ColorStateList.valueOf(colors.ripple), base, null)
+            background = RippleDrawable(ColorStateList.valueOf(palette.ripple), base, null)
             setOnClickListener { onClick() }
         }
         addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
