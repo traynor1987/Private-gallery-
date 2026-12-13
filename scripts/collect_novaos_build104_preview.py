@@ -59,6 +59,11 @@ FUNCTIONAL_TESTS = {
     f"{SYSTEMS}.NovaWaveAIntegrationTest#coverSwipeAndThemeContrastRespectSanctuary",
     f"{SYSTEMS}.working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools",
 }
+INTELLIGENCE_UI_TEST = "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest"
+OWNER_PREVIEW_TESTS = {
+    name for name in FUNCTIONAL_TESTS if name.startswith(INTELLIGENCE_UI_TEST + "#")
+} | {f"{INTELLIGENCE_UI_TEST}#ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent"}
+
 CAPTURES = {
     "cover-home": 398,
     "edit-home": 398,
@@ -167,7 +172,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     tests = commands.add_parser("tests")
-    tests.add_argument("stage", choices=["functional", "snapshot"])
+    tests.add_argument("stage", choices=["functional", "snapshot", "owner-preview"])
+    owner_preview = commands.add_parser("verify-owner-preview")
+    owner_preview.add_argument("output", type=Path)
+    owner_preview.add_argument("apk", type=Path)
+    owner_preview.add_argument("test_apk", type=Path)
     functional = commands.add_parser("verify-functional")
     functional.add_argument("output", type=Path)
     receipt = commands.add_parser("collect")
@@ -176,8 +185,23 @@ def main() -> None:
     receipt.add_argument("test_apk", type=Path)
     args = parser.parse_args()
     if args.command == "tests":
-        tests = FUNCTIONAL_TESTS if args.stage == "functional" else SNAPSHOT_TESTS
+        tests = {"functional": FUNCTIONAL_TESTS, "snapshot": SNAPSHOT_TESTS, "owner-preview": OWNER_PREVIEW_TESTS}[args.stage]
         print(",".join(sorted(tests)))
+    elif args.command == "verify-owner-preview":
+        reports = verify_reports(args.output / "owner-preview-tests", OWNER_PREVIEW_TESTS, "Owner Preview")
+        source, tree = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True).splitlines()
+        receipt = {
+            "schema": 1,
+            "purpose": "Owner Preview composer and consent on Android",
+            "source": source,
+            "tree": tree,
+            "debug_apk_sha256": digest(args.apk),
+            "test_apk_sha256": digest(args.test_apk),
+            "result": "PASS",
+            "tests": sorted(OWNER_PREVIEW_TESTS),
+            "android_reports": {report.relative_to(args.output).as_posix(): digest(report) for report in reports},
+        }
+        (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     elif args.command == "verify-functional":
         verify_reports(args.output / "functional-tests", FUNCTIONAL_TESTS, "Functional")
     else:

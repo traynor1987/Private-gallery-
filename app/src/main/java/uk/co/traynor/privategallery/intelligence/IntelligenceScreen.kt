@@ -164,6 +164,8 @@ private fun IntelligenceContent(
     var guardian by remember { mutableStateOf<IntelligenceGuardian?>(null) }
     var guardianState by remember { mutableStateOf("Checking Guardian…") }
     var connection by remember { mutableStateOf("Checking local configuration…") }
+    val previewStore = remember(context) { OwnerPreviewStore(context) }
+    var ownerPreviewEnabled by remember(context) { mutableStateOf(false) }
     var email by remember(emailProvider) { mutableStateOf<String?>(
         if (emailProvider === disconnectedIntelligenceEmail) "No email provider connected" else null
     ) }
@@ -236,9 +238,14 @@ private fun IntelligenceContent(
     LaunchedEffect(lifecycle, privateAllowed, emailProvider) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (protectedBySanctuary) return@repeatOnLifecycle
-            connection = withContext(Dispatchers.IO) {
-                runCatching { intelligenceConnection(context) }.getOrDefault("Connection settings unavailable · local commands available")
+            val (previewEnabled, connectionStatus) = withContext(Dispatchers.IO) {
+                runCatching {
+                    val enabled = previewStore.isEnabled()
+                    enabled to if (enabled) "Owner Preview enabled · synthetic question only" else intelligenceConnection(context)
+                }.getOrDefault(false to "Connection settings unavailable · local commands available")
             }
+            ownerPreviewEnabled = previewEnabled
+            connection = connectionStatus
             email = if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail) "Unlock Primary Space for email"
             else withContext(Dispatchers.IO) {
                 runCatching {
@@ -316,16 +323,29 @@ private fun IntelligenceContent(
     fun checkCloudChat() {
         if (protectedBySanctuary) return
         runWork("Nova Brain connection settings are unavailable.", work = {
-            val configuration = NovaBrainConnectionStore(context).read()
-            if (configuration == null) "Cloud is disconnected. Configure Nova Brain in Settings."
-            else if (!intelligencePrivateAllowed(context)) "Cloud chat is paused during Sanctuary."
-            else try {
-                IntelligenceCloud().status(configuration).unavailableMessage
-                    ?: "Cloud chat is authenticated and within the current spending limits."
-            } catch (missing: IntelligenceRouteUnavailable) {
-                checkNotNull(missing.message)
-            } catch (failure: CloudTeacherException) {
-                failure.failure.userMessage
+            val preview = previewStore.read()
+            if (!intelligencePrivateAllowed(context)) "Cloud chat is paused during Sanctuary."
+            else if (preview != null) {
+                val status = OwnerPreviewClient().check(preview) {
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                        intelligencePrivateAllowed(context) && previewStore.isCurrent(preview)
+                }
+                when {
+                    !status.armed -> "Owner Preview authenticated · paid analysis off"
+                    !status.allowed -> "Owner Preview authenticated · paid requests unavailable"
+                    else -> "Owner Preview authenticated · ${status.remaining} approved requests remaining"
+                }
+            } else {
+                val configuration = NovaBrainConnectionStore(context).read()
+                if (configuration == null) "Cloud is disconnected. Configure Nova Brain in Settings."
+                else try {
+                    IntelligenceCloud().status(configuration).unavailableMessage
+                        ?: "Cloud chat is authenticated and within the current spending limits."
+                } catch (missing: IntelligenceRouteUnavailable) {
+                    checkNotNull(missing.message)
+                } catch (failure: CloudTeacherException) {
+                    failure.failure.userMessage
+                }
             }
         }) { status -> connection = status }
     }
@@ -333,6 +353,27 @@ private fun IntelligenceContent(
     fun askCloud(question: IntelligenceQuestion) {
         if (protectedBySanctuary) {
             respond(question.text, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
+            return
+        }
+        if (ownerPreviewEnabled) {
+            val test = OwnerPreviewTest.ASK_NOVA
+            if (!question.text.equals(test.fixture, ignoreCase = true)) {
+                respond(question.text, "Owner Preview accepts only “${test.fixture}”. Local commands are still available.")
+                return
+            }
+            confirm("Send synthetic question to Owner Preview?",
+                "Only this fixed question goes to the isolated Nova Brain preview and OpenAI. It uses one approved request.\n\n${test.fixture}",
+                "Send question") {
+                runWork("Owner Preview did not return a reply. Check its connection and allowance before sending again.",
+                    work = { operation ->
+                        val preview = checkNotNull(previewStore.read())
+                        OwnerPreviewClient().send(preview, test, approved = true) {
+                            operation.isActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted()) &&
+                                previewStore.isCurrent(preview)
+                        }
+                    }) { reply -> respond(test.fixture, reply.text, cloud = true) }
+            }
             return
         }
         val detail = "Only this message goes to your configured VPS and OpenAI. Paid limits apply. No history or records are attached."
@@ -345,7 +386,10 @@ private fun IntelligenceContent(
                     try {
                         val result = withContext(Dispatchers.IO) {
                             val store = NovaBrainConnectionStore(context)
-                            request.execute(store::read, allowed = {
+                            request.execute({
+                                check(!previewStore.isEnabled())
+                                store.read()
+                            }, allowed = {
                                 lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                     intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
                             })
@@ -586,6 +630,10 @@ private fun IntelligenceContent(
                     Text("What can I help with?", style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
                     Text("Local commands work offline. Cloud questions need your approval.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (ownerPreviewEnabled && !protectedBySanctuary) {
+                        val sample = OwnerPreviewTest.ASK_NOVA.fixture
+                        SuggestionChip(onClick = { input = sample; send() }, label = { Text("Ask Nova Owner Preview") })
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("My day", "My shift", "Important messages", "Help").forEach { suggestion ->
                             SuggestionChip(onClick = { input = suggestion; send() }, label = { Text(suggestion) })

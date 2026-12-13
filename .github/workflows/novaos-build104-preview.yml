@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
+      NOVAOS104_PREVIEW_TARGET: ${{ github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' && 'owner-preview' || 'full' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', persist-credentials: false }
@@ -35,6 +36,14 @@ jobs:
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build104-preview/android17-sdk.json
       - name: Build the test-only package and run focused unit tests
         run: |
+          if [[ "$NOVAOS104_PREVIEW_TARGET" == owner-preview ]]; then
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+              assembleDebug assembleDebugAndroidTest testDebugUnitTest \
+              --tests '*OwnerPreviewClientTest' --tests '*IntelligenceCloudTest' \
+              -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
+              -Pkotlin.incremental=false --no-daemon --console=plain
+            exit
+          fi
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
             assembleDebug assembleDebugAndroidTest testDebugUnitTest \
             --tests '*IntelligenceCloudTest' --tests '*IntelligenceCommandsTest' --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
@@ -81,6 +90,7 @@ jobs:
             app/build/build104-preview/debug-inputs.sha256
             app/build/build104-preview/android17-sdk.json
             app/build/build104-preview/functional-tests
+            app/build/build104-preview/owner-preview-tests
             app/build/outputs/androidTest-results/connected/debug
             app/build/test-results/testDebugUnitTest
           if-no-files-found: ignore

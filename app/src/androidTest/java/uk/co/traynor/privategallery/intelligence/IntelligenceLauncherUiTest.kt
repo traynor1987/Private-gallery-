@@ -240,6 +240,30 @@ class IntelligenceLauncherUiTest {
         compose.runOnIdle { assertEquals(listOf(IntelligenceDestination.NOTES), destinations) }
     }
 
+    @Test fun ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent() {
+        val store = OwnerPreviewStore(compose.activity)
+        check(!store.isEnabled())
+        try {
+            store.enable("a".repeat(64))
+            show()
+            compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
+            compose.onNodeWithText("Ask Nova").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Ask Nova Owner Preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            send("Tell me something else")
+            compose.onNodeWithText("Owner Preview accepts only", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Send one question to Nova Brain?").assertDoesNotExist()
+            send(OwnerPreviewTest.ASK_NOVA.fixture)
+            compose.onNodeWithText("Send synthetic question to Owner Preview?").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Send synthetic question to Owner Preview?").assertDoesNotExist()
+            compose.onNodeWithText("Nova Brain · cloud").assertDoesNotExist()
+        } finally {
+            store.disable()
+        }
+    }
+
     private fun assertIntelligenceHasNoHomeControls() {
         compose.onNodeWithTag("launcher-home-footer").assertDoesNotExist()
         compose.onNodeWithTag("launcher-dock-slot-0").assertDoesNotExist()

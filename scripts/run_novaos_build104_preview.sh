@@ -32,6 +32,18 @@ run_tests() {
         -Pkotlin.incremental=false --no-daemon --console=plain
 }
 
+if [[ "${NOVAOS104_PREVIEW_TARGET:-full}" == owner-preview ]]; then
+    preview_status=0
+    run_tests owner-preview || preview_status=$?
+    if [[ -d "$reports" ]]; then
+        mv "$reports" "$out/owner-preview-tests"
+    fi
+    ((preview_status == 0)) || exit "$preview_status"
+    sha256sum --check "$out/debug-inputs.sha256"
+    python3 -B "$collector" verify-owner-preview "$out" "$apk" "$test_apk"
+    exit
+fi
+
 functional_status=0
 run_tests functional || functional_status=$?
 if [[ -d "$reports" ]]; then
