@@ -20,20 +20,25 @@ internal class IntelligenceRouteUnavailable : IOException("The assistant route i
 internal class IntelligenceCloud(
     private val get: (NovaBrainConfiguration) -> BrainResponse = { requestIntelligence(it) },
     private val post: (NovaBrainConfiguration, ByteArray, () -> Unit) -> BrainResponse = ::requestIntelligence,
+    private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
 ) {
-    data class Status(val assistantAvailable: Boolean, val budget: CloudTeacherStatus) {
+    data class Status(
+        val assistantAvailable: Boolean,
+        val budget: CloudTeacherStatus,
+        private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
+    ) {
         val unavailableMessage: String?
             get() = when {
                 !assistantAvailable -> "The Nova Brain VPS does not advertise cloud chat."
                 budget.staging -> "Nova Brain is in staging. Paid cloud chat is disabled."
                 !budget.analysisEnabled -> "Paid cloud analysis is disabled on the Nova Brain VPS."
-                !budget.canAnalyze -> "The Nova Brain budget currently blocks paid requests."
+                !budgetAllows(budget) -> "The Nova Brain budget currently blocks paid requests."
                 else -> null
             }
     }
 
     fun status(configuration: NovaBrainConfiguration): Status = withResponse(paid = false, { get(configuration) }) {
-        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it))
+        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows)
     }
 
     fun ask(

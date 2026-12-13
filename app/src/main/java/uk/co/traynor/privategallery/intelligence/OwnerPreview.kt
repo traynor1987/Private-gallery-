@@ -14,7 +14,19 @@ import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.brain.cloudRequest
 import uk.co.traynor.privategallery.core.editor.AiCredentialStore
 
-private val ownerPreviewModels = setOf("gpt-5-mini-2025-08-07", "gpt-5.4-nano-2026-03-17")
+private const val LEGACY_PREVIEW_MODEL = "gpt-5-mini-2025-08-07"
+private const val RECOVERED_PREVIEW_MODEL = "gpt-5.4-nano-2026-03-17"
+private val ownerPreviewModels = setOf(LEGACY_PREVIEW_MODEL, RECOVERED_PREVIEW_MODEL)
+
+private fun ownerPreviewBudgetAllows(status: CloudTeacherStatus): Boolean {
+    // This fixture has the same audited reservation and ceiling as the legacy fixture.
+    // Reuse its arithmetic checks after the preview identity and exact limits have been verified.
+    return when (status.model) {
+        RECOVERED_PREVIEW_MODEL -> status.copy(model = LEGACY_PREVIEW_MODEL).canAnalyze
+        LEGACY_PREVIEW_MODEL -> status.canAnalyze
+        else -> false
+    }
+}
 internal const val OWNER_PREVIEW_ORIGIN = "https://brain.jamestraynor.co.uk:18443"
 private const val CEILING = 250_000L
 private const val RESERVATION = 102_000L
@@ -86,7 +98,7 @@ internal class OwnerPreviewClient(
         return OwnerPreviewStatus(
             armed = ask.budget.analysisEnabled && guardian.analysisEnabled,
             remaining = minOf(checkNotNull(ask.budget.approvedRequestsRemaining), checkNotNull(guardian.approvedRequestsRemaining)),
-            allowed = ask.budget.canAnalyze && guardian.canAnalyze,
+            allowed = ask.budget.model == guardian.model && ownerPreviewBudgetAllows(ask.budget) && ownerPreviewBudgetAllows(guardian),
         )
     }
 
@@ -104,6 +116,7 @@ internal class OwnerPreviewClient(
             OwnerPreviewTest.GUARDIAN -> {
                 val client = guardian(mayContinue)
                 val status = client.status(configuration)
+                check(status.model != RECOVERED_PREVIEW_MODEL) { "This recovered preview accepts Ask Nova only." }
                 val lesson = client.analyze(configuration, test.fixture, true, requestId, status,
                     permission = mayContinue, cancelled = { !mayContinue() }).lesson
                 OwnerPreviewReply(test, lesson.summary, lesson.assessment)
@@ -112,6 +125,7 @@ internal class OwnerPreviewClient(
     }
 
     private fun assistant(allowed: () -> Boolean) = IntelligenceCloud(
+        budgetAllows = ::ownerPreviewBudgetAllows,
         get = { configuration ->
             requireCurrent(allowed)
             checkStatus(assistantRequest(configuration, null) { requireCurrent(allowed) })
