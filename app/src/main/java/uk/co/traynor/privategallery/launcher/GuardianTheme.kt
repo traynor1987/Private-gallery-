@@ -5,8 +5,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
+import uk.co.traynor.privategallery.ui.currentNovaAppearance
 
 internal val GuardianNavy = Color(0xFF0D1727)
 internal val GuardianGlass = Color(0xFF172F44)
@@ -23,8 +26,9 @@ private val GuardianDivider = Color(0xFF536D86)
 
 @Composable
 internal fun GuardianTheme(content: @Composable () -> Unit) {
+    val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
     PrivateGalleryTheme(AppTheme.DARK) {
-        MaterialTheme(
+        if (premium || MaterialTheme.colorScheme.surface.luminance() >= .35f) content() else MaterialTheme(
             colorScheme = MaterialTheme.colorScheme.copy(
                 background = GuardianNavy, onBackground = GuardianPrimary,
                 surface = GuardianNavy, onSurface = GuardianPrimary,
@@ -40,10 +44,15 @@ internal fun GuardianTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun guardianCardColors() = CardDefaults.cardColors(
-    containerColor = GuardianGlass, contentColor = GuardianPrimary,
-    disabledContainerColor = GuardianGlass, disabledContentColor = GuardianDisabled,
-)
+internal fun guardianCardColors() =
+    if (currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM ||
+        MaterialTheme.colorScheme.surface.luminance() >= .35f) CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) else CardDefaults.cardColors(
+        containerColor = GuardianGlass, contentColor = GuardianPrimary,
+        disabledContainerColor = GuardianGlass, disabledContentColor = GuardianDisabled,
+    )
 
 @Composable
 internal fun GuardianAlertDialog(
@@ -56,7 +65,10 @@ internal fun GuardianAlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
 ) {
+    val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
     GuardianTheme {
+        val colors = MaterialTheme.colorScheme
+        val useSharedColors = premium || colors.surface.luminance() >= .35f
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
@@ -67,9 +79,9 @@ internal fun GuardianAlertDialog(
             text = text,
             properties = properties,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            containerColor = GuardianGlass,
-            titleContentColor = GuardianPrimary,
-            textContentColor = GuardianMuted,
+            containerColor = if (useSharedColors) colors.surfaceContainerHigh else GuardianGlass,
+            titleContentColor = if (useSharedColors) colors.onSurface else GuardianPrimary,
+            textContentColor = if (useSharedColors) colors.onSurfaceVariant else GuardianMuted,
         )
     }
 }

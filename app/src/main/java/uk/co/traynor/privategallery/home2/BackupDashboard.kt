@@ -34,7 +34,9 @@ import java.util.Date
 @Composable
 internal fun BackupDashboardTheme(content: @Composable () -> Unit) {
     val current = MaterialTheme.colorScheme
-    val colors = if (current.background.luminance() < .5f) {
+    val classic = uk.co.traynor.privategallery.ui.currentNovaAppearance().style ==
+        uk.co.traynor.privategallery.ui.NovaAppearanceStyle.CLASSIC
+    val colors = if (classic && current.background.luminance() < .5f) {
         current.copy(
             primary = Color(0xFF9AE9DD),
             secondary = Color(0xFFC3B7FF),

@@ -1077,6 +1077,7 @@ class MainActivity : FragmentActivity() {
     private var homeThemeData:uk.co.traynor.privategallery.home2.PreviewData?=null
     private fun nativeThemeUsesHidden():Boolean = retained.hidden.selected &&
         (homeVisible || !(route==Route.GALLERY && retained.primaryGallery && !retained.hidden.visible))
+    internal fun usesIndependentAppearance(): Boolean = nativeThemeUsesHidden()
     private fun selectedNativeTheme():AppTheme = if(nativeThemeUsesHidden())hiddenAppTheme else appTheme
     private val screenPrivacy by lazy { ScreenPrivacyPreference(this) }
     private var allowScreenshots by mutableStateOf(false)
@@ -1482,7 +1483,7 @@ class MainActivity : FragmentActivity() {
             savedInstanceState?.getBoolean(STATE_STANDALONE_VAULT_CHROME) == true
         enterPrivateWorkspaceFromLauncher(intent)
         setContent {
-            PrivateGalleryTheme(selectedNativeTheme()) {
+            PrivateGalleryTheme(selectedNativeTheme(), useSystemAppearanceMode = !nativeThemeUsesHidden()) {
                 val browserUnderHome=primaryBrowserCoveredByNovaHome()
                 val retainedBrowserCover=if(browserUnderHome) Modifier.graphicsLayer(alpha=0f).focusProperties {canFocus=false}.pointerInput(Unit) {
                     awaitPointerEventScope {while(true)awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach {it.consume()}}
@@ -5410,12 +5411,14 @@ internal fun SettingsHome(
             homeActivity?.HomeStartupSettings()
             TextButton(onClick={homeActivity?.openHomePreferences()}){Text("Customise Home layout")}
 
-            Text("Theme", style = MaterialTheme.typography.titleMedium)
-            Text("Choose light, dark, or follow your device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.selectableGroup()) {
-                AppTheme.entries.forEach { value ->
-                    GalleryChoiceRow(value.label, value == appTheme) { onThemeChanged(value) }
+            if (homeActivity?.usesIndependentAppearance() == true) {
+                Column(Modifier.selectableGroup()) {
+                    AppTheme.entries.forEach { value ->
+                        GalleryChoiceRow(value.label, value == appTheme) { onThemeChanged(value) }
+                    }
                 }
+            } else {
+                uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
             }
         }
         if (category == SettingsCategory.VPN) SettingsSection("VPN") {
