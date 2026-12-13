@@ -35,6 +35,10 @@ private fun SharedPreferences.appearance() = NovaAppearance(
     getString(MODE, null)?.let(ThemePreference::decode),
 )
 
+/** App-owned Android Views use the same preference as the Compose roots. */
+internal fun readNovaAppearance(context: Context): NovaAppearance =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).appearance()
+
 @Composable
 internal fun currentNovaAppearance(): NovaAppearance {
     val context = LocalContext.current.applicationContext

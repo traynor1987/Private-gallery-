@@ -62,7 +62,10 @@ FUNCTIONAL_TESTS = {
 INTELLIGENCE_UI_TEST = "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest"
 OWNER_PREVIEW_TESTS = {
     name for name in FUNCTIONAL_TESTS if name.startswith(INTELLIGENCE_UI_TEST + "#")
-} | {f"{INTELLIGENCE_UI_TEST}#ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent"}
+} | {
+    f"{INTELLIGENCE_UI_TEST}#ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent",
+    "uk.co.traynor.privategallery.home2.SanctuaryGuardianUiTest#foregroundServiceBlocksAndRevocationRemovesRealWindow",
+}
 
 CAPTURES = {
     "cover-home": 398,
@@ -192,7 +195,7 @@ def main() -> None:
         source, tree = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"], text=True).splitlines()
         receipt = {
             "schema": 1,
-            "purpose": "Owner Preview composer and consent on Android",
+            "purpose": "Ask Nova Owner Preview and Sanctuary window follow-up on Android",
             "source": source,
             "tree": tree,
             "debug_apk_sha256": digest(args.apk),
