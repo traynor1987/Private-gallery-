@@ -1120,6 +1120,7 @@ class NovaLauncherActivity : ComponentActivity() {
             (provider.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
 
     private fun widgetSizes(widget: LauncherWidget): List<LauncherCellSpan> {
+        if (SanctuaryLauncherPolicy.launcherProtectionActive(this)) return emptyList()
         val component = ComponentName.unflattenFromString(widget.provider) ?: return emptyList()
         val provider = validWidgetInfo(widget.id, component) ?: return emptyList()
         val current = model.homePage(widget.wide, widget.page).widgets[widget.id]?.span ?: return emptyList()
@@ -1140,7 +1141,10 @@ class NovaLauncherActivity : ComponentActivity() {
         val bounds = LauncherWidgetBounds(this, provider)
         val columns = bounds.horizontal.spans(cellWidth, grid.columns, current?.columns)
         val rows = bounds.vertical.spans(cellHeight, minOf(grid.rows, MAX_HOME_WIDGET_ROWS), current?.rows)
-        return columns.flatMap { column -> rows.map { row -> LauncherCellSpan(column, row) } }
+        val supported = columns.flatMap { column -> rows.map { row -> LauncherCellSpan(column, row) } }
+        // A folded legacy footprint may still move unchanged. Never combine an undersized
+        // saved axis with a fresh choice to create an unsupported new size.
+        return if (current == null || current in supported) supported else listOf(current) + supported
     }
 
     @Composable
@@ -1155,7 +1159,9 @@ class NovaLauncherActivity : ComponentActivity() {
             Box(modifier) { Text("Widget unavailable") }
             return
         }
+        val edit = LocalEditHomeWidget.current
         AndroidView(
+            update = { it.onEdit = edit },
             factory = { context ->
                 GuardedWidgetFrame(context, widget.id, provider).also { widgetFrames += it }
             },
@@ -1181,18 +1187,45 @@ class NovaLauncherActivity : ComponentActivity() {
             else if (widget != null) addView(widget, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
 
+        var onEdit: (() -> Unit)? = null
+        private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var editing = false
+        private val startEditing = Runnable {
+            val edit = onEdit ?: return@Runnable
+            if (!isAttachedToWindow || !hasWindowFocus() || childCount == 0 || intercept()) return@Runnable
+            editing = true
+            // A hold over a media control must never also fire the RemoteViews PendingIntent.
+            val now = android.os.SystemClock.uptimeMillis()
+            val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+            try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            edit()
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(startEditing)
+            super.onDetachedFromWindow()
+        }
+
         fun disableContent() {
+            removeCallbacks(startEditing)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             if (childCount != 0) removeAllViews()
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY &&
+                MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+                // Avoid first measuring RemoteViews at an unsupported size, then measuring again.
+                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+            } else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val host = widget ?: return
             if (childCount == 0 || measuredWidth <= 0 || measuredHeight <= 0) return
             val width = bounds.horizontal.hostSize(measuredWidth)
             val height = bounds.vertical.hostSize(measuredHeight)
-            if (host.measuredWidth != width || host.measuredHeight != height) {
+            if (host.isLayoutRequested || host.measuredWidth != width || host.measuredHeight != height) {
                 host.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
@@ -1223,8 +1256,23 @@ class NovaLauncherActivity : ComponentActivity() {
             if (active) disableContent()
         }
 
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean =
-            intercept() || super.dispatchTouchEvent(event)
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (intercept()) return true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    editing = false
+                    downX = event.x
+                    downY = event.y
+                    removeCallbacks(startEditing)
+                    if (onEdit != null) postDelayed(startEditing, android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - downX, event.y - downY) > touchSlop) {
+                    removeCallbacks(startEditing)
+                }
+                else -> removeCallbacks(startEditing)
+            }
+            return editing || super.dispatchTouchEvent(event) || onEdit != null
+        }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean =
             intercept() || super.dispatchKeyEvent(event)

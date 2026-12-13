@@ -37,8 +37,8 @@ jobs:
         run: |
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
             assembleDebug assembleDebugAndroidTest testDebugUnitTest \
-            --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
-            --tests '*WorkingStateTest' --tests '*DesktopLayoutTest' --tests '*ControlCentreLayoutTest' \
+            --tests '*IntelligenceCloudTest' --tests '*IntelligenceCommandsTest' --tests '*WhatsUpConversationsTest' --tests '*GuardianNoticePolicyTest' \
+            --tests '*LauncherWidgetBounds104Test' --tests '*GuardianImpactAdviceTest' --tests '*WorkingStateTest' --tests '*DesktopLayoutTest' --tests '*ControlCentreLayoutTest' \
             --tests '*LauncherCellGridTest' --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' \
             -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
             -Pkotlin.incremental=false --no-daemon --console=plain

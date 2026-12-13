@@ -4,12 +4,12 @@ import uk.co.traynor.privategallery.launcher.GuardianInboxActivity
 import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +33,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
+import uk.co.traynor.privategallery.ui.currentNovaAppearance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -96,7 +102,9 @@ internal fun SanctuaryHome(
     var message by remember { mutableStateOf<String?>(null) }
     var viewHistory by remember { mutableStateOf(false) }
     var viewPeace by remember { mutableStateOf(false) }
-    var remaining by remember { mutableLongStateOf(0L) }
+    var remaining by remember(store, session?.id, session?.expiresAt) {
+        mutableLongStateOf(session?.let(store::remainingMillis) ?: 0L)
+    }
     LaunchedEffect(store, session?.id, session?.expiresAt) {
         while (true) {
             val current = store.refresh() ?: break
@@ -182,8 +190,9 @@ internal fun SanctuaryHome(
     val guardianApprovals = remember(current, store, policyRevision) {
         current?.let { approvedAndroidApps(it, store.launcherSettings()) }.orEmpty()
     }
-    SanctuaryScaffold("Nova Sanctuary", "Focus with room to breathe", onBack, "nova-sanctuary") { wide ->
-        SanctuaryHero(current, remaining, protectionStatus)
+    val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
+    SanctuaryScaffold("Nova Sanctuary", "Focus with room to breathe", onBack, "nova-sanctuary", current?.id) { wide ->
+        SanctuaryHero(current, remaining, protectionStatus, selected, presets.getValue(selected), premium)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sanctuary-feedback")) }
         if (current == null) {
             SanctuaryTitle("Choose your mode")
@@ -192,14 +201,14 @@ internal fun SanctuaryHome(
                 SanctuaryMode.entries.chunked(2).forEach { group ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         group.forEach { mode ->
-                            SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, Modifier.weight(1f)) { onSelect(mode) }
+                            SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, premium, Modifier.weight(1f)) { onSelect(mode) }
                         }
                         if (group.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
                 SanctuaryMode.entries.forEach { mode ->
-                    SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, Modifier.fillMaxWidth()) { onSelect(mode) }
+                    SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, premium, Modifier.fillMaxWidth()) { onSelect(mode) }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -373,13 +382,15 @@ internal fun SanctuaryScaffold(
     subtitle: String,
     onBack: () -> Unit,
     tag: String,
+    sessionKey: String? = null,
     content: @Composable ColumnScope.(wide: Boolean) -> Unit,
 ) {
+    val scroll = key(sessionKey) { rememberScrollState() }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().testTag(tag)) {
         val wide = maxWidth >= 600.dp
         Column(
             Modifier.align(Alignment.TopCenter).widthIn(max = 1000.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 16.dp)
+                .verticalScroll(scroll).padding(horizontal = if (wide) 28.dp else 16.dp)
                 .padding(top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -395,40 +406,87 @@ internal fun SanctuaryScaffold(
     }
 }
 
+internal fun sanctuaryDuration(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return listOfNotNull(
+        if (hours == 1) "1 hour" else if (hours > 1) "$hours hours" else null,
+        if (rest == 1) "1 minute" else if (rest > 0) "$rest minutes" else null,
+    ).joinToString(" ")
+}
+
 @Composable
-private fun SanctuaryHero(session: SanctuarySession?, remaining: Long, status: String) {
-    val tint = Color(0xFF98E8D7)
-    val elapsedSpan = session?.let { (it.expiresAt - it.startedAt).coerceAtLeast(1L) }
-    val fraction = elapsedSpan?.let { (remaining.toDouble() / it).toFloat().coerceIn(0f, 1f) } ?: 1f
-    Surface(shape = SanctuaryShape, color = Color(0xFF142F35), contentColor = Color(0xFFF0FAF7)) {
+private fun SanctuaryMode.accent(premium: Boolean): Color {
+    val colors = MaterialTheme.colorScheme
+    if (!premium) return colors.primary
+    val dark = colors.surface.luminance() < .35f
+    return when (this) {
+        SanctuaryMode.GAMING -> if (dark) Color(0xFFC8A6FF) else Color(0xFF62339C)
+        SanctuaryMode.LEARNING -> colors.primary
+        SanctuaryMode.SELF_CARE -> if (dark) Color(0xFF6AE5CE) else Color(0xFF006458)
+        SanctuaryMode.WORK -> if (dark) Color(0xFFFFC879) else Color(0xFF784600)
+        SanctuaryMode.PANIC -> if (dark) Color(0xFFFFACBD) else Color(0xFF922445)
+    }
+}
+
+private val SanctuaryMode.symbol: ImageVector
+    get() = when (this) {
+        SanctuaryMode.GAMING -> Icons.Default.SportsEsports
+        SanctuaryMode.LEARNING -> Icons.Default.School
+        SanctuaryMode.SELF_CARE -> Icons.Default.SelfImprovement
+        SanctuaryMode.WORK -> Icons.Default.WorkOutline
+        SanctuaryMode.PANIC -> Icons.Default.FavoriteBorder
+    }
+
+@Composable
+private fun SanctuaryHero(
+    session: SanctuarySession?, remaining: Long, status: String, selected: SanctuaryMode, preset: SanctuaryPreset, premium: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    val mode = session?.mode ?: selected
+    val tint = mode.accent(premium)
+    val panel = colors.surfaceContainer
+    val wash = if (premium) lerp(panel, tint, .14f) else colors.secondaryContainer
+    Surface(shape = SanctuaryShape, color = panel, contentColor = colors.onSurface,
+        border = if (premium) BorderStroke(1.dp, tint.copy(alpha = .45f)) else null) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF254550), Color(0xFF151D32)))).padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(wash, panel))).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(session?.mode?.label ?: "Make space.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Box(Modifier.size(146.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 8.dp.toPx()
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
-                    val origin = Offset(stroke / 2, stroke / 2)
-                    drawArc(tint.copy(alpha = .23f), -90f, 360f, false, origin, arcSize, style = Stroke(stroke))
-                    drawArc(tint, -90f, fraction * 360f, false, origin, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SanctuaryIcon(mode.symbol, tint)
+                Column(Modifier.weight(1f)) {
+                    Text(mode.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (session == null) {
+                        Text("Ready", color = tint, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.testTag("sanctuary-countdown"))
+                        Text(sanctuaryDuration(preset.minutes), style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("sanctuary-duration-summary"))
+                    } else {
+                        Text("Session active", color = tint, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
-                Text(
-                    if (session == null) "Ready" else sanctuaryClock(remaining),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("sanctuary-countdown"),
-                )
+                if (session != null) {
+                    val span = (session.expiresAt - session.startedAt).coerceAtLeast(1L)
+                    val fraction = (remaining.toDouble() / span).toFloat().coerceIn(0f, 1f)
+                    Canvas(Modifier.size(50.dp)) {
+                        val stroke = 5.dp.toPx()
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        val origin = Offset(stroke / 2, stroke / 2)
+                        drawArc(tint.copy(alpha = .23f), -90f, 360f, false, origin, arcSize, style = Stroke(stroke))
+                        drawArc(tint, -90f, fraction * 360f, false, origin, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                }
             }
-            Text(if (session == null) "Choose what gets your attention." else "Time remaining",
-                style = MaterialTheme.typography.bodySmall, color = Color(0xFFD4E9E8))
-            Surface(shape = CircleShape, color = Color(0xFF2A4855), contentColor = Color(0xFFE4F7F2)) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, null, Modifier.size(15.dp), tint = tint)
-                    Spacer(Modifier.width(6.dp))
-                    Text(status, style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("sanctuary-protection-status"))
-                }
+            if (session != null) {
+                Text("Time remaining", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                Text(sanctuaryClock(remaining), style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("sanctuary-countdown"))
+            }
+            HorizontalDivider(color = tint.copy(alpha = .25f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Security, null, Modifier.size(18.dp), tint = tint)
+                Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("sanctuary-protection-status"))
             }
         }
     }
@@ -445,37 +503,49 @@ private fun SanctuaryTitle(text: String) {
 }
 
 @Composable
-private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val (icon, detail) = when (mode) {
-        SanctuaryMode.GAMING -> Icons.Default.SportsEsports to "Games and entertainment"
-        SanctuaryMode.LEARNING -> Icons.Default.School to "Study and development"
-        SanctuaryMode.SELF_CARE -> Icons.Default.SelfImprovement to "Calm and trusted connection"
-        SanctuaryMode.WORK -> Icons.Default.WorkOutline to "Work apps and navigation"
-        SanctuaryMode.PANIC -> Icons.Default.FavoriteBorder to "Extended breathing room"
+private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, selected: Boolean, premium: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val detail = when (mode) {
+        SanctuaryMode.GAMING -> "Games and entertainment"
+        SanctuaryMode.LEARNING -> "Study and development"
+        SanctuaryMode.SELF_CARE -> "Calm and trusted connection"
+        SanctuaryMode.WORK -> "Work apps and navigation"
+        SanctuaryMode.PANIC -> "Extended breathing room"
     }
+    val colors = MaterialTheme.colorScheme
+    val accent = mode.accent(premium)
+    val base = colors.surfaceContainer
+    val panel = if (premium) lerp(base, accent, if (selected) .14f else .025f)
+        else if (selected) colors.secondaryContainer else base
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 72.dp).testTag("sanctuary-mode-${mode.name.lowercase(Locale.ROOT)}"),
+        modifier = modifier.heightIn(min = 72.dp).semantics { this.selected = selected }
+            .testTag("sanctuary-mode-${mode.name.lowercase(Locale.ROOT)}"),
         shape = RoundedCornerShape(17.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        color = panel, contentColor = colors.onSurface,
+        border = when {
+            selected -> BorderStroke(1.5.dp, accent)
+            premium -> BorderStroke(1.dp, accent.copy(alpha = .24f))
+            else -> null
+        },
     ) {
-        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-            SanctuaryIcon(icon)
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SanctuaryIcon(mode.symbol, accent)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(mode.label, style = MaterialTheme.typography.titleMedium)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(mode.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(sanctuaryDuration(preset.minutes), style = MaterialTheme.typography.labelLarge, color = accent)
             }
-            Text("${preset.minutes} min", style = MaterialTheme.typography.labelMedium)
-            if (selected) Icon(Icons.Default.Check, "Selected", Modifier.padding(start = 6.dp).size(17.dp))
+            if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(20.dp), tint = accent)
         }
     }
 }
 
 @Composable
-private fun SanctuaryIcon(icon: ImageVector) {
-    Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+private fun SanctuaryIcon(icon: ImageVector, accent: Color) {
+    Surface(shape = RoundedCornerShape(13.dp), color = accent.copy(alpha = .1f),
+        border = BorderStroke(1.dp, accent.copy(alpha = .32f))) {
+        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = accent)
         }
     }
 }
@@ -631,7 +701,11 @@ private fun SanctuaryLauncher(
 private fun SanctuaryLaunchGroup(label: String, apps: Map<String, String>, group: String, launch: (String) -> Unit) {
     Surface(shape = SanctuaryShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(apps.size.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider()
             if (apps.isEmpty()) Text("No available apps in this list.", style = MaterialTheme.typography.bodySmall)
             apps.entries.sortedBy { it.value.lowercase(Locale.ROOT) }.forEach { (id, name) ->
                 TextButton(

@@ -1006,12 +1006,15 @@ private fun guardianWhatsUpIdentity(notification: Notification): GuardianWhatsUp
         return@runCatching GuardianWhatsUpIdentity(group = true, groupName = name)
     }
     val self = extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
-    val senderAliases = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+    val witnesses = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
         ?.let(Notification.MessagingStyle.Message::getMessagesFromBundleArray).orEmpty()
         .mapNotNull { it.senderPerson }.filterNot { guardianIsOwnMessage(self, it) }
-        .map { guardianWhatsUpDirectAliases(it.key, it.uri) }.distinct().singleOrNull()
-        ?.takeIf { it.isNotEmpty() } ?: return@runCatching null
-    GuardianWhatsUpIdentity(group = false, directAliases = senderAliases)
+        .map { guardianWhatsUpDirectAliases(it.key, it.uri) }.distinct()
+    // Accept a partial Person only if one actual sender supplied the complete pair.
+    // Two disjoint identifiers, a name-only sender or contradictory pairs prove nothing.
+    val complete = witnesses.maxByOrNull { it.size } ?: return@runCatching null
+    if (witnesses.any { it.isEmpty() || !complete.containsAll(it) }) return@runCatching null
+    GuardianWhatsUpIdentity(group = false, directAliases = complete)
 }.getOrNull()
 
 private fun guardianDirectMessageIdentity(notification: Notification): String? = runCatching {

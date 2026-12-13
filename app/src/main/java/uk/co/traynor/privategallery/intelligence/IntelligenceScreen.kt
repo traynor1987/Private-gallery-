@@ -3,6 +3,9 @@ package uk.co.traynor.privategallery.intelligence
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +41,6 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -53,10 +55,6 @@ import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 import uk.co.traynor.privategallery.launcher.GuardianAlertDialog
-import uk.co.traynor.privategallery.launcher.GuardianBorder
-import uk.co.traynor.privategallery.launcher.GuardianMint
-import uk.co.traynor.privategallery.launcher.GuardianMuted
-import uk.co.traynor.privategallery.launcher.GuardianNavy
 import uk.co.traynor.privategallery.launcher.GuardianTheme
 import uk.co.traynor.privategallery.launcher.LauncherExpandedWidth
 import uk.co.traynor.privategallery.launcher.guardianCardColors
@@ -67,11 +65,15 @@ internal class IntelligenceConversation {
     val input = mutableStateOf("")
     val taskDate = mutableStateOf<LocalDate?>(null)
     val showCoverChat = mutableStateOf(false)
+    val conversationId = mutableStateOf(IntelligenceWorkspace.newRecordId())
+    val retry = mutableStateOf<IntelligenceQuestion?>(null)
 
     fun clear() {
         history.value = emptyList()
         input.value = ""
         taskDate.value = null
+        retry.value = null
+        conversationId.value = IntelligenceWorkspace.newRecordId()
     }
 }
 
@@ -93,7 +95,7 @@ internal fun IntelligenceScreen(
     conversation: IntelligenceConversation = remember(protectedBySanctuary) { IntelligenceConversation() },
 ) {
     GuardianTheme {
-        Surface(Modifier.fillMaxSize().testTag("nova-home-intelligence"), color = GuardianNavy) {
+        Surface(Modifier.fillMaxSize().testTag("nova-home-intelligence"), color = MaterialTheme.colorScheme.background) {
             if (active) key(protectedBySanctuary) {
                 NovaSurfaceBarAppearance()
                 IntelligenceContent(guardianVisible, protectedBySanctuary, openPrivate, openDestination,
@@ -103,11 +105,9 @@ internal fun IntelligenceScreen(
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     IntelligenceHeader()
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().height(72.dp),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {}
+                    IntelligenceGreeting(ZonedDateTime.now(), Modifier.testTag("intelligence-incoming-briefing"))
+                    Text("Daily briefing", style = MaterialTheme.typography.titleMedium)
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
         }
@@ -140,13 +140,22 @@ private fun IntelligenceContent(
     var guardian by remember { mutableStateOf<IntelligenceGuardian?>(null) }
     var guardianState by remember { mutableStateOf("Checking Guardian…") }
     var connection by remember { mutableStateOf("Checking local configuration…") }
-    var email by remember { mutableStateOf<String?>(null) }
+    var email by remember(emailProvider) { mutableStateOf<String?>(
+        if (emailProvider === disconnectedIntelligenceEmail) "No email provider connected" else null
+    ) }
     var agenda by remember { mutableStateOf<Result<IntelligenceAgenda>?>(null) }
     var agendaRevision by remember { mutableIntStateOf(0) }
     var chat by chatSession.history
-    var memory by remember { mutableStateOf<IntelligenceMemory?>(null) }
+    var saved by remember(workspace) { mutableStateOf<List<SavedConversation>?>(null) }
+    var work by remember(workspace) { mutableStateOf<String?>(null) }
+    var insights by remember { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf(false) }
+    var retry by chatSession.retry
+    var conversationId by chatSession.conversationId
+    var cloudCall by remember { mutableStateOf<IntelligenceRequest?>(null) }
     var input by chatSession.input
-    var busy by remember { mutableStateOf(false) }
+    var localBusy by remember { mutableStateOf(false) }
+    val busy = localBusy || cloudCall != null
     var feedback by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<IntelligenceConfirmation?>(null) }
     var manageMemory by remember { mutableStateOf(false) }
@@ -161,11 +170,20 @@ private fun IntelligenceContent(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 confirmation = null
+                cloudCall?.cancel()
+                cloudCall = null
                 ownerScope.coroutineContext.cancelChildren()
+                if (workspace != null) {
+                    chatSession.clear()
+                    saved = null
+                    agenda = null
+                    work = null
+                    manageMemory = false
+                }
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { cloudCall?.cancel(); lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(lifecycle, briefingRevision) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -185,16 +203,20 @@ private fun IntelligenceContent(
                 protectedBySanctuary -> "Briefing paused during Sanctuary"
                 !guardianVisible -> "Guardian briefing hidden in launcher settings"
                 result?.isFailure == true -> "Encrypted archive unavailable"
-                else -> intelligenceGuardianStatus(context)
+                else -> withContext(Dispatchers.IO) {
+                    runCatching { intelligenceGuardianStatus(context) }.getOrDefault("Guardian status unavailable")
+                }
             }
         }
     }
-    LaunchedEffect(lifecycle, privateAllowed) {
+    LaunchedEffect(lifecycle, privateAllowed, emailProvider) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (protectedBySanctuary) return@repeatOnLifecycle
             connection = withContext(Dispatchers.IO) {
                 runCatching { intelligenceConnection(context) }.getOrDefault("Connection settings unavailable · local commands available")
             }
-            email = withContext(Dispatchers.IO) {
+            email = if (!privateAllowed && emailProvider !== disconnectedIntelligenceEmail) "Unlock Primary Space for email"
+            else withContext(Dispatchers.IO) {
                 runCatching {
                     emailProvider.authorisedSummary()?.let { "${it.providerLabel} · ${it.importantUnread} important unread" }
                         ?: "No email provider connected"
@@ -202,8 +224,11 @@ private fun IntelligenceContent(
             }
         }
     }
-    LaunchedEffect(workspace, privateAllowed, today, agendaRevision, lifecycle) {
+    LaunchedEffect(workspace, privateAllowed, now.toEpochSecond() / 60, agendaRevision, lifecycle) {
         if (privateAllowed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            work = withContext(Dispatchers.IO) {
+                runCatching { checkNotNull(workspace).workSummary() }.getOrDefault("Work summary unavailable")
+            }
             agenda = withContext(Dispatchers.IO) {
                 runCatching { checkNotNull(workspace).agenda(today, today.plusDays(7), now.zone, includeOverdue = true) }
             }
@@ -211,14 +236,16 @@ private fun IntelligenceContent(
     }
     LaunchedEffect(workspace, privateAllowed) {
         if (!privateAllowed) {
-            memory = null
+            saved = null
             if (openPrivate == null) {
                 chat = emptyList()
                 input = ""
                 confirmation = null
             }
         }
-        if (privateAllowed) memory = withContext(Dispatchers.IO) { runCatching { workspace?.memory() }.getOrNull() }
+        if (privateAllowed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            saved = withContext(Dispatchers.IO) { runCatching { workspace?.conversations() }.getOrNull() }
+        }
     }
 
     fun respond(question: String, answer: String, cloud: Boolean = false) {
@@ -226,8 +253,8 @@ private fun IntelligenceContent(
     }
 
     fun <T> runWork(error: String, work: (Job) -> T, done: (T) -> Unit) {
-        if (busy || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        busy = true
+        if (localBusy || cloudCall != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        localBusy = true
         feedback = null
         ownerScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -239,7 +266,7 @@ private fun IntelligenceContent(
             } catch (_: Exception) {
                 feedback = error
             } finally {
-                busy = false
+                localBusy = false
             }
         }
     }
@@ -279,37 +306,40 @@ private fun IntelligenceContent(
         }) { status -> connection = status }
     }
 
-    fun askCloud(question: String) {
+    fun askCloud(question: IntelligenceQuestion) {
         if (protectedBySanctuary) {
-            respond(question, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
+            respond(question.text, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
             return
         }
-        confirm("Send one question to Nova Brain?", "This exact text goes to your configured VPS and OpenAI. The server’s paid-request limits apply.\n\n$question", "Send question") {
-            val requestId = UUID.randomUUID().toString()
-            runWork("Nova Brain is unavailable. Local commands are still available.", work = { job ->
-                val store = NovaBrainConnectionStore(context)
-                try {
-                    val configuration = store.read()
-                    if (configuration == null) "Cloud is disconnected. You can configure Nova Brain in Settings or use local commands." to false
-                    else if (!intelligencePrivateAllowed(context) || !job.isActive ||
-                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        "Cloud chat is paused. Local commands are available." to false
-                    } else {
-                        val client = IntelligenceCloud()
-                        val status = client.status(configuration)
-                        val unavailable = status.unavailableMessage
-                        if (unavailable != null) "$unavailable Local commands are available." to false
-                        else client.ask(configuration, question, approved = true, requestId, status) {
-                            job.isActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                intelligencePrivateAllowed(context) && store.read() == configuration
-                        } to true
+        val detail = "Only this message goes to your configured VPS and OpenAI. Paid limits apply. No history or records are attached."
+        confirm("Send one question to Nova Brain?", "$detail\n\n${question.text}", "Send question") {
+            if (cloudCall == null && !localBusy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val request = IntelligenceRequest(question)
+                cloudCall = request
+                retry = question
+                ownerScope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            val store = NovaBrainConnectionStore(context)
+                            request.execute(store::read, allowed = {
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                    intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
+                            })
+                        }
+                        if (cloudCall === request && request.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            if (result.cloud) retry = null
+                            respond(result.question, result.answer, result.cloud)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        if (cloudCall === request && request.active) feedback = "Cloud request stopped. Check your connection before retrying."
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (cloudCall === request) respond(question.text, "Nova Brain unavailable. A submitted request may have been charged.")
+                    } finally {
+                        if (cloudCall === request) cloudCall = null
                     }
-                } catch (missing: IntelligenceRouteUnavailable) {
-                    "${missing.message} Local commands are available." to false
-                } catch (failure: CloudTeacherException) {
-                    failure.failure.userMessage to false
                 }
-            }) { (answer, cloud) -> respond(question, answer, cloud) }
+            }
         }
     }
 
@@ -320,12 +350,19 @@ private fun IntelligenceContent(
         focus.clearFocus()
         privatePrompt = false
         feedback = null
+        retry = null
         val pendingDue = taskDate
         taskDate = null
         val parsed = intelligenceCommand(question, today)
         val command = if (pendingDue != null && parsed is IntelligenceCommand.Ask)
             IntelligenceCommand.CreateTask(question.take(200), pendingDue) else parsed
         when (command) {
+            IntelligenceCommand.Help -> respond(question,
+                "Try “My day”, “My shift”, “Important messages”, “Find shopping” or “Add task for tomorrow: Call the garage”. Other questions need cloud consent.")
+            IntelligenceCommand.Clock -> respond(question, now.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)))
+            IntelligenceCommand.Work -> if (!privateAllowed) requirePrivate(question) else {
+                runWork("Work summary unavailable.", { checkNotNull(workspace).workSummary() }) { respond(question, it) }
+            }
             is IntelligenceCommand.Briefing -> {
                 val counts = guardian
                 val message = if (command.day == today && counts != null)
@@ -405,7 +442,7 @@ private fun IntelligenceContent(
             }
             is IntelligenceCommand.Evidence -> confirm("Open Guardian evidence?", "Guardian will authenticate you before opening this record.",
                 "Open evidence") { if (!openEvidence(command.id)) feedback = "Guardian evidence is unavailable." }
-            is IntelligenceCommand.Ask -> askCloud(command.question)
+            is IntelligenceCommand.Ask -> askCloud(IntelligenceQuestion(command.question))
             is IntelligenceCommand.Clarify -> {
                 taskDate = command.taskDue
                 respond(question, command.instruction)
@@ -413,38 +450,56 @@ private fun IntelligenceContent(
         }
     }
 
-    val briefing = remember(briefingRevision, now, protectedBySanctuary) {
-        if (protectedBySanctuary) null else IntelligenceBriefings.ready(context, now)
+    var briefing by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(briefingRevision, now, protectedBySanctuary) {
+        briefing = if (protectedBySanctuary) null else withContext(Dispatchers.IO) {
+            runCatching { IntelligenceBriefings.ready(context, now) }.getOrNull()
+        }
     }
     val layout: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(now.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), color = GuardianMuted,
-                style = MaterialTheme.typography.labelLarge)
-            val greeting = when (now.hour) {
-                in 0..11 -> "Good morning"
-                in 12..17 -> "Good afternoon"
-                else -> "Good evening"
+            IntelligenceGreeting(now)
+            briefing?.let { Text("$it briefing ready", color = MaterialTheme.colorScheme.primary) }
+            if (insights) {
+                IntelligenceCard("Insights") {
+                    Text("On this device · no cloud request", color = MaterialTheme.colorScheme.primary)
+                    guardian?.let {
+                        Text("${it.safe} low-risk captures · ${it.reviewable} awaiting review")
+                        if (it.held > 0) Text("Guardian is protecting ${it.held} messages. Holds stay in place.")
+                    } ?: Text(guardianState)
+                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Primary Space")
+                    agenda?.getOrNull()?.let { data ->
+                        Text(data.events.firstOrNull()?.let { "Next calendar entry · $it" } ?: "No events in the next seven days")
+                        Text(data.tasks.firstOrNull()?.let { "First outstanding task · $it" } ?: "No tasks due in the next seven days")
+                    } ?: Text(if (privateAllowed) "Agenda unavailable" else "Unlock Primary Space for agenda insights.")
+                }
             }
-            Text(greeting, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            briefing?.let { Text("$it briefing ready", color = GuardianMint) }
             IntelligenceCard("Daily briefing") {
                 Text(guardian?.let { "${it.newToday} Guardian captures today · ${it.importantToday} flagged for attention" }
                     ?: "Guardian activity · $guardianState")
-                Text(connection, color = GuardianMuted, modifier = Modifier.testTag("intelligence-connection"))
+                Text(if (protectedBySanctuary) "Sanctuary active · private summaries paused" else "Sanctuary protection inactive",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!protectedBySanctuary) {
-                    TextButton(enabled = !busy, onClick = ::checkCloudChat) { Text("Check cloud chat") }
-                }
-                Text(email ?: "Checking email connection…", color = GuardianMuted)
-                TextButton(enabled = !protectedBySanctuary, onClick = { navigate(IntelligenceDestination.NOTIFICATIONS) }) {
-                    Text("Safe Notifications")
+                    Text(email ?: "Checking email connection…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(work ?: if (privateAllowed) "Checking your shift…" else "Work · unlock Primary Space")
+                    if (privateAllowed) agenda?.getOrNull()?.let { summary ->
+                        summary.events.firstOrNull()?.let { Text("Next event · $it") }
+                        summary.tasks.firstOrNull()?.let { Text("Outstanding · $it") }
+                        summary.reminders.firstOrNull()?.let { Text("Reminder · $it") }
+                    }
+                    FlowRow {
+                        TextButton(enabled = !busy, onClick = ::checkCloudChat) { Text("Check cloud chat") }
+                        TextButton(onClick = { navigate(IntelligenceDestination.NOTIFICATIONS) }) { Text("Safe Notifications") }
+                    }
+                    Text(connection, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("intelligence-connection"))
                 }
             }
             IntelligenceCard("Guardian") {
                 Text(guardianState)
                 guardian?.let {
                     Text("${it.retained} captured  ·  ${it.safe} safe  ·  ${it.held} held", style = MaterialTheme.typography.titleMedium)
-                    Text("${it.pending} awaiting analysis · ${it.reviewable} ready for review", color = GuardianMuted)
-                    Text(if (it.evidencePresent) "Encrypted archive on this device" else "No preserved captures", color = GuardianMuted)
+                    Text("${it.pending} awaiting analysis · ${it.reviewable} ready for review", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (it.evidencePresent) "Encrypted archive on this device" else "No preserved captures", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(enabled = guardianVisible && !protectedBySanctuary, onClick = {
                     confirm("Open Guardian Inbox?", "Guardian will apply its own authentication and review rules.",
@@ -480,36 +535,60 @@ private fun IntelligenceContent(
 
     val conversation: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (privateAllowed) {
-                TextButton(onClick = { manageMemory = true }, enabled = !busy) { Text("Assistant memory") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = !busy, onClick = {
+                    chatSession.clear()
+                    feedback = null
+                    privatePrompt = false
+                }) { Text("New chat") }
+                if (privateAllowed) {
+                    TextButton(onClick = { manageMemory = true }, enabled = !busy) { Text("Chat history") }
+                } else if (openPrivate != null && !protectedBySanctuary) {
+                    TextButton(onClick = openPrivate, enabled = !busy) { Text("Unlock history") }
+                }
             }
             val scroll = rememberScrollState()
-            LaunchedEffect(chat.size, busy) { scroll.scrollTo(scroll.maxValue) }
+            LaunchedEffect(chat, busy, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (chat.isEmpty() && !busy) {
+                if (chat.isEmpty() && !busy && retry == null) {
                     Text("What can I help with?", style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
+                    Text("Local commands work offline. Cloud questions need your approval.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SuggestionChip(onClick = { navigate(IntelligenceDestination.NOTES) },
-                            label = { Text("Open Nova Notes") })
-                        SuggestionChip(onClick = { navigate(IntelligenceDestination.TASKS) },
-                            label = { Text("Open Nova Tasks") })
+                        listOf("My day", "My shift", "Important messages", "Help").forEach { suggestion ->
+                            SuggestionChip(onClick = { input = suggestion; send() }, label = { Text(suggestion) })
+                        }
+                        SuggestionChip(onClick = { navigate(IntelligenceDestination.NOTES) }, label = { Text("Open Nova Notes") })
+                        SuggestionChip(onClick = { navigate(IntelligenceDestination.TASKS) }, label = { Text("Open Nova Tasks") })
                     }
                 }
                 chat.forEach { message ->
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.align(Alignment.End)) {
-                        Text(message.question, Modifier.padding(12.dp))
-                    }
-                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (message.cloud) "Nova Brain" else "Nova",
-                            style = MaterialTheme.typography.labelMedium, color = GuardianMuted)
-                        Text(message.answer, style = MaterialTheme.typography.bodyLarge)
+                    QuestionBubble(message.question)
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
+                        modifier = Modifier.fillMaxWidth(.94f)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (message.cloud) "Nova Brain · cloud" else "Nova · on device",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(message.answer, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
                 if (privatePrompt) TextButton(onClick = { openPrivate?.invoke() }) { Text("Continue in private briefing") }
+                cloudCall?.let { call ->
+                    QuestionBubble(call.question.text)
+                    Text("Waiting for Nova Brain…", color = MaterialTheme.colorScheme.primary)
+                    TextButton(onClick = {
+                        call.cancel()
+                        cloudCall = null
+                        respond(call.question.text, "Stopped waiting. The server may have already processed this request.")
+                    }) { Text("Cancel request") }
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else retry?.let { question ->
+                    TextButton(onClick = { askCloud(question) }) { Text("Retry with same request ID") }
+                }
             }
             IntelligenceInput(input, { input = it.take(600) }, busy, focus) { send() }
         }
@@ -521,17 +600,21 @@ private fun IntelligenceContent(
         val expanded = maxWidth >= (LauncherExpandedWidth - 32).dp
         var showChat by chatSession.showCoverChat
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            IntelligenceHeader(onBack)
+            IntelligenceHeader(onBack) { diagnostics = true }
             feedback?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (expanded) {
                 Row(Modifier.weight(1f).testTag("intelligence-inner"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    layout(Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        FilterChip(insights, onClick = { insights = !insights }, label = { Text("Insights") })
+                        layout(Modifier.weight(1f).fillMaxWidth())
+                    }
                     conversation(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 Row(Modifier.testTag("intelligence-cover"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!showChat, onClick = { showChat = false }, label = { Text("Briefing") })
-                    FilterChip(showChat, onClick = { showChat = true }, label = { Text("Ask Nova") })
+                    FilterChip(!showChat && !insights, onClick = { showChat = false; insights = false }, label = { Text("Briefing") })
+                    FilterChip(showChat, onClick = { showChat = true; insights = false }, label = { Text("Ask Nova") })
+                    FilterChip(insights, onClick = { showChat = false; insights = true }, label = { Text("Insights") })
                 }
                 if (showChat) conversation(Modifier.weight(1f).fillMaxWidth())
                 else layout(Modifier.weight(1f).fillMaxWidth())
@@ -551,39 +634,61 @@ private fun IntelligenceContent(
             },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } })
     }
-    if (manageMemory && privateAllowed) {
-        GuardianAlertDialog(onDismissRequest = { manageMemory = false }, title = { Text("Assistant memory") },
+    if (diagnostics) {
+        GuardianAlertDialog(onDismissRequest = { diagnostics = false }, title = { Text("Intelligence settings") },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    Text("Save this conversation in encrypted Primary Space. Recalls stay on this device.")
-                    if (memory?.enabled == true) memory?.exchanges.orEmpty().forEach {
+                Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (protectedBySanctuary) Text("Cloud checks paused during Sanctuary.")
+                    else {
+                        Text(connection)
+                        Text("Configure the authenticated server in Nova Brain settings. Checking availability sends no message.")
+                        TextButton(enabled = !busy, onClick = ::checkCloudChat) { Text("Check connection") }
+                    }
+                    Text("Replies arrive in full. No automatic cloud retries. Chat history stays in encrypted Primary Space when saved.")
+                    if (privateAllowed) TextButton(onClick = { diagnostics = false; scheduleOpen = true }) { Text("Edit schedule") }
+                }
+            }, confirmButton = { TextButton(onClick = { diagnostics = false }) { Text("Close") } })
+    }
+    if (manageMemory && privateAllowed) {
+        GuardianAlertDialog(onDismissRequest = { manageMemory = false }, title = { Text("Chat history") },
+            text = {
+                Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
+                    Text("Save up to ${IntelligenceWorkspace.CHAT_LIMIT} chats in encrypted Primary Space. Only the last ${IntelligenceWorkspace.HISTORY_LIMIT} replies per chat are saved. History stays on this device.")
+                    when {
+                        saved == null -> Text("History unavailable")
+                        saved.orEmpty().isEmpty() -> Text("No saved conversation", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    saved.orEmpty().forEach { item ->
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        Text(it.question, style = MaterialTheme.typography.titleSmall)
-                        Text(it.answer, color = GuardianMuted)
-                    } else Text("No saved conversation", color = GuardianMuted, modifier = Modifier.padding(top = 8.dp))
-                    if (memory?.enabled == true) {
-                        TextButton(onClick = {
-                            chat = memory?.exchanges.orEmpty()
-                            manageMemory = false
-                        }) { Text("Load saved conversation") }
-                        TextButton(onClick = {
-                            manageMemory = false
-                            confirm("Delete saved conversation?", "This removes the saved assistant memory from Primary Space.", "Delete memory") {
-                                val empty = IntelligenceMemory(false, emptyList())
-                                runWork("Could not delete assistant memory.", { checkNotNull(workspace).saveMemory(empty) }) {
-                                    memory = empty
-                                    chat = emptyList()
+                        Text(item.exchanges.first().question, maxLines = 2, style = MaterialTheme.typography.titleSmall)
+                        Row {
+                            TextButton(onClick = {
+                                chatSession.clear()
+                                chat = item.exchanges
+                                conversationId = item.id
+                                privatePrompt = false
+                                manageMemory = false
+                            }) { Text("Load chat") }
+                            TextButton(onClick = {
+                                manageMemory = false
+                                confirm("Delete saved conversation?", item.exchanges.first().question, "Delete memory") {
+                                    runWork("Could not delete chat.", { checkNotNull(workspace).changeConversation(item.id, null) }) {
+                                        saved = it
+                                        if (conversationId == item.id) chatSession.clear()
+                                    }
                                 }
-                            }
-                        }) { Text("Delete saved conversation") }
+                            }) { Text("Delete chat") }
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(enabled = chat.isNotEmpty(), onClick = {
-                    val snapshot = IntelligenceMemory(true, chat)
+                TextButton(enabled = chat.isNotEmpty() && saved != null, onClick = {
+                    val snapshot = chat
+                    val id = conversationId
                     manageMemory = false
-                    runWork("Could not save this conversation.", { checkNotNull(workspace).saveMemory(snapshot) }) { memory = snapshot }
+                    runWork("Could not save. Check your history limit and unlock state.",
+                        { checkNotNull(workspace).changeConversation(id, snapshot) }) { saved = it }
                 }) { Text("Save current conversation") }
             }, dismissButton = { TextButton(onClick = { manageMemory = false }) { Text("Close") } })
     }
@@ -597,18 +702,45 @@ private fun IntelligenceContent(
 }
 
 @Composable
-private fun IntelligenceHeader(onBack: (() -> Unit)? = null) {
+private fun IntelligenceHeader(onBack: (() -> Unit)? = null, settings: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Icon(Icons.Filled.AutoAwesome, null, tint = GuardianMint, modifier = Modifier.size(20.dp))
-        Text("Nova Intelligence", style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f).semantics { heading() })
+        Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Nova Intelligence", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Text("Your personal NovaOS assistant", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
+        if (settings != null) IconButton(onClick = settings) { Icon(Icons.Filled.Settings, "Intelligence settings") }
+    }
+}
+
+@Composable
+private fun IntelligenceGreeting(now: ZonedDateTime, modifier: Modifier = Modifier) {
+    val greeting = when (now.hour) {
+        in 0..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    Column(modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background,
+        MaterialTheme.colorScheme.surfaceContainerHigh)), RoundedCornerShape(18.dp)).padding(10.dp)) {
+        Text(now.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)) + " · " +
+            now.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge)
+        Text(greeting, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+    }
+}
+
+@Composable
+private fun ColumnScope.QuestionBubble(message: String) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+        modifier = Modifier.align(Alignment.End).widthIn(max = 320.dp)) {
+        Text(message, Modifier.padding(12.dp))
     }
 }
 
 @Composable
 private fun IntelligenceCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = MaterialTheme.shapes.large, colors = guardianCardColors(), border = BorderStroke(1.dp, GuardianBorder)) {
+    Card(shape = MaterialTheme.shapes.large, colors = guardianCardColors(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             content()
@@ -619,7 +751,7 @@ private fun IntelligenceCard(title: String, content: @Composable ColumnScope.() 
 @Composable
 private fun AgendaItems(title: String, items: List<String>, empty: String) {
     Text(title, style = MaterialTheme.typography.labelLarge)
-    if (items.isEmpty()) Text(empty, color = GuardianMuted)
+    if (items.isEmpty()) Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant)
     else items.take(4).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
 }
 

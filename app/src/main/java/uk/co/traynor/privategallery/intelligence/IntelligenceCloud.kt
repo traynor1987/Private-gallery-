@@ -57,7 +57,7 @@ internal class IntelligenceCloud(
                 require(response.getString("source") == "assistant_prediction" &&
                     response.getString("request_id") == UUID.fromString(requestId).toString() &&
                     response.get("provider_billing_verified") == false)
-                CloudTeacherStatus.parse(response)
+                require(CloudTeacherStatus.parse(response).model == status.budget.model)
                 response.getString("answer").trim().also { answer ->
                     require(answer.length in 1..4000 && answer.none { it.code < 32 && it !in "\n\t" })
                 }
@@ -104,9 +104,17 @@ internal fun requestIntelligence(
     configuration: NovaBrainConfiguration,
     payload: ByteArray? = null,
     assertMaySend: () -> Unit = {},
+): BrainResponse = requestTrackedIntelligence(configuration, payload, assertMaySend, {})
+
+internal fun requestTrackedIntelligence(
+    configuration: NovaBrainConfiguration,
+    payload: ByteArray? = null,
+    assertMaySend: () -> Unit = {},
+    track: (HttpsURLConnection?) -> Unit,
 ): BrainResponse {
     val connection = URI(configuration.origin).resolve("/assistant/ask").toURL().openConnection() as HttpsURLConnection
     try {
+        track(connection)
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 8000
         connection.readTimeout = 20000
@@ -132,5 +140,5 @@ internal fun requestIntelligence(
         } ?: byteArrayOf()
         if (body.size > 32768) throw IOException("Oversized assistant response")
         return BrainResponse(code, body)
-    } finally { connection.disconnect() }
+    } finally { track(null); connection.disconnect() }
 }

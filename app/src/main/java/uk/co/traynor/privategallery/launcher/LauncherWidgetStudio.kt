@@ -261,7 +261,7 @@ private fun WidgetTargetGrid(
     }
 }
 
-private enum class WidgetDrag(val label: String) {
+internal enum class WidgetDrag(val label: String) {
     MOVE("Drag widget"), START("Resize from start"), END("Resize from end"), TOP("Resize from top"), BOTTOM("Resize from bottom");
 
     fun change(rect: LauncherCellRect, columns: Int, rows: Int): LauncherCellRect? {

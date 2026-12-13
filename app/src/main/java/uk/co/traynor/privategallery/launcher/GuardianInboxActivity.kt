@@ -158,15 +158,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) return
         if (intent.getBooleanExtra(OPEN_IMPACT, false)) {
             intent.removeExtra(OPEN_IMPACT)
-            loadArchive({ store, _, _ ->
-                val settings = store.personalImpactSettings()
-                settings to personalImpactSuggestions(settings, store.personalImpactReport().first)
-            }) {
-                impactSettings = it.first
-                impactSuggestions = it.second
-                validationOpen = true
-                refresh()
-            }
+            openLearning(reload = true)
         } else {
             when (intent.getStringExtra(OPEN_SETTINGS)) {
                 GuardianAlertPage.PRESENTATION.name -> alertPage = GuardianAlertPage.PRESENTATION
@@ -180,7 +172,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 "message-retention" -> retentionOpen = true
                 "evidence" -> { retentionOpen = true; evidenceMode = true }
                 "teach" -> { retentionOpen = true; evidenceMode = true; teachMode = true }
-                "learning" -> validationOpen = true
+                "learning" -> openLearning(reload = true)
             }
             intent.removeExtra(OPEN_SETTINGS)
             if (!busy) refresh()
@@ -211,20 +203,27 @@ class GuardianInboxActivity : ComponentActivity() {
             val displayAuthorized = authenticated && !deviceLocked() && !diagnostic
             SideEffect { updateCaptureAfterComposition(displayAuthorized) }
             GuardianTheme {
-                Surface(Modifier.fillMaxSize(), color = GuardianNavy, contentColor = GuardianPrimary) {
+                val lightBars = guardianBackdrop.luminance() > .35f
+                SideEffect {
+                    val bars = WindowCompat.getInsetsController(window, window.decorView)
+                    bars.isAppearanceLightStatusBars = lightBars
+                    bars.isAppearanceLightNavigationBars = lightBars
+                }
+                Surface(Modifier.fillMaxSize(), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                         val layer = rememberGraphicsLayer()
                         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().then(if (diagnostic) Modifier.drawWithContent {
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
-                        } else Modifier).background(GuardianNavy).padding(horizontal = 16.dp)) {
+                        } else Modifier).background(guardianBackdrop).padding(horizontal = 16.dp)) {
                             val thread = conversation.takeIf { authenticated && !deviceLocked() && !diagnostic && !contactsOpen }
                             BackHandler(enabled = retentionOpen || diagnostic || contactsOpen || conversationsOpen || thread != null || detail != null) { navigateBack() }
                             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = ::navigateBack) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = GuardianBlue)
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = MaterialTheme.colorScheme.primary)
                                 }
+                                if (!diagnostic && thread == null && detail == null) GuardianShieldMark()
                                 Column(Modifier.weight(1f)) {
                                     Text(when {
                                         thread != null || detail != null -> "Guardian Conversation"
@@ -234,30 +233,36 @@ class GuardianInboxActivity : ComponentActivity() {
                                         Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                                     Text(if (!authenticated || deviceLocked()) "Protected by Nova Guardian"
                                         else if (thread != null) conversationSubtitle(thread) else detail?.let { row -> listOfNotNull(row.senderName.takeIf { showSenders }, appLabel(row.conversation)).joinToString(" · ") } ?: "Protected by Nova Guardian",
-                                        color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 if (thread != null || detail != null) {
-                                    Icon(Icons.Outlined.Shield, null, tint = GuardianMint)
+                                    Icon(Icons.Outlined.Shield, null, tint = guardianPositive)
                                 } else if (authenticated && !deviceLocked() && !diagnostic) IconButton(onClick = {
                                     loadArchive({ store, _, _ -> store.usesConversationContext() }) {
                                         conversationContext = it
                                         settingsOpen = true
                                     }
                                 }) {
-                                    Icon(Icons.Outlined.Tune, "Inbox settings", tint = GuardianBlue)
+                                    Icon(Icons.Outlined.Tune, "Inbox settings", tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             if (authenticated && !deviceLocked()) {
                                 if (!diagnostic && !safeCentre && thread == null && detail == null && !contactsOpen) {
                                     GuardianEvidenceNavigation(
+                                        selected = when {
+                                            validationOpen -> "Learning"
+                                            teachMode -> "Teach Guardian"
+                                            evidenceMode -> "Evidence"
+                                            else -> "Inbox"
+                                        },
                                         inbox = { retentionOpen = false; evidenceMode = false; teachMode = false },
                                         evidence = { retentionOpen = true; evidenceMode = true; teachMode = false },
                                         teach = { retentionOpen = true; evidenceMode = true; teachMode = true },
-                                        learning = { validationOpen = true },
+                                        learning = { openLearning() },
                                     )
                                 }
                                 if (diagnostic) {
-                                    Text("Safe diagnostic preview · names, dates and messages omitted", color = GuardianMuted)
+                                    Text("Safe diagnostic preview · names, dates and messages omitted", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(enabled = !busy, onClick = {
                                         if (canReview() && !busy) {
                                             busy = true
@@ -293,7 +298,7 @@ class GuardianInboxActivity : ComponentActivity() {
                             }
                             else Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 GuardianCard("Inbox locked") {
-                                    Text("Unlock with your device credential to review captured messages.", color = GuardianMuted)
+                                    Text("Unlock with your device credential to review captured messages.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Button(onClick = ::authenticate, enabled = !authenticationPending) {
                                         Text("Unlock Guardian Inbox")
                                     }
@@ -510,6 +515,26 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    private fun openLearning(reload: Boolean = false) {
+        loadArchive({ store, _, _ -> store.impactLearningSettings() }) {
+            impactSettings = it.first
+            impactSuggestions = it.second
+            settingsOpen = false
+            validationOpen = true
+            if (reload) refresh()
+        }
+    }
+
+    private fun updateImpactSettings(updated: PersonalImpactSettings) {
+        loadArchive({ store, _, _ ->
+            store.savePersonalImpactSettings(updated)
+            store.impactLearningSettings()
+        }) {
+            impactSettings = it.first
+            impactSuggestions = it.second
+        }
+    }
+
     private fun refresh(): Unit = loadArchive({ store, days, now ->
         store.inboxRows(days, now) to store.evidenceStorageBytes()
     }) { (loaded, bytes) ->
@@ -607,12 +632,12 @@ class GuardianInboxActivity : ComponentActivity() {
                     overview.forEach { (section, label) ->
                         Card(onClick = { selected = section }, modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = RoundedCornerShape(18.dp), colors = guardianCardColors(),
-                            border = BorderStroke(1.dp, if (section == selected) GuardianBlue else GuardianBorder)) {
+                            border = BorderStroke(1.dp, if (section == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if (busy && rows.isEmpty()) "…" else displayed.count { it.section == section }.toString(),
                                     style = MaterialTheme.typography.headlineSmall)
-                                Text(label, color = GuardianMuted, style = MaterialTheme.typography.bodySmall)
+                                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -632,25 +657,25 @@ class GuardianInboxActivity : ComponentActivity() {
                     if (!redacted) {
                         Text("${rows.size} retained · ${rows.count { it.assessment != null }} analysed · " +
                             "${rows.count { it.assessment == GuardianAssessment.UNCERTAIN }} uncertain · " +
-                            "${rows.count { it.reviewed }} reviewed", color = GuardianMuted)
+                            "${rows.count { it.reviewed }} reviewed", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(when (selected) {
                             GuardianInboxSection.PENDING -> "Only messages without an assessment appear here."
                             GuardianInboxSection.PROTECTED -> "Uncertain messages and messages with elapsed holds can appear here."
                             GuardianInboxSection.COOLING -> "Only messages with an active hold appear here."
                             GuardianInboxSection.READY -> "Low-risk messages, uncertain messages without a hold, and messages you marked ready."
                             GuardianInboxSection.HISTORY -> "Messages you move to history appear here."
-                        }, color = GuardianMuted)
+                        }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(if (listed.isEmpty() && !busy) "No messages in this section."
-                        else "Message previews stay hidden until you choose to review them.", color = GuardianMuted)
+                        else "Message previews stay hidden until you choose to review them.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }
             items(listed, key = { it.id }) { row -> MessageCard(row, redacted) }
             item {
                 Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Icon(Icons.Outlined.Shield, null, tint = GuardianBlue)
-                    Text("Nova Brain uses local examples. Its assessments are estimates.", color = GuardianMuted)
+                    Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Nova Brain uses local examples. Its assessments are estimates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -672,7 +697,7 @@ class GuardianInboxActivity : ComponentActivity() {
                     impactMessage = null
                     impactFeedback = null
                 }
-            }, onClose = { impactMessage = null; impactFeedback = null })
+            }, onClose = { impactMessage = null; impactFeedback = null }, canCollect = impactSettings.collect)
         }
         if (clearImpactOpen && canReview()) GuardianAlertDialog(
             onDismissRequest = { clearImpactOpen = false },
@@ -682,6 +707,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 TextButton(enabled = !busy, onClick = {
                     loadArchive({ store, _, _ -> store.clearPersonalImpact() }) {
                         impactSettings = PersonalImpactSettings()
+                        impactSuggestions = emptyList()
                         clearImpactOpen = false
                     }
                 }) { Text("Delete all feedback") }
@@ -704,25 +730,26 @@ class GuardianInboxActivity : ComponentActivity() {
                 title = { Text("Nova Brain settings") },
                 text = {
                     Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        NovaBrainKnowledgeCard(showPersonalImpact = true)
+                        Text("Personal impact", style = MaterialTheme.typography.titleMedium)
+                        Text("Optional answers stay encrypted on this device. You can record feedback without allowing local learning. Neither choice changes holds or sends your answers to the cloud.")
                         if (impactSettings.collect && impactSettings.learn) impactSuggestions.forEach { Text(it) }
-                        GuardianCloudTeacher { validationOpen && canReview() }
                         LauncherToggle("Collect personal impact feedback", impactSettings.collect) { enabled ->
                             val updated = impactSettings.copy(collect = enabled, learn = enabled && impactSettings.learn)
-                            loadArchive({ store, _, _ -> store.savePersonalImpactSettings(updated) }) { impactSettings = updated }
+                            updateImpactSettings(updated)
                         }
                         if (impactSettings.collect) LauncherToggle("Use feedback for local personalisation", impactSettings.learn) { enabled ->
                             val updated = impactSettings.copy(learn = enabled)
-                            loadArchive({ store, _, _ -> store.savePersonalImpactSettings(updated) }) { impactSettings = updated }
+                            updateImpactSettings(updated)
                         }
                         Text("Feedback retention · ${impactSettings.days} days")
                         GuardianCaptureStore.RETENTION_DAYS.sorted().forEach { days ->
                             TextButton(enabled = !busy && days != impactSettings.days, onClick = {
                                 val updated = impactSettings.copy(days = days)
-                                loadArchive({ store, _, _ -> store.savePersonalImpactSettings(updated) }) { impactSettings = updated }
+                                updateImpactSettings(updated)
                             }) { Text("Keep for $days days") }
                         }
                         TextButton(enabled = !busy, onClick = { clearImpactOpen = true }) { Text("Delete all personal impact feedback") }
+                        NovaBrainKnowledgeCard(showPersonalImpact = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NovaBrainValidationScope.entries.forEach { option ->
                                 FilterChip(selected = validationScope == option, enabled = !busy,
@@ -794,11 +821,7 @@ class GuardianInboxActivity : ComponentActivity() {
                     GuardianAutomaticCloudSettingsUi { settingsOpen && canReview() }
                     GuardianCloudTeacher { settingsOpen && canReview() }
                     TextButton(onClick = {
-                        loadArchive({ store, _, _ -> store.personalImpactSettings() }) {
-                            impactSettings = it
-                            settingsOpen = false
-                            validationOpen = true
-                        }
+                        openLearning()
                     }) {
                         Text("Nova Brain settings")
                     }
@@ -837,7 +860,7 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 GuardianCard("Protected notifications") {
-                    Text("Previews stay hidden until you choose to review. Classifications are local estimates.", color = GuardianMuted)
+                    Text("Previews stay hidden until you choose to review. Classifications are local estimates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { safeSettings = true }) { Text("Safe Notifications settings") }
                 }
             }
@@ -857,13 +880,13 @@ class GuardianInboxActivity : ComponentActivity() {
             items(filtered, key = { it.id }) { row ->
                 val kind = row.noticeKind()
                 val color = when (kind) {
-                    GuardianNoticeKind.LOW -> GuardianMint
-                    GuardianNoticeKind.UPSETTING, GuardianNoticeKind.HIGH -> androidx.compose.ui.graphics.Color(0xFFFFC879)
-                    GuardianNoticeKind.UNCERTAIN -> GuardianMuted
+                    GuardianNoticeKind.LOW -> guardianPositive
+                    GuardianNoticeKind.UPSETTING, GuardianNoticeKind.HIGH -> guardianCaution
+                    GuardianNoticeKind.UNCERTAIN -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 GuardianCard(kind.title, badge = appLabel(row.conversation), badgeColor = color) {
                     Text(kind.description)
-                    Text(date.format(Date(row.arrivedAt)), color = GuardianMuted, style = MaterialTheme.typography.labelMedium)
+                    Text(date.format(Date(row.arrivedAt)), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     row.patterns.orEmpty().takeIf { it.isNotEmpty() }?.let { cues ->
                         Text(cues.joinToString { it.label })
                     }
@@ -990,30 +1013,30 @@ class GuardianInboxActivity : ComponentActivity() {
             shape = RoundedCornerShape(18.dp), colors = guardianCardColors()) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.Lock, null, tint = if (cooling) GuardianAmber else GuardianBlue, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Lock, null, tint = if (cooling) guardianCaution else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val sender = if (showSenders && !redacted) row.senderName else null
                     if (cooling) {
                         GuardianCooldownCopy(if (redacted) null else row.availableAfter,
                             potentiallyUpsetting = row.assessment == GuardianAssessment.UPSETTING)
-                        sender?.let { Text(it, color = GuardianMuted, style = MaterialTheme.typography.bodySmall) }
+                        sender?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                     } else {
                         Text(when {
                             redacted -> "Sender redacted"
                             showSenders -> sender ?: "Sender unavailable"
                             else -> "Protected message"
-                        }, style = MaterialTheme.typography.titleMedium, color = GuardianPrimary)
-                        Text(caption, color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                        }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(caption, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                     Text(if (redacted) "App and profile redacted" else appLabel(row.conversation),
-                        color = GuardianMuted, style = MaterialTheme.typography.bodySmall)
-                    row.assessment?.let { Text("Local estimate · ${it.label}", color = GuardianMuted,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    row.assessment?.let { Text("Local estimate · ${it.label}", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall) }
                     Text(if (redacted) "Arrival time redacted"
                         else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(row.arrivedAt)),
-                        color = GuardianMuted, style = MaterialTheme.typography.bodySmall)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                if (!cooling) Icon(Icons.Outlined.ChevronRight, if (redacted) null else "Reveal message", tint = GuardianBlue)
+                if (!cooling) Icon(Icons.Outlined.ChevronRight, if (redacted) null else "Reveal message", tint = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -1025,7 +1048,7 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 18.dp)) {
             item {
                 GuardianCard("Conversations") {
-                    Text("Incoming Android notifications only. Some messages or outgoing replies may be missing.", color = GuardianMuted)
+                    Text("Incoming Android notifications only. Some messages or outgoing replies may be missing.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = {
                         loadArchive({ store, _, _ -> store.monitoredContacts() }) { contacts = it; contactsOpen = true }
                     }) { Text("Monitored Contacts") }
@@ -1039,7 +1062,7 @@ class GuardianInboxActivity : ComponentActivity() {
                     Column(Modifier.padding(14.dp)) {
                         Text(if (showSenders) newest.senderName ?: "Conversation" else "Conversation",
                             style = MaterialTheme.typography.titleMedium)
-                        Text("${appLabel(key)} · ${messages.size} captured", color = GuardianMuted)
+                        Text("${appLabel(key)} · ${messages.size} captured", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1113,22 +1136,11 @@ class GuardianInboxActivity : ComponentActivity() {
                             onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null })
                     } else {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("What’s Up", Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineMedium)
-                            Text(if (allowed) "Unlock to open your conversations."
-                                else "What’s Up is unavailable during Sanctuary protection.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (allowed && biometrics.available()) {
-                                Button(onClick = ::openWhatsUpBiometrics, enabled = !authenticationPending) {
-                                    Text("Use fingerprint")
-                                }
-                            }
-                            if (allowed) TextButton(onClick = ::authenticate, enabled = !authenticationPending) {
-                                Text("Use device PIN")
-                            }
-                            failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        }
+                        WhatsUpLocked(
+                            allowed = allowed, fingerprint = allowed && biometrics.available(),
+                            pending = authenticationPending, failure = failure,
+                            onFingerprint = ::openWhatsUpBiometrics, onPin = ::authenticate,
+                        )
                     }
                 }
             }
@@ -1345,7 +1357,7 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 22.dp)) {
             item {
                 GuardianCard("Notification-derived history") {
-                    Text("Incoming messages only. The history may be incomplete.", color = GuardianMuted)
+                    Text("Incoming messages only. The history may be incomplete.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!whatsUp) {
                         OutlinedTextField(query, { query = it.take(100); matches = null }, modifier = Modifier.fillMaxWidth(),
                             singleLine = true, label = { Text("Search eligible message text") })
@@ -1363,7 +1375,7 @@ class GuardianInboxActivity : ComponentActivity() {
             dates.forEach { (date, messages) ->
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        Surface(color = GuardianGlass, contentColor = GuardianMuted, shape = RoundedCornerShape(20.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant, shape = RoundedCornerShape(20.dp)) {
                             Text(date, Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                 style = MaterialTheme.typography.labelLarge)
                         }
@@ -1379,7 +1391,7 @@ class GuardianInboxActivity : ComponentActivity() {
                     }
                 }
             }
-            if (ordered.isEmpty()) item { Text("No eligible messages found.", color = GuardianMuted) }
+            if (ordered.isEmpty()) item { Text("No eligible messages found.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 
@@ -1387,6 +1399,22 @@ class GuardianInboxActivity : ComponentActivity() {
     @Composable
     private fun MessageActions(row: GuardianInboxRow) {
         val preview = conversationPreview?.takeIf { it.first == row.id }?.second ?: return
+        var explanation by remember(row.id, preview) { mutableStateOf<List<String>?>(null) }
+        TextButton(enabled = !busy, onClick = {
+            if (explanation != null) explanation = null
+            else loadArchive({ store, days, now -> store.impactAdvice(row.id, days, now) }) { advice ->
+                if (conversationPreview == (row.id to preview) &&
+                    rows.any { it.id == row.id && it.section != GuardianInboxSection.COOLING }) {
+                    explanation = listOf(row.wordingExplanation()) + advice
+                }
+            }
+        }) { Text(if (explanation == null) "Why this assessment?" else "Hide explanation") }
+        explanation?.let { lines ->
+            GuardianCard("Wording and personal impact", badge = "On device") {
+                lines.forEach { Text(it) }
+                Text("A local estimate cannot tell you how you feel. Protection rules still apply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         GuardianMessageCopyActions(row, preview, appLabel(row.conversation), !busy && canReview(), showSenders) {
             canReview() && !busy && conversationPreview == (row.id to preview) &&
                 rows.any { it.id == row.id && it.section != GuardianInboxSection.COOLING }
@@ -1429,17 +1457,18 @@ class GuardianInboxActivity : ComponentActivity() {
                 Text("${result.model} · Uncertainty ${result.lesson.uncertainty.lowercase()} · ${DateFormat.getDateTimeInstance().format(Date(result.at))}")
                 Text("Training label · ${row.ownerLabel?.label ?: "Awaiting owner feedback"}")
             }
-            feedbackNotice?.let { Text(it, color = GuardianMuted) }
+            feedbackNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (cloudKey != null && cloudKey.app == GUARDIAN_WHATSAPP && !cloudKey.conversation.startsWith("notification:"))
                 key(row.id) { GuardianAutomaticScope(cloudKey) { canReview() && conversationPreview?.first == row.id } }
             if (cloudKey != null) TextButton(enabled = !busy, onClick = {
+                explanation = null
                 loadArchive({ store, _, _ -> store.personalImpactReview(row.id, cloudKey, row.arrivedAt) }) {
+                    impactSettings = it.first
                     if (it.first.collect || it.second != null) {
                         impactFeedback = it.second
                         pastImpact = it.third
                         impactMessage = row.id
                     } else {
-                        impactSettings = it.first
                         validationOpen = true
                     }
                 }
@@ -1584,20 +1613,20 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 18.dp)) {
             item {
                 GuardianCard("Monitored Contacts") {
-                    Text("Choose individual conversations to capture. Keep this screen open and ask the contact to send a message. Detection runs for 90 seconds and shows matching contact names without retaining message text.", color = GuardianMuted)
+                    Text("Choose individual conversations to capture. Keep this screen open and ask the contact to send a message. Detection runs for 90 seconds and shows matching contact names without retaining message text.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { GuardianCapture.startContactDiscovery() }) { Text("Detect incoming contacts for 90 seconds") }
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }
             items(available, key = { it.key.toString() }) { candidate ->
                 GuardianCard(if (showSenders) candidate.name else "Detected conversation") {
-                    Text(appLabel(candidate.key), color = GuardianMuted)
+                    Text(appLabel(candidate.key), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(enabled = !busy, onClick = { saveContact(candidate.key, candidate) }) { Text("Monitor this conversation") }
                 }
             }
             items(contacts, key = { it.key.toString() }) { entry ->
                 GuardianCard(if (showSenders) entry.name else "Monitored conversation") {
-                    Text(appLabel(entry.key), color = GuardianMuted)
+                    Text(appLabel(entry.key), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LauncherToggle("Monitoring enabled", entry.enabled) {
                         saveContact(entry.key, entry.copy(enabled = it))
                     }
@@ -1613,7 +1642,7 @@ class GuardianInboxActivity : ComponentActivity() {
                     LauncherToggle("Hold uncertain messages for four hours", entry.holdUncertain) {
                         saveContact(entry.key, entry.copy(holdUncertain = it))
                     }
-                    Text("Sensitivity · ${entry.sensitivity.label}", color = GuardianMuted)
+                    Text("Sensitivity · ${entry.sensitivity.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(enabled = !busy, onClick = {
                         val levels = GuardianSensitivity.entries
                         saveContact(entry.key, entry.copy(sensitivity = levels[(entry.sensitivity.ordinal + 1) % levels.size]))
@@ -1674,12 +1703,12 @@ class GuardianInboxActivity : ComponentActivity() {
 @Composable
 internal fun GuardianCooldownCopy(availableAfter: Long?, potentiallyUpsetting: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("Message protected", style = MaterialTheme.typography.titleMedium, color = GuardianPrimary)
+        Text("Message protected", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(if (potentiallyUpsetting) "Potentially upsetting content is cooling down."
-            else "Message preview is cooling down.", color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+            else "Message preview is cooling down.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (availableAfter != null) {
             val deadline = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(availableAfter))
-            Text("Preview available after $deadline", color = GuardianPrimary, style = MaterialTheme.typography.labelLarge)
+            Text("Preview available after $deadline", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -1695,25 +1724,25 @@ internal fun GuardianConversationCard(
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             val timestamp = DateFormat.getDateTimeInstance().format(Date(row.arrivedAt))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Incoming message", color = GuardianMuted, style = MaterialTheme.typography.labelLarge)
-                Text(timestamp, color = GuardianMuted, style = MaterialTheme.typography.labelLarge)
+                Text("Incoming message", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Text(timestamp, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
             }
             if (row.section == GuardianInboxSection.COOLING) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.Lock, null, tint = GuardianAmber, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Lock, null, tint = guardianCaution, modifier = Modifier.size(20.dp))
                     GuardianCooldownCopy(row.availableAfter, row.assessment == GuardianAssessment.UPSETTING)
                 }
                 return@Column
             }
             Text(row.originalAssessment?.let { "Original Guardian assessment · ${it.label}" }
-                ?: "Assessment pending", color = GuardianMuted)
+                ?: "Assessment pending", color = MaterialTheme.colorScheme.onSurfaceVariant)
             row.assessment?.takeIf { it != row.originalAssessment }?.let {
-                Text("Guardian reassessment · ${it.label}", color = GuardianMuted)
+                Text("Guardian reassessment · ${it.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(if (row.reviewed) "Reviewed" else "Review pending", color = GuardianMuted)
+            Text(if (row.reviewed) "Reviewed" else "Review pending", color = MaterialTheme.colorScheme.onSurfaceVariant)
             row.ownerLabel?.let {
                 val label = if (it == GuardianAssessment.LOW_RISK) "Not upsetting" else "Upsetting"
-                Text("Your training label · $label · Saved for future local assessment", color = GuardianMuted)
+                Text("Your training label · $label · Saved for future local assessment", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (preview == null) {
                 val patterns = row.patterns
@@ -1721,17 +1750,17 @@ internal fun GuardianConversationCard(
                     patterns == null -> Text("Pre-read pattern assessment is unavailable for this capture.")
                     patterns.isEmpty() -> Text("No supported pattern cues detected. Context may change the interpretation.")
                     else -> {
-                        Text("Possible patterns · " + patterns.joinToString { it.label }, color = GuardianAmber)
+                        Text("Possible patterns · " + patterns.joinToString { it.label }, color = guardianCaution)
                         Text("Local wording cues suggest these patterns. Context may change the interpretation.")
                     }
                 }
-                Text("Preview hidden until you review it.", color = GuardianMuted)
+                Text("Preview hidden until you review it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = onReview, enabled = !busy) { Text("Review message") }
             } else {
-                Text(preview, color = GuardianPrimary, style = MaterialTheme.typography.bodyLarge)
+                Text(preview, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                 val patterns = remember(preview) { recogniseNovaBrainPatterns(preview) }
                 if (patterns.isNotEmpty()) {
-                    Text("Possible patterns · " + patterns.joinToString { it.label }, color = GuardianMuted)
+                    Text("Possible patterns · " + patterns.joinToString { it.label }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 var proposedLabel by remember(row.id, preview, row.ownerLabel) {
@@ -1746,7 +1775,7 @@ internal fun GuardianConversationCard(
                         }, label = { Text("Not Upsetting") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = androidx.compose.ui.graphics.Color(0xFF136345),
-                            selectedLabelColor = GuardianPrimary,
+                            selectedLabelColor = androidx.compose.ui.graphics.Color.White,
                         ))
                     FilterChip(selected = (proposedLabel ?: row.ownerLabel) == GuardianAssessment.UPSETTING, enabled = !busy,
                         onClick = {
@@ -1755,7 +1784,7 @@ internal fun GuardianConversationCard(
                         }, label = { Text("Upsetting") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = androidx.compose.ui.graphics.Color(0xFF962C42),
-                            selectedLabelColor = GuardianPrimary,
+                            selectedLabelColor = androidx.compose.ui.graphics.Color.White,
                         ))
                 }
                 if (row.ownerLabel != null) {

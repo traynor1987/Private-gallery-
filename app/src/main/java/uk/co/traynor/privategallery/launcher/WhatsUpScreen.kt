@@ -14,9 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -131,7 +130,7 @@ internal fun WhatsUpScreen(
         val split = availableWidth >= 600.dp && !showOverview
         Row(Modifier.fillMaxSize()) {
             if (split || thread == null) {
-                val panel = if (split) Modifier.width((availableWidth * .38f).coerceIn(228.dp, 340.dp))
+                val panel = if (split) Modifier.width((availableWidth * .42f).coerceIn(282.dp, 376.dp))
                     else Modifier.weight(1f)
                 WhatsUpList(
                     entries.filter { it.accountBucket() == selectedAccount },
@@ -211,20 +210,93 @@ private fun WhatsUpList(
     onSettings: () -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier.fillMaxHeight()) {
-        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp)) {
+    val colors = MaterialTheme.colorScheme
+    var query by remember(selectedAccount, showOverview) { mutableStateOf<String?>(null) }
+    var filter by remember(selectedAccount, showOverview) { mutableStateOf(WhatsUpFilter.ALL) }
+    var filtering by remember(selectedAccount, showOverview) { mutableStateOf(false) }
+    val term = query.orEmpty().trim()
+    val shown = remember(entries, term, filter, trusted) {
+        entries.filter { entry ->
+            (term.isEmpty() || entry.title.contains(term, ignoreCase = true)) && when (filter) {
+                WhatsUpFilter.ALL -> true
+                WhatsUpFilter.NEW -> entry.unreadCount > 0
+                WhatsUpFilter.TRUSTED -> entry.trustKeys.any(trusted::contains)
+                WhatsUpFilter.GROUPS -> entry.key.group == true
+            }
+        }
+    }
+    val scope = rememberCoroutineScope()
+    BackHandler((query != null || filtering) && selectedThread == null) {
+        if (filtering) filtering = false else query = null
+    }
+    Column(modifier.fillMaxHeight().background(whatsUpBackground())) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("What’s Up", Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium)
+                WhatsUpMark(Modifier.size(42.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("What’s Up", Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (showOverview) "Your captured activity" else "Captured on this device",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+                if (!showOverview) IconButton(onClick = { query = if (query == null) "" else null }) {
+                    if (query == null) Icon(Icons.Outlined.Search, "Search conversations")
+                    else Icon(Icons.Outlined.Close, "Close search")
+                }
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "What’s Up settings") }
             }
-            Text(if (showOverview) "Your captured activity" else "Incoming messages captured on this device",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !showOverview, onClick = { onOverview(false) }, label = { Text("Conversations") })
-                FilterChip(selected = showOverview, onClick = { onOverview(true) }, label = { Text("Overview") })
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceContainerLow).padding(3.dp)) {
+                for (overview in listOf(false, true)) {
+                    val selected = overview == showOverview
+                    val label = if (overview) "Overview" else "Conversations"
+                    Surface(selected = selected, onClick = { onOverview(overview) }, shape = CircleShape,
+                        modifier = Modifier.weight(if (overview) .45f else .55f),
+                        border = if (selected) BorderStroke(1.dp, colors.primary.copy(alpha = .55f)) else null,
+                        color = if (selected) colors.primaryContainer else Color.Transparent,
+                        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                        BoxWithConstraints(contentAlignment = Alignment.Center) {
+                            val roomy = maxWidth >= 145.dp
+                            Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (roomy) Icon(if (overview) Icons.Outlined.GridView else Icons.Outlined.ChatBubbleOutline,
+                                    null, Modifier.size(16.dp))
+                                Text(label, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
             }
-            WhatsUpAccountChips(accounts, selectedAccount, onAccount)
+            FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                accounts.forEach { account -> WhatsUpAccountChip(account, selectedAccount, onAccount) }
+                if (!showOverview) {
+                    FilterChip(selected = filter != WhatsUpFilter.ALL, onClick = { filtering = !filtering },
+                        shape = CircleShape, label = { Text(filter.label) },
+                        trailingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("whats-up-filter"))
+                }
+            }
+            // A focusable popup would suspend the authenticated reader.
+            if (filtering) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (option in WhatsUpFilter.entries) {
+                    FilterChip(selected = option == filter, label = { Text(option.label) },
+                        modifier = Modifier.testTag("whats-up-filter-${option.name}"), onClick = {
+                            filter = option
+                            filtering = false
+                            scope.launch { state.scrollToItem(0) }
+                        })
+                }
+            }
+            query?.let { value ->
+                OutlinedTextField(value, {
+                    query = it.take(100)
+                    scope.launch { state.scrollToItem(0) }
+                }, singleLine = true,
+                    label = { Text("Search by conversation name") },
+                    modifier = Modifier.fillMaxWidth().testTag("whats-up-search"))
+            }
         }
         failure?.let { WhatsUpError(it) }
         if (showOverview) {
@@ -232,46 +304,68 @@ private fun WhatsUpList(
             return@Column
         }
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("whats-up-conversations"),
-            contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(entries, key = { it.stableId }) { entry ->
-                val colors = MaterialTheme.colorScheme
-                Row(Modifier.fillMaxWidth()
-                    .background(if (selectedThread == entry.key) colors.secondaryContainer else colors.surface)
-                    .clickable { onSelect(entry) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WhatsUpAvatar(entry)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(entry.preview ?: "Hidden message",
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (entry.trustKeys.any { it in trusted }) Text("Trusted contact", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (dateOf(entry.messageAt) == LocalDate.now()) timeOf(entry.messageAt)
-                            else dateLabel(dateOf(entry.messageAt)), color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall)
-                        if (entry.unreadCount > 0) {
-                            Surface(shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary) {
-                                Text("${entry.unreadCount} new", Modifier.defaultMinSize(minWidth = 18.dp)
-                                    .padding(horizontal = 5.dp, vertical = 2.dp).testTag("whats-up-unread-count"),
+            contentPadding = PaddingValues(start = 9.dp, end = 9.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(shown, key = { it.stableId }) { entry ->
+                val selected = selectedThread == entry.key
+                val trustColor = if (colors.surface.luminance() < .35f) Color(0xFF89EFC0) else Color(0xFF086647)
+                Surface(onClick = { onSelect(entry) }, shape = RoundedCornerShape(18.dp),
+                    color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+                    border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = .4f))) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        WhatsUpAvatar(entry)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (entry.preview == null) Icon(Icons.Outlined.Lock, null, Modifier.size(13.dp), tint = colors.onSurfaceVariant)
+                                Text(entry.preview ?: "Hidden message", style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (entry.trustKeys.any { it in trusted }) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = trustColor)
+                                    Text("Trusted contact", color = trustColor, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(if (dateOf(entry.messageAt) == LocalDate.now()) timeOf(entry.messageAt)
+                                else dateLabel(dateOf(entry.messageAt)), color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall)
+                            if (entry.unreadCount > 0) {
+                                Surface(shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary) {
+                                    Text("${entry.unreadCount} new", Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .testTag("whats-up-unread-count"), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Surface(shape = CircleShape, color = colors.surfaceContainerHigh) {
+                                Text("${entry.count} total", Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .testTag("whats-up-total-count"), color = colors.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Text("${entry.count} total", Modifier.testTag("whats-up-total-count"),
-                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = colors.outlineVariant)
             }
-            if (entries.isEmpty()) item {
-                Text("No captured conversations", Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (shown.isEmpty()) item {
+                Text(if (entries.isEmpty()) "No captured conversations" else "No matching conversations",
+                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
     }
+}
+
+private enum class WhatsUpFilter(val label: String) {
+    ALL("All"), NEW("New"), TRUSTED("Trusted"), GROUPS("Groups")
+}
+
+@Composable
+private fun WhatsUpAccountChip(account: String, selected: String, onAccount: (String) -> Unit) {
+    FilterChip(selected = account == selected, onClick = { onAccount(account) }, shape = CircleShape,
+        label = { Text(accountLabel(account, short = true)) })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -279,8 +373,7 @@ private fun WhatsUpList(
 private fun WhatsUpAccountChips(accounts: List<String>, selected: String, onAccount: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         accounts.forEach { account ->
-            FilterChip(selected = account == selected, onClick = { onAccount(account) },
-                label = { Text(accountLabel(account, short = true)) })
+            WhatsUpAccountChip(account, selected, onAccount)
         }
     }
 }
@@ -435,6 +528,7 @@ private fun WhatsUpOverviewCount(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhatsUpThread(
     thread: WhatsUpConversationEntry,
@@ -473,7 +567,7 @@ private fun WhatsUpThread(
                     style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (thread.trustKeys.isNotEmpty()) {
                 FilterChip(selected = trusted, onClick = { onTrust(!trusted) },
                     label = { Text(if (trusted) "Trusted contact" else "Trust contact") })
@@ -484,7 +578,10 @@ private fun WhatsUpThread(
             }
             val showing = revealed != null || (!concealed && eligible.any { it.id in bodies })
             val conceal = showing && !canShowMore
-            TextButton(onClick = { onConcealThread(conceal) }, enabled = showing || canShowMore) {
+            FilledTonalButton(onClick = { onConcealThread(conceal) }, enabled = showing || canShowMore,
+                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Icon(if (conceal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(if (conceal) "Conceal all" else "Reveal all")
             }
         }
@@ -559,7 +656,7 @@ private fun MessageBubble(
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
-        shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
+        shape = RoundedCornerShape(topStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (revealed != null) colors.primary else colors.outlineVariant),
         color = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest,
         contentColor = if (hidden) colors.onSecondaryContainer else colors.onSurface,
@@ -611,11 +708,13 @@ private fun WhatsUpAvatar(entry: WhatsUpConversationEntry) {
     }
     val colors = MaterialTheme.colorScheme
     Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = colors.secondaryContainer,
+        border = BorderStroke(1.dp, if (entry.key.group == true) colors.tertiary else colors.primary),
         contentColor = colors.onSecondaryContainer) {
         Box(contentAlignment = Alignment.Center) {
             val bitmap = picture
             if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize().clip(CircleShape),
                 contentScale = ContentScale.Crop)
+            else if (entry.key.group == true) Icon(Icons.Outlined.Groups, null, Modifier.size(22.dp))
             else Text(entry.avatarInitials ?: "?", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }

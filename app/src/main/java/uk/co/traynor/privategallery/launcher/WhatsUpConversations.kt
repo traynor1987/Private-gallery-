@@ -127,7 +127,7 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
     fun key(row: GuardianInboxRow, account: String?): WhatsUpConversationKey {
         val thread = row.conversation
             ?.takeIf { it.app.isNotBlank() && it.profile >= 0 && it.conversation.isNotBlank() &&
-                !it.conversation.startsWith("notification:") }
+                (!it.conversation.startsWith("notification:") || observedDirect(row) != null) }
             ?: return WhatsUpConversationKey(null, account, isolatedId = row.id)
         val id = thread.conversation
         if (id.guardianStablePersonId() && row.whatsUpIdentity?.group != true) {
@@ -171,10 +171,14 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
         val witness = row.whatsUpIdentity?.takeIf { !it.group } ?: return null
         return witness.directAliases.takeIf {
             it.isNotEmpty() && it.size <= 2 && it.all(String::guardianStablePersonId) &&
-                (id.startsWith("shortcut:") || id in it)
+                (id.startsWith("shortcut:") || id in it ||
+                    (id.startsWith("notification:") && row.captureAccount in whatsUpAccounts))
         }
     }
 }
+
+// Presentation only. A notification title, with or without its count, is never a join key.
+private val whatsUpSummaryCount = Regex("""(?i)\s+\(\s*[0-9]{1,6}\s+(?:new\s+)?messages?\s*\)$""")
 
 private fun whatsUpEntry(
     key: WhatsUpConversationKey, captures: List<GuardianInboxRow>, aliases: WhatsUpAliases,
@@ -193,7 +197,8 @@ private fun whatsUpEntry(
     }.sortedWith(whatsUpMessageOrder)
     val newest = messages.last()
     val name = if (showSenders) messages.asReversed().firstNotNullOfOrNull {
-        (if (key.group == true) it.whatsUpIdentity?.groupName else it.senderName)?.takeIf(String::isNotBlank)
+        (if (key.group == true) it.whatsUpIdentity?.groupName else it.senderName)
+            ?.trim()?.replace(whatsUpSummaryCount, "")?.takeIf(String::isNotBlank)
     } else null
     val initials = name?.split(whatsUpSpaces)?.take(2)?.mapNotNull { word ->
         word.codePoints().findFirst().takeIf { it.isPresent }?.asInt?.let(Character::toUpperCase)

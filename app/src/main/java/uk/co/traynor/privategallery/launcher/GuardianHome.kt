@@ -1,8 +1,12 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.app.NotificationManager
+import uk.co.traynor.privategallery.ui.currentNovaAppearance
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -114,7 +118,6 @@ internal fun GuardianHomeSettings(
                         Text("Call Shield")
                     }
                     TextButton(onClick = onDiagnostics) { Text("Guardian Health and Diagnostics") }
-                    NovaBrainKnowledgeCard()
                 }
             }
             LauncherToggle("Show Sanctuary Countdown", options.countdown) { onChange(options.copy(countdown = it)) }
@@ -190,7 +193,7 @@ internal fun GuardianHome(
     }
 
     GuardianTheme {
-        Surface(Modifier.fillMaxSize().testTag("launcher-guardian-home"), color = GuardianNavy, contentColor = GuardianPrimary) {
+        Surface(Modifier.fillMaxSize().testTag("launcher-guardian-home"), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 val spacing = if (maxWidth < 360.dp) 12.dp else 16.dp
                 Column(
@@ -203,24 +206,20 @@ internal fun GuardianHome(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Shield, null, Modifier.size(28.dp), tint = GuardianBlue)
+                        GuardianShieldMark()
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("Nova Guardian", Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineSmall)
-                            Text("Powered by Sanctuary", color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                            Text("Powered by Sanctuary", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
-                        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, "Settings", tint = GuardianMuted) }
+                        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
 
-                    if (activity != null) OutlinedButton(
-                        onClick = { activity.startActivity(GuardianInboxActivity.safeNotificationsIntent(activity)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Inbox, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Safe Notifications Centre")
-                    }
-                    NovaBrainKnowledgeCard()
+                    if (activity != null) GuardianTabs("Guardian", listOf(
+                        "Guardian" to { openInbox(GuardianInboxSection.READY) },
+                        "Learning" to { GuardianInboxActivity.openPersonalImpact(activity) },
+                        "Archive" to { openInbox(GuardianInboxSection.HISTORY) },
+                    ))
 
                     val protection = when {
                         sanctuary == null -> "Protection inactive"
@@ -229,16 +228,16 @@ internal fun GuardianHome(
                         else -> "Active"
                     }
                     val active = sanctuary != null && !sanctuary.paused
-                    GuardianCard("Sanctuary", badge = protection, badgeColor = if (active) GuardianMint else GuardianMuted) {
+                    GuardianCard("Sanctuary", badge = protection, badgeColor = if (active) guardianPositive else MaterialTheme.colorScheme.onSurfaceVariant) {
                         if (sanctuary != null && options.countdown) {
                             val seconds = sanctuary.remainingMillis.coerceAtLeast(0L) / 1000L
                             val duration = String.format(java.util.Locale.getDefault(), "%d:%02d:%02d remaining",
                                 seconds / 3600, seconds / 60 % 60, seconds % 60)
-                            GuardianLine(Icons.Outlined.AccessTime, duration, GuardianBlue)
+                            GuardianLine(Icons.Outlined.AccessTime, duration, MaterialTheme.colorScheme.primary)
                         }
                         if (active) {
                             Text("Main WhatsApp · ${rule(main)}   •   Friends · ${rule(friends)}",
-                                color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                         TextButton(onClick = onSanctuary, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Text("Open Sanctuary")
@@ -250,11 +249,11 @@ internal fun GuardianHome(
                             Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(spacing),
                         ) {
-                            if (options.ready) GuardianMessageTile("Ready to Read", counts?.ready, Icons.Outlined.Inbox, GuardianMint,
+                            if (options.ready) GuardianMessageTile("Ready to Read", counts?.ready, Icons.Outlined.Inbox, guardianPositive,
                                 Modifier.weight(1f).fillMaxHeight().testTag("guardian-ready-tile")) {
                                 openInbox(GuardianInboxSection.READY)
                             }
-                            if (options.cooling) GuardianMessageTile("Cooling Down", counts?.cooling, Icons.Outlined.Lock, GuardianAmber,
+                            if (options.cooling) GuardianMessageTile("Cooling Down", counts?.cooling, Icons.Outlined.Lock, guardianCaution,
                                 Modifier.weight(1f).fillMaxHeight().testTag("guardian-cooling-tile")) {
                                 openInbox(GuardianInboxSection.COOLING)
                             }
@@ -264,25 +263,33 @@ internal fun GuardianHome(
                     val learning = capture.learningCount
                     GuardianCard("Guardian assessment", badge = "Local estimates") {
                         if (counts == null) {
-                            Text(if (capture.busy) "Checking archive…" else "Archive counts unavailable", color = GuardianMuted)
+                            Text(if (capture.busy) "Checking archive…" else "Archive counts unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             Text("${counts.total} messages retained", style = MaterialTheme.typography.titleMedium)
                             Text("${counts.pending} awaiting analysis · ${counts.protected} protected · ${counts.history} in history",
-                                color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             if (counts.protected > 0) {
                                 TextButton(onClick = { openInbox(GuardianInboxSection.PROTECTED) }) {
                                     Text("Review protected messages")
                                 }
                             }
                         }
-                        Text(when {
-                            learning == null -> "Nova Brain could not verify the local example store."
-                            learning == 0 -> "Teach Nova Brain a few examples to personalise local estimates."
-                            else -> "Nova Brain compares messages with your approved examples. You control review and holds."
-                        }, color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = GuardianBorder)
-                        GuardianLine(Icons.Outlined.Lock, "Guardian previews are hidden. Samsung notification previews are separate.", GuardianBlue)
+                        TextButton(onClick = { openInbox(GuardianInboxSection.READY) }) {
+                            Text("Review messages")
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        GuardianLine(Icons.Outlined.Lock, "Guardian previews are hidden. Samsung notification previews are separate.", MaterialTheme.colorScheme.primary)
                     }
+
+                    if (activity != null) OutlinedButton(
+                        onClick = { activity.startActivity(GuardianInboxActivity.safeNotificationsIntent(activity)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Inbox, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Safe Notifications Centre")
+                    }
+
 
                     if (options.health) {
                         val profileStatus = when {
@@ -369,13 +376,13 @@ private fun guardianHealthTime(at: Long?): String = at?.let {
 internal fun GuardianCard(
     title: String,
     badge: String? = null,
-    badgeColor: Color = GuardianMuted,
+    badgeColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
         colors = guardianCardColors(),
-        border = BorderStroke(1.dp, GuardianBorder.copy(alpha = .45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -396,16 +403,19 @@ internal fun GuardianCard(
 private fun GuardianMessageTile(
     title: String, count: Int?, icon: ImageVector, accent: Color, modifier: Modifier, onOpen: () -> Unit,
 ) {
+    val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
     Card(
         onClick = onOpen, modifier = modifier.heightIn(min = 104.dp), shape = RoundedCornerShape(22.dp),
         colors = guardianCardColors(),
-        border = BorderStroke(1.dp, GuardianBorder.copy(alpha = .45f)),
+        border = BorderStroke(1.dp, if (premium) accent.copy(alpha = .64f) else MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxSize().then(if (premium) Modifier.background(Brush.linearGradient(
+            listOf(accent.copy(alpha = .16f), Color.Transparent, accent.copy(alpha = .09f))
+        )) else Modifier).padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(22.dp), tint = accent)
             Text(count?.toString() ?: "Unavailable",
                 style = if (count == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = GuardianMuted)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -415,7 +425,7 @@ private fun GuardianHealthLine(label: String, value: String, verified: Boolean =
     GuardianLine(
         if (verified) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
         "$label · $value",
-        if (verified) GuardianMint else GuardianMuted,
+        if (verified) guardianPositive else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

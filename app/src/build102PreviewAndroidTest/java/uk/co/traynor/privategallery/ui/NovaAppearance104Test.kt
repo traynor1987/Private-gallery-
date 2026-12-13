@@ -1,6 +1,14 @@
 package uk.co.traynor.privategallery.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.view.WindowManager
+import java.io.File
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +59,7 @@ class NovaAppearance104Test {
                 }
             }
             compose.runOnIdle { assertEquals(novaColorScheme(NovaAppearanceStyle.PREMIUM, true).surface, surface) }
+            capture("appearance-premium")
             compose.onNodeWithText("Light").performClick()
             compose.runOnIdle { assertEquals(novaColorScheme(NovaAppearanceStyle.PREMIUM, false).surface, surface) }
             compose.onNodeWithText("Dark").performClick()
@@ -61,8 +70,31 @@ class NovaAppearance104Test {
                 assertEquals("classic", prefs.getString("appearance", null))
                 assertEquals("dark", prefs.getString("mode", null))
             }
+            capture("appearance-classic")
         } finally {
             check(prefs.edit().putString("appearance", oldStyle).putString("mode", oldMode).commit())
         }
+    }
+
+    private fun capture(name: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val args = InstrumentationRegistry.getArguments()
+        if (args.getString("novaosBuild102Preview") != "true") return
+        val context = instrumentation.targetContext
+        check(Build.VERSION.SDK_INT == 37 && context.packageName == "uk.co.traynor.privategallery.hiddenprototype")
+        check(context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode == 104L)
+        val emulator = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("getprop ro.kernel.qemu"),
+        ).bufferedReader().use { it.readText().trim() }
+        check(emulator == "1")
+        compose.runOnIdle {
+            check(compose.activity.hasWindowFocus() &&
+                compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
+        }
+        val root = File(checkNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
+        val target = File(root, "$name.png")
+        check(!target.exists())
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 }

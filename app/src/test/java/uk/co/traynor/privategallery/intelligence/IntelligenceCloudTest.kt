@@ -78,4 +78,38 @@ class IntelligenceCloudTest {
         }.failure)
         assertEquals(1, sent)
     }
+
+    @Test fun interruptedRequestsKeepOneLedgerIdentityAndNeverFollowAChangedServer() {
+        val submitted = mutableListOf<String>()
+        val question = IntelligenceQuestion("What is a haiku?")
+        val client = IntelligenceCloud(get = { status().http() }, post = { _, bytes, check ->
+            check()
+            submitted += JSONObject(bytes.decodeToString()).getString("request_id")
+            if (submitted.size == 1) throw IOException("Lost response")
+            BrainResponse(409, byteArrayOf())
+        })
+        fun submit(config: NovaBrainConfiguration) = IntelligenceRequest(question).execute({ config }, { true }, client)
+        assertFalse(submit(configuration).cloud)
+        assertEquals(listOf(question.id), submitted)
+        assertEquals(CloudFailure.ALREADY_RESERVED.userMessage, submit(configuration).answer)
+        assertFalse(submit(configuration.copy(origin = "https://changed.example")).cloud)
+        assertEquals(listOf(question.id, question.id), submitted)
+    }
+
+    @Test fun cancellationAndRevocationPreventDispatchAndLatePublication() {
+        val question = IntelligenceQuestion("Synthetic question")
+        val cancelled = IntelligenceRequest(question)
+        cancelled.cancel()
+        assertThrows(CancellationException::class.java) { cancelled.execute({ error("No access") }, { true }) }
+        var allowed = true
+        val client = IntelligenceCloud(get = { status().http() }, post = { _, _, authorise ->
+            authorise()
+            allowed = false
+            status().put("source", "assistant_prediction").put("request_id", question.id)
+                .put("provider_billing_verified", false).put("answer", "Late answer").http()
+        })
+        assertThrows(CancellationException::class.java) {
+            IntelligenceRequest(question).execute({ configuration }, { allowed }, client)
+        }
+    }
 }

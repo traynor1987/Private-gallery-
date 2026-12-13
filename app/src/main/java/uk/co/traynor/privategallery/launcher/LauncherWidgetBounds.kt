@@ -22,11 +22,17 @@ internal class LauncherWidgetBounds(context: Context, info: AppWidgetProviderInf
         private val resizable: Boolean,
         private val padding: Int,
     ) {
-        private val minimum = if (resizable && minResize > 0) minResize else initial
-        private val maximum = maxResize.takeIf { resizable && it > 0 && it >= minimum }
+        // A fixed axis is not permission to stretch the provider across an oversized legacy
+        // footprint. Centre its requested content plus native padding in that footprint.
+        private val minimum = (if (resizable && minResize > 0) minResize else initial).coerceAtLeast(1)
+        private val maximum = when {
+            !resizable -> initial.takeIf { it > 0 }
+            maxResize >= minimum -> maxResize
+            else -> null
+        }
 
         fun hostSize(available: Int): Int {
-            val content = (available - padding).coerceIn(minimum.coerceAtLeast(1), maximum ?: Int.MAX_VALUE)
+            val content = (available - padding).coerceIn(minimum, maximum ?: Int.MAX_VALUE)
             return content + padding
         }
 
@@ -34,12 +40,12 @@ internal class LauncherWidgetBounds(context: Context, info: AppWidgetProviderInf
             fun cells(content: Int) = ceil((content + padding) / cellPixels).toInt().coerceAtLeast(1)
             val first = cells(minimum)
             // The last cell can be partly occupied when the provider's maximum falls between cells.
-            val last = maximum?.let { minOf(count, cells(it)) } ?: count
+            val last = maximum?.takeIf { resizable }?.let { minOf(count, cells(it)) } ?: count
             if (saved != null && !resizable) return listOf(saved)
-            if (last < first) return listOfNotNull(saved)
+            if (last < first) return emptyList()
             val preferred = maxOf(cells(initial), target).coerceIn(first, last)
             if (!resizable) return listOf(preferred)
-            return (listOf(saved ?: preferred) + (first..last)).distinct()
+            return (listOf(saved?.takeIf { it in first..last } ?: preferred) + (first..last)).distinct()
         }
     }
 }

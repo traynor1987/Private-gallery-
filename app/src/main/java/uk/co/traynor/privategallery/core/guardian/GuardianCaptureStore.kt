@@ -250,6 +250,26 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         return ConversationImpactReport(group, capturedAt, row.getLong("savedAt"), PersonalImpact.decode(row))
     }
 
+    fun impactAdvice(id: String, days: Int, now: GuardianInboxClock): List<String> = synchronized(lock) {
+        val source = retainedRows(days, now.wall).firstOrNull {
+            it.optString("id") == id && !it.optBoolean("deleted")
+        } ?: return@synchronized emptyList()
+        val row = inboxRow(source, now, days)
+        if (row.remainingMillis > 0 || row.section == GuardianInboxSection.COOLING) return@synchronized emptyList()
+        val key = row.conversation ?: return@synchronized emptyList()
+        val rows = readImpact(impactArchive(), now.wall)
+        personalImpactAdvice(impactSettings(rows.firstOrNull()),
+            rows.drop(1).filterNot { it.optString("messageId") == id }.mapNotNull(::conversationImpactReport),
+            impactGroup(key), row.arrivedAt)
+    }
+
+    fun impactLearningSettings(): Pair<PersonalImpactSettings, List<String>> = synchronized(lock) {
+        val rows = readImpact(impactArchive(), System.currentTimeMillis())
+        val settings = impactSettings(rows.firstOrNull())
+        val included = rows.drop(1).mapNotNull(::conversationImpactReport).map { it.feedback }.filterNot { it.excluded }
+        settings to personalImpactSuggestions(settings, summarizePersonalImpact(included))
+    }
+
     fun personalImpactReview(id: String, conversation: GuardianConversationKey, capturedAt: Long): Triple<PersonalImpactSettings, PersonalImpact?, MessageImpact?> =
         synchronized(lock) {
             val now = System.currentTimeMillis()
@@ -751,7 +771,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }
             val conversation = row.conversation
             val repost = if (conversation?.app == GUARDIAN_WHATSAPP &&
-                (conversation.conversation.guardianStablePersonId() || conversation.conversation.startsWith("shortcut:"))) {
+                (conversation.conversation.guardianStablePersonId() || conversation.conversation.startsWith("shortcut:") ||
+                    (conversation.conversation.startsWith("notification:") && identity?.group == false &&
+                        identity.directAliases.isNotEmpty()))) {
                 val fields = JSONArray().put(row.time).put(stored.getString("sender")).put(stored.getString("text"))
                 fingerprint(fields.toString().toByteArray(Charsets.UTF_8))
             } else null

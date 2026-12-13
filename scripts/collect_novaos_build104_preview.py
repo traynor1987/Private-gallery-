@@ -13,6 +13,9 @@ PACKAGE = "uk.co.traynor.privategallery.launcher"
 SYSTEMS = "uk.co.traynor.privategallery.novaos2"
 LAUNCHER_TEST = f"{PACKAGE}.NovaOsBuild102PreviewTest"
 SNAPSHOT_TESTS = {
+    "uk.co.traynor.privategallery.ui.NovaAppearance104Test#switchesSharedTokensWithoutChangingHomeAndPersistsChoice",
+    "uk.co.traynor.privategallery.home2.SanctuaryAppearance104Test#savedGamingDurationAndActiveSession",
+    f"{PACKAGE}.WhatsUpLauncherTest#guardianDashboardAndInbox",
     f"{PACKAGE}.WhatsUpLauncherTest#notificationSwipeOpensAuthenticatedCentre",
     f"{PACKAGE}.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference",
     f"{PACKAGE}.NovaLauncher103GridTest#coverTopRowAndPageDrag",
@@ -26,7 +29,12 @@ SNAPSHOT_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
 }
 FUNCTIONAL_TESTS = {
-    "uk.co.traynor.privategallery.ui.NovaAppearance104Test#switchesSharedTokensWithoutChangingHomeAndPersistsChoice",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceWorkspaceTest#savedChatsAreIsolatedAndRemainManageableAfterReopen",
+    f"{PACKAGE}.WhatsUpLauncherTest#brandedAuthenticationSearchAndAccountFilters",
+    f"{PACKAGE}.WhatsUpLauncherTest#messagingStyleIdentityReconcilesOnlyWitnessedDirectMessages",
     f"{PACKAGE}.LauncherThemesStudioUiTest#innerHomeRendersAllThreeThemesAndRetainsAppearanceOnWindowResize",
     f"{PACKAGE}.LauncherLibrary73UiTest#coverRanksXFirstAndSubmitsTheBestAllowedSearchResult",
     f"{PACKAGE}.LauncherHomeLibraryPager73UiTest#coverSwipesAcrossEveryHomePageBeforeLibraryAndBack",
@@ -64,6 +72,9 @@ CAPTURES = {
     "inner-dark": 790,
 }
 ADDITIONAL_CAPTURES = (
+    "appearance-premium", "appearance-classic",
+    "sanctuary-selector", "sanctuary-active", "cover-guardian-dashboard", "cover-guardian-inbox",
+    "widget-cover-handles", "widget-cover-live", "widget-inner-handles", "widget-inner-live",
     "cover-before-reveal", "cover-after-reveal-before-conceal", "cover-after-conceal",
     "cover-trusted-history-and-new", "cover-opening-settings", "grid-cover-before",
     "grid-cover-top-row", "grid-inner-before", "grid-inner-top-row", "widget-before",

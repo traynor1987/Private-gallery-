@@ -132,7 +132,8 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                     modifier = Modifier.heightIn(min = 52.dp)) { Text("Leave Driving Mode") }
             }
             Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.primaryContainer) {
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         val mph = location.speed?.mph(now)
@@ -225,6 +226,7 @@ private fun DrivingTile(slot: WorkingShortcut, app: LauncherApp?, enabled: Boole
     }
     Surface(onClick = open, enabled = enabled, shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.testTag("driving-shortcut-${slot.name.lowercase()}")) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp).heightIn(min = 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -25,6 +25,7 @@ internal fun PersonalImpactDialog(
     onDelete: () -> Unit,
     onClose: () -> Unit,
     evidenceOnly: Boolean = false,
+    canCollect: Boolean = true,
 ) {
     var feedback by remember(existing) { mutableStateOf(existing ?: PersonalImpact()) }
     GuardianAlertDialog(
@@ -32,7 +33,8 @@ internal fun PersonalImpactDialog(
         title = { Text("Personal impact") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text("Your answers stay on this device. Each question is optional.")
+                Text(if (canCollect) "Your answers stay on this device. Each question is optional."
+                    else "Collection is off. You can review or delete this feedback. Enable collection in Learning to edit it.")
                 pastImpact?.let {
                     val label = when (it) {
                         MessageImpact.UPSETTING -> "upsetting"
@@ -42,31 +44,31 @@ internal fun PersonalImpactDialog(
                     Text("Most of your previous included reports for this conversation were $label.")
                 }
                 ImpactQuestion("How did that message actually feel?", MessageImpact.entries.zip(
-                    listOf("Upsetting", "Neutral", "Completely fine")), feedback.impact, busy) {
+                    listOf("Upsetting", "Neutral", "Completely fine")), feedback.impact, busy || !canCollect) {
                     feedback = feedback.copy(impact = it)
                 }
                 ImpactQuestion("Was Guardian's warning helpful?", WarningHelp.entries.zip(
-                    listOf("Yes", "No", "Unsure")), feedback.warning, busy) {
+                    listOf("Yes", "No", "Unsure")), feedback.warning, busy || !canCollect) {
                     feedback = feedback.copy(warning = it)
                 }
                 ImpactQuestion("Did waiting before responding help?", WaitingOutcome.entries.zip(
-                    listOf("I felt better", "No difference", "I felt worse", "Not applicable")), feedback.waiting, busy) {
+                    listOf("I felt better", "No difference", "I felt worse", "Not applicable")), feedback.waiting, busy || !canCollect) {
                     feedback = feedback.copy(waiting = it)
                 }
                 ImpactQuestion("Correct the warning", WarningCorrection.entries.zip(
-                    listOf("False positive", "Missed warning")), feedback.correction, busy) {
+                    listOf("False positive", "Missed warning")), feedback.correction, busy || !canCollect) {
                     feedback = feedback.copy(correction = it)
                 }
                 if (evidenceOnly) Text("This evidence report is included in your local totals. Conversation predictions use linked Guardian feedback.")
                 else Row {
-                    Checkbox(feedback.excluded, { feedback = feedback.copy(excluded = it) }, enabled = !busy)
+                    Checkbox(feedback.excluded, { feedback = feedback.copy(excluded = it) }, enabled = canCollect && !busy)
                     Text("Exclude this entry from learning")
                 }
                 if (existing != null) TextButton(enabled = !busy, onClick = onDelete) { Text("Delete feedback") }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && feedback.hasFeedback(), onClick = { onSave(feedback) }) { Text("Save feedback") }
+            TextButton(enabled = canCollect && !busy && feedback.hasFeedback(), onClick = { onSave(feedback) }) { Text("Save feedback") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Close") } },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),

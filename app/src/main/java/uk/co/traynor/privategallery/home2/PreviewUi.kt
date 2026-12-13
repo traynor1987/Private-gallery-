@@ -54,6 +54,11 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryDnd
 import uk.co.traynor.privategallery.ui.NovaScreenPinningSettings
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
+import uk.co.traynor.privategallery.ui.NovaAppearanceSettings
+import uk.co.traynor.privategallery.ui.currentNovaAppearance
+import uk.co.traynor.privategallery.ui.novaColorScheme
+import uk.co.traynor.privategallery.core.ui.ThemePreference
 import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -71,8 +76,12 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 @Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null){
  val state=data.state
  val hidden=state.current=="hidden"
- val dark=when(state.theme){"light"->false;"system"->isSystemInDarkTheme();else->true}
- MaterialTheme(colorScheme=if(dark)darkColors else lightColors){
+ val appearance = currentNovaAppearance()
+ val mode = appearance.mode?.takeUnless { hidden }?.let(ThemePreference::encode) ?: state.theme
+ val dark=when(mode){"light"->false;"system"->isSystemInDarkTheme();else->true}
+ val colors = if (appearance.style == NovaAppearanceStyle.PREMIUM) novaColorScheme(appearance.style, dark)
+     else if (dark) darkColors else lightColors
+ MaterialTheme(colorScheme=colors){
   key(state.current){
    val localContext = LocalContext.current
    val application = ((localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.baseContext
@@ -274,7 +283,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    }
    val goBack:()->Unit={
     val ime=host?.window?.decorView?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime())==true
-    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"->screen="home-settings";screen=="sanctuary-permissions"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);else->screen=if(sanctuary)"sanctuary"else "home"}
+    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"||screen=="system-appearance"->screen="home-settings";screen=="sanctuary-permissions"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);else->screen=if(sanctuary)"sanctuary"else "home"}
    }
    LaunchedEffect(screen, sanctuaryStore) {
     if (sanctuaryStore != null && screen in setOf("sanctuary", "sanctuary-settings", "sanctuary-permissions")) {
@@ -324,10 +333,21 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      if(currentPage<profile.pages.lastIndex)ActionRow("Move page right",Icons.Default.ChevronRight){data.movePage(currentPage,1);scope.launch{pager.scrollToPage(currentPage+1)}}
      ActionRow("Add apps from drawer",Icons.Default.Apps){editing=false;drawer=true}
      ActionRow("Create folder",Icons.Default.CreateNewFolder){folderCreate=true}
-     ActionRow("Theme · ${state.theme}",Icons.Default.Palette){data.setTheme(uk.co.traynor.privategallery.core.ui.NativeThemePolicy.next(state.theme))}
+     if (hidden) {
+      ActionRow("Theme · ${state.theme}",Icons.Default.Palette){data.setTheme(uk.co.traynor.privategallery.core.ui.NativeThemePolicy.next(state.theme))}
+     } else {
+      ActionRow("System appearance", Icons.Default.Palette) { screen = "system-appearance" }
+     }
      data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{changeSpace->ActionRow("Return to Primary",Icons.Default.SwapHoriz){changeSpace()}}
      ActionRow("Restore Home defaults",Icons.Default.RestartAlt){reset=true}
           }
+         }
+         "system-appearance" -> if (!hidden) Column(
+          Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+         ) {
+          TextButton(onClick = { screen = "home-settings" }) { Text("Back to Home settings") }
+          NovaAppearanceSettings()
          }
          "navigation-settings"->NovaShellSettings(data){screen="home-settings"}
          "sanctuary-settings"->if(sanctuaryStore!=null) SanctuarySettings(

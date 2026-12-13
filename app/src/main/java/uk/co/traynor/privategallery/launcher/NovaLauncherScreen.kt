@@ -585,17 +585,22 @@ private fun LauncherRuntime(
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
-                                val nominated = (layout.pages.flatten() + layout.dock).flatMap { item ->
-                                    when (item) {
-                                        is LauncherItem.App -> listOf(item.component)
-                                        is LauncherItem.Folder -> item.apps
-                                        else -> emptyList()
+                                // The adjacent page has no shortcuts, launch authority or private data to load.
+                                val approved = if (!active) emptyList() else {
+                                    val nominated = remember(layout) {
+                                        (layout.pages.flatten() + layout.dock).flatMap { item ->
+                                            when (item) {
+                                                is LauncherItem.App -> listOf(item.component)
+                                                is LauncherItem.Folder -> item.apps
+                                                else -> emptyList()
+                                            }
+                                        }.toSet()
                                     }
-                                }.toSet()
-                                val approved = apps.filter {
-                                    it.component in nominated && !it.packageName.startsWith("nova:") && it.packageName != context.packageName &&
-                                        decisions.forLauncherApp(it)?.canLaunch == true
-                                }.map { IntelligenceApp(it.label, it.component) }
+                                    apps.filter {
+                                        it.component in nominated && !it.packageName.startsWith("nova:") && it.packageName != context.packageName &&
+                                            decisions.forLauncherApp(it)?.canLaunch == true
+                                    }.map { IntelligenceApp(it.label, it.component) }
+                                }
                                 IntelligenceScreen(
                                     active = active,
                                     guardianVisible = guardianOptions.showPage,
@@ -916,6 +921,8 @@ internal fun LauncherHome(
     val atLibrary = libraryPage != null && pager.settledPage == libraryIndex
     val atGuardian = pager.settledPage == guardianIndex
     val atIntelligence = pager.settledPage == intelligenceIndex
+    // Measure the public shell before the first swipe. Only a settled page starts the briefing.
+    val prepareIntelligence = intelligenceIndex != null && pager.settledPage == intelligenceIndex + 1
     val goBackFromLibrary: () -> Unit = {
         focus.clearFocus()
         if (!onLibraryBack()) scope.launch { pager.moveForTheme(libraryIndex - 1, motion) }
@@ -978,7 +985,11 @@ internal fun LauncherHome(
                         }
                     },
                     userScrollEnabled = gestures.drag == null,
+                    beyondViewportPageCount = if (prepareIntelligence) 1 else 0,
                 ) { page ->
+                    // The pager preloads both neighbours. Avoid starting unrelated widget or library
+                    // content on the opposite side while stationary.
+                    if (prepareIntelligence && page > pager.settledPage && !pager.isScrollInProgress) return@HorizontalPager
                     if (page == intelligenceIndex) {
                         intelligencePage?.invoke(atIntelligence)
                         return@HorizontalPager
@@ -1095,6 +1106,7 @@ internal fun LauncherHome(
                                             index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                             gestures.takeIf { activePage }, onItem, onFolder,
                                             renderWidget = { drawWidget(it, true) },
+                                            editable = state.takeIf { activePage && canAddWidget }, widgetActions = actions, widgetTouch = widgetTouch,
                                             renderStack = { stackWidgets ->
                                                 LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it, true) }
                                             },
@@ -1365,6 +1377,9 @@ private fun LauncherSpatialPage(
     renderWidget: @Composable (LauncherWidget) -> Unit,
     renderStack: @Composable (List<LauncherWidget>) -> Unit,
     onEdit: () -> Unit,
+    editable: NovaLauncherState? = null,
+    widgetActions: LauncherUiActions? = null,
+    widgetTouch: WidgetTouchOrigin? = null,
 ) {
     val cellHeight = launcherHomeRowHeight(appearance).dp
     val edit by rememberUpdatedState(onEdit)
@@ -1395,10 +1410,10 @@ private fun LauncherSpatialPage(
                 Box(bounds(rect)) { renderStack(stack) }
             }
         }
-        widgets.filterNot { it.id in geometry.legacyWidgetStack }.forEach { widget ->
-            val rect = geometry.widgets[widget.id] ?: return@forEach
-            Box(bounds(rect)) { renderWidget(widget) }
-        }
+        LauncherLiveWidgets(
+            widgets.filterNot { it.id in geometry.legacyWidgetStack }, geometry, editable,
+            widgetActions, widgetTouch, cellWidth, cellHeight, ::bounds, renderWidget,
+        )
     }
 }
 
