@@ -31,6 +31,7 @@ SNAPSHOT_TESTS = {
     f"{LAUNCHER_TEST}#capturesAskNova",
     f"{PACKAGE}.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
 }
+GUARDIAN_ANALYSIS_TESTS = {f"{PACKAGE}.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"}
 FUNCTIONAL_TESTS = {
     f"{PACKAGE}.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader",
     f"{PACKAGE}.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread",
@@ -125,13 +126,17 @@ def digest(path: Path) -> str:
         return file_digest(stream, "sha256").hexdigest()
 
 
-def collect(output: Path, apk: Path, test_apk: Path) -> None:
-    functional = verify_reports(output / "functional-tests", FUNCTIONAL_TESTS, "Functional")
-    reports = verify_reports(ANDROID_OUTPUT / "androidTest-results/connected/debug", SNAPSHOT_TESTS, "Snapshot")
+def collect(output: Path, apk: Path, test_apk: Path, guardian_analysis: bool = False) -> None:
+    functional_tests = set() if guardian_analysis else FUNCTIONAL_TESTS
+    snapshot_tests = GUARDIAN_ANALYSIS_TESTS if guardian_analysis else SNAPSHOT_TESTS
+    capture_widths = {"cover-guardian-analysis-consent": 398} if guardian_analysis else CAPTURES
+    additional_captures = () if guardian_analysis else ADDITIONAL_CAPTURES
+    functional = verify_reports(output / "functional-tests", functional_tests, "Functional")
+    reports = verify_reports(ANDROID_OUTPUT / "androidTest-results/connected/debug", snapshot_tests, "Snapshot")
 
     additional = ANDROID_OUTPUT / "connected_android_test_additional_output"
     captures = {}
-    for name, width in CAPTURES.items():
+    for name, width in capture_widths.items():
         filename = f"{name}.png"
         paths = list(additional.rglob(filename))
         if len(paths) != 1:
@@ -144,7 +149,7 @@ def collect(output: Path, apk: Path, test_apk: Path) -> None:
     if len({digest_hex for _, digest_hex in captures.values()}) != len(captures):
         raise ValueError("Repeated capture in Android preview set")
 
-    for name in ADDITIONAL_CAPTURES:
+    for name in additional_captures:
         filename = f"{name}.png"
         paths = list(additional.rglob(filename))
         if len(paths) != 1 or not paths[0].read_bytes().startswith(PNG_HEADER):
@@ -166,8 +171,8 @@ def collect(output: Path, apk: Path, test_apk: Path) -> None:
         "debug_apk_sha256": digest(apk),
         "test_apk_sha256": digest(test_apk),
         "result": "PASS",
-        "functional_tests": sorted(FUNCTIONAL_TESTS),
-        "snapshot_tests": sorted(SNAPSHOT_TESTS),
+        "functional_tests": sorted(functional_tests),
+        "snapshot_tests": sorted(snapshot_tests),
         "android_reports": {report.relative_to(output).as_posix(): digest(report)
                             for report in [*functional, *snapshot_reports]},
         "screenshots": {name: digest_hex for name, (_, digest_hex) in captures.items()},
@@ -179,7 +184,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     tests = commands.add_parser("tests")
-    tests.add_argument("stage", choices=["functional", "snapshot", "owner-preview"])
+    tests.add_argument("stage", choices=["functional", "snapshot", "owner-preview", "guardian-analysis"])
     owner_preview = commands.add_parser("verify-owner-preview")
     owner_preview.add_argument("output", type=Path)
     owner_preview.add_argument("apk", type=Path)
@@ -190,9 +195,11 @@ def main() -> None:
     receipt.add_argument("output", type=Path)
     receipt.add_argument("apk", type=Path)
     receipt.add_argument("test_apk", type=Path)
+    receipt.add_argument("--guardian-analysis", action="store_true")
     args = parser.parse_args()
     if args.command == "tests":
-        tests = {"functional": FUNCTIONAL_TESTS, "snapshot": SNAPSHOT_TESTS, "owner-preview": OWNER_PREVIEW_TESTS}[args.stage]
+        tests = {"functional": FUNCTIONAL_TESTS, "snapshot": SNAPSHOT_TESTS, "owner-preview": OWNER_PREVIEW_TESTS,
+                 "guardian-analysis": GUARDIAN_ANALYSIS_TESTS}[args.stage]
         print(",".join(sorted(tests)))
     elif args.command == "verify-owner-preview":
         reports = verify_reports(args.output / "owner-preview-tests", OWNER_PREVIEW_TESTS, "Owner Preview")
@@ -212,7 +219,7 @@ def main() -> None:
     elif args.command == "verify-functional":
         verify_reports(args.output / "functional-tests", FUNCTIONAL_TESTS, "Functional")
     else:
-        collect(args.output, args.apk, args.test_apk)
+        collect(args.output, args.apk, args.test_apk, args.guardian_analysis)
 
 
 if __name__ == "__main__":

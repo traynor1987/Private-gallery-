@@ -40,6 +40,7 @@ class WhatsUpLauncherTest {
             method == "brandedAuthenticationSearchAndAccountFilters" ||
             method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "guardianDashboardAndInbox" ||
+            method == "capturesGuardianAnalysisConsent" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
@@ -730,6 +731,39 @@ class WhatsUpLauncherTest {
     }
 
     private fun backToConversations() = compose.onNodeWithContentDescription("Back to conversations").performClick()
+
+    @Test fun capturesGuardianAnalysisConsent() = fixture {
+        val now = System.currentTimeMillis()
+        val body = "Could we talk about this tomorrow?"
+        val captured = seed("shortcut:analysis-fixture", "Fictional contact", now - 1, body, now)
+        ActivityScenario.launch<GuardianInboxActivity>(
+            GuardianInboxActivity.notificationInboxIntent(context, captured.id),
+        ).use { scenario ->
+            scenario.onActivity { inbox = it }
+            waitFor("Unlock Guardian Inbox")
+            assertSecureInbox()
+            unlock("guardian-tab-Inbox", "Unlock Guardian Inbox")
+            waitFor("Review message")
+            compose.onNodeWithText(body).assertDoesNotExist()
+            compose.onNodeWithText("Review message").performScrollTo().performClick()
+            waitFor("Analyse with Nova Brain")
+            compose.onNodeWithText("Analyse with Nova Brain").performScrollTo().performClick()
+            val approve = compose.onNodeWithTag("whats-up-nova-approve")
+            val payload = compose.onNodeWithTag("whats-up-nova-payload")
+            approve.performScrollTo().assertIsDisplayed()
+            payload.assertTextContains(body, substring = true)
+            payload.assertTextContains("without diagnosing anyone", substring = true)
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+            if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                check(screenshotPreference.setAllowed(true))
+                payload.performTouchInput { swipeUp() }
+                preview("cover-guardian-analysis-consent")
+            }
+            compose.onNodeWithText("Cancel", substring = false).performScrollTo().performClick()
+            approve.assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+        }
+    }
 
     @Test fun guardianDashboardAndInbox() = fixture {
         val now = System.currentTimeMillis()

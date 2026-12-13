@@ -44,6 +44,15 @@ if [[ "${NOVAOS104_PREVIEW_TARGET:-full}" == owner-preview ]]; then
     exit
 fi
 
+if [[ "${NOVAOS104_PREVIEW_TARGET:-full}" == guardian-analysis ]]; then
+    run_tests guardian-analysis \
+        -Pandroid.testInstrumentationRunnerArguments.novaosBuild101Preview=true \
+        "-Pandroid.testInstrumentationRunnerArguments.additionalTestOutputDir=/sdcard/Android/media/$app/additional_test_output"
+    sha256sum --check "$out/debug-inputs.sha256"
+    python3 -B "$collector" collect "$out" "$apk" "$test_apk" --guardian-analysis
+    exit
+fi
+
 functional_status=0
 run_tests functional || functional_status=$?
 if [[ -d "$reports" ]]; then

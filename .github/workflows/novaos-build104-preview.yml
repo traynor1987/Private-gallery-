@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 90
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      NOVAOS104_PREVIEW_TARGET: ${{ (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e' || github.event.before == 'eb5e6df146d53e1964663e6023f7b09a41f1e296' || github.event.before == 'fa91ed871190f7a0743fbbdf2c0893e1c984eb4b' || github.event.before == '188c62925c0ae680f3af058a7dedb27371b6dfa3') && 'owner-preview' || 'full' }}
+      NOVAOS104_PREVIEW_TARGET: ${{ github.event.before == '61f8982c502294c1ed78077eea2e09ef5fa6783b' && 'guardian-analysis' || (github.event.before == '0cfa7098b11e4d047b382f2a30edf7a4b1af7019' || github.event.before == '7d3eeca94680a0cac28dd24a0f7b33ebaf2fe64e' || github.event.before == 'eb5e6df146d53e1964663e6023f7b09a41f1e296' || github.event.before == 'fa91ed871190f7a0743fbbdf2c0893e1c984eb4b' || github.event.before == '188c62925c0ae680f3af058a7dedb27371b6dfa3') && 'owner-preview' || 'full' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ github.sha }}', persist-credentials: false }
@@ -34,8 +34,15 @@ jobs:
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build104-preview/android17-sdk.json
-      - name: Build the test-only package and run focused unit tests
+      - name: Build the test-only package and run focused unit tests when needed
         run: |
+          if [[ "$NOVAOS104_PREVIEW_TARGET" == guardian-analysis ]]; then
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+              assembleDebug assembleDebugAndroidTest \
+              -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
+              -Pkotlin.incremental=false --no-daemon --console=plain
+            exit
+          fi
           if [[ "$NOVAOS104_PREVIEW_TARGET" == owner-preview ]]; then
             ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
               assembleDebug assembleDebugAndroidTest testDebugUnitTest \
@@ -75,7 +82,7 @@ jobs:
       - name: Retain verified Android UI results and fictional screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build104-fictional-preview
+          name: ${{ env.NOVAOS104_PREVIEW_TARGET == 'guardian-analysis' && 'novaos-build104-guardian-analysis-preview' || 'novaos-build104-fictional-preview' }}
           path: app/build/build104-preview/
           if-no-files-found: error
           retention-days: 14
