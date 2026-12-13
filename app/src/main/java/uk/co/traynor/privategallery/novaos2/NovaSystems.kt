@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -153,7 +155,7 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
     val current = features.firstOrNull { it.id == selected }
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize().testTag("novaos2-panel")) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
                 Modifier.widthIn(max = 1180.dp).fillMaxWidth().heightIn(min = 56.dp).novaNotificationSwipe().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -253,7 +255,7 @@ private fun HubHeading(title: String) {
 private fun HubRow(title: String, description: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(15.dp),
         color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(Modifier.novaPanel(shape = RoundedCornerShape(15.dp)).heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(11.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                 Icon(icon, null, modifier = Modifier.padding(8.dp).size(19.dp),
@@ -310,7 +312,7 @@ internal fun NovaSurfaceBarAppearance() {
 internal fun NovaSystemSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.novaPanel(shape = RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             content()
         }

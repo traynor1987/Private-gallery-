@@ -92,7 +92,7 @@ fun GalleryCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
-            modifier = Modifier.padding(
+            modifier = Modifier.novaPanel(base = MaterialTheme.colorScheme.surfaceContainerLow, shape = GalleryTokens.CardShape).padding(
                 horizontal = GalleryTokens.CardPaddingHorizontal,
                 vertical = GalleryTokens.CardPaddingVertical,
             ),
@@ -139,9 +139,11 @@ fun GallerySettingsRow(title: String, summary: String, icon: ImageVector,
     modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = modifier, shape = GalleryTokens.CardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(12.dp),
+        Row(Modifier.fillMaxWidth().novaPanel(base = MaterialTheme.colorScheme.surfaceContainerLow, shape = GalleryTokens.CardShape)
+            .heightIn(min = 72.dp).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            if (LocalNovaPremium.current) NovaIlluminatedIcon(icon)
+            else Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp)) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
