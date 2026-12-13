@@ -247,9 +247,16 @@ class PreviewArchiveTests(unittest.TestCase):
         if build == 104:
             shots, tests = actions.BUILD104_PREVIEW_SHOTS, actions.preview104.SNAPSHOT_TESTS
             functional_tests = actions.preview104.FUNCTIONAL_TESTS
+        def viewport(name):
+            if build == 104 and name.startswith(("grid-392-", "collections-392-")):
+                return 392, 840
+            if build == 104 and name.startswith(("grid-840-", "collections-840-")):
+                return 840, 900
+            if name.startswith(("inner", "grid-inner", "widget-inner-")) or name in ("desktop-mode.png", "widget-unfolded.png"):
+                return 790, 880
+            return 398, 880
         pngs = {name: b"\x89PNG\r\n\x1a\n" + b"\0" * 8
-                + pack(">II", 790 if name.startswith(("inner", "grid-inner", "widget-inner-")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398, 880)
-                + b"\0" * 8192 + name.encode() for name in shots}
+                + pack(">II", *viewport(name)) + b"\0" * 8192 + name.encode() for name in shots}
         receipt = {"schema": 1, "source": SOURCE, "tree": TREE, "result": "PASS",
                    "screenshots": {name: sha256(data).hexdigest() for name, data in pngs.items()}}
         def report(selected):
