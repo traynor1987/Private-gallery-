@@ -4,6 +4,8 @@
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
   <uses-permission android:name="android.permission.RECEIVE_MMS" />
   <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+  <!-- Android Telephony checks the complete SMS-role permission set during admission. -->
+  <uses-permission android:name="android.permission.READ_CELL_BROADCASTS" />
   <uses-permission android:name="android.permission.READ_PHONE_STATE" />
   <queries>
     <provider android:authorities="uk.co.traynor.privategallery.test.browser-selection-fixture" />

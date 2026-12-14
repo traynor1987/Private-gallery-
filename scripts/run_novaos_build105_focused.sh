@@ -137,7 +137,7 @@ if [[ "$verify_native_role" == true ]]; then
         local test=$1 log=$2
         shift 2
         adb shell am instrument -w -e class "$native_role_test#$test" "$@" \
-            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$log"
+            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$log" || return 1
         grep -Eq '^OK \(1 test\)' "$out/$log"
     }
     run_role_check prepareAndroidRoleRequest sms-role-before.log
@@ -161,9 +161,11 @@ if [[ "$verify_native_role" == true ]]; then
     fi
     adb shell cmd appops get "$app" > "$out/sms-role-appops.txt"
     adb shell logcat -d -s SmsApplication RoleControllerService RoleManagerService > "$out/sms-role-platform.log"
-    run_role_check previewHoldsAndroidRoleAndSendPermission sms-role-held.log
+    native_role_status=0
+    run_role_check previewHoldsAndroidRoleAndSendPermission sms-role-held.log || native_role_status=$?
     restore_role
     trap - EXIT
     run_role_check roleLossRestoresFallbackAndRetiresPreviewComponents sms-role-after.log \
         -e nova105PreviousSmsApp "$previous"
+    ((native_role_status == 0))
 fi

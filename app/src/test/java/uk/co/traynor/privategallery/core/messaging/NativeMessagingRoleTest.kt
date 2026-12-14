@@ -20,7 +20,7 @@ class NativeMessagingRoleTest {
             nativeMessagingRoleState(true, true, true, true, true))
         assertEquals(NativeMessagingRoleSnapshot(false, true, false),
             nativeMessagingRoleState(true, true, true, true, false))
-        assertEquals(NativeMessagingRoleSnapshot(false, false, false),
+        assertEquals(NativeMessagingRoleSnapshot(false, false, false, needsRecovery = true),
             nativeMessagingRoleState(true, true, true, false, true))
     }
 }

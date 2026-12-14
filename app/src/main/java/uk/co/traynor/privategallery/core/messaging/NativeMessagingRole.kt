@@ -15,6 +15,7 @@ internal data class NativeMessagingRoleSnapshot(
     val canRequest: Boolean,
     val holdsRole: Boolean,
     val canCompose: Boolean,
+    val needsRecovery: Boolean = false,
 )
 
 internal fun nativeMessagingRoleState(
@@ -26,7 +27,8 @@ internal fun nativeMessagingRoleState(
 ): NativeMessagingRoleSnapshot {
     val supported = pilot && platformOffersRole
     val active = supported && platformHoldsRole && matchesDefaultSmsPackage
-    return NativeMessagingRoleSnapshot(supported && !platformHoldsRole, active, active && hasSendPermission)
+    return NativeMessagingRoleSnapshot(supported && !platformHoldsRole, active, active && hasSendPermission,
+        supported && platformHoldsRole && !matchesDefaultSmsPackage)
 }
 
 /** Role admission is limited to the existing disposable Android emulator preview. */

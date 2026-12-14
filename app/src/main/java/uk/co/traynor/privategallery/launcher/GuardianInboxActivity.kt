@@ -1195,6 +1195,14 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    private fun openAndroidMessagingDefaults() {
+        if (!canReview()) return
+        val opened = runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }.isSuccess
+        if (!opened) failure = "Open Android Settings and choose your default messaging app under Apps."
+    }
+
     private fun pickNativeImages() {
         if (!canReview() || !nativeMessagingRole.snapshot().canCompose) return
         clearNativePicker()
@@ -1372,6 +1380,7 @@ class GuardianInboxActivity : ComponentActivity() {
                                         val role = nativeMessagingRole.snapshot().also(::updateNativeRole)
                                         when {
                                             role.canCompose -> nativeCompose = true
+                                            role.needsRecovery -> smsError = "Android could not activate native messaging. Choose your default app in What’s Up settings."
                                             role.holdsRole -> smsError = "Android messaging permission is required to send from What’s Up."
                                             else -> {
                                                 smsTarget = currentSmsComposeTarget(this@GuardianInboxActivity)
@@ -1391,15 +1400,20 @@ class GuardianInboxActivity : ComponentActivity() {
                             sendToNova = { request, consent ->
                                 val current = checkNotNull(thread)
                                 sendWhatsUpNova(current, request, consent)
-                            }, nativeMessagingOptions = if (currentRole?.canRequest == true || currentRole?.holdsRole == true) {
+                            }, nativeMessagingOptions = if (currentRole != null &&
+                                (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                 {
                                     NovaFeaturePanel(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                                         Text("Android messaging", style = MaterialTheme.typography.titleMedium)
-                                        if (currentRole?.holdsRole == true) {
+                                        if (currentRole.needsRecovery) {
+                                            Text("Android selected What’s Up but did not grant usable SMS access. Choose another messaging app in Android to restore message delivery and draft handoff.")
+                                            Button(onClick = ::openAndroidMessagingDefaults) { Text("Open Android default apps") }
+                                        } else if (currentRole.holdsRole) {
                                             Text("What’s Up is the current default messaging app. Switching apps in Android restores notification history and SMS draft handoff.")
                                             Button(onClick = { if (canUseNativeMessaging()) nativeHistory = true }) {
                                                 Text("Review native SMS and MMS history")
                                             }
+                                            TextButton(onClick = ::openAndroidMessagingDefaults) { Text("Change default messaging app") }
                                         } else {
                                             Text("Use Android’s chooser if you want to try native SMS and MMS on this test device.")
                                             Button(onClick = ::requestNativeMessagingRole) { Text("Choose default messaging app") }
