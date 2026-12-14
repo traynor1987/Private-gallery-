@@ -113,7 +113,7 @@ def hosted_context(env, authority):
         "GITHUB_ACTOR": OWNER, "GITHUB_TRIGGERING_ACTOR": OWNER, "GITHUB_ACTOR_ID": str(authority["owner_id"]),
         "GITHUB_SHA": authority["owner_commit"], "GITHUB_WORKFLOW_SHA": authority["owner_commit"],
         "GITHUB_WORKFLOW_REF": f"{REPOSITORY}/{WORKFLOW}@{REF}",
-        "GITHUB_RUN_ID": str(authority["run_id"]), "PRODUCTION_UPGRADE": "1",
+        "GITHUB_RUN_ID": str(authority["run_id"]),
     }
     require(all(env.get(name) == value for name, value in expected.items()),
             "Expected first-attempt hosted owner authorization for the Build 105 rehearsal lane")
@@ -203,6 +203,7 @@ def run(root, tools):
     regular_inputs((intake,))
     authority = parse(intake.read_bytes())
     hosted_context(os.environ, authority)
+    require(os.environ.get("PRODUCTION_UPGRADE") == "1", "Expected the protected disposable Android exercise")
     require(root == Path(os.environ["RUNNER_TEMP"]).resolve() / "novaos105-intake" and not root.is_symlink()
             and tools == Path(os.environ["ANDROID_HOME"]).resolve() / "build-tools" / "36.0.0",
             "Rehearsal paths must stay within the reviewed hosted inputs")
