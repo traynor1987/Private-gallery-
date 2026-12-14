@@ -28,6 +28,7 @@ launcher=uk.co.traynor.privategallery.launcher
 working=uk.co.traynor.privategallery.novaos2.working
 tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
+    "$launcher.AssistantProvider105UiTest"
     "$launcher.LauncherSanctuaryControls70Test"
     "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
     "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"

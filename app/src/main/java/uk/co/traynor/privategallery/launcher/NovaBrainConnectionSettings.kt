@@ -24,7 +24,9 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceRouteUnavailable
 
 @Composable
 internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onConfigurationChanged: () -> Unit = {},
-    connection: NovaBrainConnection = NovaBrainConnection(), clock: () -> java.time.Instant = java.time.Instant::now) {
+    connection: NovaBrainConnection = NovaBrainConnection(), clock: () -> java.time.Instant = java.time.Instant::now,
+    assistant: IntelligenceCloud = IntelligenceCloud(),
+) {
     val context = LocalContext.current.applicationContext
     val selection = remember(context) { AssistantProviderSelection(context) }
     var provider by remember { mutableStateOf(selection.current()) }
@@ -51,7 +53,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
         if (provider == AssistantProvider.LOCAL_ONLY) {
             Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
         } else key(provider) {
-            NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock)
+            NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock, assistant)
         }
     }
 }
@@ -59,7 +61,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
 @Composable
 private fun NovaProviderConnectionCard(
     provider: AssistantProvider, canUse: () -> Boolean, onConfigurationChanged: () -> Unit,
-    connection: NovaBrainConnection, clock: () -> java.time.Instant,
+    connection: NovaBrainConnection, clock: () -> java.time.Instant, assistant: IntelligenceCloud,
 ) {
     val context = LocalContext.current.applicationContext
     val store = remember(context, provider) { NovaBrainConnectionStore(context, provider) }
@@ -76,8 +78,10 @@ private fun NovaProviderConnectionCard(
     var pending by remember { mutableStateOf<Job?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     var assistantStatus by remember { mutableStateOf<String?>(null) }
+    var testingAssistant by remember { mutableStateOf(false) }
+    val selection = remember(context) { AssistantProviderSelection(context) }
     fun reloadConfiguration() {
-        if (saving || status.phase == BrainConnectionPhase.CHECKING) return
+        if (saving || testingAssistant || status.phase == BrainConnectionPhase.CHECKING) return
         val ticket = ++revision
         scope.launch {
             try {
@@ -96,7 +100,7 @@ private fun NovaProviderConnectionCard(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { revision++; pending?.cancel(); token = ""; setup = false; status = BrainConnectionStatus() }
+            if (event == Lifecycle.Event.ON_STOP) { revision++; pending?.cancel(); token = ""; setup = false; testingAssistant = false; assistantStatus = null; status = BrainConnectionStatus() }
             if (event == Lifecycle.Event.ON_START) reloadConfiguration()
         }
         lifecycle.addObserver(observer)
@@ -105,17 +109,17 @@ private fun NovaProviderConnectionCard(
     LaunchedEffect(store) { reloadConfiguration() }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${provider.title} connection", style = MaterialTheme.typography.titleLarge)
-            Text(when (status.phase) {
-                BrainConnectionPhase.CONNECTED -> "Connected · authenticated test passed"
-                BrainConnectionPhase.AUTHENTICATION_REQUIRED -> "Authentication required"
-                BrainConnectionPhase.OFFLINE -> "Server unavailable"
-                BrainConnectionPhase.ERROR -> "Connection error"
-                BrainConnectionPhase.CHECKING -> "Testing connection…"
-                BrainConnectionPhase.DISCONNECTED -> if (configured) "Disconnected · test the saved connection" else "Disconnected · no backend configured"
-            }, Modifier.testTag("nova-brain-status"), style = MaterialTheme.typography.titleMedium)
-            if (status.phase !in setOf(BrainConnectionPhase.DISCONNECTED, BrainConnectionPhase.CHECKING)) Text(status.message)
+            Text(if (provider == AssistantProvider.NOVA_BRAIN) "Nova Brain connection" else "OpenAI API gateway connection", style = MaterialTheme.typography.titleLarge)
             if (provider == AssistantProvider.NOVA_BRAIN) {
+                Text(when (status.phase) {
+                    BrainConnectionPhase.CONNECTED -> "Connected · authenticated test passed"
+                    BrainConnectionPhase.AUTHENTICATION_REQUIRED -> "Authentication required"
+                    BrainConnectionPhase.OFFLINE -> "Server unavailable"
+                    BrainConnectionPhase.ERROR -> "Connection error"
+                    BrainConnectionPhase.CHECKING -> "Testing connection…"
+                    BrainConnectionPhase.DISCONNECTED -> if (configured) "Disconnected · test the saved connection" else "Disconnected · no backend configured"
+                }, Modifier.testTag("nova-brain-status"), style = MaterialTheme.typography.titleMedium)
+                if (status.phase !in setOf(BrainConnectionPhase.DISCONNECTED, BrainConnectionPhase.CHECKING)) Text(status.message)
                 Text("Backend environment: " + (lastAuthenticated?.let { if (it.staging) "Staging" else "Production configuration" } ?: "Not yet verified"), Modifier.testTag("nova-brain-environment"))
                 Text("Last successful authenticated connection: " + (lastAuthenticated?.at?.let {
                     java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(it))
@@ -131,8 +135,8 @@ private fun NovaProviderConnectionCard(
                 if (configured) Text("HTTPS backend configured")
                 if (status.phase == BrainConnectionPhase.CHECKING) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = { if (canUse()) { origin = configuredOrigin; token = ""; setup = true } }) { Text(if (configured) "Configure" else "Connect") }
-                    TextButton(modifier = Modifier.weight(1f), enabled = configured && !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = {
+                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !saving && !testingAssistant && status.phase != BrainConnectionPhase.CHECKING, onClick = { if (canUse()) { origin = configuredOrigin; token = ""; setup = true } }) { Text(if (configured) "Configure" else "Connect") }
+                    TextButton(modifier = Modifier.weight(1f), enabled = configured && !saving && !testingAssistant && status.phase != BrainConnectionPhase.CHECKING, onClick = {
                         if (!canUse()) return@TextButton
                         val ticket = ++revision
                         status = BrainConnectionStatus(BrainConnectionPhase.CHECKING, "Checking HTTPS and authentication…")
@@ -156,19 +160,22 @@ private fun NovaProviderConnectionCard(
                 }
             } else {
                 Text(if (configured) "HTTPS gateway configured" else "No gateway configured")
-                OutlinedButton(enabled = !saving, onClick = {
+                OutlinedButton(enabled = !saving && !testingAssistant, onClick = {
                     if (canUse()) { origin = configuredOrigin; token = ""; setup = true }
                 }) { Text(if (configured) "Configure" else "Connect") }
             }
-            TextButton(enabled = configured && !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = {
+            TextButton(enabled = configured && !saving && !testingAssistant && status.phase != BrainConnectionPhase.CHECKING, onClick = {
                 if (!canUse()) return@TextButton
-                pending?.cancel()
+                val choice = selection.choice()
+                if (choice.provider != provider) return@TextButton
+                val ticket = ++revision
+                testingAssistant = true
                 assistantStatus = "Testing the authenticated assistant route…"
                 pending = scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         try {
                             val saved = store.read() ?: return@withContext "No backend is configured."
-                            val checked = IntelligenceCloud().status(saved)
+                            val checked = assistant.status(saved)
                             checked.unavailableFor(provider) ?: buildString {
                                 append("Assistant authenticated and ready")
                                 checked.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }
@@ -182,7 +189,10 @@ private fun NovaProviderConnectionCard(
                         catch (failure: CloudTeacherException) { failure.failure.userMessage }
                         catch (_: Exception) { "Assistant connection could not be verified." }
                     }
-                    if (canUse() && AssistantProviderSelection(context).current() == provider) assistantStatus = result
+                    if (ticket == revision) {
+                        testingAssistant = false
+                        assistantStatus = if (canUse() && selection.choice() == choice) result else null
+                    }
                 }
             }) { Text(if (provider == AssistantProvider.OPENAI_GATEWAY) "Test connection" else "Test assistant route") }
             assistantStatus?.let { Text(it, Modifier.testTag("nova-assistant-status")) }

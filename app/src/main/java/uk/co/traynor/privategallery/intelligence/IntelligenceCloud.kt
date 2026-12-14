@@ -41,10 +41,16 @@ internal class IntelligenceCloud(
                 !budgetAllows(budget) && !allowsDevelopmentCycle() -> "The Nova Brain budget currently blocks paid requests."
                 else -> null
             }
-        fun unavailableFor(provider: AssistantProvider?): String? =
-            if (provider == AssistantProvider.OPENAI_GATEWAY && !manualOnly)
-                "The gateway did not confirm that automatic uploads are disabled."
-            else unavailableMessage
+        fun unavailableFor(provider: AssistantProvider?): String? {
+            if (provider != AssistantProvider.OPENAI_GATEWAY) return unavailableMessage
+            return when {
+                !manualOnly -> "The gateway did not confirm that automatic uploads are disabled."
+                !assistantAvailable -> "The gateway does not advertise cloud chat."
+                budget.staging || !budget.analysisEnabled -> "Paid cloud analysis is disabled on the gateway."
+                !budgetAllows(budget) -> "The gateway budget currently blocks paid requests."
+                else -> null
+            }
+        }
 
         private fun allowsDevelopmentCycle(): Boolean =
             contextLimit > ASSISTANT_QUESTION_LIMIT &&
