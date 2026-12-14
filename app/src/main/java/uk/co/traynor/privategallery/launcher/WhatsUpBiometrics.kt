@@ -60,6 +60,37 @@ internal class WhatsUpBiometrics(private val activity: Activity) {
         }
     }
 
+    fun authenticateDeviceCredential(result: (Boolean) -> Unit): Boolean {
+        val allowed = BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (current != null || activity.getSystemService(BiometricManager::class.java)
+                ?.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) return false
+        return runCatching {
+            val signal = CancellationSignal()
+            current = signal
+            BiometricPrompt.Builder(activity)
+                .setTitle("Unlock What’s Up")
+                .setSubtitle("Confirm your device credential to review messages")
+                .setAllowedAuthenticators(allowed)
+                .build()
+                .authenticate(signal, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(authentication: BiometricPrompt.AuthenticationResult) {
+                        if (finish(signal)) {
+                            result(authentication.authenticationType ==
+                                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (finish(signal)) result(false)
+                    }
+                })
+            true
+        }.getOrElse {
+            cancel()
+            false
+        }
+    }
+
     fun cancel() {
         val signal = current
         current = null

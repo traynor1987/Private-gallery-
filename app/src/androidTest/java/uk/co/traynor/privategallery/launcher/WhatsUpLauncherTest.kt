@@ -506,6 +506,49 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation() = fixture {
+        val now = System.currentTimeMillis()
+        val cold = seed("shortcut:notification-cold", "Cold notification", now - 2, "Fictional first thread.", now)
+        val active = seed("shortcut:notification-active", "Active notification", now - 1, "Fictional second thread.", now)
+        val background = seed("shortcut:notification-background", "Background notification", now, "Fictional third thread.", now)
+        fun notification(row: GuardianInboxRow) = android.app.PendingIntent.getActivity(context, 0,
+            GuardianInboxActivity.whatsUpIntent(context, row.id).setIdentifier("test-auth:${row.id}"),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
+            home.onActivity { notification(cold).send() }
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.onNodeWithText("Use device PIN").performClick()
+            compose.waitUntil(15_000) {
+                shell("dumpsys window").lineSequence().any {
+                    "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
+                }
+            }
+            shell("input keyevent KEYCODE_BACK")
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            unlock(destination = "whats-up-thread")
+            compose.onNodeWithText("Cold notification").assertIsDisplayed()
+
+            instrumentation.runOnMainSync { notification(active).send() }
+            waitForLockScreen()
+            compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            unlock(destination = "whats-up-thread")
+            compose.onNodeWithText("Active notification").assertIsDisplayed()
+
+            ActivityScenario.launch<NovaLauncherActivity>(entry).use { resumedHome ->
+                resumedHome.onActivity { notification(background).send() }
+                waitForLockScreen()
+                compose.onNodeWithText("Active notification").assertDoesNotExist()
+                unlock(destination = "whats-up-thread")
+                compose.onNodeWithText("Background notification").assertIsDisplayed()
+                instrumentation.runOnMainSync { inbox?.finish() }
+            }
+        }
+    }
+
     @Test fun serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent() = fixture {
         check(!GuardianCapture.isEnabled(context))
         val listener = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
