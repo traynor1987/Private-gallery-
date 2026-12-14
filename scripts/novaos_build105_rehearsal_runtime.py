@@ -11,7 +11,7 @@ import subprocess
 
 from novaos_build99_rehearsal import verify_tor_package
 from novaos_build100_baseline import APK, digest_file
-from novaos_build100_intake import commit_tree, git, require
+from novaos_build100_intake import require
 from novaos_build100_whats_up import passing_transcript
 from novaos_build101_receipts import parse
 from novaos_build105_rehearsal_receipt import (
@@ -125,6 +125,7 @@ def regular_inputs(paths):
 
 
 def verify_signed_inputs(root, tools, authority):
+    from novaos_build105_rehearsal_inputs import verify_collected
     from novaos_build105_release_assets import inspect_candidate, verify_assets
 
     candidate, instrumentation = root / "candidate.apk", root / "instrumentation.apk"
@@ -134,15 +135,12 @@ def verify_signed_inputs(root, tools, authority):
     regular_inputs((candidate, instrumentation, compiled, unsigned, signing_receipt))
     worktree = root / "source"
     require(not (root / "transfer").is_symlink() and not worktree.is_symlink(), "Rehearsal input directories must be local")
-    require(git(worktree, "rev-parse", "HEAD").decode().strip() == authority["build_source"]
-            and commit_tree(worktree, authority["build_source"]) == authority["tree"]
-            and not git(worktree, "status", "--porcelain", "--untracked-files=no"),
-            "Signed candidate checkout differs from the admitted product source")
+    prepared = verify_collected(root, tools, authority)
     baseline = verify_assets(root / "baseline", tools, BASELINE_SHA256, baseline=True)
     apk = inspect_candidate(candidate, tools)
     fixture, compiled_hash = digest_file(instrumentation), digest_file(compiled)
     signing_inputs = parse(signing_receipt.read_bytes())
-    require(signing_inputs == {"unsigned_apk_sha256": digest_file(unsigned), "compiled_fixture_sha256": compiled_hash,
+    require(signing_inputs == {"unsigned_apk_sha256": prepared["app_sha256"], "compiled_fixture_sha256": compiled_hash,
                               "signed_apk_sha256": apk, "signed_fixture_sha256": fixture},
             "Signed APKs differ from the protected signing-input receipt")
     command(tools / "zipalign", "-c", "-P", "16", "4", candidate)
