@@ -21,6 +21,17 @@ class CloudTeacherProtocolTest {
         assertTrue(parsed.lines().contains("Remaining local allowance: \$0.250000"))
         assertTrue(parsed.lines().any { it.contains("not verified OpenAI billing") })
     }
+    @Test fun lunaUsesTheSameFundedLedgerChecksAndKnownModelLabel() {
+        val body = status().put("model", "gpt-6-luna")
+        val budget = body.getJSONObject("budget")
+        budget.put("request_reservation_micro_usd", 211_000)
+        val ready = CloudTeacherStatus.parse(body)
+        assertTrue(ready.canAnalyze)
+        assertTrue(ready.lines().contains("Model: gpt-6-luna"))
+        budget.put("remaining_micro_usd", 210_999)
+        assertFalse(CloudTeacherStatus.parse(body).canAnalyze)
+        assertFalse(CloudTeacherStatus.parse(body.put("model", "unknown-model")).canAnalyze)
+    }
     @Test fun stagingAndLegacyIncompleteBudgetNeverPermitPaidDispatch() {
         val staged = JSONObject("""{"status":"authenticated","model":"staging","analysis_enabled":true,"budget":null}""")
         val parsed = CloudTeacherStatus.parse(staged)

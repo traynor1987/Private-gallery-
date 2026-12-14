@@ -216,3 +216,30 @@ class HttpAccountingTest(unittest.TestCase):
             self.assertEqual(self.server.budget.monthly_limit,100000000)
             self.assertEqual(self.server.budget.request_limit,1)
         # No provider call was made: this verifies only synthetic configuration.
+
+    def test_luna_reconfiguration_preserves_funded_cycle_request_and_cost_receipts(self):
+        environment = {
+            'NOVA_CLOUD_CREDIT_CYCLE': 'synthetic-cycle',
+            'NOVA_CLOUD_TEACHER_MODEL': 'gpt-5-mini',
+            'NOVA_CLOUD_MAX_REQUEST_MICRO_USD': '102000',
+            'NOVA_CLOUD_BUDGET_DB': str(Path(self.directory.name) / 'migrating.db'),
+            'NOVA_CLOUD_CREDIT_EXPIRY': '4102444800',
+            'NOVA_CLOUD_CONFIRMED_CREDIT_MICRO_USD': '5000000',
+            'NOVA_CLOUD_ANALYSIS_ALLOWANCE_MICRO_USD': '5000000',
+            'NOVA_CLOUD_APPROVED_REQUEST_LIMIT': '20',
+        }
+        with patch.dict(os.environ, environment, clear=True), patch('server.secret', return_value='t' * 64):
+            configure(self.server, staging=False)
+            request = str(uuid4())
+            self.assertEqual(self.server.budget.begin_request(request, 'a' * 64)['decision'], 'reserved')
+            self.server.budget.reconcile(request, 338)
+            old = self.server.budget.status()
+            os.environ['NOVA_CLOUD_TEACHER_MODEL'] = 'gpt-6-luna'
+            os.environ['NOVA_CLOUD_MAX_REQUEST_MICRO_USD'] = '211000'
+            configure(self.server, staging=False)
+            current = self.server.budget.status()
+            self.assertFalse(self.server.analysis_enabled)
+            self.assertEqual(current['request_reservation_micro_usd'], 211000)
+            self.assertEqual(current['approved_requests_remaining'], 19)
+            self.assertEqual(current['reserved_upper_bound_micro_usd'], old['reserved_upper_bound_micro_usd'])
+            self.assertEqual(self.server.budget.begin_request(request, 'a' * 64)['decision'], 'duplicate')

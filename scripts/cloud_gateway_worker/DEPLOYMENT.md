@@ -1,0 +1,96 @@
+# Deploy the independent NovaOS OpenAI gateway on Cloudflare Workers
+
+The Worker provides the same authenticated assistant contract that Build 105
+uses for its **OpenAI API gateway** choice. Deploy it in a separate Cloudflare
+Worker with its own D1 database, token and OpenAI project key. This deployment
+uses a new allowance and leaves the Nova Brain VPS and its development ledger
+alone.
+
+## Deploy with spending disabled
+
+Run these commands from a reviewed checkout on a machine with current Node.js
+and access to your Cloudflare account. In the Cloudflare dashboard, enable
+`workers.dev` for the account if needed. The example uses the generated
+`workers.dev` HTTPS origin. A custom hostname is optional.
+
+```bash
+cd scripts/cloud_gateway_worker
+node --test gateway.test.mjs
+npx wrangler login
+npx wrangler whoami
+npx wrangler d1 create nova-openai-gateway-ledger
+cp wrangler.example.toml wrangler.toml
+```
+
+In the ignored local `wrangler.toml`, enter the database ID returned by D1
+and keep `ANALYSIS_ENABLED = "false"`. The worker and database names are
+examples. If you change either name, keep the binding and commands aligned.
+Keep Workers observability and preview URLs disabled. The code does not
+log or store message content. Verify that account-level logging or forwarding
+does not capture request bodies or Authorization headers.
+
+```bash
+npx wrangler d1 migrations apply nova-openai-gateway-ledger --remote --config wrangler.toml
+npx wrangler deploy --config wrangler.toml
+npx wrangler secret put OWNER_TOKEN --config wrangler.toml
+npx wrangler secret put OPENAI_API_KEY --config wrangler.toml
+```
+
+Enter the values only at Wrangler's prompts. Generate a fresh owner token
+with `openssl rand -hex 32` and keep it in your password manager. Set
+`OPENAI_API_KEY` to a dedicated project key eligible for GPT-6 Luna on the
+standard global Responses endpoint. Enter the **owner token** in NovaOS
+when you connect the provider. Keep the OpenAI key within Cloudflare.
+If you run Wrangler on a signed-in workstation, review the target Cloudflare
+account and Worker name before the deployment.
+
+## Verify and enable an approved allowance
+
+From `scripts/cloud_gateway_worker`, run the shared verifier with the
+Worker origin printed by Wrangler. Enter the owner token at a hidden prompt.
+This command checks authentication, consent rejection and readiness flags
+without asking OpenAI a question.
+
+```bash
+read -r -p 'Worker HTTPS origin: ' nova_gateway_origin
+read -r -s -p 'Gateway owner token: ' nova_gateway_token
+printf '\n'
+python3 ../cloud_teacher/verify-assistant.py "$nova_gateway_origin" \
+  --token-file <(printf '%s\n' "$nova_gateway_token")
+unset nova_gateway_token
+```
+
+Expect authenticated assistant status, `analysis_enabled: false` and
+consent rejection. To enable paid traffic, edit the four allowance values in
+the local `wrangler.toml`: an ISO UTC expiry, a maximum request count, a
+cumulative allowance and a separate UTC monthly allowance, both in
+millionths of a US dollar. Use the figures the owner approves. Each request
+holds 264,000 microdollars ($0.264) before dispatch. This deliberately
+conservative reservation uses the published full model context and capped
+standard output. Replays, failed responses and ambiguous outcomes never
+release a reservation automatically. The D1 database stores UUIDs, timestamps,
+reservations and outcome labels.
+
+Set `ANALYSIS_ENABLED = "true"`, deploy to the same Worker and D1 binding,
+then repeat the verifier above with `--require-gateway`. Android should report
+the gateway authenticated and show its current request allowance. Select
+**OpenAI API gateway** in NovaOS and use **Test connection**, then send one
+owner-approved fictional question and one contextual fictional follow-up.
+Check that both replies are genuine and that the gateway allowance decreases
+by exactly two reservations, with no VPS allowance change. Keep private
+messages out of deployment tests.
+
+## Pause, update or roll back
+
+Set `ANALYSIS_ENABLED = "false"` and redeploy with the same D1 binding to
+pause paid traffic. Before lowering quotas, leave the gateway disabled until
+any in-flight requests have drained, then deploy the new values. Before
+rolling back an executable version, check its allowance settings and keep
+the same database. Preserve all rows, including in-flight and uncertain
+reservations. Do not create a fresh database to recover spent allowance.
+The Worker does not manage charges from other clients, paid Cloudflare usage
+or OpenAI invoices.
+
+- [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+- [Cloudflare D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
+- [OpenAI GPT-6 Luna and published pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)

@@ -1,6 +1,6 @@
 import json
 import unittest
-from protocol import parse_lesson, usage_cost
+from protocol import parse_lesson, response_pricing_verified, usage_cost
 
 
 class ProtocolTest(unittest.TestCase):
@@ -33,6 +33,30 @@ class ProtocolTest(unittest.TestCase):
         self.assertIsNone(usage_cost(body,'gpt-5-mini',1000))
         body=self.envelope();body['usage']['input_tokens_details']['cached_tokens']=1001
         self.assertIsNone(usage_cost(body,'gpt-5-mini',1000))
+
+    def test_luna_uses_full_request_long_context_rates_after_the_threshold(self):
+        body = self.envelope()
+        body['model'] = 'gpt-6-luna'
+        body['usage']['input_tokens_details']['cached_tokens'] = 0
+        for incoming, expected in [(272_000, 27_250), (272_001, 54_501), (1_050_000, 210_100)]:
+            body['usage'].update(input_tokens=incoming, total_tokens=incoming + 100)
+            with self.subTest(incoming=incoming):
+                self.assertEqual(usage_cost(body, 'gpt-6-luna', 1000), expected)
+
+    def test_luna_only_refunds_reported_usage_when_the_model_and_no_cache_contract_match(self):
+        body = self.envelope()
+        self.assertFalse(response_pricing_verified(body, 'gpt-6-luna'))
+        body['model'] = 'gpt-6-luna'
+        self.assertIsNone(usage_cost(body, 'gpt-5-mini', 1000))
+        self.assertFalse(response_pricing_verified(body, 'gpt-6-luna'))
+        details = body['usage']['input_tokens_details']
+        details['cached_tokens'] = 0
+        self.assertTrue(response_pricing_verified(body, 'gpt-6-luna'))
+        self.assertEqual(usage_cost(body, 'gpt-6-luna', 1000), 150)
+        details['cache_write_tokens'] = 1
+        self.assertIsNone(usage_cost(body, 'gpt-6-luna', 1000))
+        details.pop('cache_write_tokens')
+        self.assertFalse(response_pricing_verified(body, 'gpt-6-luna'))
 
     def test_structured_predictions_are_bounded_and_never_include_extra_fields(self):
         lesson={'assessment':'UNCERTAIN','patterns':['BOUNDARY_PRESSURE'],'uncertainty':'HIGH','summary':'Context is missing.'}

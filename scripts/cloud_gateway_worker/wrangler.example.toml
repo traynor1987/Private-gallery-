@@ -1,0 +1,22 @@
+name = "nova-openai-gateway"
+main = "gateway.mjs"
+compatibility_date = "2026-12-14"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+# Configure finite owner-approved values before enabling paid traffic.
+ANALYSIS_ENABLED = "false"
+ALLOWANCE_EXPIRES_UTC = ""
+APPROVED_REQUEST_LIMIT = ""
+CYCLE_LIMIT_MICRO_USD = ""
+MONTHLY_LIMIT_MICRO_USD = ""
+
+[[d1_databases]]
+binding = "LEDGER"
+database_name = "nova-openai-gateway-ledger"
+database_id = "REPLACE_WITH_THE_CREATED_D1_ID"
+migrations_dir = "migrations"

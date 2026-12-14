@@ -17,7 +17,10 @@ from budget import Budget, DEFAULT_LIMIT_MICRO_USD
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
-from protocol import AnalysisResult, LESSON_SCHEMA, parse_lesson, usage_cost, response_pricing_verified
+from protocol import (
+    AnalysisResult, LEGACY_MODELS, LEGACY_RATES, LESSON_SCHEMA, LUNA_CONTEXT, LUNA_LONG_RATES, LUNA_MODEL,
+    parse_lesson, response_pricing_verified, token_cost, usage_cost,
+)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -26,15 +29,21 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def request_cost_bound(model, output_tokens, reasoning_effort):
-    # Full context at uncached input pricing, plus the output cap (including reasoning).
-    # Price units are microdollars per million tokens.
-    if model not in {"gpt-5-mini", "gpt-5-mini-2025-08-07"}:
+    if model == LUNA_MODEL:
+        max_input_tokens = LUNA_CONTEXT
+        rates = LUNA_LONG_RATES
+        efforts = {None, "none", "low", "medium", "high", "xhigh", "max"}
+    elif model in LEGACY_MODELS:
+        max_input_tokens = 400_000
+        rates = LEGACY_RATES
+        efforts = {None, "minimal", "low", "medium", "high"}
+    else:
         raise ValueError("No verified Cloud Teacher pricing and limits for configured model")
     if not 16 <= output_tokens <= 128_000:
         raise ValueError("Cloud Teacher output limit must be between 16 and 128000")
-    if reasoning_effort not in {None, "minimal", "low", "medium", "high"}:
+    if reasoning_effort not in efforts:
         raise ValueError("Unsupported reasoning effort for configured model")
-    return (400_000 * 250_000 + output_tokens * 2_000_000 + 999_999) // 1_000_000
+    return token_cost(max_input_tokens, 0, output_tokens, *rates)
 
 
 GUARDIAN_INSTRUCTIONS = (
@@ -58,6 +67,9 @@ def provider_reply(text, key, model, opener, output_tokens, reasoning_effort, in
         "model": model, "store": False, "max_output_tokens": output_tokens,
         "service_tier": "default", "tools": [], "instructions": instructions, "input": text,
     }
+    if model == LUNA_MODEL:
+        # The explicit mode uses no cache breakpoints and therefore no prompt caching.
+        payload["prompt_cache_options"] = {"mode": "explicit"}
     if response_format is not None:
         payload["text"] = {"format": response_format}
     if reasoning_effort is not None:
@@ -77,7 +89,7 @@ def provider_reply(text, key, model, opener, output_tokens, reasoning_effort, in
     ).strip()
     if not advice or len(advice) > 4000 or any(ord(c) < 32 and c not in "\n\t" for c in advice):
         raise ValueError("Invalid model response")
-    return advice, usage_cost(result, model, output_tokens), not response_pricing_verified(result)
+    return advice, usage_cost(result, model, output_tokens), not response_pricing_verified(result, model)
 
 
 def analyze(text, key, model, opener=None, *, output_tokens=1000, reasoning_effort=None):
