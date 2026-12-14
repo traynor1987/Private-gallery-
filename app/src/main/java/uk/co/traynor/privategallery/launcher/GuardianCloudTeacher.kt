@@ -20,43 +20,46 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import uk.co.traynor.privategallery.core.brain.*
+import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
+
+private class CloudTeacherReview(val provider: AssistantProviderChoice) {
+    private val closed = AtomicBoolean(false)
+    fun isOpen() = !closed.get()
+    fun close() { closed.set(true) }
+}
 
 @Composable
 internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: Boolean = false,
-    client: CloudTeacherClient? = null, canSend: () -> Boolean) {
+    client: CloudTeacherClient = CloudTeacherClient(), canSend: () -> Boolean) {
     val context = LocalContext.current.applicationContext
     val providers = remember(context) { AssistantProviderSelection(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val canReview by rememberUpdatedState(canSend)
     val selected = providers.choice()
-    var reviewedProvider by remember(message) { mutableStateOf<AssistantProviderChoice?>(null) }
-    fun maySend(): Boolean = canReview() && reviewedProvider?.let {
-        it.provider == AssistantProvider.NOVA_BRAIN && providers.choice() == it
-    } == true
-    var open by remember(message) { mutableStateOf(false) }
+    fun foregroundReviewAllowed() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        canReview() && intelligencePrivateAllowed(context)
+    var review by remember(message) { mutableStateOf<CloudTeacherReview?>(null) }
     TextButton(enabled = selected.provider == AssistantProvider.NOVA_BRAIN, onClick = {
-        if (canReview() && providers.choice() == selected) {
-            reviewedProvider = selected
-            open = true
+        if (foregroundReviewAllowed() && providers.choice() == selected) {
+            review?.close()
+            review = CloudTeacherReview(selected)
         }
     }) { Text(when {
         historicalEvidence -> "Review OCR excerpt for cloud analysis"
         message == null -> "Cloud Teacher status"
         else -> "Ask Cloud Teacher"
     }) }
-    if (!open) return
+    val activeReview = review ?: return
+    fun closeReview() {
+        activeReview.close()
+        if (review === activeReview) review = null
+    }
+    fun maySend(): Boolean = activeReview.isOpen() && foregroundReviewAllowed() &&
+        activeReview.provider.provider == AssistantProvider.NOVA_BRAIN && providers.choice() == activeReview.provider
     val store = remember(context) { CloudTeacherStore(context) }
     val connectionStore = remember(context) { NovaBrainConnectionStore(context) }
-    val sends = remember(context, client) {
-        client ?: CloudTeacherClient { endpoint, token, payload ->
-            if (!maySend()) throw CancellationException()
-            cloudRequest(endpoint, token, payload, beforeBody = {
-                if (!maySend() || connectionStore.read()?.token != token || !store.enabled()) {
-                    throw CancellationException()
-                }
-            })
-        }
-    }
     val revision by CloudTeacherStore.changes.collectAsState()
     val scope = rememberCoroutineScope()
     var configuration by remember { mutableStateOf<NovaBrainConfiguration?>(null) }
@@ -88,20 +91,22 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
         }
         onDispose { readGeneration++; reader.cancel() }
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle, activeReview) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { approved = false; upload = ""; configuration = null; server = null; lesson = null; open = false }
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                closeReview()
+                approved = false; upload = ""; configuration = null; server = null; lesson = null
+            }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { activeReview.close(); lifecycle.removeObserver(observer) }
     }
     // Read readiness in the parent composition so both dialog slots receive the
     // same current permission/consent snapshot after an asynchronous status read.
     val canCheck = !readingSettings && !busy && configuration != null && maySend()
     val canApprove = !readingSettings && enabled && !busy && server?.canAnalyze == true && maySend()
     val canSubmit = canApprove && approved && configuration != null && upload.isNotBlank() && upload.length <= 4096
-    GuardianAlertDialog(onDismissRequest = { open = false }, title = { Text("Cloud Teacher") },
+    GuardianAlertDialog(onDismissRequest = ::closeReview, title = { Text("Cloud Teacher") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when {
@@ -116,7 +121,10 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                     busy = true; feedback = null; server = null; approved = false
                     scope.launch {
                         try {
-                            val response = withContext(Dispatchers.IO) { sends.status(saved) }
+                            val response = withContext(Dispatchers.IO) {
+                                if (!maySend()) throw CancellationException()
+                                client.status(saved)
+                            }
                             if (maySend()) { server = response; checkedAt = Instant.now() }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: CloudTeacherException) { feedback = error.failure.userMessage }
@@ -167,7 +175,7 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                             val plan = store.prepare(saved, excerpt, if (historicalEvidence) CloudExampleSource.EVIDENCE else CloudExampleSource.GUARDIAN, newRequest)
                             if (plan.cached != null) Triple(plan.cached, true, status)
                             else {
-                                val reply = sends.analyze(saved, excerpt, true, plan.id, status,
+                                val reply = client.analyze(saved, excerpt, true, plan.id, status,
                                     permission = { maySend() && store.enabled() && connectionStore.read() == saved }, cancelled = { !isActive })
                                 if (!store.recordSuccess(plan.id, saved, reply.lesson)) error("Configuration or permission changed")
                                 Triple(reply.lesson, false, reply.status)
@@ -181,6 +189,6 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                 }
             }) { Text("Send this message to OpenAI") }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text(if (busy) "Close · a sent request may be charged" else "Close") } },
+        dismissButton = { TextButton(onClick = ::closeReview) { Text(if (busy) "Close · a sent request may be charged" else "Close") } },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn))
 }

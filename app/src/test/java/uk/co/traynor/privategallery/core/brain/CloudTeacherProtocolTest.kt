@@ -3,7 +3,12 @@ package uk.co.traynor.privategallery.core.brain
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.security.cert.Certificate
 import java.util.UUID
+import java.util.concurrent.CancellationException
+import javax.net.ssl.HttpsURLConnection
 
 class CloudTeacherProtocolTest {
     private fun status() = JSONObject("""{"status":"authenticated","model":"gpt-5-mini","analysis_enabled":true,
@@ -67,6 +72,34 @@ class CloudTeacherProtocolTest {
         assertTrue(payload.getBoolean("consent"))
         assertEquals(2,payload.getInt("protocol_version"))
     }
+    @Test fun closingAReviewWhileTheOutputStreamOpensStopsAllPrivateBytes() {
+        val endpoint = URI("https://synthetic.example/guardian/analyze")
+        val bytes = ByteArrayOutputStream()
+        var approved = true
+        var disconnected = false
+        val connection = object : HttpsURLConnection(endpoint.toURL()) {
+            override fun getOutputStream(): ByteArrayOutputStream {
+                approved = false
+                return bytes
+            }
+
+            override fun disconnect() { disconnected = true }
+            override fun connect() = Unit
+            override fun usingProxy() = false
+            override fun getCipherSuite() = " synthetic"
+            override fun getLocalCertificates(): Array<Certificate>? = null
+            override fun getServerCertificates(): Array<Certificate> = emptyArray()
+        }
+
+        assertThrows(CancellationException::class.java) {
+            cloudRequest(endpoint, "synthetic-token", "fictional excerpt".encodeToByteArray(), { connection }) {
+                if (!approved) throw CancellationException()
+            }
+        }
+        assertEquals(0, bytes.size())
+        assertTrue(disconnected)
+    }
+
     @Test fun structuredAdviceIsAPredictionAndMustMatchItsExactRequest() {
         val identity=UUID.randomUUID().toString()
         val body=JSONObject().put("source","model_prediction").put("request_id",identity)

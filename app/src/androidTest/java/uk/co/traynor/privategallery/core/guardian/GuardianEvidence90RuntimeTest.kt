@@ -50,6 +50,7 @@ class GuardianEvidence90RuntimeTest {
         val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
         val job = JobInfo.Builder(GuardianCloudJob.ID, ComponentName(context, GuardianCloudJob::class.java))
             .setMinimumLatency(60_000L)
+            .setPersisted(true)
             .build()
         try {
             assertEquals(JobScheduler.RESULT_SUCCESS, scheduler.schedule(job))
