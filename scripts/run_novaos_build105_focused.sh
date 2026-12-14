@@ -48,6 +48,16 @@ tests=(
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
     "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
+if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
+    tests=(
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
+        "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
+        "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
+        "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
+        "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
+    )
+fi
 filter=$(IFS=,; printf '%s' "${tests[*]}")
 runner_status=0
 adb shell am instrument -w -e class "$filter" \

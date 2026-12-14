@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -105,9 +104,26 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
                     dismiss()
                     return@awaitEachGesture
                 }
-                val held = awaitLongPressOrCancellation(down.id)
+                val holdMillis = viewConfiguration.longPressTimeoutMillis
+                var source = down.position
+                // The overlay owns DOWN and all subsequent events. Keep the hold here so
+                // another gesture detector cannot treat our consumed touch as a cancellation.
+                val interrupted = withTimeoutOrNull(holdMillis) {
+                    var duration = 0L
+                    while (duration < holdMillis) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull()
+                        if (change == null || change.id != down.id || change.isConsumed) return@withTimeoutOrNull true
+                        change.consume()
+                        if (!change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            return@withTimeoutOrNull true
+                        }
+                        source = change.position
+                        duration = change.uptimeMillis - down.uptimeMillis
+                    }
+                    false
+                } ?: false
                 val position = coordinates?.takeIf { it.isAttached }?.positionInRoot()
-                if (held == null || held.id != down.id || position == null || !permitted()) {
+                if (interrupted || position == null || !permitted()) {
                     dismiss()
                     return@awaitEachGesture
                 }
@@ -121,7 +137,7 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
                     .setDefaultSourceToMagnifierOffset(0, -104.dp.roundToPx())
                     .build()
                 try {
-                    magnifier.show(position.x + held.position.x, position.y + held.position.y)
+                    magnifier.show(position.x + source.x, position.y + source.y)
                     magnifying = true
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break

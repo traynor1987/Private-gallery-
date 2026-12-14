@@ -60,6 +60,8 @@ jobs:
           sudo chmod 666 /dev/kvm
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
       - name: Run Android regressions and capture fictional previews
+        env:
+          NOVAOS105_LAUNCHER_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck failed launcher and Driving fixtures') }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'

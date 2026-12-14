@@ -300,7 +300,11 @@ class LauncherHomeLibraryPager73UiTest {
             captureNovaSystem("launcher-gestures-cover")
             arm.performClick()
             val touch = compose.onNodeWithTag("nova-lens-touch")
-            touch.assertIsDisplayed().performTouchInput { down(center) }
+            touch.assertIsDisplayed().performTouchInput {
+                down(center)
+                advanceEventTime(android.view.ViewConfiguration.getLongPressTimeout().toLong() + 50)
+                moveBy(Offset(1f, 0f))
+            }
             val active = compose.onNodeWithTag("nova-lens-active")
             try {
                 compose.waitUntil(5_000) { active.isDisplayed() }

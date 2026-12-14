@@ -41,6 +41,7 @@ import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.NovaDrivingHome
 import uk.co.traynor.privategallery.novaos2.NovaSystemHost
 import uk.co.traynor.privategallery.novaos2.NovaSystemId
 import uk.co.traynor.privategallery.novaos2.NovaSystemsPanel
@@ -152,7 +153,7 @@ class WorkingModeUiTest {
             persisted.write(WorkingState(
                 active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
             ).encode().toString())
-            show(fontScale = 2f, emergencyPhone = { phoneOpened = true })
+            show(standaloneDriving = true, fontScale = 2f, emergencyPhone = { phoneOpened = true })
             compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
             compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed().performClick()
             compose.onNodeWithText("What’s Up").assertIsDisplayed().assertIsNotEnabled()
@@ -174,7 +175,7 @@ class WorkingModeUiTest {
             persisted.write(WorkingState(
                 active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
             ).encode().toString())
-            show(wide = wide, apps = apps)
+            show(wide = wide, apps = apps, standaloneDriving = true)
             compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
             for (slot in WorkingShortcut.entries) {
                 compose.onNodeWithTag("driving-shortcut-${slot.name.lowercase()}").assertIsDisplayed()
@@ -250,6 +251,7 @@ class WorkingModeUiTest {
         wide: Boolean = false,
         apps: List<LauncherApp> = emptyList(),
         launch: (LauncherApp) -> Boolean = { false },
+        standaloneDriving: Boolean = false,
         fontScale: Float? = null,
         emergencyPhone: () -> Unit = {},
     ) {
@@ -258,8 +260,9 @@ class WorkingModeUiTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
                 PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
-                    NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING,
-                        drivingHost(wide, apps, launch, emergencyPhone))
+                    val host = drivingHost(wide, apps, launch, emergencyPhone)
+                    if (standaloneDriving) NovaDrivingHome(host, onExit = {})
+                    else NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, host)
                 }
             }
         }
