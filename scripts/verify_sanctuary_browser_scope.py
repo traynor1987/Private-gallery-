@@ -396,6 +396,19 @@ sms_query = ET.fromstring(f"""
 sms_visibility, = [intent for intent in queries.findall("intent") if structure(intent) == structure(sms_query)]
 queries.remove(sms_visibility)
 
+# What’s Up may look up the currently selected SMS app to open a reviewed draft.
+# This visibility query grants no SMS role, runtime permission or exported receiver.
+if (ROOT / f"{CORE}/messaging/SmsComposeHandoff.kt").is_file():
+    sms_compose_query = ET.fromstring(f"""
+        <intent xmlns:android="{ANDROID[1:-1]}">
+          <action android:name="android.intent.action.SENDTO" />
+          <data android:scheme="smsto" />
+        </intent>
+    """)
+    sms_compose_visibility, = [intent for intent in queries.findall("intent")
+                               if structure(intent) == structure(sms_compose_query)]
+    queries.remove(sms_compose_visibility)
+
 screening, = [service for service in application.findall("service")
               if service.get(ANDROID + "name") == ".core.guardian.GuardianPhoneScreeningService"]
 assert structure(screening) == structure(ET.fromstring(f"""

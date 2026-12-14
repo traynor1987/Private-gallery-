@@ -24,6 +24,8 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -772,6 +774,43 @@ class WhatsUpLauncherTest {
         val groups = whatsUpConversationEntries(store.whatsUpRows(7, clock), showSenders = true)
         assertEquals(setOf(GUARDIAN_MESSENGER_ACCOUNT, "MAIN_WHATSAPP"), groups.map { it.key.captureAccount }.toSet())
         assertEquals(2, groups.map { it.stableId }.distinct().size)
+        val whatsAppTrust = groups.single { it.key.captureAccount == "MAIN_WHATSAPP" }.trustKeys
+        val messengerTrust = groups.single { it.key.captureAccount == GUARDIAN_MESSENGER_ACCOUNT }.trustKeys
+        assertTrue(whatsAppTrust.isNotEmpty())
+        assertEquals(1, messengerTrust.size)
+        try {
+            val savedWhatsApp = store.setWhatsUpContactTrusted(whatsAppTrust, true)
+            assertTrue(savedWhatsApp.none { it in messengerTrust })
+            val both = store.setWhatsUpContactTrusted(messengerTrust, true)
+            assertTrue(both.any { it in whatsAppTrust })
+            assertTrue(both.containsAll(messengerTrust))
+            val reread = GuardianCaptureStore(context).whatsUpTrustedContacts()
+            assertEquals(both, reread)
+            assertTrue(store.setWhatsUpContactTrusted(messengerTrust, false).any { it in whatsAppTrust })
+        } finally {
+            store.setWhatsUpContactTrusted(messengerTrust, false)
+            store.setWhatsUpContactTrusted(whatsAppTrust, false)
+        }
+    }
+
+    @Test fun standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift() = fixture {
+        val previous = LauncherEnvironment.current(context)
+        val working = NovaSystemConfig(context, "working-mode")
+        val previousShift = working.read()
+        try {
+            working.clear()
+            LauncherEnvironment.DRIVING.activate(context)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("Send SMS").performClick()
+                waitFor("Exit Driving Mode to prepare an SMS.")
+                compose.onNodeWithTag("whats-up-sms-composer").assertDoesNotExist()
+            }
+        } finally {
+            if (previousShift == null) working.clear() else working.write(previousShift)
+            previous.activate(context)
+        }
     }
 
     private fun setLayout(theme: LauncherTheme, width: Int) {

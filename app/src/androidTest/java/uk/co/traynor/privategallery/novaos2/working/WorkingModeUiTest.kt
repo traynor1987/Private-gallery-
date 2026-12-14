@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
@@ -20,6 +21,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import java.io.File
@@ -48,7 +52,13 @@ class WorkingModeUiTest {
     private val compose = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule val rule = RuleChain.outerRule(BrowserViewportRule {
-        if (it.startsWith("inner")) 820 to 920 else 375 to 850
+        when {
+            it.startsWith("accessible") -> 375 to 470
+            it.startsWith("landscape") -> 760 to 440
+            it.startsWith("inner") -> 820 to 920
+            it.startsWith("compact") -> 375 to 610
+            else -> 375 to 850
+        }
     }).around(compose)
 
     @Test fun coverDrivingHidesEditingAndFinishingPersistsTheShift() {
@@ -75,7 +85,7 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Samsung Internet").assertIsDisplayed()
             compose.onNodeWithText("ChatGPT").assertIsDisplayed()
 
-            compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
+            compose.onNodeWithText("Leave Driving Mode").performClick()
             compose.onNodeWithText("I’m parked").performClick()
             compose.waitUntil(10_000) { enter.isDisplayed() }
             compose.onNodeWithText("End shift").performScrollTo().performClick()
@@ -121,12 +131,61 @@ class WorkingModeUiTest {
             compose.waitUntil(10_000) { navigation.isDisplayed() }
             compose.onNodeWithText(maps.label).assertIsDisplayed()
             navigation.assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
-            compose.onNodeWithTag("driving-shortcut-audio").performScrollTo()
+            compose.onNodeWithTag("driving-shortcut-audio")
                 .assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
             compose.onNodeWithText(music.label).assertIsDisplayed()
             compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
             compose.onNodeWithTag("driving-shortcut-road_information").assertDoesNotExist()
             compose.onNodeWithText("Work apps").assertDoesNotExist()
+        } finally { persisted.clear() }
+    }
+
+    @Test fun compactCoverDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = false, "working-compact-cover-driving")
+
+    @Test fun landscapeDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-landscape-driving")
+
+    @Test fun accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText() {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        var phoneOpened = false
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+            ).encode().toString())
+            show(fontScale = 2f, emergencyPhone = { phoneOpened = true })
+            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed().performClick()
+            compose.onNodeWithText("What’s Up").assertIsDisplayed().assertIsNotEnabled()
+            compose.runOnIdle { assertTrue(phoneOpened) }
+        } finally { persisted.clear() }
+    }
+
+    private fun assertSingleScreenDriving(wide: Boolean, screenshot: String) {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        val apps = WorkingShortcut.entries.map { slot ->
+            val packageName = slot.knownPackages.first()
+            LauncherApp("$packageName/.Main", packageName, slot.label)
+        } + listOf(
+            LauncherApp("com.sec.android.app.sbrowser/.Main", "com.sec.android.app.sbrowser", "Samsung Internet"),
+            LauncherApp("com.openai.chatgpt/.Main", "com.openai.chatgpt", "ChatGPT"),
+        )
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+            ).encode().toString())
+            show(wide = wide, apps = apps)
+            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            for (slot in WorkingShortcut.entries) {
+                compose.onNodeWithTag("driving-shortcut-${slot.name.lowercase()}").assertIsDisplayed()
+            }
+            compose.onNodeWithTag("driving-youtube-music").assertIsDisplayed()
+            compose.onNodeWithText("Limit unknown").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
+            for (label in listOf("What’s Up", "Samsung Internet", "ChatGPT")) {
+                compose.onNodeWithText(label).assertIsDisplayed().assertIsNotEnabled()
+            }
+            captureNovaSystem(screenshot)
         } finally { persisted.clear() }
     }
 
@@ -187,19 +246,31 @@ class WorkingModeUiTest {
         return (0 until childCount).firstNotNullOfOrNull { getChildAt(it).dialogWindow() }
     }
 
-    private fun show(wide: Boolean = false, apps: List<LauncherApp> = emptyList(), launch: (LauncherApp) -> Boolean = { false }) {
+    private fun show(
+        wide: Boolean = false,
+        apps: List<LauncherApp> = emptyList(),
+        launch: (LauncherApp) -> Boolean = { false },
+        fontScale: Float? = null,
+        emergencyPhone: () -> Unit = {},
+    ) {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
-            PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
-                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, drivingHost(wide, apps, launch))
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
+                    NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING,
+                        drivingHost(wide, apps, launch, emergencyPhone))
+                }
             }
         }
     }
 
-    private fun drivingHost(wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean) =
+    private fun drivingHost(
+        wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean, emergencyPhone: () -> Unit,
+    ) =
         NovaSystemHost(NovaLauncherState(), apps, emptyMap(),
         LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
-            selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
+            selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = emergencyPhone, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> }),
         wide = wide, available = setOf(NovaSystemId.WORKING), onBack = {}, open = { false },

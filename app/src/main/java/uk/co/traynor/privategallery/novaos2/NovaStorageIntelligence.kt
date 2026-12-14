@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,7 +68,7 @@ private data class LocalStorageReport(
     val duplicateLimited: Boolean,
 )
 
-private data class StorageRecommendation(val file: NovaFile, val directory: String, val reasons: List<String>)
+private data class StorageRecommendation(val file: NovaFile, val directory: String, val reasons: List<StorageFinding>)
 private data class StorageEntry(val file: NovaFile, val directory: String)
 private data class StorageDirectory(val file: NovaFile, val path: String, val depth: Int)
 private data class StorageCapacity(val total: Long, val used: Long, val available: Long)
@@ -173,14 +175,14 @@ private fun scanLocalStorage(
     check(allowed())
     val recommendations = files.mapNotNull { (file, directory) ->
         val reasons = buildList {
-            if (file.id in duplicates) add("Same contents as another file in this scan")
-            if ((file.bytes ?: 0L) >= 100 * MIB) add("Large file")
+            if (file.id in duplicates) add(StorageFinding.DUPLICATE)
+            if ((file.bytes ?: 0L) >= 100 * MIB) add(StorageFinding.LARGE)
             if ((file.name.endsWith(".apk", true) || file.name.endsWith(".zip", true)) &&
                 (file.modified ?: Long.MAX_VALUE) in 1 until now - OLD_ARCHIVE_MS
-            ) add("APK or ZIP last changed over 30 days ago")
+            ) add(StorageFinding.ARCHIVE)
             if (file.category() in setOf("Images", "Videos", "Audio") &&
                 directory.split('/').any { it.equals("Download", ignoreCase = true) || it.equals("Downloads", ignoreCase = true) }
-            ) add("Downloaded media")
+            ) add(StorageFinding.MEDIA)
         }
         if (reasons.isEmpty()) null else StorageRecommendation(file, directory, reasons)
     }.sortedByDescending { it.file.bytes ?: 0L }
@@ -199,6 +201,9 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var storageQuestion by remember { mutableStateOf("") }
+    var storageAnswer by remember { mutableStateOf<String?>(null) }
+    var cloudAdvice by remember { mutableStateOf<String?>(null) }
     fun format(bytes: Long) = Formatter.formatFileSize(context, bytes)
     LaunchedEffect(active) {
         if (active) capacity = withContext(Dispatchers.IO) {
@@ -209,6 +214,9 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
         } else {
             report = null
             selected = emptySet()
+            storageQuestion = ""
+            storageAnswer = null
+            cloudAdvice = null
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -231,6 +239,39 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
                     Text("Nova App Usage can flag apps with no observed foreground use in the selected week.")
                 }
             }
+            if (active) item {
+                NovaSystemSection("Ask Nova about storage") {
+                    Text("Answers use this device’s totals and your current folder review. Questions stay on this device.")
+                    OutlinedTextField(
+                        value = storageQuestion,
+                        onValueChange = { storageQuestion = it.take(240); storageAnswer = null; cloudAdvice = null },
+                        modifier = Modifier.fillMaxWidth().testTag("storage-question"),
+                        label = { Text("Storage question") },
+                        singleLine = true,
+                    )
+                    OutlinedButton(enabled = storageQuestion.isNotBlank() && !busy, onClick = {
+                        if (!canUse()) return@OutlinedButton
+                        val topic = storageAdviceTopic(storageQuestion)
+                        val recommendations = report?.recommendations.orEmpty()
+                        val selectedBytes = recommendations.filter { it.file.id in selected }.sumOf { it.file.bytes ?: 0L }
+                        val snapshot = StorageAdviceSnapshot(
+                            total = capacity?.total,
+                            used = capacity?.used,
+                            available = capacity?.available,
+                            reviewed = report?.count,
+                            findings = recommendations.flatMap { it.reasons }.groupingBy { it }.eachCount(),
+                            selected = selected.size,
+                            selectedBytes = selectedBytes,
+                            scanLimited = report?.let { it.listingLimited || it.duplicateLimited } == true,
+                        )
+                        storageAnswer = topic?.let { storageLocalAdvice(it, snapshot, ::format) }
+                            ?: "Ask about free space, duplicates, old APK or ZIP files, downloads, cache, unused apps or cleanup."
+                        cloudAdvice = topic?.let { storageCloudPrompt(it, snapshot) }
+                    }) { Text("Ask locally") }
+                    storageAnswer?.let { Text(it) }
+                    cloudAdvice?.let { StorageCloudAdvice(it, canUse) }
+                }
+            }
             item {
                 NovaSystemSection("Local file review") {
                     Text("Scan a local folder already granted in Nova Files. Private app folders, cloud providers and protected NovaOS data are outside this review.")
@@ -240,6 +281,8 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
                         selected = emptySet()
                         report = null
                         message = null
+                        storageAnswer = null
+                        cloudAdvice = null
                         scope.launch {
                             try {
                                 val result = withContext(Dispatchers.IO) {
@@ -285,12 +328,14 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
                         checked = entry.file.id in selected,
                         onCheckedChange = { checked ->
                             selected = if (checked) selected + entry.file.id else selected - entry.file.id
+                            storageAnswer = null
+                            cloudAdvice = null
                         },
                     )
                     Column {
                         Text(entry.file.name, style = MaterialTheme.typography.titleMedium)
                         Text(entry.directory + (entry.file.bytes?.let { " · ${format(it)}" } ?: ""))
-                        Text(entry.reasons.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(entry.reasons.joinToString(" · ") { it.label }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

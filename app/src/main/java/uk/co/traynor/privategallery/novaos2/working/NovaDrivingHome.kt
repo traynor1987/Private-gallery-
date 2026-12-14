@@ -7,9 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uk.co.traynor.privategallery.launcher.LauncherApp
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
 import uk.co.traynor.privategallery.launcher.LauncherAppIcon
 import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
 import kotlinx.coroutines.flow.collect
@@ -137,7 +140,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     }
     val slots = (listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION,
         WorkingShortcut.DOMINOS, WorkingShortcut.SHIFT_TRACKER, WorkingShortcut.GIG_TRACKER) +
-        listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT).filter { targets[it] != null })
+        listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT))
         .filter { !it.isDrivingShortcut || state?.shortcuts?.get(it) == null || targets[it] != null }
 
     val samsungInternet = host.apps.firstOrNull {
@@ -146,119 +149,156 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     val chatGpt = host.apps.firstOrNull { it.profile == null && it.packageName == "com.openai.chatgpt" }
 
     NovaSurfaceBarAppearance()
+    LaunchedEffect(message) {
+        val text = message ?: return@LaunchedEffect
+        if (host.foregroundAllowed()) {
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+        }
+        message = null
+    }
     Surface(Modifier.fillMaxSize().testTag("driving-home")) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
-            }
-            Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        val mph = speed?.mph(now)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(mph?.toString() ?: "—", fontWeight = FontWeight.Bold, fontSize = 68.sp, lineHeight = 70.sp)
-                            Text("mph", style = MaterialTheme.typography.titleMedium)
+        BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding()
+            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+            val landscape = maxWidth >= 600.dp && maxHeight < 540.dp
+            val compact = maxHeight < 630.dp
+            val spacing = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+            val overflows = maxHeight < (if (landscape) 330.dp else 540.dp) || LocalDensity.current.fontScale > 1.3f
+            val instruments: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
+                }
+                Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
+                    Row(Modifier.novaPanel(shape = RoundedCornerShape(28.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            val mph = location.displaySpeed?.mph(now)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(mph?.toString() ?: "—", fontWeight = FontWeight.Bold, fontSize = if (compact) 56.sp else 68.sp,
+                                    lineHeight = if (compact) 58.sp else 70.sp)
+                                Text("mph", style = MaterialTheme.typography.titleMedium)
+                            }
+                            val speedLabel = when {
+                                mph != null && speed != null -> "Live GPS"
+                                mph != null -> "GPS · last reading"
+                                location.status == WorkingLocationStatus.RECEIVING -> "Waiting for GPS speed"
+                                else -> location.status.description
+                            }
+                            Text(speedLabel, style = MaterialTheme.typography.bodySmall)
                         }
-                        val speedLabel = when {
-                            mph != null -> "Live GPS"
-                            location.status == WorkingLocationStatus.RECEIVING -> "Waiting for GPS speed"
-                            else -> location.status.description
+                        // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
+                                contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
+                                Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+                            }
+                            Text("Limit unknown", style = MaterialTheme.typography.labelMedium)
                         }
-                        Text(speedLabel, style = MaterialTheme.typography.bodySmall)
                     }
-                    // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
-                            contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
-                            Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+                }
+                if (location.status == WorkingLocationStatus.PERMISSION) {
+                    OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = foreground && !moving,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked")
+                    }
+                }
+                Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(playback?.title ?: "YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall)
+                            Text(playback?.artist ?: if (playback == null) "No active playback" else "Now playing",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Limit unknown", style = MaterialTheme.typography.labelMedium)
+                        IconButton({ transport(ControlTransport.PREVIOUS) },
+                            enabled = foreground && playback?.actions?.contains(ControlTransport.PREVIOUS) == true) {
+                            Icon(Icons.Default.SkipPrevious, "Previous track")
+                        }
+                        FilledIconButton({ transport(ControlTransport.PLAY_PAUSE) },
+                            enabled = foreground && playback?.actions?.contains(ControlTransport.PLAY_PAUSE) == true) {
+                            Icon(if (playback?.playing == true) Icons.Default.Pause else Icons.Default.PlayArrow, "Play / pause")
+                        }
+                        IconButton({ transport(ControlTransport.NEXT) },
+                            enabled = foreground && playback?.actions?.contains(ControlTransport.NEXT) == true) {
+                            Icon(Icons.Default.SkipNext, "Next track")
+                        }
                     }
                 }
             }
-            if (location.status == WorkingLocationStatus.PERMISSION) {
-                OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = foreground && !moving,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                    Text(if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked")
-                }
-            }
-            Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(playback?.title ?: "YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall)
-                        Text(playback?.artist ?: if (playback == null) "No active playback" else "Now playing",
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    }
-                    IconButton({ transport(ControlTransport.PREVIOUS) },
-                        enabled = foreground && playback?.actions?.contains(ControlTransport.PREVIOUS) == true) {
-                        Icon(Icons.Default.SkipPrevious, "Previous track")
-                    }
-                    FilledIconButton({ transport(ControlTransport.PLAY_PAUSE) },
-                        enabled = foreground && playback?.actions?.contains(ControlTransport.PLAY_PAUSE) == true) {
-                        Icon(if (playback?.playing == true) Icons.Default.Pause else Icons.Default.PlayArrow, "Play / pause")
-                    }
-                    IconButton({ transport(ControlTransport.NEXT) },
-                        enabled = foreground && playback?.actions?.contains(ControlTransport.NEXT) == true) {
-                        Icon(Icons.Default.SkipNext, "Next track")
+            val shortcuts: @Composable () -> Unit = {
+                val columns = if (landscape) 3 else if (host.wide) 6 else 3
+                slots.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { slot ->
+                            val app = targets[slot]
+                            val allowedWhileMoving = app != null &&
+                                (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
+                            val available = app != null && foreground && (allowedWhileMoving || stopped)
+                            DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
+                                modifier = Modifier.weight(1f), compact = compact) {
+                                if (app != null) {
+                                    if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
+                                }
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            val columns = if (host.wide) 6 else 3
-            slots.chunked(columns).forEach { row ->
+            val communicationBar: @Composable () -> Unit = {
+                Text("Communication", style = MaterialTheme.typography.titleSmall)
+                val communication = listOf(
+                    Triple("Phone", Icons.Default.Phone, if (foreground) host.actions.emergencyPhone else null),
+                    Triple("What’s Up", Icons.Default.ChatBubble, if (foreground && stopped) {
+                        { parked(ParkedAction.WHATS_UP) }
+                    } else null),
+                    Triple("Samsung Internet", Icons.Default.Language, if (foreground && stopped && samsungInternet != null) {
+                        { parked(ParkedAction.OPEN_APP, samsungInternet) }
+                    } else null),
+                    Triple("ChatGPT", Icons.Default.Chat, if (foreground && stopped && chatGpt != null) {
+                        { parked(ParkedAction.OPEN_APP, chatGpt) }
+                    } else null),
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { slot ->
-                        val app = targets[slot]
-                        val allowedWhileMoving = app != null &&
-                            (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
-                        val available = app != null && foreground && (allowedWhileMoving || stopped)
-                        DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
-                            modifier = Modifier.weight(1f)) {
-                            if (app != null) {
-                                if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
+                    communication.forEach { (label, icon, action) ->
+                        val locked = label != "Phone" && !stopped
+                        FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
+                            modifier = Modifier.weight(1f).heightIn(min = if (compact) 54.dp else 62.dp).semantics {
+                                if (label == "Phone") contentDescription = "Emergency phone"
+                                if (locked) stateDescription = "Parked only"
+                            }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(if (locked) Icons.Default.Lock else icon, null, Modifier.size(16.dp))
+                                Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("Communication", style = MaterialTheme.typography.titleSmall)
-            val communication = listOf(
-                Triple("Phone", Icons.Default.Phone, if (foreground) host.actions.emergencyPhone else null),
-                Triple("What’s Up", Icons.Default.ChatBubble, if (foreground && stopped) {
-                    { parked(ParkedAction.WHATS_UP) }
-                } else null),
-                Triple("Samsung Internet", Icons.Default.Language, if (foreground && stopped && samsungInternet != null) {
-                    { parked(ParkedAction.OPEN_APP, samsungInternet) }
-                } else null),
-                Triple("ChatGPT", Icons.Default.Chat, if (foreground && stopped && chatGpt != null) {
-                    { parked(ParkedAction.OPEN_APP, chatGpt) }
-                } else null),
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                communication.forEach { (label, icon, action) ->
-                    val locked = label != "Phone" && !stopped
-                    FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
-                        modifier = Modifier.weight(1f).heightIn(min = 62.dp).semantics {
-                            if (label == "Phone") contentDescription = "Emergency phone"
-                            if (locked) stateDescription = "Parked only"
-                        }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Icon(if (locked) Icons.Default.Lock else icon, null, Modifier.size(16.dp))
-                            Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
+            Column(Modifier.fillMaxSize(), verticalArrangement = spacing) {
+                val body = Modifier.fillMaxWidth().weight(1f)
+                    .then(if (overflows) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                if (landscape) {
+                    Row(body, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(.9f), verticalArrangement = spacing) { instruments() }
+                        Column(Modifier.weight(1.25f), verticalArrangement = spacing) { shortcuts() }
+                    }
+                } else {
+                    Column(body, verticalArrangement = spacing) {
+                        instruments()
+                        shortcuts()
                     }
                 }
+                // Measure the communication bar before the dashboard so emergency access
+                // survives even in a short window or at a large Android font scale.
+                communicationBar()
             }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
     parkedAction?.takeIf { foreground && !moving }?.let { action ->
@@ -295,6 +335,7 @@ private fun DrivingTile(
     enabled: Boolean,
     locked: Boolean,
     modifier: Modifier,
+    compact: Boolean,
     open: () -> Unit,
 ) {
     val label = when (slot) {
@@ -319,11 +360,11 @@ private fun DrivingTile(
             if (locked) stateDescription = "Parked only"
             else if (app == null) stateDescription = "Unavailable"
         }) {
-        Box(Modifier.heightIn(min = 80.dp).padding(4.dp)) {
+        Box(Modifier.heightIn(min = if (compact) 60.dp else 80.dp).padding(4.dp)) {
             Column(Modifier.fillMaxWidth().align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (app != null) LauncherAppIcon(app, Modifier.size(34.dp))
-                else Icon(fallback, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.outline)
+                if (app != null) LauncherAppIcon(app, Modifier.size(if (compact) 24.dp else 34.dp))
+                else Icon(fallback, null, Modifier.size(if (compact) 24.dp else 34.dp), tint = MaterialTheme.colorScheme.outline)
                 Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium)
             }

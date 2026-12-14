@@ -14,9 +14,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
@@ -55,6 +60,31 @@ class NovaUtilitiesApi37Test {
         compose.onNodeWithText("Nova Notes").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("Nova Notes"), opened) }
         captureNovaSystem("utilities-cover")
+    }
+
+    @Test fun coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "storage-intelligence-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        val gate = Any()
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 27 } }, gate).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) {
+                        NovaStorageIntelligence(space, {}, space::current)
+                    } }
+                    compose.onNodeWithTag("storage-question").performTextInput("Which duplicate files were found?")
+                    closeSoftKeyboard()
+                    compose.onNodeWithText("Ask locally").performClick()
+                    compose.onNodeWithText("Review your Nova Files folder first.", substring = true).assertIsDisplayed()
+                    ReleaseScreenshots62.capture(compose.onRoot(), "storage-local-advice-cover")
+                }
+            }
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun innerUtilityCardsKeepBothColumnsAccessible() {

@@ -217,7 +217,7 @@ internal object GuardianSafeNotifications {
     private fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget =
         guardianAlertTarget(alertRouting(context),
             whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
-            whatsUpSupported = source(context, row.conversation) in setOf("Phone Messages", "Facebook Messenger"), brand = whatsAppBrand(context))
+            whatsUpSupported = source(context, row.conversation) in setOf("Phone Messages", "Facebook Messenger"))
 
     @Synchronized
     fun post(
@@ -237,8 +237,8 @@ internal object GuardianSafeNotifications {
         val brand = whatsAppBrand(context)
         val target = alertTarget(context, row)
         val destination = when (target) {
-            GuardianAlertTarget.WHATS_UP_CONVERSATION -> GuardianInboxActivity.whatsUpIntent(context, row.id)
-            GuardianAlertTarget.WHATS_UP -> GuardianInboxActivity.whatsUpIntent(context)
+            GuardianAlertTarget.WHATS_UP_CONVERSATION, GuardianAlertTarget.WHATS_UP ->
+                GuardianInboxActivity.whatsUpIntent(context, row.id)
             GuardianAlertTarget.GUARDIAN_INBOX -> GuardianInboxActivity.notificationInboxIntent(context, row.id)
         }.setIdentifier("guardian:${target.name}:${row.id}")
         val openLabel = if (target == GuardianAlertTarget.GUARDIAN_INBOX) "Guardian Inbox" else "What’s Up"

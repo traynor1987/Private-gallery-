@@ -54,6 +54,38 @@ class WhatsUpConversationsTest {
         assertTrue(entries.all { it.title == "Synthetic sender" && it.count == 1 })
     }
 
+    @Test fun messengerTrustRequiresDirectPersonAndShortcutInTheSameAndroidScope() {
+        val shortcut = main.copy(app = GUARDIAN_MESSENGER, conversation = "shortcut:same")
+        val proof = GuardianWhatsUpIdentity(false, setOf("person-key:sender"))
+        val verified = row("verified", 1, GuardianInboxSection.READY, shortcut).copy(
+            captureAccount = GUARDIAN_MESSENGER_ACCOUNT, whatsUpIdentity = proof)
+        val legacy = verified.copy(id = "legacy", time = 0, whatsUpIdentity = null)
+        val otherSender = verified.copy(id = "other-sender",
+            whatsUpIdentity = proof.copy(directAliases = setOf("person-key:different")))
+        val group = verified.copy(id = "group", whatsUpIdentity = GuardianWhatsUpIdentity(true))
+        val otherShortcut = verified.copy(id = "other-shortcut", conversation = shortcut.copy(conversation = "shortcut:other"))
+        val otherProfile = verified.copy(id = "other-profile", conversation = shortcut.copy(profile = 3))
+        val phone = verified.copy(id = "phone", captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT,
+            conversation = shortcut.copy(app = "example.default.messages"))
+        val whatsapp = verified.copy(id = "whatsapp", captureAccount = "MAIN_WHATSAPP", conversation = main)
+        val clean = whatsUpConversationEntries(listOf(legacy, verified), true).single()
+        assertEquals(setOf(legacy.id, verified.id), clean.sourceIds)
+        val trusted = clean.trustKeys
+        assertEquals(1, trusted.size)
+        assertEquals(setOf(verified.id), clean.openedIds(trusted, emptySet()))
+        val entries = whatsUpConversationEntries(listOf(legacy, verified, otherSender, otherShortcut, otherProfile,
+            phone, whatsapp), true)
+        assertEquals(7, entries.size)
+        assertEquals(setOf(verified.id), entries.flatMap { it.openedIds(trusted, emptySet()) }.toSet())
+        assertTrue(entries.single { phone.id in it.sourceIds }.trustKeys.isEmpty())
+        assertTrue(entries.single { legacy.id in it.sourceIds }.trustKeys.isEmpty())
+
+        val conflicting = whatsUpConversationEntries(listOf(legacy, verified, otherSender, group), true)
+        assertEquals(4, conflicting.size)
+        assertTrue(conflicting.all { it.trustKeys.isEmpty() && it.openedIds(trusted, emptySet()).isEmpty() })
+        assertEquals(setOf(legacy.id, verified.id, otherSender.id), conflicting.mapNotNull { it.key.isolatedId }.toSet())
+    }
+
     @Test fun trustRequiresAnExplicitAccountAndVerifiedDirectIdentity() {
         val person = main.copy(conversation = "person-key:trusted")
         val uri = "person-uri:tel:+447700900321"

@@ -33,6 +33,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
+import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.captureNovaSystem
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
@@ -283,6 +285,31 @@ class LauncherHomeLibraryPager73UiTest {
         pager.performTouchInput { swipeRight() }
         compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, launched.size) }
+    }
+
+    @Test fun coverNovaLensArmsFromGesturesAndDismissesOnRelease() {
+        val privacy = ScreenPrivacyPreference(compose.activity)
+        val before = privacy.isAllowed
+        check(privacy.setAllowed(true))
+        try {
+            showLauncher()
+            compose.onNodeWithContentDescription("Launcher settings").performClick()
+            compose.onNodeWithText("Gestures & Navigation").performClick()
+            val arm = compose.onNodeWithText("Magnify Home")
+            arm.performScrollTo().assertIsDisplayed()
+            captureNovaSystem("launcher-gestures-cover")
+            arm.performClick()
+            val touch = compose.onNodeWithTag("nova-lens-touch")
+            touch.assertIsDisplayed().performTouchInput { down(center) }
+            val active = compose.onNodeWithTag("nova-lens-active")
+            try {
+                compose.waitUntil(5_000) { active.isDisplayed() }
+                active.performTouchInput { moveBy(Offset(22f, 18f)) }
+                captureNovaSystem("launcher-nova-lens-cover")
+            } finally { compose.onRoot().performTouchInput { up() } }
+            touch.assertDoesNotExist()
+            active.assertDoesNotExist()
+        } finally { check(privacy.setAllowed(before)) }
     }
 
     @Test fun coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll() {

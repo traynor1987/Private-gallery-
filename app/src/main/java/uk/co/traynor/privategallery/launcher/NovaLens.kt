@@ -73,6 +73,7 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
     val policy = remember(activity) { ScreenPrivacyPreference(activity) }
     val dismiss by rememberUpdatedState(onDismiss)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var magnifying by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onDismiss)
     DisposableEffect(life, view) {
@@ -89,7 +90,7 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
         }
     }
 
-    Box(Modifier.matchParentSize().testTag("nova-lens-touch")
+    Box(Modifier.matchParentSize().testTag(if (magnifying) "nova-lens-active" else "nova-lens-touch")
         .onGloballyPositioned { coordinates = it }
         .pointerInput(view, zoom) {
             fun permitted() = view.isAttachedToWindow && view.hasWindowFocus() &&
@@ -121,6 +122,7 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
                     .build()
                 try {
                     magnifier.show(position.x + held.position.x, position.y + held.position.y)
+                    magnifying = true
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
                         if (change.id != down.id || change.isConsumed) break
@@ -128,15 +130,19 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
                         if (!change.pressed || !permitted()) break
                         magnifier.show(position.x + change.position.x, position.y + change.position.y)
                     }
+                } catch (_: IllegalStateException) {
+                    // Window or surface disappeared while moving between Android displays.
                 } finally {
                     magnifier.dismiss()
+                    magnifying = false
                     dismiss()
                 }
             }
         }) {
         Surface(Modifier.align(Alignment.TopCenter).padding(12.dp), shape = MaterialTheme.shapes.medium,
             tonalElevation = 6.dp) {
-            Text("Hold and drag to magnify", Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            Text(if (magnifying) "Release to dismiss" else "Hold and drag to magnify",
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }

@@ -11,6 +11,8 @@ import android.os.UserManager
 import android.provider.ContactsContract
 import java.security.MessageDigest
 import java.util.HexFormat
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
@@ -43,7 +45,7 @@ internal data class WhatsUpConversationEntry(
     val trustKeys: Set<GuardianTrustedContactKey>,
 ) {
     val thread get() = key.thread
-    val captureAccount get() = key.captureAccount?.takeIf { it in whatsUpAccounts }
+    val captureAccount get() = key.captureAccount
     val stableId = key.isolatedId?.let { "capture:$it" } ?: run {
         val fields = listOf(thread?.app, thread?.profile?.toString(), thread?.conversation, key.captureAccount, key.group?.toString())
         val identity = fields.joinToString("") { if (it == null) "-" else "${it.length}:$it" }
@@ -62,7 +64,9 @@ internal fun WhatsUpConversationEntry.openedIds(
     val trustedThread = trustKeys.any(trusted::contains)
     return messages.filter { row ->
         row.id in explicit || (trustedThread && row.captureAccount == captureAccount &&
-            row.conversation?.profile == thread?.profile && row.whatsUpIdentity?.group != true)
+            row.conversation?.profile == thread?.profile && row.conversation?.app == thread?.app &&
+            row.whatsUpIdentity?.group != true &&
+            (captureAccount != GUARDIAN_MESSENGER_ACCOUNT || messengerDirectId(row) == thread?.conversation))
     }.mapTo(hashSetOf()) { it.id }
 }
 
@@ -89,10 +93,44 @@ internal fun whatsUpConversationEntries(
         Triple(thread?.app, thread?.profile, account(row))
     }.flatMap { (scope, captures) ->
         val aliases = WhatsUpAliases(captures.takeIf { scope.first == GUARDIAN_WHATSAPP }.orEmpty())
-        captures.groupBy { row -> aliases.key(row, scope.third) }.map { (key, messages) ->
+        val conversations = if (scope.first == GUARDIAN_MESSENGER && scope.third == GUARDIAN_MESSENGER_ACCOUNT) {
+            messengerConversations(captures)
+        } else captures.groupBy { row -> aliases.key(row, scope.third) }
+        conversations.map { (key, messages) ->
             whatsUpEntry(key, messages, aliases, showSenders, safePreviews, readIds)
         }
     }.sortedWith(whatsUpEntryOrder)
+}
+
+/** A Messenger shortcut alone conveys a conversation, never a trusted caller or account. */
+private fun messengerDirectId(row: GuardianInboxRow): String? {
+    val shortcut = row.conversation?.conversation?.takeIf { it.startsWith("shortcut:") } ?: return null
+    val person = row.whatsUpIdentity?.takeUnless { it.group }?.directAliases
+        ?.singleOrNull { it.startsWith("person-key:") } ?: return null
+    if (!person.guardianStablePersonId()) return null
+    val encoded = "${shortcut.length}:$shortcut${person.length}:$person".toByteArray()
+    return "messenger-direct:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded))
+}
+
+private fun messengerConversations(rows: List<GuardianInboxRow>): Map<WhatsUpConversationKey, List<GuardianInboxRow>> {
+    val directIds = rows.associate { it.id to messengerDirectId(it) }
+    val shortcuts = rows.groupBy { it.conversation }.mapValues { (_, captures) ->
+        captures.any { it.whatsUpIdentity?.group == true } to captures.mapNotNull { directIds[it.id] }.toSet()
+    }
+    return rows.groupBy { row ->
+        val origin = row.conversation
+        val (groupSeen, directs) = shortcuts.getValue(origin)
+        val direct = directIds[row.id] ?: directs.singleOrNull().takeIf { row.whatsUpIdentity == null }
+        when {
+            origin == null -> WhatsUpConversationKey(null, GUARDIAN_MESSENGER_ACCOUNT, isolatedId = row.id)
+            row.whatsUpIdentity?.group == true -> WhatsUpConversationKey(origin, GUARDIAN_MESSENGER_ACCOUNT, group = true)
+            groupSeen && row.whatsUpIdentity == null && directs.isEmpty() ->
+                WhatsUpConversationKey(origin, GUARDIAN_MESSENGER_ACCOUNT, group = true)
+            groupSeen -> WhatsUpConversationKey(null, GUARDIAN_MESSENGER_ACCOUNT, isolatedId = row.id)
+            direct != null -> WhatsUpConversationKey(origin.copy(conversation = direct), GUARDIAN_MESSENGER_ACCOUNT, group = false)
+            else -> WhatsUpConversationKey(origin, GUARDIAN_MESSENGER_ACCOUNT, group = row.whatsUpIdentity?.group)
+        }
+    }
 }
 
 /** Pair two Android Person identifiers only after seeing both on one unambiguous direct capture. */
@@ -158,6 +196,11 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
     }
 
     fun trustKeys(key: WhatsUpConversationKey, captures: List<GuardianInboxRow>): Set<GuardianTrustedContactKey> {
+        if (key.captureAccount == GUARDIAN_MESSENGER_ACCOUNT) {
+            val thread = key.thread ?: return emptySet()
+            return if (key.group == false && captures.any { messengerDirectId(it) == thread.conversation })
+                setOf(GuardianTrustedContactKey(thread, GUARDIAN_MESSENGER_ACCOUNT)) else emptySet()
+        }
         val account = key.captureAccount?.takeIf { it in whatsUpAccounts } ?: return emptySet()
         val thread = key.thread?.takeIf { key.group == false && it.app == GUARDIAN_WHATSAPP &&
             it.conversation.guardianStablePersonId() && it.conversation !in conflictingAliases } ?: return emptySet()

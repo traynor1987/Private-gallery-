@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -1770,9 +1772,16 @@ internal fun LauncherPanel(title: String, onBack: () -> Unit, content: @Composab
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().novaNotificationSwipe().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val premium = LocalNovaPremium.current
+            val headerShape = RoundedCornerShape(20.dp)
+            val header = if (premium) Modifier.clip(headerShape).novaPanel(shape = headerShape) else Modifier
+            Row(Modifier.fillMaxWidth().novaNotificationSwipe().padding(bottom = 8.dp)
+                .then(header).padding(vertical = if (premium) 4.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.padding(end = 8.dp),
+                    style = if (premium) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             content()
         }

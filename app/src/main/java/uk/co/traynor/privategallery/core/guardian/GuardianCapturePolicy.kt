@@ -53,10 +53,18 @@ internal data class GuardianWhatsUpIdentity(
 
 internal data class GuardianTrustedContactKey(val thread: GuardianConversationKey, val account: String) {
     init {
-        require(thread.app == GUARDIAN_WHATSAPP && thread.profile >= 0 && thread.conversation.guardianStablePersonId())
-        require(account == "MAIN_WHATSAPP" || account == "DUAL_MESSENGER")
+        require(thread.profile >= 0)
+        require(when (account) {
+            "MAIN_WHATSAPP", "DUAL_MESSENGER" -> thread.app == GUARDIAN_WHATSAPP &&
+                thread.conversation.guardianStablePersonId()
+            GUARDIAN_MESSENGER_ACCOUNT -> thread.app == GUARDIAN_MESSENGER &&
+                messengerDirectContactId.matches(thread.conversation)
+            else -> false
+        })
     }
 }
+
+private val messengerDirectContactId = Regex("messenger-direct:[a-f0-9]{64}")
 
 internal fun guardianWhatsUpDirectAliases(key: String?, uri: String?): Set<String> = listOfNotNull(
     guardianConversationId(null, key, null, group = false),

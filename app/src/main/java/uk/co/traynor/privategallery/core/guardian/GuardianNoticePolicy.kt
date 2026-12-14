@@ -50,9 +50,7 @@ internal enum class GuardianAlertTarget { WHATS_UP_CONVERSATION, WHATS_UP, GUARD
 
 internal fun guardianAlertTarget(
     routing: GuardianAlertRouting, whatsappCapture: Boolean, whatsUpSupported: Boolean,
-    brand: GuardianWhatsAppBrand = GuardianWhatsAppBrand.GUARDIAN,
 ): GuardianAlertTarget = when {
-    whatsappCapture && brand == GuardianWhatsAppBrand.WHATS_UP -> GuardianAlertTarget.WHATS_UP_CONVERSATION
     routing == GuardianAlertRouting.CLASSIC -> GuardianAlertTarget.GUARDIAN_INBOX
     whatsappCapture -> GuardianAlertTarget.WHATS_UP_CONVERSATION
     routing == GuardianAlertRouting.WHATS_UP && whatsUpSupported -> GuardianAlertTarget.WHATS_UP

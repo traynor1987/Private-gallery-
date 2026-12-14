@@ -27,7 +27,11 @@ internal enum class WorkingLocationStatus(val description: String) {
     UNAVAILABLE("The phone could not start location updates."),
 }
 
-internal data class WorkingLocation(val status: WorkingLocationStatus, val speed: WorkingSpeed? = null)
+internal data class WorkingLocation(
+    val status: WorkingLocationStatus,
+    val speed: WorkingSpeed? = null,
+    val displaySpeed: WorkingSpeed? = speed,
+)
 
 internal fun hasWorkingLocation(context: Context) =
     context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -55,33 +59,40 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
             }
             val providerEnabled = manager.isLocationEnabled && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
             var newestFix = 0L
+            var lastDisplayable: WorkingSpeed? = null
             var subscribed = true
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
                     if (!subscribed || !latestAllowed.value()) return
                     if (!hasWorkingLocation(context)) {
+                        lastDisplayable = null
                         value = WorkingLocation(WorkingLocationStatus.PERMISSION)
                         return
                     }
                     if (location.provider != LocationManager.GPS_PROVIDER || location.isMock) {
-                        value = WorkingLocation(WorkingLocationStatus.WAITING)
+                        value = WorkingLocation(WorkingLocationStatus.WAITING, displaySpeed = lastDisplayable)
                         return
                     }
                     // Coordinates never leave the callback. Only sensor measurements are retained.
                     val measuredAt = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
-                    if (measuredAt < newestFix) return
+                    val now = SystemClock.elapsedRealtime()
+                    if (measuredAt <= newestFix || measuredAt > now) return
                     newestFix = measuredAt
                     val speed = WorkingSpeed(
                         measuredAt, location.speed.takeIf { location.hasSpeed() },
                         location.accuracy.takeIf { location.hasAccuracy() },
                         location.speedAccuracyMetersPerSecond.takeIf { location.hasSpeedAccuracy() },
                     )
-                    value = if (speed.isCurrent(SystemClock.elapsedRealtime())) {
-                        WorkingLocation(WorkingLocationStatus.RECEIVING, speed)
-                    } else WorkingLocation(WorkingLocationStatus.WAITING)
+                    if (!speed.isCurrent(now)) return
+                    val current = speed.takeIf { it.mph(now) != null }
+                    if (current != null) lastDisplayable = current
+                    // A speedless fix invalidates parked-only authority immediately. The previous
+                    // real reading stays on the display until its own freshness limit expires.
+                    value = WorkingLocation(WorkingLocationStatus.RECEIVING, current, lastDisplayable)
                 }
 
                 override fun onProviderDisabled(provider: String) {
+                    lastDisplayable = null
                     if (subscribed) value = WorkingLocation(WorkingLocationStatus.DISABLED)
                 }
 

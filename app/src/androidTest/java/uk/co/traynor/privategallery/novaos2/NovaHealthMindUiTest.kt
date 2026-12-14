@@ -18,6 +18,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -37,6 +38,7 @@ import uk.co.traynor.privategallery.core.backup.BackupFile62
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.home2.MindData
@@ -61,6 +63,7 @@ class NovaHealthMindUiTest {
         save.performClick()
         compose.waitUntil(8_000) { compose.onNodeWithText("450 mL").isDisplayed() }
         captureNovaSystem("health-cover")
+        ReleaseScreenshots62.capture(compose.onRoot(), "health-manual-cover")
         compose.onNodeWithText("Data & sources").performClick()
         compose.onNodeWithText("Health Connect").assertIsDisplayed()
         compose.onNodeWithTag("health-steps-status").assertDoesNotExist()
@@ -81,6 +84,7 @@ class NovaHealthMindUiTest {
         compose.waitUntil(8_000) { compose.onNodeWithText("72.25 kg").isDisplayed() }
         compose.onNodeWithText("410 min · 1 entry").assertIsDisplayed()
         captureNovaSystem("health-inner")
+        ReleaseScreenshots62.capture(compose.onRoot(), "health-weekly-inner")
         compose.runOnIdle { width = 375.dp }
         compose.onNodeWithText("72.25 kg").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { width = 820.dp }

@@ -313,7 +313,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             }
             return
         }
-        val alternateShortcut = if ((isWhatsApp || isMessenger) && !summary && (captureEnabled || discovering))
+        val alternateShortcut = if ((isWhatsApp || isMessenger || isSms) && !summary && (captureEnabled || discovering))
             conversationShortcut(sbn, rankingMap) else null
         if (isWhatsApp && !personal && !summary && (captureEnabled || discovering)) {
             val failure = friendsSourceFailure(sbn, personal, serial)
@@ -372,7 +372,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             val messengerEvent = if (isMessenger) guardianMessengerNotificationEvent(notification, serial,
                 System.currentTimeMillis(), alternateShortcut) else null
             val shortcut = guardianNotificationShortcut(notification.shortcutId, alternateShortcut)
-            val group = guardianWhatsUpIdentity(notification, shortcut)?.group == true
+            val messagingIdentity = guardianWhatsUpIdentity(notification, shortcut)
+            val group = messagingIdentity?.group == true
             val self = notification.extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
             val people = entries.mapNotNull { it.senderPerson }.filterNot { guardianIsOwnMessage(self, it) }
                 .distinctBy { it.key ?: it.uri ?: it.name?.toString() }
@@ -380,7 +381,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             val identity = when {
                 isWhatsApp -> guardianWhatsAppConversation(notification, alternateShortcut)
                 isMessenger -> messengerEvent?.conversation
-                else -> guardianConversationId(shortcut, person?.key, person?.uri, group || people.size > 1)
+                else -> guardianConversationId(notification.shortcutId, person?.key, person?.uri, group || people.size > 1)
+                    ?: guardianConversationId(alternateShortcut, null, null, group = true)
             }
             if (identity != null && discovering) {
                 val name = guardianSenderDisplayName(if (group || people.size > 1)
@@ -397,7 +399,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                 else if (identity == null) null
                 else GuardianCaptureEvent(serial, identity, System.currentTimeMillis(),
                     guardianCaptureEntries(notification).filter { guardianMayKeepSms(it.text) }, sbn.packageName,
-                    requiresContactConsent = true, captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT)
+                    requiresContactConsent = true, captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT,
+                    whatsUpIdentity = messagingIdentity?.takeIf { it.group })
                 if (received != null && received.entries.isNotEmpty()) {
                     GuardianPipelineDiagnostics.update(trace) { it.copy(entries = received.entries.size) }
                     val armed = currentMainTest(this, sbn.key)?.takeIf { test ->
@@ -1095,7 +1098,7 @@ internal fun guardianMessengerNotificationEvent(
     if (entries.isEmpty()) return null
     return GuardianCaptureEvent(profileSerial, "shortcut:$shortcut", now, entries, GUARDIAN_MESSENGER,
         requiresContactConsent = true, captureAccount = GUARDIAN_MESSENGER_ACCOUNT,
-        whatsUpIdentity = guardianWhatsUpIdentity(notification, shortcut)?.takeIf { it.group })
+        whatsUpIdentity = guardianWhatsUpIdentity(notification, shortcut))
 }
 
 private fun guardianNotificationShortcut(primary: String?, alternate: String?): String? =

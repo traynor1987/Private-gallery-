@@ -60,6 +60,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
+import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
+import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
+import uk.co.traynor.privategallery.core.messaging.smsComposeIntent
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
@@ -1113,12 +1120,47 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun checkSmsComposerAccess(): String? {
+        if (!canReview()) return "Unlock What’s Up to continue."
+        if (LauncherEnvironment.current(this) == LauncherEnvironment.DRIVING) {
+            return "Exit Driving Mode to prepare an SMS."
+        }
+        val shiftDriving = withContext(Dispatchers.IO) {
+            runCatching {
+                val saved = NovaSystemConfig(applicationContext, "working-mode").read()
+                WorkingState.decode(saved?.let { org.json.JSONObject(it) }).active?.driving == true
+            }.getOrNull()
+        } ?: return "Driving Mode status is unavailable."
+        if (!canReview()) return "Unlock What’s Up to continue."
+        val driving = shiftDriving || LauncherEnvironment.current(this) == LauncherEnvironment.DRIVING
+        return "Exit Driving Mode to prepare an SMS.".takeIf { driving }
+    }
+
+    private suspend fun openApprovedSmsDraft(draft: SmsComposeDraft, target: SmsComposeTarget): String? {
+        if (!canReview()) return "Unlock What’s Up to continue."
+        val current = currentSmsComposeTarget(this)
+            ?: return "The default messaging app is unavailable."
+        if (current.packageName != target.packageName) return "The default messaging app changed. Reopen the SMS composer."
+        checkSmsComposerAccess()?.let { return it }
+        return try {
+            startActivity(smsComposeIntent(draft, current))
+            null
+        } catch (_: android.content.ActivityNotFoundException) {
+            "The default messaging app could not open this draft."
+        } catch (_: SecurityException) {
+            "Android denied the draft handoff."
+        }
+    }
+
     @Composable
     private fun WhatsUpRoute() {
         val appearance = remember { NovaLauncherStore(this).read().appearance }
         val protection by whatsUpSanctuary.current.collectAsState()
         val allowed = protection == null && whatsUpAllowed()
         val active = allowed && canReview()
+        val scope = rememberCoroutineScope()
+        var smsTarget by remember(active) { mutableStateOf<SmsComposeTarget?>(null) }
+        var smsError by remember(active) { mutableStateOf<String?>(null) }
         SideEffect { updateCaptureAfterComposition(active && whatsUpConcealmentLoaded) }
         LaunchedEffect(allowed) {
             if (!allowed) {
@@ -1180,10 +1222,22 @@ class GuardianInboxActivity : ComponentActivity() {
             }
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    if (active && whatsUpConcealmentLoaded) {
-                        WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, failure, showSenders,
+                    val composeTarget = smsTarget
+                    if (active && whatsUpConcealmentLoaded && composeTarget != null) {
+                        WhatsUpSmsComposer(composeTarget, ::openApprovedSmsDraft) { smsTarget = null }
+                    } else if (active && whatsUpConcealmentLoaded) {
+                        WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, smsError ?: failure, showSenders,
                             whatsUpTrusted, concealed, opened, whatsUpAlertRouting,
                             onSelect = ::openWhatsUpThread, onBack = ::closeWhatsUpThread,
+                            onComposeSms = {
+                                scope.launch {
+                                    smsError = checkSmsComposerAccess()
+                                    if (smsError == null) {
+                                        smsTarget = currentSmsComposeTarget(this@GuardianInboxActivity)
+                                        if (smsTarget == null) smsError = "Choose a default messaging app in Android settings."
+                                    }
+                                }
+                            },
                             onVisible = { whatsUpVisible = it }, onView = ::viewWhatsUpMessage,
                             onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
                             onReassess = ::reassessWhatsUpHistory,

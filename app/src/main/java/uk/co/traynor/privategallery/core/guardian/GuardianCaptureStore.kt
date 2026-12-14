@@ -86,12 +86,13 @@ internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
 )
 
 /** Private, bounded archive. The capture phase exposes aggregate counts only. */
-internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false) {
+internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false, private val messengerTrust: Boolean = false) {
     constructor(context: Context) : this(context.applicationContext, false)
 
-    private val destination = File(context.noBackupFilesDir, when { whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
-    private val alias = when { whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
+    private val destination = File(context.noBackupFilesDir, when { messengerTrust -> "whats-up-messenger-trusted-v1.enc"; whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
+    private val alias = when { messengerTrust -> "nova-whats-up-messenger-trusted-v1"; whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
     private val aad = when {
+        messengerTrust -> "NovaOS Whats Up Messenger trusted contacts v1".toByteArray(Charsets.UTF_8)
         whatsUpConceal -> "NovaOS Whats Up concealed conversations v1".toByteArray(Charsets.UTF_8)
         whatsUpTrust -> "NovaOS Whats Up trusted contacts v1".toByteArray(Charsets.UTF_8)
         peace -> "NovaOS Keep My Peace v1".toByteArray(Charsets.UTF_8)
@@ -467,27 +468,35 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         })
     }
 
-    private fun whatsUpTrustArchive() = GuardianCaptureStore(context, training = false, whatsUpTrust = true)
+    private fun whatsUpTrustArchive(app: String) = GuardianCaptureStore(
+        context, training = false, whatsUpTrust = app == GUARDIAN_WHATSAPP, messengerTrust = app == GUARDIAN_MESSENGER,
+    )
 
-    fun whatsUpTrustedContacts(): Set<GuardianTrustedContactKey> = synchronized(lock) {
-        whatsUpTrustArchive().read().mapTo(linkedSetOf()) {
-            GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, it.getLong("profile"),
+    private fun trustedContactsFor(app: String): Set<GuardianTrustedContactKey> =
+        whatsUpTrustArchive(app).read().mapTo(linkedSetOf()) {
+            GuardianTrustedContactKey(GuardianConversationKey(app, it.getLong("profile"),
                 it.getString("conversation")), it.getString("account"))
         }
+
+    fun whatsUpTrustedContacts(): Set<GuardianTrustedContactKey> = synchronized(lock) {
+        trustedContactsFor(GUARDIAN_WHATSAPP) + trustedContactsFor(GUARDIAN_MESSENGER)
     }
 
     fun setWhatsUpContactTrusted(matches: Set<GuardianTrustedContactKey>, trusted: Boolean): Set<GuardianTrustedContactKey> =
         synchronized(lock) {
             val primary = matches.first()
-            require(matches.all { it.account == primary.account && it.thread.profile == primary.thread.profile })
-            val current = whatsUpTrustedContacts()
+            val app = primary.thread.app
+            require(matches.all {
+                it.account == primary.account && it.thread.profile == primary.thread.profile && it.thread.app == app
+            })
+            val current = trustedContactsFor(app)
             val updated = (current - matches) + if (trusted) setOf(primary) else emptySet()
             require(updated.size <= MAX_RECORDS)
-            if (updated != current) whatsUpTrustArchive().writeArchive(updated.map {
+            if (updated != current) whatsUpTrustArchive(app).writeArchive(updated.map {
                 JSONObject().put("profile", it.thread.profile).put("account", it.account)
                     .put("conversation", it.thread.conversation)
             })
-            updated
+            updated + trustedContactsFor(if (app == GUARDIAN_WHATSAPP) GUARDIAN_MESSENGER else GUARDIAN_WHATSAPP)
         }
 
     private fun whatsUpConcealArchive() = GuardianCaptureStore(context, training = false, whatsUpConceal = true)

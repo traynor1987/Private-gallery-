@@ -30,12 +30,21 @@ tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
     "$launcher.AssistantProvider105UiTest"
     "$launcher.LauncherSanctuaryControls70Test"
+    "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
+    "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
     "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
     "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
     "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
+    "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
+    "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
+    "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
+    "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
+    "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
+    "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
     "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
@@ -46,6 +55,12 @@ adb shell am instrument -w -e class "$filter" \
     -e additionalTestOutputDir "$pictures" \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.log" || runner_status=$?
 adb pull "$pictures/." "$out/screens/" || true
+if adb shell run-as "$app" test -d cache/novaos2-captures; then
+    while IFS= read -r picture; do
+        [[ "$picture" =~ ^[a-z0-9-]+\.png$ ]] || continue
+        adb exec-out run-as "$app" cat "cache/novaos2-captures/$picture" > "$out/screens/$picture"
+    done < <(adb shell run-as "$app" ls cache/novaos2-captures | tr -d '\r')
+fi
 sha256sum --check "$out/debug-inputs.sha256"
 
 ((runner_status == 0))
