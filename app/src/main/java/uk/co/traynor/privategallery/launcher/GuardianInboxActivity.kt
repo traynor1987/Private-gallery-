@@ -1296,8 +1296,8 @@ class GuardianInboxActivity : ComponentActivity() {
         request.execute(
             read = { store.read().takeUnless { provider == AssistantProvider.NOVA_BRAIN && preview.isEnabled() } },
             allowed = {
-                providers.choice() == request.choice && canUseWhatsUpNova(thread, consent.analysis) &&
-                    (!consent.analysis || readWhatsUpNovaExcerpts(consent.excerpts.keys) == consent.excerpts)
+                (!consent.analysis || readWhatsUpNovaExcerpts(consent.excerpts.keys) == consent.excerpts) &&
+                    canUseWhatsUpNova(thread, consent.analysis) && providers.choice() == request.choice
             },
             approvedText = consent.payload,
         )
@@ -1615,8 +1615,8 @@ class GuardianInboxActivity : ComponentActivity() {
                                 provider == AssistantProvider.NOVA_BRAIN && previewConnection.isEnabled()
                             }
                         }, allowed = {
-                                providers.choice() == request.choice && canAnalyseGuardianMessage(row, preview) &&
-                                    (!consent.analysis || currentGuardianNovaExcerpt(row, preview) == consent.excerpts)
+                            (!consent.analysis || currentGuardianNovaExcerpt(row, preview) == consent.excerpts) &&
+                                canAnalyseGuardianMessage(row, preview) && providers.choice() == request.choice
                             }, approvedText = consent.payload)
                     }
                 }, canUse = { canAnalyseGuardianMessage(row, preview) })

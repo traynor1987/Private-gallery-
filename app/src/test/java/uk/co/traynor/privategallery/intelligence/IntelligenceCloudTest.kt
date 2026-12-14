@@ -137,6 +137,28 @@ class IntelligenceCloudTest {
             IntelligenceRequest(question).execute({ configuration }, { allowed }, client)
         }
     }
+
+    @Test fun cancellationDuringTheLastConnectionReadPreventsPrivateDispatch() {
+        val request = IntelligenceRequest(IntelligenceQuestion("Synthetic approved excerpt"))
+        var finalRead = false
+        var allowedToWrite = false
+        val client = IntelligenceCloud(get = { status().http() }, post = { _, _, authorise ->
+            finalRead = true
+            authorise()
+            allowedToWrite = true
+            error("A cancelled request must finish before writing")
+        })
+
+        assertThrows(CancellationException::class.java) {
+            request.execute(read = {
+                if (finalRead) request.cancel()
+                configuration
+            }, allowed = { true }, client = client)
+        }
+        assertTrue(finalRead)
+        assertFalse(allowedToWrite)
+    }
+
     @Test fun contextualPromptRequiresAdvertisedSizeAndScopedDevelopmentBudget() {
         fun development() = status().put("model", "gpt-5.4-nano-2026-03-17")
             .put("assistant_context_max_chars", 4096).apply {

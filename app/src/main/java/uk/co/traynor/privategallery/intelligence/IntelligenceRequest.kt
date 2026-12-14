@@ -53,7 +53,7 @@ internal class IntelligenceRequest(
         if (provider == AssistantProvider.LOCAL_ONLY) return failure("Local-only is active.")
         val configuration = read() ?: return failure("Cloud is disconnected. Configure Nova Brain in Settings. Local commands are available.")
         if (!question.bind(configuration.origin)) return failure("Nova Brain changed. Start a new question to use this server.")
-        fun permitted() = active && allowed() && read() == configuration
+        fun permitted() = active && read() == configuration && allowed() && active
         return try {
             if (!permitted()) throw CancellationException()
             val status = client.status(configuration)

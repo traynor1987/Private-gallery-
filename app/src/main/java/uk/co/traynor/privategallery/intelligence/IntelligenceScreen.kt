@@ -416,8 +416,8 @@ private fun IntelligenceContent(
                                 check(provider != AssistantProvider.NOVA_BRAIN || !previewStore.isEnabled())
                                 store.read()
                             }, allowed = {
-                                providers.choice() == choice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                    intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && intelligencePrivateAllowed(context) &&
+                                    (workspace == null || workspace.permitted()) && providers.choice() == choice
                             }, approvedText = payload)
                         }
                         if (cloudCall === request && request.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
