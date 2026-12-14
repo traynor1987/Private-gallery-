@@ -87,6 +87,20 @@ class SanctuaryStoreTest {
         assertEquals(listOf(SanctuaryOutcome.EXPIRED, SanctuaryOutcome.ENDED), fixture.open().history().map { it.outcome })
     }
 
+    @Test fun expiredSessionConfirmationCannotEndAReplacementSession() {
+        val fixture = Fixture()
+        val store = fixture.open()
+        assertTrue(store.start(SanctuaryMode.LEARNING))
+        val reviewed = checkNotNull(store.current.value)
+        fixture.advance(SanctuaryMode.LEARNING.defaultMinutes)
+        assertTrue(store.start(SanctuaryMode.WORK))
+        val replacement = checkNotNull(store.current.value)
+
+        assertFalse(store.end(SanctuaryStore.END_PHRASE, reviewed.id))
+        assertEquals(replacement, store.current.value)
+        assertTrue(store.end(SanctuaryStore.END_PHRASE, replacement.id))
+    }
+
     @Test fun panicExtensionIsExplicitAndKeepsOriginalDeadlineAsItsBase() {
         val fixture = Fixture()
         val store = fixture.open()

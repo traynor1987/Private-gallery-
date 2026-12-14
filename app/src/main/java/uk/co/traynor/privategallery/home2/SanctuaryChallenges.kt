@@ -207,8 +207,7 @@ internal fun SanctuaryChallengeRecovery(
                             request = null
                             if (!signal.isCanceled && !activity.isDestroyed && !activity.isFinishing &&
                                 result.authenticationType == android.hardware.biometrics.BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL &&
-                                store.refresh()?.id == sessionId &&
-                                store.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE)
+                                store.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE, sessionId)
                             ) onEnded()
                         }
 

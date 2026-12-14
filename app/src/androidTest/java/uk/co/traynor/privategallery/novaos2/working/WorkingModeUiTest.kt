@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,7 +70,10 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Work apps").assertDoesNotExist()
             compose.onNodeWithText("Shift Tracker summary").assertDoesNotExist()
             captureNovaSystem("working-cover-driving")
-            compose.onNodeWithText("Emergency phone").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
+            compose.onNodeWithText("What’s Up").assertIsDisplayed()
+            compose.onNodeWithText("Samsung Internet").assertIsDisplayed()
+            compose.onNodeWithText("ChatGPT").assertIsDisplayed()
 
             compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
             compose.onNodeWithText("I’m parked").performClick()

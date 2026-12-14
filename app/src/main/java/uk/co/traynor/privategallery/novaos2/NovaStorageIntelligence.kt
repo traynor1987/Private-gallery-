@@ -1,0 +1,299 @@
+package uk.co.traynor.privategallery.novaos2
+
+import android.app.DownloadManager
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import java.security.MessageDigest
+import java.util.HexFormat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
+import uk.co.traynor.privategallery.home2.NovaFile
+import uk.co.traynor.privategallery.home2.NovaFilesAccess
+import uk.co.traynor.privategallery.home2.NovaFilesSelection
+
+private const val MIB = 1_048_576L
+private const val SCAN_ENTRIES = 2_000
+private const val MAX_DEPTH = 12
+private const val MAX_HASH_BYTES = 128 * MIB
+private const val OLD_ARCHIVE_MS = 30 * 24 * 60 * 60 * 1_000L
+private const val LOCAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+private val excludedFolders = setOf("android", "termux", ".termux", "hidden vault", "hiddenvault", "novaos", "privategallery")
+
+private data class LocalStorageReport(
+    val folder: String,
+    val count: Int,
+    val categories: Map<String, Long>,
+    val recommendations: List<StorageRecommendation>,
+    val listingLimited: Boolean,
+    val duplicateLimited: Boolean,
+)
+
+private data class StorageRecommendation(val file: NovaFile, val directory: String, val reasons: List<String>)
+private data class StorageEntry(val file: NovaFile, val directory: String)
+private data class StorageDirectory(val file: NovaFile, val path: String, val depth: Int)
+private data class StorageCapacity(val total: Long, val used: Long, val available: Long)
+
+private fun NovaFile.category(): String = when {
+    mimeType.startsWith("image/") -> "Images"
+    mimeType.startsWith("video/") -> "Videos"
+    mimeType.startsWith("audio/") -> "Audio"
+    name.endsWith(".apk", true) || name.endsWith(".zip", true) -> "APK and ZIP archives"
+    else -> "Documents and other files"
+}
+
+private fun NovaFile.scanAllowed(): Boolean =
+    name.lowercase() !in excludedFolders && !name.startsWith('.') &&
+        !(bytes != null && (bytes < 0 || bytes > Long.MAX_VALUE / SCAN_ENTRIES)) &&
+        !supports(Document.FLAG_VIRTUAL_DOCUMENT)
+
+private fun localTree(uri: Uri): Boolean {
+    if (uri.authority != LOCAL_STORAGE_AUTHORITY || !DocumentsContract.isTreeUri(uri)) return false
+    val path = DocumentsContract.getTreeDocumentId(uri).substringAfter(':', "")
+    return path.isNotBlank() && path.split('/').none { it.lowercase() in excludedFolders || it.startsWith('.') }
+}
+
+private fun digestDocument(
+    resolver: ContentResolver,
+    uri: Uri,
+    expectedBytes: Long,
+    allowed: () -> Boolean,
+): String? {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(32 * 1024)
+    try {
+        val input = resolver.openInputStream(uri) ?: return null
+        var readBytes = 0L
+        input.use {
+            while (true) {
+                check(allowed())
+                val count = it.read(buffer)
+                if (count < 0) break
+                if (count == 0 || readBytes + count > expectedBytes) return null
+                readBytes += count
+                digest.update(buffer, 0, count)
+            }
+        }
+        return if (readBytes == expectedBytes) HexFormat.of().formatHex(digest.digest()) else null
+    } finally {
+        buffer.fill(0)
+    }
+}
+
+private fun scanLocalStorage(
+    resolver: ContentResolver,
+    tree: Uri,
+    allowed: () -> Boolean,
+    now: Long,
+): LocalStorageReport {
+    require(localTree(tree))
+    val access = NovaFilesAccess(resolver, tree, allowed)
+    val root = access.root()
+    val queue = ArrayDeque<StorageDirectory>()
+    queue.add(StorageDirectory(root, root.name, 0))
+    val visited = mutableSetOf(root.id)
+    val files = mutableListOf<StorageEntry>()
+    var remaining = SCAN_ENTRIES
+    var listingLimited = false
+    while (queue.isNotEmpty() && remaining > 0) {
+        check(allowed())
+        val folder = queue.removeFirst()
+        val children = access.children(folder.file, remaining + 1)
+        if (children.size > remaining) listingLimited = true
+        children.take(remaining).forEach { file ->
+            if (!visited.add(file.id) || !file.scanAllowed()) return@forEach
+            if (!file.directory) files += StorageEntry(file, folder.path)
+            else if (folder.depth == MAX_DEPTH) listingLimited = true
+            else queue.add(StorageDirectory(file, "${folder.path}/${file.name}", folder.depth + 1))
+        }
+        remaining -= children.size
+    }
+    listingLimited = listingLimited || queue.isNotEmpty()
+
+    val duplicates = mutableSetOf<String>()
+    var hashBudget = MAX_HASH_BYTES
+    var duplicateLimited = false
+    files.filter { (it.file.bytes ?: 0) > 0 }
+        .groupBy { it.file.bytes }.filterValues { it.size > 1 }.forEach { (size, group) ->
+            val length = checkNotNull(size)
+            val hashes = mutableSetOf<String>()
+            group.sortedWith(compareBy({ it.directory }, { it.file.name }, { it.file.id })).forEach compare@{ entry ->
+                check(allowed())
+                if (length > hashBudget) {
+                    duplicateLimited = true
+                    return@compare
+                }
+                hashBudget -= length
+                val hash = try {
+                    digestDocument(resolver, access.authorizedFileUri(entry.file), length, allowed)
+                } catch (_: java.io.IOException) {
+                    null
+                }
+                if (hash == null) duplicateLimited = true
+                else if (!hashes.add(hash)) duplicates.add(entry.file.id)
+            }
+        }
+    check(allowed())
+    val recommendations = files.mapNotNull { (file, directory) ->
+        val reasons = buildList {
+            if (file.id in duplicates) add("Same contents as another file in this scan")
+            if ((file.bytes ?: 0L) >= 100 * MIB) add("Large file")
+            if ((file.name.endsWith(".apk", true) || file.name.endsWith(".zip", true)) &&
+                (file.modified ?: Long.MAX_VALUE) in 1 until now - OLD_ARCHIVE_MS
+            ) add("APK or ZIP last changed over 30 days ago")
+            if (file.category() in setOf("Images", "Videos", "Audio") &&
+                directory.split('/').any { it.equals("Download", ignoreCase = true) || it.equals("Downloads", ignoreCase = true) }
+            ) add("Downloaded media")
+        }
+        if (reasons.isEmpty()) null else StorageRecommendation(file, directory, reasons)
+    }.sortedByDescending { it.file.bytes ?: 0L }
+    val categories = files.groupBy { it.file.category() }.mapValues { (_, entries) -> entries.sumOf { it.file.bytes ?: 0L } }
+    return LocalStorageReport(root.name, files.size, categories, recommendations, listingLimited, duplicateLimited)
+}
+
+@Composable
+internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, canUse: () -> Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && canUse()
+    var capacity by remember { mutableStateOf<StorageCapacity?>(null) }
+    var report by remember { mutableStateOf<LocalStorageReport?>(null) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    fun format(bytes: Long) = Formatter.formatFileSize(context, bytes)
+    LaunchedEffect(active) {
+        if (active) capacity = withContext(Dispatchers.IO) {
+            runCatching {
+                val stats = StatFs(Environment.getDataDirectory().path)
+                StorageCapacity(stats.totalBytes, stats.totalBytes - stats.freeBytes, stats.availableBytes)
+            }.getOrNull()
+        } else {
+            report = null
+            selected = emptySet()
+        }
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        CoreWorkspaceHeader("Nova Storage Intelligence", active, onBack)
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                NovaSystemSection("Device storage") {
+                    capacity?.let {
+                        Text("${format(it.total)} total · ${format(it.used)} used · ${format(it.available)} available")
+                    } ?: Text("Storage totals unavailable.")
+                    OutlinedButton(enabled = active, onClick = {
+                        if (!canUse()) return@OutlinedButton
+                        message = if (runCatching {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                        }.isSuccess) null else "Android storage settings could not be opened."
+                    }) { Text("Open Android storage settings") }
+                    Text("Nova App Usage can flag apps with no observed foreground use in the selected week.")
+                }
+            }
+            item {
+                NovaSystemSection("Local file review") {
+                    Text("Scan a local folder already granted in Nova Files. Private app folders, cloud providers and protected NovaOS data are outside this review.")
+                    Button(enabled = active && !busy, onClick = {
+                        if (!canUse()) return@Button
+                        busy = true
+                        selected = emptySet()
+                        report = null
+                        message = null
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    val tree = NovaFilesSelection(space).read().tree
+                                    tree?.takeIf(::localTree)?.let {
+                                        scanLocalStorage(context.contentResolver, it, canUse, System.currentTimeMillis())
+                                    }
+                                }
+                                if (canUse()) {
+                                    report = result
+                                    if (result == null) message = "Choose a local folder in Nova Files first."
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                if (canUse()) message = "This folder could not be reviewed. Check its access in Nova Files."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }) { Text(if (busy) "Reviewing folder…" else "Review Nova Files folder") }
+                    message?.let { Text(it) }
+                    report?.let { result ->
+                        Text("${result.folder} · ${result.count} files reviewed")
+                        result.categories.forEach { (category, bytes) -> Text("$category · ${format(bytes)}") }
+                        if (result.listingLimited) Text("The folder review reached its size or depth limit.")
+                        if (result.duplicateLimited) Text("Some files with matching sizes could not be compared in this scan.")
+                        if (result.recommendations.isEmpty()) Text("No matching cleanup suggestions in this scan.")
+                        val selectedBytes = result.recommendations.filter { it.file.id in selected }.sumOf { it.file.bytes ?: 0L }
+                        if (selected.isNotEmpty()) Text("${selected.size} selected · up to ${format(selectedBytes)} recoverable")
+                        Text("Selections are for review. Use Nova Files to remove files you no longer need.")
+                        OutlinedButton(enabled = active, onClick = {
+                            if (!canUse()) return@OutlinedButton
+                            runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                .onFailure { message = "Android Downloads could not be opened." }
+                        }) { Text("Open Android Downloads") }
+                    }
+                }
+            }
+            if (active) items(report?.recommendations.orEmpty(), key = { it.file.id }) { entry ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = entry.file.id in selected,
+                        onCheckedChange = { checked ->
+                            selected = if (checked) selected + entry.file.id else selected - entry.file.id
+                        },
+                    )
+                    Column {
+                        Text(entry.file.name, style = MaterialTheme.typography.titleMedium)
+                        Text(entry.directory + (entry.file.bytes?.let { " · ${format(it)}" } ?: ""))
+                        Text(entry.reasons.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}

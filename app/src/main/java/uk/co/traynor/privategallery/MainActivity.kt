@@ -5506,6 +5506,7 @@ internal fun SettingsHome(
                     value, onCancel={liveUpdater?.cancel()}, onRetry=onDownloadUpdate,
                 )
             }
+            liveUpdater?.let { uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(it) }
             androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onCheckForUpdates() }, enabled=liveUpdate?.busy!=true, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
             if (liveUpdate?.release != null && !liveUpdate.busy && liveUpdate.phase != uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
                 Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }

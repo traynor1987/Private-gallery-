@@ -138,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    APPROVED_TEXT_MAX_CHARS = 4096
+
     def do_GET(self):
         if self.path == "/health":
             self.send_json({"status": "ok"})
@@ -155,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"status": "authenticated", "model": self.server.model,
                             "analysis_enabled": self.server.analysis_enabled,
                             "assistant_available": True,
+                            **({"assistant_context_max_chars": self.APPROVED_TEXT_MAX_CHARS}
+                               if self.path == "/assistant/ask" else {}),
                             "budget": report,
                             "cloud_teacher": {
                                 "manual_only": not getattr(self.server, "automatic_analysis_enabled", False),
@@ -197,11 +201,11 @@ class Handler(BaseHTTPRequestHandler):
             text = data["message"]
             if (not isinstance(data,dict) or set(data)-{'message','consent','request_id','protocol_version','mode'} or
                 data.get("consent") is not True or not isinstance(text, str) or not text.strip() or
-                not 0 < len(text) <= 4096 or type(data.get('protocol_version',2)) is not int or
+                not 0 < len(text) <= self.APPROVED_TEXT_MAX_CHARS or type(data.get('protocol_version',2)) is not int or
                 data.get('protocol_version',2) != 2):
                 raise ValueError()
             automatic = 'mode' in data
-            if assistant and (automatic or 'request_id' not in data or len(text) > 600):
+            if assistant and (automatic or 'request_id' not in data):
                 raise ValueError()
             if automatic and (data['mode'] != 'automatic' or data.get('protocol_version') != 2 or
                               'request_id' not in data or len(text) > 320 or

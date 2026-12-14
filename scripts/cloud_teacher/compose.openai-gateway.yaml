@@ -1,0 +1,4 @@
+services:
+  teacher:
+    environment:
+      NOVA_CLOUD_AUTOMATIC_APPROVED: "false"

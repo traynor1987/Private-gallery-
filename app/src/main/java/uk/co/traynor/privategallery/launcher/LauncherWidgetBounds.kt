@@ -41,10 +41,14 @@ internal class LauncherWidgetBounds(context: Context, info: AppWidgetProviderInf
             val first = cells(minimum)
             // The last cell can be partly occupied when the provider's maximum falls between cells.
             val last = maximum?.takeIf { resizable }?.let { minOf(count, cells(it)) } ?: count
-            if (saved != null && !resizable) return listOf(saved)
             if (last < first) return emptyList()
             val preferred = maxOf(cells(initial), target).coerceIn(first, last)
-            if (!resizable) return listOf(preferred)
+            if (!resizable) {
+                if (saved == null) return listOf(preferred)
+                // Keep the old placement until the owner resizes it. A smaller grid
+                // rectangle can still host the same fixed-size RemoteViews.
+                return listOf(saved, first).filter { it in first..last }.distinct()
+            }
             return (listOf(saved?.takeIf { it in first..last } ?: preferred) + (first..last)).distinct()
         }
     }

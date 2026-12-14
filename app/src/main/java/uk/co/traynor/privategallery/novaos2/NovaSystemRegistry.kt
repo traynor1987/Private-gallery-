@@ -16,5 +16,5 @@ internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
 
     // PRIVACY
 
-    // UTILITIES
+    add(NovaSystemFeature(NovaSystemId.UTILITIES, "Nova Utilities", "Open Nova apps, contacts, sharing, usage and updates.") { NovaUtilities(it) })
 }

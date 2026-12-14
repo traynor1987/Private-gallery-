@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +66,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val location by workingLocation(true, permissionRevision, host.foregroundAllowed)
-    val now by produceState(SystemClock.elapsedRealtime(), lifecycle) {
+    val refreshClock by produceState(SystemClock.elapsedRealtime(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 value = SystemClock.elapsedRealtime()
@@ -72,8 +75,12 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
         }
     }
     val foreground = host.foregroundAllowed()
-    val moving = location.speed?.isMoving(now) == true
-    val stopped = location.speed?.isMoving(now) == false
+    val speed = location.speed
+    // A new GPS fix can arrive between ticks. Sample the clock after reading that fix.
+    val now = maxOf(refreshClock, SystemClock.elapsedRealtime())
+    val motion = speed?.isMoving(now)
+    val moving = motion == true
+    val stopped = motion == false
     val media = remember(context) { ControlCentreMedia(context) }
     var playback by remember(media) { mutableStateOf<ControlPlayback?>(null) }
     LaunchedEffect(media, foreground) {
@@ -128,9 +135,10 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             app?.takeIf { !slot.isDrivingShortcut || slot.allowedInDriving(it.packageName) }
         }
     }
-    val slots = listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION,
+    val slots = (listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION,
         WorkingShortcut.DOMINOS, WorkingShortcut.SHIFT_TRACKER, WorkingShortcut.GIG_TRACKER) +
-        listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT).filter { targets[it] != null }
+        listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT).filter { targets[it] != null })
+        .filter { !it.isDrivingShortcut || state?.shortcuts?.get(it) == null || targets[it] != null }
 
     val samsungInternet = host.apps.firstOrNull {
         it.profile == null && it.packageName in setOf("com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta")
@@ -139,31 +147,37 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
 
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize().testTag("driving-home")) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                 OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
-                    modifier = Modifier.heightIn(min = 52.dp)) { Text("Leave Driving Mode") }
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
             }
             Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        val mph = location.speed?.mph(now)
-                        Text(mph?.toString() ?: "—", fontWeight = FontWeight.Bold, fontSize = 84.sp, lineHeight = 90.sp)
-                        Text("mph", style = MaterialTheme.typography.titleLarge)
-                        Text(if (mph != null) "Live GPS" else if (location.status == WorkingLocationStatus.RECEIVING)
-                            "Waiting for GPS speed" else location.status.description, style = MaterialTheme.typography.bodyMedium)
+                        val mph = speed?.mph(now)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(mph?.toString() ?: "—", fontWeight = FontWeight.Bold, fontSize = 68.sp, lineHeight = 70.sp)
+                            Text("mph", style = MaterialTheme.typography.titleMedium)
+                        }
+                        val speedLabel = when {
+                            mph != null -> "Live GPS"
+                            location.status == WorkingLocationStatus.RECEIVING -> "Waiting for GPS speed"
+                            else -> location.status.description
+                        }
+                        Text(speedLabel, style = MaterialTheme.typography.bodySmall)
                     }
                     // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(Modifier.size(76.dp), shape = CircleShape, color = Color.White,
+                        Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
                             contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
-                            Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 40.sp, fontWeight = FontWeight.Bold) }
+                            Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
                         }
-                        Text("Limit unknown", style = MaterialTheme.typography.labelLarge)
+                        Text("Limit unknown", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -175,7 +189,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
             Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(playback?.title ?: "YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall)
@@ -198,13 +212,14 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
             val columns = if (host.wide) 6 else 3
             slots.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { slot ->
                         val app = targets[slot]
                         val allowedWhileMoving = app != null &&
                             (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
                         val available = app != null && foreground && (allowedWhileMoving || stopped)
-                        DrivingTile(slot, app, available, Modifier.weight(1f)) {
+                        DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
+                            modifier = Modifier.weight(1f)) {
                             if (app != null) {
                                 if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
                             }
@@ -213,8 +228,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("Communication", style = MaterialTheme.typography.titleLarge)
-            if (!stopped) Text("Park to open messaging and browser apps.", style = MaterialTheme.typography.bodySmall)
+            Text("Communication", style = MaterialTheme.typography.titleSmall)
             val communication = listOf(
                 Triple("Phone", Icons.Default.Phone, if (foreground) host.actions.emergencyPhone else null),
                 Triple("What’s Up", Icons.Default.ChatBubble, if (foreground && stopped) {
@@ -227,14 +241,19 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                     { parked(ParkedAction.OPEN_APP, chatGpt) }
                 } else null),
             )
-            communication.chunked(if (host.wide) 4 else 2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (label, icon, action) ->
-                        FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
-                            modifier = Modifier.weight(1f).heightIn(min = 56.dp), contentPadding = PaddingValues(8.dp)) {
-                            Icon(icon, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(label, maxLines = 2)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                communication.forEach { (label, icon, action) ->
+                    val locked = label != "Phone" && !stopped
+                    FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
+                        modifier = Modifier.weight(1f).heightIn(min = 62.dp).semantics {
+                            if (label == "Phone") contentDescription = "Emergency phone"
+                            if (locked) stateDescription = "Parked only"
+                        }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Icon(if (locked) Icons.Default.Lock else icon, null, Modifier.size(16.dp))
+                            Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -270,9 +289,17 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
 }
 
 @Composable
-private fun DrivingTile(slot: WorkingShortcut, app: LauncherApp?, enabled: Boolean, modifier: Modifier, open: () -> Unit) {
+private fun DrivingTile(
+    slot: WorkingShortcut,
+    app: LauncherApp?,
+    enabled: Boolean,
+    locked: Boolean,
+    modifier: Modifier,
+    open: () -> Unit,
+) {
     val label = when (slot) {
         WorkingShortcut.DOMINOS -> "Domino’s"
+        WorkingShortcut.NAVIGATION -> app?.label ?: slot.label
         WorkingShortcut.AUDIO -> app?.label ?: "YouTube Music"
         WorkingShortcut.ROAD_INFORMATION -> "Speed Buddy"
         else -> slot.label
@@ -288,15 +315,19 @@ private fun DrivingTile(slot: WorkingShortcut, app: LauncherApp?, enabled: Boole
     Surface(onClick = open, enabled = enabled, shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.testTag("driving-shortcut-${slot.name.lowercase()}")) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp).heightIn(min = 96.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (app != null) LauncherAppIcon(app, Modifier.size(46.dp))
-            else Icon(fallback, null, Modifier.size(46.dp), tint = MaterialTheme.colorScheme.outline)
-            Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge)
-            if (app == null || !(slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))) Text(if (app == null) "Unavailable" else "Parked only",
-                style = MaterialTheme.typography.labelSmall)
+        modifier = modifier.testTag("driving-shortcut-${slot.name.lowercase()}").semantics {
+            if (locked) stateDescription = "Parked only"
+            else if (app == null) stateDescription = "Unavailable"
+        }) {
+        Box(Modifier.heightIn(min = 80.dp).padding(4.dp)) {
+            Column(Modifier.fillMaxWidth().align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (app != null) LauncherAppIcon(app, Modifier.size(34.dp))
+                else Icon(fallback, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.outline)
+                Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            if (locked) Icon(Icons.Default.Lock, null, Modifier.align(Alignment.TopEnd).size(14.dp))
         }
     }
 }

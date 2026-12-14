@@ -5,11 +5,18 @@ import org.json.JSONObject
 import uk.co.traynor.privategallery.core.editor.AiCredentialStore
 
 /** Existing AES256-GCM Android Keystore credential mechanism; excluded from backup. */
-internal class NovaBrainConnectionStore(context: Context) {
+internal class NovaBrainConnectionStore(
+    context: Context,
+    private val provider: AssistantProvider? = null,
+) {
+    private val selection = AssistantProviderSelection(context)
+    private val currentProvider get() = provider ?: selection.current()
+    private val credentialId get() = currentProvider.credentialId
     private val credentials = AiCredentialStore(context.applicationContext)
     fun read(): NovaBrainConfiguration? = readRecord()?.configuration
     fun readRecord(): BrainConnectionRecord? = synchronized(LOCK) {
-        val bytes = credentials.read(ID) ?: return@synchronized null
+        val id = credentialId ?: return@synchronized null
+        val bytes = credentials.read(id) ?: return@synchronized null
         try {
             val json = JSONObject(bytes.decodeToString())
             val configuration = NovaBrainConfiguration(json.getString("origin"), json.getString("token"))
@@ -23,7 +30,24 @@ internal class NovaBrainConnectionStore(context: Context) {
             BrainConnectionRecord(configuration, last)
         } finally { bytes.fill(0) }
     }
-    fun save(configuration: NovaBrainConfiguration) = synchronized(LOCK) { write(configuration, null) }
+    fun save(configuration: NovaBrainConfiguration) = synchronized(LOCK) {
+        val other = when (currentProvider) {
+            AssistantProvider.NOVA_BRAIN -> AssistantProvider.OPENAI_GATEWAY
+            AssistantProvider.OPENAI_GATEWAY -> AssistantProvider.NOVA_BRAIN
+            AssistantProvider.LOCAL_ONLY -> error("Select a cloud provider first.")
+        }
+        credentials.read(checkNotNull(other.credentialId))?.let { bytes ->
+            try {
+                val saved = JSONObject(bytes.decodeToString())
+                require(!java.net.URI(saved.getString("origin")).host.equals(
+                    java.net.URI(configuration.origin).host, ignoreCase = true) &&
+                    saved.getString("token") != configuration.token) {
+                    "Use an independent HTTPS host and access token for each provider."
+                }
+            } finally { bytes.fill(0) }
+        }
+        write(configuration, null)
+    }
     fun rememberAuthenticated(configuration: NovaBrainConfiguration, status: BrainConnectionStatus,
         at: java.time.Instant = java.time.Instant.now()): BrainAuthenticatedCheck? = synchronized(LOCK) {
         require(status.phase == BrainConnectionPhase.CONNECTED && at.toEpochMilli() > 0)
@@ -38,8 +62,8 @@ internal class NovaBrainConnectionStore(context: Context) {
         if (last != null) json.put("lastAuthenticated", JSONObject().put("at", last.at.toString())
             .put("staging", last.staging).put("analysisEnabled", last.analysisEnabled))
         val bytes = json.toString().toByteArray()
-        try { credentials.save(ID, bytes) } finally { bytes.fill(0) }
+        try { credentials.save(checkNotNull(credentialId), bytes) } finally { bytes.fill(0) }
     }
-    fun clear() = synchronized(LOCK) { credentials.clear(ID) }
-    private companion object { const val ID = "nova-brain-connection"; val LOCK = Any() }
+    fun clear() = synchronized(LOCK) { credentialId?.let(credentials::clear); Unit }
+    private companion object { val LOCK = Any() }
 }

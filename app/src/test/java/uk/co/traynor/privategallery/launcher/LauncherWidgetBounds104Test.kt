@@ -19,10 +19,12 @@ class LauncherWidgetBounds104Test {
         assertEquals(166, y.hostSize(192))
     }
 
-    @Test fun fixedAxisKeepsSavedFootprintWithoutStretchingTheProvider() {
+    @Test fun fixedAxisAllowsShrinkingAnOversizedLegacyFootprintWithoutClippingTheProvider() {
         val fixed = LauncherWidgetBounds.Axis(48, 16, 300, 1, false, 16)
         assertEquals(listOf(1), fixed.spans(96f, 5, null))
-        assertEquals(listOf(3), fixed.spans(96f, 5, 3))
+        assertEquals(listOf(3, 1), fixed.spans(96f, 5, 3))
+        assertEquals(listOf(1), fixed.spans(96f, 5, 1))
+        assertTrue(fixed.spans(16f, 3, 1).isEmpty())
         assertEquals(64, fixed.hostSize(288))
         assertEquals(64, fixed.hostSize(30))
     }

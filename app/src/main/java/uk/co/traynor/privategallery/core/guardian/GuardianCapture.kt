@@ -20,6 +20,7 @@ internal data class GuardianCaptureHealth(
     val learningCount: Int? = null,
     val includesMain: Boolean = false,
     val diagnostics: GuardianCaptureDiagnostics? = null,
+    val includesFriends: Boolean = false,
 )
 
 internal data class GuardianDurableNotification(
@@ -34,6 +35,7 @@ internal data class GuardianDurableNotification(
 internal object GuardianCapture {
     private val worker = Executors.newSingleThreadExecutor()
     private const val MAX_PENDING_NOTIFICATIONS = 64
+    private const val FRIENDS_CONSENT_PROFILE = "include_friends_whatsapp_profile"
     private val pendingEvents = AtomicInteger()
     private val overflows = MutableStateFlow(0)
     val queueOverflows = overflows.asStateFlow()
@@ -89,8 +91,31 @@ internal object GuardianCapture {
         generation.incrementAndGet()
         manage(context) { app, _ ->
             check(!enabled || GuardianNotificationListener.hasAccess(app))
-            check(prefs(app).edit().putBoolean("enabled", enabled).putBoolean("include_main_whatsapp", enabled && includeMain).commit())
+            val settings = prefs(app).edit().putBoolean("enabled", enabled)
+                .putBoolean("include_main_whatsapp", enabled && includeMain)
+            if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE)
+            check(settings.commit())
             if (!enabled) GuardianNotificationListener.setAutomaticDismissal(app, false)
+        }
+    }
+
+    private fun friendsConsentProfile(context: Context): Long? =
+        GuardianNotificationListener.configuredFriendsSerial(context)?.takeIf {
+            it >= 0 && prefs(context).getLong(FRIENDS_CONSENT_PROFILE, -1L) == it
+        }
+
+    fun setFriendsCapture(context: Context, enabled: Boolean) {
+        val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
+        generation.incrementAndGet()
+        manage(context) { app, _ ->
+            val settings = prefs(app).edit()
+            if (enabled) {
+                check(isEnabled(app) && GuardianNotificationListener.hasAccess(app) &&
+                    requestedProfile != null && requestedProfile >= 0 &&
+                    requestedProfile == GuardianNotificationListener.configuredFriendsSerial(app))
+                settings.putLong(FRIENDS_CONSENT_PROFILE, requestedProfile)
+            } else settings.remove(FRIENDS_CONSENT_PROFILE)
+            check(settings.commit())
         }
     }
 
@@ -133,6 +158,10 @@ internal object GuardianCapture {
                 }
                 val days = retention(app)
                 val includeMain = includesMain(app)
+                val friendsProfile = friendsConsentProfile(app)
+                val includeAccount = if (event.requiresContactConsent)
+                    event.captureAccount == "DUAL_MESSENGER" && friendsProfile == monitored.profile
+                else includeMain
                 val store = GuardianCaptureStore(app)
                 val now = guardianInboxClock(app)
                 var quietCollection = false
@@ -143,7 +172,7 @@ internal object GuardianCapture {
                     val hasExclusion = isWhatsApp && monitored.conversation.startsWith("notification:") &&
                         contacts.any { it.key.app == monitored.app && it.key.profile == monitored.profile &&
                             (!it.enabled || !it.retain) }
-                    if (hasExclusion || !guardianCaptureAllowed(includeMain && !event.requiresContactConsent, monitored, contact)) {
+                    if (hasExclusion || !guardianCaptureAllowed(includeAccount, monitored, contact)) {
                         captureStage(GuardianCaptureStage.CONSENT)
                         return@execute
                     }
@@ -207,6 +236,7 @@ internal object GuardianCapture {
                     inbox = counts,
                     learningCount = runCatching { store.learningCount() }.getOrNull(),
                     includesMain = includeMain,
+                    includesFriends = friendsProfile != null,
                     diagnostics = runCatching { store.captureDiagnostics(now) }.getOrNull(),
                 )
             } finally {
@@ -236,7 +266,8 @@ internal object GuardianCapture {
             val retained = counts?.total
             status.value = GuardianCaptureHealth(isEnabled(app), retention(app), retained, result.isFailure, inbox = counts,
                 learningCount = runCatching { store.learningCount() }.getOrNull(), includesMain = includesMain(app),
-                diagnostics = runCatching { store.captureDiagnostics(guardianInboxClock(app)) }.getOrNull())
+                diagnostics = runCatching { store.captureDiagnostics(guardianInboxClock(app)) }.getOrNull(),
+                includesFriends = friendsConsentProfile(app) != null)
         }
     }
 

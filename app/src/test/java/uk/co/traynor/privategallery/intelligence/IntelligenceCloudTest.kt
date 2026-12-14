@@ -6,6 +6,7 @@ import java.util.concurrent.CancellationException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudFailure
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
@@ -79,6 +80,30 @@ class IntelligenceCloudTest {
         assertEquals(1, sent)
     }
 
+    @Test fun localModeMakesNoRequestAndGatewayRequiresManualOnlyReadiness() {
+        val local = IntelligenceRequest(IntelligenceQuestion("Fictional"), AssistantProvider.LOCAL_ONLY)
+        assertEquals("Local-only is active.", local.execute({ error("Must not read credentials") }, { true }).answer)
+
+        val question = IntelligenceQuestion("Fictional")
+        val gateway = IntelligenceRequest(question, AssistantProvider.OPENAI_GATEWAY)
+        val gatewayConfiguration = configuration.copy(origin = "https://gateway.example")
+        val unverifiedGateway = IntelligenceCloud(get = { status().http() }, post = { _, _, _ ->
+            error("Unverified gateway must not receive a question")
+        })
+        assertFalse(gateway.execute({ gatewayConfiguration }, { true }, unverifiedGateway).cloud)
+        val gatewayClient = IntelligenceCloud(get = {
+            status().put("cloud_teacher", JSONObject().put("manual_only", true)
+                .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).http()
+        }, post = { actual, bytes, check ->
+            check()
+            assertEquals(gatewayConfiguration, actual)
+            assertEquals(question.id, JSONObject(bytes.decodeToString()).getString("request_id"))
+            status().put("source", "assistant_prediction").put("request_id", question.id)
+                .put("provider_billing_verified", false).put("answer", "Fictional gateway reply").http()
+        })
+        assertTrue(gateway.execute({ gatewayConfiguration }, { true }, gatewayClient).cloud)
+    }
+
     @Test fun interruptedRequestsKeepOneLedgerIdentityAndNeverFollowAChangedServer() {
         val submitted = mutableListOf<String>()
         val question = IntelligenceQuestion("What is a haiku?")
@@ -148,11 +173,19 @@ class IntelligenceCloudTest {
     @Test fun followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit() {
         val question = "Can you explain that?"
         val previous = "What is a haiku?" to "A prior cloud answer. ".repeat(80)
-        val text = assistantFollowUp(question, previous, ASSISTANT_QUESTION_LIMIT)
+        val text = assistantConversationFollowUp(question, listOf(previous), ASSISTANT_QUESTION_LIMIT)
         assertEquals(ASSISTANT_QUESTION_LIMIT, text.length)
         assertTrue(text.contains(previous.first))
         assertTrue(text.endsWith(question))
-        assertEquals(question, assistantFollowUp(question, null, ASSISTANT_QUESTION_LIMIT))
+        assertEquals(question, assistantConversationFollowUp(question, emptyList(), ASSISTANT_QUESTION_LIMIT))
+    }
+
+    @Test fun followUpsKeepRecentTurnsInOrderWithinTheTransportLimit() {
+        val previous = listOf("An earlier question" to "An earlier answer", "A later question" to "A later answer")
+        val text = assistantConversationFollowUp("What changed?", previous, ASSISTANT_QUESTION_LIMIT)
+        assertTrue(text.indexOf("An earlier answer") in 0 until text.indexOf("A later answer"))
+        assertTrue(text.endsWith("What changed?"))
+        assertTrue(text.length <= ASSISTANT_QUESTION_LIMIT)
     }
 
 }

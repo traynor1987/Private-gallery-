@@ -238,9 +238,10 @@ class SanctuaryStore internal constructor(
     }
 
     @Synchronized
-    fun end(phrase: String): Boolean {
+    fun end(phrase: String, expectedSessionId: String? = null): Boolean {
         if (phrase != END_PHRASE) return false
         val session = refresh() ?: return false
+        if (expectedSessionId != null && session.id != expectedSessionId) return false
         return finish(session, clock().wall.coerceAtLeast(session.startedAt), SanctuaryOutcome.ENDED)
     }
 

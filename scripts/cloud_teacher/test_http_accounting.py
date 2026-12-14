@@ -114,11 +114,17 @@ class HttpAccountingTest(unittest.TestCase):
         fake_opener.open.return_value.__exit__ = Mock(return_value=False)
         with patch('server.build_opener', return_value=fake_opener):
             with urlopen(request, timeout=5) as response:
-                self.assertTrue(json.load(response)['assistant_available'])
+                status = json.load(response)
+                self.assertTrue(status['assistant_available'])
+                self.assertEqual(4096, status['assistant_context_max_chars'])
             fake_opener.open.assert_not_called()
             self.assertEqual(0, self.server.budget.status()['reserved_upper_bound_micro_usd'])
 
-            route = {'route': '/assistant/ask', 'message': 'What is a haiku?'}
+            question = 'What is a haiku? ' + 'x' * (4096 - len('What is a haiku? '))
+            route = {'route': '/assistant/ask', 'message': question}
+            self.assertEqual(400, self.send(identity, **{**route, 'message': question + 'x'})[0])
+            self.assertEqual(400, self.send(identity, consent=False, **route)[0])
+            fake_opener.open.assert_not_called()
             code, result = self.send(identity, **route)
             self.assertEqual(200, code)
             self.assertEqual('A short poetic form.', result['answer'])

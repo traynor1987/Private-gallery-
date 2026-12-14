@@ -237,6 +237,14 @@ internal fun NotificationCompatibilityScreen(
                     if (GuardianNotificationListener.setAutomaticDismissal(context, enabled)) automatic = enabled
                     else externalError = "Verify the Main WhatsApp test on your Fold before enabling automatic dismissal."
                 }
+                val capture by GuardianCapture.state.collectAsState()
+                if (capture.enabled && !capture.busy && status.connected &&
+                    GuardianNotificationListener.configuredFriendsSerial(context) != null) {
+                    LauncherToggle("Retain incoming Friends WhatsApp messages", capture.includesFriends) { enabled ->
+                        GuardianCapture.setFriendsCapture(context, enabled)
+                    }
+                    Text("Encrypted device storage · applies to the enrolled Friends profile and respects conversation exclusions.")
+                }
                 var friends by remember { mutableStateOf(GuardianNotificationListener.friendsDismissalEnabled(context)) }
                 LauncherToggle("Dismiss held Friends WhatsApp notifications", friends) { enabled ->
                     if (GuardianNotificationListener.setFriendsDismissal(context, enabled)) friends = enabled
@@ -258,6 +266,11 @@ internal fun NotificationCompatibilityScreen(
                     }) { Text("Confirm Main WhatsApp reconciliation") }
                 }
                 status.mainDismissal?.let { Text("Main WhatsApp · $it") }
+                var friendsInspection by remember { mutableStateOf<String?>(null) }
+                OutlinedButton(enabled = status.connected, onClick = {
+                    friendsInspection = GuardianNotificationListener.inspectFriendsNotifications(context)
+                }) { Text("Check active Friends WhatsApp notifications") }
+                friendsInspection?.let { Text(it) }
                 status.friendsDismissal?.let { Text("Friends WhatsApp · $it") }
                 Text("Samsung may briefly show a notification before Guardian can dismiss it.")
 

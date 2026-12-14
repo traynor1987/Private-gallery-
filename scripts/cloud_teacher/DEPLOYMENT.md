@@ -96,6 +96,45 @@ spent no allowance. On a funded host, paid chat also requires the existing
 analysis approval and enough remaining budget. Confirm a single synthetic
 question in the app only after the owner approves that paid check.
 
+## Independent OpenAI Secure Gateway
+
+Deploy this optional route on an independently hosted Ubuntu LTS instance with
+its own DNS and HTTPS certificate. The example virtual host uses
+`openai-gateway.jamestraynor.co.uk`. Set up DNS and provision the certificate
+for that name using the HTTPS steps above and the independent gateway webroot
+in `nginx-openai-gateway.conf`. The gateway only exposes the authenticated
+`/assistant/ask` route over HTTPS.
+
+Create `/etc/nova-openai-gateway/settings.env` and a private `secrets` directory
+with the permissions above. Generate a fresh random `secrets/owner-token` for
+Android, and create a separate OpenAI project credential as
+`secrets/openai-key`. Use a fresh gateway credit-cycle ID, credit expiry,
+confirmed credit, spending cap, and owner-approved request count. Configure
+the existing reviewed GPT-5 mini model parameters and enable manual paid
+analysis only when authorised. Keep both credentials outside the checkout.
+The deploy script binds only to loopback port 8790 and selects the dedicated
+`nova-openai-gateway` Compose project and ledger volume. Compose explicitly
+disables automatic uploads. Retain this ledger during redeployments and
+rollbacks.
+
+```sh
+sudo bash deploy-openai-gateway.sh up
+sudo nginx -t
+sudo python3 verify-assistant.py https://openai-gateway.jamestraynor.co.uk \
+  --require-gateway --token-file /etc/nova-openai-gateway/secrets/owner-token
+```
+
+Enable the dedicated NGINX site and reload NGINX after its configuration check
+passes, before running the public readiness probe. The probe checks
+authentication, manual-only mode, remaining request allowance and rejection
+when consent is withheld. It spends no requests. Only an approved synthetic
+Android request can confirm that the provider key and cloud response work
+end to end. Use the gateway HTTPS origin and gateway bearer token in Android.
+The OpenAI key stays on the gateway, following
+[OpenAI's API key safety guidance](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety).
+Run `sudo bash deploy-openai-gateway.sh rollback PREVIOUS_COMMIT_SHA` to restore
+a reviewed gateway image with the same isolated ledger.
+
 ## Rollback
 
 Run `sudo bash rollback.sh PREVIOUS_COMMIT_SHA` using the same config directory and host port. Use an image from this deployment series. Rollback keeps the SQLite volume and current configuration, including any existing spending reservations. To take the service offline, disable only its NGINX site, validate and reload NGINX, then stop only the Cloud Teacher Compose service.

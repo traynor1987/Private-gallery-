@@ -7,6 +7,7 @@ import java.util.concurrent.CancellationException
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 import org.json.JSONObject
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudFailure
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
@@ -30,6 +31,7 @@ internal class IntelligenceCloud(
         val budget: CloudTeacherStatus,
         private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
         val contextLimit: Int = ASSISTANT_QUESTION_LIMIT,
+        val manualOnly: Boolean = false,
     ) {
         val unavailableMessage: String?
             get() = when {
@@ -39,6 +41,11 @@ internal class IntelligenceCloud(
                 !budgetAllows(budget) && !allowsDevelopmentCycle() -> "The Nova Brain budget currently blocks paid requests."
                 else -> null
             }
+        fun unavailableFor(provider: AssistantProvider?): String? =
+            if (provider == AssistantProvider.OPENAI_GATEWAY && !manualOnly)
+                "The gateway did not confirm that automatic uploads are disabled."
+            else unavailableMessage
+
         private fun allowsDevelopmentCycle(): Boolean =
             contextLimit > ASSISTANT_QUESTION_LIMIT &&
                 budget.model == "gpt-5.4-nano-2026-03-17" &&
@@ -52,7 +59,10 @@ internal class IntelligenceCloud(
         val limit = (it.opt("assistant_context_max_chars") as? Int)
             ?.takeIf { value -> value in ASSISTANT_QUESTION_LIMIT..ASSISTANT_CONTEXT_LIMIT }
             ?: ASSISTANT_QUESTION_LIMIT
-        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit)
+        val policy = it.optJSONObject("cloud_teacher")
+        val manualOnly = policy?.opt("manual_only") == true && policy.opt("automatic_uploads") == false &&
+            policy.opt("automatic_analysis_enabled") == false
+        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly)
     }
 
     fun ask(

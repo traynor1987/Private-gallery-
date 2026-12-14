@@ -19,12 +19,50 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.*
 import uk.co.traynor.privategallery.core.brain.*
+import uk.co.traynor.privategallery.intelligence.IntelligenceCloud
+import uk.co.traynor.privategallery.intelligence.IntelligenceRouteUnavailable
 
 @Composable
 internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onConfigurationChanged: () -> Unit = {},
     connection: NovaBrainConnection = NovaBrainConnection(), clock: () -> java.time.Instant = java.time.Instant::now) {
     val context = LocalContext.current.applicationContext
-    val store = remember(context) { NovaBrainConnectionStore(context) }
+    val selection = remember(context) { AssistantProviderSelection(context) }
+    var provider by remember { mutableStateOf(selection.current()) }
+    var error by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("AI provider", style = MaterialTheme.typography.titleLarge)
+        AssistantProvider.entries.forEach { choice ->
+            FilterChip(
+                selected = provider == choice,
+                onClick = {
+                    if (canUse() && provider != choice) {
+                        error = !selection.select(choice)
+                        if (!error) {
+                            provider = choice
+                            onConfigurationChanged()
+                        }
+                    }
+                },
+                label = { Text(choice.title) },
+                modifier = Modifier.testTag("ai-provider-${choice.name.lowercase(java.util.Locale.ROOT)}"),
+            )
+        }
+        if (error) Text("The provider choice could not be saved.", color = MaterialTheme.colorScheme.error)
+        if (provider == AssistantProvider.LOCAL_ONLY) {
+            Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
+        } else key(provider) {
+            NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock)
+        }
+    }
+}
+
+@Composable
+private fun NovaProviderConnectionCard(
+    provider: AssistantProvider, canUse: () -> Boolean, onConfigurationChanged: () -> Unit,
+    connection: NovaBrainConnection, clock: () -> java.time.Instant,
+) {
+    val context = LocalContext.current.applicationContext
+    val store = remember(context, provider) { NovaBrainConnectionStore(context, provider) }
     val scope = rememberCoroutineScope()
     var configured by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(BrainConnectionStatus()) }
@@ -37,6 +75,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Job?>(null) }
     var revision by remember { mutableIntStateOf(0) }
+    var assistantStatus by remember { mutableStateOf<String?>(null) }
     fun reloadConfiguration() {
         if (saving || status.phase == BrainConnectionPhase.CHECKING) return
         val ticket = ++revision
@@ -66,7 +105,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
     LaunchedEffect(store) { reloadConfiguration() }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Nova Brain connection", style = MaterialTheme.typography.titleLarge)
+            Text("${provider.title} connection", style = MaterialTheme.typography.titleLarge)
             Text(when (status.phase) {
                 BrainConnectionPhase.CONNECTED -> "Connected · authenticated test passed"
                 BrainConnectionPhase.AUTHENTICATION_REQUIRED -> "Authentication required"
@@ -76,6 +115,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
                 BrainConnectionPhase.DISCONNECTED -> if (configured) "Disconnected · test the saved connection" else "Disconnected · no backend configured"
             }, Modifier.testTag("nova-brain-status"), style = MaterialTheme.typography.titleMedium)
             if (status.phase !in setOf(BrainConnectionPhase.DISCONNECTED, BrainConnectionPhase.CHECKING)) Text(status.message)
+            if (provider == AssistantProvider.NOVA_BRAIN) {
             Text("Backend environment: " + (lastAuthenticated?.let { if (it.staging) "Staging" else "Production configuration" } ?: "Not yet verified"), Modifier.testTag("nova-brain-environment"))
             Text("Last successful authenticated connection: " + (lastAuthenticated?.at?.let {
                 java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(it))
@@ -114,15 +154,49 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
                     }
                 }) { Text("Test connection") }
             }
+            } else {
+                Text(if (configured) "HTTPS gateway configured" else "No gateway configured")
+                OutlinedButton(enabled = !saving, onClick = {
+                    if (canUse()) { origin = configuredOrigin; token = ""; setup = true }
+                }) { Text(if (configured) "Configure" else "Connect") }
+            }
+            TextButton(enabled = configured && !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = {
+                if (!canUse()) return@TextButton
+                pending?.cancel()
+                assistantStatus = "Testing the authenticated assistant route…"
+                pending = scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        try {
+                            val saved = store.read() ?: return@withContext "No backend is configured."
+                            val checked = IntelligenceCloud().status(saved)
+                            checked.unavailableFor(provider) ?: buildString {
+                                append("Assistant authenticated and ready")
+                                checked.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }
+                            }
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (missing: IntelligenceRouteUnavailable) {
+                            if (provider == AssistantProvider.OPENAI_GATEWAY)
+                                "The assistant route is unavailable on the configured OpenAI gateway."
+                            else checkNotNull(missing.message)
+                        }
+                        catch (failure: CloudTeacherException) { failure.failure.userMessage }
+                        catch (_: Exception) { "Assistant connection could not be verified." }
+                    }
+                    if (canUse() && AssistantProviderSelection(context).current() == provider) assistantStatus = result
+                }
+            }) { Text("Test assistant route") }
+            assistantStatus?.let { Text(it, Modifier.testTag("nova-assistant-status")) }
             message?.let { Text(it) }
         }
     }
     if (setup) AlertDialog(
         onDismissRequest = { if (!saving) { token = ""; setup = false } },
-        title = { Text("Connect Nova Brain") },
+        title = { Text("Connect ${provider.title}") },
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Use your existing HTTPS backend and its owner token. Saving does not send any data or activate analysis.")
+                Text(if (provider == AssistantProvider.OPENAI_GATEWAY)
+                    "Use your independent HTTPS gateway and its access token. The gateway holds the OpenAI key and its own request allowance."
+                else "Use your existing HTTPS backend and its owner token. Saving does not send any data or activate analysis.")
                 OutlinedTextField(origin, { origin = it.take(512); message = null }, enabled = !saving, label = { Text("HTTPS server address") }, singleLine = true)
                 OutlinedTextField(token, { token = it.take(256); message = null }, enabled = !saving, label = { Text("Backend owner token") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
@@ -139,9 +213,9 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
             pending = scope.launch {
                 try {
                     withContext(Dispatchers.IO) { store.save(configuration) }
-                    if (canUse()) { configuredOrigin = configuration.origin; configured = true; lastAuthenticated = null; setup = false; status = BrainConnectionStatus(); message = "Connection saved · tap Test connection"; onConfigurationChanged() }
+                    if (canUse()) { configuredOrigin = configuration.origin; configured = true; lastAuthenticated = null; setup = false; status = BrainConnectionStatus(); assistantStatus = null; message = "Connection saved · tap Test connection"; onConfigurationChanged() }
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { message = "Connection could not be saved securely. Retry." }
+                catch (_: Exception) { message = "Connection could not be saved. Use a different host and access token for each provider." }
                 finally { saving = false }
             }
         }) { Text("Save securely") } },
@@ -153,7 +227,7 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
                     pending = scope.launch {
                         try {
                             withContext(Dispatchers.IO) { store.clear() }
-                            configured = false; configuredOrigin = ""; origin = ""; lastAuthenticated = null; setup = false; status = BrainConnectionStatus(); message = "Connection removed"; onConfigurationChanged()
+                            configured = false; configuredOrigin = ""; origin = ""; lastAuthenticated = null; setup = false; status = BrainConnectionStatus(); assistantStatus = null; message = "Connection removed"; onConfigurationChanged()
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { message = "Connection could not be removed. Retry." }
                         finally { saving = false }

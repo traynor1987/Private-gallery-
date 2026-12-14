@@ -221,6 +221,14 @@ private fun LauncherRuntime(
     var intelligenceSelectedAcrossDisplays by rememberSaveable(homeGeneration) { mutableStateOf(false) }
     var surface by rememberSaveable(homeGeneration) { mutableStateOf(LauncherSurface.HOME) }
     var systemPage by rememberSaveable(homeGeneration) { mutableStateOf<NovaSystemId?>(null) }
+    val lensAllowed = novaLensAllowed()
+    var lensArmed by remember(homeGeneration) { mutableStateOf(false) }
+    val lensPreferences = remember(guardianContext) {
+        guardianContext.getSharedPreferences("nova-lens", android.content.Context.MODE_PRIVATE)
+    }
+    var lensZoom by remember(lensPreferences) {
+        mutableFloatStateOf(lensPreferences.getFloat("zoom", 2f).coerceIn(novaLensZoomRange))
+    }
     var systemsReturn by rememberSaveable(homeGeneration) { mutableStateOf(LauncherSurface.SETTINGS) }
     val environment = LauncherEnvironment.observe(guardianContext)
     val availableSystems = remember { novaSystemFeatures.map { it.id }.toSet() }
@@ -412,6 +420,20 @@ private fun LauncherRuntime(
         val libraryEntry = if (isInner) innerLibrary else coverLibrary
         val librarySelected = libraryEntry != null
         val homeVisible = surface == LauncherSurface.HOME && !guardianSelected && !librarySelected && !intelligenceSelected
+        val canArmLens = lensAllowed && !launcherProtected && sanctuaryStatus == null &&
+            environment == LauncherEnvironment.NORMAL
+        fun armLens() {
+            if (!canArmLens) return
+            selectGuardian(false)
+            intelligenceSelectedAcrossDisplays = false
+            if (isInner) innerLibrary = null else coverLibrary = null
+            systemPage = null
+            showHome()
+            lensArmed = true
+        }
+        LaunchedEffect(canArmLens, homeVisible) {
+            if (!canArmLens || !homeVisible) lensArmed = false
+        }
         val reportHomeVisibility by rememberUpdatedState(onHomeSurfaceVisible)
         DisposableEffect(homeVisible) {
             reportHomeVisibility(homeVisible)
@@ -505,7 +527,8 @@ private fun LauncherRuntime(
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
-                if (folder != null || gestures.menu != null || (surface == LauncherSurface.HOME && guardianSelected)) null
+                if (lensArmed || folder != null || gestures.menu != null ||
+                    (surface == LauncherSurface.HOME && (guardianSelected || intelligenceSelected))) null
                 else when (surface) {
                     LauncherSurface.HOME -> gestures.sourceAt(position, currentPage, drawer = librarySelected,
                         includeDock = librarySelected && state.dockOptions.showInLibrary && !state.dockOptions.locked)
@@ -540,7 +563,7 @@ private fun LauncherRuntime(
             },
         )) {
             when (surface) {
-                LauncherSurface.HOME -> key(isInner, homeGeneration, guardianOptions.showPage) {
+                LauncherSurface.HOME -> key(isInner, homeGeneration, guardianOptions.showPage, intelligence != null) {
                     LauncherHome(
                         state, layout, wide, currentPage, appsByComponent, decisions, actions, launcherProtected,
                         onPage = updatePage, onDrawer = ::openDrawer,
@@ -735,12 +758,19 @@ private fun LauncherRuntime(
                         showNotificationBar = showNotificationBar,
                         onNotificationBarChange = onNotificationBarChange,
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
+                        lensZoom = lensZoom,
+                        onLensZoom = {
+                            lensZoom = it
+                            lensPreferences.edit().putFloat("zoom", it).apply()
+                        },
+                        armLens = if (canArmLens) ::armLens else null,
                         wide = wide,
                     )
                 }
                 LauncherSurface.SYSTEMS -> if (showSystems && novaSystems != null) {
                     NovaSystemsPanel(novaSystemFeatures, systemPage, NovaSystemHost(
                         state, apps, decisions, actions, wide, availableSystems, ::closeSystems, ::openSystems, novaSystems,
+                        armLens = if (canArmLens) ::armLens else null,
                         enterEnvironment = { selected ->
                             if (novaSystems.foregroundAllowed()) {
                                 if (systemPage != NovaSystemId.WORKING) showHome()
@@ -847,6 +877,9 @@ private fun LauncherRuntime(
                     }
                 }, onDismiss = { categoryEditor = null })
             }
+            if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {
+                NovaLensOverlay(lensZoom, onDismiss = { lensArmed = false })
+            }
             if (surface == LauncherSurface.HOME && activeDrag != null &&
                 (activeDrag.origin.item as? LauncherItem.App)?.let { canDisplay(it.component) } != false
             ) {
@@ -922,9 +955,6 @@ internal fun LauncherHome(
     val atLibrary = libraryPage != null && pager.settledPage == libraryIndex
     val atGuardian = pager.settledPage == guardianIndex
     val atIntelligence = pager.settledPage == intelligenceIndex
-    // Premeasure the adjacent public dashboard, without starting archive or briefing work.
-    val leadingPage = pager.settledPage - 1
-    val prepareDashboard = leadingPage == intelligenceIndex || leadingPage == guardianIndex
     val goBackFromLibrary: () -> Unit = {
         focus.clearFocus()
         if (!onLibraryBack()) scope.launch { pager.moveForTheme(libraryIndex - 1, motion) }
@@ -987,11 +1017,7 @@ internal fun LauncherHome(
                         }
                     },
                     userScrollEnabled = gestures.drag == null,
-                    beyondViewportPageCount = if (prepareDashboard) 1 else 0,
                 ) { page ->
-                    // The pager preloads both neighbours. Avoid starting unrelated widget or library
-                    // content on the opposite side while stationary.
-                    if (prepareDashboard && page > pager.settledPage && !pager.isScrollInProgress) return@HorizontalPager
                     if (page == intelligenceIndex) {
                         intelligencePage?.invoke(atIntelligence)
                         return@HorizontalPager
@@ -1017,7 +1043,8 @@ internal fun LauncherHome(
                         Box {
                             if (state.homeOptions.showHeader) {
                                 LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
-                                    onEdit.takeIf { canEditHome }, onControlCentre, widgetsForPage.takeIf { canAddWidget })
+                                    onEdit.takeIf { canEditHome }, onControlCentre, widgetsForPage.takeIf { canAddWidget },
+                                    notificationGestureEnabled = activePage && gestures.drag == null && gestures.menu == null)
                             }
                             DropdownMenu(expanded = homeMenu, onDismissRequest = { homeMenu = false }) {
                                 if (canEditHome) DropdownMenuItem(text = { Text("Edit Home") }, onClick = {
@@ -1245,10 +1272,13 @@ private fun LauncherHeader(
     onEdit: (() -> Unit)?,
     onControlCentre: (() -> Unit)?,
     onWidgets: (() -> Unit)?,
+    notificationGestureEnabled: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val notificationSwipe = notificationGestureEnabled && !menu && LocalNotificationSwipe.current != null
     val openControls by rememberUpdatedState(onControlCentre)
-    val swipe = if (onControlCentre == null) Modifier else Modifier.testTag("launcher-control-gesture").pointerInput(Unit) {
+    val swipe = if (notificationSwipe) Modifier.testTag("launcher-notification-gesture").novaNotificationSwipe()
+    else if (onControlCentre == null) Modifier else Modifier.testTag("launcher-control-gesture").pointerInput(Unit) {
         val threshold = 36.dp.toPx()
         var offset = 0f
         detectVerticalDragGestures(

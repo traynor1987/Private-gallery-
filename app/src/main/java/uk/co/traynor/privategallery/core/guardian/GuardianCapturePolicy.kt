@@ -1,6 +1,17 @@
 package uk.co.traynor.privategallery.core.guardian
 
 internal const val GUARDIAN_WHATSAPP = "com.whatsapp"
+internal const val GUARDIAN_MESSENGER = "com.facebook.orca"
+internal const val GUARDIAN_MESSENGER_ACCOUNT = "FACEBOOK_MESSENGER"
+internal const val GUARDIAN_PHONE_MESSAGES_ACCOUNT = "DEVICE_MESSAGES"
+
+internal fun guardianCaptureSourceLabel(account: String): String? = when (account) {
+    "MAIN_WHATSAPP" -> "Main WhatsApp"
+    "DUAL_MESSENGER" -> "Dual Messenger WhatsApp"
+    GUARDIAN_MESSENGER_ACCOUNT -> "Facebook Messenger · personal profile"
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> "Phone Messages · personal profile"
+    else -> null
+}
 
 internal fun canCaptureGuardianNotification(
     enabled: Boolean,

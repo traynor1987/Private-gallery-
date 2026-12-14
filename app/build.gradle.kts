@@ -4,8 +4,8 @@ plugins {
 }
 
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
-val novaosVersionCode = 104
-val novaosVersionName = "2.3.0"
+val novaosVersionCode = 105
+val novaosVersionName = "2.4.0"
 
 android {
   namespace = "uk.co.traynor.privategallery"

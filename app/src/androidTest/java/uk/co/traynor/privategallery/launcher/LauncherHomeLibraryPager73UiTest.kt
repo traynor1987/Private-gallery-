@@ -269,6 +269,22 @@ class LauncherHomeLibraryPager73UiTest {
         library.assertIsNotDisplayed()
     }
 
+    @Test fun coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation() {
+        state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS)
+        val launched = mutableListOf<String>()
+        showLauncher(actions.copy(launchApp = { launched += it }))
+        val header = compose.onNodeWithTag("launcher-notification-gesture")
+        header.performTouchInput {
+            swipe(Offset(width * .4f, height * .2f), Offset(width * .4f, height + 160f), durationMillis = 260)
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(compose.activity.packageName).component), launched)
+        }
+        pager.performTouchInput { swipeRight() }
+        compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, launched.size) }
+    }
+
     @Test fun coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll() {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
         var launched: String? = null

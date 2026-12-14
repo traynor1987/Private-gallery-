@@ -27,6 +27,8 @@ internal enum class GuardianAlertDelivery(val label: String) {
 internal object GuardianSafeNotifications {
     private const val CHANNEL = "guardian-safe-notifications"
     private const val SILENT_CHANNEL = "guardian-safe-silent"
+    private const val WHATS_UP_CHANNEL = "whats-up-messages"
+    private const val WHATS_UP_SILENT_CHANNEL = "whats-up-messages-silent"
     private const val TAG = "guardian-safe"
     private const val ROW_TAG = "$TAG:"
     private const val ID = 1
@@ -64,6 +66,12 @@ internal object GuardianSafeNotifications {
         }.forEach { manager.cancel(it.tag, ID) }
     }
 
+    @Synchronized
+    fun cancelForRows(context: Context, ids: Set<String>) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        ids.forEach { manager.cancel(ROW_TAG + it, ID) }
+    }
+
     fun alertRouting(context: Context) = GuardianAlertRouting.read(prefs(context).getString("alert_routing", null))
 
     fun setAlertRouting(context: Context, routing: GuardianAlertRouting) {
@@ -85,7 +93,8 @@ internal object GuardianSafeNotifications {
 
     fun source(context: Context, conversation: GuardianConversationKey?): String {
         if (conversation == null) return "Unknown source"
-        if (conversation.app != GUARDIAN_WHATSAPP) return "SMS/MMS"
+        if (conversation.app == GUARDIAN_MESSENGER) return "Facebook Messenger"
+        if (conversation.app != GUARDIAN_WHATSAPP) return "Phone Messages"
         val own = context.getSystemService(android.os.UserManager::class.java)
             ?.getSerialNumberForUser(android.os.Process.myUserHandle())
         return when (guardianNoticeProfile(conversation.profile, own,
@@ -112,13 +121,15 @@ internal object GuardianSafeNotifications {
     private fun ensureChannels(manager: NotificationManager) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Nova Guardian", NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(NotificationChannel(SILENT_CHANNEL, "Nova Guardian silent alerts", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(WHATS_UP_CHANNEL, "What’s Up", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(WHATS_UP_SILENT_CHANNEL, "What’s Up silent alerts", NotificationManager.IMPORTANCE_LOW))
     }
 
-    fun channelSettings(context: Context): android.content.Intent {
+    fun channelSettings(context: Context, whatsUp: Boolean = false): android.content.Intent {
         context.getSystemService(NotificationManager::class.java)?.let(::ensureChannels)
         return android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, if (whatsUp) WHATS_UP_CHANNEL else CHANNEL)
     }
 
     @Synchronized
@@ -150,7 +161,7 @@ internal object GuardianSafeNotifications {
         val key = when (source(context, row.conversation)) {
             "Main WhatsApp" -> "main"
             "Friends WhatsApp" -> "friends"
-            "SMS/MMS" -> "sms"
+            "Phone Messages" -> "sms"
             else -> return GuardianAlertDelivery.PROFILE_OFF to null
         }
         if (!settings.getBoolean(key, false)) return GuardianAlertDelivery.PROFILE_OFF to null
@@ -168,32 +179,45 @@ internal object GuardianSafeNotifications {
         val unavailable = GuardianAlertDelivery.CHANNEL_BLOCKED to null
         val manager = context.getSystemService(NotificationManager::class.java) ?: return unavailable
         ensureChannels(manager)
-        val channel = manager.getNotificationChannel(if (silent) SILENT_CHANNEL else CHANNEL) ?: return unavailable
+        val whatsUp = whatsAppBrand(context) == GuardianWhatsAppBrand.WHATS_UP &&
+            alertTarget(context, row) == GuardianAlertTarget.WHATS_UP_CONVERSATION
+        val channelId = when {
+            whatsUp && silent -> WHATS_UP_SILENT_CHANNEL
+            whatsUp -> WHATS_UP_CHANNEL
+            silent -> SILENT_CHANNEL
+            else -> CHANNEL
+        }
+        val channel = manager.getNotificationChannel(channelId) ?: return unavailable
         if (channel.importance == NotificationManager.IMPORTANCE_NONE ||
             channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true) return unavailable
         return GuardianAlertDelivery.READY to channel.id
     }
 
-    private fun trustedPreview(
+    private fun whatsUpPreview(
         context: Context, store: GuardianCaptureStore, row: GuardianInboxRow, mode: GuardianPresentationMode,
+        allowTrustedRoutine: Boolean = false,
     ): String? {
-        if (row.section != GuardianInboxSection.READY || !row.mayShowWhatsUpBody() ||
-            row.originalAssessment == GuardianAssessment.UPSETTING || row.captureAccount == null) return null
-        val trusted = store.whatsUpTrustedContacts()
-        if (trusted.isEmpty()) return null
+        if (row.section != GuardianInboxSection.READY || !row.mayShowWhatsUpBody()) return null
         val days = GuardianCapture.retention(context)
         val clock = guardianInboxClock(context)
-        // Use the same account/profile, alias-conflict and strongest-repost checks as the reader.
+        // Use the same strongest-repost decision and account/profile alias checks as the reader.
         val entries = whatsUpConversationEntries(store.whatsUpRows(days, clock), showSenders = false)
         val entry = entries.singleOrNull { row.id in it.sourceIds } ?: return null
+        if (entry.isConcealed(store.whatsUpConcealedConversations())) return null
         val current = entry.messages.singleOrNull { it.id == row.id } ?: return null
         if (current.conversation != row.conversation || current.captureAccount != row.captureAccount ||
-            current.whatsUpIdentity?.group != false || current.originalAssessment == GuardianAssessment.UPSETTING ||
-            !current.mayShowWhatsUpBody() || row.id !in entry.openedIds(trusted, emptySet())) return null
-        return store.automaticAlertPreview(current, days, clock, mode)
+            !current.mayShowWhatsUpBody()) return null
+        val trustedRoutine = allowTrustedRoutine && current.whatsUpIdentity?.group == false &&
+            row.id in entry.openedIds(store.whatsUpTrustedContacts(), emptySet())
+        return store.automaticAlertPreview(current, days, clock, mode, trustedRoutine)
             ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
             ?.take(320)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
     }
+
+    private fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget =
+        guardianAlertTarget(alertRouting(context),
+            whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
+            whatsUpSupported = source(context, row.conversation) in setOf("Phone Messages", "Facebook Messenger"), brand = whatsAppBrand(context))
 
     @Synchronized
     fun post(
@@ -211,9 +235,7 @@ internal object GuardianSafeNotifications {
         val sender = guardianAlertSender(contact?.alertSender ?: senderMode(context), row.senderName, contact?.alertAlias)
         val lockScreen = lockScreen(context)
         val brand = whatsAppBrand(context)
-        val target = guardianAlertTarget(alertRouting(context),
-            whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
-            whatsUpSupported = source == "SMS/MMS", brand = brand)
+        val target = alertTarget(context, row)
         val destination = when (target) {
             GuardianAlertTarget.WHATS_UP_CONVERSATION -> GuardianInboxActivity.whatsUpIntent(context, row.id)
             GuardianAlertTarget.WHATS_UP -> GuardianInboxActivity.whatsUpIntent(context)
@@ -229,12 +251,13 @@ internal object GuardianSafeNotifications {
             val unlocked = context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
             val preview = if (sender != null && allowPreview && previewsEnabled(context, mode) &&
                 (unlocked || visibility.showPreview) && sanctuary.refresh() == null) {
-                runCatching { trustedPreview(context, store, row, mode) }.getOrNull()
+                runCatching { whatsUpPreview(context, store, row, mode, allowTrustedRoutine = true) }.getOrNull()
             } else null
             val name = sender?.takeIf { sanctuary.refresh() == null }
             // No source, assessment, fallback body, reply action or messaging history in either view.
             fun branded() = Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_whats_up_notice)
+                .setLargeIcon(android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_whats_up_brand))
                 .setContentTitle(brand.label)
                 .apply { if (name != null) setContentText(name) }
                 .setLocalOnly(true)
@@ -259,15 +282,11 @@ internal object GuardianSafeNotifications {
             return true
         }
         val optedIn = allowPreview && previewsEnabled(context, mode)
-        val eligible = source != "SMS/MMS" && row.section == GuardianInboxSection.READY &&
+        val eligible = source != "Phone Messages" && row.section == GuardianInboxSection.READY &&
             row.ownerLabel != GuardianAssessment.UPSETTING
         val preview = if (optedIn && eligible && kind == GuardianNoticeKind.LOW &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).refresh() == null) {
-            runCatching {
-                store.automaticAlertPreview(row, GuardianCapture.retention(context), guardianInboxClock(context), mode)
-                    ?.take(320)?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
-                    ?.takeIf(String::isNotBlank)
-            }.getOrNull()
+            runCatching { whatsUpPreview(context, store, row, mode) }.getOrNull()
         } else null
         val text = listOfNotNull(sender, source).joinToString(" · ")
         val icon = if (kind == GuardianNoticeKind.LOW && settings.getBoolean("tick", true)) "✓ " else ""

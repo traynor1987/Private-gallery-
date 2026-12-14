@@ -25,7 +25,7 @@ internal fun guardianInboxSection(
 
 internal fun GuardianInboxRow.mayShowWhatsUpBody(): Boolean =
     (section == GuardianInboxSection.READY || section == GuardianInboxSection.HISTORY) &&
-        remainingMillis == 0L && !whatsUpHeld &&
+        remainingMillis == 0L && !whatsUpHeld && originalAssessment != GuardianAssessment.UPSETTING &&
         (ownerLabel == null || ownerLabel == GuardianAssessment.LOW_RISK) &&
         patterns.orEmpty().none { it == NovaBrainPattern.THREAT || it == NovaBrainPattern.INSULT || it == NovaBrainPattern.HOSTILE_COMMAND } &&
         assessmentReason != GuardianAssessmentReason.CONCERNING_CUE && noticeKind() == GuardianNoticeKind.LOW

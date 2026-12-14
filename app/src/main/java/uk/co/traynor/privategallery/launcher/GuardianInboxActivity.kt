@@ -61,6 +61,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 import uk.co.traynor.privategallery.intelligence.IntelligenceRequest
@@ -91,7 +93,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private var whatsUpTrusted by mutableStateOf(emptySet<GuardianTrustedContactKey>())
     private var whatsUpAlertRouting by mutableStateOf(GuardianAlertRouting.SMART)
     private var whatsUpOpened by mutableStateOf(emptySet<String>())
-    private var whatsUpConcealed by mutableStateOf(emptyMap<WhatsUpConversationKey, Set<String>>())
+    private var whatsUpConcealed by mutableStateOf(emptyMap<String, Set<String>>())
+    private var whatsUpConcealmentLoaded by mutableStateOf(false)
     private var whatsUpLoad = 0
     private var whatsUpArchiveGeneration = 0L
     private var whatsUpRevealVersion = 0L
@@ -460,6 +463,7 @@ class GuardianInboxActivity : ComponentActivity() {
             whatsUpReadIds = emptySet()
             whatsUpTrusted = emptySet()
             whatsUpConcealed = emptyMap()
+            whatsUpConcealmentLoaded = false
         }
         cloudConversations = emptySet()
         operation?.cancel()
@@ -1020,7 +1024,8 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private fun appLabel(key: GuardianConversationKey?): String = when {
         key == null -> "Unknown source"
-        key.app != GUARDIAN_WHATSAPP -> "SMS/MMS · ${key.app}"
+        key.app == GUARDIAN_MESSENGER -> "Facebook Messenger · personal profile"
+        key.app != GUARDIAN_WHATSAPP -> "Phone Messages · ${key.app}"
         else -> GuardianSafeNotifications.source(this, key)
     }
 
@@ -1114,7 +1119,7 @@ class GuardianInboxActivity : ComponentActivity() {
         val protection by whatsUpSanctuary.current.collectAsState()
         val allowed = protection == null && whatsUpAllowed()
         val active = allowed && canReview()
-        SideEffect { updateCaptureAfterComposition(active) }
+        SideEffect { updateCaptureAfterComposition(active && whatsUpConcealmentLoaded) }
         LaunchedEffect(allowed) {
             if (!allowed) {
                 authenticationPending = false
@@ -1124,11 +1129,20 @@ class GuardianInboxActivity : ComponentActivity() {
         LaunchedEffect(active) {
             if (active) {
                 whatsUpAlertRouting = GuardianSafeNotifications.alertRouting(this@GuardianInboxActivity)
-                val trusted = withContext(Dispatchers.IO) {
-                    runCatching { GuardianCaptureStore(applicationContext).whatsUpTrustedContacts() }.getOrDefault(emptySet())
+                val personalSettings = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val store = GuardianCaptureStore(applicationContext)
+                        store.whatsUpTrustedContacts() to store.whatsUpConcealedConversations()
+                    }
                 }
                 if (!canReview()) return@LaunchedEffect
+                val (trusted, concealedThreads) = personalSettings.getOrElse {
+                    failure = "What’s Up privacy settings could not be opened."
+                    return@LaunchedEffect
+                }
                 whatsUpTrusted = trusted
+                whatsUpConcealed = concealedThreads
+                whatsUpConcealmentLoaded = true
                 GuardianCaptureStore.archiveChanges.collectLatest { updateWhatsUp() }
             }
         }
@@ -1166,12 +1180,13 @@ class GuardianInboxActivity : ComponentActivity() {
             }
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    if (active) {
+                    if (active && whatsUpConcealmentLoaded) {
                         WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, failure, showSenders,
                             whatsUpTrusted, concealed, opened, whatsUpAlertRouting,
                             onSelect = ::openWhatsUpThread, onBack = ::closeWhatsUpThread,
                             onVisible = { whatsUpVisible = it }, onView = ::viewWhatsUpMessage,
                             onTrust = ::setWhatsUpTrusted, onConcealThread = ::setWhatsUpThreadConcealed,
+                            onReassess = ::reassessWhatsUpHistory,
                             onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             canChangeAlerts = ::canReview,
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
@@ -1218,12 +1233,14 @@ class GuardianInboxActivity : ComponentActivity() {
         if (consent.analysis && readWhatsUpNovaExcerpts(consent.excerpts.keys) != consent.excerpts) {
             return@withContext IntelligenceExchange(consent.question, "Guardian access changed. Review the selection again.")
         }
-        val store = NovaBrainConnectionStore(applicationContext)
+        val providers = AssistantProviderSelection(applicationContext)
+        val provider = request.provider ?: return@withContext IntelligenceExchange(consent.question, "Select an AI provider first.")
+        val store = NovaBrainConnectionStore(applicationContext, provider)
         val preview = OwnerPreviewStore(applicationContext)
         request.execute(
-            read = { store.read().takeUnless { preview.isEnabled() } },
+            read = { store.read().takeUnless { provider == AssistantProvider.NOVA_BRAIN && preview.isEnabled() } },
             allowed = {
-                canUseWhatsUpNova(thread, consent.analysis) &&
+                providers.current() == provider && canUseWhatsUpNova(thread, consent.analysis) &&
                     (!consent.analysis || readWhatsUpNovaExcerpts(consent.excerpts.keys) == consent.excerpts)
             },
             approvedText = consent.payload,
@@ -1341,24 +1358,27 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     private fun whatsUpThreadConcealed(thread: WhatsUpConversationEntry): Boolean =
-        thread.key in whatsUpConcealed || whatsUpConcealed.values.any { ids -> ids.any(thread.sourceIds::contains) }
+        thread.isConcealed(whatsUpConcealed)
 
     private fun setWhatsUpThreadConcealed(thread: WhatsUpConversationEntry, concealed: Boolean) {
-        if (!canReview() || whatsUpAnchor !in thread.sourceIds) return
-        failure = null
-        whatsUpOpened = if (concealed) emptySet() else thread.messages.filter { it.mayOpenInWhatsUpThread() }
-            .mapTo(hashSetOf()) { it.id }
+        if (!canReview() || busy || whatsUpAnchor !in thread.sourceIds) return
         if (concealed) {
-            whatsUpConcealed = whatsUpConcealed + (thread.key to thread.sourceIds)
+            whatsUpConcealed = whatsUpConcealed + (thread.stableId to thread.sourceIds)
+            whatsUpOpened = emptySet()
             whatsUpBodies = emptyMap()
             ++whatsUpRevealVersion
             whatsUpReveal = null
-        } else clearWhatsUpConcealment(thread)
-    }
-
-    private fun clearWhatsUpConcealment(thread: WhatsUpConversationEntry) {
-        whatsUpConcealed = (whatsUpConcealed - thread.key).mapValues { (_, ids) -> ids - thread.sourceIds }
-            .filterValues { it.isNotEmpty() }
+        }
+        loadArchive({ store, _, _ ->
+            store.setWhatsUpConversationConcealed(thread.stableId, thread.sourceIds, concealed).also {
+                if (concealed) GuardianSafeNotifications.cancelForRows(applicationContext, thread.sourceIds)
+            }
+        }) { saved ->
+            whatsUpConcealed = saved
+            if (!concealed && whatsUpAnchor in thread.sourceIds) {
+                whatsUpOpened = thread.messages.filter { it.mayOpenInWhatsUpThread() }.mapTo(hashSetOf()) { it.id }
+            }
+        }
     }
 
     private fun setWhatsUpTrusted(thread: WhatsUpConversationEntry, trusted: Boolean) {
@@ -1377,9 +1397,21 @@ class GuardianInboxActivity : ComponentActivity() {
                     whatsUpOpened = emptySet()
                     if (!trusted) whatsUpBodies = emptyMap()
                     ++whatsUpLoad
-                    if (trusted) clearWhatsUpConcealment(thread)
                 }
             }
+        }
+    }
+
+    private fun reassessWhatsUpHistory(thread: WhatsUpConversationEntry) {
+        if (!canReview() || whatsUpAnchor !in thread.sourceIds) return
+        loadArchive({ store, days, now ->
+            val current = whatsUpConversationEntries(store.whatsUpRows(days, now), showSenders = false)
+                .firstOrNull { thread.newestId in it.sourceIds && it.key == thread.key }
+                ?: return@loadArchive null
+            val trustedIds = current.openedIds(store.whatsUpTrustedContacts(), emptySet())
+            store.reassessWhatsUpHistory(trustedIds, days, now)
+        }) { updated ->
+            if (updated == null) failure = "This conversation’s identity could not be verified."
         }
     }
 
@@ -1517,11 +1549,17 @@ class GuardianInboxActivity : ComponentActivity() {
                     }
                 }, send = { request, consent ->
                     withContext(Dispatchers.IO) {
-                        val configuration = NovaBrainConnectionStore(applicationContext)
+                        val providers = AssistantProviderSelection(applicationContext)
+                        val provider = request.provider
+                            ?: return@withContext IntelligenceExchange(consent.question, "Select an AI provider first.")
+                        val configuration = NovaBrainConnectionStore(applicationContext, provider)
                         val previewConnection = OwnerPreviewStore(applicationContext)
-                        request.execute(read = { configuration.read().takeUnless { previewConnection.isEnabled() } },
-                            allowed = {
-                                canAnalyseGuardianMessage(row, preview) &&
+                        request.execute(read = {
+                            configuration.read().takeUnless {
+                                provider == AssistantProvider.NOVA_BRAIN && previewConnection.isEnabled()
+                            }
+                        }, allowed = {
+                                providers.current() == provider && canAnalyseGuardianMessage(row, preview) &&
                                     (!consent.analysis || currentGuardianNovaExcerpt(row, preview) == consent.excerpts)
                             }, approvedText = consent.payload)
                     }
@@ -1578,7 +1616,7 @@ class GuardianInboxActivity : ComponentActivity() {
             } }, confirmButton = { TextButton(onClick = { teachOpen = false }) { Text("Cancel") } })
         GuardianCard("Message actions") {
             Text("Saved locally · notification excerpt")
-            row.captureAccount?.let { Text(if (it == "MAIN_WHATSAPP") "Main WhatsApp" else "Dual Messenger") }
+            row.captureAccount?.let(::guardianCaptureSourceLabel)?.let { Text(it) }
             if (row.partialCapture == true) Text("Partial notification capture")
             Text("Local assessment · ${row.assessment?.label ?: "Pending"}")
             row.assessmentReason?.let { Text(it.label) }
@@ -1748,7 +1786,7 @@ class GuardianInboxActivity : ComponentActivity() {
             contentPadding = PaddingValues(bottom = 18.dp)) {
             item {
                 GuardianCard("Monitored Contacts") {
-                    Text("Choose individual conversations to capture. Keep this screen open and ask the contact to send a message. Detection runs for 90 seconds and shows matching contact names without retaining message text.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Choose individual WhatsApp, Facebook Messenger or Phone Messages conversations to capture. Keep this screen open and ask the contact to send a message. Detection runs for 90 seconds and shows supported conversations without retaining message text.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { GuardianCapture.startContactDiscovery() }) { Text("Detect incoming contacts for 90 seconds") }
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }

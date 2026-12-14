@@ -86,6 +86,9 @@ internal fun LauncherSettings(
     showNotificationBar: Boolean = true,
     onNotificationBarChange: (Boolean) -> Unit = {},
     onNovaSystems: (() -> Unit)? = null,
+    lensZoom: Float = 2f,
+    onLensZoom: ((Float) -> Unit)? = null,
+    armLens: (() -> Unit)? = null,
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     val tap = navigationHaptic()
@@ -214,6 +217,15 @@ internal fun LauncherSettings(
                             style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         NovaNavigationHapticsSetting()
+                        onLensZoom?.let { onZoom ->
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                            Text("Nova Lens", style = MaterialTheme.typography.titleMedium)
+                            NovaLensZoomSetting(lensZoom, onZoom)
+                            if (armLens == null) {
+                                Text("Available on unprotected Home when screen capture is allowed.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            } else OutlinedButton(onClick = armLens) { Text("Magnify Home") }
+                        }
                     }
 
                     LauncherSettingsCategory.APPEARANCE -> {

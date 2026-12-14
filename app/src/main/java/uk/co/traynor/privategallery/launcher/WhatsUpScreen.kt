@@ -37,10 +37,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_PHONE_MESSAGES_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.guardianCaptureSourceLabel
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
@@ -62,6 +66,7 @@ internal enum class WhatsUpOpening(val label: String) {
 }
 
 private const val PAGE_SIZE = 32
+private const val ALL_MESSAGES = "all_messages"
 private const val MAIN_ACCOUNT = "MAIN_WHATSAPP"
 private const val DUAL_ACCOUNT = "DUAL_MESSENGER"
 
@@ -84,6 +89,7 @@ internal fun WhatsUpScreen(
     onView: (GuardianInboxRow) -> Unit,
     onTrust: (WhatsUpConversationEntry, Boolean) -> Unit,
     onConcealThread: (WhatsUpConversationEntry, Boolean) -> Unit,
+    onReassess: (WhatsUpConversationEntry) -> Unit,
     onRouting: (GuardianAlertRouting) -> Unit,
     canChangeAlerts: () -> Boolean,
     onForgetTrust: (GuardianTrustedContactKey) -> Unit,
@@ -98,7 +104,8 @@ internal fun WhatsUpScreen(
     val threadHistory = if (nova.enabled) novaHistory else history
     var limit by remember(thread?.key) { mutableIntStateOf(PAGE_SIZE) }
     var expanded by remember(thread?.key) { mutableStateOf<String?>(null) }
-    val accounts = listOf(MAIN_ACCOUNT, DUAL_ACCOUNT) + listOfNotNull("other".takeIf {
+    val accounts = listOf(ALL_MESSAGES, MAIN_ACCOUNT, DUAL_ACCOUNT, GUARDIAN_MESSENGER_ACCOUNT,
+        GUARDIAN_PHONE_MESSAGES_ACCOUNT) + listOfNotNull("other".takeIf {
         entries.any { entry -> entry.accountBucket() == "other" }
     })
     var requestedAccount by remember { mutableStateOf<String?>(null) }
@@ -118,17 +125,18 @@ internal fun WhatsUpScreen(
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
     LaunchedEffect(thread?.key) {
-        if (thread != null) {
-            requestedAccount = thread.accountBucket()
-        }
+        if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
-    val selectedAccount = thread?.accountBucket() ?: requestedAccount?.takeIf { it in accounts }
+    val selectedAccount = requestedAccount?.takeIf { it in accounts }
+        ?: thread?.accountBucket()
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
+    val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
     BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
     if (showSettings) {
-        val matched = entries.filter { it.accountBucket() == selectedAccount && it.trustKeys.any(trusted::contains) }
-        val unavailable = trusted.filter { it.account == selectedAccount } - matched.flatMap { it.trustKeys }.toSet()
+        val matched = accountEntries.filter { it.trustKeys.any(trusted::contains) }
+        val unavailable = trusted.filter { selectedAccount == ALL_MESSAGES || it.account == selectedAccount } -
+            matched.flatMap { it.trustKeys }.toSet()
         WhatsUpSettings(matched, unavailable, accounts, selectedAccount, routing, failure = failure,
             opening = opening, onOpening = {
                 opening = it
@@ -146,14 +154,14 @@ internal fun WhatsUpScreen(
                 val panel = if (split) Modifier.width((availableWidth * .42f).coerceIn(282.dp, 376.dp))
                     else Modifier.weight(1f)
                 WhatsUpList(
-                    entries.filter { it.accountBucket() == selectedAccount },
+                    accountEntries,
                     accounts, selectedAccount, thread?.key, stream, failure.takeIf { thread == null },
                     onAccount = { account ->
                         requestedAccount = account
                         if (thread != null) onBack()
                     },
                     onSelect = { entry ->
-                        requestedAccount = entry.accountBucket()
+                        if (requestedAccount != ALL_MESSAGES) requestedAccount = entry.accountBucket()
                         onSelect(entry)
                     },
                     trusted = trusted, showOverview = showOverview,
@@ -194,6 +202,7 @@ internal fun WhatsUpScreen(
                     onBack = onBack, onExpand = { expanded = if (expanded == it) null else it },
                     onView = { row -> expanded = null; onView(row) },
                     onTrust = { onTrust(thread, it) }, onConcealThread = { onConcealThread(thread, it) },
+                    onReassess = { onReassess(thread) },
                     onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
                     prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
                 )
@@ -339,6 +348,11 @@ private fun WhatsUpList(
                             Text(entry.title, style = if (premium) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (selectedAccount == ALL_MESSAGES) {
+                                Text(accountLabel(entry.accountBucket()), color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (entry.preview == null) Icon(Icons.Outlined.Lock, null, Modifier.size(13.dp), tint = colors.onSurfaceVariant)
                                 Text(entry.preview ?: "Hidden message", style = MaterialTheme.typography.bodySmall,
@@ -572,6 +586,7 @@ private fun WhatsUpThread(
     onView: (GuardianInboxRow) -> Unit,
     onTrust: (Boolean) -> Unit,
     onConcealThread: (Boolean) -> Unit,
+    onReassess: () -> Unit,
     onConceal: () -> Unit,
     modifier: Modifier,
     nova: WhatsUpNovaState,
@@ -598,34 +613,56 @@ private fun WhatsUpThread(
                     style = MaterialTheme.typography.bodySmall)
             }
         }
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (thread.trustKeys.isNotEmpty()) {
                 FilterChip(selected = trusted, onClick = { onTrust(!trusted) },
-                    label = { Text(if (trusted) "Trusted contact" else "Trust contact") })
+                    label = {
+                        Text(if (trusted) "Trusted contact" else "Trust contact", maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }, modifier = Modifier.weight(1f, fill = false))
             }
             FilterChip(selected = nova.enabled, onClick = {
                 nova.enabled = !nova.enabled
                 if (!nova.enabled) nova.dismiss()
-            }, label = { Text(if (nova.enabled) "Nova on" else "Nova off") },
+            }, label = { Text(if (nova.enabled) "Nova on" else "Nova off", maxLines = 1) },
                 modifier = Modifier.testTag("whats-up-nova-mode"))
+            Spacer(Modifier.weight(1f))
             val eligible = thread.messages.filter { it.mayOpenInWhatsUpThread() }
-            val canShowMore = eligible.any { row ->
+            val canReveal = eligible.any { row ->
                 row.id != revealed?.first && (concealed || (!row.mayShowWhatsUpBody() && row.id !in opened))
             }
-            val showing = revealed != null || (!concealed && eligible.any { it.id in bodies })
-            if (canShowMore || !showing) {
-                FilledTonalButton(onClick = { onConcealThread(false) }, enabled = canShowMore,
-                    contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Icon(Icons.Outlined.Visibility, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Reveal all")
+            val canConceal = revealed != null || (!concealed && eligible.any {
+                it.mayShowWhatsUpBody() || it.id in opened
+            })
+            var showVisibility by remember(thread.key) { mutableStateOf(false) }
+            BackHandler(showVisibility) { showVisibility = false }
+            Box {
+                IconButton(onClick = { showVisibility = true },
+                    modifier = Modifier.testTag("whats-up-visibility")) {
+                    Icon(Icons.Outlined.MoreVert, "Message visibility")
                 }
-            }
-            if (showing) {
-                FilledTonalButton(onClick = { onConcealThread(true) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Conceal all")
+                DropdownMenu(
+                    expanded = showVisibility, onDismissRequest = { showVisibility = false },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Reveal all") }, enabled = canReveal,
+                        leadingIcon = { Icon(Icons.Outlined.Visibility, null) },
+                        onClick = { showVisibility = false; onConcealThread(false) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Conceal all") }, enabled = canConceal,
+                        leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
+                        onClick = { showVisibility = false; onConcealThread(true) },
+                    )
+                    if (trusted) DropdownMenuItem(
+                        text = { Text("Reassess saved messages on device") },
+                        onClick = { showVisibility = false; onReassess() },
+                    )
                 }
             }
         }
@@ -787,13 +824,16 @@ private fun WhatsUpError(text: String) {
 @Composable
 private fun whatsUpThreadColor() = MaterialTheme.colorScheme.let { lerp(it.surfaceContainer, it.secondaryContainer, .22f) }
 
-private fun WhatsUpConversationEntry.accountBucket() = captureAccount ?: "other"
+private fun WhatsUpConversationEntry.accountBucket() = key.captureAccount ?: "other"
 
-private fun accountLabel(account: String, short: Boolean = false) = when (account) {
-    MAIN_ACCOUNT -> if (short) "Main" else "Main WhatsApp"
+private fun accountLabel(account: String, short: Boolean = false) = if (short) when (account) {
+    ALL_MESSAGES -> "All messages"
+    MAIN_ACCOUNT -> "Main"
     DUAL_ACCOUNT -> "Dual Messenger"
-    else -> if (short) "Other" else "Captured on this device"
-}
+    GUARDIAN_MESSENGER_ACCOUNT -> "Facebook Messenger"
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> "Phone Messages"
+    else -> "Other"
+} else guardianCaptureSourceLabel(account) ?: "Captured on this device"
 
 private fun dateOf(time: Long) = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
 private fun timeOf(time: Long) = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time))

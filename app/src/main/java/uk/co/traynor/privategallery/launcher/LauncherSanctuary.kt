@@ -33,8 +33,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import java.util.Locale
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.home2.SanctuaryIcon
+import uk.co.traynor.privategallery.home2.SanctuaryModeTile
+import uk.co.traynor.privategallery.home2.SanctuarySettings
+import uk.co.traynor.privategallery.home2.sanctuaryAccent
+import uk.co.traynor.privategallery.home2.symbol
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
 
 /** Display-only snapshot of the real Sanctuary session. Launcher state never defines policy. */
 internal data class LauncherSanctuaryStatus(
@@ -91,8 +101,10 @@ internal fun LauncherSanctuaryDialog(
     onPhone: () -> Unit,
     onManage: () -> Unit,
     onDismiss: () -> Unit,
+    onEndEarly: (() -> Unit)? = null,
 ) {
     var selected by remember { mutableStateOf(SanctuaryMode.SELF_CARE) }
+    val premium = LocalNovaPremium.current
     GuardianAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nova Sanctuary") },
@@ -102,8 +114,12 @@ internal fun LauncherSanctuaryDialog(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (status == null) {
-                    item { Text("Choose a mode using your saved Sanctuary rules.") }
-                    item {
+                    if (premium) items(SanctuaryMode.entries, key = { it.name }) { mode ->
+                        SanctuaryModeTile(
+                            mode, modeMinutes[mode] ?: mode.defaultMinutes, selected == mode, premium,
+                            Modifier.fillMaxWidth(), tag = "launcher-sanctuary-mode-" + mode.name.lowercase(Locale.ROOT),
+                        ) { selected = mode }
+                    } else item {
                         Column(Modifier.selectableGroup()) {
                             SanctuaryMode.entries.forEach { mode ->
                                 Row(
@@ -129,7 +145,9 @@ internal fun LauncherSanctuaryDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(status.mode.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (premium) SanctuaryIcon(status.mode.symbol, status.mode.sanctuaryAccent(true))
+                            Text(status.mode.label, Modifier.weight(1f).padding(horizontal = if (premium) 10.dp else 0.dp),
+                                style = MaterialTheme.typography.titleMedium)
                             SanctuaryCountdown(status.remainingMillis)
                         }
                         Text(if (status.paused) "Launcher protection paused" else "Launcher rules active")
@@ -150,8 +168,28 @@ internal fun LauncherSanctuaryDialog(
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
         },
-        dismissButton = if (status == null) ({ TextButton(onClick = onDismiss) { Text("Cancel") } }) else null,
+        dismissButton = when {
+            status == null -> ({ TextButton(onClick = onDismiss) { Text("Cancel") } })
+            onEndEarly != null -> ({
+                TextButton(onClick = onEndEarly, modifier = Modifier.testTag("launcher-sanctuary-end")) {
+                    Text("End session early")
+                }
+            })
+            else -> null
+        },
     )
+}
+
+@Composable
+internal fun LauncherSanctuaryExitDialog(store: SanctuaryStore, onEnded: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn),
+    ) {
+        Surface {
+            SanctuarySettings(store, onEnded = onEnded, onBack = onDismiss, exitOnly = true)
+        }
+    }
 }
 
 @Composable

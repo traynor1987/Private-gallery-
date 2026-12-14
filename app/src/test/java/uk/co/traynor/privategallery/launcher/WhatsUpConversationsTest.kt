@@ -5,6 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_PHONE_MESSAGES_ACCOUNT
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
@@ -35,6 +38,20 @@ class WhatsUpConversationsTest {
         assertEquals(listOf(main, dual, null), entries.map { it.thread })
         assertEquals(listOf("Cooling down · content hidden", "Protected · content hidden", "Archived capture"),
             entries.map { it.status })
+    }
+
+    @Test fun serviceThreadsWithIdenticalConversationIdsAndNamesStaySeparate() {
+        val identity = main.copy(conversation = "shortcut:shared")
+        val whatsapp = row("whatsapp", 1, GuardianInboxSection.READY, identity).copy(captureAccount = "MAIN_WHATSAPP")
+        val messenger = row("messenger", 2, GuardianInboxSection.READY, identity.copy(app = GUARDIAN_MESSENGER))
+            .copy(captureAccount = GUARDIAN_MESSENGER_ACCOUNT)
+        val phone = row("phone", 3, GuardianInboxSection.READY, identity.copy(app = "example.default.messages"))
+            .copy(captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT)
+        val entries = whatsUpConversationEntries(listOf(whatsapp, messenger, phone), showSenders = true)
+        assertEquals(listOf(GUARDIAN_PHONE_MESSAGES_ACCOUNT, GUARDIAN_MESSENGER_ACCOUNT, "MAIN_WHATSAPP"),
+            entries.map { it.key.captureAccount })
+        assertEquals(3, entries.map { it.stableId }.distinct().size)
+        assertTrue(entries.all { it.title == "Synthetic sender" && it.count == 1 })
     }
 
     @Test fun trustRequiresAnExplicitAccountAndVerifiedDirectIdentity() {
@@ -248,6 +265,7 @@ class WhatsUpConversationsTest {
         val blocked = listOf(
             ready.copy(assessment = null), ready.copy(assessment = GuardianAssessment.UNCERTAIN),
             ready.copy(ownerLabel = GuardianAssessment.UPSETTING), ready.copy(whatsUpHeld = true),
+            ready.copy(originalAssessment = GuardianAssessment.UPSETTING),
             ready.copy(assessmentReason = GuardianAssessmentReason.OWNER_EXAMPLES, patterns = setOf(NovaBrainPattern.THREAT)),
             ready.copy(section = GuardianInboxSection.COOLING, remainingMillis = 1L),
             ready.copy(section = GuardianInboxSection.PROTECTED), ready.copy(section = GuardianInboxSection.PENDING),

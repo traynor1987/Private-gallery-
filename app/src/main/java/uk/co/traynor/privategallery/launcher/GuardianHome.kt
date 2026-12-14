@@ -211,7 +211,7 @@ internal fun GuardianHome(
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        Modifier.fillMaxWidth().novaNotificationSwipe(enabled = active).padding(vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

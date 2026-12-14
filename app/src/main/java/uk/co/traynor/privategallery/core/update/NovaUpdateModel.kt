@@ -20,8 +20,12 @@ class NovaUpdateModel internal constructor(app: Application, private val release
     constructor(app: Application) : this(app, GithubReleaseUpdateService())
     private val context = app.applicationContext
     private val preferences = context.getSharedPreferences("private-gallery-settings", 0)
+    private val archiveCache = UpdateArchiveCache(context)
     var state by mutableStateOf(NovaUpdateState()); private set
     var lastChecked by mutableStateOf(preferences.getString("update-last-checked", "Never") ?: "Never"); private set
+    internal var archiveReview by mutableStateOf<UpdateArchiveReview?>(null); private set
+    internal var archiveCleanupMessage by mutableStateOf<String?>(null); private set
+    internal var archiveBusy by mutableStateOf(false); private set
     private var job: Job? = null
     private var apk: File? = null
     private var permissionPending = false
@@ -39,9 +43,39 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         val target=preferences.getLong("update-install-target",0)
         val actual=installed()
         if(UpdateInstallPolicy.confirmedInstalled(target,actual.longVersionCode)) {
-            preferences.edit().remove("update-install-target").commit()
-            apk?.delete();apk=null
+            val completed = preferences.getString("update-install-archive", null) ?: apk?.name
+            preferences.edit().remove("update-install-target").remove("update-install-archive").commit()
+            apk=null
             state=NovaUpdateState(UpdatePhase.UP_TO_DATE,"${actual.versionName} · Up to date")
+            if (completed != null) reviewArchives { archiveCache.removeCompletedDownload(completed, target) }
+        }
+    }
+
+    internal fun reviewArchives() = reviewArchives(null)
+
+    internal fun removeArchives(selected: Set<UpdateArchive>) {
+        if (selected.isNotEmpty()) reviewArchives { archiveCache.remove(selected) }
+    }
+
+    private fun reviewArchives(clean: (() -> UpdateArchiveCleanup)?) {
+        if (archiveBusy || state.busy) return
+        archiveBusy = true
+        archiveReview = null
+        archiveCleanupMessage = null
+        viewModelScope.launch {
+            try {
+                val (cleanup, review) = withContext(Dispatchers.IO) { clean?.invoke() to archiveCache.review() }
+                archiveReview = review
+                archiveCleanupMessage = cleanup?.let {
+                    "Removed ${it.removedCount} update packages · ${updateMegabytes(it.reclaimedBytes)} MB recovered"
+                }
+            } catch (_: java.io.IOException) {
+                archiveCleanupMessage = "Update storage could not be reviewed."
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                archiveCleanupMessage = "Android could not verify the installed NovaOS package."
+            } finally {
+                archiveBusy = false
+            }
         }
     }
     fun check() {
@@ -123,7 +157,10 @@ class NovaUpdateModel internal constructor(app: Application, private val release
             val intent=Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(context,"${context.packageName}.fileprovider",file),"application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(Intent.EXTRA_RETURN_RESULT,true)
             // Start the supported intent directly; package-visibility query results are not authority.
-            preferences.edit().putLong("update-install-target",release.versionCode!!).commit()
+            check(preferences.edit()
+                .putLong("update-install-target",release.versionCode!!)
+                .putString("update-install-archive", file.name)
+                .commit())
             state=state.copy(phase=UpdatePhase.INSTALLATION_REQUESTED,message="Installation requested · confirm in Android")
             launch(intent)
         } catch(_:Exception) {state=state.copy(phase=UpdatePhase.FAILED,message="Android installer could not be opened. Retry installation.")}

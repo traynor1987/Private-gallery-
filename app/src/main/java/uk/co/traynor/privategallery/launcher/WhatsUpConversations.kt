@@ -51,6 +51,9 @@ internal data class WhatsUpConversationEntry(
     }
 }
 
+internal fun WhatsUpConversationEntry.isConcealed(concealment: Map<String, Set<String>>): Boolean =
+    stableId in concealment || concealment.values.any { ids -> ids.any(sourceIds::contains) }
+
 /** Trust is resolved against the verified aliases of this account only.
  * Legacy captures without account provenance can still be opened explicitly. */
 internal fun WhatsUpConversationEntry.openedIds(

@@ -86,12 +86,13 @@ internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
 )
 
 /** Private, bounded archive. The capture phase exposes aggregate counts only. */
-internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false) {
+internal class GuardianCaptureStore private constructor(private val context: Context, private val training: Boolean, private val fixture: Boolean = false, private val contacts: Boolean = false, private val validation: Boolean = false, private val phoneShield: Boolean = false, private val callHistory: Boolean = false, private val personalImpact: Boolean = false, private val peace: Boolean = false, private val whatsUpTrust: Boolean = false, private val whatsUpConceal: Boolean = false) {
     constructor(context: Context) : this(context.applicationContext, false)
 
-    private val destination = File(context.noBackupFilesDir, when { whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
-    private val alias = when { whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
+    private val destination = File(context.noBackupFilesDir, when { whatsUpConceal -> "whats-up-concealed-v1.enc"; whatsUpTrust -> "whats-up-trusted-contacts-v1.enc"; peace -> "nova-keep-my-peace-v1.enc"; personalImpact -> "nova-personal-impact-v1.enc"; callHistory -> "guardian-call-history-v1.enc"; phoneShield -> "guardian-phone-shield-v1.enc"; validation -> "nova-brain-validation-v1.enc"; contacts -> "guardian-contacts-v1.enc"; fixture -> "guardian-fixture-v1.enc"; training -> "guardian-learning-v1.enc"; else -> ARCHIVE_NAME })
+    private val alias = when { whatsUpConceal -> "nova-whats-up-concealed-v1"; whatsUpTrust -> "nova-whats-up-trusted-contacts-v1"; peace -> "nova-keep-my-peace-v1"; personalImpact -> "nova-personal-impact-v1"; callHistory -> "nova-guardian-call-history-v1"; phoneShield -> "nova-guardian-phone-shield-v1"; validation -> "nova-brain-validation-v1"; contacts -> "nova-guardian-contacts-v1"; fixture -> "nova-guardian-fixture-v1"; training -> "nova-guardian-learning-v1"; else -> KEY_ALIAS }
     private val aad = when {
+        whatsUpConceal -> "NovaOS Whats Up concealed conversations v1".toByteArray(Charsets.UTF_8)
         whatsUpTrust -> "NovaOS Whats Up trusted contacts v1".toByteArray(Charsets.UTF_8)
         peace -> "NovaOS Keep My Peace v1".toByteArray(Charsets.UTF_8)
         personalImpact -> "NovaOS Personal Impact v1".toByteArray(Charsets.UTF_8)
@@ -489,6 +490,30 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             updated
         }
 
+    private fun whatsUpConcealArchive() = GuardianCaptureStore(context, training = false, whatsUpConceal = true)
+
+    fun whatsUpConcealedConversations(): Map<String, Set<String>> = synchronized(lock) {
+        whatsUpConcealArchive().read().associate { row ->
+            val sources = row.getJSONArray("sources")
+            row.getString("thread") to (0 until sources.length()).mapTo(linkedSetOf(), sources::getString)
+        }
+    }
+
+    fun setWhatsUpConversationConcealed(
+        thread: String, sourceIds: Set<String>, concealed: Boolean,
+    ): Map<String, Set<String>> = synchronized(lock) {
+        require(thread.length in 1..160 && sourceIds.isNotEmpty())
+        val current = whatsUpConcealedConversations()
+        val remaining = current.filterKeys { it != thread }.mapValues { (_, ids) -> ids - sourceIds }
+            .filterValues { it.isNotEmpty() }
+        val updated = if (concealed) remaining + (thread to (sourceIds + current[thread].orEmpty())) else remaining
+        require(updated.size <= MAX_RECORDS)
+        if (updated != current) whatsUpConcealArchive().writeArchive(updated.map { (id, ids) ->
+            JSONObject().put("thread", id).put("sources", JSONArray(ids.toList()))
+        })
+        updated
+    }
+
     fun searchInbox(query: String, days: Int, now: GuardianInboxClock): Set<String> = synchronized(lock) {
         retainedRows(days, now.wall).asSequence().filterNot { it.optBoolean("deleted") }.filter { row ->
             val metadata = inboxRow(row, now)
@@ -782,6 +807,28 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
     }
 
+    /** Reclassify unresolved captures on-device while preserving any prior protection decision. */
+    fun reassessWhatsUpHistory(ids: Set<String>, days: Int, now: GuardianInboxClock): Int = synchronized(lock) {
+        val rows = retainedRows(days, now.wall)
+        val ownerExamples by lazy { examples(rows) }
+        var updated = 0
+        for (stored in rows) {
+            if (stored.getString("id") !in ids || stored.optBoolean("deleted") || stored.has("hold")) continue
+            val row = inboxRow(stored, now, days)
+            if (row.remainingMillis > 0 || row.ownerLabel != null ||
+                row.originalAssessment == GuardianAssessment.UPSETTING || row.patterns.orEmpty().isNotEmpty() ||
+                row.assessment != null && (row.assessment != GuardianAssessment.UNCERTAIN ||
+                    row.assessmentReason != null)) continue
+            val decision = guardianContentDecision(
+                stored.getString("text"), ownerExamples, contextFor(stored, rows), rowSensitivity(stored),
+            )
+            applyAssessment(stored, decision, now)
+            updated++
+        }
+        if (updated > 0) write(rows)
+        updated
+    }
+
     /** Automatic display requires a current low-risk decision. Explicit review has its own flow. */
     fun whatsUpSafeBodies(ids: Set<String>, days: Int, now: GuardianInboxClock, maxLength: Int = 2048): Map<String, String> =
         whatsUpThreadBodies(ids, days, now, emptySet(), maxLength)
@@ -820,6 +867,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     /** The decision and preview body must come from the same current archive read. */
     fun automaticAlertPreview(
         selected: GuardianInboxRow, days: Int, now: GuardianInboxClock, mode: GuardianPresentationMode,
+        trustedRoutine: Boolean = false,
     ): String? = synchronized(lock) {
         val conversation = selected.conversation?.takeIf { it.app == GUARDIAN_WHATSAPP } ?: return@synchronized null
         val rows = retainedRows(days, now.wall)
@@ -827,10 +875,11 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             ?: return@synchronized null
         val current = inboxRow(stored, now, days)
         if (current.conversation != conversation || current.captureAccount != selected.captureAccount) return@synchronized null
-        val eligible = current.section == GuardianInboxSection.READY && current.ownerLabel != GuardianAssessment.UPSETTING
+        val eligible = current.section == GuardianInboxSection.READY && current.mayShowWhatsUpBody() && !stored.has("hold")
         val kind = current.noticeKind()
         if (!eligible || kind != GuardianNoticeKind.LOW) return@synchronized null
-        val routine = mode == GuardianPresentationMode.GUARDIAN && current.assessmentReason == GuardianAssessmentReason.ROUTINE
+        val routine = (mode == GuardianPresentationMode.GUARDIAN || trustedRoutine) &&
+            current.assessmentReason == GuardianAssessmentReason.ROUTINE
         if (!routine) {
             val validation = readKnowledgeValidation(NovaBrainValidationScope.CONVERSATION, rows)
             if (!guardianAlertMayPreview(optedIn = true, eligible = eligible, kind = kind, validation = validation)) {
@@ -990,6 +1039,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
 
     private fun currentCloudConsent(): Pair<NovaBrainConfiguration, GuardianCloudConsent>? {
         val consent = GuardianAutomaticCloudSettings(context).read() ?: return null
+        if (uk.co.traynor.privategallery.core.brain.AssistantProviderSelection(context).current() !=
+            uk.co.traynor.privategallery.core.brain.AssistantProvider.NOVA_BRAIN) return null
         val config = NovaBrainConnectionStore(context).read()?.takeIf { it.origin == consent.origin } ?: return null
         return config to consent
     }

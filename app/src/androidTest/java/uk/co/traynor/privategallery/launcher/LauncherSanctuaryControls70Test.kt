@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +14,12 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryPersistence
+import uk.co.traynor.privategallery.core.sanctuary.SanctuarySnapshot
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryTime
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
 
 class LauncherSanctuaryControls70Test {
     private val compose = createAndroidComposeRule<ComponentActivity>()
@@ -35,6 +42,25 @@ class LauncherSanctuaryControls70Test {
         compose.onNodeWithTag("launcher-sanctuary-mode-gaming").performClick()
         compose.onNodeWithText("35 min", useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle { assertEquals(null, requested) }
+        compose.onNodeWithTag("launcher-sanctuary-start").performClick()
+        compose.runOnIdle { assertEquals(SanctuaryMode.GAMING, requested) }
+    }
+
+    @Test fun coverPremiumCardsShowTheSavedTwoMinuteGamingDuration() {
+        var requested: SanctuaryMode? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalNovaPremium provides true) {
+                LauncherSanctuaryDialog(
+                    status = null,
+                    modeMinutes = mapOf(SanctuaryMode.GAMING to 2),
+                    guardianStatus = "Guardian off",
+                    onStart = { requested = it },
+                    onReview = {}, onPhone = {}, onManage = {}, onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("2 minutes", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-sanctuary-mode-gaming").performClick()
         compose.onNodeWithTag("launcher-sanctuary-start").performClick()
         compose.runOnIdle { assertEquals(SanctuaryMode.GAMING, requested) }
     }
@@ -71,6 +97,60 @@ class LauncherSanctuaryControls70Test {
         compose.runOnIdle {
             assertEquals(1, managed)
             assertEquals(1, phone)
+        }
+    }
+
+    @Test fun coverEarlyExitRequiresConfiguredHoldAndFinalConfirmation() {
+        val prefs = compose.activity.getSharedPreferences("nova_sanctuary_exit_challenges", Context.MODE_PRIVATE)
+        val previous = prefs.all
+        val mode = SanctuaryMode.GAMING
+        val prefix = mode.name
+        val store = SanctuaryStore(object : SanctuaryPersistence {
+            override fun read(): SanctuarySnapshot? = null
+            override fun write(value: SanctuarySnapshot): Boolean = true
+        }) { SanctuaryTime(1_000_000_000L, 120_000L, 1) }
+        check(store.start(mode))
+        val sessionId = checkNotNull(store.current.value).id
+        var exit by mutableStateOf(false)
+        try {
+            prefs.edit().putBoolean("${prefix}_hold", true).putBoolean("${prefix}_pin", false)
+                .putString("${prefix}_sudoku", "OFF").putString("${prefix}_extra_phrase", "").commit()
+            compose.setContent {
+                if (exit) LauncherSanctuaryExitDialog(store, { exit = false }, { exit = false })
+                else LauncherSanctuaryDialog(
+                    LauncherSanctuaryStatus(mode, 60_000L, paused = false), emptyMap(), "Guardian available",
+                    onStart = {}, onReview = {}, onPhone = {}, onManage = {}, onDismiss = {},
+                    onEndEarly = { exit = true },
+                )
+            }
+            compose.onNodeWithTag("launcher-sanctuary-end").performClick()
+            compose.onNodeWithTag("sanctuary-end-phrase").performScrollTo().performTextInput(SanctuaryStore.END_PHRASE)
+            val review = compose.onNodeWithTag("sanctuary-end-review")
+            val hold = compose.onNodeWithTag("sanctuary-end-hold")
+            review.performScrollTo().assertIsNotEnabled()
+            hold.performScrollTo().performTouchInput { click() }
+            review.performScrollTo().assertIsNotEnabled()
+            compose.runOnIdle { assertEquals(sessionId, store.current.value?.id) }
+            hold.performScrollTo().performTouchInput { down(center) }
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText("Release to continue").fetchSemanticsNodes().isNotEmpty()
+            }
+            hold.performTouchInput { up() }
+            review.performScrollTo().assertIsEnabled().performClick()
+            compose.runOnIdle { assertEquals(sessionId, store.current.value?.id) }
+            compose.onNodeWithTag("sanctuary-confirm-end").performClick()
+            compose.runOnIdle { assertEquals(null, store.current.value) }
+        } finally {
+            prefs.edit().apply {
+                for (suffix in listOf("hold", "pin")) {
+                    val key = "${prefix}_$suffix"
+                    (previous[key] as? Boolean)?.let { putBoolean(key, it) } ?: remove(key)
+                }
+                for (suffix in listOf("sudoku", "extra_phrase")) {
+                    val key = "${prefix}_$suffix"
+                    (previous[key] as? String)?.let { putString(key, it) } ?: remove(key)
+                }
+            }.commit()
         }
     }
 }

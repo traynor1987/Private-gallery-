@@ -28,6 +28,7 @@ internal class CloudTeacherStore(context: Context, private val clock: () -> Inst
         try { credentials.save(id, bytes) } finally { bytes.fill(0) }
     }
     fun enabled(): Boolean = synchronized(LOCK) {
+        if (AssistantProviderSelection(context).current() != AssistantProvider.NOVA_BRAIN) return@synchronized false
         val state = read(SETTINGS) ?: return@synchronized false
         state.optBoolean("enabled", false) && state.optInt("consentVersion", 0) == CONSENT_VERSION
     }
