@@ -11,9 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +79,7 @@ internal fun WhatsUpNativeHistory(
     var refresh by remember { mutableStateOf(0) }
     fun back() {
         when {
+            review != null -> review = null
             mmsId != null -> { mmsId = null; mmsDetail = null }
             thread != null -> { thread = null; smsRows = emptyList(); mmsRows = emptyList(); revealedSms = null }
             else -> onClose()
@@ -106,29 +107,18 @@ internal fun WhatsUpNativeHistory(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { issue = "Android conversation history is unavailable." }
     }
-    review?.let { (subscription, pending) ->
-        val downloaded = pending.retainedKey != null
-        AlertDialog(
-            onDismissRequest = { review = null },
-            title = { Text(if (downloaded) "Add MMS to Android inbox?" else "Retrieve carrier MMS?") },
-            text = { Text(if (downloaded) "Android will receive a copy of this protected MMS in its message history."
-                else "Android will contact the carrier on the selected SIM and add the verified message to Android history. Carrier charges may apply.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    review = null
-                    if (processing || !carrierAuthority()) return@TextButton
-                    scope.launch {
-                        processing = true
-                        try {
-                            issue = reviewNativeMmsNotice(context, subscription, pending, carrierAuthority)
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { issue = "Android could not confirm the carrier operation." }
-                        finally { processing = false; refresh++ }
-                    }
-                }) { Text(if (downloaded) "Add to inbox" else "Retrieve MMS") }
-            },
-            dismissButton = { TextButton(onClick = { review = null }) { Text("Cancel") } },
-        )
+    fun confirmReview() {
+        val (subscription, pending) = review ?: return
+        if (processing || !carrierAuthority()) return
+        review = null
+        processing = true
+        scope.launch {
+            try {
+                issue = reviewNativeMmsNotice(context, subscription, pending, carrierAuthority)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { issue = "Android could not confirm the carrier operation." }
+            finally { processing = false; refresh++ }
+        }
     }
     LaunchedEffect(thread) {
         val selected = thread ?: return@LaunchedEffect
@@ -166,10 +156,16 @@ internal fun WhatsUpNativeHistory(
                 Text("Native SMS and MMS history", style = MaterialTheme.typography.titleLarge)
             }
             issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            val pending = review
             LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val selected = thread
                 val detail = mmsId
-                if (selected == null) {
+                if (pending != null) {
+                    item {
+                        WhatsUpCarrierMmsReview(pending.first, pending.second.retainedKey != null,
+                            onCancel = { review = null }, onConfirm = ::confirmReview)
+                    }
+                } else if (selected == null) {
                     val available = threads
                     item { Text("Recent Android conversations. Open one to review its messages.") }
                     if (available == null && issue == null) item { Text("Reading Android conversation metadata…") }
@@ -222,6 +218,27 @@ internal fun WhatsUpNativeHistory(
                     }
                 }
             }
+        }
+    }
+}
+
+/** A separate dialog window would cause the protected reader to lose focus and relock. */
+@Composable
+internal fun WhatsUpCarrierMmsReview(
+    subscription: Int,
+    downloaded: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    NovaFeaturePanel(Modifier.fillMaxWidth().testTag("whats-up-review-carrier-mms")) {
+        Text(if (downloaded) "Add MMS to Android inbox?" else "Retrieve carrier MMS?",
+            style = MaterialTheme.typography.titleMedium)
+        Text("SIM account $subscription")
+        Text(if (downloaded) "Android will receive a copy of this protected MMS in its message history."
+            else "Android will contact the carrier on this SIM and add the verified message to Android history. Carrier charges may apply.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            Button(onClick = onConfirm) { Text(if (downloaded) "Add to inbox" else "Retrieve MMS") }
         }
     }
 }

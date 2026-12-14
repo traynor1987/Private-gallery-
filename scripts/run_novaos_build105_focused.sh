@@ -92,6 +92,7 @@ elif [[ "${NOVAOS105_ROUTING_RECHECK:-false}" == true ]]; then
         "$launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice"
         "$launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread"
         "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
+        "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#carrierMmsReviewKeepsTheReadersWindowFocusedUntilConfirmation"
     )
 elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
     verify_native_role=false

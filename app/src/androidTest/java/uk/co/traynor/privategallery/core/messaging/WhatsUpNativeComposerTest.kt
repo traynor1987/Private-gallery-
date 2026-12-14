@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.core.messaging
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +21,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.ui.AppTheme
+import uk.co.traynor.privategallery.launcher.WhatsUpCarrierMmsReview
 import uk.co.traynor.privategallery.launcher.WhatsUpNativeComposer
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
@@ -70,6 +73,36 @@ class WhatsUpNativeComposerTest {
         compose.runOnIdle { sims.value = sims.value.drop(1) }
         compose.onNodeWithText("The selected SIM is unavailable.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("native-compose-send").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun carrierMmsReviewKeepsTheReadersWindowFocusedUntilConfirmation() {
+        val downloaded = mutableStateOf(false)
+        var confirmations = 0
+        var cancellations = 0
+        lateinit var readerView: android.view.View
+        compose.setContent {
+            val view = LocalView.current
+            SideEffect { readerView = view }
+            WhatsUpCarrierMmsReview(7, downloaded.value, onCancel = { cancellations++ },
+                onConfirm = { confirmations++ })
+        }
+        compose.onNodeWithText("SIM account 7").assertIsDisplayed()
+        compose.runOnIdle {
+            assertTrue(readerView.hasWindowFocus())
+            assertEquals(0, confirmations)
+        }
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancellations)
+            assertEquals(0, confirmations)
+            downloaded.value = true
+        }
+        compose.onNodeWithText("Add MMS to Android inbox?").assertIsDisplayed()
+        compose.onNodeWithText("Add to inbox").performClick()
+        compose.runOnIdle {
+            assertTrue(readerView.hasWindowFocus())
+            assertEquals(1, confirmations)
+        }
     }
 
     private fun fillReview() {

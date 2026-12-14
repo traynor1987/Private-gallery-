@@ -392,7 +392,7 @@ class WhatsUpLauncherTest {
                 .putBoolean("alert_validated_preview", true).putString("alert_sender", "NAME")
                 .putString("alert_lock_screen", "FOLLOW").commit())
             GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.GUARDIAN)
-            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.CLASSIC)
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.SMART)
             GuardianSafeNotifications.setWhatsAppBrand(context, GuardianWhatsAppBrand.WHATS_UP)
             assertFalse(GuardianSafeNotifications.whatsUpLockPreview(context))
             assertEquals(GuardianInboxSection.COOLING, held.section)
@@ -449,9 +449,12 @@ class WhatsUpLauncherTest {
             GuardianAlertService.entries.forEach { edit.remove(it.routingKey) }
             check(edit.commit())
             val now = System.currentTimeMillis()
-            val main = seed("shortcut:routing-fixture", "Routing fixture", now, "Fictional routing message.", now)
-            val phone = main.copy(conversation = GuardianConversationKey("com.google.android.apps.messaging", 0, "phone"))
-            val messenger = main.copy(conversation = GuardianConversationKey(GUARDIAN_MESSENGER, 0, "messenger"))
+            val profile = checkNotNull(context.getSystemService(android.os.UserManager::class.java))
+                .getSerialNumberForUser(android.os.Process.myUserHandle())
+            val main = seed("shortcut:routing-fixture", "Routing fixture", now, "Fictional routing message.", now,
+                profile = profile)
+            val phone = main.copy(conversation = GuardianConversationKey("com.google.android.apps.messaging", profile, "phone"))
+            val messenger = main.copy(conversation = GuardianConversationKey(GUARDIAN_MESSENGER, profile, "messenger"))
             val phoneSetting = "whats-up-routing-PHONE_MESSAGES"
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
@@ -472,6 +475,10 @@ class WhatsUpLauncherTest {
                 assertEquals(GuardianAlertTarget.GUARDIAN_INBOX, GuardianSafeNotifications.alertTarget(context, phone))
                 assertEquals(GuardianAlertTarget.WHATS_UP, GuardianSafeNotifications.alertTarget(context, messenger))
                 assertEquals(GuardianAlertTarget.WHATS_UP_CONVERSATION, GuardianSafeNotifications.alertTarget(context, main))
+                GuardianSafeNotifications.setServiceAlertRouting(context, GuardianAlertService.MAIN_WHATSAPP,
+                    GuardianAlertRouting.CLASSIC)
+                assertEquals(GuardianAlertTarget.GUARDIAN_INBOX, GuardianSafeNotifications.alertTarget(context, main))
+                assertEquals(GuardianAlertTarget.WHATS_UP, GuardianSafeNotifications.alertTarget(context, messenger))
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()

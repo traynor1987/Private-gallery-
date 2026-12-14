@@ -468,8 +468,11 @@ private fun WhatsUpSettings(
                 trailingContent = { TextButton(onClick = { onForgetTrust(contact) }) { Text("Remove trust") } })
         }
         if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
-        item { Text("Notification routing by service", style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 16.dp)) }
+        item {
+            Text("Notification routing by service", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 16.dp))
+            Text("Choose where alerts posted by NovaOS open.", style = MaterialTheme.typography.bodySmall)
+        }
         items(GuardianAlertService.entries, key = { it.name }) { service ->
             WhatsUpServiceRouting(service, canChangeAlerts)
         }
@@ -483,13 +486,15 @@ private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -
     val context = LocalContext.current
     var route by remember(context, service) { mutableStateOf(GuardianSafeNotifications.serviceAlertRouting(context, service)) }
     var expanded by remember { mutableStateOf(false) }
+    BackHandler(expanded) { expanded = false }
     ListItem(headlineContent = { Text(service.label) }, trailingContent = {
         Box {
             TextButton(onClick = { if (canChange()) expanded = true },
                 modifier = Modifier.testTag("whats-up-routing-${service.name}")) {
                 Text(route?.label ?: "Use default")
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = false)) {
                 for (option in listOf(null) + GuardianAlertRouting.entries) {
                     DropdownMenuItem(text = { Text(option?.label ?: "Use default") }, onClick = {
                         expanded = false
