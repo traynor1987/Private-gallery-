@@ -99,6 +99,7 @@ internal fun WhatsUpScreen(
     onConceal: () -> Unit,
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
+    nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -146,7 +147,8 @@ internal fun WhatsUpScreen(
                 display.edit().putString("opening", it.name).putBoolean("last_overview", selectedOverview).apply()
             },
             onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
-            onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false })
+            onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false },
+            nativeMessagingOptions = nativeMessagingOptions)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("whats-up-screen")) {
@@ -430,6 +432,7 @@ private fun WhatsUpSettings(
     failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
     canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
+    nativeMessagingOptions: (@Composable () -> Unit)?,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
         item {
@@ -466,6 +469,7 @@ private fun WhatsUpSettings(
         }
         if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
         item { WhatsUpNotificationSources(canChangeAlerts) }
+        nativeMessagingOptions?.let { options -> item { options() } }
     }
 }
 

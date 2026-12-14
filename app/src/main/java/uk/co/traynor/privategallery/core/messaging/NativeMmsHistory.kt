@@ -81,6 +81,28 @@ internal class NativeMmsHistory(context: Context, private val canRead: () -> Boo
     private val resolver = app.contentResolver
     private val smsRole = NativeSms(app)
 
+    fun threadHeads(limit: Int = 150): List<NativeSmsThreadHead> {
+        require(limit in 1..500)
+        checkAccess()
+        val thread = MmsColumns.THREAD_ID
+        val date = MmsColumns.DATE
+        val supportedTypes = NativeMmsKind.entries.joinToString(",") { it.wireType.toString() }
+        val selection = "$thread >= 0 AND $date >= 0 AND $date <= ? AND ${MmsColumns.MESSAGE_TYPE} IN ($supportedTypes)"
+        val projection = arrayOf(Mms._ID, thread, date, MmsColumns.SUBSCRIPTION_ID)
+        val rows = resolver.query(Mms.CONTENT_URI, projection, selection, arrayOf((Long.MAX_VALUE / 1000L).toString()),
+            "$date DESC, ${Mms._ID} DESC")?.use { cursor ->
+            buildList<NativeSmsThreadHead> {
+                while (size < limit && cursor.moveToNext()) {
+                    val account = cursor.getInt(3).takeIf { !cursor.isNull(3) && it in 0 until Int.MAX_VALUE }
+                    add(NativeSmsThreadHead(NativeSmsThreadKey(cursor.getLong(1), account),
+                        NativeSmsHistoryCursor(cursor.getLong(2) * 1000L, cursor.getLong(0))))
+                }
+            }.distinctBy { it.key }
+        } ?: error("Android could not return the MMS conversation list.")
+        checkAccess()
+        return rows
+    }
+
     fun history(scope: NativeMmsHistoryScope, limit: Int = 50, before: NativeMmsCursor? = null): NativeMmsPage {
         require(limit in 1..100)
         checkAccess()

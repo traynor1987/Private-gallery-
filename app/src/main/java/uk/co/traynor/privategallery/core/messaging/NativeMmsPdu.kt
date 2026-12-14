@@ -17,6 +17,11 @@ private const val TO = 0x97
 private const val TRANSACTION_ID = 0x98
 private const val SEND_REQUEST = 0x80
 private const val NOTIFICATION_INDICATION = 0x82
+private const val NOTIFICATION_RESPONSE = 0x83
+private const val STATUS = 0x95
+private const val STATUS_RETRIEVED = 0x81
+private const val REPORT_ALLOWED = 0x91
+private const val REPORT_NO = 0x81
 private const val VERSION_1_2 = 0x92
 private const val INSERT_ADDRESS_TOKEN = 0x81
 private const val RELATIVE_EXPIRY_TOKEN = 0x81
@@ -29,6 +34,16 @@ internal const val MAX_NATIVE_MMS_PDU_BYTES = 4_194_304
 
 private val phoneNumber = Regex("\\+?[0-9]{1,20}")
 private val transactionToken = Regex("[A-Za-z0-9._~+-]{1,120}")
+
+/** Immediate retrieval response contains only the carrier transaction identifier and status. */
+internal fun encodeNativeMmsRetrievedResponse(transactionId: String): ByteArray = ByteArrayOutputStream().apply {
+    require(transactionToken.matches(transactionId))
+    write(MESSAGE_TYPE); write(NOTIFICATION_RESPONSE)
+    write(TRANSACTION_ID); textString(transactionId)
+    write(MMS_VERSION); write(VERSION_1_2)
+    write(STATUS); write(STATUS_RETRIEVED)
+    write(REPORT_ALLOWED); write(REPORT_NO)
+}.toByteArray()
 
 internal enum class NativeMmsImageType(val mimeType: String, val extension: String) {
     JPEG("image/jpeg", "jpg"), PNG("image/png", "png"), GIF("image/gif", "gif");

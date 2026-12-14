@@ -31,6 +31,16 @@ internal enum class NativeMmsStageStatus { STORED, DUPLICATE, CONFLICT_HELD, UNS
 
 internal data class NativeMmsPendingRecord(val key: String, val status: NativeMmsStageStatus)
 
+internal class NativeMmsProjectionSource(
+    val key: String,
+    val subscriptionId: Int,
+    val noticeTransactionId: String,
+    val pdu: ByteArray,
+) : AutoCloseable {
+    override fun close() = pdu.fill(0)
+    override fun toString() = "NativeMmsProjectionSource(redacted)"
+}
+
 internal sealed interface NativeMmsIntake {
     data class Staged(val key: String, val status: NativeMmsStageStatus,
                       val retainedStatus: NativeMmsStageStatus = status) : NativeMmsIntake
@@ -191,6 +201,31 @@ internal class NativeMmsInboxJournal(
                 } finally {
                     record.fill(0)
                 }
+            }
+        }
+    }
+
+    fun readForProjection(stagedKey: String, subscriptionId: Int, canRead: () -> Boolean): NativeMmsProjectionSource? {
+        require(subscriptionId in 0 until Int.MAX_VALUE)
+        val file = recordFile(stagedKey)
+        check(canRead())
+        if (!root.isDirectory) return null
+        return locked(create = false, canRead) {
+            if (!file.isFile) return@locked null
+            val record = decrypt(file, stagedKey, keys(false).archive)
+            try {
+                val snapshot = unpack(record)
+                if (snapshot.subId != subscriptionId || snapshot.status != NativeMmsStageStatus.STORED) return@locked null
+                check(canRead())
+                NativeMmsProjectionSource(stagedKey, subscriptionId, snapshot.noticeTransaction,
+                    record.copyOfRange(snapshot.pduStart, record.size)).also {
+                    if (!canRead()) {
+                        it.close()
+                        error("MMS projection authority changed.")
+                    }
+                }
+            } finally {
+                record.fill(0)
             }
         }
     }

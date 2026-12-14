@@ -1,0 +1,227 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.messaging.NativeMmsDetail
+import uk.co.traynor.privategallery.core.messaging.NativeMmsHistory
+import uk.co.traynor.privategallery.core.messaging.NativeMmsHistoryScope
+import uk.co.traynor.privategallery.core.messaging.NativeMmsNoticeJournal
+import uk.co.traynor.privategallery.core.messaging.NativeMmsNoticeState
+import uk.co.traynor.privategallery.core.messaging.NativeMmsPendingNotice
+import uk.co.traynor.privategallery.core.messaging.NativeMmsRecord
+import uk.co.traynor.privategallery.core.messaging.NativeSms
+import uk.co.traynor.privategallery.core.messaging.NativeSmsRecord
+import uk.co.traynor.privategallery.core.messaging.NativeSmsThreadHead
+import uk.co.traynor.privategallery.core.messaging.NativeSmsThreadKey
+import uk.co.traynor.privategallery.core.messaging.mmsNoticeClock
+import uk.co.traynor.privategallery.core.messaging.reviewNativeMmsNotice
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
+import uk.co.traynor.privategallery.ui.NovaFeatureSurface
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun WhatsUpNativeHistory(
+    showSenders: Boolean,
+    canRead: () -> Boolean,
+    canTransfer: () -> Boolean,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val authority by rememberUpdatedState(canRead)
+    val carrierAuthority by rememberUpdatedState(canTransfer)
+    val scope = rememberCoroutineScope()
+    val sms = remember(context) { NativeSms(context) }
+    val mms = remember(context) { NativeMmsHistory(context) { authority() } }
+    var threads by remember { mutableStateOf<List<NativeSmsThreadHead>?>(null) }
+    var thread by remember { mutableStateOf<NativeSmsThreadKey?>(null) }
+    var smsRows by remember { mutableStateOf(emptyList<NativeSmsRecord>()) }
+    var mmsRows by remember { mutableStateOf(emptyList<NativeMmsRecord>()) }
+    var mmsId by remember { mutableStateOf<Long?>(null) }
+    var mmsDetail by remember { mutableStateOf<NativeMmsDetail?>(null) }
+    var issue by remember { mutableStateOf<String?>(null) }
+    var revealedSms by remember { mutableStateOf<Long?>(null) }
+    var notices by remember { mutableStateOf(emptyList<Pair<Int, NativeMmsPendingNotice>>()) }
+    var review by remember { mutableStateOf<Pair<Int, NativeMmsPendingNotice>?>(null) }
+    var processing by remember { mutableStateOf(false) }
+    var refresh by remember { mutableStateOf(0) }
+    fun back() {
+        when {
+            mmsId != null -> { mmsId = null; mmsDetail = null }
+            thread != null -> { thread = null; smsRows = emptyList(); mmsRows = emptyList(); revealedSms = null }
+            else -> onClose()
+        }
+    }
+    BackHandler { back() }
+    LaunchedEffect(refresh) {
+        try {
+            val history = withContext(Dispatchers.IO) {
+                if (!authority()) return@withContext null
+                val heads = (sms.threadHeads().threads + mms.threadHeads())
+                    .sortedByDescending { it.latest.timestampMillis }.distinctBy { it.key }
+                val journal = NativeMmsNoticeJournal(context)
+                val clock = mmsNoticeClock(context)
+                val pending = sms.activeSims().flatMap { sim ->
+                    journal.pending(sim.subscriptionId, clock, authority)
+                        .map { sim.subscriptionId to it }
+                }
+                heads to pending
+            }
+            if (authority() && history != null) {
+                threads = history.first
+                notices = history.second
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { issue = "Android conversation history is unavailable." }
+    }
+    review?.let { (subscription, pending) ->
+        val downloaded = pending.retainedKey != null
+        AlertDialog(
+            onDismissRequest = { review = null },
+            title = { Text(if (downloaded) "Add MMS to Android inbox?" else "Retrieve carrier MMS?") },
+            text = { Text(if (downloaded) "Android will receive a copy of this protected MMS in its message history."
+                else "Android will contact the carrier on the selected SIM and add the verified message to Android history. Carrier charges may apply.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    review = null
+                    if (processing || !carrierAuthority()) return@TextButton
+                    scope.launch {
+                        processing = true
+                        try {
+                            issue = reviewNativeMmsNotice(context, subscription, pending, carrierAuthority)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { issue = "Android could not confirm the carrier operation." }
+                        finally { processing = false; refresh++ }
+                    }
+                }) { Text(if (downloaded) "Add to inbox" else "Retrieve MMS") }
+            },
+            dismissButton = { TextButton(onClick = { review = null }) { Text("Cancel") } },
+        )
+    }
+    LaunchedEffect(thread) {
+        val selected = thread ?: return@LaunchedEffect
+        issue = null
+        try {
+            val messages = withContext(Dispatchers.IO) {
+                if (!authority()) return@withContext null
+                val texts = sms.history(selected.threadId, selected.subscriptionId, limit = 50).records
+                if (!authority()) return@withContext null
+                texts to mms.history(NativeMmsHistoryScope(selected.threadId, selected.subscriptionId)).records
+            }
+            if (authority() && thread == selected && messages != null) {
+                smsRows = messages.first
+                mmsRows = messages.second
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { issue = "This Android conversation could not be opened." }
+    }
+    LaunchedEffect(thread, mmsId) {
+        val selected = thread ?: return@LaunchedEffect
+        val id = mmsId ?: return@LaunchedEffect
+        issue = null
+        try {
+            val detail = withContext(Dispatchers.IO) {
+                mms.detail(NativeMmsHistoryScope(selected.threadId, selected.subscriptionId), id)
+            }
+            if (authority() && thread == selected && mmsId == id) mmsDetail = detail
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { issue = "The selected MMS could not be opened." }
+    }
+    NovaFeatureSurface(Modifier.fillMaxSize().testTag("whats-up-native-history")) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from native history") }
+                Text("Native SMS and MMS history", style = MaterialTheme.typography.titleLarge)
+            }
+            issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val selected = thread
+                val detail = mmsId
+                if (selected == null) {
+                    val available = threads
+                    item { Text("Recent Android conversations. Open one to review its messages.") }
+                    if (available == null && issue == null) item { Text("Reading Android conversation metadata…") }
+                    if (available?.isEmpty() == true) item { Text("Android has no SMS or MMS conversations available.") }
+                    items(notices, key = { "notice-${it.second.key}" }) { entry ->
+                        val notice = entry.second
+                        val retrievable = notice.state == NativeMmsNoticeState.READY && notice.activeWindow
+                        val retained = notice.retainedKey != null
+                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                            Text("Protected carrier MMS · SIM account ${entry.first}")
+                            if (retrievable || retained) {
+                                TextButton(enabled = !processing, onClick = { if (carrierAuthority()) review = entry }) {
+                                    Text(if (retained) "Review inbox publication" else "Review retrieval")
+                                }
+                            } else Text("Carrier retrieval is unavailable or still awaiting confirmation.")
+                        }
+                    }
+                    items(available.orEmpty(), key = { it.key.toString() }) { entry ->
+                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                            Text(entry.key.subscriptionId?.let { "SIM account $it" } ?: "Unknown SIM account")
+                            Text(DateFormat.getDateTimeInstance().format(Date(entry.latest.timestampMillis)))
+                            TextButton(onClick = { if (authority()) thread = entry.key }) { Text("Review conversation") }
+                        }
+                    }
+                } else if (detail == null) {
+                    items(smsRows, key = { "sms-${it.id}" }) { text ->
+                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                            Text("SMS · ${DateFormat.getDateTimeInstance().format(Date(text.timestampMillis))}")
+                            if (showSenders) text.address?.let { Text(it) }
+                            if (revealedSms == text.id) text.body?.let { Text(it) }
+                            else Text("Hidden message")
+                            TextButton(onClick = {
+                                if (authority()) revealedSms = if (revealedSms == text.id) null else text.id
+                            }) { Text(if (revealedSms == text.id) "Conceal SMS" else "Reveal this SMS") }
+                        }
+                    }
+                    items(mmsRows, key = { "mms-${it.key.rowId}" }) { message ->
+                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                            Text("MMS · ${DateFormat.getDateTimeInstance().format(Date(message.key.dateSeconds * 1000L))}")
+                            TextButton(onClick = { if (authority()) mmsId = message.key.rowId }) { Text("Review MMS") }
+                        }
+                    }
+                } else item {
+                    val message = mmsDetail
+                    NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                        if (message == null && issue == null) Text("Reading the selected MMS…")
+                        message?.subject?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                        if (showSenders) message?.participants?.forEach { Text(it) }
+                        message?.parts?.forEach { Text(it.text ?: "Attachment · ${it.mimeType}") }
+                    }
+                }
+            }
+        }
+    }
+}

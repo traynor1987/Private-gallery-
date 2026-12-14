@@ -122,6 +122,11 @@ class NativeMmsTest {
         assertFalse(File(root, "${first.key}.pending").exists())
         assertEquals(emptyList<NativeMmsPendingRecord>(), reopened.pending(43) { true })
         assertArrayEquals(initial, reopened.read(first.key, 42) { true })
+        checkNotNull(reopened.readForProjection(first.key, 42) { true }).use { projection ->
+            assertEquals("fixture-1", projection.noticeTransactionId)
+            assertArrayEquals(initial, projection.pdu)
+        }
+        assertNull(reopened.readForProjection(first.key, 43) { true })
         assertNull(reopened.read(first.key, 43) { true })
         assertThrows(IllegalStateException::class.java) { reopened.read(first.key, 42) { false } }
         val retry = reopened.retain(42, incoming, retrieved(transaction = "deferred-2")) { true }
@@ -135,6 +140,7 @@ class NativeMmsTest {
         val differentBody = retrieved(text = "A different attachment caption")
         val conflict = reopened.retain(42, incoming, differentBody) { true } as NativeMmsIntake.Staged
         assertEquals(NativeMmsStageStatus.CONFLICT_HELD, conflict.status)
+        assertNull(reopened.readForProjection(conflict.key, 42) { true })
         assertArrayEquals(initial, reopened.read(first.key, 42) { true })
         assertArrayEquals(differentBody, reopened.read(conflict.key, 42) { true })
         val bad = initial.copyOf(initial.size - 1)
@@ -233,8 +239,69 @@ class NativeMmsTest {
         assertNull(restarted.approveDownload(noticeKey, 9, at) { true })
     }
 
+    @Test fun projectionKeepsTheExactSimGroupAndHoldsUnsafeOrUnverifiedParts() {
+        val source = projectionSource()
+        assertNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(8, "+447700900001")))
+        assertNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(9, null)))
+        assertNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(9, "+447700900004")))
+        val plan = checkNotNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(9, "+447700900001")))
+        assertEquals(setOf("+447700900000", "+447700900002"), plan.participants)
+        assertEquals(NativeMmsProviderAddress(0x81, "+447700900003"), plan.addresses.last())
+        assertEquals("Private fictional text", plan.parts.first().text)
+        val image = plan.parts.last()
+        assertArrayEquals(PNG, plan.pdu.copyOfRange(image.bodyOffset, image.bodyOffset + image.bodyLength))
+
+        val unsafe = "<smil><body><par><img src=\"https://untrusted.example/x\"/></par></body></smil>"
+        val unsafePdu = retrieved(extraPart = part(field("application/smil"), unsafe.encodeToByteArray()))
+        assertNull(planNativeMmsProjection(projectionSource(unsafePdu), NativeMmsProjectionAccount(9, "+447700900001")))
+        val local = "<smil><body><par><img src=\"image.png\"/></par></body></smil>"
+        val localPdu = retrieved(extraPart = part(field("application/smil"), local.encodeToByteArray()))
+        assertEquals(3, checkNotNull(planNativeMmsProjection(projectionSource(localPdu),
+            NativeMmsProjectionAccount(9, "+447700900001"))).parts.size)
+    }
+
+    @Test fun retriesAfterPartialDraftAndAfterPublicationWithoutASecondInboxWrite() {
+        val plan = checkNotNull(planNativeMmsProjection(projectionSource(), NativeMmsProjectionAccount(9, "+447700900001")))
+        val provider = FakeMmsProvider().apply { failWrite = true }
+        assertThrows(IllegalStateException::class.java) { projectNativeMms(plan, provider) { true } }
+        assertEquals(0, provider.inboxWrites)
+        assertEquals(listOf(10L), provider.findDraft(plan))
+
+        provider.failWrite = false
+        provider.failAfterPublish = true
+        assertThrows(IllegalStateException::class.java) { projectNativeMms(plan, provider) { true } }
+        assertEquals(1, provider.draftRemovals)
+        assertEquals(1, provider.inboxWrites)
+        val recovered = projectNativeMms(plan, provider) { true } as NativeMmsProjection.Published
+        assertEquals(1, provider.inboxWrites)
+        assertEquals(9, recovered.receipt.subscriptionId)
+        assertArrayEquals(
+            hex("8c 83 98") + field("orig-1") + hex("8d 92 95 81 91 81"),
+            recovered.receipt.prepareImmediateCarrierResponse(),
+        )
+    }
+
+    @Test fun aConflictingProviderRowOrRevokedApprovalNeverPublishesOrIssuesAReceipt() {
+        val plan = checkNotNull(planNativeMmsProjection(projectionSource(), NativeMmsProjectionAccount(9, "+447700900001")))
+        val conflict = FakeMmsProvider().apply { existingConflict = true }
+        assertEquals(NativeMmsProjection.Held, projectNativeMms(plan, conflict) { true })
+        assertEquals(0, conflict.inboxWrites)
+        assertEquals(0, conflict.draftRemovals)
+        val provider = FakeMmsProvider()
+        assertThrows(IllegalStateException::class.java) {
+            projectNativeMms(plan, provider) { !provider.populated }
+        }
+        assertEquals(0, provider.inboxWrites)
+        val deferred = checkNotNull(planNativeMmsProjection(projectionSource(retrieved(transaction = "carrier-deferred")),
+            NativeMmsProjectionAccount(9, "+447700900001")))
+        val result = projectNativeMms(deferred, FakeMmsProvider()) { true } as NativeMmsProjection.Published
+        assertNull(result.receipt.prepareImmediateCarrierResponse())
+    }
+
+
     private fun retrieved(transaction: String = "orig-1", to: String = "+447700900001/TYPE=PLMN",
-                          text: String = "Private fictional text", count: Int = 2): ByteArray {
+                          text: String = "Private fictional text", count: Int = 2,
+                          extraPart: ByteArray = byteArrayOf()): ByteArray {
         val from = field("+447700900000/TYPE=PLMN")
         val rootType = hex("b3 89 83 8a") + field("<view>")
         val parts = part(hex("83 c0 22") + field("<view>"), text.encodeToByteArray()) +
@@ -243,8 +310,12 @@ class NativeMmsTest {
             hex("85 04 67 57 2c 00 89") + byteArrayOf((from.size + 1).toByte(), 0x80.toByte()) + from +
             hex("97") + field(to) + hex("82") + field("+447700900002/TYPE=PLMN") +
             hex("81") + field("+447700900003/TYPE=PLMN") + hex("96") + field("Fixture subject") +
-            hex("84") + byteArrayOf(rootType.size.toByte()) + rootType + byteArrayOf(count.toByte()) + parts
+            hex("84") + byteArrayOf(rootType.size.toByte()) + rootType +
+            byteArrayOf((count + if (extraPart.isEmpty()) 0 else 1).toByte()) + parts + extraPart
     }
+
+    private fun projectionSource(pdu: ByteArray = retrieved()) =
+        NativeMmsProjectionSource("d".repeat(64), 9, "orig-1", pdu)
 
     private fun field(value: String): ByteArray = value.encodeToByteArray() + byteArrayOf(0)
 
@@ -257,6 +328,48 @@ class NativeMmsTest {
     private val PNG = hex("89 50 4e 47 0d 0a 1a 0a 99 00 ff 84")
     private val fixtureKeys = NativeMmsInboxKeyset(SecretKeySpec(ByteArray(32) { 11 }, "HmacSHA256"),
         SecretKeySpec(ByteArray(32) { 29 }, "AES"))
+
+    private class FakeMmsProvider : NativeMmsProjectionProvider {
+        var failWrite = false
+        var failAfterPublish = false
+        var existingConflict = false
+        var populated = false
+            private set
+        var draftRemovals = 0
+            private set
+        var inboxWrites = 0
+            private set
+        private var draft: Long? = null
+        private var inbox: Long? = null
+        private var next = 10L
+
+        override fun findInbox(plan: NativeMmsProjectionPlan) = listOfNotNull(if (existingConflict) 99L else inbox)
+        override fun findDraft(plan: NativeMmsProjectionPlan) = listOfNotNull(draft)
+        override fun sameBody(rowId: Long, plan: NativeMmsProjectionPlan, box: NativeMmsProjectionBox): Boolean =
+            if (box == NativeMmsProjectionBox.INBOX) rowId == inbox else populated && rowId == draft
+
+        override fun createDraft(plan: NativeMmsProjectionPlan): Long = (next++).also { draft = it }
+        override fun deleteOwnedDraft(rowId: Long, plan: NativeMmsProjectionPlan): Boolean {
+            if (rowId != draft) return false
+            draft = null
+            populated = false
+            draftRemovals++
+            return true
+        }
+
+        override fun populateDraft(rowId: Long, plan: NativeMmsProjectionPlan) {
+            if (failWrite) error("Interrupted attachment write.")
+            populated = true
+        }
+
+        override fun publishOwnedDraft(rowId: Long, plan: NativeMmsProjectionPlan): Boolean {
+            inbox = rowId
+            draft = null
+            inboxWrites++
+            if (failAfterPublish) error("Interrupted provider response.")
+            return true
+        }
+    }
 
     private fun notice(location: String): ByteArray =
         hex("8c 82 98") + "fixture-1".encodeToByteArray() +

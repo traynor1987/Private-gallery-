@@ -53,6 +53,8 @@ tests=(
     "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
     "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
     "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest"
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
     "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
@@ -71,6 +73,14 @@ if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
         "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
+    )
+elif [[ "${NOVAOS105_NATIVE_RECHECK:-false}" == true ]]; then
+    tests=(
+        "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
+        "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
+        "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
+        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest"
+        "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
     )
 elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
     tests=(

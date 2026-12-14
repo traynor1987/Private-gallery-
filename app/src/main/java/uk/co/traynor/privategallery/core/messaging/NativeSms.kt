@@ -216,14 +216,16 @@ internal class NativeSms(context: Context) {
     }
 
     /** Builds one outbox row and submits SMS on the explicit subscription. */
-    fun send(draft: NativeSmsDraft, queuedAtMillis: Long): NativeSmsSubmission {
+    fun send(draft: NativeSmsDraft, queuedAtMillis: Long, maySend: () -> Boolean): NativeSmsSubmission {
         require(queuedAtMillis >= 0)
         checkAccess(Manifest.permission.SEND_SMS)
+        check(maySend()) { "SMS review is no longer active." }
         checkActiveSubscription(draft.subscriptionId)
         val manager = checkNotNull(app.getSystemService(SmsManager::class.java))
             .createForSubscriptionId(draft.subscriptionId)
         val parts = manager.divideMessage(draft.body)
         check(parts.size in 1..32) { "SMS exceeds the supported part count." }
+        check(maySend()) { "SMS review is no longer active." }
         val row = checkNotNull(resolver.insert(Telephony.Sms.Outbox.CONTENT_URI, ContentValues().apply {
             put(Telephony.Sms.ADDRESS, draft.recipient)
             put(Telephony.Sms.BODY, draft.body)
@@ -238,6 +240,7 @@ internal class NativeSms(context: Context) {
             NativeSmsReceipts(app).callbacks(submission, queuedAtMillis, draft.subscriptionId).also {
                 checkAccess(Manifest.permission.SEND_SMS)
                 checkActiveSubscription(draft.subscriptionId)
+                check(maySend()) { "SMS review is no longer active." }
             }
         } catch (failure: RuntimeException) {
             runCatching { markUnsubmitted(submission.rowId) }

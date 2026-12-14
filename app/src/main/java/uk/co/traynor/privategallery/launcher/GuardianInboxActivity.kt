@@ -13,11 +13,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +53,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import uk.co.traynor.privategallery.core.messaging.NativeMessagingRole
+import uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleSnapshot
+import uk.co.traynor.privategallery.core.messaging.NativeSms
+import uk.co.traynor.privategallery.core.messaging.NativeSmsDraft
+import uk.co.traynor.privategallery.core.messaging.NativeSmsSim
+import uk.co.traynor.privategallery.core.messaging.nativeMmsSendFailure
+import uk.co.traynor.privategallery.core.messaging.sendNativeMmsAndWaitForReceipt
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +166,21 @@ class GuardianInboxActivity : ComponentActivity() {
     private var countdown: Job? = null
     private var linkedMessageId: String? = null
     private var whatsUpLinkedMessageId: String? = null
+    private val nativeMessagingRole by lazy { NativeMessagingRole(applicationContext) }
+    private var nativeRole by mutableStateOf<NativeMessagingRoleSnapshot?>(null)
+    private var nativeRoleObserver: AutoCloseable? = null
+    private var nativePickerUntil = 0L
+    private var nativePickedImages by mutableStateOf(emptyList<Uri>())
+    private var nativePickerReturned by mutableStateOf(false)
+    private val nativeRoleChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        updateNativeRole(nativeMessagingRole.finishRequest())
+    }
+    private val nativePhotoPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { selected ->
+        if (nativePickerUntil > SystemClock.elapsedRealtime() && nativeMessagingRole.snapshot().canCompose && whatsUpAllowed()) {
+            nativePickedImages = selected.take(8)
+            nativePickerReturned = true
+        } else clearNativePicker()
+    }
 
     private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val requested = authenticationPending
@@ -203,6 +229,7 @@ class GuardianInboxActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         whatsUp = intent.getBooleanExtra(WHATS_UP, false)
+        if (whatsUp) nativeRoleObserver = nativeMessagingRole.observeRoleChanges(::updateNativeRole)
         safeCentre = !whatsUp && intent.getBooleanExtra(SAFE_CENTRE, false)
         linkedMessageId = if (whatsUp) null else intent.getStringExtra(LINKED_MESSAGE)
         intent.removeExtra(LINKED_MESSAGE)
@@ -336,7 +363,10 @@ class GuardianInboxActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         screenshotPolicy.resume()
-        if (whatsUp) window.decorView.post(::resumeWhatsUp)
+        if (whatsUp) {
+            updateNativeRole(nativeMessagingRole.snapshot())
+            window.decorView.post(::resumeWhatsUp)
+        }
     }
 
     override fun onStop() {
@@ -401,6 +431,8 @@ class GuardianInboxActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (whatsUp) biometrics.cancel()
+        nativeRoleObserver?.close()
+        clearNativePicker()
         screenshotPolicy.close()
         super.onDestroy()
     }
@@ -461,6 +493,7 @@ class GuardianInboxActivity : ComponentActivity() {
         authenticated = false
         if (protectWindow) screenshotPolicy.protect()
         if (whatsUp) {
+            if (nativePickerUntil == 0L || nativePickerReturned) clearNativePicker()
             biometrics.cancel()
             whatsUpProofPending = false
             whatsUpPinRequested = false
@@ -1138,6 +1171,76 @@ class GuardianInboxActivity : ComponentActivity() {
         return "Exit Driving Mode to prepare an SMS.".takeIf { driving }
     }
 
+    private fun clearNativePicker() {
+        nativePickerUntil = 0L
+        nativePickedImages = emptyList()
+        nativePickerReturned = false
+    }
+
+    private fun updateNativeRole(snapshot: NativeMessagingRoleSnapshot) {
+        nativeRole = snapshot
+        if (!snapshot.canCompose) clearNativePicker()
+    }
+
+    private fun requestNativeMessagingRole() {
+        if (!canReview()) return
+        val chooser = nativeMessagingRole.requestIntent()
+        if (chooser == null) {
+            failure = "Android could not open the default messaging chooser."
+            return
+        }
+        if (runCatching { nativeRoleChooser.launch(chooser) }.isFailure) {
+            updateNativeRole(nativeMessagingRole.finishRequest())
+            failure = "Android could not open the default messaging chooser."
+        }
+    }
+
+    private fun pickNativeImages() {
+        if (!canReview() || !nativeMessagingRole.snapshot().canCompose) return
+        clearNativePicker()
+        nativePickerUntil = SystemClock.elapsedRealtime() + 120_000L
+        if (runCatching { nativePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.isFailure) {
+            clearNativePicker()
+            failure = "The Android photo picker could not be opened."
+        }
+    }
+
+    private fun canUseNativeMessaging(): Boolean = canReview() && whatsUpSanctuary.current.value == null &&
+        nativeMessagingRole.snapshot().holdsRole
+
+    private fun canTransferNativeMessaging(): Boolean = canUseNativeMessaging() &&
+        LauncherEnvironment.current(this) != LauncherEnvironment.DRIVING && runCatching {
+            val state = NovaSystemConfig(applicationContext, "working-mode").read()
+            WorkingState.decode(state?.let { org.json.JSONObject(it) }).active?.driving != true
+        }.getOrDefault(false)
+
+    private suspend fun submitNativeDraft(draft: WhatsUpNativeDraft, approved: () -> Boolean): String? {
+        checkSmsComposerAccess()?.let { return it }
+        val allowed = {
+            approved() && draft.isOpen() && canTransferNativeMessaging() && nativeMessagingRole.snapshot().canCompose
+        }
+        if (!withContext(Dispatchers.IO) { allowed() }) return "Unlock What’s Up and review the draft again."
+        return try {
+            if (!draft.isMms) {
+                withContext(Dispatchers.IO) {
+                    NativeSms(applicationContext).send(NativeSmsDraft(draft.recipient, draft.message, draft.subscriptionId),
+                        System.currentTimeMillis(), allowed)
+                }
+                null
+            } else {
+                val images = draft.images
+                try {
+                    nativeMmsSendFailure(sendNativeMmsAndWaitForReceipt(applicationContext, draft.subscriptionId,
+                        draft.recipient, draft.message, images, allowed))
+                } finally { images.forEach { it.bytes.fill(0) } }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            "Android could not confirm submission. Review carrier status before sending again."
+        }
+    }
+
     private suspend fun openApprovedSmsDraft(draft: SmsComposeDraft, target: SmsComposeTarget): String? {
         if (!canReview()) return "Unlock What’s Up to continue."
         val current = currentSmsComposeTarget(this)
@@ -1163,6 +1266,26 @@ class GuardianInboxActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var smsTarget by remember(active) { mutableStateOf<SmsComposeTarget?>(null) }
         var smsError by remember(active) { mutableStateOf<String?>(null) }
+        val currentRole = nativeRole
+        var nativeCompose by remember(active, currentRole?.canCompose) { mutableStateOf(false) }
+        var nativeHistory by remember(active, currentRole?.holdsRole) { mutableStateOf(false) }
+        var composerPhotos by remember(active, currentRole?.canCompose) { mutableStateOf(emptyList<Uri>()) }
+        val sims by produceState(emptyList<NativeSmsSim>(), nativeCompose, active, currentRole?.canCompose) {
+            if (nativeCompose && active && currentRole?.canCompose == true) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { NativeSms(applicationContext).activeSims() }.getOrDefault(emptyList())
+                }
+            }
+        }
+        LaunchedEffect(active, nativePickerReturned, currentRole?.canCompose) {
+            if (active && nativePickerReturned && currentRole?.canCompose == true) {
+                if (SystemClock.elapsedRealtime() < nativePickerUntil && checkSmsComposerAccess() == null) {
+                    composerPhotos = nativePickedImages
+                    nativeCompose = true
+                }
+                clearNativePicker()
+            }
+        }
         SideEffect { updateCaptureAfterComposition(active && whatsUpConcealmentLoaded) }
         LaunchedEffect(allowed) {
             if (!allowed) {
@@ -1222,10 +1345,21 @@ class GuardianInboxActivity : ComponentActivity() {
                 bars.isAppearanceLightStatusBars = light
                 bars.isAppearanceLightNavigationBars = light
             }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     val composeTarget = smsTarget
-                    if (active && whatsUpConcealmentLoaded && composeTarget != null) {
+                    if (active && whatsUpConcealmentLoaded && nativeCompose && currentRole?.canCompose == true) {
+                        WhatsUpNativeComposer(sims, canSendMms = true,
+                            canUse = { canUseNativeMessaging() && nativeMessagingRole.snapshot().canCompose },
+                            pickedImages = composerPhotos,
+                            onPickImages = ::pickNativeImages,
+                            onSend = ::submitNativeDraft,
+                            onClose = { nativeCompose = false; composerPhotos = emptyList() })
+                    } else if (active && whatsUpConcealmentLoaded && nativeHistory && currentRole?.holdsRole == true) {
+                        WhatsUpNativeHistory(showSenders, canRead = ::canUseNativeMessaging,
+                            canTransfer = ::canTransferNativeMessaging, onClose = { nativeHistory = false })
+                    } else if (active && whatsUpConcealmentLoaded && composeTarget != null) {
                         WhatsUpSmsComposer(composeTarget, ::openApprovedSmsDraft) { smsTarget = null }
                     } else if (active && whatsUpConcealmentLoaded) {
                         WhatsUpScreen(entries, thread, whatsUpBodies, whatsUpReveal, smsError ?: failure, showSenders,
@@ -1235,8 +1369,15 @@ class GuardianInboxActivity : ComponentActivity() {
                                 scope.launch {
                                     smsError = checkSmsComposerAccess()
                                     if (smsError == null) {
-                                        smsTarget = currentSmsComposeTarget(this@GuardianInboxActivity)
-                                        if (smsTarget == null) smsError = "Choose a default messaging app in Android settings."
+                                        val role = nativeMessagingRole.snapshot().also(::updateNativeRole)
+                                        when {
+                                            role.canCompose -> nativeCompose = true
+                                            role.holdsRole -> smsError = "Android messaging permission is required to send from What’s Up."
+                                            else -> {
+                                                smsTarget = currentSmsComposeTarget(this@GuardianInboxActivity)
+                                                if (smsTarget == null) smsError = "Choose a default messaging app in Android settings."
+                                            }
+                                        }
                                     }
                                 }
                             },
@@ -1250,7 +1391,22 @@ class GuardianInboxActivity : ComponentActivity() {
                             sendToNova = { request, consent ->
                                 val current = checkNotNull(thread)
                                 sendWhatsUpNova(current, request, consent)
-                            })
+                            }, nativeMessagingOptions = if (currentRole?.canRequest == true || currentRole?.holdsRole == true) {
+                                {
+                                    NovaFeaturePanel(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                                        Text("Android messaging", style = MaterialTheme.typography.titleMedium)
+                                        if (currentRole?.holdsRole == true) {
+                                            Text("What’s Up is the current default messaging app. Switching apps in Android restores notification history and SMS draft handoff.")
+                                            Button(onClick = { if (canUseNativeMessaging()) nativeHistory = true }) {
+                                                Text("Review native SMS and MMS history")
+                                            }
+                                        } else {
+                                            Text("Use Android’s chooser if you want to try native SMS and MMS on this test device.")
+                                            Button(onClick = ::requestNativeMessagingRole) { Text("Choose default messaging app") }
+                                        }
+                                    }
+                                }
+                            } else null)
                     } else {
                         WhatsUpLocked(
                             allowed = allowed, fingerprint = allowed && biometrics.available(),
