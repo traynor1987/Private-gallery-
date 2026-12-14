@@ -49,8 +49,7 @@ internal suspend fun reviewNativeMmsNotice(
         (result as? NativeMmsIntake.Staged)?.key
             ?: return@withContext "Android did not confirm retrieval. Check the notice state and carrier service."
     }
-    val manager = context.getSystemService(android.telephony.SubscriptionManager::class.java)
-    val ownLine = runCatching { manager?.getPhoneNumber(subscriptionId) }.getOrNull()
+    val ownLine = NativeSms(context).ownLine(subscriptionId)
     val projected = NativeMmsProviderProjection(context, journal)
         .project(key, NativeMmsProjectionAccount(subscriptionId, ownLine), stillApproved)
     if (projected is NativeMmsProjection.Published) null

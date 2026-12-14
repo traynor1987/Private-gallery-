@@ -522,12 +522,15 @@ class WhatsUpLauncherTest {
             waitForLockScreen()
             compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
             compose.onNodeWithText("Use device PIN").performClick()
-            compose.waitUntil(15_000) {
-                shell("dumpsys window").lineSequence().any {
-                    "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
+            compose.waitUntil(15_000) { credentialFocused() }
+            // Back may dismiss the keyboard before it cancels the credential challenge.
+            repeat(3) {
+                if (credentialFocused()) {
+                    shell("input keyevent KEYCODE_BACK")
+                    SystemClock.sleep(500)
                 }
             }
-            shell("input keyevent KEYCODE_BACK")
+            check(!credentialFocused()) { "System PIN challenge remained visible after cancellation." }
             waitForLockScreen()
             compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
             compose.waitUntil(5_000) {
@@ -1200,9 +1203,6 @@ class WhatsUpLauncherTest {
 
     private fun unlock(destination: String = "whats-up-conversations", action: String = "Use device PIN") {
         compose.onNodeWithText(action).performClick()
-        fun credentialFocused() = shell("dumpsys window").lineSequence().any {
-            "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
-        }
         try {
             compose.waitUntil(15_000) { credentialFocused() }
         } catch (timeout: ComposeTimeoutException) {
@@ -1246,6 +1246,10 @@ class WhatsUpLauncherTest {
             compose.onAllNodesWithTag(destination).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
         compose.onNodeWithTag(destination).assertIsDisplayed()
+    }
+
+    private fun credentialFocused() = shell("dumpsys window").lineSequence().any {
+        "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
     }
 
     private fun assertLosesReaderWhenSystemShadeTakesFocus() {
