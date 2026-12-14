@@ -76,4 +76,48 @@ class IntelligenceWorkspaceTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun savedChatsAreIsolatedAndRemainManageableAfterReopen() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(app.cacheDir, "chat-history-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(app) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val identity = Any()
+        val gate = Any()
+        val first = UUID.randomUUID().toString()
+        val second = UUID.randomUUID().toString()
+        val fixture = listOf(IntelligenceExchange("Synthetic private chat marker", "First answer"))
+        val other = listOf(IntelligenceExchange("Another question", "Second answer", cloud = true))
+        fun session(block: (IntelligenceWorkspace) -> Unit) {
+            EvidenceAccess.primary(isolated, identity, { identity }, { true }, { ByteArray(32) { 63 } }, gate).use { access ->
+                SpaceContext(isolated, access).use { space ->
+                    block(IntelligenceWorkspace(space))
+                    assertTrue(runCatching { IntelligenceWorkspace(space) { false }.changeConversation(second, null) }.isFailure)
+                }
+            }
+        }
+        try {
+            session { store ->
+                store.saveMemory(IntelligenceMemory(true, fixture))
+                store.changeConversation(first, fixture)
+                store.changeConversation(second, other)
+            }
+            assertFalse(root.walkTopDown().filter(File::isFile).any {
+                it.readBytes().decodeToString().contains(fixture.first().question)
+            })
+            session { store ->
+                val all = store.conversations()
+                assertEquals(listOf(second, first, "legacy"), all.map { it.id })
+                assertEquals(other, all.first().exchanges)
+                store.changeConversation(first, null)
+                store.changeConversation("legacy", null)
+            }
+            session { store ->
+                assertEquals(listOf(SavedConversation(second, other)), store.conversations())
+                assertTrue(store.changeConversation(second, null).isEmpty())
+            }
+        } finally { root.deleteRecursively() }
+    }
 }

@@ -93,7 +93,7 @@ internal fun PrivateAppsLibrary(controller:PrivateAppsController,onClose:()->Uni
  Box(Modifier.fillMaxSize()) {
   BackHandler {when{editing->editing=false;settingsId!=null->settingsId=null;else->dismiss(true)}}
   if(!editing && settingsId==null)Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background) {
-   Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+   Column(Modifier.fillMaxSize().novaScene().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
     NovaAppHeader("Private Apps",when(controller.owner){PrivateAppStore.Owner.PRIMARY->"Primary Space";PrivateAppStore.Owner.HIDDEN_VPN->"Hidden Space · VPN";else->"Hidden Space · Tor"},
      onHome=if(security!=null)({dismiss(true)})else null,onLock=security?.lock,onPanic=security?.panic,
      actions={if(security==null)TextButton(onClick={dismiss(true)}){Text("Close")}})

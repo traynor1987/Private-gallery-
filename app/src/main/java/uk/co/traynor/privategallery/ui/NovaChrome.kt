@@ -30,7 +30,7 @@ import uk.co.traynor.privategallery.core.home.HomeLayout
 ) {
  val tap=navigationHaptic()
  Surface(color=MaterialTheme.colorScheme.surface.copy(alpha=.96f),tonalElevation=0.dp) {
-  Row(Modifier.fillMaxWidth().heightIn(min=60.dp).testTag("nova-app-header").padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().novaPanel(base=MaterialTheme.colorScheme.surface).heightIn(min=60.dp).testTag("nova-app-header").padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
    if(onBack!=null)IconButton(onClick={tap();onBack()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")}
    if(onHome!=null)IconButton(onClick={tap();onHome()}){Icon(Icons.Default.Home,"Nova Home")}
    Column(Modifier.weight(1f).padding(horizontal=8.dp,vertical=8.dp)) {
@@ -98,7 +98,7 @@ internal val LocalNovaSecurityActions=androidx.compose.runtime.staticComposition
  val tap=navigationHaptic()
  androidx.activity.compose.BackHandler(onBack=onDismissRequest)
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
-  Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+  Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().imePadding()) {
    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
     IconButton(onClick={tap();onDismissRequest()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")}
     Box(Modifier.weight(1f).padding(vertical=12.dp)){title()}

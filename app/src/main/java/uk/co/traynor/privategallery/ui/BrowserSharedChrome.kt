@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun BrowserAddressBar(address:String,onAddress:(String)->Unit,enabled:Boolean,loading:Boolean,
     submit:()->Unit,reloadOrStop:()->Unit,onFocus:(Boolean)->Unit) {
     val focus=LocalFocusManager.current;val keyboard=LocalSoftwareKeyboardController.current
-    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.fillMaxWidth().novaPanel(base=MaterialTheme.colorScheme.surface).padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         TextField(address,onAddress,Modifier.weight(1f).onFocusChanged {onFocus(it.isFocused)}.semantics {testTag="browser-v2-address"},
             singleLine=true,enabled=enabled,shape=RoundedCornerShape(16.dp),
             colors=TextFieldDefaults.colors(focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent),
@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 }
 @Composable internal fun BrowserPageError(detail:String,retry:()->Unit,settings:()->Unit) {
     Surface(Modifier.fillMaxSize().semantics {testTag="browser-page-error"}) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().novaScene().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
             Text("Page unavailable",style=MaterialTheme.typography.titleLarge);Text(detail)
             TextButton(onClick=retry){Text("Retry page")};TextButton(onClick=settings){Text("Browser settings")}
         }

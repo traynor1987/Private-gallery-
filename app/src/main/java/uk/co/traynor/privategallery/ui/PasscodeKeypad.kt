@@ -32,12 +32,13 @@ internal fun PasscodeKeypad(
  val currentSubmit by rememberUpdatedState(onSubmit)
  LaunchedEffect(pin,expectedLength) {if(enabled&&expectedLength!=null&&pin.length==expectedLength)currentSubmit()}
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.onBackground) {
-  BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+  BoxWithConstraints(Modifier.fillMaxSize().novaScene().safeDrawingPadding().padding(16.dp)) {
    val wide=maxWidth>maxHeight
    val heading:@Composable ()->Unit={
     Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
      Text(appTitle,Modifier.then(if(onDiscreetEntry!=null)Modifier.pointerInput(onDiscreetEntry){detectTapGestures(onLongPress={onDiscreetEntry()})} else Modifier),style=MaterialTheme.typography.titleMedium)
-     Icon(Icons.Default.Lock,null,Modifier.size(28.dp))
+     if (LocalNovaPremium.current) NovaIlluminatedIcon(Icons.Default.Lock)
+     else Icon(Icons.Default.Lock,null,Modifier.size(28.dp))
      Text("Enter passcode",fontSize=24.sp)
      Text("•".repeat(pin.length).ifEmpty {" "},Modifier.testTag("passcode-indicator").semantics {password();stateDescription="${pin.length} digits entered"},fontSize=28.sp,letterSpacing=8.sp)
      message?.let {Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}

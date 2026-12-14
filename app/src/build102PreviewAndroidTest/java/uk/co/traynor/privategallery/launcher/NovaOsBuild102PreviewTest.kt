@@ -7,6 +7,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,8 +16,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -75,7 +79,15 @@ class NovaOsBuild102PreviewTest {
         enterHomeMode(scenario, "driving", "driving-home")
         waitForTag("driving-speed")
         capture(scenario, "driving-mode", COVER_WIDTH)
-        compose.onNodeWithText("Leave Driving Mode").performClick()
+        if (context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= 104) {
+            compose.onNodeWithText("Communication").performScrollTo()
+            compose.onNodeWithText("Phone").performScrollTo().assertIsEnabled()
+            compose.onNodeWithText("What’s Up").assertIsNotEnabled()
+            compose.onNodeWithText("Samsung Internet").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("ChatGPT").assertIsNotEnabled()
+            capture(scenario, "driving-communication", COVER_WIDTH)
+        }
+        compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
         compose.onNodeWithText("I’m parked").performClick()
         waitForTag("launcher-home-pages")
         check(config.read() == priorShift) { "Driving Home modified a separate work shift" }
@@ -115,9 +127,27 @@ class NovaOsBuild102PreviewTest {
     @Test fun capturesAskNova() = withLauncher { scenario ->
         compose.onNodeWithTag("launcher-home-pages").performScrollToIndex(0)
         compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        if (version == 104L) {
+            compose.onNodeWithText("Briefing").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Intelligence settings").performClick()
+            compose.onNodeWithText("Briefing name").performScrollTo().performTextInput("Jordan")
+            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithText(", Jordan", substring = true).assertIsDisplayed()
+            capture(scenario, "intelligence-briefing", COVER_WIDTH)
+        }
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithContentDescription("Message Nova").assertIsDisplayed()
         capture(scenario, "ask-nova", COVER_WIDTH)
+        if (version == 104L) {
+            check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context).read() == null)
+            compose.onNodeWithTag("intelligence-input").performTextInput("Hello Nova")
+            compose.onNodeWithContentDescription("Send message").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Try “My day”", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            capture(scenario, "ask-nova-local-reply", COVER_WIDTH)
+        }
     }
 
     private fun waitForTag(tag: String) {
@@ -135,7 +165,9 @@ class NovaOsBuild102PreviewTest {
         check(Build.VERSION.SDK_INT == 37 && shell("getprop ro.kernel.qemu").trim() == "1")
         check(context.packageName == "uk.co.traynor.privategallery.hiddenprototype")
         val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-        check(installed.longVersionCode == 103L && installed.versionName == "2.2.1-TEST-ONLY")
+        check(installed.longVersionCode to installed.versionName in setOf(
+            103L to "2.2.1-TEST-ONLY", 104L to "2.3.0-TEST-ONLY",
+        ))
         val baseline = launcher.read()
         check(LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL)
         val priorPrompt = launcher.askForDefaultHome()

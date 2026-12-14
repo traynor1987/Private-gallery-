@@ -1,7 +1,9 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.novaPanel
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -141,7 +143,9 @@ internal fun DesktopSurface(
                     Box(Modifier.fillMaxSize().clickable { start = false })
                     Surface(Modifier.align(Alignment.BottomStart).padding(8.dp).widthIn(max = 432.dp)
                         .fillMaxWidth().heightIn(max = 520.dp).testTag("desktop-start-menu"),
-                        shape = RoundedCornerShape(20.dp), shadowElevation = 10.dp) {
+                        shape = RoundedCornerShape(20.dp), shadowElevation = 10.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                         Column(Modifier.padding(12.dp)) {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                                 leadingIcon = { Icon(Icons.Default.Search, null) }, placeholder = { Text("Search apps") })
@@ -179,14 +183,15 @@ internal fun DesktopSurface(
                 }
             }
             notice?.let { Text(it, Modifier.padding(8.dp), color = Color.White) }
-            Surface(color = Color(0xED111A2C), contentColor = Color.White) {
-                Row(Modifier.fillMaxWidth().testTag("desktop-taskbar").padding(vertical = 4.dp),
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .97f),
+                contentColor = MaterialTheme.colorScheme.onSurface) {
+                Row(Modifier.fillMaxWidth().testTag("desktop-taskbar").novaPanel().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { start = !start }) { Icon(Icons.Default.Apps, "Start menu") }
+                    IconButton(onClick = { start = !start }) { Icon(Icons.Default.Apps, "Start menu", tint = MaterialTheme.colorScheme.primary) }
                     Box {
                         TextButton(onClick = { workspaces = true }) {
-                            Text(preset.label, color = Color.White, maxLines = 1)
-                            Icon(Icons.Default.ArrowDropDown, null, tint = Color.White)
+                            Text(preset.label, maxLines = 1)
+                            Icon(Icons.Default.ArrowDropDown, null)
                         }
                         DropdownMenu(expanded = workspaces, onDismissRequest = { workspaces = false }) {
                             DesktopPreset.entries.forEachIndexed { index, workspace ->

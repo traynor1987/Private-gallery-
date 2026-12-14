@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.Person
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
@@ -15,6 +17,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,8 +37,13 @@ class WhatsUpLauncherTest {
             method == "openingAConversationClearsOnlyItsLocalBadge" ||
             method == "overviewAndExactLinkKeepTrustAndContentWithinTheirAccounts" ||
             method == "bulkVisibilityAndOpeningPreference" ||
+            method == "brandedAuthenticationSearchAndAccountFilters" ||
             method == "notificationSwipeOpensAuthenticatedCentre" ||
-            method == "settingsSaveEachNotificationRoutingChoice") 398 to 880 else null
+            method == "guardianDashboardAndInbox" ||
+            method == "capturesGuardianAnalysisConsent" ||
+            method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
+            method == "settingsSaveEachNotificationRoutingChoice" ||
+            method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -288,11 +296,107 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread() = fixture {
+        val manager = checkNotNull(context.getSystemService(android.app.NotificationManager::class.java))
+        val profile = checkNotNull(context.getSystemService(android.os.UserManager::class.java))
+            .getSerialNumberForUser(android.os.Process.myUserHandle())
+        val prefs = GuardianSafeNotifications.prefs(context)
+        val listener = android.content.ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        val hadAccess = GuardianNotificationListener.hasAccess(context)
+        val now = System.currentTimeMillis()
+        val sender = "Sample courier"
+        val safeBody = "Good morning."
+        val heldBody = "After everything I have done for you. Synthetic held fixture."
+        val witness = GuardianWhatsUpIdentity(false, setOf("person-key:test-courier"))
+        val key = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, profile, "person-key:test-courier"),
+            "MAIN_WHATSAPP")
+        val safe = seed("shortcut:courier", sender, now - 3, safeBody, now, profile = profile, witness = witness)
+        val held = seed("shortcut:courier", sender, now - 2, heldBody, now, profile = profile, witness = witness)
+        val dual = seed("shortcut:courier", sender, now - 1, "Good evening.", now,
+            account = "DUAL_MESSENGER", profile = profile + 10, witness = witness)
+        val sanctuary = uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)
+        check(sanctuary.refresh() == null)
+        check(prefs.all.isEmpty() && store.whatsUpTrustedContacts().isEmpty())
+        fun alerts() = manager.activeNotifications.filter { it.tag?.startsWith("guardian-safe:") == true }
+        fun posted(row: GuardianInboxRow) = alerts().singleOrNull { it.tag == "guardian-safe:${row.id}" }?.notification
+        fun post(row: GuardianInboxRow, expectedText: String?, visibility: Int): Notification {
+            assertTrue(GuardianSafeNotifications.post(context, row))
+            compose.waitUntil(8_000) {
+                posted(row)?.let { it.visibility == visibility &&
+                    it.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == expectedText } == true
+            }
+            val alert = checkNotNull(posted(row))
+            assertEquals("What’s Up", alert.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertEquals(uk.co.traynor.privategallery.R.drawable.ic_whats_up_notice, checkNotNull(alert.smallIcon).resId)
+            assertTrue(alert.contentIntent.isImmutable)
+            assertEquals(context.packageName, alert.contentIntent.creatorPackage)
+            assertTrue(alert.actions.isNullOrEmpty())
+            assertNull(alert.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+            assertNull(alert.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+            if (expectedText == sender || expectedText == null) assertNull(alert.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            return alert
+        }
+        try {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+            if (!hadAccess) shell("cmd notification allow_listener $listener")
+            compose.waitUntil(10_000) { GuardianNotificationListener.hasAccess(context) && GuardianNotificationListener.state.value.connected }
+            check(prefs.edit().putBoolean("enabled", true).putBoolean("main", true).putBoolean("heads_up", false)
+                .putBoolean("alert_validated_preview", true).putString("alert_sender", "NAME")
+                .putString("alert_lock_screen", "FOLLOW").commit())
+            GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.GUARDIAN)
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.CLASSIC)
+            GuardianSafeNotifications.setWhatsAppBrand(context, GuardianWhatsAppBrand.WHATS_UP)
+            assertFalse(GuardianSafeNotifications.whatsUpLockPreview(context))
+            assertEquals(GuardianInboxSection.COOLING, held.section)
+            assertEquals(GuardianAssessmentReason.ROUTINE, safe.assessmentReason)
+            val untrusted = post(safe, sender, Notification.VISIBILITY_PRIVATE)
+            assertEquals(sender, untrusted.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertNull(untrusted.publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            store.setWhatsUpContactTrusted(setOf(key), true)
+            val trusted = post(safe, "$sender · $safeBody", Notification.VISIBILITY_SECRET)
+            assertNull(trusted.publicVersion)
+            assertEquals(1, alerts().size)
+            GuardianSafeNotifications.setWhatsUpLockPreview(context, true)
+            post(safe, "$sender · $safeBody", Notification.VISIBILITY_PUBLIC)
+            assertTrue(sanctuary.startFoldTest(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.PANIC))
+            compose.waitUntil(8_000) { alerts().isEmpty() }
+            post(safe, null, Notification.VISIBILITY_PUBLIC)
+            assertTrue(sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE))
+            compose.waitUntil(8_000) { sanctuary.refresh() == null }
+            store.setWhatsUpContactTrusted(setOf(key), false)
+            post(safe, sender, Notification.VISIBILITY_PUBLIC)
+            post(safe.copy(senderName = null), null, Notification.VISIBILITY_PUBLIC)
+            store.setWhatsUpContactTrusted(setOf(key), true)
+            val heldNotice = post(held, sender, Notification.VISIBILITY_PUBLIC)
+            val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClass(context, NovaLauncherActivity::class.java)
+            ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
+                home.onActivity { heldNotice.contentIntent.send() }
+                waitForLockScreen()
+                assertSecureInbox()
+                compose.onNodeWithText(sender).assertDoesNotExist()
+                unlock(destination = "whats-up-thread")
+                compose.onNodeWithTag("whats-up-hidden-${held.id}").assertIsDisplayed()
+                compose.onNodeWithText(heldBody).assertDoesNotExist()
+                compose.onNodeWithText("Good evening.").assertDoesNotExist()
+                assertFalse(store.whatsUpRows(7, guardianInboxClock(context)).single { it.id == dual.id }.whatsUpRead)
+            }
+        } finally {
+            if (sanctuary.refresh() != null) sanctuary.end(uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.END_PHRASE)
+            GuardianSafeNotifications.cancel(context)
+            store.setWhatsUpContactTrusted(setOf(key), false)
+            check(prefs.edit().clear().commit())
+            if (!hadAccess) shell("cmd notification disallow_listener $listener")
+        }
+    }
+
     @Test fun settingsSaveEachNotificationRoutingChoice() = fixture {
         val prefs = GuardianSafeNotifications.prefs(context)
         val previous = prefs.getString("alert_routing", null)
+        val brand = prefs.getString("whatsapp_brand", null)
+        val hadLockPreview = prefs.contains("whats_up_lock_preview")
+        val lockPreview = GuardianSafeNotifications.whatsUpLockPreview(context)
         try {
-            check(prefs.edit().remove("alert_routing").commit())
+            check(prefs.edit().remove("alert_routing").remove("whatsapp_brand").remove("whats_up_lock_preview").commit())
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
@@ -303,17 +407,47 @@ class WhatsUpLauncherTest {
                     compose.onNodeWithText(choice.label).performClick().assertIsSelected()
                     assertEquals(choice, GuardianSafeNotifications.alertRouting(context))
                 }
+                compose.onNodeWithTag("whatsapp-brand-GUARDIAN").assertIsSelected()
+                compose.onNodeWithTag("whatsapp-brand-WHATS_UP").performClick().assertIsSelected()
+                compose.onNodeWithTag("whats-up-lock-preview").performScrollTo().assertIsOff().performClick().assertIsOn()
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 unlock()
                 compose.onNodeWithContentDescription("What’s Up settings").performClick()
                 compose.onNodeWithText(GuardianAlertRouting.WHATS_UP.label).assertIsSelected()
+                compose.onNodeWithTag("whatsapp-brand-WHATS_UP").assertIsSelected()
+                compose.onNodeWithTag("whats-up-lock-preview").assertIsOn()
+                compose.onNodeWithTag("whatsapp-brand-GUARDIAN").performClick().assertIsSelected()
             }
         } finally {
-            val edit = prefs.edit()
+            val edit = prefs.edit().putString("whatsapp_brand", brand)
+            if (hadLockPreview) edit.putBoolean("whats_up_lock_preview", lockPreview) else edit.remove("whats_up_lock_preview")
             if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
             check(edit.commit())
+        }
+    }
+
+    @Test fun novaModeRequiresExplicitConsentAndRetainsReader() = fixture {
+        val now = System.currentTimeMillis()
+        val body = "Hello from the fictional contact."
+        seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-nova-mode").assertDoesNotExist()
+            unlock()
+            selectConversation("Nova mode fixture")
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            val question = "What is a kind boundary?"
+            compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
+            compose.onNodeWithTag("whats-up-nova-review").performClick()
+            compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+            compose.onNodeWithText("Cancel", substring = false).performClick()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
+            compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
         }
     }
 
@@ -348,7 +482,8 @@ class WhatsUpLauncherTest {
         val previousSize = displayOverride("size")
         val previousDensity = displayOverride("density")
         try {
-            setLayout(LauncherTheme.LIGHT, 398)
+            val build = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+            setLayout(if (isPreview && build >= 104) LauncherTheme.DARK else LauncherTheme.LIGHT, 398)
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 assertSecureInbox()
@@ -377,6 +512,12 @@ class WhatsUpLauncherTest {
                 }
                 compose.onNode(latestBubble, useUnmergedTree = true).assertIsDisplayed()
                 preview("cover-thread")
+                if (isPreview && build >= 104) {
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                    compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
+                    preview("cover-nova-conversation")
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                }
                 val history = compose.onNodeWithTag("guardian-conversation-history")
                 history.performScrollToIndex(12)
                 compose.onNodeWithTag("whats-up-jump-latest").performClick()
@@ -407,6 +548,12 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-thread").assertIsDisplayed()
                 compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
                 preview("inner-dark")
+                if (isPreview && context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= 104) {
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                    compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
+                    preview("inner-nova-conversation")
+                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                }
                 if (isPreview) {
                     assertTrue(screenshotPreference.setAllowed(false))
                     compose.waitUntil(5_000) { currentSecureInbox() }
@@ -420,6 +567,95 @@ class WhatsUpLauncherTest {
                 shell("wm density $previousDensity")
             }
         }
+    }
+
+    @Test fun brandedAuthenticationSearchAndAccountFilters() = fixture {
+        val now = System.currentTimeMillis()
+        seed("shortcut:west", "Avery West", now - 3, "Good morning.", now)
+        seed("shortcut:club", "Avery West", now - 2, "Hi!", now,
+            witness = GuardianWhatsUpIdentity(true, groupName = "Running club (7 messages)"))
+        seed("shortcut:west", "Other identity", now - 1, "Thanks!", now,
+            account = "DUAL_MESSENGER", profile = 7L)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            assertSecureInbox()
+            compose.onNodeWithTag("whats-up-auth").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-mark").assertIsDisplayed()
+            for (privateText in listOf("Avery West", "Running club", "Good morning.", "1 new", "1 total")) {
+                compose.onNodeWithText(privateText).assertDoesNotExist()
+            }
+            compose.onNodeWithContentDescription("Search conversations").assertDoesNotExist()
+            unlock()
+            waitFor("Avery West")
+            compose.onNodeWithText("Running club").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Search conversations").performClick()
+            compose.onNodeWithTag("whats-up-search").performTextInput("aVeRy")
+            compose.onNodeWithText("Running club").assertDoesNotExist()
+            compose.onNodeWithText("Avery West").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Close search").performClick()
+            compose.onNodeWithTag("whats-up-filter").performClick()
+            compose.onNodeWithTag("whats-up-filter-GROUPS").performClick()
+            compose.onNodeWithText("Running club").assertIsDisplayed()
+            compose.onNodeWithText("Avery West").assertDoesNotExist()
+            compose.onNodeWithText("Dual Messenger").performClick()
+            waitFor("Other identity")
+            compose.onNodeWithText("Running club").assertDoesNotExist()
+            compose.onNodeWithText("Main").performClick()
+            waitFor("Avery West")
+            compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(2)
+            assertSecureInbox()
+        }
+    }
+
+    @Test fun messagingStyleIdentityReconcilesOnlyWitnessedDirectMessages() = fixture {
+        val now = System.currentTimeMillis()
+        val self = Person.Builder().setKey("self").setName("Owner").build()
+        val sender = Person.Builder().setKey("remote").setName("Alex").setUri("tel:+447700900087").build()
+        val keyOnly = Person.Builder().setKey("remote").setName("Alex (2 messages)").build()
+        fun incoming(second: Person, shortcut: String? = null): GuardianCaptureEvent {
+            val style = Notification.MessagingStyle(self).setGroupConversation(false)
+                .addMessage("Good morning.", now - 3, sender)
+                .addMessage("Outgoing", now - 2, self)
+                .addMessage("Hi!", now - 1, second)
+            val payload = Notification.Builder(context, "fictional").setStyle(style)
+                .setCategory(Notification.CATEGORY_MESSAGE).apply { if (shortcut != null) setShortcutId(shortcut) }.build()
+            return checkNotNull(guardianMainNotificationEvent(payload, ProbeAccount.MAIN, GUARDIAN_WHATSAPP,
+                true, 0L, "ephemeral", now))
+        }
+        val mixed = incoming(keyOnly)
+        assertEquals(listOf("Good morning.", "Hi!"), mixed.entries.map { it.text })
+        assertEquals(setOf("person-key:remote", "person-uri:tel:+447700900087"), mixed.whatsUpIdentity?.directAliases)
+        assertNull(incoming(Person.Builder().setName("Alex").setKey("stranger").build()).whatsUpIdentity)
+        assertNull(incoming(Person.Builder().setName("Alex").build()).whatsUpIdentity)
+        val groupStyle = Notification.MessagingStyle(self).setConversationTitle("Fictional group")
+            .addMessage("Good morning.", now - 3, sender)
+            .addMessage("Hi!", now - 1, Person.Builder().setName("Casey").setKey("casey").build())
+        val groupNotification = Notification.Builder(context, "fictional").setStyle(groupStyle)
+            .setCategory(Notification.CATEGORY_MESSAGE).setShortcutId("fictional-group").build()
+        groupNotification.extras.remove(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val groupEvent = checkNotNull(guardianMainNotificationEvent(groupNotification, ProbeAccount.MAIN,
+            GUARDIAN_WHATSAPP, true, 0L, "group-fixture", now))
+        assertEquals(GuardianWhatsUpIdentity(group = true, groupName = "Fictional group"), groupEvent.whatsUpIdentity)
+        val clock = guardianInboxClock(context)
+        val legacy = seed("person-uri:tel:+447700900087", "Before rename", now - 8, "Hello.", now)
+        seed("person-key:another", "Alex", now - 7, "Same display name.", now)
+        for (event in listOf(mixed, incoming(keyOnly, "current"), mixed)) {
+            check(store.append(event, 7, now, assess = false, clock = clock).allDurable)
+        }
+        val rows = GuardianCaptureStore(context).whatsUpRows(7, guardianInboxClock(context))
+        val entries = whatsUpConversationEntries(rows, showSenders = true)
+        assertEquals(2, entries.size)
+        val joined = entries.single { legacy.id in it.sourceIds }
+        assertEquals(5, joined.sourceIds.size)
+        assertEquals(3, joined.count)
+        assertEquals(3, joined.unreadCount)
+        assertEquals("Alex", joined.title)
+        assertEquals(2, joined.trustKeys.size)
+        assertEquals(1, entries.single { legacy.id !in it.sourceIds }.count)
+        check(store.markWhatsUpRead(joined.sourceIds, 7, guardianInboxClock(context)))
+        val reopened = whatsUpConversationEntries(GuardianCaptureStore(context).whatsUpRows(7, guardianInboxClock(context)), true)
+        assertEquals(0, reopened.single { legacy.id in it.sourceIds }.unreadCount)
+        assertEquals(1, reopened.single { legacy.id !in it.sourceIds }.unreadCount)
     }
 
     private fun setLayout(theme: LauncherTheme, width: Int) {
@@ -496,6 +732,97 @@ class WhatsUpLauncherTest {
 
     private fun backToConversations() = compose.onNodeWithContentDescription("Back to conversations").performClick()
 
+    @Test fun capturesGuardianAnalysisConsent() = fixture {
+        val now = System.currentTimeMillis()
+        val body = "Could we talk about this tomorrow?"
+        val captured = seed("shortcut:analysis-fixture", "Fictional contact", now - 1, body, now)
+        ActivityScenario.launch<GuardianInboxActivity>(
+            GuardianInboxActivity.notificationInboxIntent(context, captured.id),
+        ).use { scenario ->
+            scenario.onActivity { inbox = it }
+            waitFor("Unlock Guardian Inbox")
+            assertSecureInbox()
+            unlock("guardian-conversation-history", "Unlock Guardian Inbox")
+            waitFor("Review message")
+            compose.onNodeWithText(body).assertDoesNotExist()
+            compose.onNodeWithText("Review message").performScrollTo().performClick()
+            waitFor("Analyse with Nova Brain")
+            compose.onNodeWithText("Analyse with Nova Brain").performScrollTo().performClick()
+            val approve = compose.onNodeWithTag("whats-up-nova-approve")
+            val payload = compose.onNodeWithTag("whats-up-nova-payload")
+            approve.performScrollTo().assertIsDisplayed()
+            payload.assertTextContains(body, substring = true)
+            payload.assertTextContains("without diagnosing anyone", substring = true)
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+            if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                check(screenshotPreference.setAllowed(true))
+                payload.performTouchInput { swipeUp() }
+                preview("cover-guardian-analysis-consent")
+            }
+            compose.onNodeWithText("Cancel", substring = false).performScrollTo().performClick()
+            approve.assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+        }
+    }
+
+    @Test fun guardianDashboardAndInbox() = fixture {
+        val now = System.currentTimeMillis()
+        val held = "After everything I have done for you. Synthetic protected fixture."
+        seed("shortcut:local-ready", "Jamie", now - 1, "Good morning", now)
+        seed("shortcut:local-cooling", "Morgan", now, held, now)
+        val capture = InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true"
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use { scenario ->
+            val pager = compose.onNodeWithTag("launcher-home-pages")
+            compose.waitUntil(15_000) { pager.isDisplayed() }
+            pager.performTouchInput { swipeRight() }
+            val ready = compose.onNodeWithTag("guardian-ready-tile")
+            val cooling = compose.onNodeWithTag("guardian-cooling-tile")
+            compose.waitUntil(15_000) {
+                runCatching { ready.assertTextContains("1"); cooling.assertTextContains("1") }.isSuccess
+            }
+            ready.assertIsDisplayed()
+            cooling.assertIsDisplayed()
+            compose.onNodeWithText(held).assertDoesNotExist()
+            if (capture) {
+                check(screenshotPreference.setAllowed(true))
+                scenario.onActivity { check(it.hasWindowFocus()) }
+                var home: NovaLauncherActivity? = null
+                scenario.onActivity { home = it }
+                preview("cover-guardian-dashboard", checkNotNull(home))
+                check(screenshotPreference.setAllowed(false))
+            }
+            ready.performClick()
+            compose.waitUntil(15_000) {
+                instrumentation.runOnMainSync {
+                    inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                        .filterIsInstance<GuardianInboxActivity>().singleOrNull()
+                }
+                inbox != null && compose.onAllNodesWithText("Unlock Guardian Inbox")
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+            }
+            assertSecureInbox()
+            unlock("guardian-tab-Inbox", "Unlock Guardian Inbox")
+            waitFor("Ready")
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("2 retained", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Good morning").assertDoesNotExist()
+            compose.onNodeWithText(held).assertDoesNotExist()
+            if (capture) {
+                check(screenshotPreference.setAllowed(true))
+                preview("cover-guardian-inbox")
+            }
+            compose.onNodeWithText("Cooling").performClick()
+            waitFor("Message protected")
+            compose.onNodeWithText(held).assertDoesNotExist()
+            compose.onNodeWithTag("guardian-tab-Learning").performClick()
+            waitFor("Collect personal impact feedback")
+            compose.onNodeWithText("Use feedback for local personalisation").assertDoesNotExist()
+        }
+    }
+
     @Test fun notificationSwipeOpensAuthenticatedCentre() = fixture {
         val original = launcher.read()
         val component = LauncherBuiltIn.CALCULATOR.app(context.packageName).component
@@ -553,7 +880,12 @@ class WhatsUpLauncherTest {
         fun credentialFocused() = shell("dumpsys window").lineSequence().any {
             "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
         }
-        compose.waitUntil(15_000) { credentialFocused() }
+        try {
+            compose.waitUntil(15_000) { credentialFocused() }
+        } catch (timeout: ComposeTimeoutException) {
+            val focus = shell("dumpsys window").lineSequence().firstOrNull { "mCurrentFocus=" in it }
+            throw AssertionError("System device credential prompt did not gain focus. ${focus.orEmpty().trim()}", timeout)
+        }
         SystemClock.sleep(1_000)
         fun submit() {
             shell("input -d 0 text $pin")
@@ -612,16 +944,23 @@ class WhatsUpLauncherTest {
 
     private fun assertSecureInbox() = assertTrue(currentSecureInbox())
 
-    private fun preview(name: String) {
+    private fun preview(name: String, home: NovaLauncherActivity? = null) {
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("novaosBuild101Preview") != "true") return
         val root = File(requireNotNull(args.getString("additionalTestOutputDir"))).apply { mkdirs() }
-        compose.waitUntil(5_000) { !currentSecureInbox() }
+        check((home != null) == (name == "cover-guardian-dashboard"))
+        fun captureAllowed(): Boolean {
+            if (home == null) return !currentSecureInbox()
+            var allowed = false
+            instrumentation.runOnMainSync { allowed = home.hasWindowFocus() && !isSecure(home) }
+            return allowed
+        }
+        compose.waitUntil(5_000) { captureAllowed() }
         instrumentation.waitForIdleSync()
         fun focusedWindow() = shell("dumpsys window displays").lineSequence().map(String::trim)
             .single { it.startsWith("mCurrentFocus=") }
         val window = focusedWindow()
-        check(window.contains("${context.packageName}/") && window.contains("GuardianInboxActivity"))
+        check(window.contains("${context.packageName}/") && window.contains(if (home == null) "GuardianInboxActivity" else "NovaLauncherActivity"))
         // Allow the already-settled Compose frame to reach the Android compositor.
         SystemClock.sleep(300)
         val width = if (name.startsWith("inner")) 790 else 398
@@ -629,7 +968,7 @@ class WhatsUpLauncherTest {
         val deadline = SystemClock.elapsedRealtime() + 8_000
         var observation = "no screenshot"
         do {
-            check(focusedWindow() == window && !currentSecureInbox()) { "Preview window lost capture authority." }
+            check(focusedWindow() == window && captureAllowed()) { "Preview window lost capture authority." }
             val image = instrumentation.uiAutomation.takeScreenshot()
             if (image != null) {
                 try {
@@ -639,7 +978,7 @@ class WhatsUpLauncherTest {
                     }
                     observation = "${image.width}x${image.height}, ${frame.size()} verified PNG bytes"
                     if (frame.size() >= 8192) {
-                        check(focusedWindow() == window && !currentSecureInbox())
+                        check(focusedWindow() == window && captureAllowed())
                         File(root, "$name.png").outputStream().use(frame::writeTo)
                         return
                     }

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.view.descendants
@@ -80,8 +81,10 @@ class NovaLauncherWidget103Test {
                 verifyHost(scenario, moved, "widget-resized", 398)
                 scenario.recreate()
                 verifyHost(scenario, moved, null, 398)
+                liveEdit(scenario, moved, 398)
                 shell("wm size 790x880")
                 verifyHost(scenario, moved, "widget-unfolded", 790)
+                liveEdit(scenario, moved, 790)
                 shell("wm size 398x880")
                 verifyHost(scenario, moved, null, 398)
             }
@@ -90,6 +93,79 @@ class NovaLauncherWidget103Test {
             host.appWidgetIds.forEach(host::deleteAppWidgetId)
             check(store.save(original) && store.setAskForDefaultHome(prompt) && privacy.setAllowed(capture))
         }
+    }
+
+    private fun liveEdit(scenario: ActivityScenario<NovaLauncherActivity>, original: LauncherWidget, width: Int) {
+        val unfolded = width == 790
+        val prefix = if (unfolded) "widget-inner" else "widget-cover"
+        val layout = store.read()
+        val dx = (width - if (unfolded) 52 else 28).toFloat() / layout.homeGrid(unfolded).columns
+        val dy = launcherHomeRowHeight(layout.appearance).toFloat()
+        val node = compose.onNodeWithTag("launcher-home-widget-${original.id}")
+        val grid = compose.onNodeWithTag("launcher-home-cell-grid")
+        fun hold() {
+            // Real FrameLayout long-press timeout runs on the main looper, outside the Compose clock.
+            node.performTouchInput { down(center) }
+            try {
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithContentDescription("Drag widget").fetchSemanticsNodes().size == 1
+                }
+            } finally { node.performTouchInput { up() } }
+        }
+        fun drag(handle: String, x: Int, y: Int, destination: LauncherCellRect) {
+            val before = store.read().widgets.single()
+            val control = compose.onNodeWithContentDescription(handle)
+            control.performTouchInput { down(center); moveBy(Offset(x * dx, y * dy), 120L) }
+            try {
+                compose.waitForIdle()
+                val rendered = node.fetchSemanticsNode().boundsInRoot
+                val page = grid.fetchSemanticsNode().boundsInRoot
+                check(kotlin.math.abs(rendered.left - page.left - dx * destination.column) <= 1f &&
+                    kotlin.math.abs(rendered.top - page.top - dy * destination.row) <= 1f &&
+                    kotlin.math.abs(rendered.width - dx * destination.span.columns) <= 1f &&
+                    kotlin.math.abs(rendered.height - dy * destination.span.rows) <= 1f) {
+                    "During $handle expected $destination, got $rendered in $page"
+                }
+                check(store.read().widgets.single() == before)
+            } finally { grid.performTouchInput { up() } }
+            compose.waitForIdle()
+            check(store.read().widgets.single() == original.copy(footprint = destination))
+        }
+        fun finish() {
+            grid.performTouchInput { click(Offset(dx / 2, dy * 3.5f)) }
+            compose.onNodeWithContentDescription("Drag widget").assertDoesNotExist()
+        }
+        hold()
+        compose.waitForIdle()
+        scenario.onActivity { check(it.hasWindowFocus() && it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0) }
+        android.os.SystemClock.sleep(300)
+        val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            check(image.width == width && image.height == 880)
+            val dir = File(checkNotNull(args.getString("additionalTestOutputDir")))
+            File(dir, "$prefix-handles.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { image.recycle() }
+        val compact = if (unfolded) LauncherCellSpan(1, 2) else LauncherCellSpan(2, 1)
+        val start = LauncherCell(1, 1)
+        val home = LauncherCell(0, 0)
+        drag("Resize from end", compact.columns - 3, 0, start.rect(LauncherCellSpan(compact.columns, 2)))
+        if (!unfolded) {
+            // A single cover column would crowd the controls. It must not become a new size.
+            drag("Resize from end", -1, 0, start.rect(LauncherCellSpan(2, 2)))
+            drag("Resize from bottom", 0, -1, start.rect(compact))
+        }
+        drag("Drag widget", -1, -1, home.rect(compact))
+        finish()
+        val moved = original.copy(footprint = home.rect(compact))
+        verifyHost(scenario, moved, "$prefix-live", width)
+        scenario.recreate()
+        verifyHost(scenario, moved, null, width)
+        hold()
+        drag("Drag widget", 1, 1, start.rect(compact))
+        drag("Resize from end", 3 - compact.columns, 0, start.rect(LauncherCellSpan(3, compact.rows)))
+        if (!unfolded) drag("Resize from bottom", 0, 1, checkNotNull(original.footprint))
+        finish()
+        verifyHost(scenario, original, null, width)
     }
 
     private fun verifyHost(scenario: ActivityScenario<NovaLauncherActivity>, widget: LauncherWidget, name: String?, width: Int) {

@@ -295,7 +295,7 @@ class HiddenVpnBrowserActivity:ComponentActivity() {
             onBackPressedDispatcher.addCallback(this,object:OnBackPressedCallback(true) {override fun handleOnBackPressed(){
                 when {addressFocused -> clearAddressFocus?.invoke(); websiteDialog!=null || websiteAuth!=null || resubmit!=null -> cancelWebsiteDialog();pendingUpload!=null -> cancelUpload();findOpen -> {findOpen=false;current?.clearMatches()};current?.canGoBack()==true -> current?.let {failures.remove(it);it.goBack()};current?.let {privateAppTabs[it]}!=null -> openPrivateApps();else -> terminate()}
             }})
-            setContent {PrivateGalleryTheme(selectedTheme) {Surface(Modifier.fillMaxSize()) {val captureRevision=captureGuard.revision;SideEffect{captureGuard.compositionCommitted(captureRevision)};Browser()}}}
+            setContent {PrivateGalleryTheme(selectedTheme, useSystemAppearanceMode = false) {Surface(Modifier.fillMaxSize()) {val captureRevision=captureGuard.revision;SideEffect{captureGuard.compositionCommitted(captureRevision)};Browser()}}}
             // No WebView exists until process binding and proxy completion have both succeeded.
             val config=ProxyConfig.Builder().addProxyRule("http://127.0.0.1:$proxyPort").removeImplicitRules().build()
             ProxyController.getInstance().setProxyOverride(config,{command ->handler.post(command)}) {

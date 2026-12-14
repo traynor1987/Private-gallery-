@@ -6,6 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardianNoticePolicyTest {
+    @Test fun whatsUpBrandOnlyOverridesWhatsAppDestinationsAndNeverRelaxesLockScreenPrivacy() {
+        val brand = GuardianWhatsAppBrand.WHATS_UP
+        assertEquals(GuardianWhatsAppBrand.GUARDIAN, GuardianWhatsAppBrand.read(null))
+        assertEquals(GuardianWhatsAppBrand.GUARDIAN, GuardianWhatsAppBrand.read("invalid"))
+        for (routing in GuardianAlertRouting.entries) {
+            assertEquals(GuardianAlertTarget.WHATS_UP_CONVERSATION, guardianAlertTarget(routing, true, false, brand))
+            assertEquals(guardianAlertTarget(routing, false, true), guardianAlertTarget(routing, false, true, brand))
+        }
+        for (policy in GuardianAlertLockScreen.entries) {
+            assertFalse(policy.forWhatsUp(false).showPreview)
+            assertEquals(policy, policy.forWhatsUp(true))
+            assertEquals(policy.showSender, policy.forWhatsUp(false).showSender)
+        }
+    }
+
     @Test fun replacementDestinationsKeepSmartDefaultAndFallBackWhenUnsupported() {
         val smart = GuardianAlertRouting.SMART
         val preferred = GuardianAlertRouting.WHATS_UP

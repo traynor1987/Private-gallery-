@@ -1,8 +1,19 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaPanelAction
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaIlluminatedIcon
+import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.AutoAwesome
 import android.app.NotificationManager
+import uk.co.traynor.privategallery.ui.currentNovaAppearance
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -114,7 +125,6 @@ internal fun GuardianHomeSettings(
                         Text("Call Shield")
                     }
                     TextButton(onClick = onDiagnostics) { Text("Guardian Health and Diagnostics") }
-                    NovaBrainKnowledgeCard()
                 }
             }
             LauncherToggle("Show Sanctuary Countdown", options.countdown) { onChange(options.copy(countdown = it)) }
@@ -134,22 +144,23 @@ internal fun GuardianHome(
     onSettings: () -> Unit,
     onSanctuary: () -> Unit,
     onDiagnostics: () -> Unit,
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val listener by GuardianNotificationListener.state.collectAsState()
     val capture by GuardianCapture.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(context, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    LaunchedEffect(context, lifecycle, active) {
+        if (active) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             GuardianCaptureStore.archiveChanges.collect { GuardianCapture.refresh(context) }
         }
     }
     val access = GuardianNotificationListener.hasAccess(context)
     val dnd = context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
     val counts = capture.inbox
-    val cloudHealth by produceState<Pair<String, String>?>(null, context, options.health) {
-        if (options.health) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+    val cloudHealth by produceState<Pair<String, String>?>(null, context, options.health, active) {
+        if (active && options.health) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
                     val record = NovaBrainConnectionStore(context).readRecord()
@@ -173,7 +184,8 @@ internal fun GuardianHome(
             }
         }
     }
-    LaunchedEffect(counts) {
+    LaunchedEffect(counts, active) {
+        if (!active) return@LaunchedEffect
         val remaining = counts?.refreshAfterMillis ?: return@LaunchedEffect
         delay(remaining)
         GuardianCapture.refresh(context)
@@ -190,8 +202,8 @@ internal fun GuardianHome(
     }
 
     GuardianTheme {
-        Surface(Modifier.fillMaxSize().testTag("launcher-guardian-home"), color = GuardianNavy, contentColor = GuardianPrimary) {
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Surface(Modifier.fillMaxSize().testTag("launcher-guardian-home"), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
+            BoxWithConstraints(Modifier.fillMaxSize().novaScene(), contentAlignment = Alignment.TopCenter) {
                 val spacing = if (maxWidth < 360.dp) 12.dp else 16.dp
                 Column(
                     Modifier.widthIn(max = 680.dp).fillMaxWidth()
@@ -203,13 +215,93 @@ internal fun GuardianHome(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Shield, null, Modifier.size(28.dp), tint = GuardianBlue)
+                        GuardianShieldMark()
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("Nova Guardian", Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineSmall)
-                            Text("Powered by Sanctuary", color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
+                            Text("Powered by Sanctuary", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
-                        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, "Settings", tint = GuardianMuted) }
+                        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+
+                    if (activity != null) GuardianTabs("Guardian", listOf(
+                        "Guardian" to { openInbox(GuardianInboxSection.READY) },
+                        "Learning" to { GuardianInboxActivity.openPersonalImpact(activity) },
+                        "Archive" to { openInbox(GuardianInboxSection.HISTORY) },
+                    ))
+
+                    val learning = capture.learningCount
+                    if (LocalNovaPremium.current && activity != null) {
+                        GuardianCard("Nova Brain", badge = "On-device learning") {
+                            Text("Personal learning & protection", style = MaterialTheme.typography.bodyMedium)
+                            Text(when {
+                                capture.busy -> "Checking saved learning examples"
+                                learning == null -> "Learning details are currently unavailable"
+                                learning == 0 -> "Ready for owner-approved examples"
+                                else -> "$learning owner-approved examples"
+                            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            NovaPanelAction("View learning details", Icons.Outlined.BarChart,
+                                { GuardianInboxActivity.openPersonalImpact(activity) })
+                        }
+                    }
+
+                    val protection = when {
+                        sanctuary == null -> "Protection inactive"
+                        sanctuary.paused -> "Launcher protection paused"
+                        sanctuary.mode == SanctuaryMode.PANIC -> "Panic Protection"
+                        else -> "Active"
+                    }
+                    val active = sanctuary != null && !sanctuary.paused
+                    GuardianCard("Sanctuary", badge = protection, badgeColor = if (active) guardianPositive else MaterialTheme.colorScheme.onSurfaceVariant) {
+                        if (sanctuary != null && options.countdown) {
+                            val seconds = sanctuary.remainingMillis.coerceAtLeast(0L) / 1000L
+                            val duration = String.format(java.util.Locale.getDefault(), "%d:%02d:%02d remaining",
+                                seconds / 3600, seconds / 60 % 60, seconds % 60)
+                            GuardianLine(Icons.Outlined.AccessTime, duration, MaterialTheme.colorScheme.primary)
+                        }
+                        if (active) {
+                            Text("Main WhatsApp · ${rule(main)}   •   Friends · ${rule(friends)}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (LocalNovaPremium.current) NovaPanelAction("Open Sanctuary", Icons.Outlined.Shield, onSanctuary)
+                        else TextButton(onClick = onSanctuary, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Text("Open Sanctuary")
+                        }
+                    }
+
+                    if (options.ready || options.cooling) {
+                        Row(
+                            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                        ) {
+                            if (options.ready) GuardianMessageTile("Ready to Read", counts?.ready, Icons.Outlined.Inbox, guardianPositive,
+                                Modifier.weight(1f).fillMaxHeight().testTag("guardian-ready-tile")) {
+                                openInbox(GuardianInboxSection.READY)
+                            }
+                            if (options.cooling) GuardianMessageTile("Cooling Down", counts?.cooling, Icons.Outlined.Lock, guardianCaution,
+                                Modifier.weight(1f).fillMaxHeight().testTag("guardian-cooling-tile")) {
+                                openInbox(GuardianInboxSection.COOLING)
+                            }
+                        }
+                    }
+
+                    GuardianCard("Guardian assessment", badge = "Local estimates") {
+                        if (counts == null) {
+                            Text(if (capture.busy) "Checking archive…" else "Archive counts unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("${counts.total} messages retained", style = MaterialTheme.typography.titleMedium)
+                            Text("${counts.pending} awaiting analysis · ${counts.protected} protected · ${counts.history} in history",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            if (counts.protected > 0) {
+                                NovaPanelAction("Review protected messages", Icons.Outlined.Shield,
+                                    { openInbox(GuardianInboxSection.PROTECTED) })
+                            }
+                        }
+                        TextButton(onClick = { openInbox(GuardianInboxSection.READY) }) {
+                            Text("Review messages")
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        GuardianLine(Icons.Outlined.Lock, "Guardian previews are hidden. Samsung notification previews are separate.", MaterialTheme.colorScheme.primary)
                     }
 
                     if (activity != null) OutlinedButton(
@@ -220,69 +312,7 @@ internal fun GuardianHome(
                         Spacer(Modifier.width(8.dp))
                         Text("Safe Notifications Centre")
                     }
-                    NovaBrainKnowledgeCard()
 
-                    val protection = when {
-                        sanctuary == null -> "Protection inactive"
-                        sanctuary.paused -> "Launcher protection paused"
-                        sanctuary.mode == SanctuaryMode.PANIC -> "Panic Protection"
-                        else -> "Active"
-                    }
-                    val active = sanctuary != null && !sanctuary.paused
-                    GuardianCard("Sanctuary", badge = protection, badgeColor = if (active) GuardianMint else GuardianMuted) {
-                        if (sanctuary != null && options.countdown) {
-                            val seconds = sanctuary.remainingMillis.coerceAtLeast(0L) / 1000L
-                            val duration = String.format(java.util.Locale.getDefault(), "%d:%02d:%02d remaining",
-                                seconds / 3600, seconds / 60 % 60, seconds % 60)
-                            GuardianLine(Icons.Outlined.AccessTime, duration, GuardianBlue)
-                        }
-                        if (active) {
-                            Text("Main WhatsApp · ${rule(main)}   •   Friends · ${rule(friends)}",
-                                color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        TextButton(onClick = onSanctuary, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Text("Open Sanctuary")
-                        }
-                    }
-
-                    if (options.ready || options.cooling) {
-                        Row(
-                            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                        ) {
-                            if (options.ready) GuardianMessageTile("Ready to Read", counts?.ready, Icons.Outlined.Inbox, GuardianMint,
-                                Modifier.weight(1f).fillMaxHeight().testTag("guardian-ready-tile")) {
-                                openInbox(GuardianInboxSection.READY)
-                            }
-                            if (options.cooling) GuardianMessageTile("Cooling Down", counts?.cooling, Icons.Outlined.Lock, GuardianAmber,
-                                Modifier.weight(1f).fillMaxHeight().testTag("guardian-cooling-tile")) {
-                                openInbox(GuardianInboxSection.COOLING)
-                            }
-                        }
-                    }
-
-                    val learning = capture.learningCount
-                    GuardianCard("Guardian assessment", badge = "Local estimates") {
-                        if (counts == null) {
-                            Text(if (capture.busy) "Checking archive…" else "Archive counts unavailable", color = GuardianMuted)
-                        } else {
-                            Text("${counts.total} messages retained", style = MaterialTheme.typography.titleMedium)
-                            Text("${counts.pending} awaiting analysis · ${counts.protected} protected · ${counts.history} in history",
-                                color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
-                            if (counts.protected > 0) {
-                                TextButton(onClick = { openInbox(GuardianInboxSection.PROTECTED) }) {
-                                    Text("Review protected messages")
-                                }
-                            }
-                        }
-                        Text(when {
-                            learning == null -> "Nova Brain could not verify the local example store."
-                            learning == 0 -> "Teach Nova Brain a few examples to personalise local estimates."
-                            else -> "Nova Brain compares messages with your approved examples. You control review and holds."
-                        }, color = GuardianMuted, style = MaterialTheme.typography.bodyMedium)
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = GuardianBorder)
-                        GuardianLine(Icons.Outlined.Lock, "Guardian previews are hidden. Samsung notification previews are separate.", GuardianBlue)
-                    }
 
                     if (options.health) {
                         val profileStatus = when {
@@ -369,18 +399,32 @@ private fun guardianHealthTime(at: Long?): String = at?.let {
 internal fun GuardianCard(
     title: String,
     badge: String? = null,
-    badgeColor: Color = GuardianMuted,
+    badgeColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
         colors = guardianCardColors(),
-        border = BorderStroke(1.dp, GuardianBorder.copy(alpha = .45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val accent = when (title) {
+            "Sanctuary" -> guardianPositive
+            else -> MaterialTheme.colorScheme.primary
+        }
+        Column(Modifier.novaPanel(accent, shape = RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (LocalNovaPremium.current) NovaIlluminatedIcon(
+                        when (title) {
+                            "Sanctuary" -> Icons.Outlined.Shield
+                            "Guardian assessment" -> Icons.Outlined.BarChart
+                            "Nova Brain" -> Icons.Outlined.AutoAwesome
+                            else -> Icons.Outlined.Inbox
+                        }, tint = accent)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                }
                 if (badge != null) {
                     Surface(shape = RoundedCornerShape(20.dp), color = badgeColor.copy(alpha = .12f), contentColor = badgeColor) {
                         Text(badge, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
@@ -396,16 +440,20 @@ internal fun GuardianCard(
 private fun GuardianMessageTile(
     title: String, count: Int?, icon: ImageVector, accent: Color, modifier: Modifier, onOpen: () -> Unit,
 ) {
+    val premium = currentNovaAppearance().style == NovaAppearanceStyle.PREMIUM
     Card(
         onClick = onOpen, modifier = modifier.heightIn(min = 104.dp), shape = RoundedCornerShape(22.dp),
         colors = guardianCardColors(),
-        border = BorderStroke(1.dp, GuardianBorder.copy(alpha = .45f)),
+        border = BorderStroke(1.dp, if (premium) accent.copy(alpha = .64f) else MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), tint = accent)
+        Column(Modifier.fillMaxSize().then(if (premium) Modifier.background(Brush.linearGradient(
+            listOf(accent.copy(alpha = .16f), Color.Transparent, accent.copy(alpha = .09f))
+        )) else Modifier).padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (premium) NovaIlluminatedIcon(icon, tint = accent)
+            else Icon(icon, null, Modifier.size(22.dp), tint = accent)
             Text(count?.toString() ?: "Unavailable",
                 style = if (count == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = GuardianMuted)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -415,7 +463,7 @@ private fun GuardianHealthLine(label: String, value: String, verified: Boolean =
     GuardianLine(
         if (verified) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
         "$label · $value",
-        if (verified) GuardianMint else GuardianMuted,
+        if (verified) guardianPositive else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

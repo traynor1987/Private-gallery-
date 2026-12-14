@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.home2
 
+import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -34,7 +35,9 @@ import java.util.Date
 @Composable
 internal fun BackupDashboardTheme(content: @Composable () -> Unit) {
     val current = MaterialTheme.colorScheme
-    val colors = if (current.background.luminance() < .5f) {
+    val classic = uk.co.traynor.privategallery.ui.currentNovaAppearance().style ==
+        uk.co.traynor.privategallery.ui.NovaAppearanceStyle.CLASSIC
+    val colors = if (classic && current.background.luminance() < .5f) {
         current.copy(
             primary = Color(0xFF9AE9DD),
             secondary = Color(0xFFC3B7FF),
@@ -231,7 +234,7 @@ internal fun BackupOperationNotice(message: String, failure: Boolean) {
 @Composable
 internal fun BackupSection(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             content()
         }

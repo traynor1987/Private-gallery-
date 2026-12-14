@@ -123,6 +123,11 @@ internal fun LauncherThemesStudio(
 
     val preview: @Composable () -> Unit = {
         if (!ownScroll) Text("Themes Studio", style = MaterialTheme.typography.headlineSmall)
+        var showSystemAppearance by rememberSaveable { mutableStateOf(false) }
+        OutlinedButton(onClick = { showSystemAppearance = !showSystemAppearance }) {
+            Text(if (showSystemAppearance) "Hide system appearance" else "System appearance")
+        }
+        if (showSystemAppearance) uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
         LauncherOptions("Appearance preset", LauncherLook.entries, draft.studio.look, {
             draft = it.preset(draft)
             notice = null

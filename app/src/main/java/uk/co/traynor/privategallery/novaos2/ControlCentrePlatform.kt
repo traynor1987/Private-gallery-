@@ -11,6 +11,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.session.MediaController
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -93,7 +94,7 @@ internal class ControlCentreDevice(context: Context) {
         mediaVolume()
     }.getOrNull()
 
-    fun watch() = callbackFlow {
+    fun watch(packageName: String? = null) = callbackFlow {
         var battery: Intent? = null
         var torchOn: Boolean? = null
         var active = true
@@ -186,6 +187,8 @@ internal data class ControlPlayback(
     val session: MediaSession.Token,
     val playing: Boolean,
     val actions: Set<ControlTransport>,
+    val title: String? = null,
+    val artist: String? = null,
 )
 
 /** Reuses the existing approved listener only for explicitly enabled media transport. */
@@ -207,12 +210,23 @@ internal class ControlCentreMedia(context: Context) {
         candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: candidates.firstOrNull { it.playbackState != null }
 
-    fun watch() = callbackFlow {
+    fun watch(packageName: String? = null) = callbackFlow {
         var selected: MediaController? = null
+        fun publish() {
+            val current = selected
+            val snapshot = current?.playbackState?.snapshot(current.sessionToken)
+            val metadata = if (packageName != null) runCatching { current?.metadata }.getOrNull() else null
+            fun field(key: String) = metadata?.getString(key)?.trim()?.take(100)?.takeIf(String::isNotBlank)
+            trySend(snapshot?.copy(title = field(MediaMetadata.METADATA_KEY_TITLE),
+                artist = field(MediaMetadata.METADATA_KEY_ARTIST)))
+        }
         val playback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
-                val current = selected ?: return
-                trySend(current.playbackState?.snapshot(current.sessionToken))
+                publish()
+            }
+
+            override fun onMetadataChanged(metadata: MediaMetadata?) {
+                if (packageName != null) publish()
             }
 
             override fun onSessionDestroyed() {
@@ -221,9 +235,9 @@ internal class ControlCentreMedia(context: Context) {
         }
         fun select(candidates: List<MediaController>) {
             selected?.unregisterCallback(playback)
-            selected = choose(candidates)
+            selected = choose(candidates.filter { packageName == null || it.packageName == packageName })
             selected?.registerCallback(playback, main)
-            trySend(selected?.let { it.playbackState?.snapshot(it.sessionToken) })
+            publish()
         }
         val observer = MediaSessionManager.OnActiveSessionsChangedListener { select(it.orEmpty()) }
         val registered = runCatching { manager?.addOnActiveSessionsChangedListener(observer, listener, main) }.isSuccess

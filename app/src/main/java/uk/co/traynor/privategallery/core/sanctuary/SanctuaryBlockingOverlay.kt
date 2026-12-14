@@ -1,6 +1,12 @@
 package uk.co.traynor.privategallery.core.sanctuary
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.graphics.toArgb
+import uk.co.traynor.privategallery.core.ui.AppTheme
+import uk.co.traynor.privategallery.ui.NovaAppearanceStyle
+import uk.co.traynor.privategallery.ui.novaColorScheme
+import uk.co.traynor.privategallery.ui.readNovaAppearance
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -41,19 +47,20 @@ internal class SanctuaryBlockingOverlay(
     private val context = service.createDisplayContext(display).createWindowContext(type, null)
     private val windows = context.getSystemService(WindowManager::class.java)
         ?: throw IllegalStateException("Window service unavailable")
+    private val palette = SanctuaryOverlayColors.read(context)
     private val timer = TextView(context).apply {
         gravity = Gravity.CENTER
         textSize = 32f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(overlayTextColor)
+        setTextColor(palette.text)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
     private val status = TextView(context).apply {
         gravity = Gravity.CENTER
         textSize = 14f
-        setTextColor(accent)
+        setTextColor(palette.accent)
     }
-    private val ring = CountdownRing(context)
+    private val ring = CountdownRing(context, palette.track, palette.accent)
     private val surface = buildSurface(service, session, approvedAndroidApps, onNova, onPhone, onSettings, onApp, onNovaApp)
 
     init {
@@ -108,7 +115,7 @@ internal class SanctuaryBlockingOverlay(
         isClickable = true
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(18, 46, 50), Color.rgb(15, 22, 40), Color.rgb(20, 27, 49)),
+            palette.background,
         )
         val frame = FrameLayout(context)
         val column = object : LinearLayout(context) {
@@ -121,22 +128,22 @@ internal class SanctuaryBlockingOverlay(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(36), dp(24), dp(36))
         }
-        column.label("NOVA SANCTUARY  /  ${session.mode.label.uppercase(Locale.ROOT)}", 13f, accent, 8)
-        column.label("Mindfulness", 32f, overlayTextColor, 16, heading = true)
+        column.label("NOVA SANCTUARY  /  ${session.mode.label.uppercase(Locale.ROOT)}", 13f, palette.accent, 8)
+        column.label("Mindfulness", 32f, palette.text, 16, heading = true)
         column.addView(FrameLayout(context).apply {
             addView(ring, FrameLayout.LayoutParams(dp(154), dp(154), Gravity.CENTER))
             addView(timer, FrameLayout.LayoutParams(dp(154), dp(154), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(160), dp(160)).apply { bottomMargin = dp(14) })
         column.addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(8) })
-        column.label("Pause. Breathe out slowly. Choose where to spend your attention.", 14f, muted, 20)
+        column.label("Pause. Breathe out slowly. Choose where to spend your attention.", 14f, palette.muted, 20)
         column.addAction("Return to NovaOS", prominent = true, onClick = onNova)
         val novaApps = SanctuaryGuardian.overlayNovaApps.filterKeys { session.allowsNovaApp(it) }
         if (novaApps.isNotEmpty()) {
-            column.label("Approved NovaOS apps", 16f, overlayTextColor, 8, heading = true, top = 12)
+            column.label("Approved NovaOS apps", 16f, palette.text, 8, heading = true, top = 12)
             novaApps.forEach { (route, label) -> column.addAction(label) { onNovaApp(route) } }
         }
-        column.label("Approved Android apps", 16f, overlayTextColor, 8, heading = true, top = 12)
+        column.label("Approved Android apps", 16f, palette.text, 8, heading = true, top = 12)
         SanctuaryGuardian.installedApps(service)
             .filterKeys { it in approvedAndroidApps }
             .forEach { (pkg, label) ->
@@ -144,7 +151,7 @@ internal class SanctuaryBlockingOverlay(
             }
         column.addAction("Phone and emergency access", onClick = onPhone)
         column.addAction("Android Settings", onClick = onSettings)
-        column.label("Android’s system controls and emergency access stay available.", 13f, muted, 0, top = 8)
+        column.label("Android’s system controls and emergency access stay available.", 13f, palette.muted, 0, top = 8)
         frame.addView(column, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -180,12 +187,12 @@ internal class SanctuaryBlockingOverlay(
             textSize = 15f
             minimumHeight = dp(48)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            setTextColor(if (prominent) Color.rgb(11, 43, 40) else overlayTextColor)
+            setTextColor(if (prominent) palette.onAccent else palette.text)
             val base = GradientDrawable().apply {
-                setColor(if (prominent) accent else Color.rgb(37, 54, 70))
+                setColor(if (prominent) palette.accent else palette.action)
                 cornerRadius = dp(14).toFloat()
             }
-            background = RippleDrawable(ColorStateList.valueOf(Color.argb(36, 255, 255, 255)), base, null)
+            background = RippleDrawable(ColorStateList.valueOf(palette.ripple), base, null)
             setOnClickListener { onClick() }
         }
         addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -194,7 +201,7 @@ internal class SanctuaryBlockingOverlay(
 
     private fun dp(amount: Int): Int = (amount * context.resources.displayMetrics.density).roundToInt()
 
-    private class CountdownRing(context: Context) : View(context) {
+    private class CountdownRing(context: Context, private val track: Int, private val accent: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = resources.displayMetrics.density * 5
@@ -209,16 +216,50 @@ internal class SanctuaryBlockingOverlay(
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val inset = paint.strokeWidth * 1.5f
-            paint.color = Color.rgb(49, 74, 83)
+            paint.color = track
             canvas.drawOval(inset, inset, width - inset, height - inset, paint)
             paint.color = accent
             canvas.drawArc(inset, inset, width - inset, height - inset, -90f, fraction * 360f, false, paint)
         }
     }
 
-    private companion object {
-        val overlayTextColor = Color.rgb(242, 249, 248)
-        val muted = Color.rgb(191, 213, 220)
-        val accent = Color.rgb(154, 233, 221)
+}
+
+private class SanctuaryOverlayColors(
+    val background: IntArray,
+    val text: Int,
+    val muted: Int,
+    val accent: Int,
+    val onAccent: Int,
+    val action: Int,
+    val track: Int,
+    val ripple: Int,
+) {
+    companion object {
+        fun read(context: Context): SanctuaryOverlayColors {
+            val appearance = readNovaAppearance(context)
+            if (appearance.style == NovaAppearanceStyle.CLASSIC) {
+                return SanctuaryOverlayColors(
+                    intArrayOf(Color.rgb(18, 46, 50), Color.rgb(15, 22, 40), Color.rgb(20, 27, 49)),
+                    Color.rgb(242, 249, 248), Color.rgb(191, 213, 220), Color.rgb(154, 233, 221),
+                    Color.rgb(11, 43, 40), Color.rgb(37, 54, 70), Color.rgb(49, 74, 83),
+                    Color.argb(36, 255, 255, 255),
+                )
+            }
+            val dark = when (appearance.mode ?: AppTheme.DARK) {
+                AppTheme.DARK -> true
+                AppTheme.LIGHT -> false
+                AppTheme.SYSTEM -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                    Configuration.UI_MODE_NIGHT_YES
+            }
+            val scheme = novaColorScheme(appearance.style, dark)
+            return SanctuaryOverlayColors(
+                intArrayOf(scheme.surfaceContainerHigh.toArgb(), scheme.background.toArgb(),
+                    scheme.surfaceContainerLow.toArgb()),
+                scheme.onSurface.toArgb(), scheme.onSurfaceVariant.toArgb(), scheme.primary.toArgb(),
+                scheme.onPrimary.toArgb(), scheme.surfaceContainerHigh.toArgb(), scheme.outlineVariant.toArgb(),
+                scheme.onSurface.copy(alpha = .14f).toArgb(),
+            )
+        }
     }
 }

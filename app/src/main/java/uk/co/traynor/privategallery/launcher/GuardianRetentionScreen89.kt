@@ -93,11 +93,10 @@ internal fun GuardianRetentionScreen89(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GuardianEvidenceNavigation(inbox: () -> Unit, evidence: () -> Unit, teach: () -> Unit, learning: () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = inbox) { Text("Inbox") }
-        TextButton(onClick = evidence) { Text("Evidence") }
-        TextButton(onClick = teach) { Text("Teach Guardian") }
-        TextButton(onClick = learning) { Text("Learning") }
-    }
+internal fun GuardianEvidenceNavigation(
+    selected: String, inbox: () -> Unit, evidence: () -> Unit, teach: () -> Unit, learning: () -> Unit,
+) {
+    GuardianTabs(selected, listOf(
+        "Inbox" to inbox, "Evidence" to evidence, "Teach Guardian" to teach, "Learning" to learning,
+    ))
 }

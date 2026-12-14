@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2
 
+import uk.co.traynor.privategallery.ui.novaPanel
 import android.media.session.MediaSession
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
@@ -564,7 +565,8 @@ private fun ControlTileGrid(order: List<ControlTile>, status: ControlDeviceStatu
                             }
                         },
                 ) {
-                    Column(Modifier.heightIn(min = if (featured) 65.dp else 49.dp)
+                    Column(Modifier.novaPanel(emphasis = active, base = background, shape = RoundedCornerShape(15.dp))
+                        .heightIn(min = if (featured) 65.dp else 49.dp)
                         .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(tile.icon(), null, Modifier.size(19.dp))

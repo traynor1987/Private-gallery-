@@ -281,7 +281,8 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
    checkCurrent(); listeners.add(listener); Unit
   }
   override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = synchronized(gate) {
-   checkCurrent(); listeners.remove(listener); Unit
+   // Compose can dispose after retirement clears the listeners. Removal never accesses vault data.
+   listeners.remove(listener); Unit
   }
   fun commit(changes: Map<String, Any?>, clear: Boolean): Boolean {
    var changed = emptyList<String?>()

@@ -4,7 +4,9 @@ main = (root / 'app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt')
 data = (root / 'app/src/main/java/uk/co/traynor/privategallery/home2/PreviewData.kt').read_text()
 home = (root / 'app/src/main/java/uk/co/traynor/privategallery/home2/IntegratedHome.kt').read_text()
 # These guard the integration boundaries that isolated preference/policy tests cannot exercise.
-assert 'PrivateGalleryTheme(selectedNativeTheme())' in main, 'Native surfaces ignore the selected Space theme'
+assert (
+    'PrivateGalleryTheme(selectedNativeTheme(), useSystemAppearanceMode = !nativeThemeUsesHidden())' in main
+), 'Native surfaces must use the selected Space theme and keep Hidden appearance independent'
 assert 'onThemeCommitted' in data and 'onThemeConnection' in home, 'Home theme has no native persistence bridge'
 assert 'EditingContextPolicy.allowed' in main, 'External edit/recovery has no destination boundary'
 assert 'if (!hideContent && mediaDestination) viewerRequest?.let' in main, 'Photo editor can remain over Browser/Settings'

@@ -475,7 +475,8 @@ class LauncherHomeLibraryPager73UiTest {
     private fun saveGuardianCheckpoint(display: String) {
         val dashboard = compose.onNodeWithTag("launcher-guardian-home")
         val capture = dashboard.captureToImage()
-        assertEquals(Color(0xFF0D1727), capture.toPixelMap()[2, 2])
+        assertEquals("Guardian Home starts with the Premium backdrop gradient",
+            Color(0xFF162C47), capture.toPixelMap()[2, 2])
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         val folder = File(output, "guardian-home-77").apply { mkdirs() }
         val bitmap = capture.asAndroidBitmap()

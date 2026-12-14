@@ -53,10 +53,8 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                 value = WorkingLocation(WorkingLocationStatus.UNAVAILABLE)
                 return@repeatOnLifecycle
             }
-            if (!manager.isLocationEnabled || !manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                value = WorkingLocation(WorkingLocationStatus.DISABLED)
-                return@repeatOnLifecycle
-            }
+            val providerEnabled = manager.isLocationEnabled && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            var newestFix = 0L
             var subscribed = true
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
@@ -71,6 +69,8 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                     }
                     // Coordinates never leave the callback. Only sensor measurements are retained.
                     val measuredAt = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
+                    if (measuredAt < newestFix) return
+                    newestFix = measuredAt
                     val speed = WorkingSpeed(
                         measuredAt, location.speed.takeIf { location.hasSpeed() },
                         location.accuracy.takeIf { location.hasAccuracy() },
@@ -99,7 +99,7 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                 false
             }
             if (acquired) {
-                value = WorkingLocation(WorkingLocationStatus.WAITING)
+                value = WorkingLocation(if (providerEnabled) WorkingLocationStatus.WAITING else WorkingLocationStatus.DISABLED)
                 try { awaitCancellation() } finally {
                     subscribed = false
                     runCatching { manager.removeUpdates(listener) }

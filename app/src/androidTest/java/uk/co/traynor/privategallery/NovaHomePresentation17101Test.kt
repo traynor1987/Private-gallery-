@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import androidx.compose.ui.platform.LocalDensity
@@ -46,7 +47,7 @@ class NovaHomePresentation17101Test {
   compose.setContent {
    val density=LocalDensity.current.density
    CompositionLocalProvider(LocalDensity provides Density(density,font)) {
-    PrivateGalleryTheme(if(dark)AppTheme.DARK else AppTheme.LIGHT) {
+    PrivateGalleryTheme(if(dark)AppTheme.DARK else AppTheme.LIGHT, useSystemAppearanceMode = false) {
      Box(Modifier.width(width.dp).height(height.dp).testTag("nova-preview")) {
       PrivateHome(false,HomePreferences(),{},search={emptyList()},onLaunch={},onLock={},onPanic={},onExit={})
      }
@@ -57,7 +58,9 @@ class NovaHomePresentation17101Test {
    compose.runOnIdle{dark=theme;width=size.first;height=size.second;font=scale}
    val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
    compose.onNodeWithText("NovaOS").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult){it(layouts)}
-   assertEquals("Home text must inherit the current theme foreground",if(theme)androidx.compose.ui.graphics.Color(0xFFE4E6EA)else androidx.compose.ui.graphics.Color(0xFF1B1E23),layouts.single().layoutInput.style.color)
+   val expectedForeground = if (theme) Color(0xFFEAF2FF) else Color(0xFF102439)
+   assertEquals("Home text must inherit the Premium theme foreground",
+    expectedForeground, layouts.single().layoutInput.style.color)
    compose.onNodeWithContentDescription("Lock Space").assertIsDisplayed()
    compose.onNodeWithContentDescription("Panic Exit").assertIsDisplayed()
    compose.onNodeWithTag("nova-app-grid").performScrollToNode(hasTestTag("nova-app-SETTINGS"))

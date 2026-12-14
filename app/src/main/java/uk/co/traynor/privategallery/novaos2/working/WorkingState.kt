@@ -15,12 +15,12 @@ private const val MPH_PER_MPS = 2.23693629
 internal enum class WorkingShortcut(val label: String, val knownPackages: Set<String> = emptySet()) {
     NAVIGATION("Navigation", setOf("com.google.android.apps.maps")),
     ROAD_INFORMATION("Road information", setOf("uk.co.traynor.speedbuddy")),
-    DOMINOS("Domino’s Delivery Experience"),
+    DOMINOS("Domino’s Delivery Experience", setOf("com.dominos.deliveryexperience")),
     SHIFT_TRACKER("Shift Tracker", setOf(SHIFT_TRACKER_PACKAGE)),
     GIG_TRACKER("Gig Tracker", setOf("site.chatgpt.traynor1987.gigtracker")),
     UBER("Uber Driver", setOf("com.ubercab.driver")),
-    DELIVEROO("Deliveroo"),
-    JUST_EAT("Just Eat"),
+    DELIVEROO("Deliveroo", setOf("com.deliveroo.driverapp")),
+    JUST_EAT("Just Eat", setOf("com.skipthedishes.courier", "com.justeat.courier", "com.justeattakeaway.courier")),
     AUDIO("Audio", setOf("com.google.android.apps.youtube.music"));
 
     fun allowedInDriving(packageName: String): Boolean = when (this) {
@@ -31,6 +31,12 @@ internal enum class WorkingShortcut(val label: String, val knownPackages: Set<St
     }
 
     val isDrivingShortcut: Boolean get() = this == NAVIGATION || this == AUDIO || this == ROAD_INFORMATION
+
+    fun allowsDeliveryWhileMoving(packageName: String): Boolean = when (this) {
+        DOMINOS -> packageName in knownPackages || packageName.startsWith("com.dominos.delivery")
+        UBER, DELIVEROO, JUST_EAT -> packageName in knownPackages
+        else -> false
+    }
 }
 
 internal data class WorkTotals(

@@ -37,11 +37,22 @@ internal enum class GuardianAlertRouting(val label: String) {
     }
 }
 
+/** Presentation of an already-authorised replacement. Never changes which original alerts are removed. */
+internal enum class GuardianWhatsAppBrand(val label: String) {
+    GUARDIAN("Nova Guardian"), WHATS_UP("What’s Up");
+
+    companion object {
+        fun read(value: String?) = entries.firstOrNull { it.name == value } ?: GUARDIAN
+    }
+}
+
 internal enum class GuardianAlertTarget { WHATS_UP_CONVERSATION, WHATS_UP, GUARDIAN_INBOX }
 
 internal fun guardianAlertTarget(
     routing: GuardianAlertRouting, whatsappCapture: Boolean, whatsUpSupported: Boolean,
+    brand: GuardianWhatsAppBrand = GuardianWhatsAppBrand.GUARDIAN,
 ): GuardianAlertTarget = when {
+    whatsappCapture && brand == GuardianWhatsAppBrand.WHATS_UP -> GuardianAlertTarget.WHATS_UP_CONVERSATION
     routing == GuardianAlertRouting.CLASSIC -> GuardianAlertTarget.GUARDIAN_INBOX
     whatsappCapture -> GuardianAlertTarget.WHATS_UP_CONVERSATION
     routing == GuardianAlertRouting.WHATS_UP && whatsUpSupported -> GuardianAlertTarget.WHATS_UP
@@ -109,6 +120,10 @@ internal enum class GuardianAlertLockScreen(val label: String, val showSender: B
     SENDER("Show sender only", true, false),
     FOLLOW("Follow unlocked-device preferences", true, true),
 }
+
+/** The additional opt-in cannot override Guardian's stricter lock-screen policy. */
+internal fun GuardianAlertLockScreen.forWhatsUp(allowLockPreview: Boolean): GuardianAlertLockScreen =
+    if (this == GuardianAlertLockScreen.FOLLOW && !allowLockPreview) GuardianAlertLockScreen.SENDER else this
 
 internal fun guardianAlertSender(mode: GuardianAlertSender, sender: String?, alias: String?): String? =
     guardianSenderDisplayName(when (mode) {

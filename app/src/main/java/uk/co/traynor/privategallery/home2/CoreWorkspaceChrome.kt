@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.home2
 
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.novaPanel
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
@@ -43,5 +46,8 @@ internal fun CoreWorkspaceCard(
         onClick = onClick, enabled = enabled, modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) { content() }
+    ) {
+        if (LocalNovaPremium.current) Box(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(16.dp))) { content() }
+        else content()
+    }
 }

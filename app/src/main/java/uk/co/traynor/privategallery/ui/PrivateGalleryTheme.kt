@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
@@ -61,16 +64,71 @@ private val GalleryTypography = Typography().let { base ->
     )
 }
 
+private val PremiumDark = GalleryDark.copy(
+    primary = Color(0xFF7CCAFF), onPrimary = Color(0xFF002740),
+    primaryContainer = Color(0xFF163D64), onPrimaryContainer = Color(0xFFDBEEFF),
+    background = Color(0xFF060F1C), onBackground = Color(0xFFEAF2FF),
+    surface = Color(0xFF0B1726), onSurface = Color(0xFFEAF2FF),
+    surfaceVariant = Color(0xFF1A3046), onSurfaceVariant = Color(0xFFB7CBDF),
+    surfaceDim = Color(0xFF060F1C), surfaceBright = Color(0xFF2B4962),
+    surfaceContainerLowest = Color(0xFF040B14), surfaceContainerLow = Color(0xFF0D1D30),
+    surfaceContainer = Color(0xFF102339), surfaceContainerHigh = Color(0xFF162D48),
+    surfaceContainerHighest = Color(0xFF203C59), outline = Color(0xFF829DB8),
+    outlineVariant = Color(0xFF2B4962), surfaceTint = Color(0xFF7CCAFF),
+)
+
+private val PremiumLight = GalleryLight.copy(
+    primary = Color(0xFF145DB0), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD4E9FF), onPrimaryContainer = Color(0xFF082B52),
+    background = Color(0xFFF0F6FF), onBackground = Color(0xFF102439),
+    surface = Color(0xFFF7FAFF), onSurface = Color(0xFF102439),
+    surfaceVariant = Color(0xFFDEEAF7), onSurfaceVariant = Color(0xFF435C73),
+    surfaceContainerLow = Color(0xFFEFF5FC), surfaceContainer = Color(0xFFE6EFFA),
+    surfaceContainerHigh = Color(0xFFDAE8F7), surfaceContainerHighest = Color(0xFFCFDFF0),
+    outline = Color(0xFF617A92), outlineVariant = Color(0xFFB7C9DC), surfaceTint = Color(0xFF145DB0),
+)
+
+internal fun novaColorScheme(style: NovaAppearanceStyle, dark: Boolean) = when (style) {
+    NovaAppearanceStyle.PREMIUM -> if (dark) PremiumDark else PremiumLight
+    NovaAppearanceStyle.CLASSIC -> if (dark) GalleryDark else GalleryLight
+}
+
+private val PremiumTypography = GalleryTypography.copy(
+    headlineMedium = GalleryTypography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp),
+    headlineSmall = GalleryTypography.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-.45).sp),
+    titleMedium = GalleryTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = GalleryTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = GalleryTypography.titleLarge.copy(letterSpacing = (-.3).sp),
+)
+
+private val PremiumShapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(30.dp),
+)
+
 @Composable
-fun PrivateGalleryTheme(theme: AppTheme = AppTheme.SYSTEM, content: @Composable () -> Unit) {
+fun PrivateGalleryTheme(
+    theme: AppTheme = AppTheme.SYSTEM,
+    useSystemAppearanceMode: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val appearance = currentNovaAppearance()
+    val mode = if (useSystemAppearanceMode) appearance.mode ?: theme else theme
+    val dark = when (mode) {
+        AppTheme.SYSTEM -> isSystemInDarkTheme()
+        AppTheme.LIGHT -> false
+        AppTheme.DARK -> true
+    }
     MaterialTheme(
-        colorScheme = when (theme) {
-            AppTheme.SYSTEM -> if (isSystemInDarkTheme()) GalleryDark else GalleryLight
-            AppTheme.LIGHT -> GalleryLight
-            AppTheme.DARK -> GalleryDark
+        colorScheme = novaColorScheme(appearance.style, dark),
+        typography = if (appearance.style == NovaAppearanceStyle.PREMIUM) PremiumTypography else GalleryTypography,
+        shapes = if (appearance.style == NovaAppearanceStyle.PREMIUM) PremiumShapes else
+            androidx.compose.material3.Shapes(small = GalleryTokens.RowShape, medium = GalleryTokens.CardShape, large = GalleryTokens.HeroShape),
+        content = {
+            CompositionLocalProvider(LocalNovaPremium provides (appearance.style == NovaAppearanceStyle.PREMIUM), content = content)
         },
-        typography = GalleryTypography,
-        shapes = androidx.compose.material3.Shapes(small = GalleryTokens.RowShape, medium = GalleryTokens.CardShape, large = GalleryTokens.HeroShape),
-        content = content,
     )
 }

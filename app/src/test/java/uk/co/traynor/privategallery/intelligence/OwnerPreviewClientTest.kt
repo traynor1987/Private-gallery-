@@ -13,6 +13,7 @@ class OwnerPreviewClientTest {
     private val connection = OwnerPreviewConnection("a".repeat(64), UUID.randomUUID())
     private val paths = mutableListOf<String>()
     private val submitted = mutableListOf<String>()
+    private var model = "gpt-5-mini-2025-08-07"
     private var armed = false
     private var includePreviewIdentity = true
     private var limit = 250_000
@@ -34,7 +35,7 @@ class OwnerPreviewClientTest {
     private fun respond(path: String, payload: ByteArray?, beforeBody: () -> Unit): BrainResponse {
         paths += path
         val status = JSONObject("""{
-            "status":"authenticated","model":"gpt-5-mini-2025-08-07",
+            "status":"authenticated","model":"$model",
             "assistant_available":true,"analysis_enabled":$armed,
             "cloud_teacher":{"automatic_analysis_enabled":$automatic},
             "budget":{"funded_allowance_micro_usd":250000,"configured_spending_limit_micro_usd":250000,
@@ -78,6 +79,16 @@ class OwnerPreviewClientTest {
         assertEquals("UNCERTAIN", client.send(connection, OwnerPreviewTest.GUARDIAN, true) { true }.assessment)
         assertEquals(listOf("What is a haiku?", "Please reply right away or I will be upset."), submitted)
         assertEquals(listOf("/assistant/ask", "/assistant/ask", "/guardian/status", "/guardian/analyze"), paths)
+    }
+
+    @Test fun recoveredPreviewAcceptsOnlyTheReviewedReplacementModel() {
+        armed = true
+        model = "unreviewed-model"
+        assertThrows(IllegalStateException::class.java) { client.send(connection, OwnerPreviewTest.ASK_NOVA, true) { true } }
+        assertTrue(submitted.isEmpty())
+        model = "gpt-5.4-nano-2026-03-17"
+        assertEquals("A short poem.", client.send(connection, OwnerPreviewTest.ASK_NOVA, true) { true }.text)
+        assertEquals(listOf("What is a haiku?"), submitted)
     }
 
     @Test fun mismatchedIdentityCapAutomaticModeAndRevocationPreventProviderDispatch() {

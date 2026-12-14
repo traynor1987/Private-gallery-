@@ -130,6 +130,40 @@ class WhatsUpConversationsTest {
         assertNull(entries.single { it.newestId == "legacy" }.captureAccount)
     }
 
+    @Test fun androidNotificationFallbackRequiresDirectEvidenceOnEachRecord() {
+        val thread = main.copy(conversation = "notification:reused-key")
+        val key = main.copy(conversation = "person-key:verified")
+        val witness = GuardianWhatsUpIdentity(false, setOf(key.conversation, "person-uri:tel:+447700900123"))
+        val current = row("current", 5, GuardianInboxSection.READY, thread).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = witness)
+        val archived = row("archived", 1, GuardianInboxSection.HISTORY, key)
+        val unnamed = current.copy(id = "unnamed", whatsUpIdentity = null)
+        val stranger = current.copy(id = "stranger", whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf("person-key:other")))
+        val unknownAccount = current.copy(id = "unverified", captureAccount = null)
+        val rows = listOf(current, archived, unnamed, stranger, unknownAccount)
+        val entries = whatsUpConversationEntries(rows, true)
+        assertEquals(4, entries.size)
+        val joined = entries.single { it.thread == key }
+        assertEquals(setOf("archived", "current"), joined.sourceIds)
+        assertEquals(setOf("current"), joined.openedIds(joined.trustKeys, emptySet()))
+        assertEquals(setOf("unnamed", "unverified"), entries.mapNotNull { it.key.isolatedId }.toSet())
+        assertEquals(entries, whatsUpConversationEntries(rows.reversed(), true))
+    }
+
+    @Test fun groupCountSuffixesAreDisplayOnlyAndNeverIdentifyAConversation() {
+        fun group(id: String, shortcut: String, name: String, time: Long) =
+            row(id, time, GuardianInboxSection.HISTORY, main.copy(conversation = "shortcut:$shortcut")).copy(
+                captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(true, groupName = name))
+        val events = listOf(group("old", "a", "Cycling (1 message)", 1), group("new", "a", "Cycling (32 new messages)", 2),
+            group("other", "b", "Cycling (15 messages)", 3), group("number", "c", "Cycling (2026)", 4))
+        val entries = whatsUpConversationEntries(events, true)
+        assertEquals(listOf("Cycling (2026)", "Cycling", "Cycling"), entries.map { it.title })
+        assertEquals(listOf(1, 1, 2), entries.map { it.count })
+        assertEquals(3, entries.map { it.stableId }.distinct().size)
+        assertTrue(entries.all { it.trustKeys.isEmpty() })
+        assertTrue(whatsUpConversationEntries(events, false).all { it.title == "Captured group" })
+    }
+
     @Test fun stableEntryIdentityAndMessageTimeSurviveLateBundleReplay() {
         val contact = main.copy(conversation = "person-key:stable")
         val current = row("current", 3, GuardianInboxSection.READY, contact).copy(whatsUpRead = true)

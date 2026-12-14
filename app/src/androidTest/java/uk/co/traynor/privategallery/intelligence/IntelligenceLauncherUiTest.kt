@@ -3,11 +3,14 @@ package uk.co.traynor.privategallery.intelligence
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,8 +37,12 @@ class IntelligenceLauncherUiTest {
     private val destinations = mutableListOf<IntelligenceDestination>()
     private var privateOpens = 0
 
-    private fun show(protected: () -> Boolean = { false }, foldWidth: () -> Dp? = { null }) {
-        compose.setContent {
+    private fun show(
+        protected: () -> Boolean = { false },
+        foldWidth: () -> Dp? = { null },
+        restoration: StateRestorationTester? = null,
+    ) {
+        val content: @Composable () -> Unit = {
             Box(foldWidth()?.let { Modifier.width(it) } ?: Modifier) {
                 NovaLauncherScreen(
                     NovaLauncherState(configured = true, cover = layout, inner = layout, separateDisplays = true),
@@ -52,6 +59,62 @@ class IntelligenceLauncherUiTest {
                     ),
                 )
             }
+        }
+        if (restoration == null) compose.setContent(content) else restoration.setContent(content)
+    }
+
+    private fun swipeIntoBriefing(layoutTag: String) {
+        val pager = compose.onNodeWithTag("launcher-home-pages")
+        compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
+        // Hold the gesture open. A test that waits for the fling to finish misses the blank page.
+        pager.performTouchInput {
+            down(Offset(width * .05f, center.y))
+            moveTo(Offset(width * .25f, center.y))
+            moveTo(Offset(width * .94f, center.y))
+        }
+        try {
+            compose.onNodeWithTag("intelligence-incoming-briefing").assertIsDisplayed()
+            compose.onNodeWithText("Nova Intelligence").assertIsDisplayed()
+            compose.onNodeWithTag("intelligence-input").assertDoesNotExist()
+            compose.onNodeWithTag("intelligence-connection").assertDoesNotExist()
+            compose.onNodeWithText("Unlock private briefing").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(0, privateOpens)
+                assertTrue(destinations.isEmpty())
+            }
+        } finally {
+            pager.performTouchInput { up() }
+        }
+        compose.onNodeWithTag(layoutTag).assertIsDisplayed()
+        compose.onNodeWithText("Daily briefing").assertIsDisplayed()
+        compose.onNodeWithTag("intelligence-incoming-briefing").assertDoesNotExist()
+    }
+
+    @Test fun coverColdAndRepeatSwipesShowBriefingBeforeReleaseAndAfterStateRestoration() {
+        val restoration = StateRestorationTester(compose)
+        show(restoration = restoration)
+        val pager = compose.onNodeWithTag("launcher-home-pages")
+        pager.performTouchInput { swipeRight() }
+        swipeIntoBriefing("intelligence-cover")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("intelligence-cover").assertIsDisplayed()
+        compose.onNodeWithText("Daily briefing").assertIsDisplayed()
+        pager.performTouchInput { swipeLeft() }
+        swipeIntoBriefing("intelligence-cover")
+    }
+
+    @Test fun innerSwipesKeepBriefingVisibleAfterUnfoldAndRefold() {
+        var width by mutableStateOf(375.dp)
+        show(foldWidth = { width })
+        val pager = compose.onNodeWithTag("launcher-home-pages")
+        pager.performTouchInput { swipeRight() }
+        swipeIntoBriefing("intelligence-cover")
+        for ((size, tag) in listOf(780.dp to "intelligence-inner", 375.dp to "intelligence-cover")) {
+            compose.runOnIdle { width = size }
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+            compose.onNodeWithText("Daily briefing").assertIsDisplayed()
+            pager.performTouchInput { swipeLeft() }
+            swipeIntoBriefing(tag)
         }
     }
 
@@ -159,11 +222,13 @@ class IntelligenceLauncherUiTest {
     @Test fun coverCloudDisconnectedLeavesOfflineCommandsAvailable() {
         show()
         compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
-        compose.onNodeWithText("Check cloud chat").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Intelligence settings").performClick()
+        compose.onNodeWithText("Check connection").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Cloud is disconnected. Configure Nova Brain in Settings.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Ask Nova").performClick()
         send("What is a haiku?")
         compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
@@ -175,6 +240,30 @@ class IntelligenceLauncherUiTest {
         compose.runOnIdle { assertEquals(listOf(IntelligenceDestination.NOTES), destinations) }
     }
 
+    @Test fun ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent() {
+        val store = OwnerPreviewStore(compose.activity)
+        check(!store.isEnabled())
+        try {
+            store.enable("a".repeat(64))
+            show()
+            compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
+            compose.onNodeWithText("Ask Nova").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Ask Nova Owner Preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            send("Tell me something else")
+            compose.onNodeWithText("Owner Preview accepts only", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Send one question to Nova Brain?").assertDoesNotExist()
+            send(OwnerPreviewTest.ASK_NOVA.fixture)
+            compose.onNodeWithText("Send synthetic question to Owner Preview?").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Send synthetic question to Owner Preview?").assertDoesNotExist()
+            compose.onNodeWithText("Nova Brain · cloud").assertDoesNotExist()
+        } finally {
+            store.disable()
+        }
+    }
+
     private fun assertIntelligenceHasNoHomeControls() {
         compose.onNodeWithTag("launcher-home-footer").assertDoesNotExist()
         compose.onNodeWithTag("launcher-dock-slot-0").assertDoesNotExist()
@@ -184,5 +273,30 @@ class IntelligenceLauncherUiTest {
     private fun send(message: String) {
         compose.onNodeWithTag("intelligence-input").performTextInput(message)
         compose.onNodeWithContentDescription("Send message").performClick()
+    }
+
+    @Test fun coverAskNovaLocalRetryAndClear() {
+        // No configured credential is allowed in this offline interaction.
+        check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(compose.activity).read() == null)
+        show()
+        compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
+        compose.onNodeWithText("Ask Nova").performClick()
+        send("Hello Nova")
+        compose.onNodeWithText("Try “My day”", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Send question").assertDoesNotExist()
+        send("What is a rainbow?")
+        compose.onNodeWithText("Send question").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Retry with same request ID").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Retry with same request ID").performScrollTo().performClick()
+        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("New chat").performClick()
+        compose.onNodeWithText("What can I help with?").assertIsDisplayed()
+        compose.onNodeWithText("What is a rainbow?").assertDoesNotExist()
+        compose.onNodeWithText("Retry with same request ID").assertDoesNotExist()
+        compose.onNodeWithText("Insights").performClick()
+        compose.onNodeWithText("On this device · no cloud request").assertIsDisplayed()
     }
 }
