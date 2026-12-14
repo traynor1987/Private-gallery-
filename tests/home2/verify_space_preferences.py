@@ -324,7 +324,7 @@ fun main(args:Array<String>){
 production=[root/'app/src/main/java/uk/co/traynor/privategallery/home2/CalculatorData.kt',root/'app/src/main/java/uk/co/traynor/privategallery/home2/ArcadeData.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/PortablePreferenceSchema.kt',
     root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/SettingsDirectoryTransaction.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableWidgets.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/crypto/VaultCipher.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/home2/SpacePreferences.kt']
 code81_sources = root/'app/src/main/java/uk/co/traynor/privategallery'
-production += [code81_sources/'core/home2/NovaCoreAppDocuments.kt']
+production += [code81_sources/'core/home2/NovaCoreAppDocuments.kt', code81_sources/'novaos2/HealthRecords.kt']
 production += [code81_sources/'home2'/name for name in (
     'NovaNotesLibrary.kt', 'NovaTaskLibrary.kt', 'NovaCalendarLibrary.kt', 'NovaClipboardLibrary.kt',
 )]

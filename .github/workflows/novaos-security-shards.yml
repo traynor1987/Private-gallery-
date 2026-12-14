@@ -109,7 +109,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-security-prepare-diagnostics-attempt-${{ github.run_attempt }}
-          path: app/build/full99
+          path: |
+            app/build/full99
+            app/build/reports/lint-results-debug.sarif
           if-no-files-found: ignore
 
   shard:

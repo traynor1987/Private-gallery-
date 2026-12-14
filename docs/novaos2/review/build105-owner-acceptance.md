@@ -4,6 +4,10 @@ The owner accepted product commit `1faeb829909ff4bf0b7f2efa913974633f9bc980` and
 
 The retained evidence includes 55 integrated Android checks, 134 focused JVM cases, 35 integrated screenshots, the corrected interface run, the Android role chooser and hand-back run, the routing and MMS results, and the final branding-only pass. The 19 development requests remain reserved. Neither deployed AI service is a release-preparation dependency tonight.
 
+The owner subsequently reported the Build 104 notification-entry fingerprint regression and authorized an isolated correction. The revised Build 105 product is `448ce1aa9e84b2e7e0991463cf2ea8c9511355be`. It uses a device-credential-only fallback and waits for the original foreground and protection checks before applying verified biometric proof. The final certificate must cover the revised product. Previously accepted interface and messaging artifacts remain evidence for their original commits. The targeted MMS lint correction uses the existing pilot permissions and leaves production SMS activation gated.
+
+Android 17 verified protected cold, running and background notification routes, including cancellation and opening the exact conversation. The new proof-handoff unit tests, 23 targeted JVM cases and local Android lint passed. Earlier app-drawer and branded-notification tests passed on the identical authentication implementation. The Fold sensor and Samsung SystemUI handoff still need physical confirmation. [Focused Android verification](https://github.com/traynor1987/Private-gallery-/actions/runs/49381298449)
+
 ## Open acceptance items
 
 | Area | Status |

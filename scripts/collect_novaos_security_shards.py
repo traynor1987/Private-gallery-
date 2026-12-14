@@ -17,7 +17,7 @@ import collect_novaos_build104_preview as preview104
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
-from novaos_build102_scope import BUILD105_ACCEPTED, authenticate_scope, verify_build105_product
+from novaos_build102_scope import BUILD105_ACCEPTED, BUILD105_CANDIDATE, authenticate_scope, verify_build105_product
 from novaos_build100_intake import git
 from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
@@ -97,6 +97,8 @@ BUILD105_FOCUSED = (
      "5bed73af5bf381b5f20dee2db37df401e535c5caabdfdb226966bf9d6790ed18", 1),
     (49366259809, BUILD105_ACCEPTED, 16798503923,
      "f5329ba4194ba3602309740cb6c2d3ef970af2c99db468694c8174374bd1b8c4", 1),
+    (49381298449, BUILD105_CANDIDATE, 16804149591,
+     "2f58ec4011aec8df1be67e5abe1ee99891766a1279121adf8da1422e50402273", 1),
 )
 BUILD105_PREVIEW_NAMES = ("Prepare pinned Android 17 preview inputs", "Build debug packages and run focused JVM tests",
                           "Run Android regressions and capture fictional previews", "Retain focused verification and Android images")
@@ -323,7 +325,7 @@ def preview105(api, repo):
     receipts = []
     for run_id, source, artifact_id, digest, tests in BUILD105_FOCUSED:
         tree = git(repo, "rev-parse", source + "^{tree}").decode().strip()
-        require(git(repo, "merge-base", source, BUILD105_ACCEPTED).decode().strip() == source,
+        require(git(repo, "merge-base", source, BUILD105_CANDIDATE).decode().strip() == source,
                 "Focused Build 105 evidence predates a different history")
         run = owner_run(api, run_id, source, tree, "development/novaos-build105",
                         ".github/workflows/novaos-build105-focused.yml", completed=True)
@@ -347,7 +349,7 @@ def preview105(api, repo):
                         "Invalid focused Build 105 instrumentation result")
         receipts.append({"source": source, "tree": tree, "run_id": run_id, "job_id": pin.job,
                          "artifact_id": artifact_id, "artifact_digest": row_digest(pin)})
-    return {"source": BUILD105_ACCEPTED, "runs": receipts}
+    return {"source": BUILD105_CANDIDATE, "focused_owner_acceptance": BUILD105_ACCEPTED, "runs": receipts}
 
 
 def prerequisite(api, run, source, tree, build):

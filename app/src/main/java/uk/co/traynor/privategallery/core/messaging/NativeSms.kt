@@ -118,7 +118,12 @@ internal class NativeSms(context: Context) {
     fun activeSims(): List<NativeSmsSim> {
         checkAccess(Manifest.permission.READ_PHONE_STATE)
         val subscriptions = app.getSystemService(SubscriptionManager::class.java)
-        val sims = subscriptions?.activeSubscriptionInfoList.orEmpty().mapNotNull { info ->
+        val active = try {
+            subscriptions?.activeSubscriptionInfoList.orEmpty()
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+        val sims = active.mapNotNull { info ->
             val id = info.subscriptionId.takeIf(SubscriptionManager::isValidSubscriptionId)
                 ?: return@mapNotNull null
             val slot = info.simSlotIndex.takeIf { it >= 0 } ?: return@mapNotNull null
@@ -127,6 +132,19 @@ internal class NativeSms(context: Context) {
         }
         checkAccess(Manifest.permission.READ_PHONE_STATE)
         return sims
+    }
+
+    /** Android may withhold the line number even from the default SMS app. */
+    @Suppress("DEPRECATION")
+    fun ownLine(subscriptionId: Int): String? {
+        if (!hasRole() || app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED ||
+            app.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return null
+        val subscriptions = app.getSystemService(SubscriptionManager::class.java) ?: return null
+        return try {
+            subscriptions.getActiveSubscriptionInfo(subscriptionId)?.number?.takeIf(String::isNotBlank)
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     /** Discovers native SMS threads without disclosing addresses or message bodies. */

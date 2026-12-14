@@ -12,7 +12,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.Telephony.BaseMmsColumns as MmsColumns
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Threads
-import android.telephony.SubscriptionManager
 
 internal enum class NativeMmsProjectionBox(val value: Int) {
     DRAFT(MmsColumns.MESSAGE_BOX_DRAFTS), INBOX(MmsColumns.MESSAGE_BOX_INBOX),
@@ -108,8 +107,7 @@ internal class NativeMmsProviderProjection(context: Context, private val journal
 
     private fun subscriptionAddressMatches(account: NativeMmsProjectionAccount): Boolean {
         val expected = account.ownLine ?: return true
-        val manager = app.getSystemService(SubscriptionManager::class.java) ?: return false
-        return carrierAddress(manager.getPhoneNumber(account.subscriptionId)) == expected
+        return role.ownLine(account.subscriptionId)?.let(::carrierAddress) == expected
     }
 }
 

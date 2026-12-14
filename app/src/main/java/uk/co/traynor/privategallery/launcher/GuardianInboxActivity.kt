@@ -99,7 +99,8 @@ class GuardianInboxActivity : ComponentActivity() {
     private val biometrics by lazy { WhatsUpBiometrics(this) }
     private var biometricAttempted = false
     private var whatsUpTopResumed = false
-    private var whatsUpProofPending = false
+    private val whatsUpProof = WhatsUpProofHandoff()
+    private val finishWhatsUpHandoff = Runnable { resumeWhatsUp() }
     private var whatsUpPinRequested = false
     private var whatsUpSelected by mutableStateOf<WhatsUpConversationKey?>(null)
     private var whatsUpAnchor by mutableStateOf<String?>(null)
@@ -186,13 +187,7 @@ class GuardianInboxActivity : ComponentActivity() {
         val requested = authenticationPending
         authenticationPending = false
         if (!requested || result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
-        if (whatsUp) {
-            if (deviceLocked() || !whatsUpAllowed()) return@registerForActivityResult
-            biometrics.renewIfInvalidated()
-            acceptWhatsUpProof()
-        } else {
-            completeAuthentication()
-        }
+        if (!whatsUp) completeAuthentication()
     }
 
     private fun completeAuthentication() {
@@ -371,7 +366,7 @@ class GuardianInboxActivity : ComponentActivity() {
 
     override fun onStop() {
         if (whatsUp) {
-            whatsUpProofPending = false
+            clearWhatsUpProof()
             whatsUpPinRequested = false
             if (!authenticationPending) biometrics.cancel()
         }
@@ -398,17 +393,35 @@ class GuardianInboxActivity : ComponentActivity() {
         whatsUpTopResumed && hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     private fun acceptWhatsUpProof() {
-        if (!whatsUpAllowed() || deviceLocked()) return
-        whatsUpProofPending = true
+        if (!whatsUpAllowed() || isFinishing || isDestroyed) return
+        // System UI can deliver proof before it hands focus and keyguard state back.
+        whatsUpProof.offer(SystemClock.elapsedRealtime())
         resumeWhatsUp()
     }
 
+    private fun clearWhatsUpProof() {
+        whatsUpProof.clear()
+        window.decorView.removeCallbacks(finishWhatsUpHandoff)
+    }
+
     private fun resumeWhatsUp() {
-        if (!whatsUpInForeground() || !whatsUpAllowed() || deviceLocked()) return
-        if (whatsUpProofPending) {
-            whatsUpProofPending = false
-            completeAuthentication()
-        } else if (whatsUpPinRequested) {
+        val ready = whatsUpInForeground() && !deviceLocked()
+        when (whatsUpProof.advance(SystemClock.elapsedRealtime(), whatsUpAllowed() && !isFinishing && !isDestroyed, ready)) {
+            WhatsUpProofHandoff.Outcome.WAITING -> {
+                window.decorView.removeCallbacks(finishWhatsUpHandoff)
+                window.decorView.postDelayed(finishWhatsUpHandoff, 50L)
+                return
+            }
+            WhatsUpProofHandoff.Outcome.ACCEPTED -> {
+                window.decorView.removeCallbacks(finishWhatsUpHandoff)
+                completeAuthentication()
+                return
+            }
+            WhatsUpProofHandoff.Outcome.DISCARDED -> return
+            WhatsUpProofHandoff.Outcome.IDLE -> Unit
+        }
+        if (!ready || !whatsUpAllowed()) return
+        if (whatsUpPinRequested) {
             whatsUpPinRequested = false
             authenticate()
         } else if (!biometricAttempted && !authenticated && !authenticationPending) {
@@ -422,7 +435,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) {
             if (authenticated) lock()
             biometrics.cancel()
-            whatsUpProofPending = false
+            clearWhatsUpProof()
             whatsUpPinRequested = false
             authenticationPending = false
         }
@@ -430,7 +443,10 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (whatsUp) biometrics.cancel()
+        if (whatsUp) {
+            clearWhatsUpProof()
+            biometrics.cancel()
+        }
         nativeRoleObserver?.close()
         clearNativePicker()
         screenshotPolicy.close()
@@ -440,10 +456,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private fun openWhatsUpBiometrics() {
         if (authenticationPending || authenticated || !whatsUpInForeground() || !whatsUpAllowed() || deviceLocked()) return
         failure = null
-        val started = biometrics.authenticate(pin = {
-            whatsUpPinRequested = true
-            resumeWhatsUp()
-        }) { passed ->
+        val started = biometrics.authenticate(pin = ::requestWhatsUpPin) { passed ->
             if (passed) acceptWhatsUpProof()
             else if (whatsUpAllowed() && !authenticated) failure = "Use your device PIN to unlock What’s Up."
         }
@@ -460,7 +473,9 @@ class GuardianInboxActivity : ComponentActivity() {
         ?.let { it.isDeviceLocked || it.isKeyguardLocked } ?: true
 
     private fun requestWhatsUpPin() {
-        if (!whatsUp || authenticated || authenticationPending || !whatsUpAllowed() || deviceLocked()) return
+        if (!whatsUp || authenticated || authenticationPending || !whatsUpAllowed()) return
+        clearWhatsUpProof()
+        biometrics.cancel()
         // A notification can focus the entry surface before Android sends top-resumed.
         // Keep the tap until both signals agree. Loss of the route clears it in onStop.
         whatsUpPinRequested = true
@@ -471,18 +486,31 @@ class GuardianInboxActivity : ComponentActivity() {
     private fun authenticate() {
         if (!whatsUpAllowed() || whatsUp && !whatsUpInForeground()) return
         if (authenticationPending || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (whatsUp) {
+            failure = null
+            authenticationPending = true
+            if (!biometrics.authenticateDeviceCredential { passed ->
+                    authenticationPending = false
+                    if (passed) {
+                        biometrics.renewIfInvalidated()
+                        acceptWhatsUpProof()
+                    }
+                }) {
+                authenticationPending = false
+                failure = "Android device credential authentication is unavailable."
+            }
+            return
+        }
         val prompt = getSystemService(KeyguardManager::class.java)
-            ?.createConfirmDeviceCredentialIntent(if (whatsUp) "What’s Up" else "Guardian Inbox",
+            ?.createConfirmDeviceCredentialIntent("Guardian Inbox",
                 "Confirm your device credential to review messages.")
         val system = prompt?.let { packageManager.resolveActivity(it, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo }
         if (prompt == null || system == null) {
-            failure = if (whatsUp) "Set up a secure Android screen lock to open What’s Up."
-                else "Set up a secure Android screen lock before opening Guardian Inbox."
+            failure = "Set up a secure Android screen lock before opening Guardian Inbox."
             return
         }
         failure = null
         authenticationPending = true
-        if (whatsUp) prompt.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
         if (runCatching { credential.launch(prompt.setComponent(ComponentName(system.packageName, system.name))) }.isFailure) {
             authenticationPending = false
             failure = "Android authentication could not be opened."
@@ -495,7 +523,7 @@ class GuardianInboxActivity : ComponentActivity() {
         if (whatsUp) {
             if (nativePickerUntil == 0L || nativePickerReturned) clearNativePicker()
             biometrics.cancel()
-            whatsUpProofPending = false
+            clearWhatsUpProof()
             whatsUpPinRequested = false
             ++whatsUpArchiveGeneration
             closeWhatsUpThread()

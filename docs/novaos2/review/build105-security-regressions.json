@@ -8,7 +8,8 @@
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#carrierMmsReviewKeepsTheReadersWindowFocusedUntilConfirmation",
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#coverDarkReviewRequiresExplicitSend",
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#innerLightReviewDoesNotSubstituteAnotherSim",
-    "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest#aDraftRequiresSeparateReviewAndExplicitPhoneAppHandoff"
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest#aDraftRequiresSeparateReviewAndExplicitPhoneAppHandoff",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation"
   ],
   "jvm": [
     "uk.co.traynor.privategallery.core.backup.HealthArchivePolicyTest#healthArchiveOptsIntoReaderThreeWhileEarlierReaderLabelsStayCompatible",
@@ -36,6 +37,8 @@
     "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#threadDiscoveryKeepsSimBucketsSeparateAndAdvancesByRows",
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeDraftTest#aReviewedAttachmentCannotChangeThroughThePickerOrTransportArray",
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeDraftTest#smsReviewBindsTheNormalizedRecipientMessageAndSim",
-    "uk.co.traynor.privategallery.core.update.UpdateArchiveCacheTest#retainsOneRecentRecoveryAndExcludesCurrentAndFuturePackages"
+    "uk.co.traynor.privategallery.core.update.UpdateArchiveCacheTest#retainsOneRecentRecoveryAndExcludesCurrentAndFuturePackages",
+    "uk.co.traynor.privategallery.launcher.WhatsUpProofHandoffTest#cancellationExpiryAndSanctuaryDoNotCreateAnUnlock",
+    "uk.co.traynor.privategallery.launcher.WhatsUpProofHandoffTest#successfulProofWaitsForStableForegroundAndCommitsOnce"
   ]
 }

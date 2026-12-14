@@ -15,6 +15,8 @@ BUILD103_SOURCE = "1aff12f455dd05a3a678491ac2ead9ec12f04141"
 BUILD104_SOURCE = "07caeb91a8dc8b4a62eef982e9a80d48b7a84450"
 BUILD105_ACCEPTED = "1faeb829909ff4bf0b7f2efa913974633f9bc980"
 BUILD105_TREE = "6bc4ac9111fe49b517516fcfab15896e77e0e22b"
+BUILD105_CANDIDATE = "448ce1aa9e84b2e7e0991463cf2ea8c9511355be"
+BUILD105_CANDIDATE_TREE = "3f4dbfb5e4244a50510deee9c436333f2b0f2c83"
 BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE, 104: BUILD103_SOURCE, 105: BUILD104_SOURCE}
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 MANIFEST = Path("docs/novaos2/review/build102-protected-scope.json")
@@ -29,9 +31,12 @@ def protected_paths(build):
 def verify_build105_product(repo):
     require(git(repo, "rev-parse", BUILD105_ACCEPTED + "^{tree}").decode().strip() == BUILD105_TREE,
             "Build 105 owner-accepted source differs")
-    require(not git(repo, "diff", "--name-only", BUILD105_ACCEPTED, "HEAD", "--",
+    require(git(repo, "rev-parse", BUILD105_CANDIDATE + "^{tree}").decode().strip() == BUILD105_CANDIDATE_TREE
+            and git(repo, "merge-base", BUILD105_ACCEPTED, BUILD105_CANDIDATE).decode().strip() == BUILD105_ACCEPTED,
+            "Build 105 authentication correction is outside the accepted source history")
+    require(not git(repo, "diff", "--name-only", BUILD105_CANDIDATE, "HEAD", "--",
                     "app", "gradle", "gradlew", "gradlew.bat", "gradle.properties", "*.gradle.kts"),
-            "Build 105 certification changes the accepted product or Android test source")
+            "Build 105 certification changes the corrected product or Android test source")
 
 
 def changes(repo, *, build=102):

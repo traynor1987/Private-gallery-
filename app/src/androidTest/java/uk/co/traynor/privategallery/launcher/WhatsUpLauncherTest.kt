@@ -48,6 +48,7 @@ class WhatsUpLauncherTest {
             method == "capturesGuardianAnalysisConsent" ||
             method == "guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
+            method == "notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
@@ -503,6 +504,56 @@ class WhatsUpLauncherTest {
             if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
             previousRoutes.forEach { (service, value) -> edit.putString(service.routingKey, value) }
             check(edit.commit())
+        }
+    }
+
+    @Test fun notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation() = fixture {
+        val now = System.currentTimeMillis()
+        val cold = seed("shortcut:notification-cold", "Cold notification", now - 2, "Fictional first thread.", now)
+        val active = seed("shortcut:notification-active", "Active notification", now - 1, "Fictional second thread.", now)
+        val background = seed("shortcut:notification-background", "Background notification", now, "Fictional third thread.", now)
+        fun notification(row: GuardianInboxRow) = android.app.PendingIntent.getActivity(context, 0,
+            GuardianInboxActivity.whatsUpIntent(context, row.id).setIdentifier("test-auth:${row.id}"),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
+        val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(context, NovaLauncherActivity::class.java)
+        ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
+            home.onActivity { notification(cold).send() }
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.onNodeWithText("Use device PIN").performClick()
+            compose.waitUntil(15_000) { credentialFocused() }
+            // Back may dismiss the keyboard before it cancels the credential challenge.
+            repeat(3) {
+                if (credentialFocused()) {
+                    shell("input keyevent KEYCODE_BACK")
+                    SystemClock.sleep(500)
+                }
+            }
+            check(!credentialFocused()) { "System PIN challenge remained visible after cancellation." }
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasText("Use device PIN") and isEnabled())
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+            }
+            unlock(destination = "whats-up-thread")
+            compose.onNodeWithText("Cold notification").assertIsDisplayed()
+
+            instrumentation.runOnMainSync { notification(active).send() }
+            waitForLockScreen()
+            compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            unlock(destination = "whats-up-thread")
+            compose.onNodeWithText("Active notification").assertIsDisplayed()
+
+            ActivityScenario.launch<NovaLauncherActivity>(entry).use { resumedHome ->
+                resumedHome.onActivity { notification(background).send() }
+                waitForLockScreen()
+                compose.onNodeWithText("Active notification").assertDoesNotExist()
+                unlock(destination = "whats-up-thread")
+                compose.onNodeWithText("Background notification").assertIsDisplayed()
+                instrumentation.runOnMainSync { inbox?.finish() }
+            }
         }
     }
 
@@ -1152,9 +1203,6 @@ class WhatsUpLauncherTest {
 
     private fun unlock(destination: String = "whats-up-conversations", action: String = "Use device PIN") {
         compose.onNodeWithText(action).performClick()
-        fun credentialFocused() = shell("dumpsys window").lineSequence().any {
-            "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
-        }
         try {
             compose.waitUntil(15_000) { credentialFocused() }
         } catch (timeout: ComposeTimeoutException) {
@@ -1170,8 +1218,12 @@ class WhatsUpLauncherTest {
         fun returned(): Boolean {
             var resumed = false
             instrumentation.runOnMainSync {
-                resumed = inbox?.hasWindowFocus() == true &&
-                    inbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                val focused = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<GuardianInboxActivity>().singleOrNull { it.hasWindowFocus() }
+                if (focused != null) {
+                    inbox = focused
+                    resumed = true
+                }
             }
             return resumed
         }
@@ -1183,12 +1235,21 @@ class WhatsUpLauncherTest {
                 shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
                 if (credentialFocused()) submit()
             }
-            compose.waitUntil(15_000) { returned() }
+            try {
+                compose.waitUntil(15_000) { returned() }
+            } catch (timeout: ComposeTimeoutException) {
+                val focus = shell("dumpsys window displays").lineSequence().firstOrNull { "mCurrentFocus=" in it }
+                throw AssertionError("System credential did not return to the reader. ${focus.orEmpty().trim()}", timeout)
+            }
         }
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag(destination).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
         compose.onNodeWithTag(destination).assertIsDisplayed()
+    }
+
+    private fun credentialFocused() = shell("dumpsys window").lineSequence().any {
+        "mCurrentFocus=" in it && ("ConfirmLock" in it || "BiometricPrompt" in it)
     }
 
     private fun assertLosesReaderWhenSystemShadeTakesFocus() {
