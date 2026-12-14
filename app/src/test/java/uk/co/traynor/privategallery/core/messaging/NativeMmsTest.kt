@@ -125,7 +125,7 @@ class NativeMmsTest {
         assertNull(reopened.read(first.key, 43) { true })
         assertThrows(IllegalStateException::class.java) { reopened.read(first.key, 42) { false } }
         val retry = reopened.retain(42, incoming, retrieved(transaction = "deferred-2")) { true }
-        assertEquals(NativeMmsIntake.Staged(first.key, NativeMmsStageStatus.DUPLICATE), retry)
+        assertEquals(NativeMmsIntake.Staged(first.key, NativeMmsStageStatus.DUPLICATE, NativeMmsStageStatus.STORED), retry)
         val separateSim = reopened.retain(43, incoming, initial) { true } as NativeMmsIntake.Staged
         assertFalse(first.key == separateSim.key)
         val separateRecipients = reopened.retain(42, incoming, retrieved(to = "+447700900012/TYPE=PLMN")) { true }
@@ -140,9 +140,97 @@ class NativeMmsTest {
         val bad = initial.copyOf(initial.size - 1)
         val quarantine = reopened.retain(42, incoming, bad) { true } as NativeMmsIntake.Staged
         assertEquals(NativeMmsStageStatus.UNSUPPORTED_HELD, quarantine.status)
+        val repeated = reopened.retain(42, incoming, bad) { true }
+        assertEquals(NativeMmsIntake.Staged(quarantine.key, NativeMmsStageStatus.DUPLICATE, NativeMmsStageStatus.UNSUPPORTED_HELD), repeated)
         assertTrue(reopened.pending(42) { true }.contains(NativeMmsPendingRecord(quarantine.key, quarantine.status)))
         assertFalse(File(root, "${first.key}.enc").readBytes().decodeToString().contains("Private fictional text"))
         assertFalse(File(root, "${first.key}.enc").readBytes().decodeToString().contains("mmsc.example"))
+    }
+
+    @Test fun holdsUnknownSimAndDeduplicatesNoticesWithoutSilentlyClaimingDownloads() {
+        val root = File(temporaryFolder.root, "notices")
+        val firstClock = NativeMmsNoticeClock(2_000, 100_000, 4)
+        val later = firstClock.copy(elapsedMillis = 4_000, wallMillis = 102_000)
+        val pdu = notice("https://mmsc.example/private-token")
+        val journal = NativeMmsNoticeJournal(root) { fixtureKeys }
+        assertEquals(7, mmsNoticeSubscription(7, 7L))
+        assertEquals(7, mmsNoticeSubscription(null, 7L))
+        assertEquals(UNKNOWN_MMS_SUBSCRIPTION, mmsNoticeSubscription(7, 8L))
+        assertEquals(UNKNOWN_MMS_SUBSCRIPTION, mmsNoticeSubscription(null, null))
+        assertEquals(UNKNOWN_MMS_SUBSCRIPTION, mmsNoticeSubscription(null, Int.MAX_VALUE.toLong() + 3))
+        assertEquals(NativeMmsNoticeCapture.RETAINED, journal.capture(7, pdu, firstClock) { true })
+        Files.move(File(root, "notices.enc").toPath(), File(root, "notices.pending").toPath())
+        assertEquals(NativeMmsNoticeCapture.DUPLICATE, journal.capture(7, pdu, later) { true })
+        assertFalse(File(root, "notices.pending").exists())
+        assertEquals(NativeMmsNoticeCapture.UNSUPPORTED_HELD, journal.capture(UNKNOWN_MMS_SUBSCRIPTION, pdu, later) { true })
+        val ready = journal.pending(7, later) { true }.single()
+        assertEquals(NativeMmsNoticeState.READY, ready.state)
+        assertEquals(0, ready.attempts)
+        assertTrue(ready.activeWindow)
+        val held = journal.pending(UNKNOWN_MMS_SUBSCRIPTION, later) { true }.single()
+        assertEquals(NativeMmsNoticeState.HELD, held.state)
+        assertFalse(held.activeWindow)
+        assertEquals(emptyList<NativeMmsPendingNotice>(), journal.pending(8, later) { true })
+        assertFalse(File(root, "notices.enc").readBytes().decodeToString().contains("private-token"))
+        assertThrows(IllegalStateException::class.java) { journal.approveDownload(ready.key, 7, later) { false } }
+        val expiry = firstClock.copy(elapsedMillis = 607_000, wallMillis = 701_000)
+        assertNull(journal.approveDownload(ready.key, 7, expiry) { true })
+    }
+
+    @Test fun carrierClaimsSurviveReopenAndNeedFreshApprovalAfterAVerifiedRetryableResult() {
+        val root = File(temporaryFolder.root, "claims")
+        val at = NativeMmsNoticeClock(2_000, 100_000, 4)
+        val journal = NativeMmsNoticeJournal(root) { fixtureKeys }
+        journal.capture(9, notice("https://mmsc.example/notice"), at) { true }
+        val ready = journal.pending(9, at) { true }.single()
+        val first = checkNotNull(journal.approveDownload(ready.key, 9, at) { true })
+        assertEquals(NativeMmsNoticeState.CLAIMED, journal.pending(9, at) { true }.single().state)
+
+        val restarted = NativeMmsNoticeJournal(root) { fixtureKeys }
+        val reboot = at.copy(bootCount = 5, elapsedMillis = 1_000, wallMillis = 101_000)
+        val claim = checkNotNull(restarted.approveDownload(ready.key, 9, reboot) { true })
+        assertEquals(first.attempt, claim.attempt)
+        assertTrue(restarted.markDispatch(claim, reboot) { true })
+        assertFalse(restarted.markDispatch(first, reboot) { true })
+        assertFalse(restarted.abandonBeforeDispatch(first) { true })
+        assertNull(restarted.approveDownload(ready.key, 9, reboot) { true })
+        assertFalse(restarted.recordResult(first, NativeMmsIntake.PlatformRejected(1)) { true })
+        assertEquals(NativeMmsNoticeState.IN_FLIGHT, restarted.pending(9, reboot) { true }.single().state)
+
+        assertTrue(restarted.recordResult(first, NativeMmsIntake.CarrierRejected(0xc0)) { true })
+        val second = checkNotNull(restarted.approveDownload(ready.key, 9, reboot) { true })
+        assertFalse(first.attempt == second.attempt)
+        assertTrue(restarted.markDispatch(second, reboot) { true })
+        val heldDuplicate = NativeMmsIntake.Staged("a".repeat(64), NativeMmsStageStatus.DUPLICATE,
+            NativeMmsStageStatus.UNSUPPORTED_HELD)
+        assertTrue(restarted.recordResult(second, heldDuplicate) { true })
+        val held = restarted.pending(9, reboot) { true }.single()
+        assertEquals(NativeMmsNoticeState.HELD, held.state)
+        assertEquals(2, held.attempts)
+        assertEquals(heldDuplicate.key, held.retainedKey)
+        assertNull(restarted.approveDownload(ready.key, 9, reboot) { true })
+    }
+
+    @Test fun reconcilesADurableCarrierResultAfterRestartWithoutANewDownloadClaim() {
+        val root = File(temporaryFolder.root, "reconcile")
+        val inbox = NativeMmsInboxJournal(File(temporaryFolder.root, "reconcile-inbox")) { fixtureKeys }
+        val at = NativeMmsNoticeClock(2_000, 100_000, 4)
+        val source = notice("https://mmsc.example/single-attachment")
+        val journal = NativeMmsNoticeJournal(root) { fixtureKeys }
+        journal.capture(9, source, at) { true }
+        val noticeKey = journal.pending(9, at) { true }.single().key
+        val claim = checkNotNull(journal.approveDownload(noticeKey, 9, at) { true })
+        assertTrue(journal.markDispatch(claim, at) { true })
+        val result = inbox.retain(9, claim.notice, retrieved()) { true } as NativeMmsIntake.Staged
+
+        val restarted = NativeMmsNoticeJournal(root) { fixtureKeys }
+        assertFalse(restarted.reconcileStoredResult(noticeKey, 10, inbox) { true })
+        assertTrue(restarted.reconcileStoredResult(noticeKey, 9, inbox) { true })
+        val completed = restarted.pending(9, at) { true }.single()
+        assertEquals(result.key, completed.retainedKey)
+        assertEquals(NativeMmsNoticeState.RETAINED, completed.state)
+        assertEquals(1, completed.attempts)
+        assertNull(restarted.approveDownload(noticeKey, 9, at) { true })
     }
 
     private fun retrieved(transaction: String = "orig-1", to: String = "+447700900001/TYPE=PLMN",
@@ -167,6 +255,8 @@ class NativeMmsTest {
         pdu.copyOfRange(part.bodyOffset, part.bodyOffset + part.bodyLength)
 
     private val PNG = hex("89 50 4e 47 0d 0a 1a 0a 99 00 ff 84")
+    private val fixtureKeys = NativeMmsInboxKeyset(SecretKeySpec(ByteArray(32) { 11 }, "HmacSHA256"),
+        SecretKeySpec(ByteArray(32) { 29 }, "AES"))
 
     private fun notice(location: String): ByteArray =
         hex("8c 82 98") + "fixture-1".encodeToByteArray() +

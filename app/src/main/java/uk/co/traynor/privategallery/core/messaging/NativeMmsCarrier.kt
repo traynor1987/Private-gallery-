@@ -6,21 +6,22 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
-import android.os.SystemClock
 import android.telephony.SmsManager
 import java.util.UUID
 
 internal class NativeMmsCarrierDownload internal constructor(
     private val lease: NativeMmsStaging.Lease,
-    private val subscriptionId: Int,
-    private val notice: NativeMmsNotice,
+    private val claim: NativeMmsNoticeClaim,
+    private val notices: NativeMmsNoticeJournal,
     private val allowed: () -> Boolean,
 ) : AutoCloseable {
     fun retainResult(resultCode: Int, journal: NativeMmsInboxJournal): NativeMmsIntake = use {
         if (resultCode != Activity.RESULT_OK) return NativeMmsIntake.PlatformRejected(resultCode)
         val pdu = lease.takeDownload()
         try {
-            journal.retain(subscriptionId, notice, pdu, allowed)
+            val result = journal.retain(claim.subscriptionId, claim.notice, pdu, allowed)
+            notices.recordResult(claim, result, allowed)
+            result
         } finally {
             pdu.fill(0)
         }
@@ -67,26 +68,29 @@ internal class NativeMmsCarrier(context: Context) {
     }
 
     fun requestCarrierDownload(
-        subscriptionId: Int,
-        notice: NativeMmsNotice,
-        receivedElapsedMillis: Long,
+        claim: NativeMmsNoticeClaim,
+        notices: NativeMmsNoticeJournal,
         receipt: PendingIntent,
         stillApproved: () -> Boolean,
     ): NativeMmsCarrierDownload {
         val allowed = {
-            notice.isCurrent(receivedElapsedMillis, SystemClock.elapsedRealtime()) &&
+            mmsNoticeClock(app).stillAvailable(claim.received, claim.notice.availableSeconds) &&
                 canTransfer(Manifest.permission.RECEIVE_MMS) && stillApproved()
         }
-        val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
-        require(notice.messageBytes <= maximum) { "This MMS exceeds the selected carrier’s size limit." }
-        val lease = NativeMmsStaging.download(app, maximum, allowed)
+        var staged: NativeMmsStaging.Lease? = null
         return try {
-            checkActiveSubscription(subscriptionId)
+            val (manager, maximum) = carrier(claim.subscriptionId, receipt, allowed)
+            require(claim.notice.messageBytes <= maximum) { "This MMS exceeds the selected carrier’s size limit." }
+            val lease = NativeMmsStaging.download(app, maximum, allowed).also { staged = it }
+            checkActiveSubscription(claim.subscriptionId)
+            check(notices.markDispatch(claim, mmsNoticeClock(app), allowed))
             check(allowed())
-            manager.downloadMultimediaMessage(app, notice.contentLocation.toASCIIString(), lease.uri, null, receipt)
-            NativeMmsCarrierDownload(lease, subscriptionId, notice, allowed)
+            manager.downloadMultimediaMessage(app, claim.notice.contentLocation.toASCIIString(), lease.uri, null, receipt)
+            NativeMmsCarrierDownload(lease, claim, notices, allowed)
         } catch (failure: Exception) {
-            lease.close()
+            staged?.close()
+            // This compare-and-set acts only on claims that never crossed the dispatch boundary.
+            runCatching { notices.abandonBeforeDispatch(claim, allowed) }
             throw failure
         }
     }

@@ -5,6 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NativeSmsTest {
+    @Test fun inboundSimMetadataNeverGuessesWhenSourcesDisagree() {
+        assertEquals(2, nativeSmsDeliveredSubscription(2, 2L))
+        assertEquals(2, nativeSmsDeliveredSubscription(null, 2L))
+        assertNull(nativeSmsDeliveredSubscription(2, 3L))
+        assertNull(nativeSmsDeliveredSubscription(2, "2"))
+        assertNull(nativeSmsDeliveredSubscription(Int.MAX_VALUE, null))
+        assertNull(nativeSmsDeliveredSubscription(null, null))
+    }
+
     @Test fun threadDiscoveryKeepsSimBucketsSeparateAndAdvancesByRows() {
         fun head(id: Long, sim: Int?) = NativeSmsThreadHead(NativeSmsThreadKey(5, sim), NativeSmsHistoryCursor(100, id))
         val rows = listOf(head(8, 1), head(7, 1), head(6, 2), head(5, null))

@@ -30,6 +30,18 @@ internal fun assembleIncomingSms(parts: List<NativeSmsPart>, subscriptionId: Int
     return IncomingNativeSms(sender, body, first.sentAtMillis, subscriptionId)
 }
 
+internal fun nativeSmsDeliveredSubscription(platform: Any?, legacy: Any?): Int? {
+    fun valid(value: Any?): Int? {
+        if (value !is Int && value !is Long) return null
+        return (value as Number).toLong().takeIf { it in 0 until Int.MAX_VALUE.toLong() }?.toInt()
+    }
+    val current = valid(platform)
+    val previous = valid(legacy)
+    if (platform != null && current == null || legacy != null && previous == null) return null
+    if (current != null && previous != null && current != previous) return null
+    return current ?: previous
+}
+
 /** The SMS sender accepts only explicitly addressed SMS drafts. Assistant questions use a different type. */
 internal data class NativeSmsDraft(val recipient: String, val body: String, val subscriptionId: Int) {
     init {
@@ -180,7 +192,7 @@ internal class NativeSms(context: Context) {
         return smsHistoryPage(records, limit)
     }
 
-    fun persistDelivery(intent: Intent, receivedAtMillis: Long): Uri? {
+    fun persistDelivery(intent: Intent, receivedAtMillis: Long, mayPersist: () -> Boolean = { true }): Uri? {
         if (intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return null
         require(receivedAtMillis >= 0)
         checkAccess(Manifest.permission.RECEIVE_SMS)
@@ -191,6 +203,7 @@ internal class NativeSms(context: Context) {
         }
         val message = assembleIncomingSms(parts, subscriptionId) ?: return null
         checkAccess(Manifest.permission.RECEIVE_SMS)
+        if (!mayPersist()) return null
         return checkNotNull(resolver.insert(Telephony.Sms.Inbox.CONTENT_URI, ContentValues().apply {
             put(Telephony.Sms.ADDRESS, message.sender)
             put(Telephony.Sms.BODY, message.body)
@@ -198,7 +211,7 @@ internal class NativeSms(context: Context) {
             put(Telephony.Sms.DATE_SENT, message.sentAtMillis)
             put(Telephony.Sms.READ, 0)
             put(Telephony.Sms.SEEN, 0)
-            message.subscriptionId?.let { put(Telephony.Sms.SUBSCRIPTION_ID, it) }
+            put(Telephony.Sms.SUBSCRIPTION_ID, message.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID)
         }))
     }
 
@@ -279,13 +292,7 @@ internal class NativeSms(context: Context) {
     @Suppress("DEPRECATION") // Android vendors may supply either Integer or Long for the legacy extra.
     private fun deliveredSubscription(intent: Intent): Int? {
         val extras = intent.extras ?: return null
-        return listOf(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, "subscription").firstNotNullOfOrNull { key ->
-            when (val value = extras.get(key)) {
-                is Int -> value
-                is Long -> value.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.toInt()
-                else -> null
-            }?.takeIf(SubscriptionManager::isValidSubscriptionId)
-        }
+        return nativeSmsDeliveredSubscription(extras.get(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX), extras.get("subscription"))
     }
 
     private fun checkAccess(permission: String) {

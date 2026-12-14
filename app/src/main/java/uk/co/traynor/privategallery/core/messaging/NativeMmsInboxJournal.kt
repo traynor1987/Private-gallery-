@@ -32,7 +32,8 @@ internal enum class NativeMmsStageStatus { STORED, DUPLICATE, CONFLICT_HELD, UNS
 internal data class NativeMmsPendingRecord(val key: String, val status: NativeMmsStageStatus)
 
 internal sealed interface NativeMmsIntake {
-    data class Staged(val key: String, val status: NativeMmsStageStatus) : NativeMmsIntake
+    data class Staged(val key: String, val status: NativeMmsStageStatus,
+                      val retainedStatus: NativeMmsStageStatus = status) : NativeMmsIntake
     data class CarrierRejected(val status: Int) : NativeMmsIntake
     data class PlatformRejected(val resultCode: Int) : NativeMmsIntake
     data object Invalid : NativeMmsIntake
@@ -49,7 +50,7 @@ internal class NativeMmsInboxJournal(
 ) {
     constructor(context: Context) : this(
         File(context.applicationContext.noBackupFilesDir, "carrier-mms-inbox-v1"),
-        ::mmsInboxKeys,
+        { create -> mmsDeviceKeys("nova-native-mms", create) },
     )
 
     fun retain(
@@ -68,7 +69,7 @@ internal class NativeMmsInboxJournal(
         val fingerprint = bodyFingerprint(message, pdu)
         return locked(create = true, canRetain) {
             val material = keys(entries().isEmpty())
-            val route = identity(material.identity) {
+            val route = nativeMmsIdentity(material.identity) {
                 writeUTF("carrier-mms-message-v1")
                 writeInt(subscriptionId)
                 writeUTF(notice.contentLocation.scheme.lowercase(Locale.ROOT))
@@ -85,20 +86,21 @@ internal class NativeMmsInboxJournal(
             }
             val first = recordFile(route)
             val existing = first.isFile
-            if (existing && matches(first, route, material.archive, fingerprint, subscriptionId)) {
+            val firstMatch = if (existing) matchingStatus(first, route, material.archive, fingerprint, subscriptionId) else null
+            if (firstMatch != null) {
                 check(canRetain())
-                NativeMmsIntake.Staged(route, NativeMmsStageStatus.DUPLICATE)
+                NativeMmsIntake.Staged(route, NativeMmsStageStatus.DUPLICATE, firstMatch)
             } else {
-                val key = if (existing) identity(material.identity) {
+                val key = if (existing) nativeMmsIdentity(material.identity) {
                     writeUTF("carrier-mms-conflict-v1")
                     writeUTF(route)
                     write(fingerprint)
                 } else route
                 val target = recordFile(key)
                 if (existing && target.isFile) {
-                    check(matches(target, key, material.archive, fingerprint, subscriptionId))
+                    val retained = checkNotNull(matchingStatus(target, key, material.archive, fingerprint, subscriptionId))
                     check(canRetain())
-                    NativeMmsIntake.Staged(key, NativeMmsStageStatus.DUPLICATE)
+                    NativeMmsIntake.Staged(key, NativeMmsStageStatus.DUPLICATE, retained)
                 } else {
                     val result = when {
                         message == null -> NativeMmsStageStatus.UNSUPPORTED_HELD
@@ -140,6 +142,32 @@ internal class NativeMmsInboxJournal(
         }
     }
 
+    fun retainedForClaim(claim: NativeMmsNoticeClaim, canRead: () -> Boolean): NativeMmsIntake.Staged? {
+        check(canRead())
+        if (!root.isDirectory) return null
+        return locked(create = false, canRead) {
+            val files = entries()
+            if (files.isEmpty()) return@locked null
+            val archiveKey = keys(false).archive
+            val matched = files.mapNotNull { file ->
+                check(canRead())
+                val key = file.nameWithoutExtension
+                val record = decrypt(file, key, archiveKey)
+                try {
+                    val snapshot = unpack(record)
+                    if (snapshot.subId == claim.subscriptionId && snapshot.noticeTransaction == claim.notice.transactionId &&
+                        snapshot.noticeLocation == claim.notice.contentLocation.toASCIIString()) {
+                        NativeMmsIntake.Staged(key, NativeMmsStageStatus.DUPLICATE, snapshot.status)
+                    } else null
+                } finally {
+                    record.fill(0)
+                }
+            }
+            check(canRead())
+            matched.singleOrNull()
+        }
+    }
+
     /** Callers own and must wipe the returned PDU. Information from another SIM is unavailable. */
     fun read(stagedKey: String, subscriptionId: Int, canRead: () -> Boolean): ByteArray? {
         require(subscriptionId in 0 until Int.MAX_VALUE)
@@ -167,12 +195,13 @@ internal class NativeMmsInboxJournal(
         }
     }
 
-    private fun matches(file: File, key: String, cipherKey: SecretKey, fingerprint: ByteArray, subId: Int): Boolean {
+    private fun matchingStatus(file: File, key: String, cipherKey: SecretKey, fingerprint: ByteArray,
+                               subId: Int): NativeMmsStageStatus? {
         val data = decrypt(file, key, cipherKey)
         try {
             val stored = unpack(data)
             check(stored.subId == subId)
-            return MessageDigest.isEqual(stored.fingerprint, fingerprint)
+            return stored.status.takeIf { MessageDigest.isEqual(stored.fingerprint, fingerprint) }
         } finally {
             data.fill(0)
         }
@@ -307,6 +336,8 @@ internal class NativeMmsInboxJournal(
 private class NativeMmsPackedRecord(
     val subId: Int,
     val status: NativeMmsStageStatus,
+    val noticeTransaction: String,
+    val noticeLocation: String,
     val fingerprint: ByteArray,
     val pduStart: Int,
 )
@@ -331,18 +362,24 @@ private fun unpack(data: ByteArray): NativeMmsPackedRecord {
     require(buffer.int == 1)
     val subId = buffer.int.also { require(it in 0 until Int.MAX_VALUE) }
     val status = NativeMmsStageStatus.entries[buffer.int].also { require(it != NativeMmsStageStatus.DUPLICATE) }
-    fun skip(maximum: Int) {
+    fun sourceField(maximum: Int): String {
         val length = buffer.int
         require(length in 1..maximum && length <= buffer.remaining())
-        buffer.position(buffer.position() + length)
+        val bytes = ByteArray(length)
+        return try {
+            buffer.get(bytes)
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        } finally {
+            bytes.fill(0)
+        }
     }
-    skip(120)
-    skip(2_048)
+    val transaction = sourceField(120)
+    val location = sourceField(2_048)
     require(buffer.long > 0 && buffer.long > 0)
     val fingerprint = ByteArray(32).also(buffer::get)
     val pduSize = buffer.int
     require(pduSize in 3..MAX_NATIVE_MMS_PDU_BYTES && pduSize == buffer.remaining())
-    return NativeMmsPackedRecord(subId, status, fingerprint, buffer.position())
+    return NativeMmsPackedRecord(subId, status, transaction, location, fingerprint, buffer.position())
 }
 
 private fun bodyFingerprint(message: NativeMmsRetrieve.Message?, pdu: ByteArray): ByteArray {
@@ -384,12 +421,12 @@ private fun digest(block: DataOutputStream.() -> Unit): ByteArray {
     return hash.digest()
 }
 
-private fun identity(key: SecretKey, block: DataOutputStream.() -> Unit): String {
+internal fun nativeMmsIdentity(key: SecretKey, block: DataOutputStream.() -> Unit): String {
     val mac = Mac.getInstance("HmacSHA256").apply { init(key) }
     return mac.doFinal(digest(block)).joinToString("") { "%02x".format(it) }
 }
 
-private fun mmsInboxKeys(create: Boolean): NativeMmsInboxKeyset {
+internal fun mmsDeviceKeys(prefix: String, create: Boolean, requireUnlocked: Boolean = true): NativeMmsInboxKeyset {
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     fun key(alias: String, algorithm: String, params: KeyGenParameterSpec): SecretKey {
         val saved = store.getKey(alias, null) as? SecretKey
@@ -400,15 +437,15 @@ private fun mmsInboxKeys(create: Boolean): NativeMmsInboxKeyset {
             generateKey()
         }
     }
-    val id = "nova-native-mms-id-v1"
-    val archive = "nova-native-mms-body-v1"
+    val id = "$prefix-id-v1"
+    val archive = "$prefix-body-v1"
     return NativeMmsInboxKeyset(
         key(id, KeyProperties.KEY_ALGORITHM_HMAC_SHA256,
             KeyGenParameterSpec.Builder(id, KeyProperties.PURPOSE_SIGN)
-                .setKeySize(256).setDigests(KeyProperties.DIGEST_SHA256).setUnlockedDeviceRequired(true).build()),
+                .setKeySize(256).setDigests(KeyProperties.DIGEST_SHA256).setUnlockedDeviceRequired(requireUnlocked).build()),
         key(archive, KeyProperties.KEY_ALGORITHM_AES,
             KeyGenParameterSpec.Builder(archive, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setUnlockedDeviceRequired(true).build()),
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setUnlockedDeviceRequired(requireUnlocked).build()),
     )
 }
