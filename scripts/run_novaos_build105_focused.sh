@@ -33,6 +33,8 @@ adb install -t "$test_apk"
 
 launcher=uk.co.traynor.privategallery.launcher
 working=uk.co.traynor.privategallery.novaos2.working
+native_role_test=uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest
+verify_native_role=true
 tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
     "uk.co.traynor.privategallery.core.guardian.GuardianEvidence90RuntimeTest"
@@ -54,7 +56,6 @@ tests=(
     "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
     "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
-    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest"
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
     "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
@@ -65,6 +66,7 @@ tests=(
     "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
 if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
     tests=(
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
@@ -74,15 +76,17 @@ if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
         "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
     )
+elif [[ "${NOVAOS105_NATIVE_ROLE_RECHECK:-false}" == true ]]; then
+    tests=("$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift")
 elif [[ "${NOVAOS105_NATIVE_RECHECK:-false}" == true ]]; then
     tests=(
         "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
         "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
         "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
-        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest"
         "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
     )
 elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
     tests=(
         "$launcher.AssistantProvider105UiTest"
         "$launcher.LauncherSanctuaryControls70Test"
@@ -94,6 +98,7 @@ elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
         "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerStorageAndAppUsageUseReadableLightPremiumChrome"
     )
 elif [[ "${NOVAOS105_HEALTH_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
     tests=(
         "uk.co.traynor.privategallery.core.guardian.GuardianEvidence90RuntimeTest"
         "$launcher.AssistantProvider105UiTest"
@@ -123,4 +128,35 @@ sha256sum --check "$out/debug-inputs.sha256"
 
 ((runner_status == 0))
 grep -Eq '^OK \([1-9][0-9]* tests?\)' "$out/instrumentation.log"
-find "$out/screens" -type f -name '*.png' -print -quit | grep -q .
+if [[ "${NOVAOS105_NATIVE_ROLE_RECHECK:-false}" != true ]]; then
+    find "$out/screens" -type f -name '*.png' -print -quit | grep -q .
+fi
+
+if [[ "$verify_native_role" == true ]]; then
+    run_role_check() {
+        local test=$1 log=$2
+        shift 2
+        adb shell am instrument -w -e class "$native_role_test#$test" "$@" \
+            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/$log"
+        grep -Eq '^OK \(1 test\)' "$out/$log"
+    }
+    run_role_check prepareAndroidRoleRequest sms-role-before.log
+    previous=$(sed -n 's/^INSTRUMENTATION_STATUS: nova105_previous_sms_app=//p' "$out/sms-role-before.log" | tr -d '\r')
+    [[ "$previous" == __none__ || "$previous" =~ ^[A-Za-z][A-Za-z0-9_.]+$ ]]
+    [[ "$previous" != "$app" ]]
+    restore_role() {
+        if [[ "$previous" == __none__ ]]; then
+            adb shell cmd role remove-role-holder --user 0 android.app.role.SMS "$app" 0
+        else
+            adb shell cmd role add-role-holder --user 0 android.app.role.SMS "$previous" 0
+        fi
+    }
+    # Role permission changes can kill the package. Run each assertion in a fresh process.
+    trap restore_role EXIT
+    adb shell cmd role add-role-holder --user 0 android.app.role.SMS "$app" 0
+    run_role_check previewHoldsAndroidRoleAndSendPermission sms-role-held.log
+    restore_role
+    trap - EXIT
+    run_role_check roleLossRestoresFallbackAndRetiresPreviewComponents sms-role-after.log \
+        -e nova105PreviousSmsApp "$previous"
+fi

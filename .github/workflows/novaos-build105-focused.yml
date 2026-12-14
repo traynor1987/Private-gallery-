@@ -67,6 +67,7 @@ jobs:
           NOVAOS105_HEALTH_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Health archive, Sanctuary and Guardian consent') }}
           NOVAOS105_INTERFACE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify corrected Build 105 interfaces') }}
           NOVAOS105_NATIVE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 native messaging integration') }}
+          NOVAOS105_NATIVE_ROLE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 Android role hand-back') }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'
