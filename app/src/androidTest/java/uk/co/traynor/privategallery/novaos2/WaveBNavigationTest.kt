@@ -71,7 +71,7 @@ class WaveBNavigationTest {
             if (phase == null) {
                 driving.performClick()
                 compose.waitUntil(10_000) { compose.onNodeWithTag("driving-speed").isDisplayed() }
-                compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
+                compose.onNodeWithText("Leave Driving Mode").assertIsDisplayed().performClick()
                 compose.onNodeWithText("I’m parked").performClick()
                 compose.waitUntil(10_000) { driving.isDisplayed() }
             }

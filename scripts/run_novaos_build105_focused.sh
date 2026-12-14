@@ -99,6 +99,13 @@ elif [[ "${NOVAOS105_NOTIFICATION_CANCEL_RECHECK:-false}" == true ]]; then
 elif [[ "${NOVAOS105_BRANDED_NOTICE_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=("$launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread")
+elif [[ "${NOVAOS105_COMPANION_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
+    tests=(
+        "uk.co.traynor.privategallery.novaos2.NovaWaveAIntegrationTest#coverSwipeAndThemeContrastRespectSanctuary"
+        "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation"
+        "$working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift"
+    )
 elif [[ "${NOVAOS105_ROUTING_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(
