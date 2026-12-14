@@ -141,8 +141,11 @@ if [[ "$verify_native_role" == true ]]; then
         grep -Eq '^OK \(1 test\)' "$out/$log"
     }
     run_role_check prepareAndroidRoleRequest sms-role-before.log
-    previous=$(sed -n 's/^INSTRUMENTATION_STATUS: nova105_previous_sms_app=//p' "$out/sms-role-before.log" | tr -d '\r')
-    [[ "$previous" == __none__ || "$previous" =~ ^[A-Za-z][A-Za-z0-9_.]+$ ]]
+    previous=$(tr -d '\r' < "$out/sms-role-before.log" | sed -n 's/.*INSTRUMENTATION_STATUS: nova105_previous_sms_app=//p')
+    if [[ "$previous" != __none__ && ! "$previous" =~ ^[A-Za-z][A-Za-z0-9_.]+$ ]]; then
+        echo 'Android did not report one valid previous SMS role holder.' >&2
+        exit 1
+    fi
     [[ "$previous" != "$app" ]]
     restore_role() {
         if [[ "$previous" == __none__ ]]; then
