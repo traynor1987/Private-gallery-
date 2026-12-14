@@ -1,0 +1,185 @@
+package uk.co.traynor.privategallery.core.messaging
+
+import android.Manifest
+import android.app.PendingIntent
+import android.app.role.RoleManager
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Telephony
+import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+
+internal data class NativeSmsPart(val sender: String?, val body: String?, val sentAtMillis: Long)
+
+internal data class IncomingNativeSms(
+    val sender: String,
+    val body: String,
+    val sentAtMillis: Long,
+    val subscriptionId: Int?,
+)
+
+internal fun assembleIncomingSms(parts: List<NativeSmsPart>, subscriptionId: Int?): IncomingNativeSms? {
+    val first = parts.firstOrNull() ?: return null
+    val sender = first.sender?.takeIf(String::isNotBlank) ?: return null
+    if (first.sentAtMillis < 0 || parts.any { it.sender != sender || it.body == null }) return null
+    val body = parts.joinToString("") { checkNotNull(it.body) }
+    return IncomingNativeSms(sender, body, first.sentAtMillis, subscriptionId)
+}
+
+/** The SMS sender accepts only explicitly addressed SMS drafts. Assistant questions use a different type. */
+internal data class NativeSmsDraft(val recipient: String, val body: String, val subscriptionId: Int) {
+    init {
+        require(Recipient.matches(recipient)) { "Enter a phone number or SMS short code." }
+        require(body.isNotBlank()) { "Enter an SMS message." }
+        require(SubscriptionManager.isValidSubscriptionId(subscriptionId)) { "Select an active SIM." }
+    }
+
+    companion object {
+        private val Recipient = Regex("""\+?[0-9]{1,20}""")
+    }
+}
+
+internal data class NativeSmsRecord(
+    val id: Long,
+    val threadId: Long,
+    val address: String?,
+    val body: String?,
+    val timestampMillis: Long,
+    val subscriptionId: Int?,
+    val type: Int,
+    val deliveryStatus: Int,
+)
+
+internal data class SmsPartIntents(val sent: PendingIntent, val delivered: PendingIntent?)
+internal data class NativeSmsSubmission(val rowId: Long, val partCount: Int)
+
+/**
+ * Telephony provider adapter for a future complete default-messaging integration.
+ * Role qualification and inbound receivers stay outside this adapter.
+ */
+internal class NativeSms(context: Context) {
+    private val app = context.applicationContext
+    private val resolver = app.contentResolver
+
+    fun hasRole(): Boolean = app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
+        app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+
+    fun history(threadId: Long, limit: Int = 100): List<NativeSmsRecord> {
+        require(threadId >= 0 && limit in 1..500)
+        checkAccess(Manifest.permission.READ_SMS)
+        val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID, Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.SUBSCRIPTION_ID,
+            Telephony.Sms.TYPE, Telephony.Sms.STATUS)
+        val records = resolver.query(Telephony.Sms.CONTENT_URI, projection, "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(threadId.toString()), "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC")?.use { rows ->
+            buildList<NativeSmsRecord> {
+                while (size < limit && rows.moveToNext()) {
+                    add(NativeSmsRecord(rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
+                        rows.getLong(4), rows.getInt(5).takeIf { !rows.isNull(5) && SubscriptionManager.isValidSubscriptionId(it) },
+                        rows.getInt(6), rows.getInt(7)))
+                }
+            }
+        } ?: error("The Android SMS provider could not return this conversation.")
+        checkAccess(Manifest.permission.READ_SMS)
+        return records
+    }
+
+    fun persistDelivery(intent: Intent, receivedAtMillis: Long): Uri? {
+        if (intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return null
+        require(receivedAtMillis >= 0)
+        checkAccess(Manifest.permission.RECEIVE_SMS)
+        val subscriptionId = deliveredSubscription(intent)
+        val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent).orEmpty().map { message ->
+            NativeSmsPart(message?.displayOriginatingAddress, message?.displayMessageBody,
+                message?.timestampMillis ?: -1)
+        }
+        val message = assembleIncomingSms(parts, subscriptionId) ?: return null
+        checkAccess(Manifest.permission.RECEIVE_SMS)
+        return checkNotNull(resolver.insert(Telephony.Sms.Inbox.CONTENT_URI, ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, message.sender)
+            put(Telephony.Sms.BODY, message.body)
+            put(Telephony.Sms.DATE, receivedAtMillis)
+            put(Telephony.Sms.DATE_SENT, message.sentAtMillis)
+            put(Telephony.Sms.READ, 0)
+            put(Telephony.Sms.SEEN, 0)
+            message.subscriptionId?.let { put(Telephony.Sms.SUBSCRIPTION_ID, it) }
+        }))
+    }
+
+    /**
+     * Builds one outbox row and hands each SMS part to the selected SIM.
+     * Callers supply explicit per-part callback intents and aggregate their results.
+     */
+    fun send(
+        draft: NativeSmsDraft,
+        queuedAtMillis: Long,
+        callbackIntents: (NativeSmsSubmission) -> List<SmsPartIntents>,
+    ): NativeSmsSubmission {
+        require(queuedAtMillis >= 0)
+        checkAccess(Manifest.permission.SEND_SMS)
+        val manager = checkNotNull(app.getSystemService(SmsManager::class.java))
+            .createForSubscriptionId(draft.subscriptionId)
+        val parts = manager.divideMessage(draft.body)
+        check(parts.isNotEmpty())
+        val row = checkNotNull(resolver.insert(Telephony.Sms.Outbox.CONTENT_URI, ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, draft.recipient)
+            put(Telephony.Sms.BODY, draft.body)
+            put(Telephony.Sms.DATE, queuedAtMillis)
+            put(Telephony.Sms.READ, 1)
+            put(Telephony.Sms.SEEN, 1)
+            put(Telephony.Sms.SUBSCRIPTION_ID, draft.subscriptionId)
+        }))
+        val submission = NativeSmsSubmission(ContentUris.parseId(row), parts.size)
+        val callbacks = try {
+            callbackIntents(submission).also { intents ->
+                require(intents.size == parts.size && intents.map { it.sent }.distinct().size == parts.size)
+                val delivered = intents.mapNotNull { it.delivered }
+                require(delivered.size == delivered.distinct().size)
+                checkAccess(Manifest.permission.SEND_SMS)
+            }
+        } catch (failure: RuntimeException) {
+            runCatching { finishSubmission(submission.rowId, sent = false) }
+            throw failure
+        }
+        // A synchronous transport exception may follow submission. Keep the outbox row
+        // visible for reconciliation and leave any retry to the authenticated sender.
+        if (parts.size == 1) {
+            manager.sendTextMessage(draft.recipient, null, parts.single(), callbacks.single().sent,
+                callbacks.single().delivered)
+        } else {
+            manager.sendMultipartTextMessage(draft.recipient, null, parts, ArrayList(callbacks.map { it.sent }),
+                ArrayList(callbacks.map { it.delivered }))
+        }
+        return submission
+    }
+
+    fun finishSubmission(rowId: Long, sent: Boolean) {
+        require(rowId >= 0)
+        checkAccess(Manifest.permission.SEND_SMS)
+        resolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, rowId), ContentValues().apply {
+            put(Telephony.Sms.TYPE, if (sent) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED)
+        }, "${Telephony.Sms.TYPE} = ?", arrayOf(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString()))
+    }
+
+    @Suppress("DEPRECATION") // Android vendors may supply either Integer or Long for the legacy extra.
+    private fun deliveredSubscription(intent: Intent): Int? {
+        val extras = intent.extras ?: return null
+        return listOf(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, "subscription").firstNotNullOfOrNull { key ->
+            when (val value = extras.get(key)) {
+                is Int -> value
+                is Long -> value.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.toInt()
+                else -> null
+            }?.takeIf(SubscriptionManager::isValidSubscriptionId)
+        }
+    }
+
+    private fun checkAccess(permission: String) {
+        check(hasRole() && app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            "Android SMS access is unavailable."
+        }
+    }
+}
