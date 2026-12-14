@@ -106,9 +106,17 @@ elif [[ "${NOVAOS105_COMPANION_RECHECK:-false}" == true ]]; then
         "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation"
         "$working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift"
     )
-elif [[ "${NOVAOS105_PARKED_RETURN_RECHECK:-false}" == true ]]; then
+elif [[ "${NOVAOS105_CERTIFICATION_FIXTURE_RECHECK:-false}" == true ]]; then
     verify_native_role=false
-    tests=("uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation")
+    tests=(
+        "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation"
+        "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest#aDraftRequiresSeparateReviewAndExplicitPhoneAppHandoff"
+        "uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy70Test#deviceCredentialAuthorisesOnlyTheWorkspacePause"
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#panicWhileArchiveProviderReadIsActiveCancelsAndPreventsReportPublication"
+        "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverEnteringSanctuaryClearsChatAndDismissesCloudConsent"
+        "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable"
+        "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear"
+    )
 elif [[ "${NOVAOS105_ROUTING_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(

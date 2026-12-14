@@ -89,6 +89,20 @@ class WaveBNavigationTest {
                 val dashboard = compose.onNodeWithTag("driving-home")
                 compose.waitUntil(10_000) { !dashboard.isDisplayed() }
                 val workingActions = compose.onAllNodesWithTag("enter-driving-mode")
+                val settings = compose.onNodeWithContentDescription("Launcher settings")
+                val systems = compose.onNodeWithText("NovaOS systems")
+                val hub = compose.onNodeWithTag("novaos-systems-hub")
+                compose.waitUntil(10_000) {
+                    workingActions.fetchSemanticsNodes().isNotEmpty() ||
+                        hub.isDisplayed() || settings.isDisplayed() || systems.isDisplayed()
+                }
+                if (workingActions.fetchSemanticsNodes().isEmpty()) {
+                    if (!hub.isDisplayed()) {
+                        if (settings.isDisplayed()) settings.performClick()
+                        systems.assertIsDisplayed().performClick()
+                    }
+                    compose.onNodeWithText("Working Mode").assertIsDisplayed().performClick()
+                }
                 compose.waitUntil(10_000) { workingActions.fetchSemanticsNodes().isNotEmpty() }
                 driving.performScrollTo().assertIsDisplayed()
             }
