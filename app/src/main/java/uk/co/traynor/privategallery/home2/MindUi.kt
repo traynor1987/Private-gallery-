@@ -23,14 +23,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.text.DateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
+import uk.co.traynor.privategallery.novaos2.NovaSystemSection
 
 @Composable internal fun MindScreen(data:MindData,profile:String,audio:MindAudio,initial:String,launchToken:Int,onHome:()->Unit,onSanctuary:()->Unit){
  var page by remember{mutableStateOf(initial)}
  var appliedToken by remember{mutableIntStateOf(-1)}
  LaunchedEffect(launchToken){if(appliedToken!=launchToken){page=initial;appliedToken=launchToken}}
  Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("nova-mind")){
-  PreviewHeader(if(page=="home")"Nova Mind"else when(page){"breathing"->"Breathe";"grounding"->"Find your ground";"sounds"->"Calm sounds";"mood"->"How are you?";else->"Private journal"},"Your space. Your pace.",onBack={if(page=="home")onHome()else page="home"})
+  val title = when (page) {
+   "home" -> "Nova Mind"
+   "breathing" -> "Breathe"
+   "grounding" -> "Find your ground"
+   "sounds" -> "Calm sounds"
+   "mood" -> "How are you?"
+   "weekly" -> "Weekly review"
+   else -> "Private journal"
+  }
+  PreviewHeader(title, "Your space. Your pace.", onBack = { if (page == "home") onHome() else page = "home" })
   Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
    when(page){
     "home"->{
@@ -40,6 +53,9 @@ import java.util.Date
       Button(onClick={page=data.preferred},modifier=Modifier.fillMaxWidth().testTag("calm-now")){Icon(Icons.Default.Spa,null);Text("Calm Now",Modifier.padding(start=10.dp))}
      }}
      listOf("breathing" to "Guided breathing","grounding" to "Grounding","sounds" to "Calm sounds","mood" to "Optional mood check-in","journal" to "Private journal").forEach{(id,title)->OutlinedButton(onClick={page=id},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp).testTag("mind-$id")){Text(title)}}
+     if (profile == "primary" && data.canManagePrimaryEntries()) {
+      OutlinedButton(onClick = { page = "weekly" }, modifier = Modifier.fillMaxWidth()) { Text("Weekly review") }
+     }
      OutlinedButton(onClick=onSanctuary,modifier=Modifier.fillMaxWidth()){Text("Enter Nova Sanctuary")}
      Text("Calm Now opens",style=MaterialTheme.typography.labelLarge)
      Row{FilterChip(data.preferred=="breathing",{data.prefer("breathing")},label={Text("Breathing")});Spacer(Modifier.width(12.dp));FilterChip(data.preferred=="grounding",{data.prefer("grounding")},label={Text("Grounding")})}
@@ -50,11 +66,49 @@ import java.util.Date
     "sounds"->CalmSounds(audio)
     "mood"->MindEntries(data,profile,false)
     "journal"->MindEntries(data,profile,true)
+    "weekly"->if (profile == "primary" && data.canManagePrimaryEntries()) MindWeeklyReview(data)
    }
    data.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
    Spacer(Modifier.height(24.dp))
   }
  }
+}
+
+@Composable
+private fun MindWeeklyReview(data: MindData) {
+ var confirming by remember { mutableStateOf(false) }
+ var removed by remember { mutableStateOf(false) }
+ val zone = ZoneId.systemDefault()
+ val today = LocalDate.now(zone)
+ val entries = remember(data, data.revision) { data.entries("primary") }
+ val moodDays = remember(entries, today, zone) {
+  entries.asSequence().filter { !it.journal }
+   .map { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+   .filter { it in today.minusDays(6)..today }.distinct().count()
+ }
+ NovaSystemSection("Last seven days") {
+  Text(if (data.error?.startsWith("Unable to read") == true) "Mood check-in days unavailable."
+   else "Mood check-in days · $moodDays of 7")
+ }
+ NovaSystemSection("Primary Mind data") {
+  if (removed) Text("Mood and journal entries deleted from Primary Space.")
+  OutlinedButton(
+   enabled = entries.isNotEmpty(),
+   onClick = { confirming = true },
+  ) { Text("Delete mood and journal entries") }
+ }
+ if (confirming) PanicHomeAlertDialog(
+  onDismissRequest = { confirming = false },
+  title = { Text("Delete Primary mood and journal entries?") },
+  text = { Text("This permanently deletes the entries from Primary Space. Earlier archives may contain copies.") },
+  confirmButton = {
+   TextButton(onClick = {
+    removed = data.deletePrimaryEntries()
+    confirming = false
+   }) { Text("Delete entries") }
+  },
+  dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep entries") } },
+ )
 }
 
 @Composable internal fun BreathingExercise(){

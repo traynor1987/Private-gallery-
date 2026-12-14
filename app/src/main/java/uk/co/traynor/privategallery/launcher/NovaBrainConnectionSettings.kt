@@ -116,44 +116,44 @@ private fun NovaProviderConnectionCard(
             }, Modifier.testTag("nova-brain-status"), style = MaterialTheme.typography.titleMedium)
             if (status.phase !in setOf(BrainConnectionPhase.DISCONNECTED, BrainConnectionPhase.CHECKING)) Text(status.message)
             if (provider == AssistantProvider.NOVA_BRAIN) {
-            Text("Backend environment: " + (lastAuthenticated?.let { if (it.staging) "Staging" else "Production configuration" } ?: "Not yet verified"), Modifier.testTag("nova-brain-environment"))
-            Text("Last successful authenticated connection: " + (lastAuthenticated?.at?.let {
-                java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(it))
-            } ?: "Never"), Modifier.testTag("nova-brain-last-authenticated"))
-            if (lastAuthenticated != null) Text("Environment and server analysis below describe that authenticated response, not a live deployment inspection.", style = MaterialTheme.typography.bodySmall)
-            Text(if (status.phase == BrainConnectionPhase.CONNECTED) "Offline fallback: Ready · local protection remains available" else "Offline mode: Active · local protection remains available", Modifier.testTag("nova-brain-offline"))
-            Text("Cloud analysis: " + (lastAuthenticated?.let { if (it.analysisEnabled) "Server reports available · owner consent still required" else "Disabled by server" } ?: "Not verified"), Modifier.testTag("nova-brain-analysis"))
-            Text("Automatic Cloud Teacher: Off · connection tests do not activate paid analysis")
-            status.cloudStatus?.lines()?.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("Data sharing: No automatic messages, evidence or private feedback uploads", Modifier.testTag("nova-brain-privacy"))
-            Text("Guardian and Evidence Locker remain local-first. Their existing optional cloud requests require a reviewed excerpt and explicit consent. Sanctuary works offline.")
-            Text("Connection tests send only your access token to the status endpoint. Local Knowledge evaluation is separate from backend connectivity.")
-            if (configured) Text("HTTPS backend configured")
-            if (status.phase == BrainConnectionPhase.CHECKING) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(modifier = Modifier.weight(1f), enabled = !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = { if (canUse()) { origin = configuredOrigin; token = ""; setup = true } }) { Text(if (configured) "Configure" else "Connect") }
-                TextButton(modifier = Modifier.weight(1f), enabled = configured && !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = {
-                    if (!canUse()) return@TextButton
-                    val ticket = ++revision
-                    status = BrainConnectionStatus(BrainConnectionPhase.CHECKING, "Checking HTTPS and authentication…")
-                    pending = scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            try {
-                                val saved = store.read()
-                                if (saved == null) BrainConnectionStatus() to null else {
-                                    val checked = connection.check(saved) { !isActive }
-                                    ensureActive()
-                                    val receipt = if (checked.phase == BrainConnectionPhase.CONNECTED) store.rememberAuthenticated(saved, checked, clock()) else null
-                                    if (checked.phase == BrainConnectionPhase.CONNECTED && receipt == null) BrainConnectionStatus(BrainConnectionPhase.DISCONNECTED, "Configuration changed · test the current connection again") to null
-                                    else checked to receipt
-                                }
-                            } catch (cancelled: CancellationException) { throw cancelled }
-                            catch (_: Exception) { BrainConnectionStatus(BrainConnectionPhase.ERROR, "Secure connection configuration unavailable · configure or retry. Local processing continues.") to null }
+                Text("Backend environment: " + (lastAuthenticated?.let { if (it.staging) "Staging" else "Production configuration" } ?: "Not yet verified"), Modifier.testTag("nova-brain-environment"))
+                Text("Last successful authenticated connection: " + (lastAuthenticated?.at?.let {
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date.from(it))
+                } ?: "Never"), Modifier.testTag("nova-brain-last-authenticated"))
+                if (lastAuthenticated != null) Text("Environment and server analysis below describe that authenticated response, not a live deployment inspection.", style = MaterialTheme.typography.bodySmall)
+                Text(if (status.phase == BrainConnectionPhase.CONNECTED) "Offline fallback: Ready · local protection remains available" else "Offline mode: Active · local protection remains available", Modifier.testTag("nova-brain-offline"))
+                Text("Cloud analysis: " + (lastAuthenticated?.let { if (it.analysisEnabled) "Server reports available · owner consent still required" else "Disabled by server" } ?: "Not verified"), Modifier.testTag("nova-brain-analysis"))
+                Text("Automatic Cloud Teacher: Off · connection tests do not activate paid analysis")
+                status.cloudStatus?.lines()?.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("Data sharing: No automatic messages, evidence or private feedback uploads", Modifier.testTag("nova-brain-privacy"))
+                Text("Guardian and Evidence Locker remain local-first. Their existing optional cloud requests require a reviewed excerpt and explicit consent. Sanctuary works offline.")
+                Text("Connection tests send only your access token to the status endpoint. Local Knowledge evaluation is separate from backend connectivity.")
+                if (configured) Text("HTTPS backend configured")
+                if (status.phase == BrainConnectionPhase.CHECKING) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = { if (canUse()) { origin = configuredOrigin; token = ""; setup = true } }) { Text(if (configured) "Configure" else "Connect") }
+                    TextButton(modifier = Modifier.weight(1f), enabled = configured && !saving && status.phase != BrainConnectionPhase.CHECKING, onClick = {
+                        if (!canUse()) return@TextButton
+                        val ticket = ++revision
+                        status = BrainConnectionStatus(BrainConnectionPhase.CHECKING, "Checking HTTPS and authentication…")
+                        pending = scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                try {
+                                    val saved = store.read()
+                                    if (saved == null) BrainConnectionStatus() to null else {
+                                        val checked = connection.check(saved) { !isActive }
+                                        ensureActive()
+                                        val receipt = if (checked.phase == BrainConnectionPhase.CONNECTED) store.rememberAuthenticated(saved, checked, clock()) else null
+                                        if (checked.phase == BrainConnectionPhase.CONNECTED && receipt == null) BrainConnectionStatus(BrainConnectionPhase.DISCONNECTED, "Configuration changed · test the current connection again") to null
+                                        else checked to receipt
+                                    }
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { BrainConnectionStatus(BrainConnectionPhase.ERROR, "Secure connection configuration unavailable · configure or retry. Local processing continues.") to null }
+                            }
+                            if (ticket == revision && canUse()) { status = result.first; result.second?.let { lastAuthenticated = it } }
                         }
-                        if (ticket == revision && canUse()) { status = result.first; result.second?.let { lastAuthenticated = it } }
-                    }
-                }) { Text("Test connection") }
-            }
+                    }) { Text("Test connection") }
+                }
             } else {
                 Text(if (configured) "HTTPS gateway configured" else "No gateway configured")
                 OutlinedButton(enabled = !saving, onClick = {
@@ -184,7 +184,7 @@ private fun NovaProviderConnectionCard(
                     }
                     if (canUse() && AssistantProviderSelection(context).current() == provider) assistantStatus = result
                 }
-            }) { Text("Test assistant route") }
+            }) { Text(if (provider == AssistantProvider.OPENAI_GATEWAY) "Test connection" else "Test assistant route") }
             assistantStatus?.let { Text(it, Modifier.testTag("nova-assistant-status")) }
             message?.let { Text(it) }
         }
