@@ -84,6 +84,7 @@ internal fun WhatsUpScreen(
     opened: Set<String>,
     routing: GuardianAlertRouting,
     onSelect: (WhatsUpConversationEntry) -> Unit,
+    onComposeSms: () -> Unit,
     onBack: () -> Unit,
     onVisible: (Set<String>) -> Unit,
     onView: (GuardianInboxRow) -> Unit,
@@ -165,6 +166,7 @@ internal fun WhatsUpScreen(
                         onSelect(entry)
                     },
                     trusted = trusted, showOverview = showOverview,
+                    onComposeSms = onComposeSms,
                     onOverview = { overview ->
                         selectedOverview = overview
                         display.edit().putBoolean("last_overview", overview).apply()
@@ -231,6 +233,7 @@ private fun WhatsUpList(
     showOverview: Boolean,
     onOverview: (Boolean) -> Unit,
     onSettings: () -> Unit,
+    onComposeSms: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -267,6 +270,9 @@ private fun WhatsUpList(
                 if (!showOverview) IconButton(onClick = { query = if (query == null) "" else null }) {
                     if (query == null) Icon(Icons.Outlined.Search, "Search conversations")
                     else Icon(Icons.Outlined.Close, "Close search")
+                }
+                if (!showOverview && selectedThread == null) {
+                    IconButton(onClick = onComposeSms) { Icon(Icons.Outlined.Edit, "Send SMS") }
                 }
                 IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "What’s Up settings") }
             }

@@ -71,6 +71,7 @@ internal class NativeSms(context: Context) {
     fun history(threadId: Long, limit: Int = 100): List<NativeSmsRecord> {
         require(threadId >= 0 && limit in 1..500)
         checkAccess(Manifest.permission.READ_SMS)
+        NativeSmsReceipts(app).reconcile()
         val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID, Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.SUBSCRIPTION_ID,
             Telephony.Sms.TYPE, Telephony.Sms.STATUS)
@@ -110,39 +111,30 @@ internal class NativeSms(context: Context) {
         }))
     }
 
-    /**
-     * Builds one outbox row and hands each SMS part to the selected SIM.
-     * Callers supply explicit per-part callback intents and aggregate their results.
-     */
-    fun send(
-        draft: NativeSmsDraft,
-        queuedAtMillis: Long,
-        callbackIntents: (NativeSmsSubmission) -> List<SmsPartIntents>,
-    ): NativeSmsSubmission {
+    /** Builds one outbox row and submits SMS on the explicit subscription. */
+    fun send(draft: NativeSmsDraft, queuedAtMillis: Long): NativeSmsSubmission {
         require(queuedAtMillis >= 0)
         checkAccess(Manifest.permission.SEND_SMS)
         val manager = checkNotNull(app.getSystemService(SmsManager::class.java))
             .createForSubscriptionId(draft.subscriptionId)
         val parts = manager.divideMessage(draft.body)
-        check(parts.isNotEmpty())
+        check(parts.size in 1..32) { "SMS exceeds the supported part count." }
         val row = checkNotNull(resolver.insert(Telephony.Sms.Outbox.CONTENT_URI, ContentValues().apply {
             put(Telephony.Sms.ADDRESS, draft.recipient)
             put(Telephony.Sms.BODY, draft.body)
             put(Telephony.Sms.DATE, queuedAtMillis)
+            put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_PENDING)
             put(Telephony.Sms.READ, 1)
             put(Telephony.Sms.SEEN, 1)
             put(Telephony.Sms.SUBSCRIPTION_ID, draft.subscriptionId)
         }))
         val submission = NativeSmsSubmission(ContentUris.parseId(row), parts.size)
         val callbacks = try {
-            callbackIntents(submission).also { intents ->
-                require(intents.size == parts.size && intents.map { it.sent }.distinct().size == parts.size)
-                val delivered = intents.mapNotNull { it.delivered }
-                require(delivered.size == delivered.distinct().size)
+            NativeSmsReceipts(app).callbacks(submission, queuedAtMillis, draft.subscriptionId).also {
                 checkAccess(Manifest.permission.SEND_SMS)
             }
         } catch (failure: RuntimeException) {
-            runCatching { finishSubmission(submission.rowId, sent = false) }
+            runCatching { markUnsubmitted(submission.rowId) }
             throw failure
         }
         // A synchronous transport exception may follow submission. Keep the outbox row
@@ -157,11 +149,37 @@ internal class NativeSms(context: Context) {
         return submission
     }
 
-    fun finishSubmission(rowId: Long, sent: Boolean) {
+    internal fun projectReceipts(row: SmsReceiptRow): Boolean {
+        if (app.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED || !hasRole()) {
+            return false
+        }
+        val values = ContentValues().apply {
+            when (row.progress.submission) {
+                SmsReceiptState.ACCEPTED -> put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                SmsReceiptState.FAILED -> put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED)
+                SmsReceiptState.WAITING -> Unit
+            }
+            val status = when (row.progress.delivery) {
+                SmsReceiptState.ACCEPTED -> Telephony.Sms.STATUS_COMPLETE
+                SmsReceiptState.FAILED -> Telephony.Sms.STATUS_FAILED
+                SmsReceiptState.WAITING -> Telephony.Sms.STATUS_PENDING
+            }
+            put(Telephony.Sms.STATUS, status)
+        }
+        val selection = "${Telephony.Sms.DATE} = ? AND ${Telephony.Sms.SUBSCRIPTION_ID} = ? AND " +
+            "${Telephony.Sms.TYPE} IN (?, ?, ?)"
+        val args = arrayOf(row.queuedAtMillis.toString(), row.subscriptionId.toString(),
+            Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString(), Telephony.Sms.MESSAGE_TYPE_SENT.toString(),
+            Telephony.Sms.MESSAGE_TYPE_FAILED.toString())
+        return resolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, row.rowId), values, selection, args) == 1
+    }
+
+    private fun markUnsubmitted(rowId: Long) {
         require(rowId >= 0)
         checkAccess(Manifest.permission.SEND_SMS)
         resolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, rowId), ContentValues().apply {
-            put(Telephony.Sms.TYPE, if (sent) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED)
+            put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED)
+            put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_FAILED)
         }, "${Telephony.Sms.TYPE} = ?", arrayOf(Telephony.Sms.MESSAGE_TYPE_OUTBOX.toString()))
     }
 

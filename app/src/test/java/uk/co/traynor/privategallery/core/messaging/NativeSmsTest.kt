@@ -16,4 +16,32 @@ class NativeSmsTest {
         assertNull(assembleIncomingSms(listOf(first.copy(sender = null)), 2))
         assertNull(assembleIncomingSms(emptyList(), null))
     }
+
+    @Test fun deliveryWaitsForSubmissionAndEveryPart() {
+        val start = SmsReceiptProgress("00", "00")
+        val early = start.record(1, delivery = true, SmsReceiptState.ACCEPTED)
+        assertEquals(SmsReceiptState.WAITING, early.delivery)
+        val submitted = early.record(0, delivery = false, SmsReceiptState.ACCEPTED)
+            .record(1, delivery = false, SmsReceiptState.ACCEPTED)
+        assertEquals(SmsReceiptState.ACCEPTED, submitted.submission)
+        assertEquals(SmsReceiptState.WAITING, submitted.delivery)
+        val delivered = submitted.record(0, delivery = true, SmsReceiptState.ACCEPTED)
+        assertEquals(SmsReceiptState.ACCEPTED, delivered.delivery)
+        assertEquals(delivered, delivered.record(0, delivery = true, SmsReceiptState.FAILED))
+        assertEquals(delivered, delivered.record(2, delivery = true, SmsReceiptState.FAILED))
+    }
+
+    @Test fun terminalFailuresAreKeptAndTemporaryCarrierReportsRemainUnconfirmed() {
+        val failed = SmsReceiptProgress("00", "00").record(0, delivery = false, SmsReceiptState.FAILED)
+        assertEquals(SmsReceiptState.FAILED, failed.submission)
+        assertEquals(SmsReceiptState.FAILED, failed.delivery)
+        assertEquals(failed, failed.record(0, delivery = false, SmsReceiptState.ACCEPTED))
+        assertEquals(SmsReceiptState.ACCEPTED, smsCarrierState("3gpp", 0))
+        assertEquals(SmsReceiptState.FAILED, smsCarrierState("3gpp", 64))
+        assertNull(smsCarrierState("3gpp", 1))
+        assertNull(smsCarrierState("3gpp", 32))
+        assertNull(smsCarrierState("3gpp2", 2 shl 24))
+        assertEquals(SmsReceiptState.FAILED, smsCarrierState("3gpp2", 3 shl 24))
+        assertNull(smsCarrierState("unsupported", 0))
+    }
 }
