@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
+[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/development/novaos-build105 ]]
+[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+
+out=app/build/build105-focused
+apk=app/build/outputs/apk/debug/app-debug.apk
+test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+app=uk.co.traynor.privategallery.hiddenprototype
+pictures="/sdcard/Android/media/$app/additional_test_output"
+mkdir -p "$out/screens"
+bash scripts/verify_android17_device.sh "$out"
+"${ANDROID_HOME:?}/build-tools/36.0.0/aapt" dump badging "$apk" > "$out/debug-apk-badging.txt"
+grep -Fq "package: name='$app' versionCode='105' versionName='2.4.0-TEST-ONLY'" "$out/debug-apk-badging.txt"
+grep -Fxq application-debuggable "$out/debug-apk-badging.txt"
+sha256sum "$apk" "$test_apk" > "$out/debug-inputs.sha256"
+
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb install -t "$apk"
+adb install -t "$test_apk"
+
+launcher=uk.co.traynor.privategallery.launcher
+working=uk.co.traynor.privategallery.novaos2.working
+tests=(
+    "$launcher.LauncherSanctuaryControls70Test"
+    "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
+    "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
+    "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
+    "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
+    "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
+    "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
+    "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
+)
+filter=$(IFS=,; printf '%s' "${tests[*]}")
+runner_status=0
+adb shell am instrument -w -e class "$filter" \
+    -e novaosBuild101Preview true -e novaosBuild102Preview true \
+    -e additionalTestOutputDir "$pictures" \
+    "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.log" || runner_status=$?
+adb pull "$pictures/." "$out/screens/" || true
+sha256sum --check "$out/debug-inputs.sha256"
+
+((runner_status == 0))
+grep -Eq '^OK \([1-9][0-9]* tests?\)' "$out/instrumentation.log"
+find "$out/screens" -type f -name '*.png' -print -quit | grep -q .
