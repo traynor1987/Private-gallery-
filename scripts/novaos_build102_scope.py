@@ -17,6 +17,16 @@ BUILD105_ACCEPTED = "1faeb829909ff4bf0b7f2efa913974633f9bc980"
 BUILD105_TREE = "6bc4ac9111fe49b517516fcfab15896e77e0e22b"
 BUILD105_CANDIDATE = "448ce1aa9e84b2e7e0991463cf2ea8c9511355be"
 BUILD105_CANDIDATE_TREE = "3f4dbfb5e4244a50510deee9c436333f2b0f2c83"
+BUILD105_TEST_SOURCE = "0c7226be1d141798f199498d6cbc69e2ec55baea"
+BUILD105_TEST_TREE = "9ea32ae73117541117b0a43e32000808e0600167"
+BUILD105_TEST_ONLY = {
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/messaging/WhatsUpSmsComposerTest.kt",
+    "app/src/androidTest/java/uk/co/traynor/privategallery/intelligence/IntelligenceLauncherUiTest.kt",
+    "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaWaveAIntegrationTest.kt",
+    "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/WaveBNavigationTest.kt",
+    "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/working/WorkingModeUiTest.kt",
+}
+ANDROID_BUILD_INPUTS = ("app", "gradle", "gradlew", "gradlew.bat", "gradle.properties", "*.gradle.kts")
 BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE, 104: BUILD103_SOURCE, 105: BUILD104_SOURCE}
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 MANIFEST = Path("docs/novaos2/review/build102-protected-scope.json")
@@ -34,8 +44,14 @@ def verify_build105_product(repo):
     require(git(repo, "rev-parse", BUILD105_CANDIDATE + "^{tree}").decode().strip() == BUILD105_CANDIDATE_TREE
             and git(repo, "merge-base", BUILD105_ACCEPTED, BUILD105_CANDIDATE).decode().strip() == BUILD105_ACCEPTED,
             "Build 105 authentication correction is outside the accepted source history")
-    require(not git(repo, "diff", "--name-only", BUILD105_CANDIDATE, "HEAD", "--",
-                    "app", "gradle", "gradlew", "gradlew.bat", "gradle.properties", "*.gradle.kts"),
+    require(git(repo, "rev-parse", BUILD105_TEST_SOURCE + "^{tree}").decode().strip() == BUILD105_TEST_TREE
+            and git(repo, "merge-base", BUILD105_CANDIDATE, BUILD105_TEST_SOURCE).decode().strip() == BUILD105_CANDIDATE,
+            "Build 105 companion fixtures are outside the corrected source history")
+    fixture_changes = git(repo, "diff", "--name-only", BUILD105_CANDIDATE, BUILD105_TEST_SOURCE,
+                          "--", *ANDROID_BUILD_INPUTS).decode().splitlines()
+    require(set(fixture_changes) == BUILD105_TEST_ONLY,
+            "Build 105 companion fixture repair changes inputs outside the pinned Android tests")
+    require(not git(repo, "diff", "--name-only", BUILD105_TEST_SOURCE, "HEAD", "--", *ANDROID_BUILD_INPUTS),
             "Build 105 certification changes the corrected product or Android test source")
 
 

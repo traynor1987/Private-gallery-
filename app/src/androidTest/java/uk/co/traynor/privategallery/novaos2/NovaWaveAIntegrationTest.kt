@@ -63,7 +63,10 @@ class NovaWaveAIntegrationTest {
         val launcher = mutableStateOf(initial.copy(appearance = initial.appearance.copy(theme = LauncherTheme.LIGHT)))
         show(mutableStateOf(375), launcher, protected)
         assertEquals(
-            setOf(NovaSystemId.THEMES, NovaSystemId.WORKING, NovaSystemId.CONTROL, NovaSystemId.DESKTOP),
+            setOf(
+                NovaSystemId.THEMES, NovaSystemId.WORKING, NovaSystemId.CONTROL, NovaSystemId.DESKTOP,
+                NovaSystemId.HEALTH, NovaSystemId.UTILITIES,
+            ),
             novaSystemFeatures.map { it.id }.toSet(),
         )
 

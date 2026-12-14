@@ -72,7 +72,8 @@ class WorkingModeUiTest {
         val persisted = NovaSystemConfig(compose.activity, "working-mode")
         persisted.clear()
         try {
-            show()
+            var phoneOpened = false
+            show(emergencyPhone = { phoneOpened = true })
             val start = compose.onNodeWithTag("start-working-shift")
             compose.waitUntil(10_000) { start.isDisplayed() }
             start.performClick()
@@ -87,12 +88,13 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Work apps").assertDoesNotExist()
             compose.onNodeWithText("Shift Tracker summary").assertDoesNotExist()
             captureNovaSystem("working-cover-driving")
-            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
-            compose.onNodeWithText("What’s Up").assertIsDisplayed()
-            compose.onNodeWithText("Samsung Internet").assertIsDisplayed()
-            compose.onNodeWithText("ChatGPT").assertIsDisplayed()
+            // This host exercises the embedded Working Mode fallback. The standalone
+            // dashboard tests check every Communication control on each display.
+            compose.onNodeWithText("Emergency phone").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performClick()
+            compose.runOnIdle { assertTrue(phoneOpened) }
 
-            compose.onNodeWithText("Leave Driving Mode").performClick()
+            compose.onNodeWithText("Leave Driving Mode").performScrollTo().assertIsDisplayed().performClick()
             compose.onNodeWithText("I’m parked").performClick()
             compose.waitUntil(10_000) { enter.isDisplayed() }
             compose.onNodeWithText("End shift").performScrollTo().performClick()
