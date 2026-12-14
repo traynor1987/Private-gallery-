@@ -69,6 +69,7 @@ jobs:
           NOVAOS105_NATIVE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 native messaging integration') }}
           NOVAOS105_NATIVE_ROLE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 Android role hand-back') }}
           NOVAOS105_ROUTING_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 per-service notification routing') }}
+          NOVAOS105_BRANDED_NOTICE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 branded safe previews') }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'

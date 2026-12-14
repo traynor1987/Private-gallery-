@@ -391,7 +391,8 @@ class WhatsUpLauncherTest {
             check(prefs.edit().putBoolean("enabled", true).putBoolean("main", true).putBoolean("heads_up", false)
                 .putBoolean("alert_validated_preview", true).putString("alert_sender", "NAME")
                 .putString("alert_lock_screen", "FOLLOW").commit())
-            GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.GUARDIAN)
+            // Smart filtering makes the trusted-contact path responsible for a routine preview.
+            GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.SMART)
             GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.SMART)
             GuardianSafeNotifications.setWhatsAppBrand(context, GuardianWhatsAppBrand.WHATS_UP)
             assertFalse(GuardianSafeNotifications.whatsUpLockPreview(context))
