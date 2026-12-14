@@ -1,0 +1,110 @@
+package uk.co.traynor.privategallery.core.messaging
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Process
+import android.os.SystemClock
+import android.telephony.SmsManager
+import java.util.UUID
+
+/**
+ * Android's subscription-specific carrier API. It requires a live default-role and permission
+ * check, an explicit current authorization predicate, and the dedicated non-exported stage.
+ */
+internal class NativeMmsCarrier(context: Context) {
+    private val app = context.applicationContext
+    private val sms = NativeSms(app)
+
+    fun sendReviewed(
+        subscriptionId: Int,
+        recipients: List<String>,
+        reviewedText: String,
+        reviewedImages: List<NativeMmsImage>,
+        receipt: PendingIntent,
+        stillApproved: () -> Boolean,
+    ): NativeMmsStaging.Lease {
+        val allowed = { canTransfer(Manifest.permission.SEND_SMS) && stillApproved() }
+        val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
+        val pdu = encodeNativeMmsSendRequest(UUID.randomUUID().toString(),
+            recipients, reviewedText, reviewedImages, maximum)
+        val lease = try {
+            NativeMmsStaging.send(app, pdu, allowed)
+        } catch (failure: Exception) {
+            pdu.fill(0)
+            throw failure
+        }
+        return try {
+            checkActiveSubscription(subscriptionId)
+            check(allowed())
+            manager.sendMultimediaMessage(app, lease.uri, null, null, receipt)
+            lease
+        } catch (failure: Exception) {
+            lease.close()
+            throw failure
+        }
+    }
+
+    fun requestCarrierDownload(
+        subscriptionId: Int,
+        notice: NativeMmsNotice,
+        receivedElapsedMillis: Long,
+        receipt: PendingIntent,
+        stillApproved: () -> Boolean,
+    ): NativeMmsStaging.Lease {
+        val allowed = {
+            notice.isCurrent(receivedElapsedMillis, SystemClock.elapsedRealtime()) &&
+                canTransfer(Manifest.permission.RECEIVE_MMS) && stillApproved()
+        }
+        val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
+        require(notice.messageBytes <= maximum) { "This MMS exceeds the selected carrier’s size limit." }
+        val lease = NativeMmsStaging.download(app, maximum, allowed)
+        return try {
+            checkActiveSubscription(subscriptionId)
+            check(allowed())
+            manager.downloadMultimediaMessage(app, notice.contentLocation.toASCIIString(), lease.uri, null, receipt)
+            lease
+        } catch (failure: Exception) {
+            lease.close()
+            throw failure
+        }
+    }
+
+    private fun carrier(
+        subscriptionId: Int,
+        receipt: PendingIntent,
+        allowed: () -> Boolean,
+    ): Pair<SmsManager, Int> {
+        val provider = app.packageManager.resolveContentProvider(
+            "${app.packageName}.native-mms", PackageManager.ComponentInfoFlags.of(0),
+        )
+        check(provider?.enabled == true && !provider.exported && provider.grantUriPermissions &&
+            provider.packageName == app.packageName && provider.name == NativeMmsPduProvider::class.java.name) {
+            "Native carrier MMS is unavailable."
+        }
+        require(receipt.isBroadcast && receipt.creatorUid == Process.myUid() &&
+            receipt.creatorPackage == app.packageName)
+        check(allowed())
+        checkActiveSubscription(subscriptionId)
+        val manager = checkNotNull(app.getSystemService(SmsManager::class.java)).createForSubscriptionId(subscriptionId)
+        val carrier = manager.carrierConfigValues
+        check(carrier.getBoolean(SmsManager.MMS_CONFIG_MMS_ENABLED, false)) {
+            "The selected carrier does not support MMS."
+        }
+        val maximum = carrier.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 0)
+            .coerceAtMost(MAX_NATIVE_MMS_PDU_BYTES)
+        check(maximum > 0) { "The selected carrier’s MMS size limit is unavailable." }
+        check(allowed())
+        return manager to maximum
+    }
+
+    private fun canTransfer(permission: String): Boolean =
+        sms.hasRole() && app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun checkActiveSubscription(subscriptionId: Int) {
+        check(sms.activeSims().any { it.subscriptionId == subscriptionId }) {
+            "The selected SIM is no longer available."
+        }
+    }
+}

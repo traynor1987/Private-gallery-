@@ -92,6 +92,9 @@
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/sanctuary_accessibility_service" />
     </service>
     <receiver android:name=".core.messaging.NativeSmsReceiptReceiver" android:exported="false" />
+    <provider android:name=".core.messaging.NativeMmsPduProvider"
+        android:authorities="${applicationId}.native-mms" android:enabled="false"
+        android:exported="false" android:grantUriPermissions="true" />
     <receiver android:name=".launcher.GuardianReviewLaterReceiver" android:exported="false" />
     <receiver android:name=".core.sanctuary.SanctuaryDndCleanupReceiver" android:exported="false" />
     <receiver android:name=".home2.NovaReminderReceiver" android:exported="false">
