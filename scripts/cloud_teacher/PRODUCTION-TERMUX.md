@@ -167,13 +167,15 @@ NOVA_CLOUD_TEACHER_MODEL=gpt-6-luna
 NOVA_CLOUD_MAX_OUTPUT_TOKENS=1000
 NOVA_CLOUD_REASONING_EFFORT=low
 NOVA_CLOUD_MAX_REQUEST_MICRO_USD=211000
+NOVA_CLOUD_ANALYSIS_APPROVED=false
+NOVA_CLOUD_AUTOMATIC_APPROVED=false
 ```
 
-Keep the prior consent and automatic-upload settings. If paid analysis needs
-to stay paused, set `NOVA_CLOUD_ANALYSIS_APPROVED=false`. Leave the funded
-cycle ID, expiry, confirmed funds and cumulative spending caps as they were.
-The hosted status probe reports whether enough of the approved allowance
-remains for the new reservation.
+Start with paid analysis and automatic uploads off so an existing Guardian
+queue cannot spend before readiness is confirmed. Leave the funded cycle ID,
+expiry, confirmed funds and cumulative spending caps as they were. The hosted
+status probe reports whether enough of the approved allowance remains for the
+new reservation.
 
 ```bash
 cd "$nova105_checkout/scripts/cloud_teacher"
@@ -273,10 +275,19 @@ PY
 
 In NovaOS, select **Nova Brain Server** and use **Test assistant route**.
 That uses the existing saved production connection and does not transmit a
-message. A ready route and a funded allowance still require a separately
-approved Android test with fictional content to prove real provider output.
-A production test, if later approved, belongs to the production ledger.
-The 19 fictional development slots are untouched by all checks here.
+message. The route may authenticate while analysis is intentionally disabled.
+
+If the production ledger is current and can cover the reviewed reservation,
+enable manual paid analysis only when ready to run the approved fictional
+Android check. Set `NOVA_CLOUD_ANALYSIS_APPROVED=true`, keep
+`NOVA_CLOUD_AUTOMATIC_APPROVED=false`, and rerun the same `deploy.sh` command
+from step 3 against the same Compose project. In Build 105, test the route,
+send the approved fictional question and inspect the production reservation
+count afterward. If the test has an uncertain outcome, check the ledger
+before retrying. Restore an existing automatic-upload setting only after
+manual verification and confirmation that the owner's current consent covers
+that setting and model. The 19 fictional development slots belong to the
+separate development ledger.
 
 ## Roll back the server or proxy if needed
 

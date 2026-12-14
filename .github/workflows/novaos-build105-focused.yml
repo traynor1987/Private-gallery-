@@ -2,6 +2,18 @@ name: NovaOS Build 105 focused Android acceptance
 on:
   push:
     branches: [development/novaos-build105]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/scripts/**'
+      - 'scripts/run_novaos_build105_focused.sh'
+      - 'scripts/verify_android17_device.sh'
+      - 'scripts/verify_android17_sdk.py'
+      - 'scripts/prime_gradle95_ci.sh'
+      - 'scripts/novaos_security_shard_runtime.py'
 permissions:
   contents: read
 concurrency:

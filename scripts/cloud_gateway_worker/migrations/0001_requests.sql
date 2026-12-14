@@ -1,6 +1,7 @@
 CREATE TABLE assistant_requests (
   request_id TEXT PRIMARY KEY,
   reserved_at INTEGER NOT NULL,
+  completed_at INTEGER,
   reserved_micro_usd INTEGER NOT NULL CHECK (reserved_micro_usd > 0),
   outcome TEXT NOT NULL CHECK (outcome IN ('reserved', 'completed', 'uncertain'))
 );

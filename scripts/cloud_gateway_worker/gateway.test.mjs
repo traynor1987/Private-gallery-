@@ -21,7 +21,7 @@ function fixture(t, limits = {}) {
     CYCLE_LIMIT_MICRO_USD: "1000000", MONTHLY_LIMIT_MICRO_USD: "1000000", ...limits,
     LEDGER: {
       prepare(sql) {
-        return { async run() { return database.prepare(sql).run(); }, bind(...parameters) {
+        return { async run() { return database.prepare(sql).run(); }, async first() { return database.prepare(sql).get(); }, bind(...parameters) {
           const statement = database.prepare(sql);
           // D1 binds by ordinal. Node SQLite binds explicit ?N placeholders as names.
           const bindings = Object.fromEntries(parameters.map((value, index) => [String(index + 1), value]));
@@ -100,7 +100,7 @@ test("concurrent UUID replay and quota races reserve one paid request only", asy
   assert.equal(reply.budget.approved_requests_remaining, 0);
   assert.equal(calls(), 1);
   const row = database.prepare("SELECT * FROM assistant_requests").get();
-  assert.deepEqual(Object.keys(row).sort(), ["outcome", "request_id", "reserved_at", "reserved_micro_usd"]);
+  assert.deepEqual(Object.keys(row).sort(), ["completed_at", "outcome", "request_id", "reserved_at", "reserved_micro_usd"]);
   assert.equal(row.outcome, "completed");
   assert.equal((await send({ ...question(1), request_id: row.request_id })).status, 409);
 });
@@ -124,4 +124,21 @@ test("unexpected billing metadata halts new paid traffic across requests", async
   assert.equal((await (await send()).json()).budget.paid_requests_halted, true);
   assert.equal((await send(question(2))).status, 503);
   assert.equal(calls(), 1);
+});
+
+
+test("prior-month uncertain and in-flight reservations count until a known completion", async t => {
+  const { send, database } = fixture(t, { MONTHLY_LIMIT_MICRO_USD: "600000" });
+  const calls = upstream(t);
+  const insert = database.prepare(
+    "INSERT INTO assistant_requests (request_id, reserved_at, completed_at, reserved_micro_usd, outcome) VALUES (?, ?, ?, ?, ?)",
+  );
+  const previousMonth = Date.UTC(2001, 0, 1);
+  insert.run("old-complete", previousMonth, previousMonth, 264000, "completed");
+  insert.run("old-uncertain", previousMonth, null, 264000, "uncertain");
+  insert.run("old-in-flight", previousMonth, null, 264000, "reserved");
+  const available = await (await send()).json();
+  assert.equal(available.budget.monthly_exposure_micro_usd, 528000);
+  assert.equal((await send(question(1))).status, 402);
+  assert.equal(calls(), 0);
 });

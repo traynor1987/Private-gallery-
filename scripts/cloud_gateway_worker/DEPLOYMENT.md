@@ -16,24 +16,25 @@ and access to your Cloudflare account. In the Cloudflare dashboard, enable
 ```bash
 cd scripts/cloud_gateway_worker
 node --test gateway.test.mjs
-npx wrangler login
-npx wrangler whoami
-npx wrangler d1 create nova-openai-gateway-ledger
+npx wrangler@4.173.1 login
+npx wrangler@4.173.1 whoami
+npx wrangler@4.173.1 d1 create nova-openai-gateway-ledger
 cp wrangler.example.toml wrangler.toml
 ```
 
 In the ignored local `wrangler.toml`, enter the database ID returned by D1
 and keep `ANALYSIS_ENABLED = "false"`. The worker and database names are
 examples. If you change either name, keep the binding and commands aligned.
-Keep Workers observability and preview URLs disabled. The code does not
-log or store message content. Verify that account-level logging or forwarding
+Keep Workers observability and preview URLs disabled. The Worker and D1 ledger do not log or store message content. Cloudflare and
+OpenAI process the exact text that the owner approves, and their platform
+data controls still apply. Verify that account-level logging or forwarding
 does not capture request bodies or Authorization headers.
 
 ```bash
-npx wrangler d1 migrations apply nova-openai-gateway-ledger --remote --config wrangler.toml
-npx wrangler deploy --config wrangler.toml
-npx wrangler secret put OWNER_TOKEN --config wrangler.toml
-npx wrangler secret put OPENAI_API_KEY --config wrangler.toml
+npx wrangler@4.173.1 d1 migrations apply nova-openai-gateway-ledger --remote --config wrangler.toml
+npx wrangler@4.173.1 deploy --config wrangler.toml
+npx wrangler@4.173.1 secret put OWNER_TOKEN --config wrangler.toml
+npx wrangler@4.173.1 secret put OPENAI_API_KEY --config wrangler.toml
 ```
 
 Enter the values only at Wrangler's prompts. Generate a fresh owner token
@@ -68,8 +69,9 @@ millionths of a US dollar. Use the figures the owner approves. Each request
 holds 264,000 microdollars ($0.264) before dispatch. This deliberately
 conservative reservation uses the published full model context and capped
 standard output. Replays, failed responses and ambiguous outcomes never
-release a reservation automatically. The D1 database stores UUIDs, timestamps,
-reservations and outcome labels.
+release a reservation automatically. An unresolved request is counted in
+the UTC monthly allowance even after a month boundary. D1 stores UUIDs,
+timestamps, reservations and outcome labels.
 
 Set `ANALYSIS_ENABLED = "true"`, deploy to the same Worker and D1 binding,
 then repeat the verifier above with `--require-gateway`. Android should report

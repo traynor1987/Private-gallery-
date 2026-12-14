@@ -46,10 +46,8 @@ function policy(env, now) {
   const ceiling = integer(env.CYCLE_LIMIT_MICRO_USD, MAX_MONTHLY_LIMIT);
   const monthly = integer(env.MONTHLY_LIMIT_MICRO_USD, MAX_MONTHLY_LIMIT);
   const requests = integer(env.APPROVED_REQUEST_LIMIT, 100_000);
-  const date = new Date(now);
   return {
     now, ceiling, monthly, requests, expires,
-    monthStart: Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1),
     funded: env.ANALYSIS_ENABLED === "true" && Boolean(env.OPENAI_API_KEY) &&
       expires > now && ceiling >= RESERVATION && monthly >= RESERVATION && requests > 0,
   };
@@ -59,9 +57,11 @@ async function status(env, limits) {
   const totals = await env.LEDGER.prepare(`
     SELECT COUNT(*) AS count, COALESCE(SUM(reserved_micro_usd), 0) AS spent,
            COALESCE((SELECT pricing_halted FROM assistant_gateway WHERE singleton = 1), 1) AS halted,
-           COALESCE(SUM(CASE WHEN reserved_at >= ?1 THEN reserved_micro_usd END), 0) AS monthly
+           COALESCE(SUM(CASE WHEN outcome <> 'completed' OR
+             completed_at >= unixepoch('now', 'start of month') * 1000
+             THEN reserved_micro_usd END), 0) AS monthly
     FROM assistant_requests
-  `).bind(limits.monthStart).first();
+  `).first();
   return {
     status: "authenticated", model: MODEL, analysis_enabled: limits.funded,
     assistant_available: true, assistant_context_max_chars: CONTEXT_LIMIT,
@@ -119,19 +119,24 @@ async function reserve(env, id, limits) {
   // A single SQLite statement makes the quota check and UUID claim indivisible.
   return env.LEDGER.prepare(`
     INSERT INTO assistant_requests (request_id, reserved_at, reserved_micro_usd, outcome)
-    SELECT ?1, ?2, ?3, 'reserved'
-    WHERE (SELECT pricing_halted FROM assistant_gateway WHERE singleton = 1) = 0
+    SELECT ?1, CAST(unixepoch('subsec') * 1000 AS INTEGER), ?2, 'reserved'
+    WHERE unixepoch('subsec') * 1000 < ?3
+      AND (SELECT pricing_halted FROM assistant_gateway WHERE singleton = 1) = 0
       AND (SELECT COUNT(*) FROM assistant_requests) < ?4
-      AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests) + ?3 <= ?5
-      AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests WHERE reserved_at >= ?6) + ?3 <= ?7
+      AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests) + ?2 <= ?5
+      AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests
+        WHERE outcome <> 'completed' OR completed_at >= unixepoch('now', 'start of month') * 1000) + ?2 <= ?6
     ON CONFLICT (request_id) DO NOTHING
     RETURNING request_id
-  `).bind(id, limits.now, RESERVATION, limits.requests, limits.ceiling, limits.monthStart, limits.monthly).first();
+  `).bind(id, RESERVATION, limits.expires, limits.requests, limits.ceiling, limits.monthly).first();
 }
 
 async function mark(env, id, outcome) {
-  await env.LEDGER.prepare("UPDATE assistant_requests SET outcome = ?1 WHERE request_id = ?2 AND outcome = 'reserved'")
-    .bind(outcome, id).run();
+  await env.LEDGER.prepare(`
+    UPDATE assistant_requests
+    SET outcome = ?1, completed_at = CASE WHEN ?1 = 'completed' THEN CAST(unixepoch('subsec') * 1000 AS INTEGER) END
+    WHERE request_id = ?2 AND outcome = 'reserved'
+  `).bind(outcome, id).run();
 }
 
 class PricingMismatch extends Error {}
@@ -173,11 +178,11 @@ export default {
     if (url.pathname !== "/assistant/ask" || url.search) return fail(404, "not_found");
     if (!["GET", "POST"].includes(request.method)) return fail(405, "method_not_allowed");
     if (!await authenticated(request, env.OWNER_TOKEN)) return fail(401, "authentication_required");
-    const limits = policy(env, Date.now());
     try {
-      if (request.method === "GET") return json(await status(env, limits));
+      if (request.method === "GET") return json(await status(env, policy(env, Date.now())));
       const approved = await approvedBody(request);
       if (!approved) return fail(400, "invalid_approved_excerpt_or_request_identity");
+      const limits = policy(env, Date.now());
       if (!limits.funded || Date.now() >= limits.expires) return fail(503, "analysis_disabled");
       if (!await reserve(env, approved.id, limits)) {
         const exists = await env.LEDGER.prepare("SELECT 1 FROM assistant_requests WHERE request_id = ?1")
