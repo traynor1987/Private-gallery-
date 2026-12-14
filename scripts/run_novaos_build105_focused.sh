@@ -156,7 +156,11 @@ if [[ "$verify_native_role" == true ]]; then
     }
     # Role permission changes can kill the package. Run each assertion in a fresh process.
     trap restore_role EXIT
-    adb shell cmd role add-role-holder --user 0 android.app.role.SMS "$app" 0
+    if ! run_role_check selectPreviewInAndroidRoleChooser sms-role-chooser.log; then
+        grep -Fq 'shortMsg=Process crashed' "$out/sms-role-chooser.log"
+    fi
+    adb shell cmd appops get "$app" > "$out/sms-role-appops.txt"
+    adb shell logcat -d -s SmsApplication RoleControllerService RoleManagerService > "$out/sms-role-platform.log"
     run_role_check previewHoldsAndroidRoleAndSendPermission sms-role-held.log
     restore_role
     trap - EXIT
