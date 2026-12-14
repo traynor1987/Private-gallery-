@@ -104,12 +104,16 @@ def preview_identity(record, source, tree):
 
 
 def runtime_summary(archive, source, tree, run_id):
+    return debug_summary(archive, source, tree, run_id, BASELINE, CODE, VERSION, BUILD101_WORKSPACE, preview_identity)
+
+
+def debug_summary(archive, source, tree, run_id, baseline, code, version, workspace, check_preview):
     sdk = parse(archive.read("android17-sdk.json"))
     verify_api(archive, "android17-sdk.json")
     require(sdk.get("platform") == "android-37.1" and sdk.get("metadata_sha256") ==
             sha256(archive.read("android17-sdk-source.properties")).hexdigest(), "Stable SDK metadata bytes differ")
-    check_badging(archive, "baseline-badging.txt", BASELINE_CODE, BASELINE_TAG[1:])
-    check_badging(archive, "candidate-badging.txt", CODE, VERSION)
+    check_badging(archive, "baseline-badging.txt", baseline["version_code"], baseline["tag"][1:])
+    check_badging(archive, "candidate-badging.txt", code, version)
     test_badge = archive.read("test-badging.txt").decode()
     manifest = archive.read("test-manifest.txt").decode()
     require(re.search(r"(?m)^package: name='" + re.escape(DEBUG_PACKAGE + ".test") + r"'\s", test_badge)
@@ -118,23 +122,23 @@ def runtime_summary(archive, source, tree, run_id):
             and len(re.findall(r'A: android:name\([^)]*\)="androidx\.test\.runner\.AndroidJUnitRunner"', manifest)) == 1,
             "Unsigned instrumentation does not target the isolated debug package")
     installed = archive.read("installed-version.txt").decode()
-    require(re.findall(r"(?m)^\s*versionCode=(\d+)\b", installed) == [str(CODE)]
-            and re.findall(r"(?m)^\s*versionName=([^\s]+)\s*$", installed) == [VERSION], "Wrong final installed debug version")
+    require(re.findall(r"(?m)^\s*versionCode=(\d+)\b", installed) == [str(code)]
+            and re.findall(r"(?m)^\s*versionName=([^\s]+)\s*$", installed) == [version], "Wrong final installed debug version")
     restart = parse(archive.read("restart.json"))
     require(restart == {"package": DEBUG_PACKAGE, "operation": "force-stop", "pidof_exit": 1, "pidof_stdout": ""},
             "Missing process-death witness for the populated debug package")
-    phases = verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=BUILD101_WORKSPACE)
+    phases = verify_debug_upgrade_receipts(archive, source=source, tree=tree, workspace=workspace)
     evidence = phases["apk_sha256"]
     downgrade = archive.read("downgrade.txt")
     require(b"INSTALL_FAILED_VERSION_DOWNGRADE" in downgrade and b"Success" not in downgrade.splitlines(),
             "Android downgrade rejection is missing")
     require(parse(archive.read("after-downgrade.json")) == {
-        "version_code": CODE, "app_sha256": evidence["candidate"], "instrumentation_sha256": evidence["test"],
+        "version_code": code, "app_sha256": evidence["candidate"], "instrumentation_sha256": evidence["test"],
         "signer_sha256": phases["signer_sha256"], "downgrade_sha256": sha256(downgrade).hexdigest(),
     }, "Installed debug APKs differ after the rejected downgrade")
-    focused = preview_identity(parse(archive.read("focused-preview.json")), source, tree)
+    focused = check_preview(parse(archive.read("focused-preview.json")), source, tree)
     return {"schema": 1, "lane": "populated_debug", "decision": "PASS", "source": source, "tree": tree,
-            "baseline": BASELINE, "version_code": CODE, "api_level": 37, "run_id": run_id, "attempt": 1,
+            "baseline": baseline, "version_code": code, "api_level": 37, "run_id": run_id, "attempt": 1,
             "transport": "disposable-debug-package-replacement", "focused_preview": focused, **phases,
             "reports": {name: sha256(archive.read(name)).hexdigest() for name in sorted(RAW_REPORTS)}}
 
