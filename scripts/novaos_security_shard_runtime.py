@@ -82,7 +82,7 @@ def write_json(path, data):
 
 def context(mode):
     subprocess.run(["bash", "scripts/verify_novaos_security_context.sh", mode], check=True)
-    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104):
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104, 105):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:
         tree = os.environ["NOVAOS_BUILD101_TREE"]
@@ -200,6 +200,38 @@ def verify_build103_cases(regressions, additions):
                 f"Build 104 {platform} cases must add new coverage")
 
 
+# Identities from Build 104's authenticated PASS plan, run 49215563404.
+BUILD104_CASES = {
+    "android": (1368, "6dc8340657437824fc691b5177f49a75c7f6c3ef4657b1e4a10d5bd10acc6daf"),
+    "jvm": (850, "50adb2ba7ce46ba28476a239137db44fd5e301b953c04aeaf4a1215cafa60410"),
+}
+# Tests revised by Build 105 for explicit routing and provider-size behavior.
+BUILD105_CASE_MIGRATIONS = {
+    "uk.co.traynor.privategallery.core.guardian.GuardianNoticePolicyTest#whatsUpBrandOnlyOverridesWhatsAppDestinationsAndNeverRelaxesLockScreenPrivacy":
+        "uk.co.traynor.privategallery.core.guardian.GuardianNoticePolicyTest#whatsUpBrandSettingDefaultsToGuardianAndPreservesLockScreenPrivacy",
+    "uk.co.traynor.privategallery.launcher.LauncherWidgetBounds104Test#fixedAxisKeepsSavedFootprintWithoutStretchingTheProvider":
+        "uk.co.traynor.privategallery.launcher.LauncherWidgetBounds104Test#fixedAxisAllowsShrinkingAnOversizedLegacyFootprintWithoutClippingTheProvider",
+}
+
+
+def build105_regressions(regressions, additions):
+    history = baseline()
+    carried = required_regressions(REPO / "docs/novaos2/review/build104-certified-case-additions.json")
+    result = {}
+    for platform, (count, digest) in BUILD104_CASES.items():
+        prior = set(history[platform]).union(regressions[platform], carried[platform])
+        encoded = ("\n".join(sorted(prior)) + "\n").encode()
+        require(len(prior) == count and sha256(encoded).hexdigest() == digest,
+                f"Changed Build 104 {platform} case identities")
+        require(not prior.intersection(additions[platform]), f"Build 105 {platform} cases must add coverage")
+        required = (prior - history[platform].keys()) | set(additions[platform])
+        if platform == "jvm":
+            require(BUILD105_CASE_MIGRATIONS.keys() <= required, "Missing inherited JVM case for migration")
+            required = (required - BUILD105_CASE_MIGRATIONS.keys()) | set(BUILD105_CASE_MIGRATIONS.values())
+        result[platform] = sorted(required)
+    return result
+
+
 def plan_directory(root, source, tree, run):
     build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
@@ -207,10 +239,13 @@ def plan_directory(root, source, tree, run):
         wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
         if version == 104:
             verify_build103_cases(regressions, wave_b)
-        regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
+        if version == 105:
+            regressions = build105_regressions(regressions, wave_b)
+        else:
+            regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
-    if build in (102, 103, 104):
+    if build in (102, 103, 104, 105):
         scope = REPO / f"docs/novaos2/review/build{build}-protected-scope.json"
         plan["scope_sha256"] = sha256_file(scope)
         focus = read_json(root / OUT / "focused-preview.json")
@@ -348,6 +383,9 @@ def verify_shard_reports(root, shared, plan, shard):
             require(proof["source_sha"] == plan["source"] and proof["decision"] == "PASS"
                     and proof["original_exit_status"] == 0 and proof["android_cases"] == len(cases),
                     "Missing exact Evidence Locker owned route proof")
+        elif fixture == "sms-role":
+            from novaos_security_sms_role import verify_sms_role
+            cases = verify_sms_role(out / "sms-role")
         elif fixture == "guardian":
             cases = set()
             for name, folder in GUARDIAN_REPORTS.items():
@@ -382,7 +420,7 @@ def retain_shard(shared, plan, shard, attempt):
     actual = verify_shard_reports(Path("."), shared, plan, shard)
     SHARD_EVIDENCE.mkdir()
     for path in (*[OUT / name for name in SHARD_REPORTS], OUT / "broad-results",
-                 OUT / "tor-publication.json", OUT / "broad-vpn-observations",
+                 OUT / "tor-publication.json", OUT / "broad-vpn-observations", OUT / "sms-role",
                  *[BUILD / name for name in OTHER_REPORTS]):
         if path.exists():
             copy_proof(path, SHARD_EVIDENCE)
@@ -414,6 +452,8 @@ def full_proof(staging, shared, shards, plan):
                 for folder in ("launcher-process-70", "backup-restart62"):
                     copytree(archive / BUILD / "home2-evidence" / folder,
                              staging / BUILD / "home2-evidence" / folder)
+            elif fixture == "sms-role":
+                copytree(out / "sms-role", staging / OUT / "sms-role")
             elif fixture == "guardian":
                 for folder in GUARDIAN_REPORTS.values():
                     copytree(archive / BUILD / "home2-evidence" / folder,
@@ -422,7 +462,8 @@ def full_proof(staging, shared, shards, plan):
     previous = Path.cwd()
     try:
         os.chdir(staging)
-        verify(BUILD, plan["source"], plan["tree"], whats_up_build100=True)
+        verify(BUILD, plan["source"], plan["tree"], whats_up_build100=True,
+               sms_role=(OUT / "sms-role").is_dir())
         proof = read_json(OUT / "receipt.json")
     finally:
         os.chdir(previous)

@@ -1,0 +1,41 @@
+{
+  "android": [
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#prepareAndroidRoleRequest",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#previewHoldsAndroidRoleAndSendPermission",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#roleLossRestoresFallbackAndRetiresPreviewComponents",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#selectPreviewInAndroidRoleChooser",
+    "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest#intentContainsOnlyTheReviewedDraftAndTargetsTheApprovedApp",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#carrierMmsReviewKeepsTheReadersWindowFocusedUntilConfirmation",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#coverDarkReviewRequiresExplicitSend",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest#innerLightReviewDoesNotSubstituteAnotherSim",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest#aDraftRequiresSeparateReviewAndExplicitPhoneAppHandoff"
+  ],
+  "jvm": [
+    "uk.co.traynor.privategallery.core.backup.HealthArchivePolicyTest#healthArchiveOptsIntoReaderThreeWhileEarlierReaderLabelsStayCompatible",
+    "uk.co.traynor.privategallery.core.backup.HealthArchivePolicyTest#healthNamespaceValidatesOnlyPrimaryRecords",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleTest#chooserCanBeOfferedWithoutEnablingComposition",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleTest#nativeCompositionRequiresBothRoleAndDefaultPackageAndPermission",
+    "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleTest#ordinaryBuildsAndUnavailableRoleRemainReadOnly",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#aConflictingProviderRowOrRevokedApprovalNeverPublishesOrIssuesAReceipt",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#carrierClaimsSurviveReopenAndNeedFreshApprovalAfterAVerifiedRetryableResult",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#holdsUnknownSimAndDeduplicatesNoticesWithoutSilentlyClaimingDownloads",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#paginatesInProviderSecondsAndKeepsUnknownSimSeparate",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#parsesOnlyACompleteCarrierNotificationWithAnEligibleLocation",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#projectionKeepsTheExactSimGroupAndHoldsUnsafeOrUnverifiedParts",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#reconcilesADurableCarrierResultAfterRestartWithoutANewDownloadClaim",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#retainedMmsSurvivesReopenKeepsSimsSeparateAndDeduplicatesCarrierRetries",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#retriesAfterPartialDraftAndAfterPublicationWithoutASecondInboxWrite",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#retrievesExactAttachmentRangesAndPreservesRecipientRoles",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#writesTheMmsSendRequestHeadersAndTheExactReviewedUtf8Text",
+    "uk.co.traynor.privategallery.core.messaging.NativeMmsTest#writesTheSelectedImageAndRejectsMislabeledOrUnaddressedDrafts",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#assemblesOnlyThePartsOfTheSameAddressInPlatformOrder",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#deliveryWaitsForSubmissionAndEveryPart",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#historyCursorUsesTheLastVisibleRowWhenMessagesShareATimestamp",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#inboundSimMetadataNeverGuessesWhenSourcesDisagree",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#terminalFailuresAreKeptAndTemporaryCarrierReportsRemainUnconfirmed",
+    "uk.co.traynor.privategallery.core.messaging.NativeSmsTest#threadDiscoveryKeepsSimBucketsSeparateAndAdvancesByRows",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeDraftTest#aReviewedAttachmentCannotChangeThroughThePickerOrTransportArray",
+    "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeDraftTest#smsReviewBindsTheNormalizedRecipientMessageAndSim",
+    "uk.co.traynor.privategallery.core.update.UpdateArchiveCacheTest#retainsOneRecentRecoveryAndExcludesCurrentAndFuturePackages"
+  ]
+}

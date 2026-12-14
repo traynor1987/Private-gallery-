@@ -149,7 +149,7 @@ def integrated_tor_binary_evidence(build, source, apk, provenance_path):
                 arm64_runtime_receipt_sha256=sha256_file(proof), tor_provenance_sha256=provenance_hash)
 
 
-def verify(build, source, tree, *, whats_up_build100=False):
+def verify(build, source, tree, *, whats_up_build100=False, sms_role=False):
     if whats_up_build100:
         from novaos_build100_whats_up import FEATURE_CASES
 
@@ -174,6 +174,11 @@ def verify(build, source, tree, *, whats_up_build100=False):
     selectors = fixture_selectors()
     evidence_expected = manifest_cases()
     excluded = {identity for identity in inventory if identity.partition("#")[0] in selectors} | evidence_expected
+    sms_cases = set()
+    if sms_role:
+        from novaos_security_sms_role import verify_sms_role
+        sms_cases = verify_sms_role(out / "sms-role")
+        excluded |= sms_cases
     require(excluded <= inventory, "A dedicated fixture case is missing from Android discovery")
     broad = xml_cases(out / "broad-results")
     exact_cases(broad, inventory - excluded, "Broad Android")
@@ -247,6 +252,7 @@ def verify(build, source, tree, *, whats_up_build100=False):
     for phase in ("process-seed", "process-verify", "camera-process-seed", "camera-process-verify"):
         passed_one(build / "acceptance-diagnostics" / "hidden-browser-preflight" / f"{phase}.txt")
 
+    verified.update(sms_cases)
     exact_cases(verified, inventory, "Full Android")
     jvm = xml_cases(build / "test-results" / "testDebugUnitTest")
     apk = build / "outputs" / "apk" / "debug" / "app-debug.apk"

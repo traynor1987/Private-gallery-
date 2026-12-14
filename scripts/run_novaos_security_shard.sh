@@ -70,6 +70,8 @@ host_checks() {
           version_context=wave-b-build103
       elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build104-security ]]; then
           version_context=build104
+      elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build105-security ]]; then
+          version_context=build105
       fi
       python3 scripts/verify_sanctuary_browser_scope.py --version-context "$version_context"
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
@@ -226,6 +228,11 @@ PY_CAPTURE
             bash scripts/run_hidden_process_fixtures.sh
             bash scripts/run_launcher70_restart.sh
             python3 scripts/run_backup_restart62.py
+            ;;
+        sms-role)
+            [[ $(adb shell pm clear "$app_id" | tr -d '\r') == Success ]]
+            stock_home_preflight
+            python3 -B scripts/novaos_security_sms_role.py "$out/sms-role"
             ;;
         guardian)
             bash scripts/run_guardian_notification_pipeline93.sh

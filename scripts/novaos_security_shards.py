@@ -56,6 +56,8 @@ def plan(android, jvm, history):
     for platform, cases in (("android", android), ("jvm", jvm)):
         require(history[platform].keys() <= cases, f"Missing Build 100 {platform} coverage: "
                 f"{sorted(history[platform].keys() - cases)}")
+    from novaos_security_sms_role import SMS_CASES
+
     classes = defaultdict(set)
     for case in sorted(android):
         classes[case.split("#")[0]].add(case)
@@ -68,14 +70,18 @@ def plan(android, jvm, history):
         return sum(history["android"].get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
-    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"], FRESH, limit=65))
+    sms = set(SMS_CASES) if android.intersection(SMS_CASES) else set()
+    if sms:
+        require(sms <= android, "Incomplete Android SMS role discovery")
+        dedicated["sms-role"] = sms
+    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, FRESH, limit=65))
     native_batches = [selection for selection in selections if selection in NATIVE_FRESH]
     require(set(native_batches) == NATIVE_FRESH, "Missing native Tor fresh batches")
     work = []
     for name, cases in dedicated.items():
         require(cases and cases <= android, f"Incomplete fixture discovery: {name}")
         work.append({"cases": sorted(cases), "fixture": name, "selections": [],
-                     "weight_ms": duration(cases) + FIXTURE_OVERHEAD_MS[name]})
+                     "weight_ms": duration(cases) + FIXTURE_OVERHEAD_MS.get(name, 90_000)})
     for selection in selections:
         if selection not in NATIVE_FRESH:
             members = expand(selection, classes)
@@ -89,8 +95,8 @@ def plan(android, jvm, history):
     # Dedicated fixture sequences get different disposable runners even if the
     # timings suggest combining them. Balance broad batches across all runners
     # after reserving those separate environments.
-    fixture_work = sorted(work[:len(FIXTURES)], key=lambda item: (-item["weight_ms"], item["fixture"]))
-    other_work = sorted(work[len(FIXTURES):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
+    fixture_work = sorted(work[:len(dedicated)], key=lambda item: (-item["weight_ms"], item["fixture"]))
+    other_work = sorted(work[len(dedicated):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
     for shard, item in zip(shards, fixture_work):
         shard["work"].append(item)
         shard["estimated_ms"] += item["weight_ms"]

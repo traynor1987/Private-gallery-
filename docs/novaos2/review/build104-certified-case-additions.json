@@ -1,0 +1,12 @@
+{
+  "android": [
+    "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#ownerPreviewComposerRequiresTheFixedQuestionAndExplicitConsent",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
+  ],
+  "jvm": [
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest#contextualPromptRequiresAdvertisedSizeAndScopedDevelopmentBudget",
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest#followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit",
+    "uk.co.traynor.privategallery.intelligence.OwnerPreviewClientTest#recoveredPreviewAcceptsOnlyTheReviewedReplacementModel"
+  ]
+}

@@ -12,15 +12,30 @@ from novaos_release_dispatch import owner
 BUILD101_SOURCE = "c0c0cabe9f19f43da94cccd93d8e228ac738597e"
 BUILD102_SOURCE = "2a1fc6bffb86ab89005394c9ab0db31e51b1e931"
 BUILD103_SOURCE = "1aff12f455dd05a3a678491ac2ead9ec12f04141"
-BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE, 104: BUILD103_SOURCE}
+BUILD104_SOURCE = "07caeb91a8dc8b4a62eef982e9a80d48b7a84450"
+BUILD105_ACCEPTED = "1faeb829909ff4bf0b7f2efa913974633f9bc980"
+BUILD105_TREE = "6bc4ac9111fe49b517516fcfab15896e77e0e22b"
+BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE, 104: BUILD103_SOURCE, 105: BUILD104_SOURCE}
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 MANIFEST = Path("docs/novaos2/review/build102-protected-scope.json")
 PROTECTED = (CORE, "app/build.gradle.kts", "app/src/main/AndroidManifest.xml", "build.gradle.kts",
              "settings.gradle.kts", "gradle/libs.versions.toml", "gradle/wrapper")
 
 
+def protected_paths(build):
+    return PROTECTED + ("app/src/debug/AndroidManifest.xml",) if build == 105 else PROTECTED
+
+
+def verify_build105_product(repo):
+    require(git(repo, "rev-parse", BUILD105_ACCEPTED + "^{tree}").decode().strip() == BUILD105_TREE,
+            "Build 105 owner-accepted source differs")
+    require(not git(repo, "diff", "--name-only", BUILD105_ACCEPTED, "HEAD", "--",
+                    "app", "gradle", "gradlew", "gradlew.bat", "gradle.properties", "*.gradle.kts"),
+            "Build 105 certification changes the accepted product or Android test source")
+
+
 def changes(repo, *, build=102):
-    names = git(repo, "diff", "--no-renames", "--name-only", "-z", BASELINES[build], "HEAD", "--", *PROTECTED)
+    names = git(repo, "diff", "--no-renames", "--name-only", "-z", BASELINES[build], "HEAD", "--", *protected_paths(build))
     result = {}
     for name in names.decode().split("\0"):
         if not name:
@@ -49,8 +64,10 @@ def scope_record(repo, *, build=102):
 
 
 def verified_scope(repo, *, build=102):
+    if build == 105:
+        verify_build105_product(repo)
     record, _ = scope_record(repo, build=build)
-    require(not git(repo, "diff", "--name-only", "HEAD", "--", *PROTECTED), "Dirty Wave B protected worktree")
+    require(not git(repo, "diff", "--name-only", "HEAD", "--", *protected_paths(build)), "Dirty Wave B protected worktree")
     require(record == changes(repo, build=build),
             "Reviewed scope does not cover the exact Wave B protected changes")
     return record

@@ -17,7 +17,8 @@ import collect_novaos_build104_preview as preview104
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
-from novaos_build102_scope import authenticate_scope
+from novaos_build102_scope import BUILD105_ACCEPTED, authenticate_scope, verify_build105_product
+from novaos_build100_intake import git
 from novaos_security_companions import JOBS as COMPANION_JOBS
 import novaos_security_shard_evidence as evidence
 from novaos_security_shard_runtime import (
@@ -86,6 +87,19 @@ PREPARE_STEPS = {"Require verified focused preview", "Build and check exact-sour
                  "Verify and plan shared security inputs", PREPARE_UPLOAD}
 BUILD103_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview103.CAPTURES, *preview103.ADDITIONAL_CAPTURES)}
 BUILD104_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview104.CAPTURES, *preview104.ADDITIONAL_CAPTURES)}
+BUILD105_SCOPE_STEP = "Verify the exact Build 105 protected scope"
+BUILD105_FOCUSED = (
+    (49337280796, "83c8444c0a1ca0bf47b62fc26b83d2c9c92413fc", 16782484854,
+     "f7ae254a7ed3e26798ef110efffeb497d33b6f00c1ab046b5aa8e94833024a1f", 55),
+    (49344566777, "3b35d1142c3972a37382e1e2dbeca0ac60f72299", 16788562745,
+     "c6f26c4f7f6d317c55152012e3e5ae248ec873184f34af4f66fcba24ee0e14ec", 13),
+    (49356254646, "88c44974f4a670ca7949a0d263df4ddc89333b46", 16793945903,
+     "5bed73af5bf381b5f20dee2db37df401e535c5caabdfdb226966bf9d6790ed18", 1),
+    (49366259809, BUILD105_ACCEPTED, 16798503923,
+     "f5329ba4194ba3602309740cb6c2d3ef970af2c99db468694c8174374bd1b8c4", 1),
+)
+BUILD105_PREVIEW_NAMES = ("Prepare pinned Android 17 preview inputs", "Build debug packages and run focused JVM tests",
+                          "Run Android regressions and capture fictional previews", "Retain focused verification and Android images")
 BUILD104_SCOPE_STEP = "Verify the exact Build 104 protected scope"
 BUILD103_SCOPE_STEP = "Verify the exact Build 103 protected scope"
 BUILD102_SCOPE_STEP = "Verify the exact Build 102 protected scope"
@@ -304,12 +318,45 @@ def preview(api, source, tree, *, build=101):
             "artifact_digest": row_digest(pin), "screenshots": read_preview(payload, source, tree, build=build)}
 
 
+def preview105(api, repo):
+    verify_build105_product(repo)
+    receipts = []
+    for run_id, source, artifact_id, digest, tests in BUILD105_FOCUSED:
+        tree = git(repo, "rev-parse", source + "^{tree}").decode().strip()
+        require(git(repo, "merge-base", source, BUILD105_ACCEPTED).decode().strip() == source,
+                "Focused Build 105 evidence predates a different history")
+        run = owner_run(api, run_id, source, tree, "development/novaos-build105",
+                        ".github/workflows/novaos-build105-focused.yml", completed=True)
+        require(run["workflow_id"] == 453677659 and run["run_attempt"] == 1,
+                "Unexpected Build 105 focused workflow or attempt")
+        job = successful(jobs(api, run, 1)["jobs"], "preview", set(BUILD105_PREVIEW_NAMES))
+        name = "novaos-build105-focused-evidence"
+        observed = artifact_for(pages(api, f"actions/runs/{run_id}/artifacts", "artifacts"), name)
+        require(observed["id"] == artifact_id and observed["digest"] == f"sha256:{digest}",
+                "Build 105 focused evidence differs from the reviewed artifact")
+        payload, pin = authenticate_artifact(api, run, job, observed, name, BUILD105_PREVIEW_NAMES[-1])
+        with ZipFile(BytesIO(payload)) as archive:
+            logs = ["instrumentation.log"]
+            if run_id == 49356254646:
+                logs += [f"sms-role-{phase}.log" for phase in ("before", "chooser", "held", "after")]
+            for log in logs:
+                content = archive.read(f"build105-focused/{log}").decode()
+                count = tests if log == "instrumentation.log" else 1
+                summary = f"OK ({count} {'test' if count == 1 else 'tests'})"
+                require([line for line in content.splitlines() if line.startswith("OK (")] == [summary],
+                        "Invalid focused Build 105 instrumentation result")
+        receipts.append({"source": source, "tree": tree, "run_id": run_id, "job_id": pin.job,
+                         "artifact_id": artifact_id, "artifact_digest": row_digest(pin)})
+    return {"source": BUILD105_ACCEPTED, "runs": receipts}
+
+
 def prerequisite(api, run, source, tree, build):
     if build == 101:
         return preview(api, source, tree, build=build)
     event = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))
     scope = authenticate_scope(api, Path.cwd(), run, source, tree, event, build=build)
-    return {**preview(api, source, tree, build=build), "protected_scope": scope}
+    focused = preview105(api, Path.cwd()) if build == 105 else preview(api, source, tree, build=build)
+    return {**focused, "protected_scope": scope}
 
 
 def row_digest(pin):
@@ -317,7 +364,7 @@ def row_digest(pin):
 
 
 def receive_prepare(api, run, source, tree, first_attempt, catalog):
-    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}, 104: {BUILD104_SCOPE_STEP}}
+    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}, 104: {BUILD104_SCOPE_STEP}, 105: {BUILD105_SCOPE_STEP}}
     steps = PREPARE_STEPS | scope_steps.get(evidence.SECURITY_BUILDS[run["head_branch"]], set())
     job = successful(first_attempt["jobs"], PREPARE_JOB, steps)
     observed = artifact_for(catalog, PREPARE_ARTIFACT)
@@ -415,8 +462,8 @@ def aggregate(api, run, source, tree, first, catalog):
                       {"name": job["name"], "job_id": job["id"], "conclusion": job["conclusion"]}
                       for job in page["jobs"] if job["name"] in {evidence.job_name(i) for i in range(1, SHARDS + 1)}
                   ]} for attempt, page in attempts.items()])
-    if build in (102, 103, 104):
-        android_floor, jvm_floor = {102: (1329, 806), 103: (1357, 836), 104: (1365, 847)}[build]
+    if build in (102, 103, 104, 105):
+        android_floor, jvm_floor = {102: (1329, 806), 103: (1357, 836), 104: (1365, 847), 105: (1368, 850)}[build]
         require(result["android_cases"] >= android_floor and result["jvm_cases"] >= jvm_floor,
                 f"Build {build} security suite fell below the required identity floor")
         result["scope_sha256"] = plan["scope_sha256"]

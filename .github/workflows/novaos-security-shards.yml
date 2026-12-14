@@ -1,7 +1,7 @@
 name: NovaOS Android 17 security
 on:
   push:
-    branches: [review/novaos-build101-security, review/novaos-build102-security, review/novaos-build103-security, review/novaos-build104-security]
+    branches: [review/novaos-build101-security, review/novaos-build102-security, review/novaos-build103-security, review/novaos-build104-security, review/novaos-build105-security]
 permissions:
   contents: read
 env:
@@ -23,7 +23,8 @@ jobs:
             vars.NOVAOS_BUILD101_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD101_PREVIEW_RUN != '' &&
             vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT != '' && vars.NOVAOS_BUILD101_PREVIEW_SHA256 != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 80
@@ -46,6 +47,9 @@ jobs:
       - name: Verify the exact Build 104 protected scope
         if: github.ref == 'refs/heads/review/novaos-build104-security'
         run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context build104
+      - name: Verify the exact Build 105 protected scope
+        if: github.ref == 'refs/heads/review/novaos-build105-security'
+        run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context build105
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -116,7 +120,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -195,7 +200,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -262,7 +268,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -375,7 +382,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') && needs.final_four.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -435,7 +443,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build105-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
