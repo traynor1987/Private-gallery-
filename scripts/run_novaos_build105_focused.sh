@@ -106,6 +106,9 @@ elif [[ "${NOVAOS105_COMPANION_RECHECK:-false}" == true ]]; then
         "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation"
         "$working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift"
     )
+elif [[ "${NOVAOS105_PARKED_RETURN_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
+    tests=("uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation")
 elif [[ "${NOVAOS105_ROUTING_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(
