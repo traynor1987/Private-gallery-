@@ -230,8 +230,21 @@ PY_CAPTURE
             python3 scripts/run_backup_restart62.py
             ;;
         sms-role)
-            [[ $(adb shell pm clear "$app_id" | tr -d '\r') == Success ]]
-            stock_home_preflight
+            # Leave the last broad-test window before clearing the disposable preview.
+            adb shell am force-stop --user 0 "$app_id"
+            if ! adb shell pm clear --user 0 "$app_id" | tr -d '\r' | tee "$out/sms-role-reset.txt" | grep -Fx Success >/dev/null; then
+                echo "Could not reset the disposable SMS preview before role verification" >&2
+                return 1
+            fi
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME \
+                -p com.google.android.apps.nexuslauncher > "$out/sms-role-home.txt"
+            if ! stock_home_preflight; then
+                echo "Stock Home did not regain focus before the SMS role fixture" >&2
+                adb shell dumpsys window displays | awk '/mCurrentFocus=/ { print }' >> "$out/sms-role-home.txt"
+                return 1
+            fi
             python3 -B scripts/novaos_security_sms_role.py "$out/sms-role"
             ;;
         guardian)
