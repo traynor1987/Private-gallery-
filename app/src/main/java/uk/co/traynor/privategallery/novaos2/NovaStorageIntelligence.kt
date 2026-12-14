@@ -11,18 +11,19 @@ import android.provider.DocumentsContract.Document
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,10 +47,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
-import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
 import uk.co.traynor.privategallery.home2.NovaFile
 import uk.co.traynor.privategallery.home2.NovaFilesAccess
 import uk.co.traynor.privategallery.home2.NovaFilesSelection
+import uk.co.traynor.privategallery.ui.novaPanel
 
 private const val MIB = 1_048_576L
 private const val SCAN_ENTRIES = 2_000
@@ -221,11 +222,11 @@ internal fun NovaStorageIntelligence(
             cloudAdvice = null
         }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        CoreWorkspaceHeader("Nova Storage Intelligence", active, onBack)
+    NovaUtilityWorkspaceSurface("Nova Storage Intelligence", active, onBack) {
         LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item {
                 NovaSystemSection("Device storage") {
@@ -326,19 +327,23 @@ internal fun NovaStorageIntelligence(
                 }
             }
             if (active) items(report?.recommendations.orEmpty(), key = { it.file.id }) { entry ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = entry.file.id in selected,
-                        onCheckedChange = { checked ->
-                            selected = if (checked) selected + entry.file.id else selected - entry.file.id
-                            storageAnswer = null
-                            cloudAdvice = null
-                        },
-                    )
-                    Column {
-                        Text(entry.file.name, style = MaterialTheme.typography.titleMedium)
-                        Text(entry.directory + (entry.file.bytes?.let { " · ${format(it)}" } ?: ""))
-                        Text(entry.reasons.joinToString(" · ") { it.label }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val shape = RoundedCornerShape(18.dp)
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = shape) {
+                    Row(Modifier.fillMaxWidth().novaPanel(shape = shape).padding(vertical = 6.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = entry.file.id in selected,
+                            onCheckedChange = { checked ->
+                                selected = if (checked) selected + entry.file.id else selected - entry.file.id
+                                storageAnswer = null
+                                cloudAdvice = null
+                            },
+                        )
+                        Column {
+                            Text(entry.file.name, style = MaterialTheme.typography.titleMedium)
+                            Text(entry.directory + (entry.file.bytes?.let { " · ${format(it)}" } ?: ""))
+                            Text(entry.reasons.joinToString(" · ") { it.label }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

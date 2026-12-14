@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +43,26 @@ internal fun novaPremiumBackdrop(): Brush {
 @Composable
 internal fun Modifier.novaScene(): Modifier =
     if (LocalNovaPremium.current) background(novaPremiumBackdrop()) else this
+
+@Composable
+internal fun NovaFeatureSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier, color = colors.surface, contentColor = colors.onSurface) {
+        Box(Modifier.novaScene()) { content() }
+    }
+}
+
+@Composable
+internal fun NovaFeaturePanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    ElevatedCard(modifier, shape = shape, colors = CardDefaults.elevatedCardColors(
+        containerColor = colors.surfaceContainer, contentColor = colors.onSurface,
+    )) {
+        Column(Modifier.fillMaxWidth().novaPanel(shape = shape).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
 
 /** Apply to a card's content so the underlying component keeps its original semantics and ripple. */
 @Composable

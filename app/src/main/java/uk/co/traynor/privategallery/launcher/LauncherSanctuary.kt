@@ -181,13 +181,15 @@ internal fun LauncherSanctuaryDialog(
 }
 
 @Composable
-internal fun LauncherSanctuaryExitDialog(store: SanctuaryStore, onEnded: () -> Unit, onDismiss: () -> Unit) {
+internal fun LauncherSanctuaryExitDialog(store: SanctuaryStore, onEnded: () -> Unit, onDismiss: () -> Unit,
+    onPhone: (() -> Unit)? = null,
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn),
     ) {
         Surface {
-            SanctuarySettings(store, onEnded = onEnded, onBack = onDismiss, exitOnly = true)
+            SanctuarySettings(store, onEnded = onEnded, onBack = onDismiss, exitOnly = true, onPhone = onPhone)
         }
     }
 }

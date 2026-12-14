@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -150,7 +151,8 @@ internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: Sanctuary
         uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
         OutlinedTextField(pin, { pin = it.filter { digit -> digit in '0'..'9' }.take(32); pinError = false },
             label = { Text("Primary Vault PIN") }, singleLine = true, enabled = !verifying,
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.testTag("sanctuary-end-pin"))
         TextButton(enabled = pin.isNotEmpty() && !verifying, onClick = {
             val entered = pin.toCharArray()
             pin = ""

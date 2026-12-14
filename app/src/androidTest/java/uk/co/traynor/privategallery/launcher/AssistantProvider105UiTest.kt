@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -16,7 +15,9 @@ import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.brain.*
+import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.intelligence.IntelligenceCloud
+import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class AssistantProvider105UiTest {
     @get:Rule val compose = createComposeRule()
@@ -47,7 +48,7 @@ class AssistantProvider105UiTest {
             selection.select(AssistantProvider.NOVA_BRAIN)
             gateway.save(fixture)
             compose.setContent {
-                MaterialTheme {
+                PrivateGalleryTheme(AppTheme.DARK, useSystemAppearanceMode = false) {
                     Column(Modifier.fillMaxSize().testTag("provider-review").verticalScroll(rememberScrollState())) {
                         NovaBrainConnectionSettings(assistant = client)
                     }
@@ -59,6 +60,7 @@ class AssistantProvider105UiTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Paid cloud analysis is disabled on the gateway.").fetchSemanticsNodes().size == 1 }
             compose.onNodeWithText("Paid cloud analysis is disabled on the gateway.").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText(fixture.token).assertDoesNotExist()
+            ReleaseScreenshots62.assertHeadingContrast(compose.onNodeWithTag("nova-ai-title-area").performScrollTo())
             screenshot("ai-provider-gateway-status")
             compose.onNodeWithTag("ai-provider-local_only").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithText("Test connection").assertDoesNotExist()

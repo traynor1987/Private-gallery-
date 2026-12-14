@@ -1,18 +1,20 @@
 package uk.co.traynor.privategallery.core.messaging
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.ReleaseScreenshots62
+import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.launcher.WhatsUpSmsComposer
+import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class WhatsUpSmsComposerTest {
     @get:Rule val compose = createComposeRule()
@@ -21,7 +23,7 @@ class WhatsUpSmsComposerTest {
         val target = SmsComposeTarget("example.messages", "Phone Messages")
         val handoffs = mutableListOf<Pair<String, String>>()
         compose.setContent {
-            MaterialTheme {
+            PrivateGalleryTheme(AppTheme.DARK, useSystemAppearanceMode = false) {
                 WhatsUpSmsComposer(target, onOpenMessages = { draft, app ->
                     assertEquals(target, app)
                     handoffs += draft.recipient to draft.message
@@ -35,6 +37,8 @@ class WhatsUpSmsComposerTest {
         compose.onNodeWithText("Review draft").performClick()
         compose.runOnIdle { assertEquals(0, handoffs.size) }
         compose.onNodeWithText("To +447700900001").assertExists()
+        ReleaseScreenshots62.assertHeadingContrast(compose.onNodeWithTag("whats-up-sms-title-area").performScrollTo(), .16f)
+        ReleaseScreenshots62.assertHeadingContrast(compose.onNodeWithTag("whats-up-sms-review-title").performScrollTo())
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         if (instrumentation.targetContext.packageName.endsWith(".hiddenprototype") &&
             InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {

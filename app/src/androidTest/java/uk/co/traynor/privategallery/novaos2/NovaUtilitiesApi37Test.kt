@@ -12,12 +12,14 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,9 +36,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
-import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 import uk.co.traynor.privategallery.home2.NovaFile
@@ -46,6 +48,7 @@ import uk.co.traynor.privategallery.home2.novaFileShareIntent
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
+import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class NovaUtilitiesApi37Test {
     private val compose = createAndroidComposeRule<ComponentActivity>()
@@ -63,7 +66,13 @@ class NovaUtilitiesApi37Test {
         captureNovaSystem("utilities-cover")
     }
 
-    @Test fun coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview() {
+    @Test fun coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview() =
+        verifyStorageWorkspace(AppTheme.DARK, "cover")
+
+    @Test fun innerStorageAndAppUsageUseReadableLightPremiumChrome() =
+        verifyStorageWorkspace(AppTheme.LIGHT, "inner")
+
+    private fun verifyStorageWorkspace(theme: AppTheme, pane: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "storage-intelligence-${UUID.randomUUID()}")
         val isolated = object : ContextWrapper(context) {
@@ -75,24 +84,41 @@ class NovaUtilitiesApi37Test {
         try {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 27 } }, gate).use { lease ->
                 SpaceContext(isolated, lease).use { space ->
-                    compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) {
+                    compose.setContent { PrivateGalleryTheme(theme, useSystemAppearanceMode = false) {
                         NovaStorageWorkspace(space, emptyMap(), false, {}, space::current)
                     } }
                     compose.onNodeWithTag("storage-question").performTextInput("Which duplicate files were found?")
                     closeSoftKeyboard()
                     compose.onNodeWithText("Ask locally").performClick()
                     compose.onNodeWithText("Review your Nova Files folder first.", substring = true).assertIsDisplayed()
-                    ReleaseScreenshots62.capture(compose.onRoot(), "storage-local-advice-cover")
+                    assertUtilityTitleContrast()
+                    captureNovaSystem("storage-local-advice-$pane")
                     compose.onNodeWithTag("storage-review-apps").performClick()
                     compose.onNodeWithTag("nova-app-usage").assertIsDisplayed()
                     compose.onNodeWithText("Last 7 days").assertIsSelected()
                     compose.onNodeWithText("Read activity for this period").assertIsDisplayed()
-                    ReleaseScreenshots62.capture(compose.onRoot(), "storage-app-review-cover")
+                    assertUtilityTitleContrast()
+                    captureNovaSystem("storage-app-review-$pane")
                     compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
                     compose.onNodeWithTag("storage-review-apps").assertIsDisplayed()
                 }
             }
         } finally { root.deleteRecursively() }
+    }
+
+    private fun assertUtilityTitleContrast() {
+        val pixels = compose.onNodeWithTag("nova-utility-title-area").captureToImage().toPixelMap()
+        var readablePixels = 0
+        for (y in 0 until pixels.height) {
+            val background = pixels[pixels.width - 2, y].luminance().toDouble()
+            // Skip the back icon so it cannot mask an unreadable headline.
+            for (x in pixels.width / 5 until pixels.width - 2) {
+                val foreground = pixels[x, y].luminance().toDouble()
+                val contrast = (maxOf(foreground, background) + 0.05) / (minOf(foreground, background) + 0.05)
+                if (contrast >= 4.5) readablePixels++
+            }
+        }
+        assertTrue("Headline needs at least 4.5:1 contrast against the actual surface", readablePixels >= 24)
     }
 
     @Test fun innerUtilityCardsKeepBothColumnsAccessible() {

@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import uk.co.traynor.privategallery.core.sanctuary.SANCTUARY_NATIVE_WHATSAPP
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset
@@ -294,9 +295,11 @@ internal fun SanctuarySettings(
     onEnded: () -> Unit,
     onBack: () -> Unit,
     exitOnly: Boolean = false,
+    onPhone: (() -> Unit)? = null,
 ) {
     val session by store.current.collectAsState()
     val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current.applicationContext
     val activeSession = session
     val rules = remember(activeSession?.id) { activeSession?.let { sanctuaryChallenges(context, it.mode) } ?: SanctuaryChallenges() }
@@ -312,6 +315,27 @@ internal fun SanctuarySettings(
     var phrase by remember(session?.id) { mutableStateOf("") }
     var confirming by remember(session?.id) { mutableStateOf(false) }
     var failure by remember(session?.id) { mutableStateOf(false) }
+    var challengeAttempt by remember(sessionId) { mutableIntStateOf(0) }
+    var phoneUnavailable by remember(sessionId) { mutableStateOf(false) }
+    fun resetExitChallenge() {
+        challengeAttempt++
+        phrase = ""
+        confirming = false
+        challengeReady = rules.passed(false, false, false)
+        failure = false
+    }
+    DisposableEffect(lifecycle, sessionId) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) resetExitChallenge()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val openPhone = (onPhone ?: activity?.let { owner ->
+        { phoneUnavailable = !SanctuaryGuardian.openPhone(owner) }
+    })?.let { launch ->
+        { resetExitChallenge(); launch() }
+    }
     LaunchedEffect(store, session?.id) { store.refresh() }
     val title = if (exitOnly) "End Sanctuary early" else "Sanctuary settings"
     SanctuaryScaffold(title, "Session and recovery", onBack, "sanctuary-settings", sessionKey = sessionId) {
@@ -319,6 +343,10 @@ internal fun SanctuarySettings(
         if (session == null) {
             Text("There is no active Sanctuary session.")
         } else {
+            if (openPhone != null) TextButton(onClick = openPhone, modifier = Modifier.testTag("sanctuary-exit-phone")) {
+                Text("Phone and emergency access")
+            }
+            if (phoneUnavailable) Text("Use Android's lock-screen Emergency call option.")
             Text("${session?.mode?.label} is active. Type the phrase below to continue.")
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(SanctuaryStore.END_PHRASE, Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold)
@@ -331,10 +359,19 @@ internal fun SanctuarySettings(
                 modifier = Modifier.fillMaxWidth().testTag("sanctuary-end-phrase"),
             )
             activeSession?.let {
-                key(it.id) { SanctuaryChallengeSteps(it, rules) { ready -> challengeReady = ready } }
+                val attempt = challengeAttempt
+                key(it.id, attempt) {
+                    SanctuaryChallengeSteps(it, rules) { ready ->
+                        if (challengeAttempt == attempt && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            challengeReady = ready
+                        }
+                    }
+                }
             }
             Button(
-                onClick = { confirming = true },
+                onClick = {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady) confirming = true
+                },
                 enabled = phrase == SanctuaryStore.END_PHRASE && challengeReady,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("sanctuary-end-review"),
             ) { Text("Review end session") }
@@ -372,16 +409,24 @@ internal fun SanctuarySettings(
     }
     if (confirming) {
         PanicHomeAlertDialog(
-            onDismissRequest = { confirming = false },
+            onDismissRequest = ::resetExitChallenge,
             title = { Text("End this Sanctuary session?") },
-            text = { Text("App Guardian will stop protecting this session.") },
+            text = {
+                Column {
+                    Text("App Guardian will stop protecting this session.")
+                    if (openPhone != null) TextButton(onClick = openPhone,
+                        modifier = Modifier.testTag("sanctuary-confirm-phone"),
+                    ) { Text("Phone and emergency access") }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
+                    val approved = confirming && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady
                     confirming = false
-                    if (challengeReady && sessionId != null && store.end(phrase, sessionId)) onEnded() else failure = true
+                    if (approved && sessionId != null && store.end(phrase, sessionId)) onEnded() else failure = true
                 }, modifier = Modifier.testTag("sanctuary-confirm-end")) { Text("End session") }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep session") } },
+            dismissButton = { TextButton(onClick = ::resetExitChallenge) { Text("Keep session") } },
         )
     }
 }

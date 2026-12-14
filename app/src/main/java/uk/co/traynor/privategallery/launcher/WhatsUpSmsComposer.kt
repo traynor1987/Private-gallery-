@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
+import uk.co.traynor.privategallery.ui.NovaFeatureSurface
 
 @Composable
 internal fun WhatsUpSmsComposer(
@@ -54,9 +56,10 @@ internal fun WhatsUpSmsComposer(
         }
     }
     BackHandler(onBack = ::back)
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)
-        .testTag("whats-up-sms-composer"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    NovaFeatureSurface(Modifier.fillMaxSize().testTag("whats-up-sms-composer")) {
+      Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().testTag("whats-up-sms-title-area"), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from SMS composer") }
             Text("Send SMS", style = MaterialTheme.typography.titleLarge)
         }
@@ -77,8 +80,11 @@ internal fun WhatsUpSmsComposer(
                 modifier = Modifier.fillMaxWidth().testTag("whats-up-sms-message"))
             Button(onClick = { reviewed = draft; problem = null }, enabled = draft != null) { Text("Review draft") }
         } else {
-            Text("To ${approved.recipient}", style = MaterialTheme.typography.titleMedium)
-            Text(approved.message)
+            NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                Text("To ${approved.recipient}", Modifier.fillMaxWidth().testTag("whats-up-sms-review-title"),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(approved.message)
+            }
             Button(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
@@ -93,5 +99,6 @@ internal fun WhatsUpSmsComposer(
             TextButton(onClick = ::back, enabled = !busy) { Text("Edit draft") }
         }
         problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+      }
     }
 }

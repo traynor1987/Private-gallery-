@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.novaos2.working
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -10,10 +12,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -143,6 +149,8 @@ class WorkingModeUiTest {
 
     @Test fun compactCoverDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = false, "working-compact-cover-driving")
 
+    @Test fun innerDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-inner-driving")
+
     @Test fun landscapeDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-landscape-driving")
 
     @Test fun accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText() {
@@ -176,18 +184,46 @@ class WorkingModeUiTest {
                 active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
             ).encode().toString())
             show(wide = wide, apps = apps, standaloneDriving = true)
-            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            val dashboard = compose.onNodeWithTag("driving-home")
+            compose.waitUntil(10_000) { dashboard.isDisplayed() }
+            val viewport = dashboard.getUnclippedBoundsInRoot()
+            val communicationTop = compose.onNodeWithText("Communication").getUnclippedBoundsInRoot().top
+            fun assertFullyVisible(control: SemanticsNodeInteraction, label: String, aboveCommunication: Boolean = true) {
+                val bounds = control.assertIsDisplayed().getUnclippedBoundsInRoot()
+                val bottom = if (aboveCommunication) communicationTop else viewport.bottom
+                assertTrue("$label is clipped in $screenshot: $bounds", bounds.left >= viewport.left &&
+                    bounds.right <= viewport.right && bounds.top >= viewport.top && bounds.bottom <= bottom)
+            }
+            compose.onAllNodes(hasScrollAction()).assertCountEquals(0)
+            assertFullyVisible(compose.onNodeWithTag("driving-speed"), "Speed and speed limit")
             for (slot in WorkingShortcut.entries) {
-                compose.onNodeWithTag("driving-shortcut-${slot.name.lowercase()}").assertIsDisplayed()
+                assertFullyVisible(compose.onNodeWithTag("driving-shortcut-${slot.name.lowercase()}"), slot.label)
             }
-            compose.onNodeWithTag("driving-youtube-music").assertIsDisplayed()
+            assertFullyVisible(compose.onNodeWithTag("driving-youtube-music"), "YouTube Music")
             compose.onNodeWithText("Limit unknown").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
+            assertFullyVisible(compose.onNodeWithContentDescription("Emergency phone"), "Emergency phone", aboveCommunication = false)
             for (label in listOf("What’s Up", "Samsung Internet", "ChatGPT")) {
-                compose.onNodeWithText(label).assertIsDisplayed().assertIsNotEnabled()
+                val button = compose.onNodeWithText(label).assertIsNotEnabled()
+                assertFullyVisible(button, label, aboveCommunication = false)
             }
-            captureNovaSystem(screenshot)
+            captureNovaSystem(screenshot, compositorCheck = ::hasRenderedSpeedLimitSign)
         } finally { persisted.clear() }
+    }
+
+    /** The app's navy window background can be captured before its Compose surface reaches the display. */
+    private fun hasRenderedSpeedLimitSign(image: Bitmap): Boolean {
+        val row = IntArray(image.width)
+        var matches = 0
+        for (y in 0 until image.height) {
+            image.getPixels(row, 0, image.width, 0, y, image.width, 1)
+            for (pixel in row) {
+                if (kotlin.math.abs(Color.red(pixel) - 0xc3) <= 8 &&
+                    kotlin.math.abs(Color.green(pixel) - 0x18) <= 8 &&
+                    kotlin.math.abs(Color.blue(pixel) - 0x22) <= 8 && ++matches >= 96
+                ) return true
+            }
+        }
+        return false
     }
 
     @Test fun innerScheduledWorkingShiftStartsOnceWithoutDriving() {

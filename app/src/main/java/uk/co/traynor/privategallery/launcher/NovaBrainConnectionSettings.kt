@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +24,11 @@ import kotlinx.coroutines.*
 import uk.co.traynor.privategallery.core.brain.*
 import uk.co.traynor.privategallery.intelligence.IntelligenceCloud
 import uk.co.traynor.privategallery.intelligence.IntelligenceRouteUnavailable
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
+import uk.co.traynor.privategallery.ui.NovaFeatureSurface
+import uk.co.traynor.privategallery.ui.NovaSegment
+import uk.co.traynor.privategallery.ui.NovaSegments
 
 @Composable
 internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onConfigurationChanged: () -> Unit = {},
@@ -31,29 +39,39 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
     val selection = remember(context) { AssistantProviderSelection(context) }
     var provider by remember { mutableStateOf(selection.current()) }
     var error by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("AI provider", style = MaterialTheme.typography.titleLarge)
-        AssistantProvider.entries.forEach { choice ->
-            FilterChip(
-                selected = provider == choice,
-                onClick = {
-                    if (canUse() && provider != choice) {
-                        error = !selection.select(choice)
-                        if (!error) {
-                            provider = choice
-                            onConfigurationChanged()
-                        }
-                    }
-                },
-                label = { Text(choice.title) },
-                modifier = Modifier.testTag("ai-provider-${choice.name.lowercase(java.util.Locale.ROOT)}"),
-            )
+    fun select(choice: AssistantProvider) {
+        if (canUse() && provider != choice) {
+            error = !selection.select(choice)
+            if (!error) {
+                provider = choice
+                onConfigurationChanged()
+            }
         }
-        if (error) Text("The provider choice could not be saved.", color = MaterialTheme.colorScheme.error)
-        if (provider == AssistantProvider.LOCAL_ONLY) {
-            Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
-        } else key(provider) {
-            NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock, assistant)
+    }
+    fun providerTag(choice: AssistantProvider) = "ai-provider-${choice.name.lowercase(java.util.Locale.ROOT)}"
+    NovaFeatureSurface(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("AI provider", Modifier.fillMaxWidth().testTag("nova-ai-title-area"), style = MaterialTheme.typography.titleLarge)
+            if (LocalNovaPremium.current) {
+                NovaSegments(provider.title, AssistantProvider.entries.map { choice ->
+                    NovaSegment(choice.title,
+                        if (choice == AssistantProvider.LOCAL_ONLY) Icons.Outlined.Security else Icons.Outlined.Cloud,
+                        { select(choice) }, providerTag(choice))
+                }, stacked = true)
+            } else {
+                AssistantProvider.entries.forEach { choice ->
+                    FilterChip(selected = provider == choice, onClick = { select(choice) },
+                        label = { Text(choice.title) }, modifier = Modifier.testTag(providerTag(choice)))
+                }
+            }
+            if (error) Text("The provider choice could not be saved.", color = MaterialTheme.colorScheme.error)
+            if (provider == AssistantProvider.LOCAL_ONLY) {
+                NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                    Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
+                }
+            } else key(provider) {
+                NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock, assistant)
+            }
         }
     }
 }
@@ -107,8 +125,7 @@ private fun NovaProviderConnectionCard(
         onDispose { revision++; pending?.cancel(); token = ""; lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(store) { reloadConfiguration() }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    NovaFeaturePanel(Modifier.fillMaxWidth()) {
             Text(if (provider == AssistantProvider.NOVA_BRAIN) "Nova Brain connection" else "OpenAI API gateway connection", style = MaterialTheme.typography.titleLarge)
             if (provider == AssistantProvider.NOVA_BRAIN) {
                 Text(when (status.phase) {
@@ -197,11 +214,14 @@ private fun NovaProviderConnectionCard(
             }) { Text(if (provider == AssistantProvider.OPENAI_GATEWAY) "Test connection" else "Test assistant route") }
             assistantStatus?.let { Text(it, Modifier.testTag("nova-assistant-status")) }
             message?.let { Text(it) }
-        }
     }
     if (setup) AlertDialog(
         onDismissRequest = { if (!saving) { token = ""; setup = false } },
         title = { Text("Connect ${provider.title}") },
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (provider == AssistantProvider.OPENAI_GATEWAY)

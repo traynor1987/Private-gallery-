@@ -56,6 +56,7 @@ tests=(
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
     "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
+    "$working.WorkingModeUiTest#innerDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
@@ -70,6 +71,17 @@ if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
         "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
+    )
+elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
+    tests=(
+        "$launcher.AssistantProvider105UiTest"
+        "$launcher.LauncherSanctuaryControls70Test"
+        "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
+        "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
+        "$working.WorkingModeUiTest#innerDrivingFitsEveryShortcut"
+        "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
+        "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview"
+        "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerStorageAndAppUsageUseReadableLightPremiumChrome"
     )
 elif [[ "${NOVAOS105_HEALTH_RECHECK:-false}" == true ]]; then
     tests=(

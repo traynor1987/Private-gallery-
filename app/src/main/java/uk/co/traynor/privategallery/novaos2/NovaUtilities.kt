@@ -6,23 +6,28 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,7 +62,13 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
 import uk.co.traynor.privategallery.launcher.LauncherSmartTracking
+import uk.co.traynor.privategallery.ui.GalleryAlertDialog
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.NovaPanelAction
+import uk.co.traynor.privategallery.ui.NovaSegment
+import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
+import uk.co.traynor.privategallery.ui.novaScene
 
 private val coreAppDetails = mapOf(
     NovaCoreApp.NOTES to "Notebooks, checklists and private notes",
@@ -150,6 +161,25 @@ internal fun NovaStorageWorkspace(
         NovaAppUsage(space, apps, workingEnabled, { reviewingApps = false }, canUse, initialDays = 7)
     } else {
         NovaStorageIntelligence(space, onBack, canUse) { reviewingApps = true }
+    }
+}
+
+@Composable
+internal fun NovaUtilityWorkspaceSurface(
+    title: String, backEnabled: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    NovaSurfaceBarAppearance()
+    Surface(modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+        Box(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("nova-utility-title-area")) {
+                    CoreWorkspaceHeader(title, backEnabled, onBack)
+                }
+                content()
+            }
+        }
     }
 }
 
@@ -297,66 +327,75 @@ private fun NovaAppUsage(
         } finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)
-        .testTag("nova-app-usage"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CoreWorkspaceHeader("Nova App Usage", true, onBack)
-        NovaSystemSection("On-device activity") {
-            Text("Read Android foreground events on request. You can save daily totals to Primary Space.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = days == 1, onClick = { days = 1 }, label = { Text("Today") })
-                FilterChip(selected = days == 7, onClick = { days = 7 }, label = { Text("Last 7 days") })
+    NovaUtilityWorkspaceSurface("Nova App Usage", true, onBack, Modifier.testTag("nova-app-usage")) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NovaSystemSection("On-device activity") {
+                Text("Read Android foreground events on request. You can save daily totals to Primary Space.")
+                if (LocalNovaPremium.current) {
+                    NovaSegments(if (days == 1) "Today" else "Last 7 days", listOf(
+                        NovaSegment("Today", Icons.Default.DateRange, { days = 1 }),
+                        NovaSegment("Last 7 days", Icons.Default.DateRange, { days = 7 }),
+                    ))
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = days == 1, onClick = { days = 1 }, label = { Text("Today") })
+                        FilterChip(selected = days == 7, onClick = { days = 7 }, label = { Text("Last 7 days") })
+                    }
+                }
+                if (!permission) OutlinedButton(enabled = showDetails, onClick = {
+                    if (runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.isFailure) {
+                        message = "Android Usage Access settings are unavailable."
+                    } else message = null
+                }) { Text("Open Usage Access settings") }
+                Button(onClick = { if (showDetails && canUse()) request++ }, enabled = showDetails && !loading) {
+                    Text(if (report == null) "Read activity for this period" else "Refresh this period")
+                }
+                if (loading) Text("Reading activity…")
+                if (failed) Text("Activity could not be read.")
+                message?.let { Text(it) }
             }
-            if (!permission) OutlinedButton(enabled = showDetails, onClick = {
-                if (runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.isFailure) {
-                    message = "Android Usage Access settings are unavailable."
-                } else message = null
-            }) { Text("Open Usage Access settings") }
-            Button(onClick = { if (showDetails && canUse()) request++ }, enabled = showDetails && !loading) {
-                Text(if (report == null) "Read activity for this period" else "Refresh this period")
-            }
-            if (loading) Text("Reading activity…")
-            if (failed) Text("Activity could not be read.")
-            message?.let { Text(it) }
-        }
-        if (showDetails) SavedUsageTotals(space, report?.usage?.dailyMillis.orEmpty(), canUse)
-        report?.takeIf { showDetails }?.let { snapshot ->
-            NovaSystemSection("Screen time") {
-                when {
-                    !permission -> Text("Android Usage Access is off.")
-                    snapshot.usage == null -> Text("No screen-time data is available for the selected apps.")
-                    snapshot.usage.dailyMillis.isEmpty() -> Text("No confirmed foreground time was observed in this period.")
-                    else -> {
-                        Text("${utilityDuration(snapshot.usage.dailyMillis.values.sum())} observed across visible apps")
-                        Text("Android may omit events outside its retention window.", style = MaterialTheme.typography.bodySmall)
-                        for ((date, time) in snapshot.usage.dailyMillis.toSortedMap()) {
-                            Text("${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))} · ${utilityDuration(time)}")
-                        }
-                        for ((id, time) in snapshot.usage.appMillis.entries.sortedByDescending { it.value }.take(12)) {
-                            Text("${apps.getValue(id)} · ${utilityDuration(time)}")
+            if (showDetails) SavedUsageTotals(space, report?.usage?.dailyMillis.orEmpty(), canUse)
+            report?.takeIf { showDetails }?.let { snapshot ->
+                NovaSystemSection("Screen time") {
+                    when {
+                        !permission -> Text("Android Usage Access is off.")
+                        snapshot.usage == null -> Text("No screen-time data is available for the selected apps.")
+                        snapshot.usage.dailyMillis.isEmpty() -> Text("No confirmed foreground time was observed in this period.")
+                        else -> {
+                            Text("${utilityDuration(snapshot.usage.dailyMillis.values.sum())} observed across visible apps")
+                            Text("Android may omit events outside its retention window.", style = MaterialTheme.typography.bodySmall)
+                            for ((date, time) in snapshot.usage.dailyMillis.toSortedMap()) {
+                                Text("${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))} · ${utilityDuration(time)}")
+                            }
+                            for ((id, time) in snapshot.usage.appMillis.entries.sortedByDescending { it.value }.take(12)) {
+                                Text("${apps.getValue(id)} · ${utilityDuration(time)}")
+                            }
                         }
                     }
                 }
-            }
-            if (permission && snapshot.appsToReview.isNotEmpty()) NovaSystemSection("Apps to review") {
-                Text("No foreground time was observed for these apps in the selected week. Android may omit activity, including background use.")
-                snapshot.appsToReview.forEach { app ->
-                    Text(app.label, style = MaterialTheme.typography.titleSmall)
-                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        if (!canUse() || !SanctuaryGuardian.hasUsageAccess(context)) return@OutlinedButton
-                        val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", app.packageName, null))
-                        message = if (runCatching { context.startActivity(settings) }.isSuccess) null
-                            else "Android app settings could not be opened."
-                    }) { Text("Open app settings") }
+                if (permission && snapshot.appsToReview.isNotEmpty()) NovaSystemSection("Apps to review") {
+                    Text("No foreground time was observed for these apps in the selected week. Android may omit activity, including background use.")
+                    snapshot.appsToReview.forEach { app ->
+                        Text(app.label, style = MaterialTheme.typography.titleSmall)
+                        Text(app.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                        NovaPanelAction("Open app settings", Icons.Default.Settings, onClick = {
+                            if (!canUse() || !SanctuaryGuardian.hasUsageAccess(context)) return@NovaPanelAction
+                            val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", app.packageName, null))
+                            message = if (runCatching { context.startActivity(settings) }.isSuccess) null
+                                else "Android app settings could not be opened."
+                        })
+                    }
                 }
-            }
-            NovaSystemSection("Sanctuary") {
-                Text("${snapshot.sanctuarySessions} completed sessions · ${utilityDuration(snapshot.sanctuaryMillis)}")
-            }
-            if (workingEnabled) NovaSystemSection("Working Mode") {
-                Text(snapshot.lastShiftMillis?.let { "Last completed shift · ${utilityDuration(it)}" }
-                    ?: "Completed shift duration is unavailable.")
+                NovaSystemSection("Sanctuary") {
+                    Text("${snapshot.sanctuarySessions} completed sessions · ${utilityDuration(snapshot.sanctuaryMillis)}")
+                }
+                if (workingEnabled) NovaSystemSection("Working Mode") {
+                    Text(snapshot.lastShiftMillis?.let { "Last completed shift · ${utilityDuration(it)}" }
+                        ?: "Completed shift duration is unavailable.")
+                }
             }
         }
     }
@@ -416,7 +455,7 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
         }
         message?.let { Text(it) }
     }
-    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+    if (confirmClear) GalleryAlertDialog(onDismissRequest = { confirmClear = false },
         title = { Text("Delete saved daily totals?") },
         text = { Text("This clears the activity history you saved in NovaOS.") },
         confirmButton = { TextButton({ confirmClear = false; update(true) }) { Text("Delete") } },

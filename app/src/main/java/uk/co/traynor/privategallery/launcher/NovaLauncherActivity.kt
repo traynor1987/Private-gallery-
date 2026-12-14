@@ -928,6 +928,7 @@ class NovaLauncherActivity : ComponentActivity() {
                     sanctuaryExitOpen = false
                 },
                 onDismiss = { sanctuaryExitOpen = false },
+                onPhone = { sanctuaryExitOpen = false; openEmergencyPhone() },
             )
         }
         blocked?.let { target ->
