@@ -9,6 +9,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from novaos_build102_scope import BUILD101_SOURCE, BUILD102_SOURCE, BUILD103_SOURCE, verified_scope
+from novaos_build105_health_archive_scope import verified_health_archive_baselines
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "cc8aaed81b8d6ed27c71c9923edbf51334466cb2"
@@ -18,7 +19,11 @@ MANIFEST = "app/src/main/AndroidManifest.xml"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101", "wave-b-build102", "wave-b-build103", "build104"),
                     default="build99")
-context = parser.parse_args().version_context
+parser.add_argument("--health-archive-reader-3", action="store_true",
+                    help="Require the independently reviewed reader-3 Health archive source")
+args = parser.parse_args()
+context = args.version_context
+health_archive_baselines = verified_health_archive_baselines(ROOT) if args.health_archive_reader_3 else {}
 BUILD100 = "95390f48bd753b1b1c519fee8b002aa146bd7151"
 core_review = {}
 wave_b_review = {}
@@ -71,6 +76,8 @@ def checked_core_file(path):
         return subprocess.check_output(["git", "show", f"{BUILD100}:{path}"], cwd=ROOT)
     if path in wave_b_review:
         return subprocess.check_output(["git", "show", f"{BUILD101_SOURCE}:{path}"], cwd=ROOT)
+    if path in health_archive_baselines:
+        return health_archive_baselines[path]
     return (ROOT / path).read_bytes()
 
 

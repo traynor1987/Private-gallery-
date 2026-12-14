@@ -39,23 +39,23 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   else hidden().withBackupSource(item.id,{!current()},consume)
  }
  data class Receipt(val bytes:Long,val sha256:String,val items:Int)
- class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int):AutoCloseable {
+ class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int,val includesHealth:Boolean):AutoCloseable {
   private val ended=AtomicBoolean()
   internal fun requireOpen(){check(!ended.get())}
   override fun close(){if(ended.compareAndSet(false,true)){secret.fill('\u0000');archive.delete()}}
  }
  private val plans=java.util.concurrent.ConcurrentHashMap.newKeySet<RestorePlan>()
  private val retirement=access.onRetire{close()}
- fun export(provider:BackupProvider,secret:CharArray):Receipt=credential(secret){key->
+ fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false):Receipt=credential(secret){key->
   checkCurrent();record("Unverified","Backup started",0)
   val archive=File(stageRoot,"backup-${UUID.randomUUID()}.enc")
   var values:Map<String,ByteArray> = emptyMap()
   val metadata=mutableListOf<ByteArray>()
   try {
-   values=space.backupValues();space.validateBackupValues(values)
+   values=space.backupValues(includeHealth);space.validateBackupValues(values)
    val state=snapshot();require(state.items.all{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)}){"Finish pending media operations before backup"};val items=state.items.filter{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)};require(items.size<=10000)
    val reader=BackupPolicy.readerFor(values.keys)
-   val manifest=JSONObject().put("schema",1).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion","1.7.*").put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
+   val manifest=JSONObject().put("schema",1).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion",BackupPolicy.maximumVersion(reader)).put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
    val collections=BackupMedia.collections(state);metadata+=manifest;metadata+=collections;require(collections.size<=8*1024*1024){"Collection metadata exceeds portable archive limit"};BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),items.associate{it.id to it.id},collections)
    fun entry(category:String,body:ByteArray,name:String?=null):PortableArchive.Entry {val json=JSONObject().put("category",category);if(name!=null)json.put("name",name);return PortableArchive.Entry(json.toString().encodeToByteArray().also{metadata+=it}){it.write(body)}}
    val entries=mutableListOf(entry("manifest",manifest))
@@ -84,7 +84,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    try {
     FileInputStream(file).use{input->PortableArchive.read(input,key.copyOf(),::current){meta,payload->
      val json=JSONObject(meta.decodeToString());val category=json.getString("category")
-     if(!manifestSeen){require(category=="manifest");val manifest=JSONObject(readBounded(payload,65536).decodeToString());minimumReader=manifest.getInt("minReader");require(manifest.getInt("schema")==1&&minimumReader in 1..2&&manifest.getInt("maxReader")>=minimumReader);BackupPolicy.requireOwner(manifest.getString("owner"),owner);require(manifest.getString("minNovaVersion")==BackupPolicy.minimumVersion(minimumReader)&&manifest.getString("maxNovaVersion")=="1.7.*");created=manifest.getLong("created");manifestSeen=true}
+     if(!manifestSeen){require(category=="manifest");val manifest=JSONObject(readBounded(payload,65536).decodeToString());minimumReader=manifest.getInt("minReader");require(manifest.getInt("schema")==1&&minimumReader in 1..BackupPolicy.MAX_CURRENT_READER&&manifest.getInt("maxReader")>=minimumReader);BackupPolicy.requireOwner(manifest.getString("owner"),owner);require(manifest.getString("minNovaVersion")==BackupPolicy.minimumVersion(minimumReader)&&manifest.getString("maxNovaVersion")==BackupPolicy.maximumVersion(minimumReader));created=manifest.getLong("created");manifestSeen=true}
      else when(category){
       "media"->{val item=BackupMedia.item(json);require(ids.add(item.id)&&++count<=10000);bytes=Math.addExact(bytes,item.plaintextSize);if(names.size<12)names+=item.displayName;val digest=MessageDigest.getInstance("SHA-256");var length=0L;val buffer=ByteArray(65536);try{while(true){val read=payload.read(buffer);if(read<0)break;length+=read;digest.update(buffer,0,read)}}finally{buffer.fill(0)};BackupMedia.verify(item,length,digest.digest())}
       "collections"->{require(!collectionSeen);collectionSeen=true;val data=readBounded(payload,8*1024*1024);try{BackupMedia.requireOwnerCollections(data,owner);collectionCount=BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),ids.associateWith{it},data).collections.size}finally{data.fill(0)}}
@@ -94,7 +94,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
      }
     }}
     require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(values.keys));space.validateBackupValues(values);checkCurrent()
-    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
+    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}
  }
