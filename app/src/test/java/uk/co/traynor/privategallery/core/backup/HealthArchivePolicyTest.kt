@@ -29,6 +29,9 @@ class HealthArchivePolicyTest {
         assertTrue(namespace in BackupPolicy.exportPreferencesFor("primary", includeHealth = true))
         assertThrows(IllegalArgumentException::class.java) { BackupPolicy.exportPreferencesFor("hidden", includeHealth = true) }
         PortablePreferenceSchema.validate(namespace, data, "primary")
+        assertThrows(IllegalArgumentException::class.java) {
+            PortablePreferenceSchema.validate(namespace, emptyMap(), "primary")
+        }
         assertThrows(IllegalArgumentException::class.java) { PortablePreferenceSchema.validate(namespace, data, "hidden") }
         assertThrows(IllegalArgumentException::class.java) {
             PortablePreferenceSchema.validate(namespace, data + ("token" to "unexpected"), "primary")

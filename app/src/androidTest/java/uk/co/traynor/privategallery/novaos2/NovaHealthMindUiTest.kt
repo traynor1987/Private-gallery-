@@ -111,6 +111,12 @@ class NovaHealthMindUiTest {
         try {
             val file = BackupFile62(File(root, "archive"))
             BackupFixture62(File(root, "source"), key = ByteArray(32) { 11 }).use { source ->
+                val emptyHealthValues = source.coordinator.space.backupValues(includeHealth = true)
+                try {
+                    assertFalse("preferences:${HealthRecordStore.NAMESPACE}" in emptyHealthValues)
+                } finally {
+                    emptyHealthValues.values.forEach { it.fill(0) }
+                }
                 HealthRecordStore(source.coordinator.space).update { HealthRecords(goal = "Do not add this to an automatic backup") }
                 val values = source.coordinator.space.backupValues()
                 try {

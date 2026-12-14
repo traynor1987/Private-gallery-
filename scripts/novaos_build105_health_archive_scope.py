@@ -20,11 +20,11 @@ PROTECTED_DELTA = {
     ),
     f"{APP}/core/backup/PortablePreferenceSchema.kt": (
         "5b28244e3b3768fc7c143c8a670a7772625eb6944e32e400b5c5f997e88cd2e6",
-        "7a71b8e2afd029837d07ec436499da31a17816feb0d5b3293013069ab98d07a5",
+        "2eeb7da4e3647574652dfce30fd2deaf4f2cbda02197954d9d393d18d8244fed",
     ),
     f"{APP}/core/home2/SpacePreferences.kt": (
         "205a7af10a2e9790a660e5afd10585314f52089f163efc41115c3af1c23f318f",
-        "ae9cde1fb8724fb5856cc4734c849f1c20dec834f8a59b58024e4a207fd1e942",
+        "293d4acec5c0ec5073b57b2b39e6e2209359abee3b182626de2404a2ac7469b9",
     ),
 }
 

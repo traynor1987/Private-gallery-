@@ -23,7 +23,7 @@ internal object PortablePreferenceSchema {
    uk.co.traynor.privategallery.novaos2.HealthRecordStore.NAMESPACE -> {
     require(owner == "primary")
     val key = uk.co.traynor.privategallery.novaos2.HealthRecordStore.KEY
-    keys(key)
+    require(values.keys == setOf(key)) { "Health archive must contain the records field" }
     text(key) { uk.co.traynor.privategallery.novaos2.HealthRecordCodec.decode(it) }
    }
    "nova_mind_v1"->{
