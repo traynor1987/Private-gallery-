@@ -13,7 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.ui.AppTheme
@@ -30,6 +30,9 @@ private const val FILE = "nova_system_appearance"
 private const val STYLE = "appearance"
 private const val MODE = "mode"
 
+private fun Context.novaAppearancePreferences(): SharedPreferences =
+    applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
 private fun SharedPreferences.appearance() = NovaAppearance(
     if (getString(STYLE, null) == "classic") NovaAppearanceStyle.CLASSIC else NovaAppearanceStyle.PREMIUM,
     getString(MODE, null)?.let(ThemePreference::decode),
@@ -37,12 +40,19 @@ private fun SharedPreferences.appearance() = NovaAppearance(
 
 /** App-owned Android Views use the same preference as the Compose roots. */
 internal fun readNovaAppearance(context: Context): NovaAppearance =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).appearance()
+    context.novaAppearancePreferences().appearance()
+
+@Composable
+private fun rememberNovaAppearancePreferences(): SharedPreferences {
+    // Workspace content can replace LocalContext with a revocable SpaceContext.
+    // The Compose host owns the shared appearance, independent of vault lifetime.
+    val hostContext = LocalView.current.context
+    return remember(hostContext) { hostContext.novaAppearancePreferences() }
+}
 
 @Composable
 internal fun currentNovaAppearance(): NovaAppearance {
-    val context = LocalContext.current.applicationContext
-    val preferences = remember(context) { context.getSharedPreferences(FILE, Context.MODE_PRIVATE) }
+    val preferences = rememberNovaAppearancePreferences()
     var appearance by remember(preferences) { mutableStateOf(preferences.appearance()) }
     DisposableEffect(preferences) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
@@ -58,8 +68,7 @@ internal fun currentNovaAppearance(): NovaAppearance {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NovaAppearanceSettings() {
-    val context = LocalContext.current.applicationContext
-    val prefs = remember(context) { context.getSharedPreferences(FILE, Context.MODE_PRIVATE) }
+    val prefs = rememberNovaAppearancePreferences()
     val selection = currentNovaAppearance()
     val colors = MaterialTheme.colorScheme
     Text("System appearance", style = MaterialTheme.typography.titleMedium)

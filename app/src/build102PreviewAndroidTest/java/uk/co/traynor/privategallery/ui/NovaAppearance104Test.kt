@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.ui
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -27,12 +29,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,14 +63,21 @@ class NovaAppearance104Test {
         var surface = Color.Unspecified
         try {
             check(prefs.edit().remove("appearance").remove("mode").commit())
+            val workspaceContext = object : ContextWrapper(context) {
+                override fun getApplicationContext(): Context = this
+                override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                    error("Shared appearance must not use the workspace preference store")
+            }
             compose.setContent {
-                PrivateGalleryTheme(AppTheme.DARK) {
-                    val activeSurface = MaterialTheme.colorScheme.surface
-                    SideEffect { surface = activeSurface }
-                    Surface(Modifier.fillMaxSize()) {
-                        Column(Modifier.safeDrawingPadding().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            NovaAppearanceSettings()
+                CompositionLocalProvider(LocalContext provides workspaceContext) {
+                    PrivateGalleryTheme(AppTheme.DARK) {
+                        val activeSurface = MaterialTheme.colorScheme.surface
+                        SideEffect { surface = activeSurface }
+                        Surface(Modifier.fillMaxSize()) {
+                            Column(Modifier.safeDrawingPadding().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                NovaAppearanceSettings()
+                            }
                         }
                     }
                 }
