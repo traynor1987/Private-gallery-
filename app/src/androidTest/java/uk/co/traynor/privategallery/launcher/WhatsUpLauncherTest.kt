@@ -22,6 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
@@ -43,6 +45,7 @@ class WhatsUpLauncherTest {
             method == "notificationSwipeOpensAuthenticatedCentre" ||
             method == "guardianDashboardAndInbox" ||
             method == "capturesGuardianAnalysisConsent" ||
+            method == "guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
@@ -917,6 +920,52 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Cancel", substring = false).performScrollTo().performClick()
             approve.assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+        }
+    }
+
+    @Test fun guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp() = fixture {
+        val providers = AssistantProviderSelection(context)
+        val previous = providers.current()
+        assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
+        try {
+            val now = System.currentTimeMillis()
+            val body = "Could we talk about this tomorrow?"
+            val captured = seed("shortcut:local-insights-fixture", "Fictional contact", now - 1, body, now)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.notificationInboxIntent(context, captured.id))
+                .use { scenario ->
+                    scenario.onActivity { inbox = it }
+                    waitFor("Unlock Guardian Inbox")
+                    unlock("guardian-conversation-history", "Unlock Guardian Inbox")
+                    waitFor("Review message")
+                    compose.onNodeWithText("Review message").performScrollTo().performClick()
+                    waitFor("Analyse with Nova Brain")
+                    compose.onNodeWithText("Analyse with Nova Brain").performScrollTo().performClick()
+
+                    fun review() {
+                        val approve = compose.onNodeWithText("Review on this device")
+                        approve.performScrollTo().assertIsDisplayed()
+                        compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
+                        compose.onNodeWithText("Send to Nova").assertDoesNotExist()
+                        approve.performClick()
+                    }
+                    review()
+                    waitFor("On-device wording review")
+                    compose.onNodeWithText("None evident").performScrollTo().assertIsDisplayed()
+                    if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                        check(screenshotPreference.setAllowed(true))
+                        preview("cover-local-behaviour-insights")
+                    }
+
+                    val input = compose.onNodeWithTag("whats-up-nova-input")
+                    input.performScrollTo().performTextInput("What was reviewed?")
+                    compose.onNodeWithTag("whats-up-nova-review").performScrollTo().performClick()
+                    review()
+                    compose.waitUntil(5_000) {
+                        compose.onAllNodesWithText("On-device wording review").fetchSemanticsNodes().size == 2
+                    }
+                }
+        } finally {
+            assertTrue(providers.select(previous))
         }
     }
 

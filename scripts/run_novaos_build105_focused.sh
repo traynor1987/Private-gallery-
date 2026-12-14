@@ -34,6 +34,7 @@ tests=(
     "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
     "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
     "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
+    "$launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
     "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
     "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
@@ -64,6 +65,7 @@ elif [[ "${NOVAOS105_HEALTH_RECHECK:-false}" == true ]]; then
         "$launcher.CloudTeacher83UiTest"
         "$launcher.LauncherSanctuaryControls70Test"
         "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
+        "$launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
         "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
         "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
     )

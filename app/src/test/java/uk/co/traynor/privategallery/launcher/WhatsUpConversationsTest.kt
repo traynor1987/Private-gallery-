@@ -20,6 +20,22 @@ import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 
 class WhatsUpConversationsTest {
+    @Test fun localInsightsUseOnlyReviewedExcerptsAndKeepThreatWordingSeparate() {
+        val reviewed = linkedMapOf("one" to "After everything I have done for you.",
+            "two" to "I will hurt you.")
+        val result = novaLocalWordingReview(NovaConsent("What happened?", "Unreviewed context", reviewed))
+
+        assertTrue(result.onDevice)
+        assertEquals(reviewed, result.evidence)
+        assertTrue(result.reply.startsWith("Behaviour signal: clear\nSafety:"))
+        assertTrue(result.reply.contains("Guilt-tripping · “${reviewed.getValue("one")}”"))
+        assertTrue(result.reply.contains("Threat · “${reviewed.getValue("two")}”"))
+        assertFalse(result.reply.contains("Unreviewed context"))
+        val ordinary = novaLocalWordingReview(NovaConsent("Follow-up", "", mapOf("three" to "See you soon.")))
+        assertTrue(ordinary.reply.startsWith("Behaviour signal: none"))
+        assertFalse(ordinary.reply.contains("Safety:"))
+    }
+
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
     private val dual = main.copy(profile = 2L)
 

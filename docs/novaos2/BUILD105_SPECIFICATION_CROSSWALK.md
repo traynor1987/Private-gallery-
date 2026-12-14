@@ -37,6 +37,8 @@ Android’s IMS single-registration transport requires a privileged preinstalled
 
 Build 105 retires previously scheduled Guardian background cloud jobs. Guardian still assesses captured messages locally and can read historical advisories and owner feedback. Each new cloud transfer uses the foreground preview and confirmation for the selected provider.
 
+Local-only can review selected excerpts and follow-ups in Guardian and What’s Up using the existing on-device wording rules. It rechecks access to the exact excerpts before showing any findings. The on-device review labels matching wording, uncertainty and possible contextual explanations. It uses no cloud allowance. Ask Nova keeps its existing supported local commands.
+
 ## Android accessibility gestures
 
 Android can magnify other apps through the device’s Accessibility settings. Keep that route owner-controlled. Android consumes motion events requested by an Accessibility Service before they reach other apps. Nova Lens therefore uses the launcher’s own temporary touch target. Wider swipe or hold support requires a gesture that preserves ordinary app input. [Android Accessibility Service motion events](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))
