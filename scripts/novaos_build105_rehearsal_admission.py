@@ -168,22 +168,15 @@ def bindings(api, repo, controls, token):
     }
 
 
-def hosted(repo, env):
+def rehearsal_authority(api, repo, run, approval, token):
     from novaos_build104_admission import audit_bytes, check_single_push, protected_controls, verify_product
-    from novaos_build104_dispatch import verify_owner_push
-    from novaos_build104_receipts import parse, verified_run
 
-    api = GitHub(env["GH_TOKEN"])
-    head = git(repo, "rev-parse", "HEAD").decode().strip()
-    approval = marker(repo, head)
-    run = verified_run(api, int(env["GITHUB_RUN_ID"]), None, WORKFLOW, head, approval["owner_tree"], BRANCH, "push", running=True)
-    live = f"git/ref/heads/{BRANCH}"
-    verify_owner_push(env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()), run, api.get(live), approval)
+    head = approval["owner_commit"]
     check_single_push(api, run, run["workflow_id"])
     controls = approval["parent"]
     policy, policy_digest = read_policy(repo, controls)
     protected_controls(api, policy, head)
-    intent = bindings(api, repo, controls, env["GH_TOKEN"])
+    intent = bindings(api, repo, controls, token)
     intent["technical_audit_sha256"] = sha256(audit_bytes(api, approval["review_blob"])).hexdigest()
     require(sha256(canonical(intent).encode()).hexdigest() == approval["intent_sha256"],
             "Owner authorization does not bind this exact rehearsal intent")
@@ -199,6 +192,19 @@ def hosted(repo, env):
                  "run_id": run["id"], "build_source": CANDIDATE, "rehearsal": None}
     verify_rehearsal_authority(authority)
     return authority
+
+
+def hosted(repo, env):
+    from novaos_build104_dispatch import verify_owner_push
+    from novaos_build104_receipts import parse, verified_run
+
+    api = GitHub(env["GH_TOKEN"])
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    approval = marker(repo, head)
+    run = verified_run(api, int(env["GITHUB_RUN_ID"]), None, WORKFLOW, head, approval["owner_tree"], BRANCH, "push", running=True)
+    live = f"git/ref/heads/{BRANCH}"
+    verify_owner_push(env, parse(Path(env["GITHUB_EVENT_PATH"]).read_bytes()), run, api.get(live), approval)
+    return rehearsal_authority(api, repo, run, approval, env["GH_TOKEN"])
 
 
 def preflight(repo, env):
