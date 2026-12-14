@@ -36,6 +36,7 @@ internal data class GuardianCaptureEvent(
     val requiresContactConsent: Boolean = false,
     val captureAccount: String? = null,
     val whatsUpIdentity: GuardianWhatsUpIdentity? = null,
+    val captureAliases: Set<String> = emptySet(),
 )
 
 internal data class GuardianCaptureResult(val added: Int, val retained: Int, val partial: Boolean, val allDurable: Boolean = false, val addedIds: Set<String> = emptySet())
@@ -640,7 +641,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         decision.assessment
     }
 
-    fun append(event: GuardianCaptureEvent, days: Int, now: Long, assess: Boolean = true, clock: GuardianInboxClock = GuardianInboxClock(now, 0L, -1)): GuardianCaptureResult = synchronized(lock) {
+    fun append(event: GuardianCaptureEvent, days: Int, now: Long, assess: Boolean = true,
+        clock: GuardianInboxClock = GuardianInboxClock(now, 0L, -1), mayCommit: () -> Boolean = { true },
+    ): GuardianCaptureResult = synchronized(lock) {
         require(event.profileSerial >= 0 && event.conversation.length in 1..512 && event.observedAt <= now)
         require(days in GuardianRetention89.choices)
         val stored = read()
@@ -684,7 +687,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             addedIds.forEach { incoming[it]?.remove("whatsUpIdentity") }
             withinCapacity = fits(retained)
         }
-        if (!withinCapacity) {
+        if (!withinCapacity || !mayCommit()) {
             return@synchronized GuardianCaptureResult(0, stored.count { !it.optBoolean("deleted") }, true, false)
         }
         if (added > 0) write(retained)

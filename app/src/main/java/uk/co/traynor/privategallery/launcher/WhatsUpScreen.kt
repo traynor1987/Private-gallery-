@@ -47,8 +47,10 @@ import uk.co.traynor.privategallery.core.guardian.GUARDIAN_PHONE_MESSAGES_ACCOUN
 import uk.co.traynor.privategallery.core.guardian.guardianCaptureSourceLabel
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationSource
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
@@ -463,6 +465,58 @@ private fun WhatsUpSettings(
                 trailingContent = { TextButton(onClick = { onForgetTrust(contact) }) { Text("Remove trust") } })
         }
         if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
+        item { WhatsUpNotificationSources(canChangeAlerts) }
+    }
+}
+
+@Composable
+private fun WhatsUpNotificationSources(canChange: () -> Boolean) {
+    val context = LocalContext.current.applicationContext
+    val capture by GuardianCapture.state.collectAsState()
+    val authorised by rememberUpdatedState(canChange)
+    var pending by remember { mutableStateOf<GuardianNotificationSource?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { GuardianCapture.refresh(context) }
+    LaunchedEffect(capture.busy) { if (!capture.busy && !capture.limited) saving = false }
+
+    fun save(source: GuardianNotificationSource, enabled: Boolean) {
+        if (!authorised()) return
+        saving = true
+        pending = null
+        GuardianCapture.setServiceCapture(context, source, enabled) { authorised() }
+    }
+
+    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Capture notification text", style = MaterialTheme.typography.titleMedium)
+        Text("Choose where What’s Up can save supported incoming notifications in its encrypted history.",
+            style = MaterialTheme.typography.bodySmall)
+        if (!capture.enabled) Text("Turn on notification capture in Guardian to add these sources.",
+            style = MaterialTheme.typography.bodySmall)
+        GuardianNotificationSource.entries.forEach { source ->
+            ListItem(headlineContent = { Text(source.label) }, trailingContent = {
+                Switch(checked = source in capture.optedInSources, enabled = capture.enabled && !capture.busy,
+                    onCheckedChange = { enabled ->
+                        if (!enabled) save(source, false) else if (authorised()) pending = source
+                    }, modifier = Modifier.testTag("whats-up-capture-${source.name.lowercase()}"))
+            })
+        }
+        pending?.let { source ->
+            GuardianCard("Save ${source.label} notifications?") {
+                Text(when (source) {
+                    GuardianNotificationSource.MESSENGER -> "Supported personal-profile Messenger conversations will be saved locally."
+                    GuardianNotificationSource.PHONE_MESSAGES -> "Supported messages from the current default Android messaging app will be saved locally. Security codes are skipped. Capture pauses when a different messaging app is selected."
+                })
+                Text("A contact exclusion limits this source to individually monitored conversations.")
+                Row {
+                    TextButton(onClick = { pending = null }) { Text("Cancel") }
+                    Button(enabled = capture.enabled && !capture.busy, onClick = { save(source, true) }) {
+                        Text("Enable capture")
+                    }
+                }
+            }
+        }
+        if (saving && !capture.busy && capture.limited) Text("Could not update message capture.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 

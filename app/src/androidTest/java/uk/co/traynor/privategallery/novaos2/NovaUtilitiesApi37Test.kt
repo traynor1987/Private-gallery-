@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -75,13 +76,20 @@ class NovaUtilitiesApi37Test {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 27 } }, gate).use { lease ->
                 SpaceContext(isolated, lease).use { space ->
                     compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) {
-                        NovaStorageIntelligence(space, {}, space::current)
+                        NovaStorageWorkspace(space, emptyMap(), false, {}, space::current)
                     } }
                     compose.onNodeWithTag("storage-question").performTextInput("Which duplicate files were found?")
                     closeSoftKeyboard()
                     compose.onNodeWithText("Ask locally").performClick()
                     compose.onNodeWithText("Review your Nova Files folder first.", substring = true).assertIsDisplayed()
                     ReleaseScreenshots62.capture(compose.onRoot(), "storage-local-advice-cover")
+                    compose.onNodeWithTag("storage-review-apps").performClick()
+                    compose.onNodeWithTag("nova-app-usage").assertIsDisplayed()
+                    compose.onNodeWithText("Last 7 days").assertIsSelected()
+                    compose.onNodeWithText("Read activity for this period").assertIsDisplayed()
+                    ReleaseScreenshots62.capture(compose.onRoot(), "storage-app-review-cover")
+                    compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                    compose.onNodeWithTag("storage-review-apps").assertIsDisplayed()
                 }
             }
         } finally { root.deleteRecursively() }

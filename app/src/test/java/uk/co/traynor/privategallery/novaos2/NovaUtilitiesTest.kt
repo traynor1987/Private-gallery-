@@ -42,6 +42,21 @@ class NovaUtilitiesTest {
         assertEquals(mapOf(LocalDate.of(2026, 11, 26) to 16L), report.dailyMillis)
     }
 
+    @Test fun weeklyAppReviewRetainsBothSameNamePackagesAndRequiresObservedActivity() {
+        val day = LocalDate.of(2026, 12, 14)
+        val apps = mapOf("example.b" to "Maps", "example.a" to "Maps", "example.active" to "Music",
+            "example.recent" to "New app", "example.removed" to "Removed app")
+        val installed = mapOf("example.b" to 2L, "example.a" to 3L, "example.active" to 4L,
+            "example.recent" to 12L)
+        val report = NovaUsageReport(mapOf("example.active" to 100L), mapOf(day to 100L))
+
+        assertEquals(listOf(NovaUsageReviewApp("example.a", "Maps"), NovaUsageReviewApp("example.b", "Maps")),
+            novaUsageReviewApps(apps, report, 7, 10, installed::get))
+        assertEquals(emptyList<NovaUsageReviewApp>(), novaUsageReviewApps(apps, report, 1, 10, installed::get))
+        assertEquals(emptyList<NovaUsageReviewApp>(),
+            novaUsageReviewApps(apps, report.copy(dailyMillis = emptyMap()), 7, 10, installed::get))
+    }
+
     @Test fun noObservedUnlockedPeriodReturnsEmptyReport() {
         val events = sequenceOf(NovaUsageEvent(3, NovaUsageEventKind.RESUMED, "maps", "View"))
         assertEquals(NovaUsageReport(emptyMap(), emptyMap()), aggregateNovaUsage(events, 0, 9,

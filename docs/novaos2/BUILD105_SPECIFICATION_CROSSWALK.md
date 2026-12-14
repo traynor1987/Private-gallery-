@@ -29,6 +29,8 @@ The existing `NovaOS105-Android-Acceptance-Evidence.zip` records 27 passing focu
 
 ## Android messaging role and RCS
 
+What’s Up settings can explicitly enable local encrypted notification capture for personal-profile Messenger and the currently selected Phone Messages app. Individual monitoring exclusions remain in force. Older captures remain available when the owner turns a source off. The Phone Messages approval is tied to the default app that was active when approved.
+
 Android routes carrier SMS and MMS delivery to the selected default messaging application. Its role contract includes the protected SMS and MMS receivers, the SENDTO composer and the protected call-reply service. The optional role remains pending until these paths can handle inbound messages and be verified together. The current What’s Up handoff leaves the device’s selected messaging application in place. [Android Telephony role contract](https://developer.android.com/reference/android/provider/Telephony)
 
 Android’s IMS single-registration transport requires a privileged preinstalled application and the default SMS role. NovaOS is distributed through its updater as a regular application. Keep RCS notification capture where the originating app supplies readable notifications and leave carrier RCS registration with the existing messaging app. [Android IMS single registration](https://source.android.com/docs/core/connect/ims-single-registration)

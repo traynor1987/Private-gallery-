@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.Magnifier
@@ -23,12 +26,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -41,6 +44,13 @@ import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import java.util.Locale
 
 internal val novaLensZoomRange = 1.5f..4f
+internal val novaLensOutlineColor = Color.rgb(93, 234, 255)
+
+internal fun novaLensPopupCenterY(sourceY: Float, viewHeight: Int, diameter: Int, gap: Float): Float {
+    val above = sourceY >= diameter + gap || sourceY >= viewHeight / 2f
+    val offset = diameter / 2f + gap
+    return if (above) sourceY - offset else sourceY + offset
+}
 
 @Composable
 internal fun novaLensAllowed(): Boolean {
@@ -73,18 +83,34 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
     val dismiss by rememberUpdatedState(onDismiss)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var magnifying by remember { mutableStateOf(false) }
+    var activeLens by remember { mutableStateOf<Magnifier?>(null) }
 
-    BackHandler(onBack = onDismiss)
-    DisposableEffect(life, view) {
+    fun closeLens() {
+        activeLens?.dismiss()
+        activeLens = null
+        dismiss()
+    }
+
+    BackHandler(onBack = ::closeLens)
+    DisposableEffect(life, view, policy) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) dismiss()
+            if (event == Lifecycle.Event.ON_PAUSE) closeLens()
         }
         life.addObserver(observer)
-        val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (!focused) dismiss() }
+        val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused -> if (!focused) closeLens() }
         val tree = view.viewTreeObserver
         tree.addOnWindowFocusChangeListener(focus)
+        val privacy = policy.observe { if (!policy.isAllowed) closeLens() }
+        val resize = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) closeLens()
+        }
+        view.addOnLayoutChangeListener(resize)
         onDispose {
+            activeLens?.dismiss()
+            activeLens = null
+            privacy.close()
             life.removeObserver(observer)
+            view.removeOnLayoutChangeListener(resize)
             if (tree.isAlive) tree.removeOnWindowFocusChangeListener(focus)
         }
     }
@@ -122,36 +148,53 @@ internal fun BoxScope.NovaLensOverlay(zoom: Float, onDismiss: () -> Unit) {
                     }
                     false
                 } ?: false
-                val position = coordinates?.takeIf { it.isAttached }?.positionInRoot()
-                if (interrupted || position == null || !permitted()) {
+                if (interrupted || !permitted() || minOf(view.width, view.height) <= 0) {
                     dismiss()
                     return@awaitEachGesture
                 }
 
-                val diameter = 144.dp.roundToPx()
-                val magnifier = Magnifier.Builder(view)
-                    .setSize(diameter, diameter)
-                    .setCornerRadius(diameter / 2f)
-                    .setInitialZoom(zoom)
-                    .setClippingEnabled(true)
-                    .setDefaultSourceToMagnifierOffset(0, -104.dp.roundToPx())
-                    .build()
+                val diameter = minOf(144.dp.roundToPx(), view.width, view.height)
+                val gap = 32.dp.toPx()
+                val origin = IntArray(2)
+                fun show(magnifier: Magnifier, touch: Offset): Boolean {
+                    val layout = coordinates?.takeIf { it.isAttached } ?: return false
+                    if (!permitted() || minOf(view.width, view.height) <= 0) return false
+                    val windowPoint = layout.localToWindow(touch)
+                    if (!windowPoint.x.isFinite() || !windowPoint.y.isFinite()) return false
+                    view.getLocationInWindow(origin)
+                    val x = (windowPoint.x - origin[0]).coerceIn(0f, (view.width - 1).toFloat())
+                    val y = (windowPoint.y - origin[1]).coerceIn(0f, (view.height - 1).toFloat())
+                    val popupY = novaLensPopupCenterY(y, view.height, diameter, gap).coerceAtLeast(0f)
+                    magnifier.show(x, y, x, popupY)
+                    return true
+                }
                 try {
-                    magnifier.show(position.x + source.x, position.y + source.y)
+                    val outline = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.TRANSPARENT)
+                        setStroke(3.dp.roundToPx().coerceAtLeast(1), novaLensOutlineColor)
+                    }
+                    val magnifier = Magnifier.Builder(view)
+                        .setSize(diameter, diameter)
+                        .setCornerRadius(diameter / 2f)
+                        .setInitialZoom(zoom)
+                        .setClippingEnabled(true)
+                        .setOverlay(outline)
+                        .build()
+                    activeLens = magnifier
+                    if (!show(magnifier, source)) return@awaitEachGesture
                     magnifying = true
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
                         if (change.id != down.id || change.isConsumed) break
                         change.consume()
-                        if (!change.pressed || !permitted()) break
-                        magnifier.show(position.x + change.position.x, position.y + change.position.y)
+                        if (!change.pressed || !show(magnifier, change.position)) break
                     }
                 } catch (_: IllegalStateException) {
                     // Window or surface disappeared while moving between Android displays.
                 } finally {
-                    magnifier.dismiss()
                     magnifying = false
-                    dismiss()
+                    closeLens()
                 }
             }
         }) {

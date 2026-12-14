@@ -21,6 +21,13 @@ sha256sum "$apk" "$test_apk" > "$out/debug-inputs.sha256"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put secure immersive_mode_confirmations confirmed
+# The Google APIs preview image can open a Digital Wellbeing crash dialog over
+# NovaOS after boot. Isolate that unrelated package on this disposable emulator.
+wellbeing=com.google.android.apps.wellbeing
+if adb shell pm path --user 0 "$wellbeing" | tr -d '\r' | grep -q '^package:'; then
+    adb shell pm disable-user --user 0 "$wellbeing" | tr -d '\r' > "$out/emulator-isolation.txt"
+    grep -Fq "Package $wellbeing new state: disabled-user" "$out/emulator-isolation.txt"
+fi
 adb install -t "$apk"
 adb install -t "$test_apk"
 
@@ -28,16 +35,21 @@ launcher=uk.co.traynor.privategallery.launcher
 working=uk.co.traynor.privategallery.novaos2.working
 tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
+    "uk.co.traynor.privategallery.core.guardian.GuardianEvidence90RuntimeTest"
     "$launcher.AssistantProvider105UiTest"
+    "$launcher.CloudTeacher83UiTest"
     "$launcher.LauncherSanctuaryControls70Test"
     "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
     "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
+    "$launcher.LauncherHomeLibraryPager73UiTest#foldNovaLensDrawsTheNativeSurfaceAndDismissesOnRelease"
     "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
     "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
     "$launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
     "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
     "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
+    "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
+    "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications"
     "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
     "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
     "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
@@ -53,6 +65,7 @@ if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
     tests=(
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNovaLensArmsFromGesturesAndDismissesOnRelease"
+        "$launcher.LauncherHomeLibraryPager73UiTest#foldNovaLensDrawsTheNativeSurfaceAndDismissesOnRelease"
         "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
         "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
@@ -76,6 +89,7 @@ adb shell am instrument -w -e class "$filter" \
     -e novaosBuild101Preview true -e novaosBuild102Preview true \
     -e additionalTestOutputDir "$pictures" \
     "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.log" || runner_status=$?
+adb shell dumpsys window displays | awk '/mCurrentFocus=/' > "$out/final-window-focus.txt"
 adb pull "$pictures/." "$out/screens/" || true
 if adb shell run-as "$app" test -d cache/novaos2-captures; then
     while IFS= read -r picture; do

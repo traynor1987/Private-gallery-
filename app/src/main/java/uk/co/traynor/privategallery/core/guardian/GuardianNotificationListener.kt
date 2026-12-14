@@ -400,7 +400,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                 else GuardianCaptureEvent(serial, identity, System.currentTimeMillis(),
                     guardianCaptureEntries(notification).filter { guardianMayKeepSms(it.text) }, sbn.packageName,
                     requiresContactConsent = true, captureAccount = GUARDIAN_PHONE_MESSAGES_ACCOUNT,
-                    whatsUpIdentity = messagingIdentity?.takeIf { it.group })
+                    whatsUpIdentity = messagingIdentity?.takeIf { it.group },
+                    captureAliases = messagingIdentity?.directAliases.orEmpty())
                 if (received != null && received.entries.isNotEmpty()) {
                     GuardianPipelineDiagnostics.update(trace) { it.copy(entries = received.entries.size) }
                     val armed = currentMainTest(this, sbn.key)?.takeIf { test ->

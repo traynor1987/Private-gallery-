@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.Person
 import android.content.ComponentName
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.SystemClock
+import android.os.UserManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,6 +23,62 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 
 @RunWith(AndroidJUnit4::class)
 class GuardianNotificationCompatibility77Test {
+    @Test fun optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".hiddenprototype"))
+        val listener = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        val users = checkNotNull(context.getSystemService(UserManager::class.java))
+        val serial = users.getSerialNumberForUser(Process.myUserHandle())
+        check(serial >= 0)
+        val key = GuardianConversationKey(GUARDIAN_MESSENGER, serial, "shortcut:synthetic-broad-opt-in")
+        val store = GuardianCaptureStore(context)
+        check(store.inboxRows(7, guardianInboxClock(context)).isEmpty())
+        val now = System.currentTimeMillis()
+        fun record(time: Long, body: String, conversation: GuardianConversationKey = key): Boolean {
+            val event = GuardianCaptureEvent(conversation.profile, conversation.conversation, time,
+                listOf(GuardianCaptureEntry(time, "sample", body, "Fictional contact")), app = key.app,
+                requiresContactConsent = true, captureAccount = GUARDIAN_MESSENGER_ACCOUNT)
+            GuardianCapture.record(context, event, conversation)
+            GuardianCapture.refresh(context)
+            await("The encrypted capture worker finished") { !GuardianCapture.state.value.busy }
+            return store.inboxRows(7, guardianInboxClock(context)).any { it.time == time }
+        }
+
+        try {
+            shell("cmd notification allow_listener $listener")
+            await("Android authorised the listener") { GuardianNotificationListener.hasAccess(context) }
+            GuardianCapture.setEnabled(context, true)
+            await("The Guardian collector is enabled") { GuardianCapture.state.value.enabled }
+            assertFalse(record(now - 3, "This notification stays in Messenger"))
+            GuardianCapture.setServiceCapture(context, GuardianNotificationSource.MESSENGER, true) { true }
+            await("The owner approved Messenger notification capture") {
+                GuardianNotificationSource.MESSENGER in GuardianCapture.state.value.optedInSources
+            }
+            val retained = "Fictional consented notification"
+            assertTrue(record(now - 2, retained))
+            assertFalse(java.io.File(context.noBackupFilesDir, GuardianCaptureStore.ARCHIVE_NAME).readBytes()
+                .toString(Charsets.UTF_8).contains(retained))
+
+            assertFalse(record(now - 6, "Capture in the other profile stays off", key.copy(profile = serial + 1)))
+            store.saveContact(key, GuardianContact(key, "Fictional contact", retain = false))
+            assertFalse(record(now - 1, "The individual exclusion still applies"))
+            assertFalse(record(now - 5, "The same sender has a new shortcut", key.copy(conversation = "shortcut:rotated")))
+            store.saveContact(key, null)
+            GuardianCapture.setServiceCapture(context, GuardianNotificationSource.MESSENGER, false) { true }
+            await("The owner revoked Messenger notification capture") {
+                GuardianNotificationSource.MESSENGER !in GuardianCapture.state.value.optedInSources
+            }
+            assertFalse(record(now - 4, "This notification was posted after revocation"))
+            assertTrue(store.inboxRows(7, guardianInboxClock(context)).any { it.time == now - 2 })
+        } finally {
+            store.saveContact(key, null)
+            GuardianCapture.setEnabled(context, false)
+            await("The fixture collector stopped") { !GuardianCapture.isEnabled(context) }
+            shell("cmd notification disallow_listener $listener")
+            store.clear()
+        }
+    }
+
     @Test fun reconciliationExcludesGroupSummaryAndProtectedOriginals() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val child = Notification.Builder(context, "fixture").setGroup("synthetic").build()
@@ -79,10 +137,6 @@ class GuardianNotificationCompatibility77Test {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val component = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
-        fun shell(command: String): String {
-            val result = instrumentation.uiAutomation.executeShellCommand(command)
-            return ParcelFileDescriptor.AutoCloseInputStream(result).bufferedReader().use { it.readText() }
-        }
         fun setAccess(command: String) { shell("cmd notification $command $component") }
         assertFalse(GuardianNotificationListener.hasAccess(context))
         try {
@@ -224,10 +278,6 @@ class GuardianNotificationCompatibility77Test {
         val context = instrumentation.targetContext
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
         val component = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
-        fun shell(command: String): String =
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-                .bufferedReader().use { it.readText() }
-
         val oldDnd = when (manager.currentInterruptionFilter) {
             NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "priority"
             NotificationManager.INTERRUPTION_FILTER_ALARMS -> "alarms"
@@ -340,6 +390,11 @@ class GuardianNotificationCompatibility77Test {
             await("The test listener stopped") { !GuardianCapture.isEnabled(context) }
             store.clear()
         }
+    }
+
+    private fun shell(command: String): String {
+        val result = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(result).bufferedReader().use { it.readText() }
     }
 
     private fun await(expected: String, predicate: () -> Boolean) {

@@ -86,4 +86,18 @@ class GuardianCapturePolicyTest {
         assertFalse(guardianCaptureAllowed(true, main.copy(app = "example.sms"), null))
         assertFalse(guardianCaptureAllowed(true, main, rule.copy(key = main.copy(profile = 10))))
     }
+
+    @Test fun explicitSourceConsentIsAppScopedAndDoesNotOverrideIndividualExclusions() {
+        val messenger = GuardianConversationKey(GUARDIAN_MESSENGER, 0, "shortcut:fixture")
+        val phones = "example.current.messages"
+        assertTrue(guardianServiceCaptureOptedIn(GUARDIAN_MESSENGER_ACCOUNT, messenger.app, true, null, null))
+        assertFalse(guardianServiceCaptureOptedIn(GUARDIAN_MESSENGER_ACCOUNT, messenger.app, false, null, null))
+        assertFalse(guardianServiceCaptureOptedIn(GUARDIAN_MESSENGER_ACCOUNT, phones, true, phones, phones))
+        assertTrue(guardianServiceCaptureOptedIn(GUARDIAN_PHONE_MESSAGES_ACCOUNT, phones, false, phones, phones))
+        assertFalse(guardianServiceCaptureOptedIn(GUARDIAN_PHONE_MESSAGES_ACCOUNT, phones, false, phones, "example.new.messages"))
+        assertFalse(guardianServiceCaptureOptedIn(GUARDIAN_PHONE_MESSAGES_ACCOUNT, phones, false, null, phones))
+        assertTrue(guardianCaptureAllowed(false, messenger, null, serviceOptedIn = true))
+        assertFalse(guardianCaptureAllowed(false, messenger,
+            GuardianContact(messenger, "Fictional sender", retain = false), serviceOptedIn = true))
+    }
 }

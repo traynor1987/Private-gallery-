@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.novaos2
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +87,16 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         }.getOrNull() }
         versionLoaded = true
     }
+    fun usageApps(): Map<String, String> {
+        val excluded = LauncherSmartTracking(context).state.value.excluded
+        val excludedPackages = host.apps.filter { it.component in excluded }.map { it.packageName }.toSet()
+        return host.apps.asSequence().filter { app ->
+            app.profileSerial == null && app.packageName != context.packageName &&
+                !app.packageName.startsWith("nova:") && app.packageName !in excludedPackages &&
+                host.decisions[app.component]?.canLaunch != false
+        }.associate { it.packageName to it.label }
+    }
+    val workingEnabled = NovaSystemId.WORKING in host.available
     val items = coreAppDetails.map { (app, caption) ->
         UtilityItem(app.label, caption) { host.openCoreApp(app) }
     } + listOf(
@@ -100,16 +111,8 @@ internal fun NovaUtilities(host: NovaSystemHost) {
             }
         },
         UtilityItem("Nova App Usage", "Review observed screen time on this device") {
-            if (!host.foregroundAllowed()) false else {
-                val excluded = LauncherSmartTracking(context).state.value.excluded
-                val excludedPackages = host.apps.filter { it.component in excluded }.map { it.packageName }.toSet()
-                val eligible = host.apps.asSequence().filter { app ->
-                    app.profileSerial == null && app.packageName != context.packageName &&
-                        !app.packageName.startsWith("nova:") && app.packageName !in excludedPackages &&
-                        host.decisions[app.component]?.canLaunch != false
-                }.associate { it.packageName to it.label }
-                val workingEnabled = NovaSystemId.WORKING in host.available
-                openNovaPrimaryPresentation(context) { space, back, canUse -> NovaAppUsage(space, eligible, workingEnabled, back, canUse) }
+            host.foregroundAllowed() && openNovaPrimaryPresentation(context) { space, back, canUse ->
+                NovaAppUsage(space, usageApps(), workingEnabled, back, canUse)
             }
         },
         UtilityItem("Nova Update Centre", "Installed versions and verified updater") {
@@ -118,7 +121,7 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         },
         UtilityItem("Nova Storage Intelligence", "Review storage and local cleanup suggestions") {
             host.foregroundAllowed() && openNovaPrimaryPresentation(context) { space, back, canUse ->
-                NovaStorageIntelligence(space, back, canUse)
+                NovaStorageWorkspace(space, usageApps(), workingEnabled, back, canUse)
             }
         },
     )
@@ -134,6 +137,19 @@ internal fun NovaUtilities(host: NovaSystemHost) {
             UtilitiesGrid(items, host.wide) { name -> error = "Could not open $name here." }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+internal fun NovaStorageWorkspace(
+    space: SpaceContext, apps: Map<String, String>, workingEnabled: Boolean, onBack: () -> Unit, canUse: () -> Boolean,
+) {
+    var reviewingApps by remember { mutableStateOf(false) }
+    BackHandler(enabled = reviewingApps) { reviewingApps = false }
+    if (reviewingApps) {
+        NovaAppUsage(space, apps, workingEnabled, { reviewingApps = false }, canUse, initialDays = 7)
+    } else {
+        NovaStorageIntelligence(space, onBack, canUse) { reviewingApps = true }
     }
 }
 
@@ -192,8 +208,26 @@ private data class ScreenTimeSummary(
     val sanctuarySessions: Int,
     val sanctuaryMillis: Long,
     val lastShiftMillis: Long?,
-    val appsToReview: List<String>,
+    val appsToReview: List<NovaUsageReviewApp>,
 )
+
+internal data class NovaUsageReviewApp(val packageName: String, val label: String)
+
+internal fun novaUsageReviewApps(
+    apps: Map<String, String>,
+    usage: NovaUsageReport?,
+    days: Int,
+    start: Long,
+    installedAt: (String) -> Long?,
+): List<NovaUsageReviewApp> {
+    if (days != 7 || usage == null || usage.dailyMillis.isEmpty()) return emptyList()
+    return apps.entries.asSequence()
+        .filter { (id, _) -> id !in usage.appMillis && (installedAt(id) ?: 0L) in 1..start }
+        .map { NovaUsageReviewApp(it.key, it.value) }
+        .sortedWith(compareBy(NovaUsageReviewApp::label, NovaUsageReviewApp::packageName))
+        .take(12)
+        .toList()
+}
 
 internal fun novaLastShiftMillis(value: String?): Long? = runCatching {
     val record = JSONObject(value ?: return null)
@@ -207,11 +241,14 @@ internal fun novaLastShiftMillis(value: String?): Long? = runCatching {
 }.getOrNull()
 
 @Composable
-private fun NovaAppUsage(space: SpaceContext, apps: Map<String, String>, workingEnabled: Boolean, onBack: () -> Unit, canUse: () -> Boolean) {
+private fun NovaAppUsage(
+    space: SpaceContext, apps: Map<String, String>, workingEnabled: Boolean, onBack: () -> Unit,
+    canUse: () -> Boolean, initialDays: Int = 1,
+) {
     val context = LocalContext.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    var days by rememberSaveable { mutableIntStateOf(1) }
+    var days by rememberSaveable { mutableIntStateOf(initialDays) }
     var permission by remember { mutableStateOf(SanctuaryGuardian.hasUsageAccess(context)) }
     var request by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<ScreenTimeSummary?>(null) }
@@ -244,14 +281,12 @@ private fun NovaAppUsage(space: SpaceContext, apps: Map<String, String>, working
                     val lastShift = if (workingEnabled) runCatching {
                         novaLastShiftMillis(NovaSystemConfig(context, "working-mode").read())
                     }.getOrNull() else null
-                    val appsToReview = if (days == 7 && !usage?.dailyMillis.isNullOrEmpty()) {
-                        apps.entries.asSequence().filter { (id, _) ->
-                            id !in checkNotNull(usage).appMillis && runCatching {
-                                context.packageManager.getPackageInfo(id, PackageManager.PackageInfoFlags.of(0))
-                                    .firstInstallTime in 1..start
-                            }.getOrDefault(false)
-                        }.map { it.value }.distinct().sorted().take(12).toList()
-                    } else emptyList()
+                    val appsToReview = novaUsageReviewApps(apps, usage, days, start) { packageName ->
+                        runCatching {
+                            context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                                .firstInstallTime
+                        }.getOrNull()
+                    }
                     ScreenTimeSummary(usage, sessions.size, time, lastShift, appsToReview)
                 }.getOrNull()
             }
@@ -304,7 +339,17 @@ private fun NovaAppUsage(space: SpaceContext, apps: Map<String, String>, working
             }
             if (permission && snapshot.appsToReview.isNotEmpty()) NovaSystemSection("Apps to review") {
                 Text("No foreground time was observed for these apps in the selected week. Android may omit activity, including background use.")
-                snapshot.appsToReview.forEach { Text(it) }
+                snapshot.appsToReview.forEach { app ->
+                    Text(app.label, style = MaterialTheme.typography.titleSmall)
+                    Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        if (!canUse() || !SanctuaryGuardian.hasUsageAccess(context)) return@OutlinedButton
+                        val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", app.packageName, null))
+                        message = if (runCatching { context.startActivity(settings) }.isSuccess) null
+                            else "Android app settings could not be opened."
+                    }) { Text("Open app settings") }
+                }
             }
             NovaSystemSection("Sanctuary") {
                 Text("${snapshot.sanctuarySessions} completed sessions · ${utilityDuration(snapshot.sanctuaryMillis)}")

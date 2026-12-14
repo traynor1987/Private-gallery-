@@ -191,7 +191,9 @@ private fun scanLocalStorage(
 }
 
 @Composable
-internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, canUse: () -> Boolean) {
+internal fun NovaStorageIntelligence(
+    space: SpaceContext, onBack: () -> Unit, canUse: () -> Boolean, onReviewApps: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -236,7 +238,8 @@ internal fun NovaStorageIntelligence(space: SpaceContext, onBack: () -> Unit, ca
                             context.startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
                         }.isSuccess) null else "Android storage settings could not be opened."
                     }) { Text("Open Android storage settings") }
-                    Text("Nova App Usage can flag apps with no observed foreground use in the selected week.")
+                    OutlinedButton(enabled = active && !busy, onClick = { if (canUse()) onReviewApps() },
+                        modifier = Modifier.testTag("storage-review-apps")) { Text("Review app usage") }
                 }
             }
             if (active) item {

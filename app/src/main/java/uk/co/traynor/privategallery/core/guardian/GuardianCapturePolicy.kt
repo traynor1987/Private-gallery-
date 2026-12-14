@@ -5,6 +5,18 @@ internal const val GUARDIAN_MESSENGER = "com.facebook.orca"
 internal const val GUARDIAN_MESSENGER_ACCOUNT = "FACEBOOK_MESSENGER"
 internal const val GUARDIAN_PHONE_MESSAGES_ACCOUNT = "DEVICE_MESSAGES"
 
+internal enum class GuardianNotificationSource(val label: String) {
+    MESSENGER("Facebook Messenger"), PHONE_MESSAGES("Phone Messages"),
+}
+
+internal fun guardianServiceCaptureOptedIn(
+    account: String?, app: String, messenger: Boolean, approvedPhonePackage: String?, currentPhonePackage: String?,
+): Boolean = when (account) {
+    GUARDIAN_MESSENGER_ACCOUNT -> messenger && app == GUARDIAN_MESSENGER
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> app == approvedPhonePackage && app == currentPhonePackage
+    else -> false
+}
+
 internal fun guardianCaptureSourceLabel(account: String): String? = when (account) {
     "MAIN_WHATSAPP" -> "Main WhatsApp"
     "DUAL_MESSENGER" -> "Dual Messenger WhatsApp"
@@ -102,9 +114,11 @@ internal fun guardianConversationId(shortcut: String?, senderKey: String?, sende
 private val possibleSmsCode = Regex("""(?i)\b(?:otp|passcode|verification|security code|authentication|sign.in code)\b|(?<!\d)\d{4,8}(?!\d)""")
 internal fun guardianMayKeepSms(text: String) = text.isNotBlank() && !possibleSmsCode.containsMatchIn(text)
 
-internal fun guardianCaptureAllowed(includeMain: Boolean, key: GuardianConversationKey, rule: GuardianContact?): Boolean =
+internal fun guardianCaptureAllowed(includeMain: Boolean, key: GuardianConversationKey, rule: GuardianContact?,
+    serviceOptedIn: Boolean = false,
+): Boolean =
     if (rule != null) rule.key == key && rule.enabled && rule.retain
-    else includeMain && key.app == GUARDIAN_WHATSAPP
+    else serviceOptedIn || includeMain && key.app == GUARDIAN_WHATSAPP
 
 internal enum class GuardianCaptureStage(val label: String) {
     OFF("Main notification observed · capture off"),

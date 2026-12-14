@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.Person
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
@@ -48,6 +49,7 @@ class WhatsUpLauncherTest {
             method == "guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
+            method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -471,6 +473,45 @@ class WhatsUpLauncherTest {
             if (hadLockPreview) edit.putBoolean("whats_up_lock_preview", lockPreview) else edit.remove("whats_up_lock_preview")
             if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
             check(edit.commit())
+        }
+    }
+
+    @Test fun serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent() = fixture {
+        check(!GuardianCapture.isEnabled(context))
+        val listener = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        try {
+            shell("cmd notification allow_listener $listener")
+            compose.waitUntil(10_000) { GuardianNotificationListener.hasAccess(context) }
+            GuardianCapture.setEnabled(context, true)
+            compose.waitUntil(5_000) { GuardianCapture.state.value.enabled }
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use { scenario ->
+                scenario.onActivity { inbox = it }
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                val settings = compose.onNodeWithTag("whats-up-settings")
+                settings.performScrollToNode(hasTestTag("whats-up-capture-messenger"))
+                val messenger = compose.onNodeWithTag("whats-up-capture-messenger")
+                val phone = compose.onNodeWithTag("whats-up-capture-phone_messages")
+                messenger.assertIsOff().performClick()
+                messenger.assertIsOff()
+                settings.performScrollToNode(hasText("Enable capture"))
+                if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
+                    check(screenshotPreference.setAllowed(true))
+                    preview("cover-messenger-capture-consent")
+                }
+                compose.onNodeWithText("Enable capture").performClick()
+                compose.waitUntil(5_000) {
+                    GuardianNotificationSource.MESSENGER in GuardianCapture.state.value.optedInSources
+                }
+                settings.performScrollToNode(hasTestTag("whats-up-capture-messenger"))
+                messenger.assertIsOn()
+                phone.assertIsOff()
+            }
+        } finally {
+            GuardianCapture.setEnabled(context, false)
+            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) }
+            shell("cmd notification disallow_listener $listener")
         }
     }
 
