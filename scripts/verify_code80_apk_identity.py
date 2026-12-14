@@ -15,7 +15,7 @@ else:
     from verify_code79_baseline import APK_NAME, RECEIPT, verify
 
 
-def inspect(apk: Path, tools: Path, code: int, version: str) -> str:
+def inspect(apk: Path, tools: Path, code: int, version: str, *, signature_min_sdk: int | None = None) -> str:
     def read(tool, *args):
         return subprocess.run([str(tools / tool), *args, str(apk)], check=True,
                               capture_output=True, text=True).stdout
@@ -28,12 +28,15 @@ def inspect(apk: Path, tools: Path, code: int, version: str) -> str:
         raise ValueError(f"Code {code} must require and target API 37")
     if any(line.startswith("application-debuggable") for line in badging):
         raise ValueError(f"Code {code} is debuggable")
-    signature = read("apksigner", "verify", "--verbose", "--print-certs")
+    sdk_options = () if signature_min_sdk is None else ("--min-sdk-version", str(signature_min_sdk))
+    signature = read("apksigner", "verify", *sdk_options, "--verbose", "--print-certs")
     signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", signature, re.M)
-    if signers != [RECEIPT["original_certificate_sha256"]] or not {
-        "Number of signers: 1", "Verified using v2 scheme (APK Signature Scheme v2): true",
-    }.issubset(signature.splitlines()):
-        raise ValueError(f"Code {code} was not verified with the original production certificate")
+    if re.findall(r"^Number of signers: (\d+)$", signature, re.M) != ["1"]:
+        raise ValueError(f"Code {code} must have exactly one verified APK signer")
+    if signers != [RECEIPT["original_certificate_sha256"]]:
+        raise ValueError(f"Code {code} APK signer certificate differs from production")
+    if "Verified using v2 scheme (APK Signature Scheme v2): true" not in signature.splitlines():
+        raise ValueError(f"Code {code} APK Signature Scheme v2 did not verify")
     with apk.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 

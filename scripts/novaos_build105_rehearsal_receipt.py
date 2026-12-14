@@ -17,11 +17,12 @@ PHASES = {
 }
 
 
-def verify_rehearsal_receipt(receipt, authority):
-    """Validate receipt contents only after hosted owner and artifact authentication."""
+def verify_rehearsal_authority(authority):
+    """Validate the data shape of authority authenticated by the protected caller."""
     require(isinstance(authority, dict) and authority.get("stage") == STAGE
             and authority.get("source") == authority.get("build_source") == CANDIDATE
             and authority.get("tree") == CANDIDATE_TREE and authority.get("owner_id") == 16270479
+            and authority.get("pull_request") == 128 and authority.get("pull_request_id") == 5830777690
             and authority.get("release_version") == "2.4.0" and authority.get("version_code") == CODE
             and authority.get("previous_version_code") == BASELINE_CODE and "rehearsal" in authority
             and authority["rehearsal"] is None and positive_int(authority.get("run_id"))
@@ -31,6 +32,11 @@ def verify_rehearsal_receipt(receipt, authority):
             and isinstance(authority.get("audit"), dict) and bool(authority["audit"])
             and authority["audit"].get("sha256") == authority["technical_audit_sha256"],
             "Expected authenticated rehearsal-only Build 105 authority")
+
+
+def verify_rehearsal_receipt(receipt, authority):
+    """Validate receipt contents only after hosted owner and artifact authentication."""
+    verify_rehearsal_authority(authority)
     run_id, source, stage = authority["run_id"], CANDIDATE, STAGE
     fields = {"schema", "result", "stage", "run_id", "source", "tree", "controls", "controls_tree", "owner_id",
               "intent_sha256", "owner_commit", "owner_tree", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
