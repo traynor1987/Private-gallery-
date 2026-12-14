@@ -24,6 +24,8 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -772,6 +774,26 @@ class WhatsUpLauncherTest {
         val groups = whatsUpConversationEntries(store.whatsUpRows(7, clock), showSenders = true)
         assertEquals(setOf(GUARDIAN_MESSENGER_ACCOUNT, "MAIN_WHATSAPP"), groups.map { it.key.captureAccount }.toSet())
         assertEquals(2, groups.map { it.stableId }.distinct().size)
+    }
+
+    @Test fun standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift() = fixture {
+        val previous = LauncherEnvironment.current(context)
+        val working = NovaSystemConfig(context, "working-mode")
+        val previousShift = working.read()
+        try {
+            working.clear()
+            LauncherEnvironment.DRIVING.activate(context)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("Send SMS").performClick()
+                waitFor("Exit Driving Mode to prepare an SMS.")
+                compose.onNodeWithTag("whats-up-sms-composer").assertDoesNotExist()
+            }
+        } finally {
+            if (previousShift == null) working.clear() else working.write(previousShift)
+            previous.activate(context)
+        }
     }
 
     private fun setLayout(theme: LauncherTheme, width: Int) {

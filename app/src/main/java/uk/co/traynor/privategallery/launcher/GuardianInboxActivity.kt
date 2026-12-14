@@ -64,6 +64,7 @@ import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.smsComposeIntent
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
@@ -1121,22 +1122,26 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private suspend fun checkSmsComposerAccess(): String? {
         if (!canReview()) return "Unlock What’s Up to continue."
-        val driving = withContext(Dispatchers.IO) {
+        if (LauncherEnvironment.current(this) == LauncherEnvironment.DRIVING) {
+            return "Exit Driving Mode to prepare an SMS."
+        }
+        val shiftDriving = withContext(Dispatchers.IO) {
             runCatching {
                 val saved = NovaSystemConfig(applicationContext, "working-mode").read()
                 WorkingState.decode(saved?.let { org.json.JSONObject(it) }).active?.driving == true
             }.getOrNull()
         } ?: return "Driving Mode status is unavailable."
         if (!canReview()) return "Unlock What’s Up to continue."
+        val driving = shiftDriving || LauncherEnvironment.current(this) == LauncherEnvironment.DRIVING
         return "Exit Driving Mode to prepare an SMS.".takeIf { driving }
     }
 
     private suspend fun openApprovedSmsDraft(draft: SmsComposeDraft, target: SmsComposeTarget): String? {
-        checkSmsComposerAccess()?.let { return it }
+        if (!canReview()) return "Unlock What’s Up to continue."
         val current = currentSmsComposeTarget(this)
             ?: return "The default messaging app is unavailable."
         if (current.packageName != target.packageName) return "The default messaging app changed. Reopen the SMS composer."
-        if (!canReview()) return "Unlock What’s Up to continue."
+        checkSmsComposerAccess()?.let { return it }
         return try {
             startActivity(smsComposeIntent(draft, current))
             null
