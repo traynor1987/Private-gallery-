@@ -52,7 +52,7 @@ jobs:
             --tests '*IntelligenceCloudTest' --tests '*WhatsUpConversationsTest' \
             --tests '*Sanctuary*Test' --tests '*Guardian*PolicyTest' --tests '*WorkingStateTest' \
             --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*StorageAssistantTest' \
-            --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' --tests '*SmsComposeDraftTest' --tests '*CloudTeacherProtocolTest' \
+            --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' --tests '*HealthArchivePolicyTest' --tests '*SmsComposeDraftTest' --tests '*CloudTeacherProtocolTest' \
             -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
             -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Prepare Android 17 emulator
@@ -62,6 +62,7 @@ jobs:
       - name: Run Android regressions and capture fictional previews
         env:
           NOVAOS105_LAUNCHER_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck failed launcher and Driving fixtures') }}
+          NOVAOS105_HEALTH_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Health archive, Sanctuary and Guardian consent') }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'

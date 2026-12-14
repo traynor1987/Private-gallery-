@@ -1,8 +1,14 @@
 package uk.co.traynor.privategallery.core.guardian
 
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +43,23 @@ class GuardianEvidence90RuntimeTest {
             connection.clear()
             store.resetLearning()
             store.clear()
+        }
+    }
+
+    @Test fun refreshingGuardianCancelsAPersistedLegacyCloudJob() = runBlocking {
+        val scheduler = checkNotNull(context.getSystemService(JobScheduler::class.java))
+        val job = JobInfo.Builder(GuardianCloudJob.ID, ComponentName(context, GuardianCloudJob::class.java))
+            .setMinimumLatency(60_000L)
+            .build()
+        try {
+            assertEquals(JobScheduler.RESULT_SUCCESS, scheduler.schedule(job))
+            assertNotNull(scheduler.getPendingJob(GuardianCloudJob.ID))
+            GuardianCapture.refresh(context)
+            withTimeout(5_000L) {
+                while (scheduler.getPendingJob(GuardianCloudJob.ID) != null) delay(50L)
+            }
+        } finally {
+            scheduler.cancel(GuardianCloudJob.ID)
         }
     }
 

@@ -76,7 +76,7 @@ internal object GuardianCapture {
     fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
     fun refresh(context: Context) = manage(context) { app, _ ->
-        runCatching { GuardianCloudJob.schedule(app) }
+        runCatching { GuardianCloudJob.cancel(app) }
     }
 
     fun holdUncertainByDefault(context: Context) = prefs(context).getBoolean("hold_uncertain_unlisted", false)
@@ -186,12 +186,7 @@ internal object GuardianCapture {
                 val captured = result.getOrNull()
                 if (captured != null && (captured.added > 0 || captured.allDurable)) {
                     // Classification may fail independently. A durable row remains Awaiting Analysis.
-                    val queued = runCatching {
-                        store.assessCaptured(event, days, now,
-                            automaticIds = if (captured.allDurable) captured.addedIds else emptySet(),
-                            classifyWithoutExamples = true)
-                    }.getOrDefault(false)
-                    if (queued) runCatching { GuardianCloudJob.schedule(app) }
+                    runCatching { store.assessCaptured(event, days, now, classifyWithoutExamples = true) }
                 }
                 if (captured?.allDurable == true && onDurable != null && generation.get() == expected) {
                     val rows = runCatching { store.notificationRows(event, days, now) }.getOrDefault(emptyList())

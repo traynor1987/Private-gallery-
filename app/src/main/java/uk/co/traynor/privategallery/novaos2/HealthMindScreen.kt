@@ -402,7 +402,8 @@ internal fun HealthMindScreen(
                             Text("Use these records for personal tracking. Consult a qualified professional for medical decisions.")
                             Text("Your manual measurements, goals and habits are encrypted in Primary Space. Imported measurements stay on this screen and aren’t included in exports.")
                             OutlinedButton(onClick = { confirmation = HealthConfirmation.EXPORT }, enabled = !busy && log != null && mind != null) { Text("Export a readable JSON copy") }
-                            Text("This copy is for reading outside NovaOS. The Health log is outside Nova Backup’s encrypted restore format.")
+                            Text("Include your manual Health log when creating an encrypted Nova Backup archive. This option applies to one backup and starts off. Scheduled backups omit the Health log.")
+                            Text("Choose readable JSON to use your data outside NovaOS.")
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_HEALTH }, enabled = !busy) { Text("Delete health log") }
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_MIND }, enabled = !busy && mind != null) { Text("Delete mood and journal") }
                         }

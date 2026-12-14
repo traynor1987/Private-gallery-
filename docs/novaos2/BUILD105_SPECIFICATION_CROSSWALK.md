@@ -26,3 +26,23 @@ The existing `NovaOS105-Android-Acceptance-Evidence.zip` records 27 passing focu
 | 18. Wave C | Recovered #91 Utilities and Health & Mind. Authenticated core apps, Contacts, App Usage, text Share Hub, Calendar shift scheduling, scoped document sharing, Mind weekly review/confirmed Primary deletion, manual Health goals and habits, sleep routine, read-only consented Health Connect and readable JSON export are present. Android evidence includes Utilities and Health tests. | Preserve later roadmap. Confirm physical Health Connect and data sources, cover and inner layouts, notifications, consent, and readable export with fictional data. The original #91 encrypted Health archive reader 3, explicit Primary-owner admission, and portable restore across versions are pending. Verify deeper Nova Intelligence integration for Wave C with health and journal privacy retained. |
 | 19. Physical Build 104 regression baseline | Build 104 owner pass results are the regression contract. Focused Build 105 emulator evidence covers a subset of those paths. | Recheck free placement, widget move, folding, search, Sanctuary activation/countdown/app allowances/expiry, Main WhatsApp, biometrics, counters, notification destinations, Desktop, Premium/Classic, global screenshot setting, launcher exit and media. Rehearse preservation of populated data, dock, layouts, folders, widgets, wallpaper, themes, history, trust and protection settings. |
 | 20. Release execution | Development and focused workflows have run. Code changes are separate from production merge, original-key signing and updater publication. | Finish remaining scope and produce a source-bound focused and physical acceptance report. Obtain owner acceptance before the eight-shard security certification and independent review. Preserve the complete inventory and reuse unaffected passing evidence only when rules permit. Obtain original-key populated 104 → 105 rehearsal and explicit production approval before merge, sign or updater publication. |
+
+## Android messaging role and RCS
+
+Android routes carrier SMS and MMS delivery to the selected default messaging application. Its role contract includes the protected SMS and MMS receivers, the SENDTO composer and the protected call-reply service. The optional role remains pending until these paths can handle inbound messages and be verified together. The current What’s Up handoff leaves the device’s selected messaging application in place. [Android Telephony role contract](https://developer.android.com/reference/android/provider/Telephony)
+
+Android’s IMS single-registration transport requires a privileged preinstalled application and the default SMS role. NovaOS is distributed through its updater as a regular application. Keep RCS notification capture where the originating app supplies readable notifications and leave carrier RCS registration with the existing messaging app. [Android IMS single registration](https://source.android.com/docs/core/connect/ims-single-registration)
+
+## Per-transfer cloud consent
+
+Build 105 retires previously scheduled Guardian background cloud jobs. Guardian still assesses captured messages locally and can read historical advisories and owner feedback. Each new cloud transfer uses the foreground preview and confirmation for the selected provider.
+
+## Android accessibility gestures
+
+Android can magnify other apps through the device’s Accessibility settings. Keep that route owner-controlled. Android consumes motion events requested by an Accessibility Service before they reach other apps. Nova Lens therefore uses the launcher’s own temporary touch target. Wider swipe or hold support requires a gesture that preserves ordinary app input. [Android Accessibility Service motion events](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService#onMotionEvent(android.view.MotionEvent))
+
+## Health archive verification
+
+The reader-3 implementation adds an explicit one-backup consent step in Primary. Automatic backups exclude Health. Focused Android fixtures cover re-encryption on restore, rejection in Hidden and preservation of destination Health when earlier portable backups omit the namespace.
+
+The existing Build 104 protected-scope ledger rejects the changed Build 105 source tree. The Health-specific exact-source pins cover only the reader-3 change. Certification still needs an independently reviewed Build 105 scope record for the complete protected delta and the existing release checks.

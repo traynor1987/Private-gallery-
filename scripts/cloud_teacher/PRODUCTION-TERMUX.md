@@ -281,12 +281,14 @@ If the production ledger is current and can cover the reviewed reservation,
 enable manual paid analysis only when ready to run the approved fictional
 Android check. Set `NOVA_CLOUD_ANALYSIS_APPROVED=true`, keep
 `NOVA_CLOUD_AUTOMATIC_APPROVED=false`, and rerun the same `deploy.sh` command
-from step 3 against the same Compose project. In Build 105, test the route,
-send the approved fictional question and inspect the production reservation
-count afterward. If the test has an uncertain outcome, check the ledger
-before retrying. Restore an existing automatic-upload setting only after
-manual verification and confirmation that the owner's current consent covers
-that setting and model. The 19 fictional development slots belong to the
+from step 3 against the same Compose project. Verify the authenticated route
+first. Use the owner-approved production verification allowance to send a
+fictional Ask Nova question and a contextual follow-up. Then verify a
+reviewed fictional excerpt in Guardian and a reviewed fictional conversation
+selection in What’s Up. Check the production reservation count after each
+approved transfer. If an outcome is uncertain, check the ledger before
+retrying. Keep automatic uploads disabled. Each Build 105 cloud transfer
+requires fresh approval. The 19 fictional development slots belong to the
 separate development ledger.
 
 ## Roll back the server or proxy if needed

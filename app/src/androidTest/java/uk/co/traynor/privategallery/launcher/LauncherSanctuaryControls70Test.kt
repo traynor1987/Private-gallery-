@@ -18,6 +18,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryPersistence
 import uk.co.traynor.privategallery.core.sanctuary.SanctuarySnapshot
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryTime
+import uk.co.traynor.privategallery.novaos2.captureNovaSystem
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 
@@ -61,6 +62,7 @@ class LauncherSanctuaryControls70Test {
         }
         compose.onNodeWithText("2 minutes", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("launcher-sanctuary-mode-gaming").performClick()
+        captureNovaSystem("sanctuary-premium-cover-modes")
         compose.onNodeWithTag("launcher-sanctuary-start").performClick()
         compose.runOnIdle { assertEquals(SanctuaryMode.GAMING, requested) }
     }
@@ -68,9 +70,14 @@ class LauncherSanctuaryControls70Test {
     @Test fun innerShowsCountdownAndPauseStateWithoutReplacingTheMode() {
         var status by mutableStateOf(LauncherSanctuaryStatus(SanctuaryMode.WORK, 3_661_000L, paused = false))
         var opened = 0
-        compose.setContent { LauncherSanctuaryStatusCard(status) { opened++ } }
+        compose.setContent {
+            CompositionLocalProvider(LocalNovaPremium provides true) {
+                LauncherSanctuaryStatusCard(status) { opened++ }
+            }
+        }
         compose.onNodeWithTag("launcher-sanctuary-countdown", useUnmergedTree = true).assertTextEquals("1:01:01")
         compose.onNodeWithText("Work Mode", useUnmergedTree = true).assertIsDisplayed()
+        captureNovaSystem("sanctuary-premium-inner-countdown")
         compose.onNodeWithTag("launcher-sanctuary-status").performClick()
         compose.runOnIdle {
             assertEquals(1, opened)

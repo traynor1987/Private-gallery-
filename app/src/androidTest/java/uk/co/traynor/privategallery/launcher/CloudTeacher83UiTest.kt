@@ -79,6 +79,21 @@ class CloudTeacher83UiTest {
         }
         assertEquals(0,calls.get());assertTrue(store.history().isEmpty());assertEquals(config,connection.read())
     }
+    @Test fun localOnlyBlocksTheLegacyNovaBrainActionEvenWithSavedPermission() {
+        val providers = AssistantProviderSelection(context)
+        val previous = providers.current()
+        store.setEnabled(true)
+        assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
+        try {
+            val client = CloudTeacherClient { _, _, _ -> error("Local-only contacted the backend") }
+            compose.setContent { MaterialTheme { GuardianCloudTeacher("Synthetic excerpt", client = client) { true } } }
+            compose.onNodeWithText("Ask Cloud Teacher").assertIsNotEnabled()
+            compose.onNodeWithTag("cloud-teacher-permission-status").assertDoesNotExist()
+        } finally {
+            assertTrue(providers.select(previous))
+        }
+    }
+
     @Test fun stagingCanBeCheckedReadOnlyButNeverSendsAnAnalysisEvenWithLocalPermission() {
         store.setEnabled(true);val calls=AtomicInteger(0)
         val client=CloudTeacherClient { _,_,payload -> assertNull(payload);calls.incrementAndGet();BrainResponse(200,"""{"status":"authenticated","model":"staging","analysis_enabled":false,"budget":null}""".toByteArray()) }

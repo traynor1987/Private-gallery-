@@ -6,6 +6,12 @@ Worker with its own D1 database, token and OpenAI project key. This deployment
 uses a new allowance and leaves the Nova Brain VPS and its development ledger
 alone.
 
+Use an owner-supplied project key as the Worker’s `OPENAI_API_KEY` secret.
+The Android app authenticates to the selected Worker with a separately
+rotatable owner token. This keeps OpenAI credentials server-side and puts
+every gateway request through the allowance ledger. OpenAI’s mobile key
+guidance calls for routing these requests through a backend.
+
 ## Deploy with spending disabled
 
 Run these commands from a reviewed checkout on a machine with current Node.js
@@ -95,4 +101,5 @@ or OpenAI invoices.
 
 - [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 - [Cloudflare D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
+- [OpenAI API key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety)
 - [OpenAI GPT-6 Luna and published pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)

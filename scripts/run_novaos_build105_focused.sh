@@ -57,6 +57,14 @@ if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
         "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
         "$working.WorkingModeUiTest#accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText"
     )
+elif [[ "${NOVAOS105_HEALTH_RECHECK:-false}" == true ]]; then
+    tests=(
+        "uk.co.traynor.privategallery.core.guardian.GuardianEvidence90RuntimeTest"
+        "$launcher.CloudTeacher83UiTest"
+        "$launcher.LauncherSanctuaryControls70Test"
+        "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
+        "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
+    )
 fi
 filter=$(IFS=,; printf '%s' "${tests[*]}")
 runner_status=0

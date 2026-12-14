@@ -855,7 +855,9 @@ class GuardianInboxActivity : ComponentActivity() {
                             contactsOpen = true
                         }
                     }) { Text("Monitored Contacts") }
-                    GuardianAutomaticCloudSettingsUi { settingsOpen && canReview() }
+                    GuardianCard("Cloud assistance") {
+                        Text("Review and approve each cloud transfer from a message or conversation.")
+                    }
                     GuardianCloudTeacher { settingsOpen && canReview() }
                     TextButton(onClick = {
                         openLearning()
@@ -1677,7 +1679,7 @@ class GuardianInboxActivity : ComponentActivity() {
             if (row.learningRevisions > 0) {
                 Text("Owner label · ${row.ownerLabel?.label ?: "Cleared"} · ${row.learningRevisions} recent changes")
             }
-            row.cloudState?.let { Text(it.label) }
+            row.cloudState?.let { Text(if (it == GuardianCloudState.QUEUED) GuardianCloudState.LOCAL_ONLY.label else it.label) }
             advisory?.let { result ->
                 Text("Cloud Teacher advisory · ${result.lesson.assessment}")
                 Text(result.lesson.summary)
@@ -1685,8 +1687,6 @@ class GuardianInboxActivity : ComponentActivity() {
                 Text("Training label · ${row.ownerLabel?.label ?: "Awaiting owner feedback"}")
             }
             feedbackNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (cloudKey != null && cloudKey.app == GUARDIAN_WHATSAPP && !cloudKey.conversation.startsWith("notification:"))
-                key(row.id) { GuardianAutomaticScope(cloudKey) { canReview() && conversationPreview?.first == row.id } }
             if (cloudKey != null) TextButton(enabled = !busy, onClick = {
                 explanation = null
                 loadArchive({ store, _, _ -> store.personalImpactReview(row.id, cloudKey, row.arrivedAt) }) {

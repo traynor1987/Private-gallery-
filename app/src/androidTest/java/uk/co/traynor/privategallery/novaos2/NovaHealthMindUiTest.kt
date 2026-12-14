@@ -109,15 +109,19 @@ class NovaHealthMindUiTest {
         }
     }
 
-    @Test fun existingPortableArchivesExcludeTheHealthLogAndPreserveLocalHealthOnRestore() {
+    @Test fun legacyPortableArchivePreservesDestinationLocalHealth() {
         val root = BackupFixture62.temporary("health-archive")
         val passphrase = "synthetic health archive".toCharArray()
         try {
             val file = BackupFile62(File(root, "archive"))
-            val sourceHealth = HealthRecords(goal = "Synthetic exported source goal")
-                .withMeasurement(LocalDate.of(2026, 1, 12), HealthMetric.SLEEP, checkNotNull(HealthMetric.SLEEP.parse("400")))
             BackupFixture62(File(root, "source"), key = ByteArray(32) { 11 }).use { source ->
-                HealthRecordStore(source.coordinator.space).update { sourceHealth }
+                val emptyHealthValues = source.coordinator.space.backupValues(includeHealth = true)
+                try {
+                    assertFalse("preferences:${HealthRecordStore.NAMESPACE}" in emptyHealthValues)
+                } finally {
+                    emptyHealthValues.values.forEach { it.fill(0) }
+                }
+                HealthRecordStore(source.coordinator.space).update { HealthRecords(goal = "Do not add this to an automatic backup") }
                 val values = source.coordinator.space.backupValues()
                 try {
                     assertFalse("preferences:${HealthRecordStore.NAMESPACE}" in values)
@@ -138,6 +142,37 @@ class NovaHealthMindUiTest {
             BackupFixture62(File(root, "hidden"), hidden = true).use { hidden ->
                 org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
                     HealthRecordStore(hidden.coordinator.space).read()
+                }
+            }
+        } finally {
+            passphrase.fill('\u0000')
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun readerThreeHealthArchiveReencryptsForPrimaryAndRejectsHiddenPreview() {
+        val root = BackupFixture62.temporary("health-reader-three")
+        val passphrase = "synthetic health archive".toCharArray()
+        try {
+            val file = BackupFile62(File(root, "archive"))
+            val expected = HealthRecords(goal = "Synthetic recovery goal")
+                .withMeasurement(LocalDate.of(2026, 1, 12), HealthMetric.SLEEP, checkNotNull(HealthMetric.SLEEP.parse("400")))
+            BackupFixture62(File(root, "source"), key = ByteArray(32) { 11 }).use { source ->
+                HealthRecordStore(source.coordinator.space).update { expected }
+                source.coordinator.export(file, passphrase.copyOf(), includeHealth = true)
+            }
+            assertEquals(3, archiveMinimumReader(file, passphrase))
+            assertFalse(file.file.readBytes().decodeToString().contains(expected.goal))
+            BackupFixture62(File(root, "destination"), key = ByteArray(32) { 33 }).use { destination ->
+                destination.coordinator.preview(file, passphrase.copyOf()).use { plan ->
+                    assertTrue(plan.includesHealth)
+                    destination.coordinator.restoreSettings(plan)
+                }
+                assertEquals(expected, HealthRecordStore(destination.coordinator.space).read())
+            }
+            BackupFixture62(File(root, "hidden"), hidden = true).use { hidden ->
+                org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                    hidden.coordinator.preview(file, passphrase.copyOf()).close()
                 }
             }
         } finally {

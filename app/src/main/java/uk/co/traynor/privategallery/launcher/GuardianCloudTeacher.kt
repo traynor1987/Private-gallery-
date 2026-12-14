@@ -24,17 +24,39 @@ import uk.co.traynor.privategallery.core.brain.*
 
 @Composable
 internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: Boolean = false,
-    client: CloudTeacherClient = CloudTeacherClient(), canSend: () -> Boolean) {
+    client: CloudTeacherClient? = null, canSend: () -> Boolean) {
+    val context = LocalContext.current.applicationContext
+    val providers = remember(context) { AssistantProviderSelection(context) }
+    val canReview by rememberUpdatedState(canSend)
+    val selected = providers.choice()
+    var reviewedProvider by remember(message) { mutableStateOf<AssistantProviderChoice?>(null) }
+    fun maySend(): Boolean = canReview() && reviewedProvider?.let {
+        it.provider == AssistantProvider.NOVA_BRAIN && providers.choice() == it
+    } == true
     var open by remember(message) { mutableStateOf(false) }
-    TextButton(onClick = { if (canSend()) open = true }) { Text(when {
+    TextButton(enabled = selected.provider == AssistantProvider.NOVA_BRAIN, onClick = {
+        if (canReview() && providers.choice() == selected) {
+            reviewedProvider = selected
+            open = true
+        }
+    }) { Text(when {
         historicalEvidence -> "Review OCR excerpt for cloud analysis"
         message == null -> "Cloud Teacher status"
         else -> "Ask Cloud Teacher"
     }) }
     if (!open) return
-    val context = LocalContext.current.applicationContext
     val store = remember(context) { CloudTeacherStore(context) }
     val connectionStore = remember(context) { NovaBrainConnectionStore(context) }
+    val sends = remember(context, client) {
+        client ?: CloudTeacherClient { endpoint, token, payload ->
+            if (!maySend()) throw CancellationException()
+            cloudRequest(endpoint, token, payload, beforeBody = {
+                if (!maySend() || connectionStore.read()?.token != token || !store.enabled()) {
+                    throw CancellationException()
+                }
+            })
+        }
+    }
     val revision by CloudTeacherStore.changes.collectAsState()
     val scope = rememberCoroutineScope()
     var configuration by remember { mutableStateOf<NovaBrainConfiguration?>(null) }
@@ -58,7 +80,7 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
         val reader = scope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) { connectionStore.read() to store.enabled() }
-                if (ticket == readGeneration && canSend()) { configuration = saved.first; enabled = saved.second }
+                if (ticket == readGeneration && maySend()) { configuration = saved.first; enabled = saved.second }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 if (ticket == readGeneration) { configuration = null; enabled = false; feedback = "Saved settings could not be read securely. Local review remains available." }
@@ -76,8 +98,8 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
     }
     // Read readiness in the parent composition so both dialog slots receive the
     // same current permission/consent snapshot after an asynchronous status read.
-    val canCheck = !readingSettings && !busy && configuration != null && canSend()
-    val canApprove = !readingSettings && enabled && !busy && server?.canAnalyze == true && canSend()
+    val canCheck = !readingSettings && !busy && configuration != null && maySend()
+    val canApprove = !readingSettings && enabled && !busy && server?.canAnalyze == true && maySend()
     val canSubmit = canApprove && approved && configuration != null && upload.isNotBlank() && upload.length <= 4096
     GuardianAlertDialog(onDismissRequest = { open = false }, title = { Text("Cloud Teacher") },
         text = {
@@ -89,13 +111,13 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                 }, Modifier.testTag("cloud-teacher-permission-status"))
                 Text("Uses your saved Nova Brain connection. No token needs to be re-entered. Local Guardian protection continues independently.")
                 TextButton(enabled = canCheck, onClick = {
-                    if (!canSend()) return@TextButton
+                    if (!maySend()) return@TextButton
                     val saved = configuration ?: return@TextButton
                     busy = true; feedback = null; server = null; approved = false
                     scope.launch {
                         try {
-                            val response = withContext(Dispatchers.IO) { client.status(saved) }
-                            if (canSend()) { server = response; checkedAt = Instant.now() }
+                            val response = withContext(Dispatchers.IO) { sends.status(saved) }
+                            if (maySend()) { server = response; checkedAt = Instant.now() }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (error: CloudTeacherException) { feedback = error.failure.userMessage }
                         catch (_: Exception) { feedback = "Authenticated status could not be verified. Local review remains available." }
@@ -133,7 +155,7 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
         },
         confirmButton = {
             if (message != null) TextButton(enabled = canSubmit, onClick = {
-                if (!canSend()) return@TextButton
+                if (!maySend()) return@TextButton
                 val saved = configuration ?: return@TextButton
                 val status = server ?: return@TextButton
                 val excerpt = upload
@@ -145,13 +167,13 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                             val plan = store.prepare(saved, excerpt, if (historicalEvidence) CloudExampleSource.EVIDENCE else CloudExampleSource.GUARDIAN, newRequest)
                             if (plan.cached != null) Triple(plan.cached, true, status)
                             else {
-                                val reply = client.analyze(saved, excerpt, true, plan.id, status,
-                                    permission = { canSend() && store.enabled() && connectionStore.read() == saved }, cancelled = { !isActive })
+                                val reply = sends.analyze(saved, excerpt, true, plan.id, status,
+                                    permission = { maySend() && store.enabled() && connectionStore.read() == saved }, cancelled = { !isActive })
                                 if (!store.recordSuccess(plan.id, saved, reply.lesson)) error("Configuration or permission changed")
                                 Triple(reply.lesson, false, reply.status)
                             }
                         }
-                        if (canSend()) { lesson = result.first; cached = result.second; server = result.third; forceNew = false }
+                        if (maySend()) { lesson = result.first; cached = result.second; server = result.third; forceNew = false }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: CloudTeacherException) { feedback = error.failure.userMessage }
                     catch (_: Exception) { feedback = "The request or encrypted record could not be completed. No automatic retry will occur; check history and the server budget." }
