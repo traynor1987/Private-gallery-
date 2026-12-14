@@ -5,6 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NativeSmsTest {
+    @Test fun historyCursorUsesTheLastVisibleRowWhenMessagesShareATimestamp() {
+        val latest = NativeSmsRecord(12, 1, null, null, 200, 2, 1, 0)
+        val rows = listOf(latest, latest.copy(id = 11), latest.copy(id = 10))
+
+        assertEquals(NativeSmsHistoryPage(rows.take(2), NativeSmsHistoryCursor(200, 11)), smsHistoryPage(rows, 2))
+        assertEquals(NativeSmsHistoryPage(rows, null), smsHistoryPage(rows, 3))
+        assertEquals(NativeSmsHistoryPage(emptyList(), null), smsHistoryPage(emptyList(), 2))
+    }
+
     @Test fun assemblesOnlyThePartsOfTheSameAddressInPlatformOrder() {
         val first = NativeSmsPart("+447700900001", "First ", 100L)
         val second = NativeSmsPart(first.sender, "and second.", 101L)

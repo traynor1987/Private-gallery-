@@ -54,6 +54,28 @@ internal data class NativeSmsRecord(
     val deliveryStatus: Int,
 )
 
+internal data class NativeSmsSim(val subscriptionId: Int, val slotIndex: Int, val label: String)
+
+internal data class NativeSmsHistoryCursor(val timestampMillis: Long, val rowId: Long) {
+    init {
+        require(timestampMillis >= 0 && rowId >= 0)
+    }
+}
+
+internal data class NativeSmsHistoryPage(
+    val records: List<NativeSmsRecord>,
+    val next: NativeSmsHistoryCursor?,
+)
+
+internal fun smsHistoryPage(rows: List<NativeSmsRecord>, limit: Int): NativeSmsHistoryPage {
+    require(limit in 1..500 && rows.size <= limit + 1)
+    val visible = rows.take(limit)
+    val next = visible.lastOrNull()?.takeIf { rows.size > limit }?.let {
+        NativeSmsHistoryCursor(it.timestampMillis, it.id)
+    }
+    return NativeSmsHistoryPage(visible, next)
+}
+
 internal data class SmsPartIntents(val sent: PendingIntent, val delivered: PendingIntent?)
 internal data class NativeSmsSubmission(val rowId: Long, val partCount: Int)
 
@@ -68,17 +90,47 @@ internal class NativeSms(context: Context) {
     fun hasRole(): Boolean = app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
         app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
 
-    fun history(threadId: Long, limit: Int = 100): List<NativeSmsRecord> {
+    fun activeSims(): List<NativeSmsSim> {
+        checkAccess(Manifest.permission.READ_PHONE_STATE)
+        val subscriptions = app.getSystemService(SubscriptionManager::class.java)
+        val sims = subscriptions?.activeSubscriptionInfoList.orEmpty().mapNotNull { info ->
+            val id = info.subscriptionId.takeIf(SubscriptionManager::isValidSubscriptionId)
+                ?: return@mapNotNull null
+            val slot = info.simSlotIndex.takeIf { it >= 0 } ?: return@mapNotNull null
+            val label = info.displayName?.toString()?.trim()?.takeIf(String::isNotEmpty) ?: "SIM ${slot + 1}"
+            NativeSmsSim(id, slot, label)
+        }
+        checkAccess(Manifest.permission.READ_PHONE_STATE)
+        return sims
+    }
+
+    fun history(threadId: Long, subscriptionId: Int?, limit: Int = 100,
+                before: NativeSmsHistoryCursor? = null): NativeSmsHistoryPage {
         require(threadId >= 0 && limit in 1..500)
+        require(subscriptionId == null || SubscriptionManager.isValidSubscriptionId(subscriptionId))
         checkAccess(Manifest.permission.READ_SMS)
         NativeSmsReceipts(app).reconcile()
         val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID, Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.SUBSCRIPTION_ID,
             Telephony.Sms.TYPE, Telephony.Sms.STATUS)
-        val records = resolver.query(Telephony.Sms.CONTENT_URI, projection, "${Telephony.Sms.THREAD_ID} = ?",
-            arrayOf(threadId.toString()), "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC")?.use { rows ->
+        val subscription = Telephony.Sms.SUBSCRIPTION_ID
+        val account = if (subscriptionId == null) "($subscription IS NULL OR $subscription < 0)" else "$subscription = ?"
+        val thread = "${Telephony.Sms.THREAD_ID} = ? AND $account"
+        val older = "(${Telephony.Sms.DATE} < ? OR (${Telephony.Sms.DATE} = ? AND ${Telephony.Sms._ID} < ?))"
+        val selection = if (before == null) thread else "$thread AND $older"
+        val arguments = buildList {
+            add(threadId.toString())
+            subscriptionId?.let { add(it.toString()) }
+            before?.let {
+                add(it.timestampMillis.toString())
+                add(it.timestampMillis.toString())
+                add(it.rowId.toString())
+            }
+        }.toTypedArray()
+        val records = resolver.query(Telephony.Sms.CONTENT_URI, projection, selection, arguments,
+            "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC")?.use { rows ->
             buildList<NativeSmsRecord> {
-                while (size < limit && rows.moveToNext()) {
+                while (size <= limit && rows.moveToNext()) {
                     add(NativeSmsRecord(rows.getLong(0), rows.getLong(1), rows.getString(2), rows.getString(3),
                         rows.getLong(4), rows.getInt(5).takeIf { !rows.isNull(5) && SubscriptionManager.isValidSubscriptionId(it) },
                         rows.getInt(6), rows.getInt(7)))
@@ -86,7 +138,7 @@ internal class NativeSms(context: Context) {
             }
         } ?: error("The Android SMS provider could not return this conversation.")
         checkAccess(Manifest.permission.READ_SMS)
-        return records
+        return smsHistoryPage(records, limit)
     }
 
     fun persistDelivery(intent: Intent, receivedAtMillis: Long): Uri? {
@@ -115,6 +167,7 @@ internal class NativeSms(context: Context) {
     fun send(draft: NativeSmsDraft, queuedAtMillis: Long): NativeSmsSubmission {
         require(queuedAtMillis >= 0)
         checkAccess(Manifest.permission.SEND_SMS)
+        checkActiveSubscription(draft.subscriptionId)
         val manager = checkNotNull(app.getSystemService(SmsManager::class.java))
             .createForSubscriptionId(draft.subscriptionId)
         val parts = manager.divideMessage(draft.body)
@@ -132,6 +185,7 @@ internal class NativeSms(context: Context) {
         val callbacks = try {
             NativeSmsReceipts(app).callbacks(submission, queuedAtMillis, draft.subscriptionId).also {
                 checkAccess(Manifest.permission.SEND_SMS)
+                checkActiveSubscription(draft.subscriptionId)
             }
         } catch (failure: RuntimeException) {
             runCatching { markUnsubmitted(submission.rowId) }
@@ -198,6 +252,12 @@ internal class NativeSms(context: Context) {
     private fun checkAccess(permission: String) {
         check(hasRole() && app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             "Android SMS access is unavailable."
+        }
+    }
+
+    private fun checkActiveSubscription(subscriptionId: Int) {
+        check(activeSims().any { it.subscriptionId == subscriptionId }) {
+            "The selected SIM is no longer available. Review the draft and select an active SIM."
         }
     }
 }
