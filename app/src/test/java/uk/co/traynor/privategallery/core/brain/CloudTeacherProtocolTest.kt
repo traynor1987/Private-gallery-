@@ -86,7 +86,7 @@ class CloudTeacherProtocolTest {
             override fun disconnect() { disconnected = true }
             override fun connect() = Unit
             override fun usingProxy() = false
-            override fun getCipherSuite() = " synthetic"
+            override fun getCipherSuite() = "synthetic"
             override fun getLocalCertificates(): Array<Certificate>? = null
             override fun getServerCertificates(): Array<Certificate> = emptyArray()
         }

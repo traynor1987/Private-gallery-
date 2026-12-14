@@ -49,7 +49,7 @@ internal class CloudTeacherClient(private val transport: CloudTeacherTransport? 
             if (cancelled()) throw CancellationException()
             if (!permission()) throw CloudTeacherException(CloudFailure.DISABLED)
             val response = execute(configuration, payload, true, beforeBody = {
-                if (cancelled() || !permission()) throw CancellationException()
+                if (!permission() || cancelled()) throw CancellationException()
             })
             if (cancelled()) throw CancellationException()
             return try { CloudReply(CloudLesson.parseResponse(response, requestId), CloudTeacherStatus.parse(response)) }

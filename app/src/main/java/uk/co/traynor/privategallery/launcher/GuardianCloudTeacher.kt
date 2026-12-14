@@ -56,8 +56,9 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
         activeReview.close()
         if (review === activeReview) review = null
     }
-    fun maySend(): Boolean = activeReview.isOpen() && foregroundReviewAllowed() &&
-        activeReview.provider.provider == AssistantProvider.NOVA_BRAIN && providers.choice() == activeReview.provider
+    fun maySend(): Boolean = foregroundReviewAllowed() &&
+        activeReview.provider.provider == AssistantProvider.NOVA_BRAIN && providers.choice() == activeReview.provider &&
+        activeReview.isOpen()
     val store = remember(context) { CloudTeacherStore(context) }
     val connectionStore = remember(context) { NovaBrainConnectionStore(context) }
     val revision by CloudTeacherStore.changes.collectAsState()
@@ -176,7 +177,7 @@ internal fun GuardianCloudTeacher(message: String? = null, historicalEvidence: B
                             if (plan.cached != null) Triple(plan.cached, true, status)
                             else {
                                 val reply = client.analyze(saved, excerpt, true, plan.id, status,
-                                    permission = { maySend() && store.enabled() && connectionStore.read() == saved }, cancelled = { !isActive })
+                                    permission = { store.enabled() && connectionStore.read() == saved && maySend() }, cancelled = { !isActive })
                                 if (!store.recordSuccess(plan.id, saved, reply.lesson)) error("Configuration or permission changed")
                                 Triple(reply.lesson, false, reply.status)
                             }
