@@ -51,6 +51,7 @@ tests=(
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
     "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
     "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
+    "$launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice"
     "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications"
     "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
     "uk.co.traynor.privategallery.core.messaging.SmsComposeHandoffTest"
@@ -84,6 +85,13 @@ elif [[ "${NOVAOS105_NATIVE_RECHECK:-false}" == true ]]; then
         "uk.co.traynor.privategallery.core.messaging.WhatsUpSmsComposerTest"
         "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
         "$launcher.WhatsUpLauncherTest#standaloneDrivingHomeBlocksSmsComposeWithoutAnActiveShift"
+    )
+elif [[ "${NOVAOS105_ROUTING_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
+    tests=(
+        "$launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice"
+        "$launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread"
+        "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
     )
 elif [[ "${NOVAOS105_INTERFACE_RECHECK:-false}" == true ]]; then
     verify_native_role=false

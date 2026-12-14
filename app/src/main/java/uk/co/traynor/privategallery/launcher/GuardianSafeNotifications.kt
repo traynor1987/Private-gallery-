@@ -24,6 +24,13 @@ internal enum class GuardianAlertDelivery(val label: String) {
     CHANNEL_BLOCKED("Android notification channel unavailable or blocked"),
 }
 
+internal enum class GuardianAlertService(val label: String, val routingKey: String) {
+    MAIN_WHATSAPP("Main WhatsApp", "alert_routing_main_whatsapp"),
+    FRIENDS_WHATSAPP("Friends WhatsApp", "alert_routing_friends_whatsapp"),
+    MESSENGER("Facebook Messenger", "alert_routing_messenger"),
+    PHONE_MESSAGES("Phone Messages", "alert_routing_phone_messages"),
+}
+
 internal object GuardianSafeNotifications {
     private const val CHANNEL = "guardian-safe-notifications"
     private const val SILENT_CHANNEL = "guardian-safe-silent"
@@ -78,6 +85,15 @@ internal object GuardianSafeNotifications {
         prefs(context).edit().putString("alert_routing", routing.name).apply()
     }
 
+    fun serviceAlertRouting(context: Context, service: GuardianAlertService): GuardianAlertRouting? =
+        prefs(context).getString(service.routingKey, null)?.let { value ->
+            GuardianAlertRouting.entries.firstOrNull { it.name == value }
+        }
+
+    fun setServiceAlertRouting(context: Context, service: GuardianAlertService, routing: GuardianAlertRouting?) {
+        prefs(context).edit().putString(service.routingKey, routing?.name).apply()
+    }
+
     fun previewsEnabled(context: Context, mode: GuardianPresentationMode = presentationMode(context)): Boolean =
         prefs(context).getBoolean("alert_validated_preview", mode == GuardianPresentationMode.GUARDIAN)
 
@@ -91,17 +107,21 @@ internal object GuardianSafeNotifications {
         it.name == prefs(context).getString("alert_lock_screen", null)
     } ?: GuardianAlertLockScreen.HIDDEN
 
-    fun source(context: Context, conversation: GuardianConversationKey?): String {
-        if (conversation == null) return "Unknown source"
-        if (conversation.app == GUARDIAN_MESSENGER) return "Facebook Messenger"
-        if (conversation.app != GUARDIAN_WHATSAPP) return "Phone Messages"
+    fun source(context: Context, conversation: GuardianConversationKey?): String =
+        alertService(context, conversation)?.label
+            ?: if (conversation == null) "Unknown source" else "WhatsApp · profile unknown"
+
+    private fun alertService(context: Context, conversation: GuardianConversationKey?): GuardianAlertService? {
+        if (conversation == null) return null
+        if (conversation.app == GUARDIAN_MESSENGER) return GuardianAlertService.MESSENGER
+        if (conversation.app != GUARDIAN_WHATSAPP) return GuardianAlertService.PHONE_MESSAGES
         val own = context.getSystemService(android.os.UserManager::class.java)
             ?.getSerialNumberForUser(android.os.Process.myUserHandle())
         return when (guardianNoticeProfile(conversation.profile, own,
             GuardianNotificationListener.configuredFriendsSerial(context))) {
-            ProbeAccount.MAIN -> "Main WhatsApp"
-            ProbeAccount.FRIENDS -> "Friends WhatsApp"
-            ProbeAccount.UNRESOLVED -> "WhatsApp · profile unknown"
+            ProbeAccount.MAIN -> GuardianAlertService.MAIN_WHATSAPP
+            ProbeAccount.FRIENDS -> GuardianAlertService.FRIENDS_WHATSAPP
+            ProbeAccount.UNRESOLVED -> null
         }
     }
 
@@ -214,10 +234,13 @@ internal object GuardianSafeNotifications {
             ?.take(320)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
     }
 
-    private fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget =
-        guardianAlertTarget(alertRouting(context),
+    internal fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget {
+        val service = alertService(context, row.conversation)
+        val routing = service?.let { serviceAlertRouting(context, it) } ?: alertRouting(context)
+        return guardianAlertTarget(routing,
             whatsappCapture = row.conversation?.app == GUARDIAN_WHATSAPP,
-            whatsUpSupported = source(context, row.conversation) in setOf("Phone Messages", "Facebook Messenger"))
+            whatsUpSupported = service == GuardianAlertService.PHONE_MESSAGES || service == GuardianAlertService.MESSENGER)
+    }
 
     @Synchronized
     fun post(

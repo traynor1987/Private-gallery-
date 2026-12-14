@@ -468,9 +468,40 @@ private fun WhatsUpSettings(
                 trailingContent = { TextButton(onClick = { onForgetTrust(contact) }) { Text("Remove trust") } })
         }
         if (trustedEntries.isEmpty() && unavailable.isEmpty()) item { Text("No trusted contacts for this account") }
+        item { Text("Notification routing by service", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 16.dp)) }
+        items(GuardianAlertService.entries, key = { it.name }) { service ->
+            WhatsUpServiceRouting(service, canChangeAlerts)
+        }
         item { WhatsUpNotificationSources(canChangeAlerts) }
         nativeMessagingOptions?.let { options -> item { options() } }
     }
+}
+
+@Composable
+private fun WhatsUpServiceRouting(service: GuardianAlertService, canChange: () -> Boolean) {
+    val context = LocalContext.current
+    var route by remember(context, service) { mutableStateOf(GuardianSafeNotifications.serviceAlertRouting(context, service)) }
+    var expanded by remember { mutableStateOf(false) }
+    ListItem(headlineContent = { Text(service.label) }, trailingContent = {
+        Box {
+            TextButton(onClick = { if (canChange()) expanded = true },
+                modifier = Modifier.testTag("whats-up-routing-${service.name}")) {
+                Text(route?.label ?: "Use default")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                for (option in listOf(null) + GuardianAlertRouting.entries) {
+                    DropdownMenuItem(text = { Text(option?.label ?: "Use default") }, onClick = {
+                        expanded = false
+                        if (canChange()) {
+                            GuardianSafeNotifications.setServiceAlertRouting(context, service, option)
+                            route = option
+                        }
+                    }, modifier = Modifier.testTag("whats-up-route-option-${option?.name ?: "DEFAULT"}"))
+                }
+            }
+        }
+    })
 }
 
 @Composable

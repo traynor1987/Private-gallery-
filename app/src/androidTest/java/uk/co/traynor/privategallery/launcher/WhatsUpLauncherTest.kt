@@ -440,11 +440,19 @@ class WhatsUpLauncherTest {
     @Test fun settingsSaveEachNotificationRoutingChoice() = fixture {
         val prefs = GuardianSafeNotifications.prefs(context)
         val previous = prefs.getString("alert_routing", null)
+        val previousRoutes = GuardianAlertService.entries.associateWith { prefs.getString(it.routingKey, null) }
         val brand = prefs.getString("whatsapp_brand", null)
         val hadLockPreview = prefs.contains("whats_up_lock_preview")
         val lockPreview = GuardianSafeNotifications.whatsUpLockPreview(context)
         try {
-            check(prefs.edit().remove("alert_routing").remove("whatsapp_brand").remove("whats_up_lock_preview").commit())
+            val edit = prefs.edit().remove("alert_routing").remove("whatsapp_brand").remove("whats_up_lock_preview")
+            GuardianAlertService.entries.forEach { edit.remove(it.routingKey) }
+            check(edit.commit())
+            val now = System.currentTimeMillis()
+            val main = seed("shortcut:routing-fixture", "Routing fixture", now, "Fictional routing message.", now)
+            val phone = main.copy(conversation = GuardianConversationKey("com.google.android.apps.messaging", 0, "phone"))
+            val messenger = main.copy(conversation = GuardianConversationKey(GUARDIAN_MESSENGER, 0, "messenger"))
+            val phoneSetting = "whats-up-routing-PHONE_MESSAGES"
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 compose.onNodeWithContentDescription("What’s Up settings").assertDoesNotExist()
@@ -458,6 +466,12 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whatsapp-brand-GUARDIAN").assertIsSelected()
                 compose.onNodeWithTag("whatsapp-brand-WHATS_UP").performClick().assertIsSelected()
                 compose.onNodeWithTag("whats-up-lock-preview").performScrollTo().assertIsOff().performClick().assertIsOn()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag(phoneSetting))
+                compose.onNodeWithTag(phoneSetting).performClick()
+                compose.onNodeWithTag("whats-up-route-option-CLASSIC").performClick()
+                assertEquals(GuardianAlertTarget.GUARDIAN_INBOX, GuardianSafeNotifications.alertTarget(context, phone))
+                assertEquals(GuardianAlertTarget.WHATS_UP, GuardianSafeNotifications.alertTarget(context, messenger))
+                assertEquals(GuardianAlertTarget.WHATS_UP_CONVERSATION, GuardianSafeNotifications.alertTarget(context, main))
             }
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
@@ -467,11 +481,19 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whatsapp-brand-WHATS_UP").assertIsSelected()
                 compose.onNodeWithTag("whats-up-lock-preview").assertIsOn()
                 compose.onNodeWithTag("whatsapp-brand-GUARDIAN").performClick().assertIsSelected()
+                assertEquals(GuardianAlertRouting.CLASSIC,
+                    GuardianSafeNotifications.serviceAlertRouting(context, GuardianAlertService.PHONE_MESSAGES))
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag(phoneSetting))
+                compose.onNodeWithTag(phoneSetting).performClick()
+                compose.onNodeWithTag("whats-up-route-option-DEFAULT").performClick()
+                assertNull(GuardianSafeNotifications.serviceAlertRouting(context, GuardianAlertService.PHONE_MESSAGES))
+                assertEquals(GuardianAlertTarget.WHATS_UP, GuardianSafeNotifications.alertTarget(context, phone))
             }
         } finally {
             val edit = prefs.edit().putString("whatsapp_brand", brand)
             if (hadLockPreview) edit.putBoolean("whats_up_lock_preview", lockPreview) else edit.remove("whats_up_lock_preview")
             if (previous == null) edit.remove("alert_routing") else edit.putString("alert_routing", previous)
+            previousRoutes.forEach { (service, value) -> edit.putString(service.routingKey, value) }
             check(edit.commit())
         }
     }
