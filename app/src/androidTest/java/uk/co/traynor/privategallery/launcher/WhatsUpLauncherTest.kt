@@ -48,6 +48,7 @@ class WhatsUpLauncherTest {
             method == "capturesGuardianAnalysisConsent" ||
             method == "guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp" ||
             method == "nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread" ||
+            method == "notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
@@ -529,6 +530,10 @@ class WhatsUpLauncherTest {
             shell("input keyevent KEYCODE_BACK")
             waitForLockScreen()
             compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasText("Use device PIN") and isEnabled())
+                    .fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
+            }
             unlock(destination = "whats-up-thread")
             compose.onNodeWithText("Cold notification").assertIsDisplayed()
 
@@ -1213,8 +1218,12 @@ class WhatsUpLauncherTest {
         fun returned(): Boolean {
             var resumed = false
             instrumentation.runOnMainSync {
-                resumed = inbox?.hasWindowFocus() == true &&
-                    inbox in ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                val focused = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<GuardianInboxActivity>().singleOrNull { it.hasWindowFocus() }
+                if (focused != null) {
+                    inbox = focused
+                    resumed = true
+                }
             }
             return resumed
         }
@@ -1226,7 +1235,12 @@ class WhatsUpLauncherTest {
                 shell("input -d 0 keyevent KEYCODE_MOVE_END ${"KEYCODE_DEL ".repeat(pin.length)}")
                 if (credentialFocused()) submit()
             }
-            compose.waitUntil(15_000) { returned() }
+            try {
+                compose.waitUntil(15_000) { returned() }
+            } catch (timeout: ComposeTimeoutException) {
+                val focus = shell("dumpsys window displays").lineSequence().firstOrNull { "mCurrentFocus=" in it }
+                throw AssertionError("System credential did not return to the reader. ${focus.orEmpty().trim()}", timeout)
+            }
         }
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag(destination).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()

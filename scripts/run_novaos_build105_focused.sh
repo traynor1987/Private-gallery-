@@ -93,6 +93,9 @@ elif [[ "${NOVAOS105_NOTIFICATION_AUTH_RECHECK:-false}" == true ]]; then
         "$launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread"
         "$launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText"
     )
+elif [[ "${NOVAOS105_NOTIFICATION_CANCEL_RECHECK:-false}" == true ]]; then
+    verify_native_role=false
+    tests=("$launcher.WhatsUpLauncherTest#notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation")
 elif [[ "${NOVAOS105_BRANDED_NOTICE_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=("$launcher.WhatsUpLauncherTest#nativeBrandingPostsOnlySenderAndOpensAuthenticatedHeldThread")
@@ -148,7 +151,7 @@ sha256sum --check "$out/debug-inputs.sha256"
 ((runner_status == 0))
 grep -Eq '^OK \([1-9][0-9]* tests?\)' "$out/instrumentation.log"
 if [[ "${NOVAOS105_NATIVE_ROLE_RECHECK:-false}" != true && "${NOVAOS105_BRANDED_NOTICE_RECHECK:-false}" != true &&
-      "${NOVAOS105_NOTIFICATION_AUTH_RECHECK:-false}" != true ]]; then
+      "${NOVAOS105_NOTIFICATION_AUTH_RECHECK:-false}" != true && "${NOVAOS105_NOTIFICATION_CANCEL_RECHECK:-false}" != true ]]; then
     find "$out/screens" -type f -name '*.png' -print -quit | grep -q .
 fi
 
