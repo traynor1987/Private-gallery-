@@ -51,6 +51,9 @@ WAVE_CLASSES = {f"{PACKAGE}.{name}" for name in (
 WAVE_B_CLASSES = {f"{PACKAGE}.{name}" for name in (
     "novaos2.WaveBNavigationTest", "novaos2.desktop.DesktopModeUiTest", "novaos2.working.WorkingModeUiTest",
 )}
+WAVE_C_CLASSES = {f"{PACKAGE}.{name}" for name in (
+    "novaos2.NovaUtilitiesApi37Test", "novaos2.NovaHealthMindUiTest",
+)}
 WAVE_SHOTS = {
     "control-cover-collapsed.png", "control-cover.png", "control-inner.png", "themes-cover-original.png",
     "themes-cover.png", "themes-home-cover-floating.png", "themes-home-cover-nova.png",
@@ -159,6 +162,8 @@ def focused_companion(root, receipt, classes, *, build=101):
     results = {}
     serials = set()
     wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103, 104, 105) else WAVE_CLASSES
+    if build == 105:
+        wave_classes = wave_classes | WAVE_C_CLASSES
     require(wave_classes <= classes.keys(), "Missing mandatory NovaOS systems test discovery")
     for name in DEVICES:
         group = reports / name
