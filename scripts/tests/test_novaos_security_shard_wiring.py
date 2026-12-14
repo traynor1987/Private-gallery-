@@ -146,9 +146,19 @@ class PreviewArchiveTests(unittest.TestCase):
         if build == 103:
             shots, tests = actions.BUILD103_PREVIEW_SHOTS, actions.preview103.SNAPSHOT_TESTS
             functional_tests = actions.preview103.FUNCTIONAL_TESTS
+        if build == 104:
+            shots, tests = actions.BUILD104_PREVIEW_SHOTS, actions.preview104.SNAPSHOT_TESTS
+            functional_tests = actions.preview104.FUNCTIONAL_TESTS
+        def viewport(name):
+            if build == 104 and name.startswith(("grid-392-", "collections-392-")):
+                return 392, 840
+            if build == 104 and name.startswith(("grid-840-", "collections-840-")):
+                return 840, 900
+            if name.startswith(("inner", "grid-inner", "widget-inner-")) or name in ("desktop-mode.png", "widget-unfolded.png"):
+                return 790, 880
+            return 398, 880
         pngs = {name: b"\x89PNG\r\n\x1a\n" + b"\0" * 8
-                + pack(">II", 790 if name.startswith(("inner", "grid-inner")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398, 880)
-                + b"\0" * 8192 + name.encode() for name in shots}
+                + pack(">II", *viewport(name)) + b"\0" * 8192 + name.encode() for name in shots}
         receipt = {"schema": 1, "source": SOURCE, "tree": TREE, "result": "PASS",
                    "screenshots": {name: sha256(data).hexdigest() for name, data in pngs.items()}}
         def report(selected):
@@ -158,7 +168,7 @@ class PreviewArchiveTests(unittest.TestCase):
 
         reports = {"android-1.xml": report(sorted(tests)[1 if lost_test else 0:])}
         functional = "functional-tests/TEST-test.xml"
-        if build in (102, 103):
+        if build in (102, 103, 104):
             reports[functional] = report(sorted(functional_tests)[1 if lost_functional else 0:])
             receipt.update(purpose="fictional Android preview", debug_apk_sha256="c" * 64, test_apk_sha256="d" * 64,
                            functional_tests=sorted(functional_tests), snapshot_tests=sorted(tests),
@@ -168,7 +178,7 @@ class PreviewArchiveTests(unittest.TestCase):
             archive.writestr("receipt.json", json.dumps(receipt))
             for name, data in pngs.items():
                 archive.writestr(name, data if name != changed else data[:-1])
-            if build in (102, 103):
+            if build in (102, 103, 104):
                 archive.writestr("debug-inputs.sha256", f"{'c' * 64}  app/build/outputs/apk/debug/app-debug.apk\n"
                                  f"{'d' * 64}  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk\n")
             for name, xml in reports.items():

@@ -1,0 +1,27 @@
+name: Build 104 read-only controls check
+on:
+  push:
+    branches: [review/novaos-build104-protected-staging]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  check:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Check Build 103 compatibility and Build 104 evidence admission
+        env:
+          PYTHONPATH: scripts:scripts/tests
+        run: |
+          python3 -B -m unittest test_novaos_build103_certification test_novaos_build103_unsigned \
+            test_novaos_build103_release test_novaos_build103_recovery test_novaos_build104_certification \
+            test_novaos_build104_unsigned test_novaos_build104_release test_novaos_security_shard_wiring
+      - name: Check the unchanged security results, product, custody policies and staged workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build104_readiness.py

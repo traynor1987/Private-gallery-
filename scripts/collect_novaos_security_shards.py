@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import collect_novaos_build103_preview as preview103
+import collect_novaos_build104_preview as preview104
 from collect_novaos_whats_up_pr_first import GitHub
 from novaos_build100_admission import REPO_ID, same_repository
 from novaos_build100_evidence import ArtifactPin, positive_int, unique_receipt_object, utc_timestamp, verify_upload_log
@@ -89,6 +90,13 @@ BUILD103_PREVIEW_ARTIFACT = "novaos-build103-fictional-preview"
 BUILD103_PREVIEW_STEPS = BUILD102_PREVIEW_STEPS
 BUILD103_PREVIEW_UPLOAD = BUILD102_PREVIEW_UPLOAD
 BUILD103_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview103.CAPTURES, *preview103.ADDITIONAL_CAPTURES)}
+BUILD104_PREVIEW_BRANCH = "review/novaos-build104-preview"
+BUILD104_PREVIEW_WORKFLOW = ".github/workflows/novaos-build104-preview.yml"
+BUILD104_PREVIEW_ARTIFACT = "novaos-build104-fictional-preview"
+BUILD104_PREVIEW_STEPS = BUILD102_PREVIEW_STEPS
+BUILD104_PREVIEW_UPLOAD = BUILD102_PREVIEW_UPLOAD
+BUILD104_PREVIEW_SHOTS = {f"{stem}.png" for stem in (*preview104.CAPTURES, *preview104.ADDITIONAL_CAPTURES)}
+BUILD104_SCOPE_STEP = "Verify the exact Build 104 protected scope"
 BUILD103_SCOPE_STEP = "Verify the exact Build 103 protected scope"
 BUILD102_SCOPE_STEP = "Verify the exact Build 102 protected scope"
 DOWNLOAD_LIMIT = 256 << 20
@@ -211,32 +219,48 @@ def read_preview(payload, source, tree, *, build=101):
         expected_shots = BUILD102_PREVIEW_SHOTS if build == 102 else PREVIEW_SHOTS
         expected_tests = BUILD102_PREVIEW_TESTS if build == 102 else PREVIEW_TESTS
         functional_tests = BUILD102_FUNCTIONAL_TESTS
-        if build == 103:
-            expected_shots = BUILD103_PREVIEW_SHOTS
-            expected_tests = preview103.SNAPSHOT_TESTS
-            functional_tests = preview103.FUNCTIONAL_TESTS
+        focused = {103: preview103, 104: preview104}.get(build)
+        if focused:
+            expected_shots = BUILD104_PREVIEW_SHOTS if build == 104 else BUILD103_PREVIEW_SHOTS
+            expected_tests = focused.SNAPSHOT_TESTS
+            functional_tests = focused.FUNCTIONAL_TESTS
         require(receipt["schema"] == 1 and receipt["source"] == source and receipt["tree"] == tree
                 and receipt["result"] == "PASS" and isinstance(screenshots, dict)
                 and set(screenshots) == expected_shots, "Missing exact passing focused preview screenshots")
         # Restoring concealment may legitimately reproduce the pre-reveal frame.
-        distinct = {f"{stem}.png" for stem in preview103.CAPTURES} if build == 103 else expected_shots
+        distinct = {f"{stem}.png" for stem in focused.CAPTURES} if focused else expected_shots
         require(len({screenshots[name] for name in distinct}) == len(distinct), "Focused preview reused an image")
-        if build == 103:
+        if focused:
             for before, after in (("grid-cover-before", "grid-cover-top-row"), ("grid-inner-before", "grid-inner-top-row"),
                                   ("widget-before", "widget-resized"), ("cover-before-reveal", "cover-after-reveal-before-conceal"),
                                   ("cover-after-reveal-before-conceal", "cover-after-conceal")):
                 require(screenshots[before + ".png"] != screenshots[after + ".png"], "Unchanged interaction captures")
+        if build == 104:
+            for before, after in (("appearance-premium", "appearance-classic"), ("sanctuary-selector", "sanctuary-active"),
+                                  ("widget-cover-handles", "widget-cover-live"), ("widget-inner-handles", "widget-inner-live")):
+                require(screenshots[before + ".png"] != screenshots[after + ".png"], "Unchanged Build 104 interaction")
         for name, digest in screenshots.items():
             data = archive.read(name)
             width = 790 if name.startswith(("inner", "grid-inner-")) or name in ("desktop-mode.png", "widget-unfolded.png") else 398
-            # The drag test captures the Compose root, which can exclude system bars.
-            height = int.from_bytes(data[20:24], "big") if name.startswith("grid-") else 880
+            if build == 104 and name.startswith("widget-inner-"):
+                width = 790
+            # Compose root captures can exclude system bars.
+            root_capture = name.startswith("grid-") or (
+                build == 104 and name.startswith(("appearance-", "premium-", "sanctuary-")))
+            height = int.from_bytes(data[20:24], "big") if root_capture else 880
+            limit_height = 880
+            if build == 104 and (viewport := re.fullmatch(r"(?:grid|collections)-(392|840)-(840|900)-(?:LIGHT|DARK)[.]png", name)):
+                width, limit_height = map(int, viewport.groups())
+                height = int.from_bytes(data[20:24], "big")
+            if build == 104 and name == "premium-updater.png":
+                width = int.from_bytes(data[16:20], "big")
+                require(180 <= width <= 398, "Unexpected updater dialog width")
             require(len(data) >= 8192 and data.startswith(b"\x89PNG\r\n\x1a\n")
-                    and 0 < height <= 880 and unpack(">II", data[16:24]) == (width, height)
+                    and 0 < height <= limit_height and unpack(">II", data[16:24]) == (width, height)
                     and sha256(data).hexdigest() == digest,
                     f"Focused preview screenshot bytes or viewport differ: {name}")
         reports = [member.filename for member in members if re.fullmatch(r"android-[1-9][0-9]*[.]xml", member.filename)]
-        if build in (102, 103):
+        if build in (102, 103, 104):
             functional = [member.filename for member in members
                           if re.fullmatch(r"functional-tests/(?:[^/]+/)*TEST-[^/]+[.]xml", member.filename)]
             app = receipt.get("debug_apk_sha256", "")
@@ -259,12 +283,15 @@ def read_preview(payload, source, tree, *, build=101):
 
 
 def preview(api, source, tree, *, build=101):
-    if build in (102, 103):
+    if build in (102, 103, 104):
         branch, workflow = BUILD102_PREVIEW_BRANCH, BUILD102_PREVIEW_WORKFLOW
         job_name, artifact, steps, upload = "preview", BUILD102_PREVIEW_ARTIFACT, BUILD102_PREVIEW_STEPS, BUILD102_PREVIEW_UPLOAD
         if build == 103:
             branch, workflow = BUILD103_PREVIEW_BRANCH, BUILD103_PREVIEW_WORKFLOW
             artifact, steps, upload = BUILD103_PREVIEW_ARTIFACT, BUILD103_PREVIEW_STEPS, BUILD103_PREVIEW_UPLOAD
+        elif build == 104:
+            branch, workflow = BUILD104_PREVIEW_BRANCH, BUILD104_PREVIEW_WORKFLOW
+            artifact, steps, upload = BUILD104_PREVIEW_ARTIFACT, BUILD104_PREVIEW_STEPS, BUILD104_PREVIEW_UPLOAD
         endpoint = f"actions/workflows/{Path(workflow).name}/runs"
         runs = pages(api, endpoint, "workflow_runs", branch=branch, head_sha=source, event="push")["workflow_runs"]
         require(len(runs) == 1, f"Build {build} requires one authoritative exact-source focused run")
@@ -303,7 +330,7 @@ def row_digest(pin):
 
 
 def receive_prepare(api, run, source, tree, first_attempt, catalog):
-    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}}
+    scope_steps = {102: {BUILD102_SCOPE_STEP}, 103: {BUILD103_SCOPE_STEP}, 104: {BUILD104_SCOPE_STEP}}
     steps = PREPARE_STEPS | scope_steps.get(evidence.SECURITY_BUILDS[run["head_branch"]], set())
     job = successful(first_attempt["jobs"], PREPARE_JOB, steps)
     observed = artifact_for(catalog, PREPARE_ARTIFACT)
@@ -401,8 +428,8 @@ def aggregate(api, run, source, tree, first, catalog):
                       {"name": job["name"], "job_id": job["id"], "conclusion": job["conclusion"]}
                       for job in page["jobs"] if job["name"] in {evidence.job_name(i) for i in range(1, SHARDS + 1)}
                   ]} for attempt, page in attempts.items()])
-    if build in (102, 103):
-        android_floor, jvm_floor = (1357, 836) if build == 103 else (1329, 806)
+    if build in (102, 103, 104):
+        android_floor, jvm_floor = {102: (1329, 806), 103: (1357, 836), 104: (1365, 847)}[build]
         require(result["android_cases"] >= android_floor and result["jvm_cases"] >= jvm_floor,
                 f"Build {build} security suite fell below the required identity floor")
         result["scope_sha256"] = plan["scope_sha256"]

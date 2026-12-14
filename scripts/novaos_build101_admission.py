@@ -222,8 +222,8 @@ def load_evidence_plan(raw, intent):
 
 
 def check_shards(api, run, report, focused, *, scope_sha256=None, build=102):
-    require(build in (102, 103) and (build != 103 or is_sha(scope_sha256, 64)), "Missing protected scope")
-    android_floor, jvm_floor = (1357, 836) if build == 103 else (1329, 806)
+    require(build in (102, 103, 104) and (build == 102 or is_sha(scope_sha256, 64)), "Missing protected scope")
+    android_floor, jvm_floor = {102: (1329, 806), 103: (1357, 836), 104: (1365, 847)}[build]
     require(all(is_sha(report.get(f"{field}_sha256"), 64) for field in (
         "plan", "baseline", "discovery", "app", "instrumentation", "toolchain")), "Shard summary omits an exact prepared input")
     require(type(report.get("jvm_cases")) is int and report["jvm_cases"] >= jvm_floor, "JVM case inventory regressed")
@@ -239,10 +239,14 @@ def check_shards(api, run, report, focused, *, scope_sha256=None, build=102):
     if scope_sha256 is not None:
         from collect_novaos_security_shards import (
             BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP, BUILD103_PREVIEW_SHOTS, BUILD103_SCOPE_STEP,
+            BUILD104_PREVIEW_SHOTS, BUILD104_SCOPE_STEP,
         )
 
-        shots, step = ((BUILD103_PREVIEW_SHOTS, BUILD103_SCOPE_STEP) if build == 103
-                       else (BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP))
+        shots, step = {
+            102: (BUILD102_PREVIEW_SHOTS, BUILD102_SCOPE_STEP),
+            103: (BUILD103_PREVIEW_SHOTS, BUILD103_SCOPE_STEP),
+            104: (BUILD104_PREVIEW_SHOTS, BUILD104_SCOPE_STEP),
+        }[build]
 
         require(report.get("scope_sha256") == scope_sha256, f"Build {build} aggregate has a different protected-scope digest")
         expected_preview["screenshots"] = sorted(shots)
