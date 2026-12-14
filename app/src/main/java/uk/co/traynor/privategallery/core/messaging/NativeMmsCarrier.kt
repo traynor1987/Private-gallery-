@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.messaging
 
 import android.Manifest
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.PackageManager
@@ -8,6 +9,25 @@ import android.os.Process
 import android.os.SystemClock
 import android.telephony.SmsManager
 import java.util.UUID
+
+internal class NativeMmsCarrierDownload internal constructor(
+    private val lease: NativeMmsStaging.Lease,
+    private val subscriptionId: Int,
+    private val notice: NativeMmsNotice,
+    private val allowed: () -> Boolean,
+) : AutoCloseable {
+    fun retainResult(resultCode: Int, journal: NativeMmsInboxJournal): NativeMmsIntake = use {
+        if (resultCode != Activity.RESULT_OK) return NativeMmsIntake.PlatformRejected(resultCode)
+        val pdu = lease.takeDownload()
+        try {
+            journal.retain(subscriptionId, notice, pdu, allowed)
+        } finally {
+            pdu.fill(0)
+        }
+    }
+
+    override fun close() = lease.close()
+}
 
 /**
  * Android's subscription-specific carrier API. It requires a live default-role and permission
@@ -52,7 +72,7 @@ internal class NativeMmsCarrier(context: Context) {
         receivedElapsedMillis: Long,
         receipt: PendingIntent,
         stillApproved: () -> Boolean,
-    ): NativeMmsStaging.Lease {
+    ): NativeMmsCarrierDownload {
         val allowed = {
             notice.isCurrent(receivedElapsedMillis, SystemClock.elapsedRealtime()) &&
                 canTransfer(Manifest.permission.RECEIVE_MMS) && stillApproved()
@@ -64,7 +84,7 @@ internal class NativeMmsCarrier(context: Context) {
             checkActiveSubscription(subscriptionId)
             check(allowed())
             manager.downloadMultimediaMessage(app, notice.contentLocation.toASCIIString(), lease.uri, null, receipt)
-            lease
+            NativeMmsCarrierDownload(lease, subscriptionId, notice, allowed)
         } catch (failure: Exception) {
             lease.close()
             throw failure

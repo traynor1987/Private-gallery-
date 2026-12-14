@@ -5,6 +5,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NativeSmsTest {
+    @Test fun threadDiscoveryKeepsSimBucketsSeparateAndAdvancesByRows() {
+        fun head(id: Long, sim: Int?) = NativeSmsThreadHead(NativeSmsThreadKey(5, sim), NativeSmsHistoryCursor(100, id))
+        val rows = listOf(head(8, 1), head(7, 1), head(6, 2), head(5, null))
+
+        assertEquals(NativeSmsThreadPage(listOf(rows[0], rows[2]), rows[2].latest), smsThreadDiscoveryPage(rows, 3))
+        assertEquals(NativeSmsThreadPage(listOf(rows[0], rows[2], rows[3]), null), smsThreadDiscoveryPage(rows, 4))
+        assertEquals(NativeSmsThreadPage(emptyList(), null), smsThreadDiscoveryPage(emptyList(), 3))
+    }
+
     @Test fun historyCursorUsesTheLastVisibleRowWhenMessagesShareATimestamp() {
         val latest = NativeSmsRecord(12, 1, null, null, 200, 2, 1, 0)
         val rows = listOf(latest, latest.copy(id = 11), latest.copy(id = 10))

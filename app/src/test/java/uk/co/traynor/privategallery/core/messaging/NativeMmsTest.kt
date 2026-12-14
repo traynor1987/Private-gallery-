@@ -6,9 +6,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.nio.file.Files
+import javax.crypto.spec.SecretKeySpec
 
 class NativeMmsTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
     @Test fun writesTheMmsSendRequestHeadersAndTheExactReviewedUtf8Text() {
         val pdu = encodeNativeMmsSendRequest("nova-1", listOf("+447700900001"), "Hi", emptyList(), 1024)
         val expected = hex("""
@@ -78,6 +85,88 @@ class NativeMmsTest {
         assertEquals(NativeMmsPage(listOf(newer), newer.key), nativeMmsPage(listOf(newer, older), 1))
         assertNull(nativeMmsPage(listOf(newer), 1).next)
     }
+
+    @Test fun retrievesExactAttachmentRangesAndPreservesRecipientRoles() {
+        val fixture = retrieved()
+        val result = decodeNativeMmsRetrieve(fixture, fixture.size) as NativeMmsRetrieve.Message
+        assertEquals("carrier-retrieved-1", result.messageId)
+        assertEquals("+447700900000/TYPE=PLMN", result.recipients.from)
+        assertEquals(listOf("+447700900001/TYPE=PLMN"), result.recipients.to)
+        assertEquals(listOf("+447700900002/TYPE=PLMN"), result.recipients.cc)
+        assertEquals(listOf("+447700900003/TYPE=PLMN"), result.recipients.bcc)
+        assertEquals("Fixture subject", result.subject)
+        assertEquals("<view>", result.rootPart)
+        assertEquals(listOf("text/plain", "image/png"), result.parts.map { it.mediaType })
+        assertEquals("image.png", result.parts.last().contentLocation)
+        assertArrayEquals(PNG, body(fixture, result.parts.last()))
+        assertArrayEquals("Private fictional text".encodeToByteArray(), body(fixture, result.parts.first()))
+        assertNull(decodeNativeMmsRetrieve(fixture.copyOf(fixture.size - 1), fixture.size))
+        assertNull(decodeNativeMmsRetrieve(fixture, fixture.size - 1))
+        assertNull(decodeNativeMmsRetrieve(fixture + byteArrayOf(0), MAX_NATIVE_MMS_PDU_BYTES))
+        assertNull(decodeNativeMmsRetrieve(retrieved(count = 33), MAX_NATIVE_MMS_PDU_BYTES))
+        assertEquals(NativeMmsRetrieve.CarrierFailure(0xc0),
+            decodeNativeMmsRetrieve(hex("8c 84 8d 92 85 01 01 99 c0"), 100))
+    }
+
+    @Test fun retainedMmsSurvivesReopenKeepsSimsSeparateAndDeduplicatesCarrierRetries() {
+        val root = File(temporaryFolder.root, "journal")
+        val keys = NativeMmsInboxKeyset(SecretKeySpec(ByteArray(32) { 12 }, "HmacSHA256"),
+            SecretKeySpec(ByteArray(32) { 21 }, "AES"))
+        val incoming = checkNotNull(NativeMmsNotice.parse(notice("https://mmsc.example/test-route")))
+        val initial = retrieved()
+        val first = NativeMmsInboxJournal(root) { keys }.retain(42, incoming, initial) { true } as NativeMmsIntake.Staged
+        assertEquals(NativeMmsStageStatus.STORED, first.status)
+        Files.move(File(root, "${first.key}.enc").toPath(), File(root, "${first.key}.pending").toPath())
+        val reopened = NativeMmsInboxJournal(root) { keys }
+        assertEquals(listOf(NativeMmsPendingRecord(first.key, NativeMmsStageStatus.STORED)), reopened.pending(42) { true })
+        assertFalse(File(root, "${first.key}.pending").exists())
+        assertEquals(emptyList<NativeMmsPendingRecord>(), reopened.pending(43) { true })
+        assertArrayEquals(initial, reopened.read(first.key, 42) { true })
+        assertNull(reopened.read(first.key, 43) { true })
+        assertThrows(IllegalStateException::class.java) { reopened.read(first.key, 42) { false } }
+        val retry = reopened.retain(42, incoming, retrieved(transaction = "deferred-2")) { true }
+        assertEquals(NativeMmsIntake.Staged(first.key, NativeMmsStageStatus.DUPLICATE), retry)
+        val separateSim = reopened.retain(43, incoming, initial) { true } as NativeMmsIntake.Staged
+        assertFalse(first.key == separateSim.key)
+        val separateRecipients = reopened.retain(42, incoming, retrieved(to = "+447700900012/TYPE=PLMN")) { true }
+            as NativeMmsIntake.Staged
+        assertEquals(NativeMmsStageStatus.STORED, separateRecipients.status)
+        assertFalse(first.key == separateRecipients.key)
+        val differentBody = retrieved(text = "A different attachment caption")
+        val conflict = reopened.retain(42, incoming, differentBody) { true } as NativeMmsIntake.Staged
+        assertEquals(NativeMmsStageStatus.CONFLICT_HELD, conflict.status)
+        assertArrayEquals(initial, reopened.read(first.key, 42) { true })
+        assertArrayEquals(differentBody, reopened.read(conflict.key, 42) { true })
+        val bad = initial.copyOf(initial.size - 1)
+        val quarantine = reopened.retain(42, incoming, bad) { true } as NativeMmsIntake.Staged
+        assertEquals(NativeMmsStageStatus.UNSUPPORTED_HELD, quarantine.status)
+        assertTrue(reopened.pending(42) { true }.contains(NativeMmsPendingRecord(quarantine.key, quarantine.status)))
+        assertFalse(File(root, "${first.key}.enc").readBytes().decodeToString().contains("Private fictional text"))
+        assertFalse(File(root, "${first.key}.enc").readBytes().decodeToString().contains("mmsc.example"))
+    }
+
+    private fun retrieved(transaction: String = "orig-1", to: String = "+447700900001/TYPE=PLMN",
+                          text: String = "Private fictional text", count: Int = 2): ByteArray {
+        val from = field("+447700900000/TYPE=PLMN")
+        val rootType = hex("b3 89 83 8a") + field("<view>")
+        val parts = part(hex("83 c0 22") + field("<view>"), text.encodeToByteArray()) +
+            part(hex("a0 8e") + field("image.png"), PNG)
+        return hex("8c 84 98") + field(transaction) + hex("8d 92 8b") + field("carrier-retrieved-1") +
+            hex("85 04 67 57 2c 00 89") + byteArrayOf((from.size + 1).toByte(), 0x80.toByte()) + from +
+            hex("97") + field(to) + hex("82") + field("+447700900002/TYPE=PLMN") +
+            hex("81") + field("+447700900003/TYPE=PLMN") + hex("96") + field("Fixture subject") +
+            hex("84") + byteArrayOf(rootType.size.toByte()) + rootType + byteArrayOf(count.toByte()) + parts
+    }
+
+    private fun field(value: String): ByteArray = value.encodeToByteArray() + byteArrayOf(0)
+
+    private fun part(header: ByteArray, body: ByteArray): ByteArray =
+        byteArrayOf(header.size.toByte(), body.size.toByte()) + header + body
+
+    private fun body(pdu: ByteArray, part: NativeMmsRetrievedPart): ByteArray =
+        pdu.copyOfRange(part.bodyOffset, part.bodyOffset + part.bodyLength)
+
+    private val PNG = hex("89 50 4e 47 0d 0a 1a 0a 99 00 ff 84")
 
     private fun notice(location: String): ByteArray =
         hex("8c 82 98") + "fixture-1".encodeToByteArray() +

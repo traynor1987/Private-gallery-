@@ -204,13 +204,21 @@ internal class NativeMmsNotice private constructor(
     }
 }
 
-private class MmsPduReader(private val data: ByteArray) {
-    var position = 0
+internal class MmsPduReader(
+    private val data: ByteArray,
+    offset: Int = 0,
+    private val limit: Int = data.size,
+) {
+    init {
+        require(offset in 0..limit && limit <= data.size)
+    }
+    var position = offset
         private set
-    val finished: Boolean get() = position == data.size
+    val finished: Boolean get() = position == limit
+    val remaining: Int get() = limit - position
 
     fun peek(): Int {
-        require(position < data.size)
+        require(position < limit)
         return data[position].toInt() and 0xff
     }
 
@@ -222,6 +230,18 @@ private class MmsPduReader(private val data: ByteArray) {
         return data.copyOfRange(start, position - 1).also { value ->
             require(value.isNotEmpty() && value.all { it.toInt() in 32..126 })
         }.decodeToString()
+    }
+
+    fun text(maximum: Int, charset: java.nio.charset.Charset = Charsets.UTF_8): String {
+        if (peek() == 0x7f) octet()
+        val start = position
+        skipText(maximum)
+        val bytes = data.copyOfRange(start, position - 1)
+        return try {
+            charset.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } finally {
+            bytes.fill(0)
+        }
     }
 
     fun skipText(maximum: Int) {
@@ -245,13 +265,25 @@ private class MmsPduReader(private val data: ByteArray) {
     fun endOfValue(): Int {
         val first = octet()
         val length = if (first == LENGTH_QUOTE) uintvar() else first.also { require(it < LENGTH_QUOTE) }
-        require(length <= data.size - position)
+        require(length <= remaining)
         return position + length
     }
 
     fun skipValue() { position = endOfValue() }
 
-    private fun uintvar(): Int {
+    fun section(length: Int): MmsPduReader {
+        val start = skipBytes(length)
+        return MmsPduReader(data, start, position)
+    }
+
+    fun skipBytes(length: Int): Int {
+        require(length in 0..remaining)
+        val start = position
+        position += length
+        return start
+    }
+
+    fun uintvar(): Int {
         var value = 0
         repeat(5) {
             val next = octet()

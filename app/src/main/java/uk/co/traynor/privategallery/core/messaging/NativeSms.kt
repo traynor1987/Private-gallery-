@@ -67,6 +67,19 @@ internal data class NativeSmsHistoryPage(
     val next: NativeSmsHistoryCursor?,
 )
 
+internal data class NativeSmsThreadKey(val threadId: Long, val subscriptionId: Int?)
+
+internal data class NativeSmsThreadHead(val key: NativeSmsThreadKey, val latest: NativeSmsHistoryCursor)
+
+internal data class NativeSmsThreadPage(val threads: List<NativeSmsThreadHead>, val next: NativeSmsHistoryCursor?)
+
+/** Discovery advances by provider rows. The same thread can be present on successive pages. */
+internal fun smsThreadDiscoveryPage(rows: List<NativeSmsThreadHead>, limit: Int): NativeSmsThreadPage {
+    require(limit in 1..500 && rows.size <= limit + 1)
+    val scanned = rows.take(limit)
+    return NativeSmsThreadPage(scanned.distinctBy { it.key }, scanned.lastOrNull()?.latest?.takeIf { rows.size > limit })
+}
+
 internal fun smsHistoryPage(rows: List<NativeSmsRecord>, limit: Int): NativeSmsHistoryPage {
     require(limit in 1..500 && rows.size <= limit + 1)
     val visible = rows.take(limit)
@@ -102,6 +115,32 @@ internal class NativeSms(context: Context) {
         }
         checkAccess(Manifest.permission.READ_PHONE_STATE)
         return sims
+    }
+
+    /** Discovers native SMS threads without disclosing addresses or message bodies. */
+    fun threadHeads(limit: Int = 150, before: NativeSmsHistoryCursor? = null): NativeSmsThreadPage {
+        require(limit in 1..500)
+        checkAccess(Manifest.permission.READ_SMS)
+        val sms = Telephony.Sms.CONTENT_URI
+        val thread = Telephony.Sms.THREAD_ID
+        val date = Telephony.Sms.DATE
+        val id = Telephony.Sms._ID
+        val subscription = Telephony.Sms.SUBSCRIPTION_ID
+        val valid = "$thread >= 0 AND $date >= 0 AND $id >= 0"
+        val selection = if (before == null) valid else "$valid AND ($date < ? OR ($date = ? AND $id < ?))"
+        val args = before?.let { arrayOf(it.timestampMillis.toString(), it.timestampMillis.toString(), it.rowId.toString()) }
+        val rows = resolver.query(sms, arrayOf(id, thread, date, subscription), selection, args, "$date DESC, $id DESC")
+            ?.use { cursor ->
+                buildList<NativeSmsThreadHead> {
+                    while (size <= limit && cursor.moveToNext()) {
+                        val sim = cursor.getInt(3).takeIf { !cursor.isNull(3) && SubscriptionManager.isValidSubscriptionId(it) }
+                        add(NativeSmsThreadHead(NativeSmsThreadKey(cursor.getLong(1), sim),
+                            NativeSmsHistoryCursor(cursor.getLong(2), cursor.getLong(0))))
+                    }
+                }
+            } ?: error("The Android SMS provider could not return the conversation list.")
+        checkAccess(Manifest.permission.READ_SMS)
+        return smsThreadDiscoveryPage(rows, limit)
     }
 
     fun history(threadId: Long, subscriptionId: Int?, limit: Int = 100,
