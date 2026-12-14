@@ -55,15 +55,15 @@ internal class UpdateArchiveCache(private val context: Context) {
         return UpdateArchiveCleanup(removed.size, removed.sumOf { it.bytes })
     }
 
-    fun removeCompletedDownload(name: String, version: Long): UpdateArchiveCleanup {
+    /** Null leaves the installation receipt available so cleanup can be retried. */
+    fun removeCompletedDownload(name: String, version: Long): UpdateArchiveCleanup? {
         if (!archiveName.matches(name) || context.packageName != NOVA_PACKAGE ||
-            Files.isSymbolicLink(root.toPath())) return UpdateArchiveCleanup(0, 0)
+            Files.isSymbolicLink(root.toPath())) return null
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
-        if (installed.longVersionCode != version || installed.signers() != listOf(NOVA_CERTIFICATE))
-            return UpdateArchiveCleanup(0, 0)
+        if (installed.longVersionCode != version || installed.signers() != listOf(NOVA_CERTIFICATE)) return null
         val file = File(root, name)
-        val entry = archive(file) ?: return UpdateArchiveCleanup(0, 0)
-        return if (entry.version == version && file.delete()) UpdateArchiveCleanup(1, entry.bytes)
-        else UpdateArchiveCleanup(0, 0)
+        if (Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return UpdateArchiveCleanup(0, 0)
+        val entry = archive(file) ?: return null
+        return if (entry.version == version && file.delete()) UpdateArchiveCleanup(1, entry.bytes) else null
     }
 }

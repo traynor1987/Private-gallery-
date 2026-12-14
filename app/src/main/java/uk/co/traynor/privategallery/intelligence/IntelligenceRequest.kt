@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 
@@ -19,6 +20,7 @@ internal class IntelligenceQuestion(val text: String, val id: String = UUID.rand
 internal class IntelligenceRequest(
     val question: IntelligenceQuestion,
     val provider: AssistantProvider? = null,
+    val choice: AssistantProviderChoice? = null,
 ) {
     private val cancelled = AtomicBoolean()
     private val connection = AtomicReference<HttpsURLConnection?>()

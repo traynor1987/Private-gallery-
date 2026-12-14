@@ -38,6 +38,8 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 
 @Composable
@@ -45,6 +47,7 @@ internal fun OwnerPreviewSettings() {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val store = remember(context) { OwnerPreviewStore(context) }
+    val providers = remember(context) { AssistantProviderSelection(context) }
     val client = remember { OwnerPreviewClient() }
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(false) }
@@ -57,7 +60,8 @@ internal fun OwnerPreviewSettings() {
     var message by remember { mutableStateOf<String?>(null) }
 
     fun foreground() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-    fun allowed() = foreground() && intelligencePrivateAllowed(context)
+    fun allowed() = foreground() && intelligencePrivateAllowed(context) &&
+        providers.current() == AssistantProvider.NOVA_BRAIN
 
     LaunchedEffect(lifecycle, store) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -121,13 +125,14 @@ internal fun OwnerPreviewSettings() {
             Text(if (enabled) "Enabled · temporary connection" else "Off",
                 Modifier.testTag("nova-owner-preview-status"))
             Text("Two synthetic tests share a US$0.25 server ceiling. Each send needs your confirmation.")
+            if (providers.current() != AssistantProvider.NOVA_BRAIN) Text("Select Nova Brain Server to use Owner Preview.")
             if (!enabled) {
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && allowed(), onClick = {
                     if (allowed()) configuring = true else message = "Unlock NovaOS and end Sanctuary to set up the preview."
                 }) { Text("Set up Owner Preview") }
             } else {
                 Text(OWNER_PREVIEW_ORIGIN)
-                TextButton(enabled = !busy, onClick = {
+                TextButton(enabled = !busy && allowed(), onClick = {
                     if (allowed()) checkConnection() else message = "Unlock NovaOS and end Sanctuary to check the preview."
                 }) { Text("Check preview connection") }
                 status?.let {
@@ -135,7 +140,7 @@ internal fun OwnerPreviewSettings() {
                         else "Authenticated · ${it.remaining} approved requests left")
                 }
                 OwnerPreviewTest.entries.forEach { test ->
-                    TextButton(enabled = !busy && status?.allowed == true && test !in replies, onClick = {
+                    TextButton(enabled = !busy && allowed() && status?.allowed == true && test !in replies, onClick = {
                         if (allowed()) pending = test
                     }) { Text("Test ${test.title}") }
                     replies[test]?.let { reply ->

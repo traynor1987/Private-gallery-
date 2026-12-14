@@ -43,11 +43,13 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         val target=preferences.getLong("update-install-target",0)
         val actual=installed()
         if(UpdateInstallPolicy.confirmedInstalled(target,actual.longVersionCode)) {
-            val completed = preferences.getString("update-install-archive", null) ?: apk?.name
-            preferences.edit().remove("update-install-target").remove("update-install-archive").commit()
-            apk=null
-            state=NovaUpdateState(UpdatePhase.UP_TO_DATE,"${actual.versionName} · Up to date")
-            if (completed != null) reviewArchives { archiveCache.removeCompletedDownload(completed, target) }
+            apk = null
+            state = NovaUpdateState(UpdatePhase.UP_TO_DATE, "${actual.versionName} · Up to date")
+            if (preferences.getString("update-install-archive", null) == null) {
+                preferences.edit().remove("update-install-target").commit()
+            } else {
+                reviewArchives()
+            }
         }
     }
 
@@ -64,10 +66,22 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         archiveCleanupMessage = null
         viewModelScope.launch {
             try {
-                val (cleanup, review) = withContext(Dispatchers.IO) { clean?.invoke() to archiveCache.review() }
+                val target = preferences.getLong("update-install-target", 0)
+                val completed = preferences.getString("update-install-archive", null)
+                val (installedCleanup, requestedCleanup, review) = withContext(Dispatchers.IO) {
+                    val confirmed = completed?.let { archiveCache.removeCompletedDownload(it, target) }
+                    Triple(confirmed, clean?.invoke(), archiveCache.review())
+                }
+                if (installedCleanup != null && preferences.getLong("update-install-target", 0) == target &&
+                    preferences.getString("update-install-archive", null) == completed) {
+                    preferences.edit().remove("update-install-target").remove("update-install-archive").commit()
+                }
                 archiveReview = review
-                archiveCleanupMessage = cleanup?.let {
-                    "Removed ${it.removedCount} update packages · ${updateMegabytes(it.reclaimedBytes)} MB recovered"
+                val removed = listOfNotNull(installedCleanup, requestedCleanup)
+                if (removed.isNotEmpty()) {
+                    val count = removed.sumOf { it.removedCount }
+                    val bytes = removed.sumOf { it.reclaimedBytes }
+                    archiveCleanupMessage = "Removed $count update packages · ${updateMegabytes(bytes)} MB recovered"
                 }
             } catch (_: java.io.IOException) {
                 archiveCleanupMessage = "Update storage could not be reviewed."

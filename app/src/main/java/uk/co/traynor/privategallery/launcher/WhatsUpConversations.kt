@@ -138,13 +138,17 @@ private class WhatsUpAliases(rows: List<GuardianInboxRow>) {
         }
         val sightings = shortcuts[id]
         if (row.whatsUpIdentity?.group == true) return WhatsUpConversationKey(thread, account, group = true)
+        if (sightings?.groupSeen == true) {
+            return if (row.whatsUpIdentity == null && sightings.directs.isEmpty()) WhatsUpConversationKey(thread, account, group = true)
+                else WhatsUpConversationKey(null, account, isolatedId = row.id)
+        }
         val direct = observedDirect(row) ?: sightings?.directs?.singleOrNull()
-            ?.takeIf { row.whatsUpIdentity == null && !sightings.groupSeen }
+            ?.takeIf { row.whatsUpIdentity == null }
         if (direct != null) return WhatsUpConversationKey(thread.copy(conversation = direct), account, group = false)
         if (sightings?.directs?.isNotEmpty() == true || row.whatsUpIdentity?.group == false) {
             return WhatsUpConversationKey(null, account, isolatedId = row.id)
         }
-        return WhatsUpConversationKey(thread, account, group = true.takeIf { sightings?.groupSeen == true })
+        return WhatsUpConversationKey(thread, account)
     }
 
     fun phone(key: WhatsUpConversationKey): String? {

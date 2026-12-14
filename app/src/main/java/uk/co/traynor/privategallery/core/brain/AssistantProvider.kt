@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.brain
 
 import android.content.Context
+import java.util.UUID
 
 internal enum class AssistantProvider(val title: String, val credentialId: String?) {
     NOVA_BRAIN("Nova Brain Server", "nova-brain-connection"),
@@ -8,14 +9,34 @@ internal enum class AssistantProvider(val title: String, val credentialId: Strin
     LOCAL_ONLY("Local-only", null),
 }
 
+internal data class AssistantProviderChoice(
+    val provider: AssistantProvider,
+    val selectionRevision: String?,
+    val connectionRevision: String?,
+)
+
 internal class AssistantProviderSelection(context: Context) {
     private val settings = context.applicationContext.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
 
-    fun current(): AssistantProvider = when (val saved = settings.getString("provider", null)) {
-        null -> AssistantProvider.NOVA_BRAIN
-        else -> AssistantProvider.entries.firstOrNull { it.name == saved } ?: AssistantProvider.LOCAL_ONLY
+    fun current(): AssistantProvider = choice().provider
+
+    fun choice(): AssistantProviderChoice {
+        val saved = settings.all
+        val provider = when (val name = saved["provider"]) {
+            null -> AssistantProvider.NOVA_BRAIN
+            else -> AssistantProvider.entries.firstOrNull { it.name == name } ?: AssistantProvider.LOCAL_ONLY
+        }
+        return AssistantProviderChoice(provider, saved["selection_revision"] as? String,
+            saved[connectionKey(provider)] as? String)
     }
 
     fun select(provider: AssistantProvider): Boolean =
-        settings.edit().putString("provider", provider.name).commit()
+        settings.edit().putString("provider", provider.name)
+            .putString("selection_revision", UUID.randomUUID().toString()).commit()
+
+    fun connectionWillChange(provider: AssistantProvider) {
+        check(settings.edit().putString(connectionKey(provider), UUID.randomUUID().toString()).commit())
+    }
+
+    private fun connectionKey(provider: AssistantProvider) = "connection_revision_${provider.name}"
 }

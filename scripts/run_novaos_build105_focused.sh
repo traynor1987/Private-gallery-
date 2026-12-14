@@ -27,6 +27,7 @@ adb install -t "$test_apk"
 launcher=uk.co.traynor.privategallery.launcher
 working=uk.co.traynor.privategallery.novaos2.working
 tests=(
+    "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
     "$launcher.LauncherSanctuaryControls70Test"
     "$launcher.WhatsUpLauncherTest#groupUpdatesUseTheRankedConversationAndStaySeparateAcrossAccounts"
     "$launcher.WhatsUpLauncherTest#capturesGuardianAnalysisConsent"
@@ -35,6 +36,7 @@ tests=(
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
+    "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
 filter=$(IFS=,; printf '%s' "${tests[*]}")
 runner_status=0

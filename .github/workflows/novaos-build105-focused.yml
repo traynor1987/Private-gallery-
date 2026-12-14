@@ -39,7 +39,7 @@ jobs:
             assembleDebug assembleDebugAndroidTest testDebugUnitTest \
             --tests '*IntelligenceCloudTest' --tests '*WhatsUpConversationsTest' \
             --tests '*Sanctuary*Test' --tests '*Guardian*PolicyTest' --tests '*WorkingStateTest' \
-            --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*UpdateArchiveCacheTest' \
+            --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' \
             -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
             -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Prepare Android 17 emulator

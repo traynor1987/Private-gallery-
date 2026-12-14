@@ -12,7 +12,7 @@ internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
 
     add(NovaSystemFeature(NovaSystemId.DESKTOP, "Desktop Mode", "Arrange app shortcuts and workspace panels.") { NovaDesktopMode(it) })
 
-    // HEALTH
+    add(NovaSystemFeature(NovaSystemId.HEALTH, "Nova Health & Mind", "Private check-ins, health records and reflections.") { NovaHealthMind(it) })
 
     // PRIVACY
 

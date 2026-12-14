@@ -327,14 +327,15 @@ private fun IntelligenceContent(
     fun checkCloudChat() {
         if (protectedBySanctuary) return
         runWork("Nova Brain connection settings are unavailable.", work = {
-            val provider = providers.current()
+            val choice = providers.choice()
+            val provider = choice.provider
             val preview = if (provider == AssistantProvider.NOVA_BRAIN) previewStore.read() else null
             if (provider == AssistantProvider.LOCAL_ONLY) "Local-only is active."
             else if (!intelligencePrivateAllowed(context)) "Cloud chat is paused during Sanctuary."
             else if (preview != null) {
                 val status = OwnerPreviewClient().check(preview) {
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                        intelligencePrivateAllowed(context) && previewStore.isCurrent(preview)
+                        providers.choice() == choice && intelligencePrivateAllowed(context) && previewStore.isCurrent(preview)
                 }
                 when {
                     !status.armed -> "Owner Preview authenticated · paid analysis off"
@@ -366,7 +367,8 @@ private fun IntelligenceContent(
             respond(question.text, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
             return
         }
-        val provider = providers.current()
+        val choice = providers.choice()
+        val provider = choice.provider
         if (provider == AssistantProvider.LOCAL_ONLY) {
             respond(question.text, "Local-only is active. Try local commands for your day, shift, tasks or important messages.")
             return
@@ -398,12 +400,12 @@ private fun IntelligenceContent(
             "Only this question goes to ${provider.title} and OpenAI. Paid limits apply."
         else "This question and the exact excerpts of recent Nova Brain exchanges below go to ${provider.title} and OpenAI. Paid limits apply."
         confirm("Send one question to ${provider.title}?", "$detail\n\n$payload", "Send question") {
-            if (providers.current() != provider) {
-                feedback = "The AI provider changed. Review the question again."
+            if (providers.choice() != choice) {
+                feedback = "The AI provider or connection changed. Review the question again."
                 return@confirm
             }
             if (cloudCall == null && !localBusy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                val request = IntelligenceRequest(question, provider)
+                val request = IntelligenceRequest(question, provider, choice)
                 cloudCall = request
                 retry = question.takeIf { payload == it.text }
                 ownerScope.launch {
@@ -414,7 +416,7 @@ private fun IntelligenceContent(
                                 check(provider != AssistantProvider.NOVA_BRAIN || !previewStore.isEnabled())
                                 store.read()
                             }, allowed = {
-                                providers.current() == provider && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                providers.choice() == choice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                     intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
                             }, approvedText = payload)
                         }

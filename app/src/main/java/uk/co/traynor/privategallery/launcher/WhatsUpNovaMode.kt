@@ -160,7 +160,8 @@ internal fun WhatsUpNovaComposer(
     Surface(Modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val consent = state.consent
-            val provider = remember(consent) { providers.current() }
+            val choice = remember(consent) { providers.choice() }
+            val provider = choice.provider
             Text("Private chat with Nova", style = MaterialTheme.typography.labelLarge, color = colors.primary)
             Text("Only Nova receives your questions. WhatsApp receives no replies or read receipts.",
                 style = MaterialTheme.typography.bodySmall)
@@ -183,13 +184,13 @@ internal fun WhatsUpNovaComposer(
                     Button(onClick = {
                         if (!canUse() || state.busy || (consent.analysis && latestConcealed)) return@Button
                         state.consent = null
-                        if (providers.current() != provider) {
-                            state.error = "The AI provider changed. Review the question again."
+                        if (providers.choice() != choice) {
+                            state.error = "The AI provider or connection changed. Review the question again."
                             return@Button
                         }
                         state.busy = true
                         state.error = null
-                        val request = IntelligenceRequest(IntelligenceQuestion(consent.question), provider)
+                        val request = IntelligenceRequest(IntelligenceQuestion(consent.question), provider, choice)
                         state.request = request
                         pendingWork = scope.launch {
                             try {

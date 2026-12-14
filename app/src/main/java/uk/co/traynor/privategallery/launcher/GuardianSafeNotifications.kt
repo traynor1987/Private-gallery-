@@ -181,15 +181,15 @@ internal object GuardianSafeNotifications {
         ensureChannels(manager)
         val whatsUp = whatsAppBrand(context) == GuardianWhatsAppBrand.WHATS_UP &&
             alertTarget(context, row) == GuardianAlertTarget.WHATS_UP_CONVERSATION
-        val channelId = when {
-            whatsUp && silent -> WHATS_UP_SILENT_CHANNEL
-            whatsUp -> WHATS_UP_CHANNEL
-            silent -> SILENT_CHANNEL
-            else -> CHANNEL
-        }
-        val channel = manager.getNotificationChannel(channelId) ?: return unavailable
-        if (channel.importance == NotificationManager.IMPORTANCE_NONE ||
-            channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true) return unavailable
+        fun eligibleChannel(id: String): NotificationChannel? =
+            manager.getNotificationChannel(id)?.takeUnless { channel ->
+                channel.importance == NotificationManager.IMPORTANCE_NONE ||
+                    channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true
+            }
+        val legacy = eligibleChannel(if (silent) SILENT_CHANNEL else CHANNEL) ?: return unavailable
+        val channel = if (whatsUp) {
+            eligibleChannel(if (silent) WHATS_UP_SILENT_CHANNEL else WHATS_UP_CHANNEL) ?: return unavailable
+        } else legacy
         return GuardianAlertDelivery.READY to channel.id
     }
 

@@ -129,7 +129,7 @@ class WhatsUpConversationsTest {
         val temporary = listOf("fallback-1", "fallback-2").map { row(it, 4, GuardianInboxSection.READY, fallback) }
         val entries = whatsUpConversationEntries(listOf(historical, first, second, knownGroup) + temporary, true)
         assertEquals(6, entries.size)
-        assertEquals(setOf("legacy", "fallback-1", "fallback-2"), entries.mapNotNull { it.key.isolatedId }.toSet())
+        assertEquals(setOf("legacy", "first", "second", "fallback-1", "fallback-2"), entries.mapNotNull { it.key.isolatedId }.toSet())
         assertEquals("Captured group", entries.single { it.key.group == true }.title)
     }
 
@@ -179,6 +179,21 @@ class WhatsUpConversationsTest {
         assertEquals(3, entries.map { it.stableId }.distinct().size)
         assertTrue(entries.all { it.trustKeys.isEmpty() })
         assertTrue(whatsUpConversationEntries(events, false).all { it.title == "Captured group" })
+    }
+
+    @Test fun aContradictoryUpdateCannotJoinATrustedDirectThreadAfterAGroupWitness() {
+        val shortcut = main.copy(conversation = "shortcut:group-with-single-sender")
+        val person = main.copy(conversation = "person-key:trusted-sender")
+        val group = row("group", 1, GuardianInboxSection.READY, shortcut).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(group = true))
+        val directIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation))
+        val direct = row("direct", 2, GuardianInboxSection.READY, person).copy(
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = directIdentity)
+        val contradiction = direct.copy(id = "ambiguous", time = 3, conversation = shortcut)
+        val entries = whatsUpConversationEntries(listOf(group, direct, contradiction), true)
+        assertEquals(setOf("direct"), entries.single { it.thread == person }.sourceIds)
+        assertEquals(setOf("group"), entries.single { it.key.group == true }.sourceIds)
+        assertTrue(entries.single { it.key.isolatedId == "ambiguous" }.trustKeys.isEmpty())
     }
 
     @Test fun stableEntryIdentityAndMessageTimeSurviveLateBundleReplay() {
