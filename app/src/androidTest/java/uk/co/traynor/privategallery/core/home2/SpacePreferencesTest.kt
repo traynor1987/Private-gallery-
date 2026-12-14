@@ -264,7 +264,14 @@ class SpacePreferencesTest {
   val prefs = oldSpace.getSharedPreferences("layout", 0)
   prefs.edit().putString("saved", "hidden").apply()
   val pending = prefs.edit().putString("saved", "stale")
+  val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+   fail("Retired preferences notified a listener")
+  }
+  prefs.registerOnSharedPreferenceChangeListener(listener)
   f.hidden.lock()
+  prefs.unregisterOnSharedPreferenceChangeListener(listener)
+  prefs.unregisterOnSharedPreferenceChangeListener(listener)
+  refused { prefs.registerOnSharedPreferenceChangeListener(listener) }
   assertTrue(f.hidden.complete(f.hidden.beginAuthentication(), ByteArray(32) { 73 }))
   val freshAccess = EvidenceAccess.hidden(f.context, f.hidden) { true }
   val freshSpace = SpaceContext(f.context, freshAccess)
