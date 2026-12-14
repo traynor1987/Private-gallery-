@@ -1,0 +1,39 @@
+name: NovaOS Build 104 unsigned evidence
+on:
+  push:
+    branches: [review/novaos-build104-unsigned-evidence]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.actor_id == '16270479' && github.triggering_actor == 'traynor1987' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Verify evidence binding regressions
+        env:
+          PYTHONPATH: scripts:scripts/tests
+        run: |
+          python3 -B -m unittest test_novaos_build104_unsigned test_novaos_build104_debug_upgrade \
+            test_novaos_build102_debug_upgrade test_novaos_build101_debug_upgrade test_novaos_build100_upgrade_receipts test_novaos_build104_certification
+      - name: Verify exact unsigned Android evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/novaos_build104_unsigned.py --repo . \
+            --focused-run 49213871138 --security-run 49215563404 --debug-run 49215569685 \
+            --controls 2f31b0741d8ecf6c687dd35c63c5477c47672bf6 \
+            --controls-tree ef9ddc8c2d6b400a3ca97a9319ea0080dcdd3c90 > build104-unsigned.json
+          sha256sum build104-unsigned.json
+      - name: Retain verified unsigned evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build104-unsigned-attempt-${{ github.run_attempt }}
+          path: build104-unsigned.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,6 +1,7 @@
 """Qualify shared Android 17 inputs and retain original shard results."""
 
 import argparse
+from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
@@ -12,8 +13,8 @@ import subprocess
 from build99_tor_origin import PATHS as TOR_ORIGINS, PRIVATE_APPS, PRIVATE_APP_RESULT, REFUSALS
 from build99_tor_origin import validate as validate_origin, validate_private_apps_result
 from novaos_build100_evidence import unique_receipt_object
-from novaos_security_shards import REPO, build_plan, expand, required_regressions
-from novaos_security_shard_evidence import BINDINGS
+from novaos_security_shards import REPO, baseline, build_plan, expand, required_regressions
+from novaos_security_shard_evidence import BINDINGS, SECURITY_BUILDS
 from verify_android17_media_environment import validate as validate_media
 from verify_build99_arm64_runtime import install as install_apk, uninstall_debug_packages
 from verify_novaos99_full_evidence import (
@@ -81,7 +82,7 @@ def write_json(path, data):
 
 def context(mode):
     subprocess.run(["bash", "scripts/verify_novaos_security_context.sh", mode], check=True)
-    if os.environ["GITHUB_REF"] == "refs/heads/review/novaos-build102-security":
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:
         tree = os.environ["NOVAOS_BUILD101_TREE"]
@@ -178,20 +179,43 @@ def verify_apk_metadata(root):
                 and elements[0].get("filters") == [], "Shared input must have one unfiltered APK per variant")
 
 
+# Build 103 security run 49024552715, attempt 2. SHA-256 of the sorted, LF-terminated
+# identities reconstructed from its PASS receipt and authenticated shared plan.
+# receipt 11869bcf83a96fb899182d22d4a51480292b481749d52439876bbe7d2929ca2b
+# plan    f84e37f933c6d36ff14e989695195156324a162f343c0a2663bd6da3213140dd
+BUILD103_CASES = {
+    "android": (1357, "a4f6f90daf40824298a2a77e6d618e7fd93049bb3e7a62afc335b33a0728d37e"),
+    "jvm": (836, "519bb6dd963056094e47cb850bface6963a30d57d9eb0f6581e9873b05f8fcbf"),
+}
+
+
+def verify_build103_cases(regressions, additions):
+    history = baseline()
+    for platform, (count, digest) in BUILD103_CASES.items():
+        prior = set(history[platform]).union(regressions[platform])
+        encoded = ("\n".join(sorted(prior)) + "\n").encode()
+        require(len(prior) == count and sha256(encoded).hexdigest() == digest,
+                f"Changed Build 103 {platform} case identities")
+        require(not prior.intersection(additions[platform]),
+                f"Build 104 {platform} cases must add new coverage")
+
+
 def plan_directory(root, source, tree, run):
-    build102 = os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build102-security"
+    build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
-    if build102:
-        wave_b = required_regressions(REPO / "docs/novaos2/review/build102-security-regressions.json")
+    for version in range(102, build + 1):
+        wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
+        if version == 104:
+            verify_build103_cases(regressions, wave_b)
         regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
-    if build102:
-        scope = REPO / "docs/novaos2/review/build102-protected-scope.json"
+    if build in (102, 103, 104):
+        scope = REPO / f"docs/novaos2/review/build{build}-protected-scope.json"
         plan["scope_sha256"] = sha256_file(scope)
         focus = read_json(root / OUT / "focused-preview.json")
         require(focus["protected_scope"] == {"sha256": plan["scope_sha256"], "source": source, "tree": tree},
-                "Build 102 shard plan has a different protected-scope pin")
+                f"Build {build} shard plan has a different protected-scope pin")
     return plan
 
 

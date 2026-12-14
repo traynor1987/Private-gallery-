@@ -11,7 +11,8 @@ from novaos_release_dispatch import owner
 
 BUILD101_SOURCE = "c0c0cabe9f19f43da94cccd93d8e228ac738597e"
 BUILD102_SOURCE = "2a1fc6bffb86ab89005394c9ab0db31e51b1e931"
-BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE}
+BUILD103_SOURCE = "1aff12f455dd05a3a678491ac2ead9ec12f04141"
+BASELINES = {102: BUILD101_SOURCE, 103: BUILD102_SOURCE, 104: BUILD103_SOURCE}
 CORE = "app/src/main/java/uk/co/traynor/privategallery/core"
 MANIFEST = Path("docs/novaos2/review/build102-protected-scope.json")
 PROTECTED = (CORE, "app/build.gradle.kts", "app/src/main/AndroidManifest.xml", "build.gradle.kts",
