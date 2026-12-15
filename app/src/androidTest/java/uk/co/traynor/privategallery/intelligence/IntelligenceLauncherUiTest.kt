@@ -209,10 +209,10 @@ class IntelligenceLauncherUiTest {
         send("Open Hidden Vault")
         compose.onNodeWithText("Open Hidden Vault").assertIsDisplayed()
         send("Synthetic private question")
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
 
         compose.runOnIdle { protected = true }
-        compose.onNodeWithText("Send one question to Nova Brain?").assertDoesNotExist()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertDoesNotExist()
         compose.onNodeWithText("Private briefing paused during Sanctuary").assertExists()
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithText("Open Hidden Vault").assertDoesNotExist()
@@ -225,13 +225,13 @@ class IntelligenceLauncherUiTest {
         compose.onNodeWithContentDescription("Intelligence settings").performClick()
         compose.onNodeWithText("Check connection").performScrollTo().performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Cloud is disconnected. Configure Nova Brain in Settings.")
+            compose.onAllNodesWithText("Nova Brain Server is disconnected. Configure it in Settings.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Ask Nova").performClick()
         send("What is a haiku?")
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
         compose.onNodeWithText("Send question").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Cloud is disconnected.", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -290,7 +290,7 @@ class IntelligenceLauncherUiTest {
             compose.onAllNodesWithText("Retry with same request ID").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Retry with same request ID").performScrollTo().performClick()
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("New chat").performClick()
         compose.onNodeWithText("What can I help with?").assertIsDisplayed()

@@ -11,13 +11,18 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.ReleaseScreenshots62
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.launcher.WhatsUpSmsComposer
+import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class WhatsUpSmsComposerTest {
-    @get:Rule val compose = createComposeRule()
+    private val compose = createComposeRule()
+
+    // Match the cover draft review; the security emulator defaults to a desktop-width display.
+    @get:Rule val rule = RuleChain.outerRule(BrowserViewportRule { 375 to 850 }).around(compose)
 
     @Test fun aDraftRequiresSeparateReviewAndExplicitPhoneAppHandoff() {
         val target = SmsComposeTarget("example.messages", "Phone Messages")
