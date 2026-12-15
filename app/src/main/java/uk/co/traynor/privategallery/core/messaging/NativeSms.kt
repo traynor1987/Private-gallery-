@@ -116,7 +116,9 @@ internal class NativeSms(context: Context) {
         app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
 
     fun activeSims(): List<NativeSmsSim> {
-        checkAccess(Manifest.permission.READ_PHONE_STATE)
+        if (!hasRole() || app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            error("Android SMS access is unavailable.")
+        }
         val subscriptions = app.getSystemService(SubscriptionManager::class.java)
         val active = try {
             subscriptions?.activeSubscriptionInfoList.orEmpty()
