@@ -2,8 +2,15 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
-[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/development/novaos-build105 ]]
-[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+if [[ "${GITHUB_REF:-}" == refs/heads/review/novaos-build105-corrected-role ]]; then
+    [[ "${GITHUB_WORKFLOW_SHA:?}" == "${GITHUB_SHA:?}" && "${NOVAOS105_NATIVE_ROLE_RECHECK:-}" == true ]]
+    [[ "$(git rev-parse HEAD)" == c5ad56aa487650bb0aa2b27d5652637da00d10c3 ]]
+    [[ "$(git rev-parse 'HEAD^{tree}')" == 517e07402fbbdd8497bee9f10784453fbef716be ]]
+else
+    [[ "${GITHUB_REF:-}" == refs/heads/development/novaos-build105 ]]
+    [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+fi
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 
 out=app/build/build105-focused

@@ -16,11 +16,12 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { ref: 'c5ad56aa487650bb0aa2b27d5652637da00d10c3', persist-credentials: false }
+        with: { ref: 'c5ad56aa487650bb0aa2b27d5652637da00d10c3', fetch-depth: 0, persist-credentials: false }
       - name: Verify exact corrected candidate checkout
         run: |
           test "$(git rev-parse HEAD)" = c5ad56aa487650bb0aa2b27d5652637da00d10c3
           test "$(git rev-parse 'HEAD^{tree}')" = 517e07402fbbdd8497bee9f10784453fbef716be
+          git show "$GITHUB_WORKFLOW_SHA:scripts/run_novaos_build105_focused.sh" > "$RUNNER_TEMP/novaos105-role-runner.sh"
           test -z "$(git status --porcelain)"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
@@ -72,7 +73,7 @@ jobs:
           disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: bash scripts/run_novaos_build105_focused.sh
+          script: bash "$RUNNER_TEMP/novaos105-role-runner.sh"
       - name: Retain focused verification and Android images
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
