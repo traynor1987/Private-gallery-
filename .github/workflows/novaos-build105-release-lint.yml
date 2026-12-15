@@ -25,8 +25,8 @@ jobs:
       - name: Verify release lint, unsigned assembly and native messaging tests
         run: |
           set -euo pipefail
-          source=e462fb790f4776e15c54421a7fe0a1843bf15631
-          tree=b80950f1cb378f6ab8094671244d8e4408ba4ea2
+          source=ad17260ab1ea3fe4eafe1c07fdf76430dc4fe1ca
+          tree=d78bd4ec5e211c2a0d8709f56f7142fa0044a4bf
           test "$(git rev-parse "$source^{tree}")" = "$tree"
           candidate="$RUNNER_TEMP/novaos105-lint-source"
           git worktree add --detach "$candidate" "$source"
