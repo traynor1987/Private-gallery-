@@ -83,7 +83,9 @@ def replay_unsigned(repo, pin, token):
         checkout = Path(temporary) / "controls"
         git(repo, "worktree", "add", "--detach", str(checkout), pin["source"])
         try:
-            require(commit_tree(checkout, "HEAD") == pin["tree"], "Unsigned replay checkout differs")
+            head = git(checkout, "rev-parse", "HEAD").decode().strip()
+            require(head == pin["source"] and commit_tree(checkout, head) == pin["tree"],
+                    "Unsigned replay checkout differs")
             env = {"PATH": os.environ["PATH"], "GH_TOKEN": token, "PYTHONDONTWRITEBYTECODE": "1"}
             command = ["python3", "-B", "scripts/novaos_build105_unsigned.py", "--repo", "."]
             result = subprocess.run(command, cwd=checkout, env=env, check=True, capture_output=True, timeout=900)

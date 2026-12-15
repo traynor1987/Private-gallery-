@@ -1,4 +1,4 @@
-# The read-only preflight runs before an authenticated owner rehearsal marker is added.
+# Read-only preflight replays unsigned evidence against a full commit ID before the owner adds the rehearsal marker.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.
 name: NovaOS Build 105 receipt-only rehearsal
 on:
