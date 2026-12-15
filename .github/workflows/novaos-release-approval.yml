@@ -1,4 +1,4 @@
-# Marker-free preflight replays evidence before owner authorization. The prior unsigned failure is retained in Git history.
+# Marker-free preflight binds the lint-corrected Build 105 evidence before an owner authorizes signing.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.
 name: NovaOS Build 105 receipt-only rehearsal
 on:

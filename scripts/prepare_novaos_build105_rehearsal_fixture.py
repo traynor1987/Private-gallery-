@@ -11,8 +11,8 @@ from novaos_build97_gate import FIXTURE, FIXTURE_DIGEST
 from novaos_build99_rehearsal import fixture_replacements
 from verify_compiled_upgrade1711 import transform
 
-CANDIDATE = "448ce1aa9e84b2e7e0991463cf2ea8c9511355be"
-CANDIDATE_TREE = "3f4dbfb5e4244a50510deee9c436333f2b0f2c83"
+CANDIDATE = "c5ad56aa487650bb0aa2b27d5652637da00d10c3"
+CANDIDATE_TREE = "517e07402fbbdd8497bee9f10784453fbef716be"
 BASELINE = "07caeb91a8dc8b4a62eef982e9a80d48b7a84450"
 BASELINE_TREE = "0f26326ede58a0b27bf1475c6ffbd1c46d142833"
 BASELINE_APK_SHA256 = "5866c2e30a0fa4e682a59585d40eef1c211f32be112497b3644c0e2f3623e5db"
