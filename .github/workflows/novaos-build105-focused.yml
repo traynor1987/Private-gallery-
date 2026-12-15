@@ -1,23 +1,11 @@
-name: NovaOS Build 105 focused Android acceptance
+name: NovaOS Build 105 corrected SMS role evidence
 on:
   push:
-    branches: [development/novaos-build105]
-    paths:
-      - 'app/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/scripts/**'
-      - 'scripts/run_novaos_build105_focused.sh'
-      - 'scripts/verify_android17_device.sh'
-      - 'scripts/verify_android17_sdk.py'
-      - 'scripts/prime_gradle95_ci.sh'
-      - 'scripts/novaos_security_shard_runtime.py'
+    branches: [review/novaos-build105-corrected-role]
 permissions:
   contents: read
 concurrency:
-  group: novaos-build105-focused
+  group: novaos-build105-corrected-role
   cancel-in-progress: true
 jobs:
   preview:
@@ -28,7 +16,12 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { ref: '${{ github.sha }}', persist-credentials: false }
+        with: { ref: 'c5ad56aa487650bb0aa2b27d5652637da00d10c3', persist-credentials: false }
+      - name: Verify exact corrected candidate checkout
+        run: |
+          test "$(git rev-parse HEAD)" = c5ad56aa487650bb0aa2b27d5652637da00d10c3
+          test "$(git rev-parse 'HEAD^{tree}')" = 517e07402fbbdd8497bee9f10784453fbef716be
+          test -z "$(git status --porcelain)"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
@@ -63,15 +56,7 @@ jobs:
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
       - name: Run Android regressions and capture fictional previews
         env:
-          NOVAOS105_LAUNCHER_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck failed launcher and Driving fixtures') }}
-          NOVAOS105_HEALTH_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Health archive, Sanctuary and Guardian consent') }}
-          NOVAOS105_INTERFACE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify corrected Build 105 interfaces') }}
-          NOVAOS105_NATIVE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 native messaging integration') }}
-          NOVAOS105_NATIVE_ROLE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 Android role hand-back') }}
-          NOVAOS105_ROUTING_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 per-service notification routing') }}
-          NOVAOS105_NOTIFICATION_AUTH_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Verify Build 105 notification authentication') }}
-          NOVAOS105_NOTIFICATION_CANCEL_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 notification credential cancellation') }}
-          NOVAOS105_BRANDED_NOTICE_RECHECK: ${{ startsWith(github.event.head_commit.message, 'Recheck Build 105 branded safe previews') }}
+          NOVAOS105_NATIVE_ROLE_RECHECK: 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: '37.0'
