@@ -1,0 +1,55 @@
+name: Diagnose NovaOS Build 105 restored Home verification
+on:
+  push:
+    branches: [review/novaos-build105-restored-home-diagnostic]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - name: Set up the Android 17 diagnostic toolchain
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+      - name: Compile the exact release variant and fixture with a disposable key
+        run: python3 -B scripts/diagnose_novaos105_restored_home.py prepare
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Capture the failed verification assertion with synthetic data
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos105-restored-home-diagnostic
+          force-avd-creation: true
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B scripts/diagnose_novaos105_restored_home.py exercise
+      - name: Remove diagnostic inputs and disposable key
+        if: always()
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/novaos105-restored-home-diagnostic"
+          trap 'rm -rf -- "$root"' EXIT
+          for name in source baseline-source; do
+            if [[ -f "$root/$name/.git" ]]; then
+              git worktree remove --force -- "$root/$name"
+            fi
+          done
