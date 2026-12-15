@@ -17,9 +17,10 @@ BUILD105_ACCEPTED = "1faeb829909ff4bf0b7f2efa913974633f9bc980"
 BUILD105_TREE = "6bc4ac9111fe49b517516fcfab15896e77e0e22b"
 BUILD105_CANDIDATE = "448ce1aa9e84b2e7e0991463cf2ea8c9511355be"
 BUILD105_CANDIDATE_TREE = "3f4dbfb5e4244a50510deee9c436333f2b0f2c83"
-BUILD105_TEST_SOURCE = "0c7226be1d141798f199498d6cbc69e2ec55baea"
-BUILD105_TEST_TREE = "9ea32ae73117541117b0a43e32000808e0600167"
+BUILD105_TEST_SOURCE = "27496f6cca421645bf856b8e9163336e9110f7e1"
+BUILD105_TEST_TREE = "d0cff9f7684519d92b758cc21ce7d3eda630e415"
 BUILD105_TEST_ONLY = {
+    "app/src/androidTest/java/uk/co/traynor/privategallery/Pre33Recents1751Test.kt",
     "app/src/androidTest/java/uk/co/traynor/privategallery/core/messaging/WhatsUpSmsComposerTest.kt",
     "app/src/androidTest/java/uk/co/traynor/privategallery/intelligence/IntelligenceLauncherUiTest.kt",
     "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaWaveAIntegrationTest.kt",

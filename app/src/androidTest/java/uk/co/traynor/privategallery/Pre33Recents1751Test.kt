@@ -120,6 +120,10 @@ abstract class RecentsCaptureFixture {
    }
    compose.waitUntil(10000){compose.onAllNodesWithText("Loading media…").fetchSemanticsNodes().isEmpty()}
    compose.onNodeWithTag("viewer-image").assertExists()
+   // Android can post the owned-window focus check after Compose renders the photo.
+   compose.waitUntil(10000) {
+    compose.runOnUiThread {activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE==0}
+   }
    compose.runOnIdle {assertEquals(0,activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)}
    val renderDeadline=android.os.SystemClock.uptimeMillis()+10000
    var foreground=capture("foreground");var renderFrame=0
