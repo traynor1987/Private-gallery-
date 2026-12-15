@@ -3,7 +3,10 @@ package uk.co.traynor.privategallery.core.guardian
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
+import android.os.UserManager
+import android.provider.Telephony
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -20,6 +23,8 @@ internal data class GuardianCaptureHealth(
     val learningCount: Int? = null,
     val includesMain: Boolean = false,
     val diagnostics: GuardianCaptureDiagnostics? = null,
+    val includesFriends: Boolean = false,
+    val optedInSources: Set<GuardianNotificationSource> = emptySet(),
 )
 
 internal data class GuardianDurableNotification(
@@ -34,6 +39,9 @@ internal data class GuardianDurableNotification(
 internal object GuardianCapture {
     private val worker = Executors.newSingleThreadExecutor()
     private const val MAX_PENDING_NOTIFICATIONS = 64
+    private const val FRIENDS_CONSENT_PROFILE = "include_friends_whatsapp_profile"
+    private const val MESSENGER_CAPTURE = "capture_messenger_notifications"
+    private const val PHONE_CAPTURE_PACKAGE = "capture_phone_messages_package"
     private val pendingEvents = AtomicInteger()
     private val overflows = MutableStateFlow(0)
     val queueOverflows = overflows.asStateFlow()
@@ -74,7 +82,7 @@ internal object GuardianCapture {
     fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
     fun refresh(context: Context) = manage(context) { app, _ ->
-        runCatching { GuardianCloudJob.schedule(app) }
+        runCatching { GuardianCloudJob.cancel(app) }
     }
 
     fun holdUncertainByDefault(context: Context) = prefs(context).getBoolean("hold_uncertain_unlisted", false)
@@ -89,8 +97,62 @@ internal object GuardianCapture {
         generation.incrementAndGet()
         manage(context) { app, _ ->
             check(!enabled || GuardianNotificationListener.hasAccess(app))
-            check(prefs(app).edit().putBoolean("enabled", enabled).putBoolean("include_main_whatsapp", enabled && includeMain).commit())
+            val settings = prefs(app).edit().putBoolean("enabled", enabled)
+                .putBoolean("include_main_whatsapp", enabled && includeMain)
+            if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE).remove(MESSENGER_CAPTURE).remove(PHONE_CAPTURE_PACKAGE)
+            check(settings.commit())
             if (!enabled) GuardianNotificationListener.setAutomaticDismissal(app, false)
+        }
+    }
+
+    private fun friendsConsentProfile(context: Context): Long? =
+        GuardianNotificationListener.configuredFriendsSerial(context)?.takeIf {
+            it >= 0 && prefs(context).getLong(FRIENDS_CONSENT_PROFILE, -1L) == it
+        }
+
+    fun setFriendsCapture(context: Context, enabled: Boolean) {
+        val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
+        generation.incrementAndGet()
+        manage(context) { app, _ ->
+            val settings = prefs(app).edit()
+            if (enabled) {
+                check(isEnabled(app) && GuardianNotificationListener.hasAccess(app) &&
+                    requestedProfile != null && requestedProfile >= 0 &&
+                    requestedProfile == GuardianNotificationListener.configuredFriendsSerial(app))
+                settings.putLong(FRIENDS_CONSENT_PROFILE, requestedProfile)
+            } else settings.remove(FRIENDS_CONSENT_PROFILE)
+            check(settings.commit())
+        }
+    }
+
+    fun setServiceCapture(context: Context, source: GuardianNotificationSource, enabled: Boolean,
+        canChange: () -> Boolean,
+    ) {
+        val phonePackage = if (source == GuardianNotificationSource.PHONE_MESSAGES && enabled) defaultPhonePackage(context) else null
+        generation.incrementAndGet()
+        manage(context) { app, _ ->
+            check(canChange() && (!enabled || isEnabled(app) && GuardianNotificationListener.hasAccess(app)))
+            val settings = prefs(app).edit()
+            when (source) {
+                GuardianNotificationSource.MESSENGER -> settings.putBoolean(MESSENGER_CAPTURE, enabled)
+                GuardianNotificationSource.PHONE_MESSAGES -> if (enabled) {
+                    check(phonePackage != null && phonePackage == defaultPhonePackage(app))
+                    settings.putString(PHONE_CAPTURE_PACKAGE, phonePackage)
+                } else settings.remove(PHONE_CAPTURE_PACKAGE)
+            }
+            check(settings.commit())
+        }
+    }
+
+    private fun defaultPhonePackage(context: Context) = runCatching {
+        Telephony.Sms.getDefaultSmsPackage(context)
+    }.getOrNull()
+
+    private fun optedInSources(context: Context): Set<GuardianNotificationSource> = buildSet {
+        if (prefs(context).getBoolean(MESSENGER_CAPTURE, false)) add(GuardianNotificationSource.MESSENGER)
+        val approvedPhonePackage = prefs(context).getString(PHONE_CAPTURE_PACKAGE, null)
+        if (approvedPhonePackage != null && approvedPhonePackage == defaultPhonePackage(context)) {
+            add(GuardianNotificationSource.PHONE_MESSAGES)
         }
     }
 
@@ -133,17 +195,42 @@ internal object GuardianCapture {
                 }
                 val days = retention(app)
                 val includeMain = includesMain(app)
+                val friendsProfile = friendsConsentProfile(app)
+                val includeAccount = if (event.requiresContactConsent)
+                    event.captureAccount == "DUAL_MESSENGER" && friendsProfile == monitored.profile
+                else includeMain
+                val currentPhonePackage = if (event.captureAccount == GUARDIAN_PHONE_MESSAGES_ACCOUNT)
+                    defaultPhonePackage(app) else null
+                if (event.captureAccount == GUARDIAN_PHONE_MESSAGES_ACCOUNT && event.app != currentPhonePackage) {
+                    captureStage(GuardianCaptureStage.CONSENT)
+                    return@execute
+                }
+                val approvedService = guardianServiceCaptureOptedIn(event.captureAccount, event.app,
+                    prefs(app).getBoolean(MESSENGER_CAPTURE, false), prefs(app).getString(PHONE_CAPTURE_PACKAGE, null),
+                    currentPhonePackage)
+                val serviceOptedIn = approvedService && runCatching {
+                    val serial = app.getSystemService(UserManager::class.java)?.getSerialNumberForUser(Process.myUserHandle())
+                    serial != null && serial >= 0 && serial == monitored.profile && serial == event.profileSerial
+                }.getOrDefault(false)
                 val store = GuardianCaptureStore(app)
                 val now = guardianInboxClock(app)
                 var quietCollection = false
                 val result = runCatching {
                     val contacts = store.monitoredContacts()
                     val contact = contacts.singleOrNull { it.key == monitored }
+                    val exclusions = contacts.filter {
+                        it.key.app == monitored.app && it.key.profile == monitored.profile && (!it.enabled || !it.retain)
+                    }
                     // A transient notification key cannot prove it is outside a contact's explicit exclusion.
                     val hasExclusion = isWhatsApp && monitored.conversation.startsWith("notification:") &&
-                        contacts.any { it.key.app == monitored.app && it.key.profile == monitored.profile &&
-                            (!it.enabled || !it.retain) }
-                    if (hasExclusion || !guardianCaptureAllowed(includeMain && !event.requiresContactConsent, monitored, contact)) {
+                        exclusions.isNotEmpty()
+                    val aliases = event.captureAliases + event.whatsUpIdentity?.directAliases.orEmpty()
+                    val hasAliasExclusion = exclusions.any { it.key.conversation in aliases }
+                    // A messaging app can rotate its shortcut or omit Person identity. A
+                    // source-wide approval cannot establish that an unlisted thread is unrelated.
+                    val allowUnlisted = serviceOptedIn && exclusions.isEmpty()
+                    if (hasExclusion || hasAliasExclusion ||
+                        !guardianCaptureAllowed(includeAccount, monitored, contact, allowUnlisted)) {
                         captureStage(GuardianCaptureStage.CONSENT)
                         return@execute
                     }
@@ -152,17 +239,15 @@ internal object GuardianCapture {
                         sensitivity = contact?.sensitivity ?: event.sensitivity,
                         holdUncertain = contact?.holdUncertain ?: (event.holdUncertain || holdUncertainByDefault(app)),
                     )
-                    store.append(selected, days, now.wall, assess = false, clock = now)
+                    store.append(selected, days, now.wall, assess = false, clock = now) {
+                        val stillDefault = currentPhonePackage == null || currentPhonePackage == defaultPhonePackage(app)
+                        stillDefault && GuardianNotificationListener.hasAccess(app) && isEnabled(app) && generation.get() == expected
+                    }
                 }
                 val captured = result.getOrNull()
                 if (captured != null && (captured.added > 0 || captured.allDurable)) {
                     // Classification may fail independently. A durable row remains Awaiting Analysis.
-                    val queued = runCatching {
-                        store.assessCaptured(event, days, now,
-                            automaticIds = if (captured.allDurable) captured.addedIds else emptySet(),
-                            classifyWithoutExamples = true)
-                    }.getOrDefault(false)
-                    if (queued) runCatching { GuardianCloudJob.schedule(app) }
+                    runCatching { store.assessCaptured(event, days, now, classifyWithoutExamples = true) }
                 }
                 if (captured?.allDurable == true && onDurable != null && generation.get() == expected) {
                     val rows = runCatching { store.notificationRows(event, days, now) }.getOrDefault(emptyList())
@@ -207,6 +292,8 @@ internal object GuardianCapture {
                     inbox = counts,
                     learningCount = runCatching { store.learningCount() }.getOrNull(),
                     includesMain = includeMain,
+                    includesFriends = friendsProfile != null,
+                    optedInSources = optedInSources(app),
                     diagnostics = runCatching { store.captureDiagnostics(now) }.getOrNull(),
                 )
             } finally {
@@ -236,7 +323,8 @@ internal object GuardianCapture {
             val retained = counts?.total
             status.value = GuardianCaptureHealth(isEnabled(app), retention(app), retained, result.isFailure, inbox = counts,
                 learningCount = runCatching { store.learningCount() }.getOrNull(), includesMain = includesMain(app),
-                diagnostics = runCatching { store.captureDiagnostics(guardianInboxClock(app)) }.getOrNull())
+                diagnostics = runCatching { store.captureDiagnostics(guardianInboxClock(app)) }.getOrNull(),
+                includesFriends = friendsConsentProfile(app) != null, optedInSources = optedInSources(app))
         }
     }
 

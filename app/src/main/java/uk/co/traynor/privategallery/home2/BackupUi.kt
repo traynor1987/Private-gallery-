@@ -42,6 +42,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var restoring by remember(owner){mutableStateOf(false)}
  var recovery by remember(owner){mutableStateOf("")}
  var saved by remember(owner){mutableStateOf(false)}
+ var includeHealth by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
@@ -53,7 +54,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var wifi by remember(owner){mutableStateOf(true)}
  var schedule by remember(owner){mutableStateOf("")}
  val closeCallback by rememberUpdatedState(onClose)
- fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;notice=null;history=null;storage=null;busy=false}
+ fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
  fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,block:suspend (BackupCoordinator)->String){
   val captured=active?:return;if(busy)return;busy=true;notice=null
@@ -169,10 +170,19 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Text("Save this recovery key outside this device. It is required on a replacement device and cannot be recovered by NovaOS.")
         SelectionContainer{Text(recovery,style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.secondary)}
         Row(verticalAlignment=Alignment.CenterVertically){Checkbox(saved,{saved=it},enabled=!busy);Text("I saved the recovery key")}
+        if (coordinator.owner == "primary") {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(includeHealth, { includeHealth = it }, enabled = !busy, modifier = Modifier.testTag("backup-include-health"))
+          Text("Include my manual Health log in this encrypted backup")
+         }
+         Text("The selected destination may sync the encrypted archive. Restoring its Health log requires NovaOS 2.4.0 or a compatible newer version.")
+        }
         Button(enabled=!busy&&saved&&recovery.isNotBlank(),onClick={
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
+         val withHealth = coordinator.owner == "primary" && includeHealth
+         includeHealth = false
          operation(secret){captured->
-          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret)
+          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth)
           "Destination verified · ${receipt.items} media items · ${backupSizeDisplay(receipt.bytes)}\nSHA-256 ${receipt.sha256}"
          }
         }){Text("Encrypt and verify destination")}
@@ -185,6 +195,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
        BackupDetail("Media in this archive",backupSizeDisplay(candidate.bytes))
        BackupDetail("Created",backupDate(candidate.created))
        Text("${candidate.media} media items · ${candidate.collections} collections · ${candidate.settings} settings records · ${candidate.apps} saved apps")
+       if (candidate.includesHealth) Text("Replacing supported settings will also replace the manual Health log in this Space.")
        Text(
         "Media and collections are added as new copies with fresh identifiers, including duplicate filenames. Existing items are preserved. Backed-up Recently Deleted items return as active copies, preventing expiry from deleting recovered data.",
         style=MaterialTheme.typography.bodyMedium,

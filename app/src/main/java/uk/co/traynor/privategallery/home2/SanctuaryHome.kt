@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import uk.co.traynor.privategallery.core.sanctuary.SANCTUARY_NATIVE_WHATSAPP
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset
@@ -203,14 +204,14 @@ internal fun SanctuaryHome(
                 SanctuaryMode.entries.chunked(2).forEach { group ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         group.forEach { mode ->
-                            SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, premium, Modifier.weight(1f)) { onSelect(mode) }
+                            SanctuaryModeTile(mode, presets.getValue(mode).minutes, selected == mode, premium, Modifier.weight(1f)) { onSelect(mode) }
                         }
                         if (group.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
                 SanctuaryMode.entries.forEach { mode ->
-                    SanctuaryModeTile(mode, presets.getValue(mode), selected == mode, premium, Modifier.fillMaxWidth()) { onSelect(mode) }
+                    SanctuaryModeTile(mode, presets.getValue(mode).minutes, selected == mode, premium, Modifier.fillMaxWidth()) { onSelect(mode) }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -289,9 +290,16 @@ internal fun SanctuaryHome(
 }
 
 @Composable
-internal fun SanctuarySettings(store: SanctuaryStore, onEnded: () -> Unit, onBack: () -> Unit) {
+internal fun SanctuarySettings(
+    store: SanctuaryStore,
+    onEnded: () -> Unit,
+    onBack: () -> Unit,
+    exitOnly: Boolean = false,
+    onPhone: (() -> Unit)? = null,
+) {
     val session by store.current.collectAsState()
     val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current.applicationContext
     val activeSession = session
     val rules = remember(activeSession?.id) { activeSession?.let { sanctuaryChallenges(context, it.mode) } ?: SanctuaryChallenges() }
@@ -307,12 +315,38 @@ internal fun SanctuarySettings(store: SanctuaryStore, onEnded: () -> Unit, onBac
     var phrase by remember(session?.id) { mutableStateOf("") }
     var confirming by remember(session?.id) { mutableStateOf(false) }
     var failure by remember(session?.id) { mutableStateOf(false) }
+    var challengeAttempt by remember(sessionId) { mutableIntStateOf(0) }
+    var phoneUnavailable by remember(sessionId) { mutableStateOf(false) }
+    fun resetExitChallenge() {
+        challengeAttempt++
+        phrase = ""
+        confirming = false
+        challengeReady = rules.passed(false, false, false)
+        failure = false
+    }
+    DisposableEffect(lifecycle, sessionId) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) resetExitChallenge()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val openPhone = (onPhone ?: activity?.let { owner ->
+        { phoneUnavailable = !SanctuaryGuardian.openPhone(owner) }
+    })?.let { launch ->
+        { resetExitChallenge(); launch() }
+    }
     LaunchedEffect(store, session?.id) { store.refresh() }
-    SanctuaryScaffold("Sanctuary settings", "Session and recovery", onBack, "sanctuary-settings") {
+    val title = if (exitOnly) "End Sanctuary early" else "Sanctuary settings"
+    SanctuaryScaffold(title, "Session and recovery", onBack, "sanctuary-settings", sessionKey = sessionId) {
         SanctuaryTitle("End session")
         if (session == null) {
             Text("There is no active Sanctuary session.")
         } else {
+            if (openPhone != null) TextButton(onClick = openPhone, modifier = Modifier.testTag("sanctuary-exit-phone")) {
+                Text("Phone and emergency access")
+            }
+            if (phoneUnavailable) Text("Use Android's lock-screen Emergency call option.")
             Text("${session?.mode?.label} is active. Type the phrase below to continue.")
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(SanctuaryStore.END_PHRASE, Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold)
@@ -324,15 +358,26 @@ internal fun SanctuarySettings(store: SanctuaryStore, onEnded: () -> Unit, onBac
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("sanctuary-end-phrase"),
             )
-            activeSession?.let { SanctuaryChallengeSteps(it, rules) { ready -> challengeReady = ready } }
+            activeSession?.let {
+                val attempt = challengeAttempt
+                key(it.id, attempt) {
+                    SanctuaryChallengeSteps(it, rules) { ready ->
+                        if (challengeAttempt == attempt && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            challengeReady = ready
+                        }
+                    }
+                }
+            }
             Button(
-                onClick = { confirming = true },
+                onClick = {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady) confirming = true
+                },
                 enabled = phrase == SanctuaryStore.END_PHRASE && challengeReady,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("sanctuary-end-review"),
             ) { Text("Review end session") }
             if (failure) Text("The session could not be ended.", color = MaterialTheme.colorScheme.error)
         }
-        if (sessionId != null && activity != null) {
+        if (!exitOnly && sessionId != null && activity != null) {
             SanctuaryTitle("Pause Android app protection")
             if (paused) {
                 Text("Android app protection is paused. It resumes automatically after five minutes.")
@@ -353,27 +398,35 @@ internal fun SanctuarySettings(store: SanctuaryStore, onEnded: () -> Unit, onBac
                 if (pauseUnavailable) Text("Could not start authentication. Check your Android screen lock.", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (activeSession == null) SanctuaryChallengeSettings(context)
+        if (!exitOnly && activeSession == null) SanctuaryChallengeSettings(context)
         if (activeSession != null && activity != null && !rules.passed(false, false, false)) {
             SanctuaryChallengeRecovery(activity, store, activeSession.id, onEnded)
         }
         SanctuaryRecoveryNote()
-        if (activity != null) TextButton(onClick = { GuardianInboxActivity.openPersonalImpact(activity) }) {
+        if (!exitOnly && activity != null) TextButton(onClick = { GuardianInboxActivity.openPersonalImpact(activity) }) {
             Text("Review personal impact in Guardian")
         }
     }
     if (confirming) {
         PanicHomeAlertDialog(
-            onDismissRequest = { confirming = false },
+            onDismissRequest = ::resetExitChallenge,
             title = { Text("End this Sanctuary session?") },
-            text = { Text("App Guardian will stop protecting this session.") },
+            text = {
+                Column {
+                    Text("App Guardian will stop protecting this session.")
+                    if (openPhone != null) TextButton(onClick = openPhone,
+                        modifier = Modifier.testTag("sanctuary-confirm-phone"),
+                    ) { Text("Phone and emergency access") }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
+                    val approved = confirming && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady
                     confirming = false
-                    if (challengeReady && store.refresh()?.id == sessionId && store.end(phrase)) onEnded() else failure = true
+                    if (approved && sessionId != null && store.end(phrase, sessionId)) onEnded() else failure = true
                 }, modifier = Modifier.testTag("sanctuary-confirm-end")) { Text("End session") }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Keep session") } },
+            dismissButton = { TextButton(onClick = ::resetExitChallenge) { Text("Keep session") } },
         )
     }
 }
@@ -418,7 +471,7 @@ internal fun sanctuaryDuration(minutes: Int): String {
 }
 
 @Composable
-private fun SanctuaryMode.accent(premium: Boolean): Color {
+internal fun SanctuaryMode.sanctuaryAccent(premium: Boolean): Color {
     val colors = MaterialTheme.colorScheme
     if (!premium) return colors.primary
     val dark = colors.surface.luminance() < .35f
@@ -431,7 +484,7 @@ private fun SanctuaryMode.accent(premium: Boolean): Color {
     }
 }
 
-private val SanctuaryMode.symbol: ImageVector
+internal val SanctuaryMode.symbol: ImageVector
     get() = when (this) {
         SanctuaryMode.GAMING -> Icons.Default.SportsEsports
         SanctuaryMode.LEARNING -> Icons.Default.School
@@ -446,7 +499,7 @@ private fun SanctuaryHero(
 ) {
     val colors = MaterialTheme.colorScheme
     val mode = session?.mode ?: selected
-    val tint = mode.accent(premium)
+    val tint = mode.sanctuaryAccent(premium)
     val panel = colors.surfaceContainer
     val wash = if (premium) lerp(panel, tint, .14f) else colors.secondaryContainer
     Surface(shape = SanctuaryShape, color = panel, contentColor = colors.onSurface,
@@ -522,7 +575,15 @@ private fun SanctuaryTitle(text: String) {
 }
 
 @Composable
-private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, selected: Boolean, premium: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun SanctuaryModeTile(
+    mode: SanctuaryMode,
+    minutes: Int,
+    selected: Boolean,
+    premium: Boolean,
+    modifier: Modifier,
+    tag: String = "sanctuary-mode-${mode.name.lowercase(Locale.ROOT)}",
+    onClick: () -> Unit,
+) {
     val detail = when (mode) {
         SanctuaryMode.GAMING -> "Games and entertainment"
         SanctuaryMode.LEARNING -> "Study and development"
@@ -531,14 +592,14 @@ private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, sele
         SanctuaryMode.PANIC -> "Extended breathing room"
     }
     val colors = MaterialTheme.colorScheme
-    val accent = mode.accent(premium)
+    val accent = mode.sanctuaryAccent(premium)
     val base = colors.surfaceContainer
     val panel = if (premium) lerp(base, accent, if (selected) .14f else .025f)
         else if (selected) colors.secondaryContainer else base
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 72.dp).semantics { this.selected = selected }
-            .testTag("sanctuary-mode-${mode.name.lowercase(Locale.ROOT)}"),
+            .testTag(tag),
         shape = RoundedCornerShape(17.dp),
         color = panel, contentColor = colors.onSurface,
         border = when {
@@ -553,7 +614,7 @@ private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, sele
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(mode.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                Text(sanctuaryDuration(preset.minutes), style = MaterialTheme.typography.labelLarge, color = accent)
+                Text(sanctuaryDuration(minutes), style = MaterialTheme.typography.labelLarge, color = accent)
             }
             if (selected) Icon(Icons.Default.Check, "Selected", Modifier.size(20.dp), tint = accent)
         }
@@ -561,7 +622,7 @@ private fun SanctuaryModeTile(mode: SanctuaryMode, preset: SanctuaryPreset, sele
 }
 
 @Composable
-private fun SanctuaryIcon(icon: ImageVector, accent: Color) {
+internal fun SanctuaryIcon(icon: ImageVector, accent: Color) {
     Surface(shape = RoundedCornerShape(13.dp), color = accent.copy(alpha = .1f),
         border = BorderStroke(1.dp, accent.copy(alpha = .32f))) {
         Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {

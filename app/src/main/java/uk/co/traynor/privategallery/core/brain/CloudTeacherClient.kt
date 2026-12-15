@@ -33,9 +33,7 @@ internal fun interface CloudTeacherTransport {
 }
 
 /** Approved requests use the same server ledger. The transport never retries a paid POST. */
-internal class CloudTeacherClient(private val transport: CloudTeacherTransport = CloudTeacherTransport { endpoint, token, payload ->
-    cloudRequest(endpoint, token, payload)
-}) {
+internal class CloudTeacherClient(private val transport: CloudTeacherTransport? = null) {
     fun status(configuration: NovaBrainConfiguration): CloudTeacherStatus {
         val response = execute(configuration, null, false)
         return try { CloudTeacherStatus.parse(response) }
@@ -50,15 +48,22 @@ internal class CloudTeacherClient(private val transport: CloudTeacherTransport =
         try {
             if (cancelled()) throw CancellationException()
             if (!permission()) throw CloudTeacherException(CloudFailure.DISABLED)
-            val response = execute(configuration, payload, true)
+            val response = execute(configuration, payload, true, beforeBody = {
+                if (!permission() || cancelled()) throw CancellationException()
+            })
             if (cancelled()) throw CancellationException()
             return try { CloudReply(CloudLesson.parseResponse(response, requestId), CloudTeacherStatus.parse(response)) }
             catch (_: Exception) { throw CloudTeacherException(CloudFailure.INVALID_RESPONSE) }
         } finally { payload.fill(0) }
     }
-    private fun execute(configuration: NovaBrainConfiguration, payload: ByteArray?, paid: Boolean): JSONObject {
+    private fun execute(configuration: NovaBrainConfiguration, payload: ByteArray?, paid: Boolean,
+        beforeBody: () -> Unit = {},
+    ): JSONObject {
         val endpoint = URI(configuration.origin).resolve(if (paid) "/guardian/analyze" else "/guardian/status")
-        val response = try { transport.execute(endpoint, configuration.token, payload) }
+        val response = try {
+            if (transport == null) cloudRequest(endpoint, configuration.token, payload, beforeBody = beforeBody)
+            else transport.execute(endpoint, configuration.token, payload)
+        }
         catch (_: SSLException) { throw CloudTeacherException(if (paid) CloudFailure.SECURE_CONNECTION else CloudFailure.SECURE_STATUS) }
         catch (error: CancellationException) { throw error }
         catch (_: IOException) { throw CloudTeacherException(if (paid) CloudFailure.UNKNOWN_OUTCOME else CloudFailure.OFFLINE) }

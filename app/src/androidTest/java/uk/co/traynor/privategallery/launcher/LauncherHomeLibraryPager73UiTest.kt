@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
+import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.captureNovaSystem
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
@@ -267,6 +270,74 @@ class LauncherHomeLibraryPager73UiTest {
         gestures.performTouchInput { swipeDown(startY = height * .15f, endY = height * .85f) }
         compose.runOnIdle { assertEquals(1, workspaceOpens) }
         library.assertIsNotDisplayed()
+    }
+
+    @Test fun coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation() {
+        state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS)
+        val launched = mutableListOf<String>()
+        showLauncher(actions.copy(launchApp = { launched += it }))
+        val header = compose.onNodeWithTag("launcher-notification-gesture")
+        header.performTouchInput {
+            swipe(Offset(width * .4f, height * .2f), Offset(width * .4f, height + 160f), durationMillis = 260)
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(compose.activity.packageName).component), launched)
+        }
+        pager.performTouchInput { swipeRight() }
+        compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, launched.size) }
+    }
+
+    @Test fun coverNovaLensArmsFromGesturesAndDismissesOnRelease() = verifyNovaLens("cover", 0)
+
+    @Test fun foldNovaLensDrawsTheNativeSurfaceAndDismissesOnRelease() = verifyNovaLens("inner", 1)
+
+    private fun verifyNovaLens(display: String, iconIndex: Int) {
+        val privacy = ScreenPrivacyPreference(compose.activity)
+        val before = privacy.isAllowed
+        check(privacy.setAllowed(true))
+        try {
+            showLauncher()
+            compose.onNodeWithContentDescription("Launcher settings").performClick()
+            compose.onNodeWithText("Gestures & Navigation").performClick()
+            val arm = compose.onNodeWithText("Magnify Home")
+            arm.performScrollTo().assertIsDisplayed()
+            captureNovaSystem("launcher-gestures-$display")
+            arm.performClick()
+            val touch = compose.onNodeWithTag("nova-lens-touch").assertIsDisplayed()
+            val touchBounds = touch.fetchSemanticsNode().boundsInRoot
+            val iconBounds = homeApp(iconIndex).fetchSemanticsNode().boundsInRoot
+            val source = Offset(iconBounds.center.x, iconBounds.top + iconBounds.height * .38f) - touchBounds.topLeft
+            touch.performTouchInput {
+                down(source)
+                advanceEventTime(android.view.ViewConfiguration.getLongPressTimeout().toLong() + 50)
+                moveBy(Offset(1f, 0f))
+            }
+            val active = compose.onNodeWithTag("nova-lens-active")
+            try {
+                compose.waitUntil(5_000) { active.isDisplayed() }
+                active.performTouchInput { moveBy(Offset(8f, 4f)) }
+                captureNovaSystem("launcher-nova-lens-$display", compositorCheck = ::hasNativeLensOutline)
+            } finally { compose.onRoot().performTouchInput { up() } }
+            touch.assertDoesNotExist()
+            active.assertDoesNotExist()
+        } finally { check(privacy.setAllowed(before)) }
+    }
+
+    private fun hasNativeLensOutline(image: Bitmap): Boolean {
+        val scan = IntArray(image.width)
+        val expected = novaLensOutlineColor
+        var matches = 0
+        for (y in 0 until image.height) {
+            image.getPixels(scan, 0, image.width, 0, y, image.width, 1)
+            for (pixel in scan) {
+                if (kotlin.math.abs(AndroidColor.red(pixel) - AndroidColor.red(expected)) <= 8 &&
+                    kotlin.math.abs(AndroidColor.green(pixel) - AndroidColor.green(expected)) <= 8 &&
+                    kotlin.math.abs(AndroidColor.blue(pixel) - AndroidColor.blue(expected)) <= 8 && ++matches >= 80
+                ) return true
+            }
+        }
+        return false
     }
 
     @Test fun coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll() {

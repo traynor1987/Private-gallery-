@@ -8,6 +8,7 @@ import java.security.KeyStore
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
+import uk.co.traynor.privategallery.home2.MindData
 import uk.co.traynor.privategallery.home2.NovaNote
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
 import uk.co.traynor.privategallery.home2.NovaReminders
@@ -257,6 +258,26 @@ class SpacePreferencesTest {
   assertNull(f.space.readWallpaper(old)); assertArrayEquals(bytes, f.space.readWallpaper(id))
   f.space.close(); refused { f.space.readWallpaper(id) }
  }
+ @Test fun bulk_mind_delete_requires_live_primary_access_and_preserves_hidden_entries() = Fixture().use { f ->
+  val primary = MindData(f.space)
+  primary.prefer("grounding")
+  assertTrue(primary.put("primary", "Primary test journal"))
+  assertTrue(f.hidden.complete(f.hidden.beginAuthentication(), ByteArray(32) { 73 }))
+  EvidenceAccess.hidden(f.context, f.hidden) { true }.use { hiddenAccess ->
+   SpaceContext(f.context, hiddenAccess).use { hiddenSpace ->
+    val hidden = MindData(hiddenSpace)
+    assertTrue(hidden.put("hidden", "Hidden test journal"))
+    assertFalse(hidden.deletePrimaryEntries())
+    assertTrue(primary.deletePrimaryEntries())
+    assertTrue(primary.entries("primary").isEmpty())
+    assertEquals("grounding", MindData(f.space).preferred)
+    assertEquals("Hidden test journal", hidden.entries("hidden").single().text)
+   }
+  }
+  f.space.close()
+  assertFalse(primary.deletePrimaryEntries())
+ }
+
  @Test fun hidden_handles_remain_retired_when_the_same_vault_is_unlocked_again() = Fixture().use { f ->
   assertTrue(f.hidden.complete(f.hidden.beginAuthentication(), ByteArray(32) { 73 }))
   val oldAccess = EvidenceAccess.hidden(f.context, f.hidden) { true }

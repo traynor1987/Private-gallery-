@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.novaos2.working
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -10,15 +12,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import java.io.File
@@ -36,6 +47,7 @@ import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.NovaDrivingHome
 import uk.co.traynor.privategallery.novaos2.NovaSystemHost
 import uk.co.traynor.privategallery.novaos2.NovaSystemId
 import uk.co.traynor.privategallery.novaos2.NovaSystemsPanel
@@ -47,7 +59,13 @@ class WorkingModeUiTest {
     private val compose = createAndroidComposeRule<ComponentActivity>()
 
     @get:Rule val rule = RuleChain.outerRule(BrowserViewportRule {
-        if (it.startsWith("inner")) 820 to 920 else 375 to 850
+        when {
+            it.startsWith("accessible") -> 375 to 470
+            it.startsWith("landscape") -> 760 to 440
+            it.startsWith("inner") -> 820 to 920
+            it.startsWith("compact") -> 375 to 610
+            else -> 375 to 850
+        }
     }).around(compose)
 
     @Test fun coverDrivingHidesEditingAndFinishingPersistsTheShift() {
@@ -69,9 +87,12 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Work apps").assertDoesNotExist()
             compose.onNodeWithText("Shift Tracker summary").assertDoesNotExist()
             captureNovaSystem("working-cover-driving")
-            compose.onNodeWithText("Emergency phone").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
+            compose.onNodeWithText("What’s Up").assertIsDisplayed()
+            compose.onNodeWithText("Samsung Internet").assertIsDisplayed()
+            compose.onNodeWithText("ChatGPT").assertIsDisplayed()
 
-            compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
+            compose.onNodeWithText("Leave Driving Mode").performClick()
             compose.onNodeWithText("I’m parked").performClick()
             compose.waitUntil(10_000) { enter.isDisplayed() }
             compose.onNodeWithText("End shift").performScrollTo().performClick()
@@ -117,13 +138,92 @@ class WorkingModeUiTest {
             compose.waitUntil(10_000) { navigation.isDisplayed() }
             compose.onNodeWithText(maps.label).assertIsDisplayed()
             navigation.assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
-            compose.onNodeWithTag("driving-shortcut-audio").performScrollTo()
+            compose.onNodeWithTag("driving-shortcut-audio")
                 .assertIsEnabled().assertHeightIsAtLeast(80.dp).performClick()
             compose.onNodeWithText(music.label).assertIsDisplayed()
             compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
             compose.onNodeWithTag("driving-shortcut-road_information").assertDoesNotExist()
             compose.onNodeWithText("Work apps").assertDoesNotExist()
         } finally { persisted.clear() }
+    }
+
+    @Test fun compactCoverDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = false, "working-compact-cover-driving")
+
+    @Test fun innerDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-inner-driving")
+
+    @Test fun landscapeDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-landscape-driving")
+
+    @Test fun accessibleDrivingKeepsEmergencyPhoneReachableWithLargeText() {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        var phoneOpened = false
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+            ).encode().toString())
+            show(standaloneDriving = true, fontScale = 2f, emergencyPhone = { phoneOpened = true })
+            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed().performClick()
+            compose.onNodeWithText("What’s Up").assertIsDisplayed().assertIsNotEnabled()
+            compose.runOnIdle { assertTrue(phoneOpened) }
+        } finally { persisted.clear() }
+    }
+
+    private fun assertSingleScreenDriving(wide: Boolean, screenshot: String) {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        val apps = WorkingShortcut.entries.map { slot ->
+            val packageName = slot.knownPackages.first()
+            LauncherApp("$packageName/.Main", packageName, slot.label)
+        } + listOf(
+            LauncherApp("com.sec.android.app.sbrowser/.Main", "com.sec.android.app.sbrowser", "Samsung Internet"),
+            LauncherApp("com.openai.chatgpt/.Main", "com.openai.chatgpt", "ChatGPT"),
+        )
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+            ).encode().toString())
+            show(wide = wide, apps = apps, standaloneDriving = true)
+            val dashboard = compose.onNodeWithTag("driving-home")
+            compose.waitUntil(10_000) { dashboard.isDisplayed() }
+            val viewport = dashboard.getUnclippedBoundsInRoot()
+            val communicationTop = compose.onNodeWithText("Communication").getUnclippedBoundsInRoot().top
+            fun assertFullyVisible(control: SemanticsNodeInteraction, label: String, aboveCommunication: Boolean = true) {
+                val bounds = control.assertIsDisplayed().getUnclippedBoundsInRoot()
+                val bottom = if (aboveCommunication) communicationTop else viewport.bottom
+                assertTrue("$label is clipped in $screenshot: $bounds", bounds.left >= viewport.left &&
+                    bounds.right <= viewport.right && bounds.top >= viewport.top && bounds.bottom <= bottom)
+            }
+            compose.onAllNodes(hasScrollAction()).assertCountEquals(0)
+            assertFullyVisible(compose.onNodeWithTag("driving-speed"), "Speed and speed limit")
+            for (slot in WorkingShortcut.entries) {
+                assertFullyVisible(compose.onNodeWithTag("driving-shortcut-${slot.name.lowercase()}"), slot.label)
+            }
+            assertFullyVisible(compose.onNodeWithTag("driving-youtube-music"), "YouTube Music")
+            compose.onNodeWithText("Limit unknown").assertIsDisplayed()
+            assertFullyVisible(compose.onNodeWithContentDescription("Emergency phone"), "Emergency phone", aboveCommunication = false)
+            for (label in listOf("What’s Up", "Samsung Internet", "ChatGPT")) {
+                val button = compose.onNodeWithText(label).assertIsNotEnabled()
+                assertFullyVisible(button, label, aboveCommunication = false)
+            }
+            captureNovaSystem(screenshot, compositorCheck = ::hasRenderedSpeedLimitSign)
+        } finally { persisted.clear() }
+    }
+
+    /** The app's navy window background can be captured before its Compose surface reaches the display. */
+    private fun hasRenderedSpeedLimitSign(image: Bitmap): Boolean {
+        val row = IntArray(image.width)
+        var matches = 0
+        for (y in 0 until image.height) {
+            image.getPixels(row, 0, image.width, 0, y, image.width, 1)
+            for (pixel in row) {
+                if (kotlin.math.abs(Color.red(pixel) - 0xc3) <= 8 &&
+                    kotlin.math.abs(Color.green(pixel) - 0x18) <= 8 &&
+                    kotlin.math.abs(Color.blue(pixel) - 0x22) <= 8 && ++matches >= 96
+                ) return true
+            }
+        }
+        return false
     }
 
     @Test fun innerScheduledWorkingShiftStartsOnceWithoutDriving() {
@@ -183,19 +283,33 @@ class WorkingModeUiTest {
         return (0 until childCount).firstNotNullOfOrNull { getChildAt(it).dialogWindow() }
     }
 
-    private fun show(wide: Boolean = false, apps: List<LauncherApp> = emptyList(), launch: (LauncherApp) -> Boolean = { false }) {
+    private fun show(
+        wide: Boolean = false,
+        apps: List<LauncherApp> = emptyList(),
+        launch: (LauncherApp) -> Boolean = { false },
+        standaloneDriving: Boolean = false,
+        fontScale: Float? = null,
+        emergencyPhone: () -> Unit = {},
+    ) {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
-            PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
-                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, drivingHost(wide, apps, launch))
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
+                    val host = drivingHost(wide, apps, launch, emergencyPhone)
+                    if (standaloneDriving) NovaDrivingHome(host, onExit = {})
+                    else NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, host)
+                }
             }
         }
     }
 
-    private fun drivingHost(wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean) =
+    private fun drivingHost(
+        wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean, emergencyPhone: () -> Unit,
+    ) =
         NovaSystemHost(NovaLauncherState(), apps, emptyMap(),
         LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
-            selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
+            selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = emergencyPhone, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> }),
         wide = wide, available = setOf(NovaSystemId.WORKING), onBack = {}, open = { false },

@@ -1,6 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <uses-permission android:name="android.permission.READ_CALENDAR" />
+  <uses-permission android:name="android.permission.health.READ_STEPS" />
+  <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+  <uses-permission android:name="android.permission.health.READ_SLEEP" />
+  <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+  <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
   <uses-permission android:name="android.permission.USE_BIOMETRIC" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -25,6 +31,7 @@
   <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
   <queries>
     <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="application/vnd.android.package-archive" /></intent>
+    <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
     <intent>
       <action android:name="android.provider.Telephony.SMS_DELIVER" />
     </intent>
@@ -41,6 +48,7 @@
     <intent><action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" /></intent>
     <intent><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.OPENABLE" /><data android:mimeType="*/*" /></intent>
     <package android:name="com.sec.android.gallery3d" />
+    <package android:name="com.facebook.orca" />
     <intent><action android:name="android.intent.action.EDIT" /><data android:mimeType="image/*" /></intent>
     <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent>
   </queries>
@@ -60,6 +68,23 @@
         <action android:name="android.telecom.CallScreeningService" />
       </intent-filter>
     </service>
+    <activity android:name=".novaos2.NovaShareTargetActivity" android:label="Nova Share Hub"
+        android:exported="true" android:excludeFromRecents="true" android:noHistory="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".novaos2.HealthConnectRationaleActivity" android:exported="false" />
+    <activity-alias android:name=".novaos2.HealthConnectPermissionUsage"
+        android:targetActivity=".novaos2.HealthConnectRationaleActivity" android:exported="true"
+        android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+        <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+      </intent-filter>
+    </activity-alias>
     <activity android:name=".launcher.GuardianInboxActivity"
         android:exported="false" android:excludeFromRecents="true" />
     <service android:name=".core.guardian.GuardianNotificationListener"

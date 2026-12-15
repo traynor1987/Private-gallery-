@@ -29,6 +29,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -65,7 +66,7 @@ private fun PackageManager.installed(packageName: String): PackageInfo? = try {
     null
 }
 
-private fun PackageInfo.signers(): List<String> = signingInfo?.apkContentsSigners.orEmpty().map {
+internal fun PackageInfo.signers(): List<String> = signingInfo?.apkContentsSigners.orEmpty().map {
     HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
 }
 
@@ -76,10 +77,8 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
     expectedSize: Long? = null,
 ): File {
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
-    directory.listFiles()?.filter {
-        it.name.startsWith("nova-store-") && System.currentTimeMillis() - it.lastModified() > 86_400_000
-    }?.forEach { it.delete() }
-    val output = File.createTempFile("nova-store-", ".apk", directory)
+    val staging = File(directory, "pending").apply { mkdirs() }
+    val output = File.createTempFile("nova-store-", ".apk", staging)
     try {
         var target = URI(release.url)
         val digest = MessageDigest.getInstance("SHA-256")
@@ -129,7 +128,9 @@ internal fun downloadVerifiedNovaApk(context: Context, release: NovaStoreRelease
             candidate.packageName, candidate.longVersionCode, candidate.versionName,
             candidate.signers(), installed?.longVersionCode,
         ))
-        return output
+        val verified = File(directory, output.name)
+        Files.move(output.toPath(), verified.toPath())
+        return verified
     } catch (error: Exception) {
         output.delete()
         throw error

@@ -76,8 +76,11 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.launcher.novaNotificationSwipe
 import uk.co.traynor.privategallery.launcher.GuardianAlertDialog
 import uk.co.traynor.privategallery.launcher.GuardianTheme
 import uk.co.traynor.privategallery.launcher.LauncherExpandedWidth
@@ -165,6 +168,7 @@ private fun IntelligenceContent(
     var guardianState by remember { mutableStateOf("Checking Guardian…") }
     var connection by remember { mutableStateOf("Checking local configuration…") }
     val previewStore = remember(context) { OwnerPreviewStore(context) }
+    val providers = remember(context) { AssistantProviderSelection(context) }
     var ownerPreviewEnabled by remember(context) { mutableStateOf(false) }
     var email by remember(emailProvider) { mutableStateOf<String?>(
         if (emailProvider === disconnectedIntelligenceEmail) "No email provider connected" else null
@@ -323,12 +327,15 @@ private fun IntelligenceContent(
     fun checkCloudChat() {
         if (protectedBySanctuary) return
         runWork("Nova Brain connection settings are unavailable.", work = {
-            val preview = previewStore.read()
-            if (!intelligencePrivateAllowed(context)) "Cloud chat is paused during Sanctuary."
+            val choice = providers.choice()
+            val provider = choice.provider
+            val preview = if (provider == AssistantProvider.NOVA_BRAIN) previewStore.read() else null
+            if (provider == AssistantProvider.LOCAL_ONLY) "Local-only is active."
+            else if (!intelligencePrivateAllowed(context)) "Cloud chat is paused during Sanctuary."
             else if (preview != null) {
                 val status = OwnerPreviewClient().check(preview) {
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                        intelligencePrivateAllowed(context) && previewStore.isCurrent(preview)
+                        providers.choice() == choice && intelligencePrivateAllowed(context) && previewStore.isCurrent(preview)
                 }
                 when {
                     !status.armed -> "Owner Preview authenticated · paid analysis off"
@@ -336,13 +343,18 @@ private fun IntelligenceContent(
                     else -> "Owner Preview authenticated · ${status.remaining} approved requests remaining"
                 }
             } else {
-                val configuration = NovaBrainConnectionStore(context).read()
-                if (configuration == null) "Cloud is disconnected. Configure Nova Brain in Settings."
+                val configuration = NovaBrainConnectionStore(context, provider).read()
+                if (configuration == null) "${provider.title} is disconnected. Configure it in Settings."
                 else try {
-                    IntelligenceCloud().status(configuration).unavailableMessage
-                        ?: "Cloud chat is authenticated and within the current spending limits."
+                    val status = IntelligenceCloud().status(configuration)
+                    status.unavailableFor(provider) ?: buildString {
+                        append("${provider.title} is authenticated")
+                        status.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }
+                    }
                 } catch (missing: IntelligenceRouteUnavailable) {
-                    checkNotNull(missing.message)
+                    if (provider == AssistantProvider.OPENAI_GATEWAY)
+                        "The assistant route is unavailable on the configured OpenAI gateway."
+                    else checkNotNull(missing.message)
                 } catch (failure: CloudTeacherException) {
                     failure.failure.userMessage
                 }
@@ -355,7 +367,13 @@ private fun IntelligenceContent(
             respond(question.text, "Cloud questions are paused during Sanctuary. Local app shortcuts are available.")
             return
         }
-        if (ownerPreviewEnabled) {
+        val choice = providers.choice()
+        val provider = choice.provider
+        if (provider == AssistantProvider.LOCAL_ONLY) {
+            respond(question.text, "Local-only is active. Try local commands for your day, shift, tasks or important messages.")
+            return
+        }
+        if (ownerPreviewEnabled && provider == AssistantProvider.NOVA_BRAIN) {
             val test = OwnerPreviewTest.ASK_NOVA
             if (!question.text.equals(test.fixture, ignoreCase = true)) {
                 respond(question.text, "Owner Preview accepts only “${test.fixture}”. Local commands are still available.")
@@ -370,32 +388,36 @@ private fun IntelligenceContent(
                         OwnerPreviewClient().send(preview, test, approved = true) {
                             operation.isActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                 intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted()) &&
-                                previewStore.isCurrent(preview)
+                                providers.current() == AssistantProvider.NOVA_BRAIN && previewStore.isCurrent(preview)
                         }
                     }) { reply -> respond(test.fixture, reply.text, cloud = true) }
             }
             return
         }
-        val previous = chat.lastOrNull()?.takeIf { includeContext && it.cloud }
-        val payload = assistantFollowUp(question.text, previous?.let { it.question to it.answer }, ASSISTANT_QUESTION_LIMIT)
+        val previous = if (includeContext) chat.takeLastWhile { it.cloud }.map { it.question to it.answer } else emptyList()
+        val payload = assistantConversationFollowUp(question.text, previous, ASSISTANT_QUESTION_LIMIT)
         val detail = if (payload == question.text)
-            "Only this question goes to your configured VPS and OpenAI. Paid limits apply."
-        else "This question and the exact excerpt of the previous Nova Brain exchange below go to your configured VPS and OpenAI. Paid limits apply."
-        confirm("Send one question to Nova Brain?", "$detail\n\n$payload", "Send question") {
+            "Only this question goes to ${provider.title} and OpenAI. Paid limits apply."
+        else "This question and the exact excerpts of recent Nova Brain exchanges below go to ${provider.title} and OpenAI. Paid limits apply."
+        confirm("Send one question to ${provider.title}?", "$detail\n\n$payload", "Send question") {
+            if (providers.choice() != choice) {
+                feedback = "The AI provider or connection changed. Review the question again."
+                return@confirm
+            }
             if (cloudCall == null && !localBusy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                val request = IntelligenceRequest(question)
+                val request = IntelligenceRequest(question, provider, choice)
                 cloudCall = request
                 retry = question.takeIf { payload == it.text }
                 ownerScope.launch {
                     try {
                         val result = withContext(Dispatchers.IO) {
-                            val store = NovaBrainConnectionStore(context)
+                            val store = NovaBrainConnectionStore(context, provider)
                             request.execute({
-                                check(!previewStore.isEnabled())
+                                check(provider != AssistantProvider.NOVA_BRAIN || !previewStore.isEnabled())
                                 store.read()
                             }, allowed = {
-                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                    intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted())
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && intelligencePrivateAllowed(context) &&
+                                    (workspace == null || workspace.permitted()) && providers.choice() == choice
                             }, approvedText = payload)
                         }
                         if (cloudCall === request && request.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -798,7 +820,8 @@ private fun IntelligenceContent(
 
 @Composable
 private fun IntelligenceHeader(onBack: (() -> Unit)? = null, settings: (() -> Unit)? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.novaNotificationSwipe(enabled = settings != null && onBack == null),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         val premium = LocalNovaPremium.current
         if (premium) IntelligenceMark() else

@@ -1,10 +1,60 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-feature android:name="android.hardware.telephony" android:required="false" />
+  <uses-permission android:name="android.permission.READ_SMS" />
+  <uses-permission android:name="android.permission.SEND_SMS" />
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.RECEIVE_MMS" />
+  <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+  <!-- Android Telephony checks the complete SMS-role permission set during admission. -->
+  <uses-permission android:name="android.permission.READ_CELL_BROADCASTS" />
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
   <queries>
     <provider android:authorities="uk.co.traynor.privategallery.test.browser-selection-fixture" />
     <package android:name="${applicationId}.test" />
   </queries>
   <!-- Only reserved .invalid mock origins may use HTTP in protocol-fixture tests. -->
   <application android:networkSecurityConfig="@xml/hidden_test_network_security" tools:replace="android:networkSecurityConfig">
+    <!-- The existing disposable preview can explicitly qualify through NativeMessagingRole. -->
+    <activity android:name=".launcher.NativeSmsEntryActivity" android:exported="true"
+        android:enabled="false" android:excludeFromRecents="true" android:noHistory="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SENDTO" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="sms" />
+        <data android:scheme="smsto" />
+        <data android:scheme="mms" />
+        <data android:scheme="mmsto" />
+      </intent-filter>
+    </activity>
+    <service android:name=".core.messaging.NativeSmsQuickReplyService" android:exported="true"
+        android:enabled="false" android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+      <intent-filter>
+        <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="sms" />
+        <data android:scheme="smsto" />
+        <data android:scheme="mms" />
+        <data android:scheme="mmsto" />
+      </intent-filter>
+    </service>
+    <receiver android:name=".core.messaging.NativeSmsDeliveryReceiver" android:exported="true"
+        android:enabled="false" android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter><action android:name="android.provider.Telephony.SMS_DELIVER" /></intent-filter>
+    </receiver>
+    <receiver android:name=".core.messaging.NativeMmsNoticeReceiver" android:exported="true"
+        android:enabled="false" android:permission="android.permission.BROADCAST_WAP_PUSH">
+      <intent-filter>
+        <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+        <data android:mimeType="application/vnd.wap.mms-message" />
+      </intent-filter>
+    </receiver>
+    <receiver android:name=".core.messaging.NativeMessagingRoleChangeReceiver"
+        android:exported="false" android:enabled="false">
+      <intent-filter><action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" /></intent-filter>
+    </receiver>
+    <provider android:name=".core.messaging.NativeMmsPduProvider"
+        android:authorities="${applicationId}.native-mms" android:exported="false"
+        android:enabled="false" android:grantUriPermissions="true" />
     <activity android:name="uk.co.traynor.privategallery.PrivacyPauseFixtureActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
     <service android:name="uk.co.traynor.privategallery.CiAccessibilityService178"
         android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

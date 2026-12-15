@@ -176,6 +176,9 @@ internal fun WhatsAppBrandOptions(canChange: () -> Boolean) {
         }
     }
     if (brand == GuardianWhatsAppBrand.WHATS_UP) {
+        TextButton(onClick = {
+            if (canChange()) runCatching { context.startActivity(GuardianSafeNotifications.channelSettings(context, whatsUp = true)) }
+        }) { Text("Android notification settings for What’s Up") }
         Text("What’s Up opens the conversation after unlock. Only trusted contacts can show text allowed by Guardian’s safe preview settings. Android controls the app name.",
             style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {

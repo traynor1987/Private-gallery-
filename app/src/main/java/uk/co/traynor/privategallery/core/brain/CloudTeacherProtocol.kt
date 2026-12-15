@@ -10,6 +10,8 @@ private fun JSONObject.amount(key: String): Long? {
     require(value is Int || value is Long) { "Invalid budget amount" }
     return (value as Number).toLong().also { require(it >= 0) }
 }
+private val cloudTeacherBudgetModels = setOf("gpt-6-luna", "gpt-5-mini", "gpt-5-mini-2025-08-07")
+
 private fun money(value: Long?) = value?.let { "\$" + BigDecimal.valueOf(it, 6).toPlainString() } ?: "Unavailable"
 
 /** Authenticated server values, never a provider invoice or a guessed account balance. */
@@ -37,7 +39,7 @@ internal data class CloudTeacherStatus(
     val automaticAllowed: Boolean = false,
 ) {
     val canAnalyze: Boolean get() = analysisEnabled && !staging && !expired && !halted &&
-        model in setOf("gpt-5-mini", "gpt-5-mini-2025-08-07") &&
+        model in cloudTeacherBudgetModels &&
         fundedAllowance != null && cycleLimit != null && cycleCeiling != null &&
         cycleCeiling <= minOf(fundedAllowance, cycleLimit) &&
         monthlyLimit != null && monthlyLimit in 1L..100_000_000L && monthlyExposure != null &&
@@ -47,7 +49,7 @@ internal data class CloudTeacherStatus(
         approvedRequestsRemaining != null && approvedRequestsRemaining > 0
 
     fun lines(): List<String> = buildList {
-        add("Model: " + if (model in setOf("staging", "gpt-5-mini", "gpt-5-mini-2025-08-07", "unconfigured")) model else "Unrecognized configured model")
+        add("Model: " + if (model in cloudTeacherBudgetModels || model == "staging" || model == "unconfigured") model else "Unrecognized configured model")
         if (!hasBudget || staging) {
             add("Spending and remaining allowance: Unavailable · funded ledger not loaded")
             add("Connecting does not enable paid analysis")

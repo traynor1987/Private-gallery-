@@ -1,6 +1,29 @@
 package uk.co.traynor.privategallery.core.guardian
 
 internal const val GUARDIAN_WHATSAPP = "com.whatsapp"
+internal const val GUARDIAN_MESSENGER = "com.facebook.orca"
+internal const val GUARDIAN_MESSENGER_ACCOUNT = "FACEBOOK_MESSENGER"
+internal const val GUARDIAN_PHONE_MESSAGES_ACCOUNT = "DEVICE_MESSAGES"
+
+internal enum class GuardianNotificationSource(val label: String) {
+    MESSENGER("Facebook Messenger"), PHONE_MESSAGES("Phone Messages"),
+}
+
+internal fun guardianServiceCaptureOptedIn(
+    account: String?, app: String, messenger: Boolean, approvedPhonePackage: String?, currentPhonePackage: String?,
+): Boolean = when (account) {
+    GUARDIAN_MESSENGER_ACCOUNT -> messenger && app == GUARDIAN_MESSENGER
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> app == approvedPhonePackage && app == currentPhonePackage
+    else -> false
+}
+
+internal fun guardianCaptureSourceLabel(account: String): String? = when (account) {
+    "MAIN_WHATSAPP" -> "Main WhatsApp"
+    "DUAL_MESSENGER" -> "Dual Messenger WhatsApp"
+    GUARDIAN_MESSENGER_ACCOUNT -> "Facebook Messenger · personal profile"
+    GUARDIAN_PHONE_MESSAGES_ACCOUNT -> "Phone Messages · personal profile"
+    else -> null
+}
 
 internal fun canCaptureGuardianNotification(
     enabled: Boolean,
@@ -42,10 +65,18 @@ internal data class GuardianWhatsUpIdentity(
 
 internal data class GuardianTrustedContactKey(val thread: GuardianConversationKey, val account: String) {
     init {
-        require(thread.app == GUARDIAN_WHATSAPP && thread.profile >= 0 && thread.conversation.guardianStablePersonId())
-        require(account == "MAIN_WHATSAPP" || account == "DUAL_MESSENGER")
+        require(thread.profile >= 0)
+        require(when (account) {
+            "MAIN_WHATSAPP", "DUAL_MESSENGER" -> thread.app == GUARDIAN_WHATSAPP &&
+                thread.conversation.guardianStablePersonId()
+            GUARDIAN_MESSENGER_ACCOUNT -> thread.app == GUARDIAN_MESSENGER &&
+                messengerDirectContactId.matches(thread.conversation)
+            else -> false
+        })
     }
 }
+
+private val messengerDirectContactId = Regex("messenger-direct:[a-f0-9]{64}")
 
 internal fun guardianWhatsUpDirectAliases(key: String?, uri: String?): Set<String> = listOfNotNull(
     guardianConversationId(null, key, null, group = false),
@@ -83,9 +114,11 @@ internal fun guardianConversationId(shortcut: String?, senderKey: String?, sende
 private val possibleSmsCode = Regex("""(?i)\b(?:otp|passcode|verification|security code|authentication|sign.in code)\b|(?<!\d)\d{4,8}(?!\d)""")
 internal fun guardianMayKeepSms(text: String) = text.isNotBlank() && !possibleSmsCode.containsMatchIn(text)
 
-internal fun guardianCaptureAllowed(includeMain: Boolean, key: GuardianConversationKey, rule: GuardianContact?): Boolean =
+internal fun guardianCaptureAllowed(includeMain: Boolean, key: GuardianConversationKey, rule: GuardianContact?,
+    serviceOptedIn: Boolean = false,
+): Boolean =
     if (rule != null) rule.key == key && rule.enabled && rule.retain
-    else includeMain && key.app == GUARDIAN_WHATSAPP
+    else serviceOptedIn || includeMain && key.app == GUARDIAN_WHATSAPP
 
 internal enum class GuardianCaptureStage(val label: String) {
     OFF("Main notification observed · capture off"),

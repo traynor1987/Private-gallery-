@@ -67,7 +67,9 @@ internal class OwnerPreviewStore(context: Context) {
     fun disable() = synchronized(LOCK) { credentials.clear(ID) }
 
     private fun isSeparate(connection: OwnerPreviewConnection) =
-        NovaBrainConnectionStore(context).read()?.token != connection.token
+        uk.co.traynor.privategallery.core.brain.AssistantProvider.entries.none { provider ->
+            NovaBrainConnectionStore(context, provider).read()?.token == connection.token
+        }
 
     private companion object {
         const val ID = "nova-brain-owner-preview"

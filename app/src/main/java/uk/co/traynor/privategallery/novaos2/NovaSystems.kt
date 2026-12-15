@@ -117,6 +117,7 @@ internal class NovaSystemHost(
     val open: (NovaSystemId) -> Boolean,
     private val platform: LauncherNovaSystemsActions,
     val enterEnvironment: ((LauncherEnvironment) -> Unit)? = null,
+    val armLens: (() -> Unit)? = null,
 ) {
     val foregroundAllowed: () -> Boolean = platform.foregroundAllowed
     fun launch(app: LauncherApp) = foregroundAllowed() && app in apps && platform.launch(app)

@@ -12,10 +12,43 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from server import Handler, configure
+from budget import Budget
+from server import Handler, RequestLimiter, configure
 
 
 class Connection86Test(unittest.TestCase):
+    def test_gateway_readiness_checks_its_manual_ledger_without_spending(self):
+        with (
+            tempfile.TemporaryDirectory(prefix="nova105-gateway-") as tmp,
+            ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
+        ):
+            server.owner_token = "gateway-test-token-" * 3
+            server.model = "gpt-5-mini"
+            server.analysis_enabled = True
+            server.automatic_analysis_enabled = False
+            server.limiter = RequestLimiter()
+            server.budget = Budget(Path(tmp) / "budget.db", "synthetic-gateway", 100, 250_000,
+                                   102_000, clock=lambda: 99, request_limit=2)
+            token_file = Path(tmp) / "owner-token"
+            token_file.write_text(server.owner_token)
+            command = ["python3", str(Path(__file__).with_name("verify-assistant.py")),
+                       f"http://127.0.0.1:{server.server_port}", "--require-gateway", "--token-file", str(token_file)]
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                with patch("server.answer_question") as answer:
+                    probe = subprocess.run(command, check=True, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(2, json.loads(probe.stdout)["approved_requests_remaining"])
+                    self.assertEqual(2, server.budget.status()["approved_requests_remaining"])
+                    server.automatic_analysis_enabled = True
+                    probe = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(1, probe.returncode)
+                    self.assertIn("automatic uploads disabled", probe.stderr)
+                    answer.assert_not_called()
+            finally:
+                server.shutdown()
+                worker.join()
+
     def test_validated_tls_authenticated_status_and_staging_never_invoke_analysis(self):
         with tempfile.TemporaryDirectory(prefix='nova86-tls-') as tmp:
             root = Path(tmp)

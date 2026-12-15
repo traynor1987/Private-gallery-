@@ -360,6 +360,9 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                         }
                     } else {
                         TextButton(onClick = { launchSettings(Settings.ACTION_DISPLAY_SETTINGS) }) { Text("Display settings") }
+                        host.armLens?.let { armLens ->
+                            TextButton(enabled = foreground, onClick = { if (permitted()) armLens() }) { Text("Nova Lens") }
+                        }
                     }
                     mediaVolume?.let { volume ->
                         val level = pendingVolume ?: volume.current

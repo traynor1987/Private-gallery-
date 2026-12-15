@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.*
 import org.json.JSONArray
 import org.json.JSONObject
+import uk.co.traynor.privategallery.core.home2.SpaceContext
 
 data class MindEntry(val id:String,val time:Long,val text:String,val mood:String,val journal:Boolean)
 /** Authenticated Space storage via SpaceContext. Never synced, logged or sent to a website. */
 class MindData(context:Context){
+ private val space=context as? SpaceContext
  private val prefs=context.getSharedPreferences("nova_mind_v1",Context.MODE_PRIVATE)
  var revision by mutableIntStateOf(0);private set
  var error by mutableStateOf<String?>(null);private set
@@ -27,4 +29,17 @@ class MindData(context:Context){
   return save(profile,(listOf(entry)+old.filterNot{it.id==entry.id}).sortedByDescending{it.time})
  }
  fun delete(profile:String,id:String):Boolean {val old=entries(profile);if(error?.startsWith("Unable to read")==true)return false;return save(profile,old.filterNot{it.id==id})}
+
+ internal fun canManagePrimaryEntries(): Boolean = space?.spaceId == "primary" && space.current()
+
+ internal fun deletePrimaryEntries(): Boolean {
+  if (!canManagePrimaryEntries()) return false
+  val committed = try { prefs.edit().remove("primary").commit() } catch (_: IllegalStateException) { false }
+  return committed.also { removed ->
+   if (removed) {
+    revision++
+    error = null
+   } else error = "Unable to delete entries."
+  }
+ }
 }

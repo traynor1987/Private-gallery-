@@ -180,7 +180,8 @@ internal fun LauncherLibrary(
                     .padding(horizontal = horizontalPadding),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    Modifier.fillMaxWidth().novaNotificationSwipe(enabled = gestures.drag == null && gestures.menu == null)
+                        .padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = {

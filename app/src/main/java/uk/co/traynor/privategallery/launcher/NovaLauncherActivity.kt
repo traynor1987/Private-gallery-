@@ -134,6 +134,7 @@ class NovaLauncherActivity : ComponentActivity() {
     private var blocked by mutableStateOf<LauncherApp?>(null)
     private var review by mutableStateOf(false)
     private var sanctuaryOpen by mutableStateOf(false)
+    private var sanctuaryExitOpen by mutableStateOf(false)
     private var sanctuaryStatus by mutableStateOf<LauncherSanctuaryStatus?>(null)
     private var picker by mutableStateOf<WidgetPicker?>(null)
     private var pendingWidget: PendingWidget? = null
@@ -915,6 +916,19 @@ class NovaLauncherActivity : ComponentActivity() {
                 onPhone = { sanctuaryOpen = false; openEmergencyPhone() },
                 onManage = { sanctuaryOpen = false; openWorkspace() },
                 onDismiss = { sanctuaryOpen = false },
+                onEndEarly = { sanctuaryOpen = false; sanctuaryExitOpen = true },
+            )
+        }
+        if (sanctuaryExitOpen) {
+            LauncherSanctuaryExitDialog(
+                store = sanctuary,
+                onEnded = {
+                    SanctuaryGuardian.stop(applicationContext)
+                    SanctuaryDnd.reconcile(applicationContext)
+                    sanctuaryExitOpen = false
+                },
+                onDismiss = { sanctuaryExitOpen = false },
+                onPhone = { sanctuaryExitOpen = false; openEmergencyPhone() },
             )
         }
         blocked?.let { target ->

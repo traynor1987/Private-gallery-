@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 
@@ -15,7 +17,11 @@ internal class IntelligenceQuestion(val text: String, val id: String = UUID.rand
     fun bind(origin: String): Boolean = endpoint.compareAndSet(null, origin) || endpoint.get() == origin
 }
 
-internal class IntelligenceRequest(val question: IntelligenceQuestion) {
+internal class IntelligenceRequest(
+    val question: IntelligenceQuestion,
+    val provider: AssistantProvider? = null,
+    val choice: AssistantProviderChoice? = null,
+) {
     private val cancelled = AtomicBoolean()
     private val connection = AtomicReference<HttpsURLConnection?>()
     val active: Boolean get() = !cancelled.get()
@@ -44,13 +50,14 @@ internal class IntelligenceRequest(val question: IntelligenceQuestion) {
     ): IntelligenceExchange {
         fun failure(reason: String) = IntelligenceExchange(question.text, reason)
         if (!active || !allowed()) throw CancellationException()
+        if (provider == AssistantProvider.LOCAL_ONLY) return failure("Local-only is active.")
         val configuration = read() ?: return failure("Cloud is disconnected. Configure Nova Brain in Settings. Local commands are available.")
         if (!question.bind(configuration.origin)) return failure("Nova Brain changed. Start a new question to use this server.")
-        fun permitted() = active && allowed() && read() == configuration
+        fun permitted() = active && read() == configuration && allowed() && active
         return try {
             if (!permitted()) throw CancellationException()
             val status = client.status(configuration)
-            status.unavailableMessage?.let { return failure(it) }
+            status.unavailableFor(provider)?.let { return failure(it) }
             if (approvedText.length > status.contextLimit) {
                 return failure("This server cannot accept that much context. Select fewer messages or send a question by itself.")
             }
@@ -58,18 +65,27 @@ internal class IntelligenceRequest(val question: IntelligenceQuestion) {
             if (!permitted()) throw CancellationException()
             IntelligenceExchange(question.text, answer, cloud = true)
         } catch (missing: IntelligenceRouteUnavailable) {
-            failure(checkNotNull(missing.message))
+            failure(if (provider == AssistantProvider.OPENAI_GATEWAY)
+                "The assistant route is unavailable on the configured OpenAI gateway." else checkNotNull(missing.message))
         } catch (error: CloudTeacherException) {
             failure(error.failure.userMessage)
         }
     }
 }
 
-internal fun assistantFollowUp(question: String, previous: Pair<String, String>?, limit: Int): String {
-    val header = "Previous Nova exchange (context only):\n"
+internal fun assistantConversationFollowUp(
+    question: String, previous: List<Pair<String, String>>, limit: Int,
+): String {
+    val header = "Previous Nova exchanges (context only):\n"
     val current = "\nNew question: " + question
     val room = limit - header.length - current.length
-    if (previous == null || room < 80) return question
-    val context = "Owner: ${previous.first}\nNova: ${previous.second}"
-    return header + context.take(room).trimEnd(Char::isHighSurrogate) + current
+    if (previous.isEmpty() || room < 80) return question
+    val recent = previous.takeLast(minOf(4, room / 80))
+    val share = (room - recent.size + 1) / recent.size
+    val excerpts = recent.joinToString("\n") { (owner, nova) ->
+        val ownerExcerpt = owner.take(share / 2).trimEnd(Char::isHighSurrogate)
+        val prefix = "Owner: $ownerExcerpt\nNova: "
+        prefix + nova.take(share - prefix.length).trimEnd(Char::isHighSurrogate)
+    }
+    return header + excerpts + current
 }

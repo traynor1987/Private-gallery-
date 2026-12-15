@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 import uk.co.traynor.privategallery.home2.Wallpaper
 import uk.co.traynor.privategallery.home2.WallpaperSurface
@@ -343,7 +345,10 @@ internal fun <T : Enum<T>> LauncherOptions(
 
 @Composable
 internal fun LauncherToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(headlineContent = { Text(title) }, trailingContent = {
-        Switch(checked, onChange)
-    })
+    val c = MaterialTheme.colorScheme
+    val premium = LocalNovaPremium.current
+    val shape = RoundedCornerShape(16.dp)
+    ListItem(headlineContent = { Text(title) }, trailingContent = { Switch(checked, onChange) },
+        colors = ListItemDefaults.colors(containerColor = if (premium) Color.Transparent else c.surface),
+        modifier = if (premium) Modifier.clip(shape).novaPanel(shape = shape) else Modifier)
 }

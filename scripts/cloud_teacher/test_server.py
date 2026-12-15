@@ -52,6 +52,12 @@ class TeacherTest(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 request_cost_bound(*args)
 
+        for effort in (None, "none", "low", "medium", "high", "xhigh", "max"):
+            self.assertEqual(request_cost_bound("gpt-6-luna", 1000, effort), 211_000)
+        self.assertEqual(request_cost_bound("gpt-6-luna", 128_000, "low"), 338_000)
+        with self.assertRaises(ValueError):
+            request_cost_bound("gpt-6-luna", 1000, "minimal")
+
         upstream = Mock(return_value=io.BytesIO(b'{"status":"incomplete"}'))
         with self.assertRaises(ValueError):
             analyze("selected", "server-test", "gpt-5-mini", upstream,
@@ -59,6 +65,18 @@ class TeacherTest(unittest.TestCase):
         payload = json.loads(upstream.call_args.args[0].data)
         self.assertEqual(payload["max_output_tokens"], 1600)
         self.assertEqual(payload["reasoning"], {"effort": "low"})
+
+    def test_luna_request_disables_prompt_caching_and_storage(self):
+        upstream = Mock(return_value=io.BytesIO(b'{"status":"incomplete"}'))
+        with self.assertRaises(ValueError):
+            analyze("fictional excerpt", "server-test", "gpt-6-luna", upstream,
+                    output_tokens=1000, reasoning_effort="none")
+        payload = json.loads(upstream.call_args.args[0].data)
+        self.assertEqual(payload["model"], "gpt-6-luna")
+        self.assertFalse(payload["store"])
+        self.assertEqual(payload["tools"], [])
+        self.assertEqual(payload["service_tier"], "default")
+        self.assertEqual(payload["prompt_cache_options"], {"mode": "explicit"})
 
     def test_requests_without_consent_or_token_never_reach_openai(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:

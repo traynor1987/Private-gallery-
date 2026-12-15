@@ -9,6 +9,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from novaos_build102_scope import BUILD101_SOURCE, BUILD102_SOURCE, BUILD103_SOURCE, verified_scope
+from novaos_build105_health_archive_scope import verified_health_archive_baselines
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "cc8aaed81b8d6ed27c71c9923edbf51334466cb2"
@@ -18,7 +19,11 @@ MANIFEST = "app/src/main/AndroidManifest.xml"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--version-context", choices=("build99", "whats-up-build100", "owner-repair-build101", "wave-b-build102", "wave-b-build103", "build104"),
                     default="build99")
-context = parser.parse_args().version_context
+parser.add_argument("--health-archive-reader-3", action="store_true",
+                    help="Require the independently reviewed reader-3 Health archive source")
+args = parser.parse_args()
+context = args.version_context
+health_archive_baselines = verified_health_archive_baselines(ROOT) if args.health_archive_reader_3 else {}
 BUILD100 = "95390f48bd753b1b1c519fee8b002aa146bd7151"
 core_review = {}
 wave_b_review = {}
@@ -71,6 +76,8 @@ def checked_core_file(path):
         return subprocess.check_output(["git", "show", f"{BUILD100}:{path}"], cwd=ROOT)
     if path in wave_b_review:
         return subprocess.check_output(["git", "show", f"{BUILD101_SOURCE}:{path}"], cwd=ROOT)
+    if path in health_archive_baselines:
+        return health_archive_baselines[path]
     return (ROOT / path).read_bytes()
 
 
@@ -396,6 +403,19 @@ sms_query = ET.fromstring(f"""
 sms_visibility, = [intent for intent in queries.findall("intent") if structure(intent) == structure(sms_query)]
 queries.remove(sms_visibility)
 
+# What’s Up may look up the currently selected SMS app to open a reviewed draft.
+# This visibility query grants no SMS role, runtime permission or exported receiver.
+if (ROOT / f"{CORE}/messaging/SmsComposeHandoff.kt").is_file():
+    sms_compose_query = ET.fromstring(f"""
+        <intent xmlns:android="{ANDROID[1:-1]}">
+          <action android:name="android.intent.action.SENDTO" />
+          <data android:scheme="smsto" />
+        </intent>
+    """)
+    sms_compose_visibility, = [intent for intent in queries.findall("intent")
+                               if structure(intent) == structure(sms_compose_query)]
+    queries.remove(sms_compose_visibility)
+
 screening, = [service for service in application.findall("service")
               if service.get(ANDROID + "name") == ".core.guardian.GuardianPhoneScreeningService"]
 assert structure(screening) == structure(ET.fromstring(f"""
@@ -409,6 +429,10 @@ contacts, = [permission for permission in after.findall("uses-permission")
              if permission.get(ANDROID + "name") == "android.permission.READ_CONTACTS"]
 assert contacts.attrib == {ANDROID + "name": "android.permission.READ_CONTACTS"} and len(contacts) == 0
 after.remove(contacts)
+calendar_read, = [permission for permission in after.findall("uses-permission")
+                  if permission.get(ANDROID + "name") == "android.permission.READ_CALENDAR"]
+assert calendar_read.attrib == {ANDROID + "name": "android.permission.READ_CALENDAR"} and len(calendar_read) == 0
+after.remove(calendar_read)
 
 review_later, = [node for node in application.findall("receiver")
                  if node.get(ANDROID + "name") == ".launcher.GuardianReviewLaterReceiver"]
@@ -469,6 +493,10 @@ require_novaos2_manifest_nodes("NovaControlCentre", after, [
 ])
 require_novaos2_manifest_nodes("HealthConnectSteps", after, [
     '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_STEPS" />',
+    '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_EXERCISE" />',
+    '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_SLEEP" />',
+    '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_HEART_RATE" />',
+    '<uses-permission xmlns:android="ANDROID_NAMESPACE" android:name="android.permission.health.READ_RESTING_HEART_RATE" />',
 ])
 require_novaos2_manifest_nodes("HealthConnectSteps", application, [
     '<activity xmlns:android="ANDROID_NAMESPACE" android:name=".novaos2.HealthConnectRationaleActivity" android:exported="false" />',

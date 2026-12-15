@@ -67,11 +67,12 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
  }
 
  /** Only audited logical namespaces are portable. Never exports device ciphertext or keys. */
- internal fun backupValues():Map<String,ByteArray> = synchronized(gate) {
+ internal fun backupValues(includeHealth: Boolean = false):Map<String,ByteArray> = synchronized(gate) {
   checkCurrent();val result=linkedMapOf<String,ByteArray>()
   try {
-   uk.co.traynor.privategallery.core.backup.BackupPolicy.preferencesFor(spaceId).forEach {name ->
+   uk.co.traynor.privategallery.core.backup.BackupPolicy.exportPreferencesFor(spaceId,includeHealth).forEach {name ->
     @Suppress("UNCHECKED_CAST") val values=getSharedPreferences(name,0).all as Map<String,Any>
+    if(values.isEmpty() && "preferences:$name" == uk.co.traynor.privategallery.core.backup.BackupPolicy.HEALTH_ENTRY) return@forEach
     val safe=portableValues(name,values,false)
     if(safe.isNotEmpty())result["preferences:$name"]=encode(safe)
    }
