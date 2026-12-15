@@ -41,6 +41,15 @@ VERSION_ADAPTATIONS = (
     (b"assertEquals(104L,available", b"assertEquals(105L,available", 1),
     (b'assertEquals("2.3.0",available', b'assertEquals("2.4.0",available', 1),
     (b"original=103 candidate=104", b"original=104 candidate=105", 1),
+    (b"        val store=uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context)\n",
+     b"        val store = if (seed) {\n"
+     b"            uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context)\n"
+     b"        } else {\n"
+     b"            val provider = Class.forName(\"uk.co.traynor.privategallery.core.brain.AssistantProvider\")\n"
+     b"            uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore::class.java\n"
+     b"                .getDeclaredConstructor(android.content.Context::class.java, provider)\n"
+     b"                .newInstance(context, null)\n"
+     b"        }\n", 1),
 )
 
 
