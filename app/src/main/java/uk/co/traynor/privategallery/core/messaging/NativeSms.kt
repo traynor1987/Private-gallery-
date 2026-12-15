@@ -119,9 +119,7 @@ internal class NativeSms(context: Context) {
     // Only the SMS pilot declares READ_PHONE_STATE. Verify both the role and grant before querying.
     @SuppressLint("MissingPermission")
     fun activeSims(): List<NativeSmsSim> {
-        if (!hasRole() || app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            error("Android SMS access is unavailable.")
-        }
+        checkAccess(Manifest.permission.READ_PHONE_STATE)
         val subscriptions = app.getSystemService(SubscriptionManager::class.java)
         val active = try {
             subscriptions?.activeSubscriptionInfoList.orEmpty()
@@ -140,6 +138,7 @@ internal class NativeSms(context: Context) {
     }
 
     /** Android may withhold the line number even from the default SMS app. */
+    @SuppressLint("MissingPermission") // The SMS pilot declares the permissions checked below.
     @Suppress("DEPRECATION")
     fun ownLine(subscriptionId: Int): String? {
         if (!hasRole() || app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED ||
