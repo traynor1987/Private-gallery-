@@ -1,0 +1,47 @@
+name: NovaOS Build 105 focused release lint
+on:
+  push:
+    branches: [review/novaos-build105-release-lint]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - name: Prepare the pinned Android toolchain
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+      - name: Verify release lint, unsigned assembly and native messaging tests
+        run: |
+          set -euo pipefail
+          source=e462fb790f4776e15c54421a7fe0a1843bf15631
+          tree=b80950f1cb378f6ab8094671244d8e4408ba4ea2
+          test "$(git rev-parse "$source^{tree}")" = "$tree"
+          candidate="$RUNNER_TEMP/novaos105-lint-source"
+          git worktree add --detach "$candidate" "$source"
+          trap 'git worktree remove --force "$candidate"' EXIT
+          PYTHONPATH=scripts python3 -B - "$candidate" <<'PY'
+          from pathlib import Path
+          import sys
+          from novaos_build105_rehearsal_inputs import unsigned_gradle
+          gradle = Path(sys.argv[1]) / "app/build.gradle.kts"
+          gradle.write_bytes(unsigned_gradle(gradle.read_bytes()))
+          PY
+          cd "$candidate"
+          init="$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init"
+          ./gradlew --init-script "$init" lintRelease assembleRelease --no-daemon --console=plain
+          ./gradlew --init-script "$init" testDebugUnitTest --tests '*NativeSms*' --tests '*NativeMms*' --no-daemon --console=plain
+          git restore -- app/build.gradle.kts
+          test -z "$(git status --porcelain --untracked-files=all)"
