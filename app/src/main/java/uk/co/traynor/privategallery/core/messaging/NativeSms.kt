@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.messaging
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.ContentUris
@@ -115,6 +116,8 @@ internal class NativeSms(context: Context) {
     fun hasRole(): Boolean = app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
         app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
 
+    // Only the SMS pilot declares READ_PHONE_STATE. Verify both the role and grant before querying.
+    @SuppressLint("MissingPermission")
     fun activeSims(): List<NativeSmsSim> {
         checkAccess(Manifest.permission.READ_PHONE_STATE)
         val subscriptions = app.getSystemService(SubscriptionManager::class.java)
@@ -135,6 +138,7 @@ internal class NativeSms(context: Context) {
     }
 
     /** Android may withhold the line number even from the default SMS app. */
+    @SuppressLint("MissingPermission") // The SMS pilot declares the permissions checked below.
     @Suppress("DEPRECATION")
     fun ownLine(subscriptionId: Int): String? {
         if (!hasRole() || app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED ||

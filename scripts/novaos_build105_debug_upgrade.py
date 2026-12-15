@@ -17,10 +17,13 @@ from novaos_release_dispatch import REPOSITORY, owner
 
 WORKFLOW = ".github/workflows/novaos-build105-debug-upgrade.yml"
 BRANCH = "review/novaos-build105-debug-upgrade"
-SOURCE = "448ce1aa9e84b2e7e0991463cf2ea8c9511355be"
-TREE = "3f4dbfb5e4244a50510deee9c436333f2b0f2c83"
-PREVIEW_PIN = (49381298449, 151980374835, 16804149591,
-               "sha256:2f58ec4011aec8df1be67e5abe1ee99891766a1279121adf8da1422e50402273")
+SOURCE = "c5ad56aa487650bb0aa2b27d5652637da00d10c3"
+TREE = "517e07402fbbdd8497bee9f10784453fbef716be"
+PREVIEW_CONTROLS = "88e2620e1da957cdf13fbb57194f3238855919b3"
+PREVIEW_TREE = "94c5a0f1d24d72940efcbf6bc7ac7abf772a874d"
+PREVIEW_BRANCH = "review/novaos-build105-corrected-role"
+PREVIEW_WORKFLOW = ".github/workflows/novaos-build105-focused.yml"
+PREVIEW_PIN = (49517698751, 152448623089, 16869036249, "sha256:cdf27cee50c120f6f31e29f475d338e940fd853702c2834c8bc7a716782afb90")
 PUBLISHED_SOURCE = "07caeb91a8dc8b4a62eef982e9a80d48b7a84450"
 BASELINE_TREE = "0f26326ede58a0b27bf1475c6ffbd1c46d142833"
 PUBLISHED_RELEASE = 481350269
@@ -99,17 +102,22 @@ def check_preview(record, source, tree):
     return record
 
 
-def fetch_preview(api):
+def fetch_preview(api, repo):
     run_id, job_id, expected_artifact, digest = PREVIEW_PIN
     require(type(expected_artifact) is int and expected_artifact > 0 and isinstance(digest, str)
             and re.fullmatch(r"sha256:[a-f0-9]{64}", digest), "Corrected Android evidence must pass before binding the debug lane")
-    run = owner_run(api, run_id, SOURCE, TREE, "development/novaos-build105",
-                    ".github/workflows/novaos-build105-focused.yml", completed=True)
+    require(commit_tree(repo, PREVIEW_CONTROLS) == PREVIEW_TREE
+            and git(repo, "merge-base", SOURCE, PREVIEW_CONTROLS).decode().strip() == SOURCE
+            and set(git(repo, "diff", "--name-only", SOURCE, PREVIEW_CONTROLS).decode().splitlines())
+            == {PREVIEW_WORKFLOW, "scripts/run_novaos_build105_focused.sh"},
+            "Focused controls do not bind the exact candidate")
+    run = owner_run(api, run_id, PREVIEW_CONTROLS, PREVIEW_TREE, PREVIEW_BRANCH, PREVIEW_WORKFLOW, completed=True)
     require(run["workflow_id"] == 453677659 and run["run_attempt"] == 1
             and owner(run["actor"]) and owner(run["triggering_actor"]), "Wrong focused workflow attempt or actor")
     upload = "Retain focused verification and Android images"
     job = successful(jobs(api, run, 1)["jobs"], "preview", {
-        "Build debug packages and run focused JVM tests", "Run Android regressions and capture fictional previews", upload,
+        "Verify exact corrected candidate checkout", "Build debug packages and run focused JVM tests",
+        "Run Android regressions and capture fictional previews", upload,
     })
     name = "novaos-build105-focused-evidence"
     observed = artifact_for(pages(api, f"actions/runs/{run_id}/artifacts", "artifacts"), name)
@@ -117,9 +125,10 @@ def fetch_preview(api):
             "Focused Build 105 evidence does not match the accepted receipt")
     payload, pin = authenticate_artifact(api, run, job, observed, name, upload)
     with ZipFile(BytesIO(payload)) as archive:
-        transcript = archive.read("build105-focused/instrumentation.log").decode()
-        require([line for line in transcript.splitlines() if line.startswith("OK (")] == ["OK (1 test)"],
-                "Focused Android result is unavailable")
+        for log in ("instrumentation.log", "sms-role-before.log", "sms-role-held.log", "sms-role-after.log"):
+            transcript = archive.read(f"build105-focused/{log}").decode()
+            require([line for line in transcript.splitlines() if line.startswith("OK (")] == ["OK (1 test)"],
+                    f"Missing passing focused Android result in {log}")
     return check_preview({"source": SOURCE, "tree": TREE, "run_id": run_id, "job_id": pin.job,
                           "artifact_id": pin.artifact, "artifact_digest": digest}, SOURCE, TREE)
 
@@ -148,7 +157,7 @@ def main():
         current = owner_run(api, run, controls, commit_tree(Path.cwd(), controls), BRANCH, WORKFLOW, completed=False)
         require(owner(current["actor"]) and owner(current["triggering_actor"]), "Wrong debug actor")
         verify_baseline(api)
-        result = fetch_preview(api)
+        result = fetch_preview(api, Path.cwd())
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / "focused-preview.json").open("x") as output:
             output.write(canonical(result) + "\n")
