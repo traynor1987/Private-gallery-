@@ -230,12 +230,8 @@ PY_CAPTURE
             python3 scripts/run_backup_restart62.py
             ;;
         sms-role)
-            # Leave the last broad-test window before clearing the disposable preview.
-            adb shell am force-stop --user 0 "$app_id"
-            if ! adb shell pm clear --user 0 "$app_id" | tr -d '\r' | tee "$out/sms-role-reset.txt" | grep -Fx Success >/dev/null; then
-                echo "Could not reset the disposable SMS preview before role verification" >&2
-                return 1
-            fi
+            # Gradle uninstalls both debug packages after the broad instrumentation batches.
+            python3 -B scripts/novaos_security_shard_runtime.py install | tee "$out/sms-role-install.txt"
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb shell am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME \
