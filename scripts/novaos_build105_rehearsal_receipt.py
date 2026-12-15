@@ -9,6 +9,7 @@ from prepare_novaos_build105_rehearsal_fixture import (
 BASELINE_CODE = 104
 CODE = 105
 STAGE = "populated-rehearsal"
+PRODUCTION = "production-release"
 FIXTURE_TEST = "uk.co.traynor.privategallery.upgrade.UpgradeFixtureTest"
 PHASES = {
     "seed": ("seed", BASELINE_CODE), "default_before": ("verifySelectedDefaultHome", BASELINE_CODE),
@@ -17,27 +18,42 @@ PHASES = {
 }
 
 
-def verify_rehearsal_authority(authority):
+def verify_upgrade_authority(authority, *, stage):
     """Validate the data shape of authority authenticated by the protected caller."""
-    require(isinstance(authority, dict) and authority.get("stage") == STAGE
+    require(stage in {STAGE, PRODUCTION} and isinstance(authority, dict) and authority.get("stage") == stage
             and authority.get("source") == authority.get("build_source") == CANDIDATE
             and authority.get("tree") == CANDIDATE_TREE and authority.get("owner_id") == 16270479
             and authority.get("pull_request") == 128 and authority.get("pull_request_id") == 5830777690
             and authority.get("release_version") == "2.4.0" and authority.get("version_code") == CODE
             and authority.get("previous_version_code") == BASELINE_CODE and "rehearsal" in authority
-            and authority["rehearsal"] is None and positive_int(authority.get("run_id"))
+            and positive_int(authority.get("run_id"))
             and all(is_sha(authority.get(field)) for field in ("controls", "controls_tree", "owner_commit", "owner_tree"))
             and all(is_sha(authority.get(field), 64) for field in
                     ("intent_sha256", "technical_audit_sha256", "security_evidence_sha256"))
             and isinstance(authority.get("audit"), dict) and bool(authority["audit"])
             and authority["audit"].get("sha256") == authority["technical_audit_sha256"],
-            "Expected authenticated rehearsal-only Build 105 authority")
+            "Expected authenticated Build 105 upgrade authority")
+    witness = authority["rehearsal"]
+    if stage == STAGE:
+        require(witness is None, "Rehearsal authority must not include a production witness")
+    else:
+        require(is_sha(authority.get("merge")) and isinstance(witness, dict)
+                and witness.keys() == {"run", "artifact", "archive_sha256", "candidate_sha256"}
+                and positive_int(witness["run"]) and positive_int(witness["artifact"])
+                and all(is_sha(witness[k], 64) for k in ("archive_sha256", "candidate_sha256"))
+                and (witness["run"], witness["artifact"], witness["archive_sha256"])
+                == (authority.get("rehearsal_run"), authority.get("rehearsal_artifact"), authority.get("rehearsal_sha256")),
+                "Production authority must bind the exact authenticated rehearsal")
 
 
-def verify_rehearsal_receipt(receipt, authority):
+def verify_rehearsal_authority(authority):
+    verify_upgrade_authority(authority, stage=STAGE)
+
+
+def verify_rehearsal_receipt(receipt, authority, *, stage=STAGE):
     """Validate receipt contents only after hosted owner and artifact authentication."""
-    verify_rehearsal_authority(authority)
-    run_id, source, stage = authority["run_id"], CANDIDATE, STAGE
+    verify_upgrade_authority(authority, stage=stage)
+    run_id, source = authority["run_id"], CANDIDATE
     fields = {"schema", "result", "stage", "run_id", "source", "tree", "controls", "controls_tree", "owner_id",
               "intent_sha256", "owner_commit", "owner_tree", "technical_audit_sha256", "security_evidence_sha256", "audit", "baseline_sha256",
               "certificate_sha256", "candidate_sha256", "instrumentation_sha256", "compiled_fixture_sha256",
@@ -52,7 +68,7 @@ def verify_rehearsal_receipt(receipt, authority):
             and receipt.get("intent_sha256") == authority["intent_sha256"]
             and receipt.get("technical_audit_sha256") == authority["technical_audit_sha256"]
             and receipt.get("security_evidence_sha256") == authority["security_evidence_sha256"]
-            and receipt.get("audit") == authority["audit"] and receipt.get("rehearsal") is None
+            and receipt.get("audit") == authority["audit"] and receipt.get("rehearsal") == authority["rehearsal"]
             and receipt.get("baseline_sha256") == BASELINE_SHA256 and receipt.get("certificate_sha256") == CERTIFICATE,
             "Upgrade receipt differs from Build 105 authorization or original certificate")
     apk, fixture = receipt["candidate_sha256"], receipt["instrumentation_sha256"]

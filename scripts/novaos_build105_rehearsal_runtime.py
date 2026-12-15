@@ -15,7 +15,7 @@ from novaos_build100_intake import require
 from novaos_build100_whats_up import passing_transcript
 from novaos_build101_receipts import parse
 from novaos_build105_rehearsal_receipt import (
-    BASELINE_CODE, BASELINE_SHA256, CODE, PHASES, verify_rehearsal_authority, verify_rehearsal_receipt,
+    BASELINE_CODE, BASELINE_SHA256, CODE, PHASES, PRODUCTION, verify_upgrade_authority, verify_rehearsal_receipt,
 )
 from rehearse_in_app_update85 import CERTIFICATE, PACKAGE, rehearsal
 from verify_evidence179_distribution import verify as verify_ocr
@@ -105,7 +105,7 @@ def home_activity():
 
 
 def hosted_context(env, authority):
-    verify_rehearsal_authority(authority)
+    verify_upgrade_authority(authority, stage=PRODUCTION)
     expected = {
         "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_EVENT_NAME": "push",
         "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_REPOSITORY_ID": REPOSITORY_ID,
@@ -243,7 +243,7 @@ def run(root, tools):
                "instrumentation_sha256": fixture, "compiled_fixture_sha256": compiled,
                "packaging": {"tor": True, "ocr": True, "backup_exclusions": True}, "phases": phases, "updater": updater,
                "downgrade": refused, "after_downgrade": after_downgrade, "signing_inputs": signed}
-    verify_rehearsal_receipt(receipt, authority)
+    verify_rehearsal_receipt(receipt, authority, stage=PRODUCTION)
     with (root / "receipt.json").open("x") as stream:
         json.dump(receipt, stream, sort_keys=True)
         stream.write("\n")

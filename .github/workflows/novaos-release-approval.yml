@@ -1,15 +1,13 @@
-# Marker-free preflight binds the certified candidate after the rehearsal fixture ABI correction.
-# This rehearsal lane uses the existing original signer and retains only its verified receipt.
-name: NovaOS Build 105 receipt-only rehearsal
+name: NovaOS Build 105 production release
 on:
   push:
     branches: [release-controls/novaos-build101]
     paths:
       - .github/workflows/novaos-release-approval.yml
-      - .novaos-build105-rehearsal-approval
+      - .novaos-build105-production-approval
 permissions: {}
 concurrency:
-  group: novaos-build105-owner-rehearsal
+  group: novaos-build105-owner-production
   cancel-in-progress: false
 env:
   PYTHONDONTWRITEBYTECODE: '1'
@@ -33,7 +31,7 @@ jobs:
         with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
       - name: Require the reviewed admission and hosted interfaces
         run: |
-          test -s scripts/novaos_build105_rehearsal_admission.py
+          test -s scripts/novaos_build105_production_admission.py
           test -s scripts/prepare_novaos_build105_hosted_inputs.sh
           test -s scripts/novaos_build105_rehearsal_inputs.py
           test -s scripts/novaos_build104_receipts.py
@@ -42,7 +40,7 @@ jobs:
       - name: Determine whether the exact Git tree contains an owner marker
         id: route
         run: |
-          markers=$(git ls-tree --name-only HEAD -- .novaos-build105-rehearsal-approval)
+          markers=$(git ls-tree --name-only HEAD -- .novaos-build105-production-approval)
           if [[ -n "$markers" ]]; then
             printf 'owner_marker_present=true\n' >> "$GITHUB_OUTPUT"
           else
@@ -52,7 +50,7 @@ jobs:
         if: steps.route.outputs.owner_marker_present == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/novaos_build105_rehearsal_admission.py . --preflight
+        run: python3 -B scripts/novaos_build105_production_admission.py . --preflight
   authenticate_owner:
     name: Authenticate the exact owner approval commit
     needs: preflight
@@ -80,20 +78,20 @@ jobs:
         run: |
           root="$RUNNER_TEMP/novaos105-authentication"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build105_rehearsal_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build105_production_admission.py . "$root/intake.json"
           python3 -B - "$root/intake.json" >> "$GITHUB_OUTPUT" <<'PY'
           import json
           import sys
           with open(sys.argv[1]) as source:
               stage = json.load(source)["stage"]
-          if stage != "populated-rehearsal":
-              raise SystemExit("Expected receipt-only Build 105 rehearsal authorization")
+          if stage != "production-release":
+              raise SystemExit("Expected Build 105 production authorization")
           print("stage=" + stage)
           PY
   prepare_unsigned:
     name: Prepare unsigned Build 105 release and instrumentation
     needs: authenticate_owner
-    if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && needs.authenticate_owner.result == 'success'
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.authenticate_owner.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
@@ -112,7 +110,7 @@ jobs:
         run: |
           root="$RUNNER_TEMP/novaos105-intake"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build105_rehearsal_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build105_production_admission.py . "$root/intake.json"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Build unsigned release, lint and baseline instrumentation
@@ -138,12 +136,15 @@ jobs:
           if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
           if [[ -f "$root/baseline-source/.git" ]]; then git worktree remove --force -- "$root/baseline-source"; fi
   protected_upgrade:
-    name: Build 105 receipt-only populated rehearsal
+    name: Build 105 signed production upgrade
     needs: [prepare_unsigned, authenticate_owner]
-    if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && needs.prepare_unsigned.result == 'success'
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.prepare_unsigned.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     environment: novaos-build100-original-key-rehearsal
+    outputs:
+      production_artifact: ${{ steps.retain_production.outputs.artifact-id }}
+      production_sha256: ${{ steps.retain_production.outputs.artifact-digest }}
     env:
       BUILD105_UNSIGNED_ARTIFACT: ${{ needs.prepare_unsigned.outputs.artifact }}
       BUILD105_UNSIGNED_SHA256: ${{ needs.prepare_unsigned.outputs.sha256 }}
@@ -160,7 +161,7 @@ jobs:
         run: |
           root="$RUNNER_TEMP/novaos105-intake"
           mkdir -m 0700 -- "$root"
-          python3 -B scripts/novaos_build105_rehearsal_admission.py . "$root/intake.json"
+          python3 -B scripts/novaos_build105_production_admission.py . "$root/intake.json"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Prepare the authentic public baseline and tooling on the clean signing runner
@@ -179,7 +180,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           root="$RUNNER_TEMP/novaos105-intake"
-          python3 -B scripts/novaos_build105_rehearsal_admission.py . "$root/intake.json" --recheck
+          python3 -B scripts/novaos_build105_production_admission.py . "$root/intake.json" --recheck
           python3 -B - "$root" <<'PY'
           import json
           from pathlib import Path
@@ -190,7 +191,7 @@ jobs:
           def git(*args):
               return subprocess.check_output(["git", "-C", str(root / "source"), *args], text=True).strip()
           if (git("rev-parse", "HEAD") != receipt["build_source"] or git("rev-parse", "HEAD^{tree}") != receipt["tree"]
-              or receipt["stage"] != "populated-rehearsal"
+              or receipt["stage"] != "production-release"
               or git("status", "--porcelain", "--untracked-files=all", "--ignored=matching")):
               raise SystemExit("Build 105 signing checkout differs from the approved pristine tree")
           PY
@@ -243,12 +244,16 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
           script: python3 -B scripts/novaos_build105_rehearsal_runtime.py "$RUNNER_TEMP/novaos105-intake" "$ANDROID_HOME/build-tools/36.0.0"
-      - name: Retain only the populated rehearsal receipt
-        if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal'
+      - name: Stage verified production inputs
+        if: needs.authenticate_owner.outputs.stage == 'production-release'
+        run: python3 -B scripts/novaos_build105_production_publish.py stage "$RUNNER_TEMP/novaos105-intake"
+      - name: Retain only verified production inputs
+        id: retain_production
+        if: needs.authenticate_owner.outputs.stage == 'production-release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build105-rehearsal-receipt
-          path: ${{ runner.temp }}/novaos105-intake/receipt.json
+          name: novaos-build105-verified-production
+          path: ${{ runner.temp }}/novaos105-intake/publication
           if-no-files-found: error
           retention-days: 30
       - name: Remove disposable key, APK and device files
@@ -280,3 +285,70 @@ jobs:
         run: |
           python3 -B scripts/novaos_build105_rehearsal_inputs.py delete "$RUNNER_TEMP" \
             --artifact "$BUILD105_UNSIGNED_ARTIFACT" --sha256 "$BUILD105_UNSIGNED_SHA256"
+  publish:
+    name: Publish Build 105 and verify the live updater
+    needs: [protected_upgrade, cleanup_transfer, authenticate_owner]
+    if: needs.authenticate_owner.outputs.stage == 'production-release' && needs.protected_upgrade.result == 'success' && needs.cleanup_transfer.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: novaos-production-publication
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Obtain the existing scoped release application token
+        if: vars.NOVAOS_RELEASE_APP_ID != ''
+        id: release_app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.NOVAOS_RELEASE_APP_ID }}
+          private-key: ${{ secrets.NOVAOS_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Recheck approval, signed upgrade, archive and exact updater bytes and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVAOS_TAG_TOKEN: ${{ steps.release_app.outputs.token }}
+          BUILD105_ARTIFACT: ${{ needs.protected_upgrade.outputs.production_artifact }}
+          BUILD105_ARTIFACT_SHA256: ${{ needs.protected_upgrade.outputs.production_sha256 }}
+        run: |
+          umask 077
+          root="$RUNNER_TEMP/novaos105-publication"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build105_production_publish.py publish "$root" --artifact "$BUILD105_ARTIFACT" --artifact-sha256 "$BUILD105_ARTIFACT_SHA256"
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify the authentic Build 104 updater against the live stable feed
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/novaos105-publication/candidate.json" --output "$RUNNER_TEMP/novaos105-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build105-live-updater-evidence
+          path: ${{ runner.temp }}/novaos105-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos105-publication" "$RUNNER_TEMP/novaos105-live" "$RUNNER_TEMP/authentic-build104.apk"

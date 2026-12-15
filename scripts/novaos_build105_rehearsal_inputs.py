@@ -15,7 +15,7 @@ from novaos_build100_baseline import digest_file
 from novaos_build100_evidence import ArtifactPin, positive_int
 from novaos_build100_intake import commit_tree, git, is_sha, require
 from novaos_build101_receipts import parse
-from novaos_build105_rehearsal_receipt import verify_rehearsal_authority
+from novaos_build105_rehearsal_receipt import PRODUCTION, verify_upgrade_authority
 from novaos_build105_rehearsal_runtime import (
     BRANCH, OWNER, REF, REPOSITORY, REPOSITORY_ID, WORKFLOW, check_fixture_manifest,
     check_original_signature, hosted_context,
@@ -100,7 +100,7 @@ def verify_prepared(directory, tools, authority, original, prepared):
 
 
 def preparation_context(env, authority):
-    verify_rehearsal_authority(authority)
+    verify_upgrade_authority(authority, stage=PRODUCTION)
     expected = {
         "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_EVENT_NAME": "push",
         "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_REPOSITORY_ID": REPOSITORY_ID, "GITHUB_REF": REF,
