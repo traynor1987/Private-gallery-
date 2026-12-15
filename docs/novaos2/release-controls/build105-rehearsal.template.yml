@@ -1,5 +1,4 @@
-# Offline review template. Keep under docs until the full protected lane is independently reviewed.
-# The preflight condition is deliberately disabled pending integration and independent review.
+# The read-only preflight runs before an authenticated owner rehearsal marker is added.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.
 name: NovaOS Build 105 receipt-only rehearsal
 on:
@@ -18,7 +17,7 @@ jobs:
   preflight:
     name: Identify approval or verify live Build 105 controls
     if: >-
-      false && github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
       github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
