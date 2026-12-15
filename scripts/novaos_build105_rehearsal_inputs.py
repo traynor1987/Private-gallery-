@@ -133,7 +133,9 @@ def build(repo, root, tools, authority):
            if key not in {"GH_TOKEN", "GITHUB_TOKEN", "KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"}
            and not key.startswith(("ORG_GRADLE_PROJECT_PRIVATE_GALLERY_", "PRIVATE_GALLERY_SIGNING_"))}
     for path, data in fixture_sources(repo).items():
-        (baseline / path).write_bytes(data)
+        target = baseline / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     subprocess.run(["bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init],
                    cwd=baseline, env=env, check=True, timeout=1200)
     subprocess.run(["./gradlew", "--init-script", init, "assembleDebugAndroidTest", "--no-daemon",

@@ -1,4 +1,4 @@
-# Read-only preflight replays unsigned evidence against a full commit ID before the owner adds the rehearsal marker.
+# Marker-free preflight replays evidence before owner authorization. The prior unsigned failure is retained in Git history.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.
 name: NovaOS Build 105 receipt-only rehearsal
 on:
