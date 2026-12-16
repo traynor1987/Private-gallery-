@@ -43,7 +43,7 @@ android {
     }
   }
   buildTypes {
-    create("testEdition") {
+    create("rehearsalEdition") {
       applicationIdSuffix = ".testedition"
       versionNameSuffix = "-Test-Edition"
       resValue("string", "app_name", "NovaOS Test Edition")

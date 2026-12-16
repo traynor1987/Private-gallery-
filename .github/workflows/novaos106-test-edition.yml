@@ -32,13 +32,13 @@ jobs:
       - name: Lint and build Test Edition without production credentials
         run: |
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            :app:lintTestEdition :app:assembleTestEdition --no-daemon --console=plain
+            :app:lintRehearsalEdition :app:assembleRehearsalEdition --no-daemon --console=plain
       - name: Sign with a disposable independent Test Edition key and verify
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          unsigned=(app/build/outputs/apk/testEdition/*-unsigned.apk)
+          unsigned=(app/build/outputs/apk/rehearsalEdition/*-unsigned.apk)
           [[ "${#unsigned[@]}" == 1 ]]
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
           signing_dir=$(mktemp -d)
