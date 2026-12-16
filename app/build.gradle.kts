@@ -23,6 +23,9 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
+  if (providers.gradleProperty("novaosTestEditionJourney").orNull == "true") {
+    testBuildType = "rehearsalEdition"
+  }
   if (novaosBuild102Preview.get()) {
     sourceSets.named("androidTest") {
       kotlin.directories += "src/build102PreviewAndroidTest/java"

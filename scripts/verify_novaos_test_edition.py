@@ -47,6 +47,10 @@ def check(path):
         assert all(authority.startswith(PACKAGE + ".") for authority in authorities), authorities
     by_name = {component.get(ANDROID + "name", "").split(".")[-1]: component for component in app.findall("activity")}
     assert "LauncherActivity" not in by_name
+    workspace = by_name["MainActivity"]
+    assert workspace.get(ANDROID + "name") == "uk.co.traynor.privategallery.MainActivity"
+    assert workspace.get(ANDROID + "exported") == "false"
+    assert workspace.get(ANDROID + "enabled") != "false"
     assert by_name["TestEditionLauncherActivity"].get(ANDROID + "exported") == "true"
     assert by_name["NovaLauncherActivity"].get(ANDROID + "exported") == "false"
     print("Build 106 Test Edition identity, private providers and device-role isolation verified.")

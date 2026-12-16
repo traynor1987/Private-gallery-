@@ -51,7 +51,7 @@ jobs:
     if: >-
       github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:') && github.event.head_commit.message != 'Build 106 Test Edition: reproduce first launch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -66,7 +66,7 @@ jobs:
           key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
       - name: Prepare the pinned Android 17 toolchain
         run: |
-          bash .github/scripts/prepare_build100_api37_sdk.sh --release-preview
+          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
           bash scripts/prime_gradle95_ci.sh
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
@@ -77,7 +77,8 @@ jobs:
           declare -a result
           set +e
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            :app:lintRehearsalEdition :app:assembleRehearsalEdition --continue --no-daemon --console=plain \
+            :app:lintRehearsalEdition :app:assembleRehearsalEdition :app:assembleRehearsalEditionAndroidTest \
+            -PnovaosTestEditionJourney=true --continue --no-daemon --console=plain \
             2>&1 | tee "$RUNNER_TEMP/nova-test-edition-gradle.log"
           result=("${PIPESTATUS[@]}")
           set -e
@@ -92,13 +93,14 @@ jobs:
           path: app/build/reports/lint-results-rehearsalEdition.*
           if-no-files-found: ignore
           retention-days: 14
-      - name: Sign with a disposable independent Test Edition key and verify
+      - name: Sign the installer and its instrumentation APK with one independent test key
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
           unsigned=(app/build/outputs/apk/rehearsalEdition/*-unsigned.apk)
-          [[ "${#unsigned[@]}" == 1 ]]
+          tests=(app/build/outputs/apk/androidTest/rehearsalEdition/*.apk)
+          [[ "${#unsigned[@]}" == 1 && "${#tests[@]}" == 1 ]]
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
           signing_dir=$(mktemp -d)
           trap 'rm -rf "$signing_dir"' EXIT
@@ -108,9 +110,13 @@ jobs:
             -dname "CN=NovaOS Test Edition,O=NovaOS Test" >/dev/null 2>&1
           mkdir -p test-edition
           "$build_tools/zipalign" -P 16 -f 4 "${unsigned[0]}" "$signing_dir/aligned.apk"
-          apk="test-edition/NovaOS-2.5.0-Build-106-Test-Edition.apk"
+          apk="test-edition/NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk"
           "$build_tools/apksigner" sign --ks "$signing_dir/test.p12" --ks-pass env:NOVA_TEST_KEY_PASS \
             --key-pass env:NOVA_TEST_KEY_PASS --ks-key-alias nova-test --out "$apk" "$signing_dir/aligned.apk"
+          "$build_tools/zipalign" -P 16 -f 4 "${tests[0]}" "$signing_dir/aligned-tests.apk"
+          "$build_tools/apksigner" sign --ks "$signing_dir/test.p12" --ks-pass env:NOVA_TEST_KEY_PASS \
+            --key-pass env:NOVA_TEST_KEY_PASS --ks-key-alias nova-test \
+            --out "$RUNNER_TEMP/test-edition-instrumentation.apk" "$signing_dir/aligned-tests.apk"
           unset NOVA_TEST_KEY_PASS
           "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee test-edition/signature.txt
           grep -Fx 'Number of signers: 1' test-edition/signature.txt
@@ -119,7 +125,32 @@ jobs:
           "$build_tools/aapt2" dump badging "$apk" > "$signing_dir/badging.txt"
           grep -Fx "application-label:'NovaOS Test Edition'" "$signing_dir/badging.txt"
           git rev-parse HEAD > test-edition/source-sha.txt
-          (cd test-edition && sha256sum NovaOS-2.5.0-Build-106-Test-Edition.apk > SHA256SUMS)
+          (cd test-edition && sha256sum NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk > SHA256SUMS)
+      - name: Prepare a disposable Android 17 emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Verify a fresh install, PIN setup, workspace entry and populated import
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: >-
+            python3 scripts/run_novaos106_test_edition.py
+            test-edition/NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk
+            test-edition-evidence --tests "$RUNNER_TEMP/test-edition-instrumentation.apk"
+      - name: Retain fresh-install Android evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-test-edition-journey
+          path: test-edition-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Keep the separately signed test installer
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
