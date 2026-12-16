@@ -219,7 +219,9 @@ class DesktopModeUiTest {
             }
             val saved = DesktopSettings.decode(config.read())
             assertTrue(saved.copy(preset = DesktopPreset.GAMING).current.pins.isEmpty())
-            captureNovaSystem("desktop-reordered-inner")
+            uk.co.traynor.privategallery.ReleaseScreenshots62.capture(
+                compose.onNodeWithTag("desktop-workspace").assertIsDisplayed(), "desktop-reordered-inner")
+
         } finally { config.clear() }
     }
 

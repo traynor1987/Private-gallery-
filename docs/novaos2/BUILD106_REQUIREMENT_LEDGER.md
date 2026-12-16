@@ -328,3 +328,21 @@ Verify the effective APK manifest, test signer, APK hash, side-by-side
 installation, a populated cross-edition restore and production state after
 the rehearsal. The final owner acceptance and production publication are
 separate release steps.
+
+
+### Development evidence for the workspace and delivery checkpoint
+
+[Source b476a381 and its focused Android run](https://github.com/traynor1987/Private-gallery-/actions/runs/49905583864)
+passed release lint and unsigned assembly. The Android run reported 80 of
+82 cases passing. Both the protected favourite photo route and the encrypted
+reference/appearance regression passed in that run. The failures occurred
+while capturing the Classic cover Lock Screen Studio and Desktop reorder
+frames. The later fixture changes re-scroll to the clock after a theme
+change and capture the Desktop workspace directly. Exact-source retesting
+is required.
+
+The owner checkpoint contains 64 original emulator images from that run,
+including explicit Classic and Premium captures of the redesigned surfaces.
+It carries its source and failure labels. The remaining nested screens,
+protected workspace captures, physical Fold checks and the latest backup
+and installation journeys still need evidence.
