@@ -2,6 +2,9 @@ package uk.co.traynor.privategallery.core.backup
 
 import android.app.Activity
 import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
@@ -15,9 +18,12 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
 import uk.co.traynor.privategallery.core.security.RecoveryVaultKeyStore
 import uk.co.traynor.privategallery.core.vault.AndroidVaultRepository
+import uk.co.traynor.privategallery.core.vault.ImportResult
+import uk.co.traynor.privategallery.core.vault.VaultImportSource
 import java.io.File
 
 class TestEditionFirstLaunchTest {
@@ -31,7 +37,7 @@ class TestEditionFirstLaunchTest {
         val pinStore = PinVaultKeyStore(context)
         assertFalse("Test Edition must be freshly installed", pinStore.isConfigured)
         val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-        val sourceRoot = BackupFixture62.temporary("test-edition-source")
+        val sourceRoot = File(context.cacheDir, "test-edition-source").apply { check(mkdir()) }
         val fixtureName = "NovaOS106-synthetic-restore.novabak"
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fixtureName)
@@ -76,16 +82,7 @@ class TestEditionFirstLaunchTest {
                     assertTrue(destination.items().isEmpty())
                     val recovery = "synthetic Test Edition archive recovery"
                     val payload = "Fictional cross-install backup payload"
-                    val sourceId = BackupFixture62(sourceRoot).use { source ->
-                        assertFalse(source.key.contentEquals(destinationKey))
-                        val inserted = source.insert(payload)
-                        val archive = File(sourceRoot, "source.novabak")
-                        assertEquals(1, source.coordinator.export(BackupFile62(archive), recovery.toCharArray()).items)
-                        checkNotNull(resolver.openOutputStream(document)).use { out ->
-                            archive.inputStream().use { it.copyTo(out) }
-                        }
-                        inserted.id
-                    }
+                    val sourceId = writeFixture(context, sourceRoot, document, destinationKey, recovery, payload)
                     assertEquals(1, resolver.update(document, ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
                     }, null, null))
@@ -119,6 +116,46 @@ class TestEditionFirstLaunchTest {
         } finally {
             resolver.delete(document, null, null)
             sourceRoot.deleteRecursively()
+        }
+    }
+
+    private fun writeFixture(
+        context: Context,
+        root: File,
+        document: Uri,
+        destinationKey: ByteArray,
+        recovery: String,
+        payload: String,
+    ): String {
+        val source = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir(): File = File(root, "private").apply { mkdirs() }
+            override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
+        }
+        val sourceKey = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        try {
+            assertFalse(sourceKey.contentEquals(destinationKey))
+            val vault = AndroidVaultRepository(source, sourceKey)
+            val imported = vault.importVerified(VaultImportSource(
+                "original.txt", "text/plain", { payload.byteInputStream() }, createDistinctCopy = true,
+            )) as ImportResult.Imported
+            val access = EvidenceAccess.primary(source, sourceKey, { sourceKey }, { true }, { sourceKey.copyOf() }, Any())
+            val archive = File(root, "source.novabak")
+            val provider = object : BackupProvider {
+                override val label = "Synthetic source archive"
+                override fun read() = archive.inputStream()
+                override fun write() = archive.outputStream()
+            }
+            BackupCoordinator(source, access).use { backup ->
+                assertEquals(1, backup.export(provider, recovery.toCharArray()).items)
+            }
+            checkNotNull(context.contentResolver.openOutputStream(document)).use { output ->
+                archive.inputStream().use { it.copyTo(output) }
+            }
+            return imported.item.id
+        } finally {
+            sourceKey.fill(0)
         }
     }
 
