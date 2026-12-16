@@ -91,13 +91,15 @@ import uk.co.traynor.privategallery.ui.novaScene
 internal fun NovaHealthMind(host: NovaSystemHost) {
     val context = LocalContext.current
     var failed by remember { mutableStateOf(false) }
+    fun openHealth(openSources: Boolean) {
+        failed = !host.foregroundAllowed() || !openNovaPrimaryPresentation(context) { space, back, allowed ->
+            HealthMindScreen(space, back, allowed, openSources = openSources)
+        }
+    }
     NovaSystemSection("Private workspace") {
         Text("Track daily measurements, habits and mood. Your entries are encrypted in Primary Space.")
-        Button(onClick = {
-            failed = !host.foregroundAllowed() || !openNovaPrimaryPresentation(context) { space, back, allowed ->
-                HealthMindScreen(space, back, allowed)
-            }
-        }) { Text("Open Health & Mind") }
+        Button(onClick = { openHealth(openSources = false) }) { Text("Open Health & Mind") }
+        TextButton(onClick = { openHealth(openSources = true) }) { Text("Open Health Connect") }
         if (failed) Text("Unlock your phone and try again when NovaOS can open the private workspace.")
     }
 }
@@ -118,6 +120,7 @@ internal fun HealthMindScreen(
     space: SpaceContext,
     onBack: () -> Unit,
     canUse: () -> Boolean = { space.current() },
+    openSources: Boolean = false,
 ) {
     if (space.spaceId != "primary" || !space.current()) return
     val sanctuaryStore = remember(space) { SanctuaryStore.get(space.baseContext) }
@@ -139,7 +142,7 @@ internal fun HealthMindScreen(
     val store = remember(space) { HealthRecordStore(space) }
     val mind = remember(space) { runCatching { MindData(space) }.getOrNull() }
     val routine = remember(space) { HealthSleepRoutine(space) }
-    var tab by rememberSaveable { mutableStateOf(HealthTab.TODAY) }
+    var tab by rememberSaveable(openSources) { mutableStateOf(if (openSources) HealthTab.DATA else HealthTab.TODAY) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     var dayOffset by rememberSaveable { mutableStateOf(0) }
     val day = today.minusDays(dayOffset.toLong())

@@ -69,6 +69,11 @@ class NovaHealthMindUiTest {
         compose.onNodeWithTag("health-steps-status").assertDoesNotExist()
     }
 
+    @Test fun healthConnectEntryOpensDataSourcesDirectly() = withSpace { space, _, _ ->
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { HealthMindScreen(space, {}, openSources = true) } }
+        compose.onNodeWithText("Health Connect").assertIsDisplayed()
+    }
+
     @Test fun innerWeeklyReviewAndFoldingKeepTheMeasuredValues() = withSpace { space, _, _ ->
         HealthRecordStore(space).update {
             it.withMeasurement(LocalDate.now(), HealthMetric.SLEEP, HealthMetric.SLEEP.parse("410"))
