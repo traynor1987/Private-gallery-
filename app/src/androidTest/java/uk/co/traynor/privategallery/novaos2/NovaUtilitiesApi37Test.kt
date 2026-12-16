@@ -47,7 +47,7 @@ import uk.co.traynor.privategallery.home2.calendarDayWindow
 import uk.co.traynor.privategallery.home2.novaFileShareIntent
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
-import uk.co.traynor.privategallery.launcher.GuardianAlertLockScreen
+import uk.co.traynor.privategallery.core.guardian.GuardianAlertLockScreen
 import uk.co.traynor.privategallery.launcher.allowsGuardianAlertBody
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme

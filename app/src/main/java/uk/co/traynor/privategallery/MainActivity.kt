@@ -2532,11 +2532,11 @@ class MainActivity : FragmentActivity() {
             activityFilesTicket=if(hidden)null else novaFilesPickerTicket,
             coreAppRequest=if(hidden)null else standaloneCoreApp ?: pendingCoreApp,
             onCoreAppRequestConsumed={pendingCoreApp=null},
-            onCloseStandaloneCoreApp=if(standaloneCoreApp==null)null else {{
+            onCloseStandaloneCoreApp=if(standaloneCoreApp==null)null else ({
                 launcherEntry = null
                 retireWorkspaceForLauncherEntry()
                 finish()
-            }},
+            }),
             activityFilesLaunch=if(hidden)null else { request -> novaFilesFolderPicker.launch(request) },
             verifyNotebookPin=if(hidden)null else { pin ->
                 try {
