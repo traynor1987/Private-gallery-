@@ -22,12 +22,13 @@ to the production app's saved state.
 
 1. In your everyday NovaOS app, unlock the space you want to back up. Open
    **Nova Backup**, choose **Create backup**, select a document destination,
-   and save the archive recovery key separately. Wait for the verified
-   backup receipt.
+   and save the archive recovery key separately. Confirm **I saved the
+   recovery key**, choose **Encrypt and verify destination**, and wait for
+   the verified backup receipt.
 2. In Test Edition, unlock the corresponding space. Open **Nova Backup →
    Restore**, choose the encrypted archive, and enter its recovery key
-   privately. The Test Edition PIN unlocks the app. The archive recovery
-   key unlocks the portable backup.
+   privately. Choose **Validate and preview**. The Test Edition PIN unlocks
+   the app. The archive recovery key unlocks the portable backup.
 3. Read the verified archive preview. Choose **Restore everything in this
    archive** or apply individual restore sections. Media is copied into
    Test Edition. If a restore stops, use its section history to decide
