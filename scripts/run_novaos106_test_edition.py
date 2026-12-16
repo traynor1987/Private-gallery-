@@ -10,8 +10,15 @@ PACKAGE = "uk.co.traynor.privategallery.testedition"
 DUMP = "/data/local/tmp/novaos-test-edition-views.xml"
 
 
-def adb(*args, check=True):
-    return subprocess.run(["adb", *args], check=check, text=True, capture_output=True, timeout=120)
+def adb(*args, check=True, timeout=120):
+    result = subprocess.run(["adb", *args], text=True, capture_output=True, timeout=timeout)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"{result.args!r} failed: {result.stdout}{result.stderr}")
+    return result
+
+
+def crash_log():
+    return adb("logcat", "-b", "crash", "-d", check=False).stdout
 
 
 def wait_for_label(label, timeout=75):
@@ -23,21 +30,29 @@ def wait_for_label(label, timeout=75):
             for node in root.iter("node"):
                 if node.get("package") == PACKAGE and node.get("text") == label:
                     return node
+        if f"Process: {PACKAGE}," in crash_log():
+            raise AssertionError(f"Test Edition crashed before displaying {label!r}")
         time.sleep(1)
     raise AssertionError(f"Test Edition did not display {label!r}")
+
+
+def install_fresh(apk):
+    adb("uninstall", PACKAGE, check=False)
+    assert not adb("shell", "pm", "path", PACKAGE, check=False).stdout.strip()
+    assert "Success" in adb("install", str(apk)).stdout
+    assert adb("shell", "pm", "path", PACKAGE).stdout.startswith("package:")
 
 
 def check_workspace(apk):
     # Always use a disposable API 37 emulator. Never remove another app package.
     assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
     assert adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() == "37"
-    adb("uninstall", PACKAGE, check=False)
-    assert not adb("shell", "pm", "path", PACKAGE, check=False).stdout.strip()
-    adb("install", str(apk))
+    install_fresh(apk)
     adb("logcat", "-b", "crash", "-c")
-    start = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-                "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
-    assert "TestEditionLauncherActivity" in start.stdout, start.stdout
+    component = f"{PACKAGE}/uk.co.traynor.privategallery.TestEditionLauncherActivity"
+    start = adb("shell", "am", "start", "-W", "-n", component,
+                "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+    assert "Status: ok" in start.stdout, start.stdout + start.stderr
     node = wait_for_label("Open Test Workspace")
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
@@ -45,15 +60,33 @@ def check_workspace(apk):
     print("Fresh Test Edition opened its first-launch PIN screen.")
 
 
+def check_backup_journey(apk, tests, evidence):
+    install_fresh(apk)
+    assert "Success" in adb("install", str(tests)).stdout
+    result = adb(
+        "shell", "am", "instrument", "-w", "-r", "-e", "class",
+        "uk.co.traynor.privategallery.core.backup.TestEditionFirstLaunchTest",
+        f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner",
+        check=False, timeout=300,
+    )
+    output = result.stdout + result.stderr
+    (evidence / "pin-and-backup.txt").write_text(output)
+    print(output, end="")
+    assert result.returncode == 0 and "OK (1 test)" in output and "INSTRUMENTATION_CODE: -1" in output
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("apk", type=Path)
     cli.add_argument("evidence", type=Path)
+    cli.add_argument("--tests", type=Path)
     arguments = cli.parse_args()
     arguments.evidence.mkdir(parents=True, exist_ok=True)
     try:
         check_workspace(arguments.apk)
+        if arguments.tests:
+            check_backup_journey(arguments.apk, arguments.tests, arguments.evidence)
     finally:
-        crashes = adb("logcat", "-b", "crash", "-d", check=False).stdout
+        crashes = crash_log()
         (arguments.evidence / "crashes.txt").write_text(crashes)
         print(crashes, end="")
