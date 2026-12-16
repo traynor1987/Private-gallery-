@@ -76,7 +76,7 @@ class TestEditionFirstLaunchTest {
                 if (compose.onAllNodesWithText("Finish").fetchSemanticsNodes().isNotEmpty()) {
                     compose.onNodeWithText("Finish").performClick()
                 }
-                compose.onNodeWithTag("preview-home").assertIsDisplayed()
+                compose.onNodeWithTag("private-modern-workspace").assertIsDisplayed()
                 assertTrue(pinStore.isConfigured)
                 assertTrue(RecoveryVaultKeyStore(context).isConfigured)
                 val destinationKey = pinStore.unlock(pin.toCharArray())
@@ -90,10 +90,9 @@ class TestEditionFirstLaunchTest {
                         put(MediaStore.Downloads.IS_PENDING, 0)
                     }, null, null))
 
-                    compose.onNodeWithTag("open-apps").performClick()
                     // Android DocumentsUI backgrounds the vault. Select the existing bounded
                     // auto-lock option through Settings before opening the real picker.
-                    compose.onNodeWithTag("app-native-settings").performScrollTo().performClick()
+                    compose.onNodeWithText("Space settings").performScrollTo().performClick()
                     compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
                     compose.onNodeWithText("After 5 minutes").performScrollTo().performClick()
                     compose.onNodeWithText("Nova Backup · portable backup and restore").performScrollTo().performClick()

@@ -25,7 +25,7 @@ to the production app's saved state.
    and save the archive recovery key separately. Confirm **I saved the
    recovery key**, choose **Encrypt and verify destination**, and wait for
    the verified backup receipt.
-2. In Test Edition, unlock the corresponding space. In **Settings →
+2. In Test Edition, unlock the corresponding space. In **Space settings →
    Privacy & Security**, choose **After 5 minutes** under **Auto-lock**
    while using the Android document picker. Open **Nova Backup → Restore**,
    choose the encrypted archive, and enter its recovery key privately.
