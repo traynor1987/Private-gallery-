@@ -109,6 +109,18 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}
  }
+ data class FullRestoreResult(val mediaCopies:Int,val appDefinitions:Int,val settingsRestored:Boolean,val launcherRestored:Boolean)
+
+ /** Each section retains its own verification, commit and history entry. Media is added last. */
+ fun restoreAll(plan:RestorePlan,restoreFavourite:Boolean=false):FullRestoreResult {
+  require(plans.contains(plan)){"Restore preview belongs to a different or retired operation"}
+  plan.requireOpen();checkCurrent()
+  val apps=if(plan.apps>0)restoreApps(plan)else 0
+  if(plan.settings>0)restoreSettings(plan)
+  if(plan.includesLauncher)restoreLauncher(plan)
+  val media=if(plan.media>0||plan.collections>0)restoreMedia(plan,restoreFavourite)else 0
+  return FullRestoreResult(media,apps,plan.settings>0,plan.includesLauncher)
+ }
  /** Media and settings are separate explicit restore actions, each with its own atomic commit. */
  fun restoreMedia(plan:RestorePlan,restoreFavourite:Boolean=false):Int {
   require(plans.contains(plan)){"Restore preview belongs to a different or retired operation"};plan.requireOpen();checkCurrent()

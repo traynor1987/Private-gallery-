@@ -83,9 +83,10 @@ class BackupRuntimeTest {
       assertEquals(1,plan.launcherWidgets.size)
       assertTrue(plan.launcherWidgets.single().inner)
       assertEquals("example.widget/.Provider",plan.launcherWidgets.single().provider)
-      assertEquals(1,destination.backup.restoreMedia(plan))
-      destination.backup.restoreSettings(plan)
-      destination.backup.restoreLauncher(plan)
+      val restored=destination.backup.restoreAll(plan)
+      assertEquals(1,restored.mediaCopies)
+      assertTrue(restored.settingsRestored)
+      assertTrue(restored.launcherRestored)
      }
      val restored=NovaLauncherStore(destination.context).read()
      assertTrue(restored.configured)

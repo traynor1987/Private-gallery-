@@ -45,6 +45,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var includeHealth by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
  var confirmLauncher by remember(owner){mutableStateOf(false)}
+ var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
@@ -57,7 +58,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  val closeCallback by rememberUpdatedState(onClose)
  fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
- fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,block:suspend (BackupCoordinator)->String){
+ fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,block:suspend (BackupCoordinator)->String){
   val captured=active?:return;if(busy)return;busy=true;notice=null
   job=scope.launch {
    try{
@@ -66,7 +67,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
      Triple(message,captured.historySnapshot(),if(refreshStorage)runCatching{captured.storageBytes()}.getOrNull()else null)
     }
     ensureActive()
-    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false}}
+    var completed=false
+    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false;completed=true}}
+    if(completed)afterSuccess?.invoke()
    }
    catch(cancelled:CancellationException){throw cancelled}
    catch(_:Exception){
@@ -218,7 +221,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Checkbox(restoreFavourite,{restoreFavourite=it},enabled=!busy)
         Text("Use the archived favourite collection only if this Space has none")
        }
-       Button(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
+       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher) {
+        Button(enabled=!busy,onClick={confirmFull=true}){Text("Restore everything in this archive…")}
+       }
+       OutlinedButton(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
         operation(refreshStorage=true){captured->"Restored ${captured.restoreMedia(candidate,restoreFavourite)} media copies and their collections. Existing originals preserved."}
        }){Text("Add media and collections")}
        OutlinedButton(enabled=!busy&&candidate.apps>0,onClick={
@@ -294,6 +300,25 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
    }
   }
+  if(confirmFull)PanicHomeAlertDialog(
+   onDismissRequest={confirmFull=false},
+   title={Text("Restore everything in this archive?")},
+   text={Text("Each included section is applied in order. Settings and launcher layouts replace the included values. Media is added as new copies at the end. If the restore stops, check the history and resume unfinished sections individually.")},
+   confirmButton={TextButton(onClick={
+    confirmFull=false
+    val candidate=plan?:return@TextButton
+    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null){captured->
+     val result=captured.restoreAll(candidate,restoreFavourite)
+     val remindersReady=!result.settingsRestored||captured.owner!="primary"||runCatching {
+      NovaReminders.syncTasks(captured.space,NovaTaskLibrary(captured.space).read().tasks)
+      NovaReminders.syncCalendar(captured.space,NovaCalendarLibrary(captured.space).read().events)
+     }.isSuccess
+     val summary="Restore verified. Added ${result.mediaCopies} media copies and ${result.appDefinitions} saved app definitions."
+     if(remindersReady)summary else "$summary Reopen Tasks and Calendar to restore their device reminders."
+    }
+   }){Text("Restore archive")}},
+   dismissButton={TextButton(onClick={confirmFull=false}){Text("Cancel")}},
+  )
   if(confirmLauncher)PanicHomeAlertDialog(
    onDismissRequest={confirmLauncher=false},
    title={Text("Replace Nova Home layouts?")},
