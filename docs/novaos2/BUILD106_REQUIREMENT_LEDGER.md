@@ -170,3 +170,7 @@ The two jobs used different source and runners. This establishes when release-va
 ### Premium update preview
 
 The next candidate work adds a full-screen transfer view within Updates & About. It uses the existing bytes, total, measured rate and verified transfer phase, with circular progress and an ETA when enough data is available. The verified file waits for an explicit continue action before NovaOS opens Android's installer. Existing package, build, original signer and download verification are retained. The post-install welcome and Discover links are still open. Run the API 37 interface check and rehearse the actual populated install before asking for owner acceptance.
+
+### Discover NovaOS
+
+NovaOS Systems → Discover NovaOS opens What’s New, Upcoming, Tutorials, Version history, Test Centre and Known issues. The Test Centre contains the 50 original physical checks and saves per-build owner Pass, Fail or Skip results on device. Its diagnostic preview copies only the build number, public check labels and owner-entered results after explicit confirmation. Device and interface review remain pending. Signed roadmap metadata and post-install discovery remain open.

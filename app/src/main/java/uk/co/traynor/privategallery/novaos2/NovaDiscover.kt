@@ -1,8 +1,14 @@
 package uk.co.traynor.privategallery.novaos2
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -192,6 +198,7 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     var results by remember(config) { mutableStateOf<Map<Int, OwnerResult>>(emptyMap()) }
     var loaded by remember(config) { mutableStateOf(false) }
     var saving by remember(config) { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
     var message by remember(config) { mutableStateOf<String?>(null) }
     LaunchedEffect(config) {
         try {
@@ -229,7 +236,15 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Build ${BuildConfig.VERSION_CODE} · ${results.size} of ${physicalChecks.size} recorded")
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            message?.let { Text(it) }
+            if (results.isNotEmpty()) TextButton(onClick = {
+                report = buildString {
+                    appendLine("NovaOS Build ${BuildConfig.VERSION_CODE} · owner test results")
+                    results.toSortedMap().forEach { (index, result) ->
+                        appendLine("${index + 1}. ${physicalChecks[index]} · ${result.label}")
+                    }
+                }
+            }, enabled = foregroundAllowed()) { Text("Preview diagnostic report") }
         }
         itemsIndexed(physicalChecks, key = { index, _ -> index }) { index, title ->
             NovaSystemSection(title) {
@@ -241,5 +256,27 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                 }
             }
         }
+    }
+    report?.let { text ->
+        AlertDialog(onDismissRequest = { report = null },
+            title = { Text("Share your test results") },
+            text = { Text(text, Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(enabled = foregroundAllowed(), onClick = {
+                    if (!foregroundAllowed()) return@TextButton
+                    val copied = runCatching {
+                        val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                        val clip = ClipData.newPlainText("NovaOS test results", text)
+                        clip.description.extras = PersistableBundle().apply {
+                            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        }
+                        clipboard.setPrimaryClip(clip)
+                    }.isSuccess
+                    message = if (copied) "Test results copied." else "Clipboard unavailable."
+                    report = null
+                }) { Text("Copy report") }
+            },
+            dismissButton = { TextButton(onClick = { report = null }) { Text("Cancel") } },
+        )
     }
 }
