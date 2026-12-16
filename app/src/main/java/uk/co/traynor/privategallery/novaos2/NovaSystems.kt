@@ -79,7 +79,7 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.launcher.forLauncherApp
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 
-internal enum class NovaSystemId { THEMES, WORKING, CONTROL, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES }
+internal enum class NovaSystemId { DISCOVER, THEMES, WORKING, CONTROL, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES }
 
 private val systemPanels = setOf(
     Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.Panel.ACTION_VOLUME,
@@ -300,12 +300,14 @@ private fun HubRow(title: String, description: String, icon: ImageVector, enable
 }
 
 private fun NovaSystemId.hubCategory(): String = when (this) {
+    NovaSystemId.DISCOVER -> "Discover"
     NovaSystemId.CONTROL, NovaSystemId.THEMES, NovaSystemId.DESKTOP, NovaSystemId.LOCK -> "Display and controls"
     NovaSystemId.WORKING, NovaSystemId.HEALTH -> "Work and wellbeing"
     NovaSystemId.PRIVACY, NovaSystemId.UTILITIES -> "Privacy and tools"
 }
 
 private fun NovaSystemId.hubIcon(): ImageVector = when (this) {
+    NovaSystemId.DISCOVER -> Icons.Default.AutoAwesome
     NovaSystemId.CONTROL -> Icons.Default.Tune
     NovaSystemId.THEMES -> Icons.Default.Palette
     NovaSystemId.WORKING -> Icons.Default.Work

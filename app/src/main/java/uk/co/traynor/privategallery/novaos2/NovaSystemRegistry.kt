@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.novaos2
 
 /** Feature branches add their own entry. Only compiled and registered pages appear in Home. */
 internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
+    add(NovaSystemFeature(NovaSystemId.DISCOVER, "Discover NovaOS", "What’s New, roadmap, tutorials, version history and Test Centre.") { NovaDiscover(it) })
+
     add(NovaSystemFeature(NovaSystemId.THEMES, "Themes Studio", "Preview and save Home appearance for both displays.") { NovaThemesStudio(it) })
 
     add(NovaSystemFeature(NovaSystemId.WORKING, "Working Mode", "Track shifts and open the driving dashboard.") { NovaWorkingMode(it) })
