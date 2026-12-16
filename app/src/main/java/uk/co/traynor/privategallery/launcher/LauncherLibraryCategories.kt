@@ -100,21 +100,29 @@ internal fun launcherLibraryMatches(
         .map { it.first }
 }
 
-private enum class LauncherSearchRank { EXACT, PREFIX, WORD, PARTIAL, ALIAS }
+private enum class LauncherSearchRank { EXACT, PREFIX, WORD, ALIAS_EXACT, ALIAS_PREFIX, PARTIAL, ALIAS_PARTIAL }
 
 private val launcherSearchWordBoundary = Regex("[^\\p{L}\\p{M}\\p{N}]+")
-private val launcherSearchAliases = mapOf("com.twitter.android" to listOf("Twitter", "X"))
+private val launcherSearchAliases = mapOf(
+    "com.twitter.android" to listOf("Twitter", "X"),
+    "com.google.android.youtube" to listOf("YouTube", "YT"),
+    "com.google.android.apps.youtube.music" to listOf("YouTube Music", "YT Music"),
+)
 
-private fun LauncherApp.searchRank(term: String): LauncherSearchRank? = when {
-    label.equals(term, ignoreCase = true) -> LauncherSearchRank.EXACT
-    label.startsWith(term, ignoreCase = true) -> LauncherSearchRank.PREFIX
-    label.splitToSequence(launcherSearchWordBoundary).any { it.equals(term, ignoreCase = true) } ->
-        LauncherSearchRank.WORD
-    label.contains(term, ignoreCase = true) -> LauncherSearchRank.PARTIAL
-    profileLabel?.contains(term, ignoreCase = true) == true ||
-        launcherSearchAliases[packageName].orEmpty().any { it.contains(term, ignoreCase = true) } ->
-        LauncherSearchRank.ALIAS
-    else -> null
+private fun LauncherApp.searchRank(term: String): LauncherSearchRank? {
+    val aliases = launcherSearchAliases[packageName].orEmpty()
+    return when {
+        label.equals(term, ignoreCase = true) -> LauncherSearchRank.EXACT
+        label.startsWith(term, ignoreCase = true) -> LauncherSearchRank.PREFIX
+        label.splitToSequence(launcherSearchWordBoundary).any { it.equals(term, ignoreCase = true) } ->
+            LauncherSearchRank.WORD
+        aliases.any { it.equals(term, ignoreCase = true) } -> LauncherSearchRank.ALIAS_EXACT
+        aliases.any { it.startsWith(term, ignoreCase = true) } -> LauncherSearchRank.ALIAS_PREFIX
+        label.contains(term, ignoreCase = true) -> LauncherSearchRank.PARTIAL
+        profileLabel?.contains(term, ignoreCase = true) == true ||
+            aliases.any { it.contains(term, ignoreCase = true) } -> LauncherSearchRank.ALIAS_PARTIAL
+        else -> null
+    }
 }
 
 private fun launcherLibraryAppOrder(): Comparator<LauncherApp> {
