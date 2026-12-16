@@ -58,7 +58,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    val launcher=if(owner=="primary")NovaLauncherStore(context).read().takeIf { it.configured }?.let(PortableLauncherWorkspace::encode) else null
    launcher?.let { metadata+=it }
    val sections=values.keys + listOfNotNull(BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf { launcher!=null })
-   val reader=BackupPolicy.readerFor(sections)
+   val reader=BackupPolicy.readerFor(sections,owner)
    val manifest=JSONObject().put("schema",BackupPolicy.manifestSchema(reader)).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion",BackupPolicy.maximumVersion(reader)).put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
    val collections=BackupMedia.collections(state);metadata+=manifest;metadata+=collections;require(collections.size<=8*1024*1024){"Collection metadata exceeds portable archive limit"};BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),items.associate{it.id to it.id},collections)
    fun entry(category:String,body:ByteArray,name:String?=null):PortableArchive.Entry {val json=JSONObject().put("category",category);if(name!=null)json.put("name",name);return PortableArchive.Entry(json.toString().encodeToByteArray().also{metadata+=it}){it.write(body)}}
@@ -104,7 +104,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
      }
     }}
     val sections=values.keys+listOfNotNull(BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf{launcherSeen})
-    require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections));space.validateBackupValues(values);checkCurrent()
+    require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections,owner));space.validateBackupValues(values);checkCurrent()
     RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}

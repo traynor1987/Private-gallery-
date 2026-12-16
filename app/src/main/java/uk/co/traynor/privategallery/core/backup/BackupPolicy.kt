@@ -9,15 +9,20 @@ internal object BackupPolicy {
  const val WORKSPACE_PREFERENCES = "nova-private-workspace-appearance"
  const val LAUNCHER_LAYOUT_ENTRY = "launcher-layout"
  const val HEALTH_ENTRY = "preferences:${HealthRecordStore.NAMESPACE}"
- fun preferencesFor(owner:String)=if(owner=="primary")preferences+NovaCoreAppBackup.namespaces+HealthRecordStore.NAMESPACE+WORKSPACE_PREFERENCES else preferences+WORKSPACE_PREFERENCES
+ fun preferencesFor(owner:String)=when(owner) {
+  "primary"->preferences+NovaCoreAppBackup.namespaces+HealthRecordStore.NAMESPACE+WORKSPACE_PREFERENCES
+  "hidden"->preferences+NovaCoreAppBackup.namespaces+WORKSPACE_PREFERENCES
+  else->error("Unsupported Space")
+ }
  fun exportPreferencesFor(owner: String, includeHealth: Boolean): Set<String> {
   require(!includeHealth || owner == "primary")
   val supported = preferencesFor(owner)
   return if (includeHealth) supported else supported - HealthRecordStore.NAMESPACE
  }
  fun allowed(name:String,owner:String="primary")=name in preferencesFor(owner)
- fun readerFor(entries: Set<String>): Int = when {
+ fun readerFor(entries: Set<String>,owner:String="primary"): Int = when {
   LAUNCHER_LAYOUT_ENTRY in entries || "preferences:$WORKSPACE_PREFERENCES" in entries -> 4
+  owner=="hidden" && entries.any { it.startsWith("preferences:") && it.removePrefix("preferences:") in NovaCoreAppBackup.namespaces } -> 4
   HEALTH_ENTRY in entries -> 3
   entries.any { it.startsWith("preferences:") && it.removePrefix("preferences:") in NovaCoreAppBackup.namespaces } -> 2
   else -> 1
@@ -29,5 +34,5 @@ internal object BackupPolicy {
  fun mediaEditDescription(owner:String)=when(owner){"primary"->"crop/undo edits";"hidden"->"edited media copies";else->throw IllegalArgumentException("Unsupported Space")}
  fun scheduledStatus()="Needs unlock"
  fun canSchedule(owner:String)=owner=="primary"
- val unsupported="Excluded: Evidence records/reports (immutable audit chains need a lineage-preserving recovery adapter), web-app sessions and other browser profiles, non-note widget configuration, browser data, credentials, native security/authentication settings. Saved-app URL queries/fragments are omitted; the built-in Store catalogue is supplied by the app. Gallery sort/retention remain destination choices; an unset favourite is restored only with explicit confirmation."
+ val unsupported="Excluded: clipboard entries marked sensitive, Evidence records/reports (immutable audit chains need a lineage-preserving recovery adapter), web-app sessions and other browser profiles, non-note widget configuration, browser data, credentials, native security/authentication settings. Saved-app URL queries/fragments are omitted; the built-in Store catalogue is supplied by the app. Gallery sort/retention remain destination choices; an unset favourite is restored only with explicit confirmation."
 }

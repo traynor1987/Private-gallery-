@@ -201,6 +201,8 @@ internal fun BackupAdvancedDetails(owner: String, events: List<BackupCoordinator
                 Text("Favourite Photo links use local media identifiers. Select the photo again after restoring copies.",
                     style = MaterialTheme.typography.bodySmall)
             }
+            Text("Eligible notes, tasks, calendar records and clipboard snippets stay within this archive's space. Clipboard entries marked sensitive remain on this device.",
+                style = MaterialTheme.typography.bodySmall)
             Text(BackupPolicy.unsupported, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Text("Destinations", style = MaterialTheme.typography.titleSmall)

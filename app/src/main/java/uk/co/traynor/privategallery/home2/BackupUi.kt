@@ -339,9 +339,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
    text={
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
      Text("The archive replaces the included Home, wallpaper, navigation, notes and app data in this Space.")
-     if (owner.owner == EvidenceCatalog.Owner.PRIMARY) {
-      Text("Depending on the archive, this includes Notes, Tasks, Calendar and Clipboard. Android folder grants and external files stay on this device.")
-     }
+     Text("Depending on the archive, this includes Notes, Tasks, Calendar and eligible Clipboard items. Android folder grants and external files stay on this device.")
      Text("Media and authentication settings are preserved. This Space locks after the restore so each screen reloads the restored settings.")
     }
    },

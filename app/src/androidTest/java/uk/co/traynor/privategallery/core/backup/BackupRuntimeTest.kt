@@ -17,6 +17,9 @@ import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
 import uk.co.traynor.privategallery.home2.PrivateWorkspacePreference
 import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
 import uk.co.traynor.privategallery.home2.PrivateWorkspaceTone
+import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
+import uk.co.traynor.privategallery.home2.NovaSnippet
+import uk.co.traynor.privategallery.home2.SnippetRetention
 
 /** API37 synthetic fixtures only; never touches the owner's vault or credentials. */
 class BackupRuntimeTest {
@@ -104,6 +107,32 @@ class BackupRuntimeTest {
    base.deleteSharedPreferences(sourcePrefs);base.deleteSharedPreferences(targetPrefs)
    root.deleteRecursively()
   }
+ }
+ @Test fun scopedRestoreRetainsEligibleClipboardAndExcludesSensitiveSnippets(){
+  val root=File(base.cacheDir,"backup-clipboard-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic clipboard recovery phrase".toCharArray()
+  try {
+   Fixture(scoped(File(root,"source")),true,ByteArray(32){51}).use{source->
+    Fixture(scoped(File(root,"target")),true,ByteArray(32){69}).use{destination->
+     val at=java.time.Instant.now()
+     val original=NovaClipboardLibrary(source.backup.space)
+     val ordinary=NovaSnippet(UUID.randomUUID().toString(),"Normal","Fictional delivery address","Work",false,false,at)
+     val sensitive=NovaSnippet(UUID.randomUUID().toString(),"Sensitive","Fixture secret marker","",true,true,at)
+     assertNotNull(original.save(original.read(at),SnippetRetention.MANUAL,listOf(ordinary,sensitive),at))
+     val provider=LocalFile(File(root,"clipboard.enc"))
+     source.backup.export(provider,secret.copyOf())
+     Fixture(scoped(File(root,"different-space")),false,ByteArray(32){72}).use{primary->
+      assertThrows(Exception::class.java){primary.backup.preview(provider,secret.copyOf())}
+     }
+     destination.backup.preview(provider,secret.copyOf()).use{plan->
+      assertFalse(plan.includesLauncher)
+      destination.backup.restoreSettings(plan)
+     }
+     assertEquals(listOf(ordinary.id),NovaClipboardLibrary(destination.backup.space).read(at).snippets.map{it.id})
+     assertEquals(2,original.read(at).snippets.size)
+    }
+   }
+  }finally{secret.fill('\u0000');root.deleteRecursively()}
  }
  @Test fun bothSpacesReencryptMediaCollectionsNotesAndPreferencesOnReplacementDevice(){
   for(hidden in listOf(false,true)){
