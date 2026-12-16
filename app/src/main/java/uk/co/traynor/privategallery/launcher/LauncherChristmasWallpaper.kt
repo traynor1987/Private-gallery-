@@ -38,7 +38,7 @@ internal fun LauncherChristmasWallpaper(appearance: LauncherAppearance, modifier
     val sky = when (appearance.christmasPalette) {
         LauncherChristmasPalette.OFF -> return
         LauncherChristmasPalette.MIDNIGHT_BLUE -> listOf(Color(0xFF091630), Color(0xFF304D75))
-        LauncherChristmasPalette.WINTER_WHITE -> listOf(Color(0xFF263D55), Color(0xFF8397AC))
+        LauncherChristmasPalette.WINTER_WHITE -> listOf(Color(0xFF263D55), Color(0xFF4F6A81))
         LauncherChristmasPalette.GOLD -> listOf(Color(0xFF332616), Color(0xFF77623F))
         LauncherChristmasPalette.CRIMSON -> listOf(Color(0xFF300D20), Color(0xFF784153))
     }
