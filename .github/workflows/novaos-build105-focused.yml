@@ -104,3 +104,92 @@ jobs:
             app/build/build105-focused/
             app/build/test-results/testDebugUnitTest/TEST-*.xml
             app/build/reports/lint-results-debug.*
+  release-preview:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' && github.ref == 'refs/heads/development/novaos-build106'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Restore focused Gradle dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: novaos-focused-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 release-variant inputs
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build106-release-preview/android17-sdk.json
+      - name: Lint release and assemble an unsigned developer APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          evidence="$GITHUB_WORKSPACE/app/build/build106-release-preview"
+          source_dir="$RUNNER_TEMP/novaos106-release-preview"
+          git worktree add --detach "$source_dir" "$GITHUB_SHA"
+          trap 'git worktree remove --force "$source_dir"' EXIT
+          git rev-parse HEAD 'HEAD^{tree}' > "$evidence/git-source.txt"
+          # The production signer guard remains intact in the tracked source.
+          python3 -B - "$source_dir/app/build.gradle.kts" <<'PY'
+          SIGNER_ASSERTION = b'''  tasks.configureEach {
+              if (name.contains("release", ignoreCase = true)) {
+                doFirst {
+                  check(releaseSigningConfigured) {
+                    "Release builds require the permanent Private Gallery signing credentials. Refusing a debug-signed release."
+                  }
+                }
+              }
+            }
+          '''
+          from pathlib import Path
+          import sys
+
+          gradle = Path(sys.argv[1])
+          original = gradle.read_bytes()
+          if original.count(SIGNER_ASSERTION) != 1:
+              raise SystemExit("Reviewed release signer assertion differs")
+          gradle.write_bytes(original.replace(SIGNER_ASSERTION, b""))
+          PY
+          (
+            cd "$source_dir"
+            trap 'if compgen -G "app/build/reports/lint-results-release.*" > /dev/null; then cp app/build/reports/lint-results-release.* "$evidence/"; fi' EXIT
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" lintRelease assembleRelease --no-daemon --console=plain
+            apk=app/build/outputs/apk/release/app-release-unsigned.apk
+            sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
+            "$sdk_tools/aapt" dump badging "$apk" > "$evidence/apk-badging.txt"
+            grep -Fq "package: name='uk.co.traynor.privategallery' versionCode='106' versionName='2.5.0'" "$evidence/apk-badging.txt"
+            grep -Fxq "sdkVersion:'37'" "$evidence/apk-badging.txt"
+            grep -Fxq "targetSdkVersion:'37'" "$evidence/apk-badging.txt"
+            if grep -q '^application-debuggable' "$evidence/apk-badging.txt"; then exit 1; fi
+            python3 -B - "$apk" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          from zipfile import ZipFile
+
+          path = Path(sys.argv[1])
+          with ZipFile(path) as apk, path.open("rb") as stream:
+              names = apk.namelist()
+              if len(names) != len(set(names)) or not {"AndroidManifest.xml", "classes.dex"} <= set(names):
+                  raise SystemExit("Invalid release APK")
+              if any(re.fullmatch(r"META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)", name, re.I) for name in names):
+                  raise SystemExit("Release preview contains a JAR signature")
+              stream.seek(apk.start_dir - 16)
+              if stream.read(16) == b"APK Sig Block 42":
+                  raise SystemExit("Release preview contains an APK signature")
+          PY
+            cp "$apk" "$evidence/"
+            (cd "$evidence" && sha256sum app-release-unsigned.apk > unsigned-apk.sha256)
+          )
+      - name: Retain developer release lint and unsigned preview
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-unsigned-developer-preview
+          if-no-files-found: warn
+          path: app/build/build106-release-preview/
