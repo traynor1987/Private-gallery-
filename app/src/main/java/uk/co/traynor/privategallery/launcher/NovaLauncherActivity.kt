@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
+import uk.co.traynor.privategallery.core.update.NovaUpdateWelcomeStore
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
@@ -125,6 +127,8 @@ class NovaLauncherActivity : ComponentActivity() {
     private var showNotificationBar by mutableStateOf(true)
     private var homeTopResumed by mutableStateOf(false)
     private var homeWindowFocused by mutableStateOf(false)
+    private val updateWelcomeStore by lazy { NovaUpdateWelcomeStore(applicationContext) }
+    private var updateWelcome by mutableStateOf<NovaInstalledUpdate?>(null)
     private val screenCapture by lazy {
         AuthenticatedScreenCapture(this, { homeTopResumed && !launcherProtected }, ::finish)
     }
@@ -363,6 +367,10 @@ class NovaLauncherActivity : ComponentActivity() {
                     defaultHome == true, outsideProtection, actions, homeGeneration, launcherProtected, sanctuaryStatus,
                     intelligence = intelligence,
                     novaSystems = systems,
+                    updateWelcome = updateWelcome,
+                    acknowledgeUpdateWelcome = { update ->
+                        updateWelcomeStore.acknowledge(update).also { if (it) updateWelcome = null }
+                    },
                     defaultHomeUi = LauncherDefaultHomeUi(defaultHome, askDefaultHome,
                         canShowDefaultHomePrompt(), homeWindowFocused, defaultHomeOpening),
                     showNotificationBar = showNotificationBar,
@@ -477,7 +485,10 @@ class NovaLauncherActivity : ComponentActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         homeTopResumed = isTopResumedActivity
-        if (isTopResumedActivity) screenCapture.contentCommitted() else screenCapture.protect()
+        if (isTopResumedActivity) {
+            screenCapture.contentCommitted()
+            updateWelcome = updateWelcomeStore.current()
+        } else screenCapture.protect()
         applyNotificationBar()
         if (isTopResumedActivity) SanctuaryLauncherPolicy.launcherResumed(this)
         else {

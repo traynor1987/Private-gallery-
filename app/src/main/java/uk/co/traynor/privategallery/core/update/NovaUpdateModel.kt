@@ -43,6 +43,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         val target=preferences.getLong("update-install-target",0)
         val actual=installed()
         if(UpdateInstallPolicy.confirmedInstalled(target,actual.longVersionCode)) {
+            NovaUpdateWelcomeStore(context).recordConfirmed(target, actual.longVersionCode)
             apk = null
             state = NovaUpdateState(UpdatePhase.UP_TO_DATE, "${actual.versionName} · Up to date")
             if (preferences.getString("update-install-archive", null) == null) {

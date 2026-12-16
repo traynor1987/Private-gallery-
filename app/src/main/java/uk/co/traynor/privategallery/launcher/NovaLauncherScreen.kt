@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
@@ -131,6 +132,8 @@ internal fun NovaLauncherScreen(
     onHomeSurfaceVisible: (Boolean) -> Unit = {},
     intelligence: LauncherIntelligenceActions? = null,
     novaSystems: LauncherNovaSystemsActions? = null,
+    updateWelcome: NovaInstalledUpdate? = null,
+    acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean = { false },
 ) {
     LauncherStudioTheme(state.appearance) {
         if (!state.configured) {
@@ -151,7 +154,8 @@ internal fun NovaLauncherScreen(
             CompositionLocalProvider(LocalNotificationSwipe provides openCentre) {
                 LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
                     launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
-                    showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems)
+                    showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
+                    updateWelcome, acknowledgeUpdateWelcome)
             }
         }
     }
@@ -206,6 +210,8 @@ private fun LauncherRuntime(
     onHomeSurfaceVisible: (Boolean) -> Unit,
     intelligence: LauncherIntelligenceActions?,
     novaSystems: LauncherNovaSystemsActions?,
+    updateWelcome: NovaInstalledUpdate?,
+    acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean,
 ) {
     val intelligenceConversation = remember(homeGeneration, launcherProtected) { IntelligenceConversation() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -244,6 +250,27 @@ private fun LauncherRuntime(
     }
     fun closeSystems() {
         if (systemPage == null) surface = systemsReturn else systemPage = null
+    }
+    if (updateWelcome != null && surface == LauncherSurface.HOME && showSystems &&
+        !intelligenceSelectedAcrossDisplays && !coverGuardian && !innerGuardian && sanctuaryStatus == null &&
+        environment == LauncherEnvironment.NORMAL && novaSystems?.foregroundAllowed() == true
+    ) {
+        GuardianAlertDialog(
+            onDismissRequest = { acknowledgeUpdateWelcome(updateWelcome) },
+            title = { Text("Welcome to NovaOS") },
+            text = {
+                val label = updateWelcome.version.takeIf(String::isNotBlank)?.let { "$it · " }.orEmpty()
+                Text("${label}Build ${updateWelcome.code} is installed.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (acknowledgeUpdateWelcome(updateWelcome)) openSystems(NovaSystemId.DISCOVER)
+                }) { Text("What’s New") }
+            },
+            dismissButton = {
+                TextButton(onClick = { acknowledgeUpdateWelcome(updateWelcome) }) { Text("Home") }
+            },
+        )
     }
     LaunchedEffect(showSystems, surface) {
         if (!showSystems && surface == LauncherSurface.SYSTEMS) {

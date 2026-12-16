@@ -73,6 +73,14 @@ class NovaUtilitiesApi37Test {
         assertEquals(uk.co.traynor.privategallery.intelligence.IntelligenceTab.BRIEFING, conversation.selectedTab)
     }
 
+    @Test fun updateWelcomeRequiresTheExactInstalledTarget() {
+        val policy = uk.co.traynor.privategallery.core.update.UpdateInstallPolicy
+        assertFalse(policy.confirmedWelcome(0, 106))
+        assertFalse(policy.confirmedWelcome(106, 105))
+        assertFalse(policy.confirmedWelcome(106, 107))
+        assertTrue(policy.confirmedWelcome(106, 106))
+    }
+
     @Test fun coverUtilityCardsDispatchExistingEntry() {
         val opened = mutableListOf<String>()
         showUtilities(false, opened)
