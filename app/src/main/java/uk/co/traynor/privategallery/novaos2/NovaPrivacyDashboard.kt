@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2
 
+import androidx.compose.material.icons.filled.Security
 import android.Manifest
 import android.app.NotificationManager
 import android.app.usage.StorageStatsManager
@@ -184,6 +185,8 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("nova-privacy-dashboard"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        NovaSystemOverview("Privacy at a glance", "Permission grants, protection settings and device controls",
+            androidx.compose.material.icons.Icons.Default.Security)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("On-device status", Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onRefresh) { Text("Refresh") }

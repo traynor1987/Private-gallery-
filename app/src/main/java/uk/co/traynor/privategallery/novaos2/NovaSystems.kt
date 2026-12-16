@@ -347,7 +347,9 @@ internal fun NovaSystemSection(title: String, content: @Composable ColumnScope.(
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.novaPanel(shape = RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = if (uk.co.traynor.privategallery.ui.LocalNovaPremium.current)
+                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             content()
         }
     }
