@@ -227,3 +227,7 @@ The Android default-SMS qualification components and permissions are in the debu
 | Evidence Locker learning | Guardian’s Intelligence entry points into authenticated evidence records. The baseline visual evidence shows local Behaviour Insights and owner review consent. | Verify correction feedback and account-scoped learning against protected evidence. No clinical score or automatic trust changes. |
 
 The repository crosswalk and complete owner specification preserve this named inventory. The original independently numbered 19-item list remains unresolved against the historically reserved 19-request allowance.
+
+### Desktop follow-up
+
+Active Desktop Mode can reorder visible pins in the selected workspace through an icon’s long-press menu. The desktop grid and taskbar use the resulting pin order. The change and its focused emulator regression are isolated at [f31d7fc7](https://github.com/traynor1987/Private-gallery-/commit/f31d7fc7b06c6a3d8d42f616292aad732f9998cd) while the core candidate is running. [Targeted follow-up verification](https://github.com/traynor1987/Private-gallery-/actions/runs/49889510660) is pending. Arbitrary cell placement, cutout clearance and the owner’s physical Desktop workflow still need implementation or verification.
