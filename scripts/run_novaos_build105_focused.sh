@@ -2,7 +2,12 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
-[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/development/novaos-build105 ]]
+[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+case "${GITHUB_REF:-}" in
+    refs/heads/development/novaos-build105) version_code=105; version_name=2.4.0 ;;
+    refs/heads/development/novaos-build106) version_code=106; version_name=2.5.0 ;;
+    *) exit 1 ;;
+esac
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 
@@ -14,7 +19,7 @@ pictures="/sdcard/Android/media/$app/additional_test_output"
 mkdir -p "$out/screens"
 bash scripts/verify_android17_device.sh "$out"
 "${ANDROID_HOME:?}/build-tools/36.0.0/aapt" dump badging "$apk" > "$out/debug-apk-badging.txt"
-grep -Fq "package: name='$app' versionCode='105' versionName='2.4.0-TEST-ONLY'" "$out/debug-apk-badging.txt"
+grep -Fq "package: name='$app' versionCode='$version_code' versionName='$version_name-TEST-ONLY'" "$out/debug-apk-badging.txt"
 grep -Fxq application-debuggable "$out/debug-apk-badging.txt"
 sha256sum "$apk" "$test_apk" > "$out/debug-inputs.sha256"
 

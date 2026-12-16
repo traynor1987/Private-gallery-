@@ -251,7 +251,7 @@ internal fun NovaCalendarScreen(
                         }
                     }
                 }
-                if (!anyVisible && !busy && snapshot != null) Text("No events or task due dates in this view")
+                if (!anyVisible && !busy && snapshot != null) Text("No NovaOS events or task due dates in this view")
             }
         } else {
             val candidate = current.build()
