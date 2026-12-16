@@ -44,6 +44,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var saved by remember(owner){mutableStateOf(false)}
  var includeHealth by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
+ var restoreFavourite by remember(plan){mutableStateOf(false)}
  var confirmLauncher by remember(owner){mutableStateOf(false)}
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
@@ -194,7 +195,6 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
       }
      }
      plan?.let{candidate->
-      var restoreFavourite by remember(candidate){mutableStateOf(false)}
       BackupSection("Restore preview"){
        BackupDetail("Media in this archive",backupSizeDisplay(candidate.bytes))
        BackupDetail("Created",backupDate(candidate.created))
