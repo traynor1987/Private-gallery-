@@ -4,6 +4,8 @@ import uk.co.traynor.privategallery.ui.novaPanel
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -65,6 +67,7 @@ private fun workspaceShortcuts(apps: List<LauncherApp>, preset: DesktopPreset, p
     return (tools + installed.take(8)).distinctBy { it.component }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DesktopSurface(
     host: NovaSystemHost,
@@ -88,12 +91,13 @@ internal fun DesktopSurface(
     }
     val pins = pinnedApps.mapNotNull { it.second }.filter { it in apps }
     val shortcuts = remember(apps, preset, pins) {
-        (workspaceShortcuts(apps, preset, context.packageName) + pins).distinctBy { it.component }
+        (pins + workspaceShortcuts(apps, preset, context.packageName)).distinctBy { it.component }
     }
     var start by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var workspaces by remember { mutableStateOf(false) }
     var placement by remember { mutableStateOf(false) }
+    var shortcutMenu by remember(preset) { mutableStateOf<String?>(null) }
     fun open(app: LauncherApp) {
         start = false
         onOpen(app)
@@ -131,11 +135,46 @@ internal fun DesktopSurface(
                     contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(shortcuts, key = LauncherApp::component) { app ->
-                        Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { open(app) }.padding(6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            LauncherAppIcon(app, Modifier.size(48.dp))
-                            Text(app.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                        val pinned = layout.pins.indexOf(app.component)
+                        val visibleOrder = pins.indexOf(app)
+                        Box {
+                            Column(Modifier.clip(RoundedCornerShape(12.dp))
+                                .testTag("desktop-shortcut-${app.component}")
+                                .combinedClickable(onClick = { open(app) }, onLongClick = {
+                                    if (!busy && host.foregroundAllowed()) shortcutMenu = app.component
+                                }, onLongClickLabel = "Shortcut options").padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                LauncherAppIcon(app, Modifier.size(48.dp))
+                                Text(app.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                            }
+                            DropdownMenu(expanded = shortcutMenu == app.component,
+                                onDismissRequest = { shortcutMenu = null }) {
+                                if (pinned >= 0) {
+                                    listOf(visibleOrder - 1 to "Move earlier", visibleOrder + 1 to "Move later")
+                                        .forEach { (target, label) ->
+                                            val neighbour = pins.getOrNull(target)
+                                            DropdownMenuItem(enabled = !busy && neighbour != null,
+                                                text = { Text(label) }, onClick = {
+                                                    shortcutMenu = null
+                                                    val index = neighbour?.let { layout.pins.indexOf(it.component) } ?: -1
+                                                    if (index >= 0 && host.foregroundAllowed()) {
+                                                        onSave(settings.update(layout.reorder(app.component, index - pinned)))
+                                                    }
+                                                })
+                                        }
+                                    DropdownMenuItem(enabled = !busy, text = { Text("Unpin shortcut") }, onClick = {
+                                        shortcutMenu = null
+                                        if (host.foregroundAllowed()) onSave(settings.update(layout.copy(pins = layout.pins - app.component)))
+                                    })
+                                } else if (app in personalApps) {
+                                    DropdownMenuItem(enabled = !busy && layout.pins.size < DESKTOP_MAX_PINS,
+                                        text = { Text("Pin to this workspace") }, onClick = {
+                                            shortcutMenu = null
+                                            if (host.foregroundAllowed()) onSave(settings.update(layout.pin(app.component)))
+                                        })
+                                }
+                            }
                         }
                     }
                 }
