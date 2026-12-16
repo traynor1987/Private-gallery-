@@ -346,3 +346,22 @@ including explicit Classic and Premium captures of the redesigned surfaces.
 It carries its source and failure labels. The remaining nested screens,
 protected workspace captures, physical Fold checks and the latest backup
 and installation journeys still need evidence.
+
+### Signed Build 106 Test Edition receipt
+
+[Developer run 49915836660](https://github.com/traynor1987/Private-gallery-/actions/runs/49915836660)
+built and independently test-signed the APK from
+`9374275e31d03a5913148f0c07a707997761c5fe`. The signed output reports
+package `uk.co.traynor.privategallery.testedition`, version code 106,
+label NovaOS Test Edition and one test signer. The effective manifest
+verified private provider authorities and excluded Android Home and
+device-wide capture roles. The build produced no production release.
+
+- [Signed Test Edition APK and receipts](https://github.com/traynor1987/Private-gallery-/actions/runs/49915836660/artifacts/17054397484)
+- APK SHA-256 `79cf285dee7d04dd5f5fb630b8e206a50ea8e31627fdab6ba61e36d058978046`
+- Test certificate SHA-256 `940b96ccee107611bf6993aa6943312da169cf96f331adb61efefa7cbe0671fc`
+
+The downloaded APK matched its CI SHA-256 receipt. A populated
+cross-edition restore and coexistence check on the owner's Fold remain
+open. See the [Test Edition guide](BUILD106_TEST_EDITION.md) for the
+rehearsal steps and Build 105 archive coverage.
