@@ -49,6 +49,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.home2.SpaceContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
@@ -74,7 +77,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 /** Adapted from recovered HomeDesktopScreen: pager, dock, gesture alternatives,
  * clock, procedural wallpapers and bounded adaptive grids. Preview data only. */
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
-@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null){
+@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null,workspaceSpace:SpaceContext?=null){
  val state=data.state
  val hidden=state.current=="hidden"
  val appearance = currentNovaAppearance()
@@ -146,6 +149,22 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    val pager=rememberPagerState(pageCount={data.profile.pages.size})
    val homePager=if(workspaceProjection==null)pager else rememberPagerState(pageCount={displayProfile.pages.size})
    val scope=rememberCoroutineScope()
+   val privateSpace=workspaceSpace?.takeIf{ it.spaceId==state.current && it.current() }
+   val privatePreference=remember(privateSpace){privateSpace?.let(::PrivateWorkspacePreference)}
+   var privateAppearance by remember(privatePreference){
+    mutableStateOf(runCatching { privatePreference?.read() }.getOrNull() ?: PrivateWorkspaceAppearance())
+   }
+   var savingAppearance by remember(privatePreference){mutableStateOf(false)}
+   var appearanceFailure by remember(privatePreference){mutableStateOf(false)}
+   val favouritePreference=remember(privateSpace){privateSpace?.takeIf{it.spaceId=="hidden"}?.let(::HiddenFavouritePhotoPreference)}
+   var favouritePhoto by remember(favouritePreference){mutableStateOf<HiddenFavouritePhotoState?>(null)}
+   LaunchedEffect(favouritePreference,screen){
+    if(favouritePreference!=null && screen in setOf("home","workspace-appearance")){
+     val loaded=withContext(Dispatchers.IO){runCatching{favouritePreference.read()}.getOrNull()}
+     if(privateSpace?.current()==true)favouritePhoto=loaded
+    }
+   }
+   val modern=privateSpace!=null && privateAppearance.layout==PrivateWorkspaceLayout.MODERN
    val currentPage=pager.currentPage.coerceIn(0,profile.pages.lastIndex)
    LaunchedEffect(profile.pages.size){if(pager.currentPage>profile.pages.lastIndex)pager.scrollToPage(profile.pages.lastIndex)}
    if(workspaceProjection!=null)LaunchedEffect(displayProfile.pages.size){
@@ -219,6 +238,8 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      }
      else->when(id){
      "home"->screen=id
+     "workspace-appearance","workspace-apps","workspace-search"->if(privateSpace?.current()==true)screen=id
+     HiddenFavouritePhotoAction.OPEN.route,HiddenFavouritePhotoAction.CHOOSE.route->if(privateSpace?.spaceId=="hidden"&&privateSpace.current())onNative(id)
      "hidden-overview"->if(hidden){screen=id}
      "downloads"->onNative(id)
      "hidden-files","hidden-downloads","hidden-tor"->if(hidden)onNative(id)
@@ -324,9 +345,68 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       if(screen !in listOf("browser","chat"))Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
        routeTransition.AnimatedContent(transitionSpec={if(widgets.reduced)androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None,androidx.compose.animation.ExitTransition.None)else androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(),androidx.compose.animation.fadeOut())}){route->
         key(route){when(route){
+         "workspace-appearance"->if(privateSpace!=null && privatePreference!=null) {
+          PrivateWorkspaceTheme(privateAppearance) {
+           PrivateWorkspaceAppearanceSettings(privateAppearance,savingAppearance,appearanceFailure,onChange={ next ->
+            if(!savingAppearance && next!=privateAppearance && privateSpace.current()){
+             savingAppearance=true;appearanceFailure=false
+             scope.launch{
+              try {
+               val saved=withContext(Dispatchers.IO){runCatching{privatePreference.save(next)}.getOrDefault(false)}
+               privateSpace.publishIfCurrent {
+                if(saved) privateAppearance=next else appearanceFailure=true
+               }
+              } finally { savingAppearance=false }
+             }
+            }
+           },onBack=goHome,favouriteControls={
+            if(favouritePreference!=null) {
+             Text("Favourite Photo",style=MaterialTheme.typography.titleMedium)
+             val currentFavourite=favouritePhoto
+             fun changeFavourite(update: () -> Boolean) {
+              if(savingAppearance || !privateSpace.current()) return
+              savingAppearance=true;appearanceFailure=false
+              scope.launch {
+               try {
+                val updated=withContext(Dispatchers.IO){
+                 runCatching{if(update())favouritePreference.read() else null}.getOrNull()
+                }
+                privateSpace.publishIfCurrent{
+                 if(updated!=null)favouritePhoto=updated else appearanceFailure=true
+                }
+               } finally { savingAppearance=false }
+              }
+             }
+             TextButton(enabled=!savingAppearance,onClick={launch(HiddenFavouritePhotoAction.CHOOSE.route)}) {
+              Text(if(currentFavourite?.photoId==null)"Choose favourite photo" else "Replace favourite photo")
+             }
+             if(currentFavourite?.photoId!=null){
+              TextButton(enabled=!savingAppearance,onClick={changeFavourite{favouritePreference.show(!currentFavourite.visible)}}) {
+               Text(if(currentFavourite.visible)"Hide shortcut" else "Show shortcut")
+              }
+              TextButton(enabled=!savingAppearance,onClick={changeFavourite{favouritePreference.remove()}}) {Text("Remove shortcut")}
+             } else if(currentFavourite?.visible==true) {
+              TextButton(enabled=!savingAppearance,onClick={changeFavourite{favouritePreference.show(false)}}) {Text("Hide shortcut")}
+             }
+            }
+           })
+          }
+         }
+         "workspace-apps","home"->if(modern && privateSpace!=null){
+          PrivateWorkspaceTheme(privateAppearance) {
+           PrivateWorkspaceDashboard(privateSpace,privateSpace.current(),route=="workspace-apps",launch,onLock,onPanic,
+            data.onSwitch.takeIf{hidden},favouritePhoto)
+          }
+         } else Home(data,displayProfile,filesDir,homePager,widgets,pool,audio,video,
+          onWidgetEdit={selectedWidget=it},onResume=resumeTab,onLaunch=launch,onSelect={if(workspaceProjection==null)selected=it},
+          onDrawer={drawer=true},onQuick={quick=true},onEdit={if(workspaceProjection==null)editing=true else screen="home-settings"})
+         "workspace-search"->if(privateSpace!=null){
+          PrivateWorkspaceTheme(privateAppearance) { AuthenticatedSpaceSearch(privateSpace, goHome, openCoreLink) }
+         }
          "home-settings"->Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag("nova-home-settings")){
           PreviewHeader("Nova Settings","Home & appearance",onBack=goHome)
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
+     if(privateSpace?.current()==true)ActionRow("Workspace appearance",Icons.Default.Palette){screen="workspace-appearance"}
      Text("Home tools",style=MaterialTheme.typography.titleMedium)
      ActionRow("Widget Centre",Icons.Default.Widgets){launch("widgets")}
 
@@ -514,12 +594,15 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
         }}
        }
       }
-      if(!drawer && (!hidden || screen=="home"))NovaEdgeHandle(data.shell){edgePanel=true}
+      val workspaceSurface=screen=="workspace-appearance" || screen=="workspace-search" || screen=="workspace-apps" ||
+       (modern && screen=="home")
+      if(!drawer && !workspaceSurface && (!hidden || screen=="home"))NovaEdgeHandle(data.shell){edgePanel=true}
       VideoMiniPlayer(video){if(permitSanctuaryRoute("video"))screen="video"}
      }
      if(audio.sound.isNotBlank())Surface(tonalElevation=3.dp){Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){Text("Calm · ${audio.sound}",Modifier.weight(1f));IconButton(onClick={if(audio.playing)audio.pause()else audio.resume()}){Icon(if(audio.playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Toggle calm sound")};TextButton(onClick={launch("mind:sounds")}){Text("Open")}}}
      if(screen!="browser")NovaMiniPlayer(pool,state.current,onResume=resumeTab)
-     if (NovaCoreApp.entries.none { it.route == screen }) {
+     if (NovaCoreApp.entries.none { it.route == screen } && screen !in setOf("workspace-appearance","workspace-apps","workspace-search") &&
+      !(modern && screen=="home")) {
       NovaNavigation(data.shell,onRecents=openRecents,onHome=goHome,onBack=goBack)
      }
     }

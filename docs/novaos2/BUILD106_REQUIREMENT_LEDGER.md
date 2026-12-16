@@ -266,3 +266,23 @@ shared pinned key. This cache excludes APKs, Gradle local build outputs,
 runner state, credentials and receipts. Exact prepared APK and plan
 verification remains mandatory. The remaining compilation overhead and
 live failed-stage recovery need measurement in an authorised run.
+
+
+## Authenticated workspace modernisation
+
+This is a Build 106 owner requirement. Keep the review of both spaces and their
+synthetic fixture captures in the protected owner interface review. Public
+directories, tutorials, release notes, notifications and search must not
+describe or expose the concealed space or its entry.
+
+| Owner requirement | Candidate implementation | Acceptance still required |
+| --- | --- | --- |
+| Modern Workspace as default | The authenticated Home host uses a NovaOS Systems-style dashboard with Private Gallery, existing collection and camera entry points, private tools and a dedicated bottom bar. Wider windows arrange the library and tools in two columns. | Verify cover, inner, rotation, split-screen and wider tablet conditions. Review nested native screens and ensure Home and Back return to their privacy-safe parent. |
+| Legacy Home and independent appearance | The workspace selector stores the choice and modern colour mode in the current encrypted SpaceContext. Legacy Home still uses its existing pager, widgets, folders, shortcuts and wallpaper storage. | Switch both ways with populated layouts on both spaces, compare retained data and reopen after process restart. Use the legacy fixture route for tests that exercise the original launcher UI. |
+| Authenticated search | The workspace search reads notes, tasks, calendar and eligible clipboard items from the captured space capability. Protected notes and sensitive clipboard entries remain excluded. This search is separate from launcher discovery. | Verify that a synthetic record from one space is unavailable in the other and on lock. Local Gallery intelligence remains in Build 107. |
+| Favourite Photo | The concealed workspace has a heart shortcut with no thumbnail. Choose or replace the reference in the existing gallery, then reopen it in the existing authenticated full-screen viewer. Workspace appearance controls hide, show or remove the reference. Only the encrypted local reference and shortcut visibility are persisted. | Verify selection and replacement, one-tap viewer entry, cancellation, a deleted or unavailable photo, lock/background, exclusion from Recents and real upgrade persistence. Confirm both appearances remain usable. |
+
+The focused encrypted-preference regression covers isolation, retirement,
+reauthentication, replacement, hide and remove. End-to-end viewer behaviour,
+the populated original-key upgrade and protected interface captures require
+their own evidence. Wave E media intelligence is unchanged.

@@ -22,6 +22,16 @@ private data class HiddenSearchResult(
 @Composable
 internal fun HiddenSpaceSearch(space: SpaceContext, onBack: () -> Unit, onOpen: (NovaCoreLink) -> Unit) {
     check(space.spaceId == "hidden")
+    AuthenticatedSpaceSearch(space, onBack, onOpen, title = "Search Hidden Space")
+}
+
+@Composable
+internal fun AuthenticatedSpaceSearch(
+    space: SpaceContext,
+    onBack: () -> Unit,
+    onOpen: (NovaCoreLink) -> Unit,
+    title: String = "Search this space",
+) {
     var query by remember(space) { mutableStateOf("") }
     var results by remember(space) { mutableStateOf<List<HiddenSearchResult>?>(null) }
     var failed by remember(space) { mutableStateOf(false) }
@@ -61,7 +71,7 @@ internal fun HiddenSpaceSearch(space: SpaceContext, onBack: () -> Unit, onOpen: 
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoreWorkspaceHeader("Search Hidden Space", enabled = true, onBack = onBack)
+        CoreWorkspaceHeader(title, enabled = true, onBack = onBack)
         WorkspaceSearch(query, { query = it.take(120) }, "Search private records", Modifier.fillMaxWidth())
         when {
             failed -> Text("Private records could not be opened.")

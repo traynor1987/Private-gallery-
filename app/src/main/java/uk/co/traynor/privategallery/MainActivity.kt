@@ -2638,7 +2638,27 @@ class MainActivity : FragmentActivity() {
     private fun homeNotice(message:String) = android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_SHORT).show()
     internal fun openHiddenDownloads() = launchHome2App("hidden-downloads")
 
+    internal fun consumeHiddenFavouritePhotoAction(): uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction? {
+        if (!retained.hidden.selected || !retained.hidden.authenticated || !retained.hidden.session.isUnlocked ||
+            hideContent || !activityResumed || route != Route.VAULT || homeVisible) return null
+        val action = uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction.fromRoute(retained.homeFeatureRoot)
+            ?: return null
+        retained.homeFeatureRoot = "VAULT"
+        return action
+    }
+
     private fun launchHome2App(id:String) {
+        if (uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction.fromRoute(id) != null) {
+            if (!retained.hidden.selected || !retained.hidden.authenticated ||
+                !retained.hidden.session.isAuthenticationCurrent(homeHiddenAuthentication) ||
+                hideContent || !activityResumed || !homeVisible || !displayPrivateHome()) return
+            retained.clearNovaNavigation()
+            retained.homeFeatureRoot = id
+            homeVisible = false
+            openNonBrowser(Route.VAULT)
+            retained.hidden.select(Route.VAULT)
+            return
+        }
         if (id == "downloads" && !retained.hidden.selected) {
             if (hideContent || !activityResumed || !session.isUnlocked || sessionKey == null) return
             standalonePrimaryVaultChrome = false

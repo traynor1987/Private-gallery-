@@ -21,6 +21,10 @@ import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.ProtectedAppShell
 import uk.co.traynor.privategallery.Route
 import uk.co.traynor.privategallery.VaultHome
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction
+import uk.co.traynor.privategallery.home2.HiddenFavouritePhotoPreference
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.HiddenSession
 import uk.co.traynor.privategallery.core.ui.AppNavigationDestination
@@ -134,6 +138,16 @@ private fun HiddenVaultContent(
     var favouriteIds by remember {mutableStateOf<Set<String>>(emptySet())}
     var route by remember {mutableStateOf(initialDestination)}
     var viewer by viewerState
+    var choosingFavourite by remember(session) { mutableStateOf(false) }
+    var proposedFavourite by remember(session) { mutableStateOf<String?>(null) }
+    var savingFavourite by remember(session) { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    fun <T> favouritePhoto(block: (HiddenFavouritePhotoPreference) -> T): T =
+        EvidenceAccess.hidden(context, session) {
+            alive.get() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        }.use { access ->
+            SpaceContext(context, access).use { space -> block(HiddenFavouritePhotoPreference(space)) }
+        }
     var viewerCollectionItem by remember {mutableStateOf<String?>(null)}
     var collections by remember {mutableStateOf<List<uk.co.traynor.privategallery.core.vault.VaultCollection>>(emptyList())}
     val close={session.lock();viewer=null;onClose()}
@@ -194,6 +208,25 @@ private fun HiddenVaultContent(
         done(if(result.isSuccess)"Hidden updated." else "Hidden update failed; encrypted records retained.")
         if(result.isSuccess){revision++;refreshFavourite()}
     }}
+    LaunchedEffect(session) {
+        when (cameraActivity?.consumeHiddenFavouritePhotoAction()) {
+            HiddenFavouritePhotoAction.CHOOSE -> choosingFavourite = true
+            HiddenFavouritePhotoAction.OPEN -> presentationRequest({
+                val reference = favouritePhoto { it.read().takeIf { saved -> saved.visible }?.photoId }
+                repository.items().singleOrNull { item -> item.id == reference && item.mimeType.startsWith("image/") }
+            }) { result ->
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    val photo = result.getOrNull()
+                    if (photo != null) {
+                        onReopened()
+                        failedViewerEntries.value = emptySet()
+                        viewer = HiddenViewerSelection(listOf(ViewerMediaEntry(photo.id, photo.mimeType)), 0)
+                    } else if (result.isSuccess) error = "Your favourite photo is unavailable. Choose another from your workspace."
+                }
+            }
+            null -> Unit
+        }
+    }
     LaunchedEffect(Unit) {request({repository.reconcile();uk.co.traynor.privategallery.core.hidden.HiddenPhoneExport(context).reconcile()}) {};refreshFavourite()}
     LaunchedEffect(pending) {
         if(pending.isNotEmpty()) {
@@ -214,6 +247,11 @@ private fun HiddenVaultContent(
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     if(error.isNotEmpty())Text(error,Modifier.padding(horizontal=12.dp),color=MaterialTheme.colorScheme.error)
+                    if (choosingFavourite) {
+                        Text("Choose a photo for your workspace", Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { cameraActivity?.returnPrivateHome() }) { Text("Cancel selection") }
+                    }
                     Box(Modifier.weight(1f)) {
                         ProtectedAppShell(selected=route,favouriteLabel=favouriteName,
                             onNavigate={destination ->
@@ -241,8 +279,14 @@ private fun HiddenVaultContent(
                                 onSetCollectionCover={id,item,done ->change({repository.setCollectionCover(id,item)},done)},
                                 onPinCollection={id,pinned,done ->change({repository.pinCollection(id,pinned)},done)},
                                 onOpenViewer={entries,_,index ->
-                                    onReopened() // An explicit fresh selection must not inherit an old preview's latch.
-                                    failedViewerEntries.value=emptySet();viewer=HiddenViewerSelection(entries,index)
+                                    if (choosingFavourite) {
+                                        val photo = entries.getOrNull(index)?.takeIf { it.mimeType.startsWith("image/") }
+                                        if (photo != null) proposedFavourite = photo.id
+                                        else error = "Choose a photo from this gallery."
+                                    } else {
+                                        onReopened() // An explicit fresh selection must not inherit an old preview's latch.
+                                        failedViewerEntries.value=emptySet();viewer=HiddenViewerSelection(entries,index)
+                                    }
                                 },modifier=Modifier.padding(padding),
                                 onLoadRecentlyDeleted={done ->presentationRequest({repository.deleteExpiredRecentlyDeleted();repository.recentlyDeleted().filter(mediaScope::includes)}) {it.onSuccess(done)}},
                                 onLoadTrashPreview={item,done ->presentationRequest({repository.preview(item.id,true)},done)},
@@ -334,6 +378,34 @@ private fun HiddenVaultContent(
             }}
             primaryCopy?.let {access -> PrimaryCopyDialog(access,
                 onClose={primaryCopy=null;revision++;refreshFavourite();error="Copy closed. Completed items remain in Hidden; Primary originals unchanged."}, onComplete={message ->primaryCopy=null;error=message;revision++;refreshFavourite()}) }
+            proposedFavourite?.let { reference ->
+                AlertDialog(
+                    onDismissRequest = { if(!savingFavourite) proposedFavourite = null },
+                    properties = androidx.compose.ui.window.DialogProperties(
+                        securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+                    title = { Text("Use this photo as your favourite?") },
+                    text = { Text("The heart in your workspace opens this photo.") },
+                    confirmButton = {
+                        TextButton(enabled = !savingFavourite, onClick = {
+                            savingFavourite = true
+                            request({
+                                check(repository.items().any { it.id == reference && it.mimeType.startsWith("image/") })
+                                check(favouritePhoto { it.choose(reference) })
+                            }) { result ->
+                                savingFavourite = false
+                                proposedFavourite = null
+                                if (result.isSuccess) {
+                                    choosingFavourite = false
+                                    cameraActivity?.returnPrivateHome()
+                                }
+                            }
+                        }) { Text("Set favourite photo") }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !savingFavourite, onClick = { proposedFavourite = null }) { Text("Cancel") }
+                    },
+                )
+            }
             viewerCollectionItem?.let {id ->HiddenCollectionChoiceDialog(collections,
                 onChoose={collectionId ->change({repository.addItemsToCollection(collectionId,listOf(id))}) {viewerCollectionItem=null}},
                 onDismiss={viewerCollectionItem=null})}
