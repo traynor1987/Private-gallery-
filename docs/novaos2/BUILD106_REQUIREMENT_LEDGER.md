@@ -174,3 +174,20 @@ The next candidate work adds a full-screen transfer view within Updates & About.
 ### Discover NovaOS
 
 NovaOS Systems → Discover NovaOS opens What’s New, Upcoming, Tutorials, Version history, Test Centre and Known issues. The Test Centre contains the 50 original physical checks and saves per-build owner Pass, Fail or Skip results on device. Its diagnostic preview copies only the build number, public check labels and owner-entered results after explicit confirmation. Device and interface review remain pending. Signed roadmap metadata and post-install discovery remain open.
+
+## Continued implementation and verification
+
+The preserved [9bec3438 Build 106 run](https://github.com/traynor1987/Private-gallery-/actions/runs/49876007623) passed debug lint, focused JVM checks, 74 Android emulator checks, release lint and unsigned assembly. Its [developer unsigned archive](https://github.com/traynor1987/Private-gallery-/actions/runs/49876007623/artifacts/17038945859) and [focused emulator evidence](https://github.com/traynor1987/Private-gallery-/actions/runs/49876007623/artifacts/17039281596) remain bound to that source and run.
+
+The original master Markdown was recovered directly from the owner’s saved files on resumption. The earlier pasted specification and this ledger remain inputs to the acceptance crosswalk. Each entry below is a source implementation result. Owner Fold results in the physical table remain pending for Build 106.
+
+| Workstream and owner check | Implementation | Evidence still needed |
+| --- | --- | --- |
+| A/F · 33 | Intelligence carries the chosen Briefing, Ask Nova or Insights destination in an allowlisted launcher action through the existing Primary authentication flow. Chat input and history do not travel with the request. Added Android routing and initial-state checks. | Enter from each tab, unlock, leave and reopen on both Fold displays. |
+| A/F · 34–35 | Android Calendar visibility stays enabled when switching dates or time zones in the same foreground workspace. Leaving the foreground clears the opt-in. Each date refreshes the authorised provider rows. | Confirm calendar permission prompts, foreground date changes and clear-on-background on the Fold. Layout/grid integration remains open. |
+| A · 45–48 | A standalone core app can reopen after task recreation using only its allowlisted destination and existing fresh authentication checks. Cross-app links retain an in-memory return path. Both Back controls use the same close logic. | Recreate activities, use Recents and Home separately, exercise linked Calendar/Tasks/Notes paths, and verify scroll restoration. |
+| D/E · 21, 25 | Privacy Dashboard displays the configured lock-screen alert policy and opens Android notification settings. Guardian sender-only alerts omit body and assessment details when built. Added an API 37 policy regression. | Compare locked and unlocked alerts and sensitive-content restrictions on Samsung. Verify trusted histories, separate profiles, and branding independently. |
+| H · Updater | A one-time welcome is eligible only when Android reports exactly the build recorded for installer handover. From normal Home it links to What’s New. Added exact-target checks for skipped, cancelled and successful version outcomes. | Exercise Android package replacement, reopening from Home and dismissal on both displays in the protected rehearsal. |
+| I · Build and release latency | The credential-free release-variant job prepares pinned Android 17 and build tools without installing an emulator. Debug preview and certification setup continue to require their original emulator inputs. A local SDK Manager fixture passed. | Compare clean and warm developer runs. Certification shard imbalance, recompilation and exact-source evidence reuse remain open. |
+
+The [first continuation workflow](https://github.com/traynor1987/Private-gallery-/actions/runs/49884686484) checks the tab, Calendar and release-preview changes. Later candidate changes require exact-source verification. Full certification, independent review and the protected populated upgrade rehearsal remain behind their owner approval gates.
