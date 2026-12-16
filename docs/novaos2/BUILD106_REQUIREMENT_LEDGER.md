@@ -166,3 +166,7 @@ The [unsigned developer preview job](https://github.com/traynor1987/Private-gall
 | Build 106 first candidate | 9m 22s | 10m 47s, with debug JVM and Android work in a parallel job |
 
 The two jobs used different source and runners. This establishes when release-variant feedback arrived. A same-input rerun is still needed to measure cache savings, and the newer follow-up requires its own release-variant result.
+
+### Premium update preview
+
+The next candidate work adds a full-screen transfer view within Updates & About. It uses the existing bytes, total, measured rate and verified transfer phase, with circular progress and an ETA when enough data is available. The verified file waits for an explicit continue action before NovaOS opens Android's installer. Existing package, build, original signer and download verification are retained. The post-install welcome and Discover links are still open. Run the API 37 interface check and rehearse the actual populated install before asking for owner acceptance.
