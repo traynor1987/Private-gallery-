@@ -141,3 +141,17 @@ The final successful [Build 105 certification](https://github.com/traynor1987/Pr
 The existing planner balances test and fixture estimates. Rebalance using runner and fixture timing after proving output equivalence. Replacing the shard's first Gradle-connected invocation requires the same packaged APKs, emulator and fixtures, exact class-and-method inventory, raw JUnit and diagnostic outputs, cleanup proofs, and retained input/output hashes. No change to the certification runner or production admissions has been applied.
 
 The [Build 106 development run](https://github.com/traynor1987/Private-gallery-/actions/runs/49872057857) measures the focused debug job and its parallel release-variant preview. Record completed times and same-input warm-cache observations before claiming savings.
+
+## Follow-up development and navigation evidence
+
+The [targeted follow-up run](https://github.com/traynor1987/Private-gallery-/actions/runs/49873824110) covers the two restored Wave D surfaces, Health Connect entry and Christmas preference migration. This run uses the same API 37 development toolchain. Its release-preview job is intentionally gated to the main development branch.
+
+| Area | Source-confirmed navigation | Physical check still required |
+| --- | --- | --- |
+| Lock Screen Studio | Home → Launcher settings → NovaOS systems → Lock Screen Studio | On cover and inner displays preview the clock and widgets, then apply a wallpaper only after confirmation. Confirm Android's lock screen separately. |
+| Privacy Dashboard | Home → Launcher settings → NovaOS systems → Privacy Dashboard | Compare app permission grants with Android settings. Verify the copy action exports only the redacted status and masks the clipboard preview. |
+| Health Connect | Home → Launcher settings → NovaOS systems → Nova Health & Mind → Open Health Connect → unlock Primary | Select one metric, deny it once, then explicitly grant read access and verify the displayed value against Health Connect. The existing path under Open Health & Mind → Data & sources remains available. |
+| Christmas Edition | Home → Launcher settings → NovaOS systems → Themes Studio → Christmas palette | Choose a palette and optional snowfall intensity, preview cover and inner, and apply the theme. Test reduced motion, battery saver, fold/unfold, and returning to Home from another app. Set Christmas palette to Off and verify the previous wallpaper and workspace are restored. |
+| App search | Home → Search apps | With both official YouTube apps installed, test `you`, `yt` and `YouTube Music`. Repeat under Sanctuary to confirm the existing rules still decide which apps can appear or open. |
+
+The Home Integration job on the follow-up branch now reuses pinned dependency seeding and bounded HTTP 429 recovery from the verified preview workflow. The timing effect and historical protected-scope mismatch on main remain open.
