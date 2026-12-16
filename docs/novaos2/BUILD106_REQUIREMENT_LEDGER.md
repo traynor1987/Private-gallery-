@@ -365,3 +365,21 @@ The downloaded APK matched its CI SHA-256 receipt. A populated
 cross-edition restore and coexistence check on the owner's Fold remain
 open. See the [Test Edition guide](BUILD106_TEST_EDITION.md) for the
 rehearsal steps and Build 105 archive coverage.
+
+### Follow-up Android regressions
+
+The [16c9cdc5 focused run](https://github.com/traynor1987/Private-gallery-/actions/runs/49913195917)
+passed the release lint and unsigned assembly job. Its Android job passed 82
+of 84 cases, including the Classic Lock Screen Studio and Desktop evidence
+fixes. It retained 65 emulator captures. The two failures were an invalid
+one-app folder in the synthetic replacement archive and scroll overflow on
+the compact cover Driving dashboard. Build 106 physical acceptance remains
+open.
+
+The [replacement archive regression](https://github.com/traynor1987/Private-gallery-/actions/runs/49914800974)
+now verifies that a valid two-app folder persisted on the source before
+exporting. The [compact Driving follow-up](https://github.com/traynor1987/Private-gallery-/actions/runs/49920274126)
+places the parked-only GPS permission action in the speed card on compact
+portrait displays. Both follow-ups require completed exact-source results.
+The Driving follow-up is later than the delivered Test Edition APK and
+does not change the portable archive reader or restore implementation.
