@@ -47,6 +47,8 @@ import uk.co.traynor.privategallery.home2.calendarDayWindow
 import uk.co.traynor.privategallery.home2.novaFileShareIntent
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
+import uk.co.traynor.privategallery.launcher.GuardianAlertLockScreen
+import uk.co.traynor.privategallery.launcher.allowsGuardianAlertBody
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
@@ -79,6 +81,12 @@ class NovaUtilitiesApi37Test {
         assertFalse(policy.confirmedWelcome(106, 105))
         assertFalse(policy.confirmedWelcome(106, 107))
         assertTrue(policy.confirmedWelcome(106, 106))
+    }
+
+    @Test fun senderOnlyGuardianAlertsCannotCarryMessageBodies() {
+        assertFalse(GuardianAlertLockScreen.SENDER.allowsGuardianAlertBody())
+        assertTrue(GuardianAlertLockScreen.HIDDEN.allowsGuardianAlertBody())
+        assertTrue(GuardianAlertLockScreen.FOLLOW.allowsGuardianAlertBody())
     }
 
     @Test fun coverUtilityCardsDispatchExistingEntry() {

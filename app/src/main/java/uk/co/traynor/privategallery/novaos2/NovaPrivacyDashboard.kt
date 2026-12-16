@@ -48,6 +48,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 
 private fun readNovaPrivacy(context: Context): NovaPrivacySnapshot {
     fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
@@ -80,6 +81,7 @@ private fun readNovaPrivacy(context: Context): NovaPrivacySnapshot {
         manualCloudConsent = status { CloudTeacherStore(context).enabled() },
         backupSchedule = runCatching { BackupSchedule.status(context) }.getOrDefault("Schedule unavailable"),
         storage = storage,
+        lockScreenNotifications = GuardianSafeNotifications.lockScreen(context).label,
     )
 }
 
@@ -122,6 +124,8 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
             NovaPrivacyRow("Location", snapshot?.location?.label)
             NovaPrivacyRow("Contacts", snapshot?.contacts?.label)
             NovaPrivacyRow("Post notifications", snapshot?.notifications?.label)
+            NovaPrivacyRow("NovaOS lock-screen notification policy", snapshot?.lockScreenNotifications)
+            PrivacySettingsButton("Open NovaOS notification settings", Settings.ACTION_APP_NOTIFICATION_SETTINGS, onSettings)
             Text("Android’s privacy dashboard shows recent camera, microphone and location access across apps.",
                 style = MaterialTheme.typography.bodySmall)
             PrivacySettingsButton("Open Android privacy settings", Settings.ACTION_PRIVACY_SETTINGS, onSettings)

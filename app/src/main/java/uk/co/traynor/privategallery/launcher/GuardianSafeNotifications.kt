@@ -307,7 +307,7 @@ internal object GuardianSafeNotifications {
         val optedIn = allowPreview && previewsEnabled(context, mode)
         val eligible = source != "Phone Messages" && row.section == GuardianInboxSection.READY &&
             row.ownerLabel != GuardianAssessment.UPSETTING
-        val preview = if (optedIn && eligible && kind == GuardianNoticeKind.LOW &&
+        val preview = if (lockScreen.allowsGuardianAlertBody() && optedIn && eligible && kind == GuardianNoticeKind.LOW &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).refresh() == null) {
             runCatching { whatsUpPreview(context, store, row, mode) }.getOrNull()
         } else null
@@ -328,11 +328,15 @@ internal object GuardianSafeNotifications {
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Nova Guardian")
             .setContentText(icon + text)
-            .setStyle(Notification.BigTextStyle().bigText("$icon$text\n${kind.title}\n" +
-                (preview ?: if (kind == GuardianNoticeKind.LOW ||
-                    kind == GuardianNoticeKind.UNCERTAIN && row.section != GuardianInboxSection.COOLING)
-                    "New message · open $openLabel to read."
-                    else "Message protected until Guardian review.")))
+            .apply {
+                if (lockScreen.allowsGuardianAlertBody()) {
+                    setStyle(Notification.BigTextStyle().bigText("$icon$text\n${kind.title}\n" +
+                        (preview ?: if (kind == GuardianNoticeKind.LOW ||
+                            kind == GuardianNoticeKind.UNCERTAIN && row.section != GuardianInboxSection.COOLING)
+                            "New message · open $openLabel to read."
+                            else "Message protected until Guardian review.")))
+                }
+            }
             .applyGuardianAlertPolicy(retention(context), lockScreen, publicVersion)
             .setLocalOnly(true)
             .setOnlyAlertOnce(true)
@@ -353,6 +357,10 @@ internal object GuardianSafeNotifications {
     }
 }
 
+
+// Android may display the main version of a PRIVATE notification when the owner allows all
+// lock-screen notifications. Sender-only therefore omits the message body at construction.
+internal fun GuardianAlertLockScreen.allowsGuardianAlertBody(): Boolean = this != GuardianAlertLockScreen.SENDER
 
 internal fun Notification.Builder.applyGuardianAlertPolicy(
     retention: GuardianAlertRetention,

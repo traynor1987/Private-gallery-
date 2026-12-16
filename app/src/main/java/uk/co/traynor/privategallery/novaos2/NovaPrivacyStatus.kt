@@ -67,6 +67,7 @@ internal data class NovaPrivacySnapshot(
     val manualCloudConsent: NovaPrivacyAccess,
     val backupSchedule: String,
     val storage: NovaPrivacyStorage?,
+    val lockScreenNotifications: String? = null,
 )
 
 internal data class NovaPrivacyStorage(val appDataBytes: Long, val cacheBytes: Long)
