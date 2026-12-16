@@ -126,7 +126,7 @@ jobs:
           key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
       - name: Prepare pinned Android 17 release-variant inputs
         run: |
-          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
+          bash .github/scripts/prepare_build100_api37_sdk.sh --release-preview
           bash scripts/prime_gradle95_ci.sh
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
