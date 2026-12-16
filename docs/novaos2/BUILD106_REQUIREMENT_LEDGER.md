@@ -191,3 +191,23 @@ The original master Markdown was recovered directly from the owner’s saved fil
 | I · Build and release latency | The credential-free release-variant job prepares pinned Android 17 and build tools without installing an emulator. Debug preview and certification setup continue to require their original emulator inputs. A local SDK Manager fixture passed. | Compare clean and warm developer runs. Certification shard imbalance, recompilation and exact-source evidence reuse remain open. |
 
 The [first continuation workflow](https://github.com/traynor1987/Private-gallery-/actions/runs/49884686484) checks the tab, Calendar and release-preview changes. Later candidate changes require exact-source verification. Full certification, independent review and the protected populated upgrade rehearsal remain behind their owner approval gates.
+
+### Workstream I continuation measurements
+
+The release-variant job for [0339fc05](https://github.com/traynor1987/Private-gallery-/actions/runs/49884686484/job/153729338558) passed, restored the same Gradle dependency key that missed on [9bec3438](https://github.com/traynor1987/Private-gallery-/actions/runs/49876007623/job/153706992514), and used the compile-only Android SDK mode.
+
+| Release-preview observation | Cold 9bec3438 | Warm continuation |
+| --- | --- | --- |
+| Gradle dependency import | Cache miss | Exact key hit |
+| Pinned SDK and Gradle setup | Approximately 1m 24s | Approximately 51s |
+| Release lint and unsigned assembly | 13m 52s | 9m 21s |
+
+Both runs used different source and fresh runners. The change in SDK setup removed emulator installation from the release variant. The comparison measures observed job behaviour rather than an isolated cache effect. No certification workflow ran.
+
+### Interface review checkpoint
+
+[Baseline interface review](https://chatgpt.com/library?file_id=libfile_fde3_f-2c37172a80ac8191b7d701d41c8188b1_e052ec8e72748191b06dda406731f0b5&account_id=personal) contains the 44 fictional screenshots from the preserved 9bec3438 evidence, grouped by surface and emulated display. The newest [candidate verification](https://github.com/traynor1987/Private-gallery-/actions/runs/49886819580) includes separate Christmas Home and Discover captures. The full both-theme, both-display nested interface review still needs coverage from the new source and the physical Fold.
+
+### Production messaging audit
+
+The Android default-SMS qualification components and permissions are in the debug manifest. `NativeMessagingRole.pilotAvailable()` also requires the prototype application ID, an emulator fingerprint/model, a telephony feature and the debug entry activity. The passing debug role tests therefore leave production eligibility open. A production admission change needs verification of manifest eligibility, owner consent, existing Google Messages hand-back, real carrier SMS/MMS and protected-draft behaviour. The Samsung Friends capture logic relies on observed secondary-profile notification callbacks and validated profile identity. If the Fold supplies none, it reports that condition without substituting Main or bypassing Android isolation.
