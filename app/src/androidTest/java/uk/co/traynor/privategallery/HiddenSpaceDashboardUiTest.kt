@@ -1,6 +1,18 @@
 package uk.co.traynor.privategallery
 
 import android.view.WindowManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.core.hidden.HiddenRepository
+import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.home2.HiddenFavouritePhotoPreference
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
+import uk.co.traynor.privategallery.home2.PrivateWorkspacePreference
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -40,6 +52,72 @@ class HiddenSpaceDashboardUiTest {
         } finally {
             compose.runOnIdle {
                 check(preferences.setAllowed(previousCapture))
+                activity.panicExit()
+            }
+        }
+    }
+
+    @Test fun modernWorkspaceHeartPicksAndReopensTheProtectedViewer() {
+        val activity = compose.activity
+        check(activity.packageName.endsWith(".hiddenprototype"))
+        val state = ViewModelProvider(activity)[ProtectedSessionState::class.java]
+        val screenshot = ScreenPrivacyPreference(activity)
+        val allowBefore = screenshot.isAllowed
+        val fileName = "fixture-favourite-${UUID.randomUUID()}.png"
+        var imported: String? = null
+        fun visible(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.runOnIdle {
+                check(screenshot.setAllowed(false))
+                openHiddenSpaceFixtureDashboard(activity, state, modern = true)
+                val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                val bytes = try {
+                    image.eraseColor(Color.MAGENTA)
+                    ByteArrayOutputStream().use { stream ->
+                        check(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                        stream.toByteArray()
+                    }
+                } finally { image.recycle() }
+                try {
+                    imported = HiddenRepository(activity, state.hidden.session)
+                        .importMedia(fileName, "image/png", ByteArrayInputStream(bytes)).id
+                } finally { bytes.fill(0) }
+                EvidenceAccess.hidden(activity, state.hidden.session) { true }.use { access ->
+                    SpaceContext(activity, access).use { space ->
+                        val shortcut = HiddenFavouritePhotoPreference(space)
+                        assertTrue(shortcut.remove())
+                        assertTrue(shortcut.show(true))
+                    }
+                }
+            }
+            compose.waitUntil(15_000) { visible("hidden-favourite-photo") }
+            compose.onNodeWithContentDescription(fileName).assertDoesNotExist()
+            compose.onNodeWithTag("hidden-favourite-photo").performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription(fileName).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription(fileName).performClick()
+            compose.onNodeWithText("Set favourite photo").performClick()
+            compose.waitUntil(15_000) { visible("hidden-favourite-photo") }
+            compose.onNodeWithTag("hidden-favourite-photo").performClick()
+            compose.waitUntil(15_000) { visible("viewer-image") }
+            compose.onNodeWithTag("viewer-image").assertIsDisplayed()
+            compose.runOnIdle {
+                assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.waitUntil(15_000) { visible("hidden-favourite-photo") }
+            compose.onNodeWithContentDescription(fileName).assertDoesNotExist()
+        } finally {
+            compose.runOnIdle {
+                if (state.hidden.session.isUnlocked) {
+                    val repository = HiddenRepository(activity, state.hidden.session)
+                    imported?.let { id -> repository.trash(listOf(id)); repository.deletePermanently(id) }
+                    EvidenceAccess.hidden(activity, state.hidden.session) { true }.use { access ->
+                        SpaceContext(activity, access).use { HiddenFavouritePhotoPreference(it).remove() }
+                    }
+                }
+                check(screenshot.setAllowed(allowBefore))
                 activity.panicExit()
             }
         }
@@ -121,10 +199,16 @@ class HiddenSpaceDashboardUiTest {
     }
 }
 
-internal fun openHiddenSpaceFixtureDashboard(activity: MainActivity, state: ProtectedSessionState) {
+internal fun openHiddenSpaceFixtureDashboard(activity: MainActivity, state: ProtectedSessionState, modern: Boolean = false) {
     state.session.lock()
     state.key = null
     assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(), ByteArray(32) { HIDDEN_HOME_TEST_KEY_BYTE }))
+    EvidenceAccess.hidden(activity, state.hidden.session) { true }.use { access ->
+        SpaceContext(activity, access).use { space ->
+            val layout = if (modern) PrivateWorkspaceLayout.MODERN else PrivateWorkspaceLayout.LEGACY
+            check(PrivateWorkspacePreference(space).save(PrivateWorkspaceAppearance(layout)))
+        }
+    }
     state.hidden.select(Route.VAULT)
     state.hidden.authenticated = true
     state.homeVisible = true

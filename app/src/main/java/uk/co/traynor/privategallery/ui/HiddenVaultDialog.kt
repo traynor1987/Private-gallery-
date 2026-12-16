@@ -139,6 +139,7 @@ private fun HiddenVaultContent(
     var route by remember {mutableStateOf(initialDestination)}
     var viewer by viewerState
     var choosingFavourite by remember(session) { mutableStateOf(false) }
+    var fromFavouriteShortcut by remember(session) { mutableStateOf(false) }
     var proposedFavourite by remember(session) { mutableStateOf<String?>(null) }
     var savingFavourite by remember(session) { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -220,6 +221,7 @@ private fun HiddenVaultContent(
                     if (photo != null) {
                         onReopened()
                         failedViewerEntries.value = emptySet()
+                        fromFavouriteShortcut = true
                         viewer = HiddenViewerSelection(listOf(ViewerMediaEntry(photo.id, photo.mimeType)), 0)
                     } else if (result.isSuccess) error = "Your favourite photo is unavailable. Choose another from your workspace."
                 }
@@ -332,7 +334,13 @@ private fun HiddenVaultContent(
                                 },
                             )}
                         }
-                        viewer?.let {view ->FullscreenMediaViewer(view.first,MediaViewerSource.VAULT,view.second,onClose={viewer=null},
+                        viewer?.let {view ->FullscreenMediaViewer(view.first,MediaViewerSource.VAULT,view.second,onClose={
+                            viewer=null
+                            if(fromFavouriteShortcut) {
+                                fromFavouriteShortcut=false
+                                cameraActivity?.returnPrivateHome()
+                            }
+                        },
                             initiallyConcealed=requireReopen,
                             onPrivacyConcealed={view.second=it},
                             initialFailedEntries=failedViewerEntries.value,
