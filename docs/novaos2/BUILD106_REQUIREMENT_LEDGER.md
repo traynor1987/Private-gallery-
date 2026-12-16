@@ -1,0 +1,113 @@
+# NovaOS Build 106 requirement and acceptance ledger
+
+Owner specification dated 16 December 2026, received as text after the original attachment failed to load. Build 106 targets NovaOS 2.5.0, package `uk.co.traynor.privategallery`, Android 17 / API 37 and Samsung Galaxy Z Fold.
+
+## Source and release evidence
+
+- [Build 105 release merge](https://github.com/traynor1987/Private-gallery-/commit/3efedd66dcf23c4e96c80fab0ae64397b521fa88), [PR #128](https://github.com/traynor1987/Private-gallery-/pull/128), [final candidate with the lint correction](https://github.com/traynor1987/Private-gallery-/commit/c5ad56aa487650bb0aa2b27d5652637da00d10c3) and [Build 105 source crosswalk](https://github.com/traynor1987/Private-gallery-/blob/3efedd66dcf23c4e96c80fab0ae64397b521fa88/docs/novaos2/BUILD105_SPECIFICATION_CROSSWALK.md). Publication receipt and updater asset authentication still require independent recovery.
+- The recovered [Wave D branch](https://github.com/traynor1987/Private-gallery-/tree/127def566fce82e8d4f01ae3b3cbab6e5ea17866) includes Lock Screen Studio and Privacy Dashboard implementations, models and tests. Its comparison with Build 105 has 14 branch-only commits and 294 Build 105-side commits. Review the branch delta and integrate individual features against the new baseline.
+- [Issue #129](https://github.com/traynor1987/Private-gallery-/issues/129) records credential-free release lint/unsigned assembly and independently reviewed certification evidence reuse. Debug lint is an earlier developer check. Both release-variant checks remain due.
+- Historical records use “remaining 19 development requests” for an AI request allowance. The original individual backlog entries remain unverified. Preserve the allowance, the Build 105 crosswalk items 1–19, and every named historical item below as separate records. The matching counts alone do not establish identity. No production provider calls were made for this reconciliation.
+
+## Build 105 physical baseline and Build 106 retest
+
+The baseline is owner-reported or screenshot-supported. All tests still require retest on the Build 106 candidate. Native SMS role and capture failed, Samsung Dual Messenger failed, Messenger capture worked, courier apps repeatedly asked for parked confirmation, lower Control Centre panels and the updater needed refinement.
+
+| Test | Area | Build 105 owner result | Build 106 retest |
+| --- | --- | --- | --- |
+| 1 | Main WhatsApp capture | Pass | Pending |
+| 2 | Notification fingerprint unlock | Pass | Pending |
+| 3 | AI provider selector | Pass, three choices | Pending |
+| 4 | Production Nova Brain and gateway | Failed, requested token and showed historical staging status, gateway unconfigured | Pending |
+| 5 | Behaviour Insights | Feature not found on device | Pending |
+| 6 | Nova Lens | Partial, temporary gesture worked, entry hard to find | Pending |
+| 7 | Health Connect | Feature not found on device | Pending |
+| 8 | Storage Intelligence | Functional, visual refinement pending | Pending |
+| 9 | Swipe down | Partial, opened Controls instead of Notifications | Pending |
+| 10 | Icon placement | Top row passed, vertical scrolling and bottom clipping failed | Pending |
+| 11 | YouTube Music widget | Live resize passed, 4×1 title and artist absent | Pending |
+| 12 | Sanctuary early exit | Failed, phrase only | Pending |
+| 13 | Sanctuary blocking | Pass, restricted Home apps hidden, approved apps and Home unobstructed | Pending |
+| 14 | Sanctuary expiry | Pass, normal Home and apps restored | Pending |
+| 15 | Desktop activation | Pass, inner Control Centre icon obstructed by cutout | Pending |
+| 16 | Desktop icon movement | Failed | Pending |
+| 17 | Desktop exit and restoration | Pass | Pending |
+| 18 | App search | Partial, inconsistent YouTube query aliases and ranking | Pending |
+| 19 | Trusted contact history | Partial, apparent 20 November cutoff, cause unverified | Pending |
+| 20 | Conversation identity | Failed, two Main entries for Minhaz with different trust states | Pending |
+| 21 | Notification routing and previews | Routing passed, trusted text absent, parent-app icon shown | Pending |
+| 22 | Default Conversations view | Pass | Pending |
+| 23 | What's Up Nova Mode | UI visible, assistant route failed | Pending |
+| 24 | Message selection | Long press failed, alternative entry unverified | Pending |
+| 25 | Screenshot protection | Pass | Pending |
+| 26 | App Usage | Functional, visual refinement pending | Pending |
+| 27 | Fold layout isolation | Initial observation superseded by test 50 | Pending |
+| 28 | Fold icon movement | Both layouts changed with separate layouts disabled, expected shared mode | Pending |
+| 29 | Driving Mode landscape | Pass | Pending |
+| 30 | Working Mode | Basic settings only in the tested flow | Pending |
+| 31 | Daily briefing | Local status displayed, basic content | Pending |
+| 32 | Insights | Repeated briefing and basic Guardian counts, behaviour meter absent | Pending |
+| 33 | Private briefing | Unlock passed, selected tab reset | Pending |
+| 34 | Calendar | Initially empty, unfinished UI | Pending |
+| 35 | Android Calendar integration | Android events appeared with contradictory empty state | Pending |
+| 36 | Tasks | Creation and save demonstrated, reopen persistence unconfirmed | Pending |
+| 37 | Notes | Creation and save demonstrated, prototype UI | Pending |
+| 38 | Files | Very limited functionality | Pending |
+| 39 | Contacts | Functional, visual refinement pending | Pending |
+| 40 | Clipboard | Functional, visual refinement pending | Pending |
+| 41 | Share Hub | Very limited functionality | Pending |
+| 42 | Health & Mind | Owner reported missing features | Pending |
+| 43 | Health feature inventory | Provisionally unconfirmed, reconcile source and Fold | Pending |
+| 44 | Themes | One4Home-style gallery requested, theme consistency unverified | Pending |
+| 45 | Recents utility resume | Failed, resumed Home | Pending |
+| 46 | App reopen | Returned Home, distinguish task resume from explicit Home launch | Pending |
+| 47 | Android back from Calendar | Returned directly Home | Pending |
+| 48 | Internal back and scroll restoration | Returned directly Home, scroll restoration unreached | Pending |
+| 49 | Launcher Settings | Inconsistent legacy components | Pending |
+| 50 | Separate Fold layouts enabled | Pass, inner started empty and cover layout retained | Pending |
+
+## Requirement crosswalk
+
+| Workstream | Requirement | Build 105 evidence and current status |
+| --- | --- | --- |
+| A | Sanctuary PIN, phrase and hold, emergency access, expiry and block policy | Existing implementation has optional PIN/hold preferences, explaining test 12. Preserve tests 13–14, unobstructed approved apps, and device-credential recovery. Physical retest required. Normal Gaming duration needs owner confirmation. |
+| A | Utility task resume, Android and internal back, parent/scroll/tab restoration, secure drafts and authentication | Confirmed owner failures 33 and 45–48. Investigate task recreation and split-screen or pop-up support on Fold. |
+| A | Upgrade, protected records, account separation, screenshot flags and Hidden Space secrecy | Screenshot protection passed test 25. All populated migrations and original-key rehearsal deferred to the prescribed gates. |
+| B | Universal NovaOS Systems Premium components with Classic alternative | Partial shared theme; owner failed consistency in 49. Inventory every application, setting, submenu, dialog and control, then gather both-theme evidence. |
+| C | Home workspace, landscape, dock, insets, safe migration and desktop cutout | Tests 10 and 15 identify defects. Preserve intentional gaps, cover and inner layouts. |
+| C | Fold layout setup and backup/restore | Separate layouts already work in test 50. Improve explicit copy/blank/tablet setup and versioned layout export/import with a confirmation preview. Review existing portable schema first. |
+| C | Widget Centre, stacks, movable system widgets and YouTube Music | Resize works. Provider rendering incomplete in test 11. Verify rendered sizes and provider metadata, build supported widget gallery and stacks, and use real battery, Wi-Fi, signal, Bluetooth and weather data. |
+| C | App badges and universal search | Ranking defect in test 18. Scope badges, aliases, public and opted-in search to authorised data. Preserve Sanctuary and Hidden Space filtering. |
+| D | Lock Screen Studio | Historical implementation recovered; integration and Fold previews pending. Review wallpapers, clocks, widgets and shortcuts within Android keyguard limits. |
+| D | App Lock | Verify existing native and NovaOS app protection before implementing explicit per-app PIN/fingerprint and relock. Third-party enforcement and previews are platform-sensitive. |
+| D | Privacy Dashboard and notification privacy | Historical branch implementation recovered. Verify grant versus activity signals, recommendations, supported Sanctuary status, sender-only/concealed previews and real lock-screen behaviour. |
+| D | Themes Studio and Christmas Edition | Test 44 requests visual gallery. Audit existing themes, previews, icon packs and wallpaper picker. Cover both displays, saved themes, palettes, optional snowfall levels, reduced motion, battery saver and preserving icons/widgets/layout. |
+| E | Nova Brain, OpenAI gateway, Local-only | Selector works. Production Brain authentication and live turns failed; gateway deployment/configuration outstanding. Keep local assistance, consent, accounting and explicit selection. |
+| E | SMS/MMS and RCS | Build 105 crosswalk records debug role prototype and carrier acceptance pending. Verify production manifest, notification capture independently of role, role hand-back and Fold carrier functionality. Native RCS is platform-limited. |
+| E | Samsung Dual Messenger, groups and existing capture | Main and Messenger worked, Samsung Friends capture failed. Verify live profile visibility, group handling, independent routing and safe cancellation. |
+| E | Identity migration, historical reveal, previews and branding | Tests 19–21. Recover identity evidence before reconciling records. Preserve holds and account-specific trust. Check Android-controlled icon surfaces. |
+| E | Guardian, Behaviour Insights and message analyses | Source crosswalk records selected/date-range analysis and Behaviour Insights scope. Device could not find insights or use long-press. Verify patterns, uncertainty and counts, local-first concealment explanations, selection, reply drafts, consent and actual end-to-end analysis. |
+| F | Working data, Nova Intelligence, and Health & Mind | Briefing/Insights basic, tab reset. Verify calendar, tasks, shifts, weather and goals independently. Audit mood, CBT, journal, sleep, activity, weight, trends and Health Connect. Health Connect source crosswalk and device visibility differ. |
+| F | Calendar, Tasks and Notes | Existing core apps need tested Calendar empty state, Android visibility/grid and integration, recurrence and reminders, notebook and draft workflow, attachments and safe size limits. |
+| F | Nova Files, Contacts, Clipboard and Share Hub | Existing limited integrations. Expand within scoped storage and consent with usable search, previews, favourites, editing, attachments and explicit handoffs. |
+| F | Storage Intelligence, App Usage and Nova Lens | Existing utilities need functional review and Premium presentation. Retest real storage accuracy, safe cleanup, charts and authorised usage statistics. Add discoverable temporary/persistent magnification within Android limits. |
+| G | Driving Mode and Speed Buddy | Landscape passed. Fix repeated parked confirmations, real driving/parked evidence, speed/voice consistency, online fallback, courier background services and safe Phone use. |
+| G | Working and Desktop Mode | Existing basic Working settings and successful Desktop activation/exit. Verify shift-tracker integration, develop shift dashboard, desktop placement/workspaces/taskbar and scoped widget support. |
+| G | Media, floating video and Control Centre | Audit supported media sessions and PiP, continuity and controls. Preserve Control Centre top, support Notifications/Controls switch and lower-panel improvements within Android gesture limits. |
+| H | Systems directory and Discover | Existing Systems is the visual reference. Add searchable public feature directory, What's New, Upcoming status, tutorials, version history, Test Centre, known issues and redacted opt-in diagnostics. Keep Wave E provisional and Hidden Space undiscoverable. |
+| H | Premium updater and post-install welcome | Existing basic updater and archive review. Need real progress/speed/ETA when available, verification, error/cancel/retry, Android handover, confirmed-version welcome and original-key integrity. |
+| I | Latency, CI caching, lint, shards, receipts and recovery | Initial read-only focused workflow change adds debug lint and an exact-key development dependency cache. Audit release lint, reusable artifacts and timed shard balance before certification. |
+| Historical | Nova Store, Nova Arcade, Nova Browser V1, App Mode, intelligent folders, wallpaper picker, background audio, internal lock, Evidence Locker learning | Named recovery inventory. Inspect each current implementation and branch history. Tor expansion remains excluded. |
+| Release | Verification, interface PDF, tutorials, release notes and owner gates | Pending. Full certification requires focused owner acceptance, then exact-source eight-shard and combined unsigned verification, independent review and protected rehearsal. Production requires explicit final approval. |
+
+## Initial CI measurements
+
+| Build 105 reference | Observed runner time | Finding |
+| --- | --- | --- |
+| [Focused job](https://github.com/traynor1987/Private-gallery-/actions/runs/49337280796/job/151822435092) | 13m 59s overall, 5m 35s Gradle | Dependency cache miss |
+| [Security preparation](https://github.com/traynor1987/Private-gallery-/actions/runs/49396412520/job/152084487311) | 16m 43s overall, 11m 42s Gradle | Dependency cache miss, prepare/host work on the critical path |
+| [Shard 8](https://github.com/traynor1987/Private-gallery-/actions/runs/49396412520/job/152084485692) | 36m 09s overall | Three Gradle invocations, with measured durations 19m 19s, 8m 33s and 3m 09s |
+| [Main fast development](https://github.com/traynor1987/Private-gallery-/actions/runs/49610406214/job/152777837910) | 24s Gradle before failure | Cache miss followed by Maven Central HTTP 429 during plugin resolution |
+| [Main Hidden Space CI](https://github.com/traynor1987/Private-gallery-/actions/runs/49610406237/job/152777831783) | Failed before build | Historical protected backup wiring pin rejected Build 105 SpacePreferences. Reconcile using independent scope evidence, without relaxing the check. |
+
+First Build 106 measurement: [focused run 49869942559](https://github.com/traynor1987/Private-gallery-/actions/runs/49869942559). Measure cold and same-input warm runs before drawing speed conclusions. Production paths must continue to verify authoritative source, workflow, toolchain, inventory and artifact hashes.
