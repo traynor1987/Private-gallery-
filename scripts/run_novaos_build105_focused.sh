@@ -71,6 +71,12 @@ tests=(
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
     "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
+if [[ "$version_code" == 106 ]]; then
+    tests+=(
+        "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
+    )
+fi
 if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(

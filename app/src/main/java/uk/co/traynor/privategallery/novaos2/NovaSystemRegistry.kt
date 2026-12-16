@@ -8,13 +8,13 @@ internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
 
     add(NovaSystemFeature(NovaSystemId.CONTROL, "Control Centre", "Device controls and safe notification status.") { NovaControlCentre(it) })
 
-    // LOCK
+    add(NovaSystemFeature(NovaSystemId.LOCK, "Lock Screen Studio", "Preview styles and choose a supported lock wallpaper.") { NovaLockScreenStudio(it) })
 
     add(NovaSystemFeature(NovaSystemId.DESKTOP, "Desktop Mode", "Arrange app shortcuts and workspace panels.") { NovaDesktopMode(it) })
 
     add(NovaSystemFeature(NovaSystemId.HEALTH, "Nova Health & Mind", "Private check-ins, health records and reflections.") { NovaHealthMind(it) })
 
-    // PRIVACY
+    add(NovaSystemFeature(NovaSystemId.PRIVACY, "Privacy Dashboard", "Permissions, protection and cloud-consent status.") { NovaPrivacyDashboard(it) })
 
     add(NovaSystemFeature(NovaSystemId.UTILITIES, "Nova Utilities", "Open Nova apps, contacts, sharing, usage and updates.") { NovaUtilities(it) })
 }
