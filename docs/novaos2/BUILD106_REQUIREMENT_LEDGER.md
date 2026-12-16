@@ -15,56 +15,56 @@ The baseline is owner-reported or screenshot-supported. All tests still require 
 
 | Test | Area | Build 105 owner result | Build 106 retest |
 | --- | --- | --- | --- |
-| 1 | Main WhatsApp capture | Pass | Pending |
-| 2 | Notification fingerprint unlock | Pass | Pending |
-| 3 | AI provider selector | Pass, three choices | Pending |
-| 4 | Production Nova Brain and gateway | Failed, requested token and showed historical staging status, gateway unconfigured | Pending |
-| 5 | Behaviour Insights | Feature not found on device | Pending |
-| 6 | Nova Lens | Partial, temporary gesture worked, entry hard to find | Pending |
-| 7 | Health Connect | Feature not found on device | Pending |
-| 8 | Storage Intelligence | Functional, visual refinement pending | Pending |
-| 9 | Swipe down | Partial, opened Controls instead of Notifications | Pending |
-| 10 | Icon placement | Top row passed, vertical scrolling and bottom clipping failed | Pending |
-| 11 | YouTube Music widget | Live resize passed, 4×1 title and artist absent | Pending |
-| 12 | Sanctuary early exit | Failed, phrase only | Pending |
-| 13 | Sanctuary blocking | Pass, restricted Home apps hidden, approved apps and Home unobstructed | Pending |
-| 14 | Sanctuary expiry | Pass, normal Home and apps restored | Pending |
-| 15 | Desktop activation | Pass, inner Control Centre icon obstructed by cutout | Pending |
-| 16 | Desktop icon movement | Failed | Pending |
-| 17 | Desktop exit and restoration | Pass | Pending |
-| 18 | App search | Partial, inconsistent YouTube query aliases and ranking | Pending |
-| 19 | Trusted contact history | Partial, apparent 20 November cutoff, cause unverified | Pending |
-| 20 | Conversation identity | Failed, two Main entries for Minhaz with different trust states | Pending |
-| 21 | Notification routing and previews | Routing passed, trusted text absent, parent-app icon shown | Pending |
-| 22 | Default Conversations view | Pass | Pending |
-| 23 | What's Up Nova Mode | UI visible, assistant route failed | Pending |
-| 24 | Message selection | Long press failed, alternative entry unverified | Pending |
-| 25 | Screenshot protection | Pass | Pending |
-| 26 | App Usage | Functional, visual refinement pending | Pending |
-| 27 | Fold layout isolation | Initial observation superseded by test 50 | Pending |
-| 28 | Fold icon movement | Both layouts changed with separate layouts disabled, expected shared mode | Pending |
-| 29 | Driving Mode landscape | Pass | Pending |
-| 30 | Working Mode | Basic settings only in the tested flow | Pending |
-| 31 | Daily briefing | Local status displayed, basic content | Pending |
-| 32 | Insights | Repeated briefing and basic Guardian counts, behaviour meter absent | Pending |
-| 33 | Private briefing | Unlock passed, selected tab reset | Pending |
-| 34 | Calendar | Initially empty, unfinished UI | Pending |
-| 35 | Android Calendar integration | Android events appeared with contradictory empty state | Pending |
-| 36 | Tasks | Creation and save demonstrated, reopen persistence unconfirmed | Pending |
-| 37 | Notes | Creation and save demonstrated, prototype UI | Pending |
-| 38 | Files | Very limited functionality | Pending |
-| 39 | Contacts | Functional, visual refinement pending | Pending |
-| 40 | Clipboard | Functional, visual refinement pending | Pending |
-| 41 | Share Hub | Very limited functionality | Pending |
-| 42 | Health & Mind | Owner reported missing features | Pending |
-| 43 | Health feature inventory | Provisionally unconfirmed, reconcile source and Fold | Pending |
-| 44 | Themes | One4Home-style gallery requested, theme consistency unverified | Pending |
-| 45 | Recents utility resume | Failed, resumed Home | Pending |
-| 46 | App reopen | Returned Home, distinguish task resume from explicit Home launch | Pending |
-| 47 | Android back from Calendar | Returned directly Home | Pending |
-| 48 | Internal back and scroll restoration | Returned directly Home, scroll restoration unreached | Pending |
-| 49 | Launcher Settings | Inconsistent legacy components | Pending |
-| 50 | Separate Fold layouts enabled | Pass, inner started empty and cover layout retained | Pending |
+| 1 | Main WhatsApp capture | Pass | Pending. Live Main capture on Samsung |
+| 2 | Notification fingerprint unlock | Pass | Pending. Physical fingerprint callback and notification re-entry |
+| 3 | AI provider selector | Pass, three choices | Pending. All provider actions from the Fold settings menu |
+| 4 | Production Nova Brain and gateway | Failed, requested token and showed historical staging status, gateway unconfigured | Pending. Production route authentication and gateway deployment |
+| 5 | Behaviour Insights | Feature not found on device | Pending. Owner entry to local Behaviour Insights and live analysis |
+| 6 | Nova Lens | Partial, temporary gesture worked, entry hard to find | Pending. Persistent Lens and actual cover/inner gestures |
+| 7 | Health Connect | Feature not found on device | Pending. Health Connect consent, revocation and real records |
+| 8 | Storage Intelligence | Functional, visual refinement pending | Pending. Device capacity, permission and safe-cleanup accuracy |
+| 9 | Swipe down | Partial, opened Controls instead of Notifications | Pending. Owner swipe preference and the system-wide gesture boundary |
+| 10 | Icon placement | Top row passed, vertical scrolling and bottom clipping failed | Pending. Measured normal Home fit, bottom-row drag and large text |
+| 11 | YouTube Music widget | Live resize passed, 4×1 title and artist absent | Pending. Actual YouTube Music provider sizing and metadata |
+| 12 | Sanctuary early exit | Failed, phrase only | Pending. Repeat PIN, phrase, hold and emergency access on Fold |
+| 13 | Sanctuary blocking | Pass, restricted Home apps hidden, approved apps and Home unobstructed | Pending. Approved apps, denied apps and unobstructed Home |
+| 14 | Sanctuary expiry | Pass, normal Home and apps restored | Pending. Actual expiry and original Home restoration |
+| 15 | Desktop activation | Pass, inner Control Centre icon obstructed by cutout | Pending. Inner cutout clearance and Desktop activation |
+| 16 | Desktop icon movement | Failed | Pending. Desktop free placement and edit workflow |
+| 17 | Desktop exit and restoration | Pass | Pending. Desktop exit to original Fold Home |
+| 18 | App search | Partial, inconsistent YouTube query aliases and ranking | Pending. YouTube query aliases and app filtering with actual installs |
+| 19 | Trusted contact history | Partial, apparent 20 November cutoff, cause unverified | Pending. Historical hold cutoff and trusted-contact history |
+| 20 | Conversation identity | Failed, two Main entries for Minhaz with different trust states | Pending. Duplicate real Main identity and distinct trust states |
+| 21 | Notification routing and previews | Routing passed, trusted text absent, parent-app icon shown | Pending. Trusted previews and Samsung branding under locked/unlocked states |
+| 22 | Default Conversations view | Pass | Pending. Normal Conversations entry and relaunch |
+| 23 | What's Up Nova Mode | UI visible, assistant route failed | Pending. Authenticated production assistant route in Nova Mode |
+| 24 | Message selection | Long press failed, alternative entry unverified | Pending. Actual long press and message selection |
+| 25 | Screenshot protection | Pass | Pending. Screenshot and Recents protection after route changes |
+| 26 | App Usage | Functional, visual refinement pending | Pending. Usage data, charts, permissions and device accuracy |
+| 27 | Fold layout isolation | Initial observation superseded by test 50 | Pending. Physical layout isolation covered together with check 50 |
+| 28 | Fold icon movement | Both layouts changed with separate layouts disabled, expected shared mode | Pending. Switch between intentional shared and separate layouts |
+| 29 | Driving Mode landscape | Pass | Pending. Actual landscape body, orientation and cutouts |
+| 30 | Working Mode | Basic settings only in the tested flow | Pending. Owner shift dashboard, tracker availability and presentation |
+| 31 | Daily briefing | Local status displayed, basic content | Pending. Authorised calendar, tasks, shifts, weather and goals in the daily briefing |
+| 32 | Insights | Repeated briefing and basic Guardian counts, behaviour meter absent | Pending. Clear differentiation of counts, activity and Behaviour Insights |
+| 33 | Private briefing | Unlock passed, selected tab reset | Pending. Selected tab after private unlock, cover and inner |
+| 34 | Calendar | Initially empty, unfinished UI | Pending. Calendar views, scope, navigation and layout |
+| 35 | Android Calendar integration | Android events appeared with contradictory empty state | Pending. Foreground date requery, permission prompts and authorised provider events |
+| 36 | Tasks | Creation and save demonstrated, reopen persistence unconfirmed | Pending. Persistence, recurrence and reminders after reopen |
+| 37 | Notes | Creation and save demonstrated, prototype UI | Pending. Draft recovery, formatting and attachments |
+| 38 | Files | Very limited functionality | Pending. Scoped file operations and permission revocation |
+| 39 | Contacts | Functional, visual refinement pending | Pending. System theme and account-scoped usage |
+| 40 | Clipboard | Functional, visual refinement pending | Pending. Intentional snippet capture, search and pins |
+| 41 | Share Hub | Very limited functionality | Pending. Scoped text and attachment handoffs |
+| 42 | Health & Mind | Owner reported missing features | Pending. Owner-visible Health and Mind routes and interactions |
+| 43 | Health feature inventory | Provisionally unconfirmed, reconcile source and Fold | Pending. Exact feature inventory including data sources, sleep and trends |
+| 44 | Themes | One4Home-style gallery requested, theme consistency unverified | Pending. Christmas palette, snowfall, Themes Gallery and accessibility |
+| 45 | Recents utility resume | Failed, resumed Home | Pending. Recents task recreation and authentication for a core app |
+| 46 | App reopen | Returned Home, distinguish task resume from explicit Home launch | Pending. Explicit Home launch versus reopening a core app task |
+| 47 | Android back from Calendar | Returned directly Home | Pending. Android Back to linked parent or existing launcher surface |
+| 48 | Internal back and scroll restoration | Returned directly Home, scroll restoration unreached | Pending. Internal Back, parent view and scroll restoration |
+| 49 | Launcher Settings | Inconsistent legacy components | Pending. Universal shared controls and both-theme nested screen inventory |
+| 50 | Separate Fold layouts enabled | Pass, inner started empty and cover layout retained | Pending. Separate Fold layout regression with populated coordinates |
 
 ## Requirement crosswalk
 
