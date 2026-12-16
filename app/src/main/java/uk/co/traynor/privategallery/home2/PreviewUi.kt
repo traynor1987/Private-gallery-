@@ -74,7 +74,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 /** Adapted from recovered HomeDesktopScreen: pager, dock, gesture alternatives,
  * clock, procedural wallpapers and bounded adaptive grids. Preview data only. */
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
-@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null){
+@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null){
  val state=data.state
  val hidden=state.current=="hidden"
  val appearance = currentNovaAppearance()
@@ -100,6 +100,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    var openedCoreLink by remember { mutableStateOf<NovaCoreLink?>(null) }
    var coreReturnScreen by remember(state.current) { mutableStateOf("home") }
    var coreReturnDrawer by remember(state.current) { mutableStateOf(false) }
+   var coreBackStack by remember(state.current) { mutableStateOf(emptyList<Pair<String, NovaCoreLink?>>()) }
    var notesPickerRevision by remember{mutableIntStateOf(0)}
    var notesPickerMessage by remember{mutableStateOf<String?>(null)}
    var filesPickerRevision by remember{mutableIntStateOf(0)}
@@ -173,8 +174,12 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     }
     filesPicker.acknowledge()
    }
-   fun rememberCoreAppOrigin() {
-    if (NovaCoreApp.entries.any { it.route == screen }) return
+   fun rememberCoreAppOrigin(destination: String) {
+    if (NovaCoreApp.entries.any { it.route == screen }) {
+     if (screen != destination) coreBackStack = (coreBackStack + (screen to openedCoreLink)).takeLast(16)
+     return
+    }
+    coreBackStack = emptyList()
     coreReturnScreen = when (screen) {
      "store", "search", "recents", "hidden-overview", "hidden-search" -> screen
      else -> "home"
@@ -187,7 +192,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       ?: return@launch
     } else null
     if (!permitSanctuaryRoute(recent?.id ?: id, recent?.url)) return@launch
-    if (NovaCoreApp.entries.any { it.route == id }) rememberCoreAppOrigin()
+    if (NovaCoreApp.entries.any { it.route == id }) rememberCoreAppOrigin(id)
     openedCoreLink = null
     drawer=false;quick=false;editing=false;edgePanel=false
     when{
@@ -251,7 +256,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    }
    val openCoreLink: (NovaCoreLink) -> Unit = { link ->
     if ((!hidden || link.app != NovaCoreApp.FILES) && permitSanctuaryRoute(link.app.route)) {
-     rememberCoreAppOrigin()
+     rememberCoreAppOrigin(link.app.route)
      openedCoreLink = link
      drawer=false;quick=false;editing=false;edgePanel=false
      screen = link.app.route
@@ -273,16 +278,25 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     widgets.editingId=null;drawer=false;quick=false;editing=false;selected=null;openFolder=null;detailId=null;edgePanel=false;pool.closeFullscreen()
     host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}
     visual.reset()
-    openedCoreLink = null; coreReturnScreen = "home"; coreReturnDrawer = false
+    openedCoreLink = null; coreReturnScreen = "home"; coreReturnDrawer = false; coreBackStack = emptyList()
     screen=if(sanctuary)"sanctuary"else "home"
    }
    val closeCoreApp: () -> Unit = {
-    val destination = coreReturnScreen
-    val reopenDrawer = coreReturnDrawer
-    goHome()
-    if (!sanctuary && permitSanctuaryRoute(destination)) {
-     screen = destination
-     drawer = reopenDrawer
+    val parent = coreBackStack.lastOrNull()
+    if (parent != null && permitSanctuaryRoute(parent.first)) {
+     coreBackStack = coreBackStack.dropLast(1)
+     openedCoreLink = parent.second
+     screen = parent.first
+    } else if (onCloseStandaloneCoreApp != null) {
+     onCloseStandaloneCoreApp()
+    } else {
+     val destination = coreReturnScreen
+     val reopenDrawer = coreReturnDrawer
+     goHome()
+     if (!sanctuary && permitSanctuaryRoute(destination)) {
+      screen = destination
+      drawer = reopenDrawer
+     }
     }
    }
    val goBack:()->Unit={

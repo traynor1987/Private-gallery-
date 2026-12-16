@@ -876,6 +876,7 @@ class MainActivity : FragmentActivity() {
         decor.invalidate()
     }
     internal fun panicExit() {
+        if (coreAppForAction(launcherEntry) != null) launcherEntry = null
         pendingCoreApp = null
         novaFilesPickerTicket.clear()
         panicCoverPending=true
@@ -2515,6 +2516,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         val apps=remember(access){homeNativeApps(access)}
+        val standaloneCoreApp = if (hidden) null else coreAppForAction(launcherEntry)
         uk.co.traynor.privategallery.home2.IntegratedHome(access,homeVisible&&activityResumed,
             {id->if(access.current())launchHome2App(id)},::lockNovaSpace,::panicExit,
             if(hidden&&retained.hidden.authenticated&&retained.hidden.session.isUnlocked)({switchNovaSpace()})else null,apps,
@@ -2528,8 +2530,13 @@ class MainActivity : FragmentActivity() {
             wallpaperOwnerFactory=::homeWallpaperOwner,
             externalRecentsRequest=novaRecentsRequested,onRecentsConsumed={novaRecentsRequested=0},
             activityFilesTicket=if(hidden)null else novaFilesPickerTicket,
-            coreAppRequest=if(hidden)null else pendingCoreApp,
+            coreAppRequest=if(hidden)null else standaloneCoreApp ?: pendingCoreApp,
             onCoreAppRequestConsumed={pendingCoreApp=null},
+            onCloseStandaloneCoreApp=if(standaloneCoreApp==null)null else {{
+                launcherEntry = null
+                retireWorkspaceForLauncherEntry()
+                finish()
+            }},
             activityFilesLaunch=if(hidden)null else { request -> novaFilesFolderPicker.launch(request) },
             verifyNotebookPin=if(hidden)null else { pin ->
                 try {
