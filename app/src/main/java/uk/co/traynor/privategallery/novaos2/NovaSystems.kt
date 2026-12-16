@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,12 +45,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -154,6 +161,8 @@ internal class NovaSystemConfig(context: Context, key: String) {
 @Composable
 internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaSystemId?, host: NovaSystemHost) {
     val current = features.firstOrNull { it.id == selected }
+    var search by rememberSaveable { mutableStateOf("") }
+    val hubScroll = rememberLazyGridState()
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize().testTag("novaos2-panel")) {
         Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -171,22 +180,37 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.widthIn(max = 1180.dp).fillMaxWidth().weight(1f)) {
                 if (current != null) current.content(host)
-                else NovaSystemsHub(features, host)
+                else NovaSystemsHub(features, host, search, { search = it }, hubScroll)
             }
         }
     }
 }
 
 @Composable
-private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHost) {
+private fun NovaSystemsHub(
+    features: List<NovaSystemFeature>,
+    host: NovaSystemHost,
+    search: String,
+    onSearch: (String) -> Unit,
+    scroll: LazyGridState,
+) {
     val packageName = LocalContext.current.packageName
-    val shortcuts = listOf(LauncherBuiltIn.WHATS_UP, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.TASKS)
-        .mapNotNull { route ->
+    val query = search.trim()
+    val shortcuts = listOf(
+        LauncherBuiltIn.WHATS_UP to "Captured conversations",
+        LauncherBuiltIn.SAFE_NOTIFICATIONS to "Guardian notification history",
+        LauncherBuiltIn.TASKS to "Tasks and reminders",
+    ).filter { (route, description) ->
+        route.label.contains(query, ignoreCase = true) || description.contains(query, ignoreCase = true)
+    }
+        .mapNotNull { (route, description) ->
             val component = route.app(packageName).component
             host.apps.firstOrNull { it.component == component && host.decisions.forLauncherApp(it)?.canLaunch == true }
-                ?.let { app -> route to app }
+                ?.let { app -> Triple(route, app, description) }
         }
-    val grouped = features.groupBy { it.id.hubCategory() }
+    val grouped = features.filter { feature ->
+        feature.title.contains(query, ignoreCase = true) || feature.description.contains(query, ignoreCase = true)
+    }.groupBy { it.id.hubCategory() }
     val planned = listOf(
         NovaSystemId.HEALTH to "Health & Mind",
         NovaSystemId.LOCK to "Lock Screen Studio",
@@ -194,6 +218,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
     ).filterNot { (id, _) -> id in host.available }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(310.dp),
+        state = scroll,
         modifier = Modifier.fillMaxSize().testTag("novaos-systems-hub"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -212,6 +237,13 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedTextField(value = search, onValueChange = { onSearch(it.take(100)) }, singleLine = true,
+                label = { Text("Search NovaOS features") }, modifier = Modifier.fillMaxWidth())
+        }
+        if (query.isNotEmpty() && grouped.isEmpty() && shortcuts.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("No matching features") }
+        }
         grouped.forEach { (category, entries) ->
             item(span = { GridItemSpan(maxLineSpan) }) { HubHeading(category) }
             items(entries, key = { it.id.name }) { feature ->
@@ -222,12 +254,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
         }
         if (shortcuts.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { HubHeading("Nova apps") }
-            items(shortcuts, key = { it.second.component }) { (route, app) ->
-                val description = when (route) {
-                    LauncherBuiltIn.WHATS_UP -> "Captured conversations"
-                    LauncherBuiltIn.SAFE_NOTIFICATIONS -> "Guardian notification history"
-                    else -> "Tasks and reminders"
-                }
+            items(shortcuts, key = { it.second.component }) { (route, app, description) ->
                 val icon = when (route) {
                     LauncherBuiltIn.WHATS_UP -> Icons.Default.Sms
                     LauncherBuiltIn.SAFE_NOTIFICATIONS -> Icons.Default.Security
@@ -236,7 +263,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
                 HubRow(route.label, description, icon, host.foregroundAllowed()) { host.launch(app) }
             }
         }
-        if (planned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (query.isEmpty() && planned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HubHeading("Planned")
                 Text(planned.joinToString(" · ") { it.second }, style = MaterialTheme.typography.bodySmall,
