@@ -49,6 +49,9 @@ class TestEditionFirstLaunchTest {
         try {
             ActivityScenario.launch<Activity>(launch).use {
                 compose.onNodeWithText("Open Test Workspace").assertIsDisplayed().performClick()
+                compose.waitUntil(20_000) {
+                    compose.onAllNodesWithText("Set up NovaOS").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithText("Set up NovaOS").assertIsDisplayed()
                 val pin = "613842"
                 val fields = compose.onAllNodes(hasSetTextAction())
@@ -88,7 +91,12 @@ class TestEditionFirstLaunchTest {
                     }, null, null))
 
                     compose.onNodeWithTag("open-apps").performClick()
-                    compose.onNodeWithTag("app-backup").performScrollTo().performClick()
+                    // Android DocumentsUI backgrounds the vault. Select the existing bounded
+                    // auto-lock option through Settings before opening the real picker.
+                    compose.onNodeWithTag("app-native-settings").performScrollTo().performClick()
+                    compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
+                    compose.onNodeWithText("After 5 minutes").performScrollTo().performClick()
+                    compose.onNodeWithText("Nova Backup · portable backup and restore").performScrollTo().performClick()
                     compose.onNodeWithText("Restore").performScrollTo().performClick()
                     selectDocument(fixtureName)
                     compose.waitUntil(20_000) {

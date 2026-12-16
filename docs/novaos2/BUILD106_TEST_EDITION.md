@@ -25,15 +25,18 @@ to the production app's saved state.
    and save the archive recovery key separately. Confirm **I saved the
    recovery key**, choose **Encrypt and verify destination**, and wait for
    the verified backup receipt.
-2. In Test Edition, unlock the corresponding space. Open **Nova Backup →
-   Restore**, choose the encrypted archive, and enter its recovery key
-   privately. Choose **Validate and preview**. The Test Edition PIN unlocks
+2. In Test Edition, unlock the corresponding space. In **Settings →
+   Privacy & Security**, choose **After 5 minutes** under **Auto-lock**
+   while using the Android document picker. Open **Nova Backup → Restore**,
+   choose the encrypted archive, and enter its recovery key privately.
+   Choose **Validate and preview**. The Test Edition PIN unlocks
    the app. The archive recovery key unlocks the portable backup.
 3. Read the verified archive preview. Choose **Restore everything in this
    archive** or apply individual restore sections. Media is copied into
    Test Edition. If a restore stops, use its section history to decide
    which steps still need to finish.
-4. Reopen Test Edition after settings restore. Check a populated sample of
+4. Reopen Test Edition after settings restore. Return **Auto-lock** to your
+   preferred setting. Check a populated sample of
    the restored data and appearance. From its opening screen, **Preview
    restored Nova Home** shows the two restored layout configurations
    without changing Android's Home role. Use saved widget placements to
