@@ -1,7 +1,7 @@
 name: NovaOS Build 105 focused Android acceptance
 on:
   push:
-    branches: [development/novaos-build105, development/novaos-build106]
+    branches: [development/novaos-build105, development/novaos-build106, development/novaos-build106-followup]
     paths:
       - 'app/**'
       - 'gradle/**'

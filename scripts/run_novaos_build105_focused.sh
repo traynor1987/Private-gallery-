@@ -5,7 +5,7 @@ set -euo pipefail
 [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 case "${GITHUB_REF:-}" in
     refs/heads/development/novaos-build105) version_code=105; version_name=2.4.0 ;;
-    refs/heads/development/novaos-build106) version_code=106; version_name=2.5.0 ;;
+    refs/heads/development/novaos-build106|refs/heads/development/novaos-build106-followup) version_code=106; version_name=2.5.0 ;;
     *) exit 1 ;;
 esac
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
@@ -78,7 +78,15 @@ if [[ "$version_code" == 106 ]]; then
         "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
     )
 fi
-if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
+if [[ "$GITHUB_REF" == refs/heads/development/novaos-build106-followup ]]; then
+    verify_native_role=false
+    tests=(
+        "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest#healthConnectEntryOpensDataSourcesDirectly"
+        "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
+    )
+elif [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"
