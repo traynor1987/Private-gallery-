@@ -1,4 +1,7 @@
 """Verify the signed Test Edition's effective Android manifest."""
+import json
+from pathlib import Path
+import re
 import sys
 from xml.etree import ElementTree as ET
 
@@ -46,5 +49,36 @@ def check(path):
     print("Build 106 Test Edition identity, private providers and device-role isolation verified.")
 
 
+def verify_variant_lint(report, log_path, gradle_status):
+    """Allow only missing-permission findings from the deliberately restricted variant."""
+    logs = Path(log_path).read_text()
+    failed_tasks = re.findall(r"^> Task (\S+) FAILED\s*$", logs, re.MULTILINE)
+    if gradle_status == 0:
+        assert not failed_tasks
+        return
+    assert failed_tasks == [":app:lintRehearsalEdition"], failed_tasks
+    assert "> Task :app:assembleRehearsalEdition" in logs
+    sarif = json.loads(Path(report).read_text())
+    errors = [result for run in sarif["runs"] for result in run.get("results", [])
+              if result.get("level") == "error"]
+    assert errors, "Missing Test Edition lint errors"
+    allowed = BLOCKED_PERMISSIONS - {"SEND_SMS", "READ_SMS", "RECEIVE_SMS"}
+    for issue in errors:
+        message = issue["message"]["text"]
+        locations = [location["physicalLocation"]["artifactLocation"]["uri"]
+                     for location in issue["locations"]]
+        permissions = set(re.findall(r"android\.permission\.([A-Z_]+)", message))
+        if issue["ruleId"] == "NotificationPermission" and "POST_NOTIFICATIONS" in message:
+            permissions.add("POST_NOTIFICATIONS")
+        assert issue["ruleId"] in {"MissingPermission", "NotificationPermission"}, issue
+        assert permissions and permissions <= allowed, issue
+        assert all("src/main/" in location for location in locations), issue
+        print(f"Restricted Test Edition permission: {issue['ruleId']} ({', '.join(sorted(permissions))})")
+    print("Test Edition lint contains only findings for its omitted permissions. The APK manifest must confirm their absence.")
+
+
 if __name__ == "__main__":
-    check(sys.argv[1])
+    if sys.argv[1] == "--lint":
+        verify_variant_lint(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+    else:
+        check(sys.argv[1])

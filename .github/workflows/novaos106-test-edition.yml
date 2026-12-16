@@ -30,9 +30,27 @@ jobs:
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       - name: Lint and build Test Edition without production credentials
+        shell: bash
         run: |
+          set -euo pipefail
+          declare -a result
+          set +e
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            :app:lintRehearsalEdition :app:assembleRehearsalEdition --no-daemon --console=plain
+            :app:lintRehearsalEdition :app:assembleRehearsalEdition --continue --no-daemon --console=plain \
+            2>&1 | tee "$RUNNER_TEMP/nova-test-edition-gradle.log"
+          result=("${PIPESTATUS[@]}")
+          set -e
+          [[ "${result[1]}" == 0 ]]
+          python3 scripts/verify_novaos_test_edition.py --lint \
+            app/build/reports/lint-results-rehearsalEdition.sarif "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+      - name: Keep Test Edition lint evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-test-edition-lint
+          path: app/build/reports/lint-results-rehearsalEdition.*
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Sign with a disposable independent Test Edition key and verify
         shell: bash
         run: |

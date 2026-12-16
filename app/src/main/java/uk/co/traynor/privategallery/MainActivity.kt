@@ -2128,8 +2128,9 @@ class MainActivity : FragmentActivity() {
     }
 
     internal val hiddenHomeNetworkingAvailable: Boolean
-        get() = uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnActivationGate.INTERACTIVE_VERIFIED ||
-            uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnActivationGate.TOR_NATIVE_VERIFIED
+        get() = !BuildConfig.NOVAOS_TEST_EDITION &&
+            (uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnActivationGate.INTERACTIVE_VERIFIED ||
+                uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnActivationGate.TOR_NATIVE_VERIFIED)
     private var homeVisible:Boolean
         get()=retained.homeVisible
         set(value){retained.homeVisible=value}
@@ -3101,6 +3102,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun requestBrowserVpnPermissionOrConnect() {
+        if(BuildConfig.NOVAOS_TEST_EDITION)return
         if(retained.hidden.selected && !hiddenHomeNetworkingAvailable)return
         if(vpnPermissionWasHidden)return // A foreground replacement waits for the existing OS request.
         if (browserVpnController.state in setOf(VpnConnectionState.CONNECTING, VpnConnectionState.RECONNECTING)) return
@@ -3116,10 +3118,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun importWireGuardProfile() {
+        if(BuildConfig.NOVAOS_TEST_EDITION)return
         vpnProfileDocumentLauncher.launch(arrayOf("application/octet-stream", "text/plain", "application/wireguard"))
     }
 
     private fun connectBrowserVpn() {
+        if(BuildConfig.NOVAOS_TEST_EDITION)return
         if(retained.hidden.selected && !hiddenHomeNetworkingAvailable)return
         if (retained.hidden.selected && (hiddenBrowserOwner?.mode != uk.co.traynor.privategallery.core.browser.hidden.HiddenConnectionPolicy.Mode.VPN_ONLY || !retained.hidden.session.isUnlocked || route != Route.BROWSER)) return
         browserVpnPermissionRequired = false
