@@ -6,12 +6,14 @@ import androidx.lifecycle.LifecycleOwner
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
+import uk.co.traynor.privategallery.intelligence.IntelligenceTab
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 
 internal data class LauncherIntelligenceActions(
     val openPrivate: () -> Unit,
     val openDestination: (IntelligenceDestination) -> Boolean,
     val openEvidence: (String) -> Boolean,
+    val openPrivateAt: ((IntelligenceTab) -> Unit)? = null,
 )
 
 internal val IntelligenceDestination.coreApp: NovaCoreApp?

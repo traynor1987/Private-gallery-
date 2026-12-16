@@ -325,12 +325,14 @@ class NovaLauncherActivity : ComponentActivity() {
             addWidgetAt = ::pickWidget,
             widgetSizes = ::widgetSizes,
         )
+        fun openPrivateIntelligence(tab: uk.co.traynor.privategallery.intelligence.IntelligenceTab) {
+            if (intelligenceResumed() && intelligencePrivateAllowed(this)) {
+                startActivity(privateIntelligenceEntryIntent(this, tab))
+            } else message("The private briefing is unavailable during Sanctuary.")
+        }
         val intelligence = LauncherIntelligenceActions(
-            openPrivate = {
-                if (intelligenceResumed() && intelligencePrivateAllowed(this)) {
-                    startActivity(privateIntelligenceEntryIntent(this))
-                } else message("The private briefing is unavailable during Sanctuary.")
-            },
+            openPrivate = { openPrivateIntelligence(uk.co.traynor.privategallery.intelligence.IntelligenceTab.BRIEFING) },
+            openPrivateAt = ::openPrivateIntelligence,
             openDestination = ::openIntelligenceDestination,
             openEvidence = { id -> openIntelligenceEvidence(id) },
         )

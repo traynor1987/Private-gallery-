@@ -632,6 +632,7 @@ private fun LauncherRuntime(
                                     guardianVisible = guardianOptions.showPage,
                                     protectedBySanctuary = launcherProtected,
                                     openPrivate = bridge.openPrivate,
+                                    openPrivateAt = bridge.openPrivateAt,
                                     openDestination = bridge.openDestination,
                                     apps = approved,
                                     openApp = { component ->

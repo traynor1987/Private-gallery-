@@ -57,6 +57,22 @@ class NovaUtilitiesApi37Test {
         if (method.startsWith("inner")) 820 to 920 else 375 to 850
     }).around(compose)
 
+    @Test fun privateIntelligenceEntryCarriesOnlyTheSelectedTab() {
+        val context = compose.activity
+        val conversation = uk.co.traynor.privategallery.intelligence.IntelligenceConversation()
+        for (tab in uk.co.traynor.privategallery.intelligence.IntelligenceTab.entries) {
+            val request = uk.co.traynor.privategallery.privateIntelligenceEntryIntent(context, tab)
+            assertNull(request.extras)
+            assertNull(request.data)
+            assertEquals(tab, uk.co.traynor.privategallery.intelligenceTabForLauncherAction(request.action))
+            val reopened = uk.co.traynor.privategallery.intelligence.IntelligenceConversation(tab)
+            assertEquals(tab, reopened.selectedTab)
+            assertTrue(reopened.history.value.isEmpty())
+        }
+        assertNull(uk.co.traynor.privategallery.intelligenceTabForLauncherAction("uk.co.traynor.privategallery.action.OPEN_INTELLIGENCE.UNKNOWN"))
+        assertEquals(uk.co.traynor.privategallery.intelligence.IntelligenceTab.BRIEFING, conversation.selectedTab)
+    }
+
     @Test fun coverUtilityCardsDispatchExistingEntry() {
         val opened = mutableListOf<String>()
         showUtilities(false, opened)

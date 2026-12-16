@@ -3,7 +3,9 @@ package uk.co.traynor.privategallery
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
+import uk.co.traynor.privategallery.intelligence.IntelligenceConversation
 import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
+import uk.co.traynor.privategallery.intelligence.IntelligenceTab
 import uk.co.traynor.privategallery.intelligence.IntelligenceWorkspace
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.launcher.GuardianHomeOptions
@@ -270,8 +272,19 @@ private fun coreAppForAction(action: String?): NovaCoreApp? =
 
 internal fun privateCoreAppEntryIntent(context: android.content.Context, app: NovaCoreApp): Intent =
     privateWorkspaceEntryIntent(context).setAction(ACTION_CORE_APP_PREFIX + app.name)
-internal fun privateIntelligenceEntryIntent(context: android.content.Context): Intent =
-    privateWorkspaceEntryIntent(context).setAction(ACTION_OPEN_INTELLIGENCE)
+internal fun privateIntelligenceEntryIntent(
+    context: android.content.Context,
+    tab: IntelligenceTab = IntelligenceTab.BRIEFING,
+): Intent = privateWorkspaceEntryIntent(context).setAction(
+    if (tab == IntelligenceTab.BRIEFING) ACTION_OPEN_INTELLIGENCE else "$ACTION_OPEN_INTELLIGENCE.${tab.name}",
+)
+
+internal fun intelligenceTabForLauncherAction(action: String?): IntelligenceTab? = when (action) {
+    ACTION_OPEN_INTELLIGENCE -> IntelligenceTab.BRIEFING
+    "$ACTION_OPEN_INTELLIGENCE.ASK_NOVA" -> IntelligenceTab.ASK_NOVA
+    "$ACTION_OPEN_INTELLIGENCE.INSIGHTS" -> IntelligenceTab.INSIGHTS
+    else -> null
+}
 internal fun privateNovaUpdatesIntent(context: android.content.Context): Intent =
     privateWorkspaceEntryIntent(context).setAction(ACTION_OPEN_NOVA_UPDATES)
 
@@ -1352,7 +1365,7 @@ class MainActivity : FragmentActivity() {
         val coreApp = coreAppForAction(action)
         val novaPrimary = uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(action)
         if (coreApp == null && action != ACTION_OPEN_PRIVATE_WORKSPACE &&
-            action != ACTION_OPEN_PRIMARY_GALLERY && action != ACTION_OPEN_INTELLIGENCE &&
+            action != ACTION_OPEN_PRIMARY_GALLERY && intelligenceTabForLauncherAction(action) == null &&
             action != ACTION_OPEN_NOVA_UPDATES && !novaPrimary) return
         // Consume the one-shot request. Only the caller's explicit destination is supported.
         setIntent(Intent(this, MainActivity::class.java))
@@ -1475,7 +1488,7 @@ class MainActivity : FragmentActivity() {
         }
         workspaceActivities.add(this)
         launcherEntry = savedInstanceState?.getString(STATE_LAUNCHER_ENTRY)
-            ?.takeIf { it == ACTION_OPEN_PRIVATE_WORKSPACE || it == ACTION_OPEN_PRIMARY_GALLERY || it == ACTION_OPEN_INTELLIGENCE || it == ACTION_OPEN_NOVA_UPDATES || coreAppForAction(it) != null }
+            ?.takeIf { it == ACTION_OPEN_PRIVATE_WORKSPACE || it == ACTION_OPEN_PRIMARY_GALLERY || intelligenceTabForLauncherAction(it) != null || it == ACTION_OPEN_NOVA_UPDATES || coreAppForAction(it) != null }
         pendingCoreApp = coreAppForAction(launcherEntry)?.takeIf {
             savedInstanceState?.getString(STATE_CORE_APP_ENTRY) == it.name
         }
@@ -1849,7 +1862,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun finishPrimaryAuthenticationRoute() {
-        if (launcherEntry == ACTION_OPEN_INTELLIGENCE || pendingNovaPrimary != null) {
+        if (intelligenceTabForLauncherAction(launcherEntry) != null || pendingNovaPrimary != null) {
             retained.hidden.leave()
             retained.primaryGallery = false
             retained.afterAuthentication = Route.VAULT
@@ -2492,8 +2505,9 @@ class MainActivity : FragmentActivity() {
         // Keep the host composed while its access is revoked. Backup and Wallpaper
         // retain picker metadata there and reacquire their own authenticated access.
         if (access == null) return
-        if (!hidden && launcherEntry == ACTION_OPEN_INTELLIGENCE) {
-            if (activityResumed && access.current()) PrivateIntelligence(access)
+        val intelligenceTab = intelligenceTabForLauncherAction(launcherEntry)
+        if (!hidden && intelligenceTab != null) {
+            if (activityResumed && access.current()) PrivateIntelligence(access, intelligenceTab)
             return
         }
         if (!hidden && uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(launcherEntry)) {
@@ -2575,7 +2589,7 @@ class MainActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun PrivateIntelligence(access: uk.co.traynor.privategallery.core.evidence.EvidenceAccess) {
+    private fun PrivateIntelligence(access: uk.co.traynor.privategallery.core.evidence.EvidenceAccess, tab: IntelligenceTab) {
         val sanctuary = uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(applicationContext)
         val sessionState by sanctuary.current.collectAsState()
         val policyRevision by uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.state().collectAsState()
@@ -2594,6 +2608,7 @@ class MainActivity : FragmentActivity() {
         IntelligenceScreen(
             active = true, guardianVisible = GuardianHomeOptions.read(this).showPage,
             protectedBySanctuary = !allowed, openPrivate = null, workspace = workspace,
+            conversation = remember(access, tab) { IntelligenceConversation(tab) },
             onBack = { retireWorkspaceForLauncherEntry(); finish() },
             openDestination = { destination ->
                 if (!access.current() || !activityResumed || !intelligencePrivateAllowed(this)) false

@@ -87,11 +87,20 @@ import uk.co.traynor.privategallery.launcher.LauncherExpandedWidth
 import uk.co.traynor.privategallery.launcher.guardianCardColors
 import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
 
-internal class IntelligenceConversation {
+internal enum class IntelligenceTab { BRIEFING, ASK_NOVA, INSIGHTS }
+
+internal class IntelligenceConversation(initialTab: IntelligenceTab = IntelligenceTab.BRIEFING) {
     val history = mutableStateOf(emptyList<IntelligenceExchange>())
     val input = mutableStateOf("")
     val taskDate = mutableStateOf<LocalDate?>(null)
-    val showCoverChat = mutableStateOf(false)
+    val showCoverChat = mutableStateOf(initialTab == IntelligenceTab.ASK_NOVA)
+    val showInsights = mutableStateOf(initialTab == IntelligenceTab.INSIGHTS)
+    val selectedTab: IntelligenceTab
+        get() = when {
+            showInsights.value -> IntelligenceTab.INSIGHTS
+            showCoverChat.value -> IntelligenceTab.ASK_NOVA
+            else -> IntelligenceTab.BRIEFING
+        }
     val conversationId = mutableStateOf(IntelligenceWorkspace.newRecordId())
     val retry = mutableStateOf<IntelligenceQuestion?>(null)
 
@@ -120,12 +129,15 @@ internal fun IntelligenceScreen(
     onBack: (() -> Unit)? = null,
     emailProvider: IntelligenceEmailProvider = disconnectedIntelligenceEmail,
     conversation: IntelligenceConversation = remember(protectedBySanctuary) { IntelligenceConversation() },
+    openPrivateAt: ((IntelligenceTab) -> Unit)? = null,
 ) {
     GuardianTheme {
         Surface(Modifier.fillMaxSize().testTag("nova-home-intelligence"), color = MaterialTheme.colorScheme.background) {
             if (active) key(protectedBySanctuary) {
                 NovaSurfaceBarAppearance()
-                IntelligenceContent(guardianVisible, protectedBySanctuary, openPrivate, openDestination,
+                val openPrivateOnSelectedTab: (() -> Unit)? =
+                    openPrivateAt?.let { open -> { open(conversation.selectedTab) } } ?: openPrivate
+                IntelligenceContent(guardianVisible, protectedBySanctuary, openPrivateOnSelectedTab, openDestination,
                     workspace, apps, openApp, openEvidence, onBack, emailProvider, conversation)
             } else {
                 // Keep the incoming page visible while the pager settles. Its data is loaded by the active page.
@@ -178,7 +190,7 @@ private fun IntelligenceContent(
     var chat by chatSession.history
     var saved by remember(workspace) { mutableStateOf<List<SavedConversation>?>(null) }
     var work by remember(workspace) { mutableStateOf<String?>(null) }
-    var insights by remember { mutableStateOf(false) }
+    var insights by chatSession.showInsights
     var diagnostics by remember { mutableStateOf(false) }
     var retry by chatSession.retry
     var conversationId by chatSession.conversationId
@@ -569,6 +581,9 @@ private fun IntelligenceContent(
                         Text(data.events.firstOrNull()?.let { "Next calendar entry · $it" } ?: "No events in the next seven days")
                         Text(data.tasks.firstOrNull()?.let { "First outstanding task · $it" } ?: "No tasks due in the next seven days")
                     } ?: Text(if (privateAllowed) "Agenda unavailable" else "Unlock Primary Space for agenda insights.")
+                    if (workspace == null && !protectedBySanctuary && openPrivate != null) {
+                        TextButton(onClick = openPrivate) { Text("Unlock private insights") }
+                    }
                 }
             }
             IntelligenceCard("Daily briefing") {
