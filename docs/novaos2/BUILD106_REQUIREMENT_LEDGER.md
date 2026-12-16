@@ -211,3 +211,19 @@ Both runs used different source and fresh runners. The change in SDK setup remov
 ### Production messaging audit
 
 The Android default-SMS qualification components and permissions are in the debug manifest. `NativeMessagingRole.pilotAvailable()` also requires the prototype application ID, an emulator fingerprint/model, a telephony feature and the debug entry activity. The passing debug role tests therefore leave production eligibility open. A production admission change needs verification of manifest eligibility, owner consent, existing Google Messages hand-back, real carrier SMS/MMS and protected-draft behaviour. The Samsung Friends capture logic relies on observed secondary-profile notification callbacks and validated profile identity. If the Fold supplies none, it reports that condition without substituting Main or bypassing Android isolation.
+
+### Original backlog source inventory
+
+| Named feature | Current source evidence | Acceptance status |
+| --- | --- | --- |
+| Nova Store | The integrated Home routes `store` and `store:<entry>` in `home2/PreviewUi.kt`. | Existing route. Validate install/remove paths and available entries against the owner’s scope. |
+| Nova Arcade | `home2/PreviewUi.kt` dispatches the Arcade and its 2048, Sudoku and Snake entries. | Existing routes. No new Fold/date compatibility evidence. |
+| Nova Browser V1 | `home2/PreviewUi.kt` uses its standalone Browser V1 mode in Primary. Its existing Hidden entry is separately scoped through the native route. | Existing behaviour. Verify audio and navigation in the relevant owner path. Tor expansion is out of 106 scope. |
+| App Mode | Distinct Launcher environments and app-level access decisions exist in `launcher/NovaLauncherScreen.kt`. | Reconcile the historical App Mode name against the intended workflow before treating it as equivalent to an existing environment. |
+| Intelligent folders | Launcher smart-folder membership, expansion and filtering are implemented in `launcher/NovaLauncherScreen.kt` and the layout model. | Validate on both Fold displays with real app visibility and Sanctuary. |
+| Wallpaper picker | The integrated Home owns wallpaper editor presentation in `home2/IntegratedHome.kt`. Launcher themes and Lock Screen Studio use separate paths. | Retest persistence and device-vs-Nova wallpaper behaviour. |
+| Background audio | `home2/IntegratedHome.kt` coordinates media lifecycle; `home2/PreviewUi.kt` polls the media controllers. | Controller presence does not establish continuity during task switches or driving. Retest the actual transport. |
+| Internal lock screen | Internal authentication and lock settings use the existing workspace route and authentication state. Lock Screen Studio supplies separate NovaOS previews. | Confirm the original expectation for a configurable internal lock screen and review its distinction from Android keyguard. |
+| Evidence Locker learning | Guardian’s Intelligence entry points into authenticated evidence records. The baseline visual evidence shows local Behaviour Insights and owner review consent. | Verify correction feedback and account-scoped learning against protected evidence. No clinical score or automatic trust changes. |
+
+The repository crosswalk and complete owner specification preserve this named inventory. The original independently numbered 19-item list remains unresolved against the historically reserved 19-request allowance.
