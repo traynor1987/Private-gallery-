@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -32,9 +35,10 @@ class NovaPrivacyDashboardUiTest {
     }).around(compose)
 
     @Test fun coverPermissionDenialUsesExistingSystemSettings() {
+        var premium by mutableStateOf(true)
         var requestedSettings: String? = null
         compose.setContent {
-            MaterialTheme {
+            Build106ReviewTheme(premium) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     NovaPrivacyContent(fixture(), false, null, {}, { requestedSettings = it }, {})
                 }
@@ -42,22 +46,27 @@ class NovaPrivacyDashboardUiTest {
         }
         compose.onNodeWithTag("nova-privacy-dashboard").assertIsDisplayed()
         compose.onNodeWithText("Approximate permission granted").assertIsDisplayed()
-        captureDashboard("privacy-cover")
+        captureDashboard("privacy-premium-cover")
+        compose.runOnIdle { premium = false }
+        captureDashboard("privacy-classic-cover")
         compose.onNodeWithText("Review Guardian notification access").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, requestedSettings) }
         compose.onNodeWithText("Hidden Vault", substring = true).assertDoesNotExist()
     }
 
     @Test fun innerReadOnlyStatusKeepsUnknownSignalsExplicit() {
+        var premium by mutableStateOf(true)
         compose.setContent {
-            MaterialTheme {
+            Build106ReviewTheme(premium) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) { NovaPrivacyContent(fixture(), true, null, {}, {}, {}) }
             }
         }
         compose.onNodeWithText("NovaOS app permissions").assertIsDisplayed()
         compose.onNodeWithText("Protection").assertIsDisplayed()
         compose.onNodeWithText(NovaPrivacyVpn.UNAVAILABLE.label).assertIsDisplayed()
-        captureDashboard("privacy-inner")
+        captureDashboard("privacy-premium-inner")
+        compose.runOnIdle { premium = false }
+        captureDashboard("privacy-classic-inner")
     }
 
     @Test fun coverDiagnosticsCopiesOnlyPublicStatusAndMasksClipboardPreview() {

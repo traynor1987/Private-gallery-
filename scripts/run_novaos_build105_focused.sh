@@ -54,6 +54,7 @@ tests=(
     "$launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
     "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
+    "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp"
     "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
     "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
     "$launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice"

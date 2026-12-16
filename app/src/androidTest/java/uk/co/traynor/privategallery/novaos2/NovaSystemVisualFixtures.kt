@@ -64,3 +64,13 @@ internal fun captureNovaSystem(
         if (contrast != null) println("NovaOS gesture handle contrast $name=$contrast")
     } finally { screenshot.recycle() }
 }
+
+@androidx.compose.runtime.Composable
+internal fun Build106ReviewTheme(premium: Boolean, dark: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val style = if (premium) uk.co.traynor.privategallery.ui.NovaAppearanceStyle.PREMIUM
+        else uk.co.traynor.privategallery.ui.NovaAppearanceStyle.CLASSIC
+    androidx.compose.material3.MaterialTheme(colorScheme = uk.co.traynor.privategallery.ui.novaColorScheme(style, dark)) {
+        androidx.compose.runtime.CompositionLocalProvider(uk.co.traynor.privategallery.ui.LocalNovaPremium provides premium,
+            content = content)
+    }
+}

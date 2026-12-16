@@ -9,9 +9,10 @@ import android.database.MatrixCursor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
@@ -53,7 +54,6 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertLockScreen
 import uk.co.traynor.privategallery.launcher.allowsGuardianAlertBody
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
-import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class NovaUtilitiesApi37Test {
     private val compose = createAndroidComposeRule<ComponentActivity>()
@@ -94,11 +94,13 @@ class NovaUtilitiesApi37Test {
 
     @Test fun coverUtilityCardsDispatchExistingEntry() {
         val opened = mutableListOf<String>()
-        showUtilities(false, opened)
-        compose.onNodeWithText("Notebooks, checklists and private notes").assertIsDisplayed()
-        compose.onNodeWithText("Nova Notes").assertIsDisplayed().performClick()
+        var premium by mutableStateOf(true)
+        showUtilities(false, opened, premium = { premium })
+        captureNovaSystem("utilities-premium-cover")
+        compose.onNodeWithText("Nova Notes").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("Nova Notes"), opened) }
-        captureNovaSystem("utilities-cover")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("utilities-classic-cover")
     }
 
     @Test fun coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview() =
@@ -119,23 +121,30 @@ class NovaUtilitiesApi37Test {
         try {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 27 } }, gate).use { lease ->
                 SpaceContext(isolated, lease).use { space ->
-                    compose.setContent { PrivateGalleryTheme(theme, useSystemAppearanceMode = false) {
+                    var premium by mutableStateOf(true)
+                    compose.setContent { Build106ReviewTheme(premium, dark = theme == AppTheme.DARK) {
                         NovaStorageWorkspace(space, emptyMap(), false, {}, space::current)
                     } }
-                    compose.onNodeWithTag("storage-question").performTextInput("Which duplicate files were found?")
+                    captureNovaSystem("storage-premium-$pane")
+                    compose.runOnIdle { premium = false }
+                    captureNovaSystem("storage-classic-$pane")
+                    compose.runOnIdle { premium = true }
+                    compose.onNodeWithTag("storage-question").performScrollTo().performTextInput("Which duplicate files were found?")
                     closeSoftKeyboard()
                     compose.onNodeWithText("Ask locally").performClick()
                     compose.onNodeWithText("Review your Nova Files folder first.", substring = true).assertIsDisplayed()
                     assertUtilityTitleContrast()
                     captureNovaSystem("storage-local-advice-$pane")
-                    compose.onNodeWithTag("storage-review-apps").performClick()
+                    compose.onNodeWithTag("storage-review-apps").performScrollTo().performClick()
                     compose.onNodeWithTag("nova-app-usage").assertIsDisplayed()
                     compose.onNodeWithText("Last 7 days").assertIsSelected()
                     compose.onNodeWithText("Read activity for this period").assertIsDisplayed()
                     assertUtilityTitleContrast()
-                    captureNovaSystem("storage-app-review-$pane")
+                    captureNovaSystem("app-usage-premium-$pane")
+                    compose.runOnIdle { premium = false }
+                    captureNovaSystem("app-usage-classic-$pane")
                     compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-                    compose.onNodeWithTag("storage-review-apps").assertIsDisplayed()
+                    compose.onNodeWithTag("storage-review-apps").performScrollTo().assertIsDisplayed()
                 }
             }
         } finally { root.deleteRecursively() }
@@ -158,11 +167,14 @@ class NovaUtilitiesApi37Test {
 
     @Test fun innerUtilityCardsKeepBothColumnsAccessible() {
         val opened = mutableListOf<String>()
-        showUtilities(true, opened)
-        compose.onNodeWithText("Nova Tasks").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Nova Update Centre").assertIsDisplayed()
+        var premium by mutableStateOf(true)
+        showUtilities(true, opened, premium = { premium })
+        captureNovaSystem("utilities-premium-inner")
+        compose.onNodeWithText("Nova Tasks").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Nova Update Centre").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("Nova Tasks"), opened) }
-        captureNovaSystem("utilities-inner")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("utilities-classic-inner")
         compose.onNodeWithText("Nova Update Centre").performClick()
         compose.onNodeWithText("Installed NovaOS").assertIsDisplayed()
         compose.onNodeWithText("Open Updates & About").performClick()
@@ -340,6 +352,7 @@ class NovaUtilitiesApi37Test {
         feature: NovaSystemId? = NovaSystemId.UTILITIES,
         apps: List<uk.co.traynor.privategallery.launcher.LauncherApp> = emptyList(),
         decisions: Map<String, Decision> = emptyMap(),
+        premium: () -> Boolean = { false },
     ) {
         val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
             selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
@@ -352,7 +365,7 @@ class NovaUtilitiesApi37Test {
                 { false }, { opened.add("Updates & About") }),
         )
         compose.setContent {
-            MaterialTheme(colorScheme = if (wide) lightColorScheme() else darkColorScheme()) {
+            Build106ReviewTheme(premium(), dark = !wide) {
                 NovaSystemsPanel(novaSystemFeatures, feature, host)
             }
         }

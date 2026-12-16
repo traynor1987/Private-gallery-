@@ -3,7 +3,6 @@ package uk.co.traynor.privategallery.novaos2
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +35,12 @@ class NovaLockScreenStudioUiTest {
     }).around(compose)
 
     @Test fun coverSelectsAndAppliesOnlyAnExplicitWallpaperChoice() {
+        var premium by mutableStateOf(true)
         var applied: NovaLockWallpaper? = null
         compose.setContent {
             var style by remember { mutableStateOf(NovaLockStyle()) }
             var pending by remember { mutableStateOf<NovaLockWallpaper?>(null) }
-            MaterialTheme {
+            Build106ReviewTheme(premium) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     NovaLockStudioLayout(false, { NovaLockPreview(style, "17:45", 64, calendarDate = "Friday 27 November", musicActive = true) }, {
                         NovaLockControls(style, true, { style = it }, onSave = {}, onApply = { pending = style.wallpaper })
@@ -67,16 +67,19 @@ class NovaLockScreenStudioUiTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertNull(applied) }
         compose.onNodeWithTag("nova-lock-preview").performScrollTo().assertIsDisplayed()
-        captureStudio("lock-cover")
+        captureStudio("lock-premium-cover")
+        compose.runOnIdle { premium = false }
+        captureStudio("lock-classic-cover")
         compose.onNodeWithText("Apply wallpaper").performScrollTo().performClick()
         compose.onNodeWithText("Apply lock wallpaper").performClick()
         compose.runOnIdle { assertEquals(NovaLockWallpaper.EMBER_DUSK, applied) }
     }
 
     @Test fun innerAmbientPreviewSuppressesEvenRedactedNotificationExample() {
+        var premium by mutableStateOf(true)
         compose.setContent {
             val style = NovaLockStyle(ambientPreview = true, showNotificationExample = true)
-            MaterialTheme {
+            Build106ReviewTheme(premium) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     NovaLockStudioLayout(true, { NovaLockPreview(style, "17:45", null) }, {
                         NovaLockControls(style, true, onChange = {}, onSave = {}, onApply = {})
@@ -88,7 +91,9 @@ class NovaLockScreenStudioUiTest {
         compose.onNodeWithText("17:45").assertIsDisplayed()
         compose.onNodeWithText("Battery unavailable").assertIsDisplayed()
         compose.onNodeWithText("Notification hidden").assertDoesNotExist()
-        captureStudio("lock-inner")
+        captureStudio("lock-premium-inner")
+        compose.runOnIdle { premium = false }
+        captureStudio("lock-classic-inner")
     }
 
     /** Require the clock glyphs and wallpaper in the same app-window image saved for review. */

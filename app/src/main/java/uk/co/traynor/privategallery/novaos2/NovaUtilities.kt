@@ -147,7 +147,7 @@ internal fun NovaUtilities(host: NovaSystemHost) {
                 error = if (host.openUpdates()) null else "Updates & About could not be opened."
             }
         } else {
-            NovaSystemOverview("Nova Utilities", "Find local tools, privacy controls and updates.", Icons.Default.Settings)
+            NovaSystemOverview("On-device tools", "Find local tools, privacy controls and updates.", Icons.Default.Settings)
             androidx.compose.material3.OutlinedTextField(utilityQuery, { utilityQuery = it.take(100) },
                 label = { Text("Find a utility") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             val query = utilityQuery.trim()

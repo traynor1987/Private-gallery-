@@ -23,6 +23,28 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 
 @RunWith(AndroidJUnit4::class)
 class GuardianNotificationCompatibility77Test {
+    @Test fun phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = context.packageName
+        val owner = Person.Builder().setName("Fixture owner").build()
+        val sender = Person.Builder().setName("Fictional contact").setKey("synthetic-sender").build()
+        val style = Notification.MessagingStyle(owner).addMessage("Fictional message", 100L, sender)
+        val message = Notification.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_email).setStyle(style).build()
+        message.category = null
+        assertTrue(guardianIsPhoneMessageNotification(message, source, source))
+        assertFalse(guardianIsPhoneMessageNotification(message, source, "example.other"))
+        assertFalse(guardianIsPhoneMessageNotification(message, source, null))
+        message.visibility = Notification.VISIBILITY_SECRET
+        assertFalse(guardianIsPhoneMessageNotification(message, source, source))
+        message.visibility = Notification.VISIBILITY_PRIVATE
+        message.category = Notification.CATEGORY_SERVICE
+        assertFalse(guardianIsPhoneMessageNotification(message, source, source))
+        val generic = Notification.Builder(context, "fixture")
+            .setSmallIcon(android.R.drawable.ic_dialog_email).setContentText("Fixture status").build()
+        assertFalse(guardianIsPhoneMessageNotification(generic, source, source))
+    }
+
     @Test fun optedInMessengerCaptureRetainsOnlyAllowedPersonalNotifications() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName.endsWith(".hiddenprototype"))
