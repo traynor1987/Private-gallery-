@@ -19,7 +19,7 @@ permissions:
   contents: read
 concurrency:
   group: novaos-focused-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/development/novaos-build106' }}
 jobs:
   preview:
     if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push'
