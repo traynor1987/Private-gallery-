@@ -99,27 +99,26 @@ internal fun PrivateWorkspaceDashboard(
     fun launch(route: String) {
         if (active && space.current()) onLaunch(route)
     }
-    Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().testTag("private-modern-workspace")) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().testTag("preview-home")) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
+            .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (appsPage) "Workspace apps" else if (hidden) "Hidden Space" else "Primary Space",
                     Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                if (!appsPage && hidden && favourite?.visible == true) {
+                    val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
+                        else HiddenFavouritePhotoAction.OPEN
+                    IconButton(enabled = active, onClick = { launch(destination.route) },
+                        modifier = Modifier.testTag("hidden-favourite-photo")) {
+                        Icon(Icons.Default.FavoriteBorder, "Favourite Photo")
+                    }
+                }
                 IconButton(enabled = active, onClick = { launch("workspace-appearance") }) {
                     Icon(Icons.Default.Settings, "Workspace appearance")
                 }
                 IconButton(enabled = active, onClick = onLock) { Icon(Icons.Default.Lock, "Lock Space") }
             }
             if (!appsPage) {
-                if (hidden && favourite?.visible == true) {
-                    val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
-                        else HiddenFavouritePhotoAction.OPEN
-                    TextButton(enabled = active, onClick = { launch(destination.route) },
-                        modifier = Modifier.testTag("hidden-favourite-photo")) {
-                        Icon(Icons.Default.FavoriteBorder, null, Modifier.padding(end = 8.dp))
-                        Text("Favourite Photo")
-                    }
-                }
                 NovaSystemOverview("Private session active", "Your library and tools are available inside this space.", Icons.Default.Security)
                 OutlinedButton(enabled = active, onClick = { launch("workspace-search") },
                     modifier = Modifier.fillMaxWidth()) {

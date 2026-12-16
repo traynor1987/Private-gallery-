@@ -95,6 +95,12 @@ class Home2IntegrationTest {
    check(session.complete(session.beginAuthentication(), vaultKey.copyOf()))
    EvidenceAccess.hidden(context, session) { true }
   } else EvidenceAccess.primary(context, identity, { identity }, { true }, { vaultKey.copyOf() }, gate)
+  init {
+   SpaceContext(context, access).use { space ->
+    check(uk.co.traynor.privategallery.home2.PrivateWorkspacePreference(space).save(
+     uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance(uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout.LEGACY)))
+   }
+  }
   val spaceId get() = if (hidden) "hidden" else "primary"
   fun nativeCatalogue() = uk.co.traynor.privategallery.core.privateapps.PrimaryPrivateAppAccess(
    File(context.filesDir,"private-apps"),identity,{identity},access::current,{vaultKey.copyOf()},gate)

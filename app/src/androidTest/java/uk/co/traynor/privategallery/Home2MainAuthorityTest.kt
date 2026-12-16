@@ -25,6 +25,13 @@ class Home2MainAuthorityTest {
    owner.session.setTimeout(uk.co.traynor.privategallery.core.security.AutoLockTimeout.IMMEDIATELY)
    owner.key = key.copyOf()
    owner.session.unlock()
+   val identity=checkNotNull(owner.key)
+   uk.co.traynor.privategallery.core.evidence.EvidenceAccess.primary(activity,identity,{owner.key},{true},{key.copyOf()},owner).use { access ->
+    uk.co.traynor.privategallery.core.home2.SpaceContext(activity,access).use { space ->
+     check(uk.co.traynor.privategallery.home2.PrivateWorkspacePreference(space)
+      .save(uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance(uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout.LEGACY)))
+    }
+   }
    owner.homePrimaryAuthentication = owner.session.captureAuthenticationEpoch()
    owner.homeVisible = true
    route(activity).value = Route.GALLERY
