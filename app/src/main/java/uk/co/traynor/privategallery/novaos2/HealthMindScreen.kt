@@ -114,13 +114,22 @@ private enum class HealthConfirmation(val title: String, val message: String, va
     EXPORT("Export a readable data copy?", "The selected file will contain your manual health log, mood and journal entries as readable JSON. Choose where it can be stored. A cloud destination may sync this copy.", "Choose destination"),
 }
 
+@Composable
+internal fun HealthMindScreen(
+    space: SpaceContext,
+    onBack: () -> Unit,
+    canUse: () -> Boolean = { space.current() },
+) {
+    HealthMindScreen(space, onBack, canUse, openSources = false)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HealthMindScreen(
     space: SpaceContext,
     onBack: () -> Unit,
     canUse: () -> Boolean = { space.current() },
-    openSources: Boolean = false,
+    openSources: Boolean,
 ) {
     if (space.spaceId != "primary" || !space.current()) return
     val sanctuaryStore = remember(space) { SanctuaryStore.get(space.baseContext) }
