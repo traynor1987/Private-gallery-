@@ -270,6 +270,8 @@ internal object LauncherLayoutCodec {
         .put("grid", appearance.grid.name)
         .put("dock", appearance.dock.name)
         .apply {
+            if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
+            if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)
@@ -288,7 +290,7 @@ internal object LauncherLayoutCodec {
 
     internal fun readAppearance(appearance: JSONObject, recoverOptional: Boolean = false): LauncherAppearance {
         val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
-        appearance.requireKeys(required + setOf("iconStyle", "studio").filter(appearance::has))
+        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has))
         return LauncherAppearance(
             wallpaper = LauncherWallpaper.valueOf(appearance.string("wallpaper")),
             theme = LauncherTheme.valueOf(appearance.string("theme")),
@@ -306,7 +308,17 @@ internal object LauncherLayoutCodec {
                     .getOrDefault(LauncherStudioStyle())
                 else -> readStudioStyle(appearance.getJSONObject("studio"))
             },
+            christmasPalette = readSeasonalValue(appearance, "christmasPalette", LauncherChristmasPalette.OFF, recoverOptional),
+            snowfall = readSeasonalValue(appearance, "snowfall", LauncherSnowfall.OFF, recoverOptional),
         )
+    }
+
+    private inline fun <reified T : Enum<T>> readSeasonalValue(
+        appearance: JSONObject, key: String, default: T, recoverOptional: Boolean,
+    ): T {
+        if (!appearance.has(key)) return default
+        return if (recoverOptional) runCatching { enumValueOf<T>(appearance.string(key)) }.getOrDefault(default)
+        else enumValueOf<T>(appearance.string(key))
     }
 
     private fun readStudioStyle(style: JSONObject): LauncherStudioStyle {

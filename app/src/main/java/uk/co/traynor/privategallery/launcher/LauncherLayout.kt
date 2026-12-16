@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.launcher
 
 internal enum class LauncherWallpaper { OCEAN, MIDNIGHT, PLUM, DEVICE }
 internal enum class LauncherTheme { SYSTEM, LIGHT, DARK }
+internal enum class LauncherChristmasPalette { OFF, MIDNIGHT_BLUE, WINTER_WHITE, GOLD, CRIMSON }
+internal enum class LauncherSnowfall(val flakes: Int) { OFF(0), LIGHT(22), MEDIUM(44), HEAVY(72) }
 internal enum class LauncherAccent { SKY, TEAL, LAVENDER, AMBER }
 internal enum class LauncherIconShape { ROUNDED, CIRCLE, SQUIRCLE }
 internal enum class LauncherIconSize(val previewScale: Float) { SMALL(.82f), MEDIUM(.93f), LARGE(1f) }
@@ -34,6 +36,8 @@ internal data class LauncherAppearance(
     val dock: LauncherDock = LauncherDock.GLASS,
     val iconStyle: LauncherIconStyle = LauncherIconStyle.FULL_ICONS,
     val studio: LauncherStudioStyle = LauncherStudioStyle(),
+    val christmasPalette: LauncherChristmasPalette = LauncherChristmasPalette.OFF,
+    val snowfall: LauncherSnowfall = LauncherSnowfall.OFF,
 )
 
 internal data class LauncherDrawerOptions(

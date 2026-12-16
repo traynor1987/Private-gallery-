@@ -150,6 +150,12 @@ internal fun LauncherThemesStudio(
         notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
     val editor: @Composable () -> Unit = {
+        LauncherOptions("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
+            draft = draft.copy(christmasPalette = it)
+        })
+        if (draft.christmasPalette != LauncherChristmasPalette.OFF) {
+            LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.snowfall, { draft = draft.copy(snowfall = it) })
+        }
         LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
         if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
             Text("Android wallpaper settings")
@@ -308,7 +314,9 @@ private fun LauncherThemePreview(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.then(if (inner) Modifier else Modifier.widthIn(max = 350.dp))
                 .fillMaxWidth().clip(shape).testTag(if (inner) "theme-preview-inner" else "theme-preview-cover")) {
-                if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
+                if (appearance.christmasPalette != LauncherChristmasPalette.OFF) {
+                    LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
+                } else if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
                 else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LauncherThemeClock(appearance, compact = true)
@@ -333,7 +341,8 @@ private fun LauncherThemePreview(
                     Surface(
                         Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(if (floating) .87f else 1f),
                         color = when (appearance.dock) {
-                            LauncherDock.GLASS -> Color.White.copy(alpha = .19f)
+                            LauncherDock.GLASS -> if (appearance.christmasPalette != LauncherChristmasPalette.OFF) ChristmasFrost
+                                else Color.White.copy(alpha = .19f)
                             LauncherDock.SOLID -> Color(0xFF273550)
                             LauncherDock.TRANSPARENT, LauncherDock.HIDDEN -> Color.Transparent
                         },
@@ -356,7 +365,7 @@ private fun LauncherThemePreview(
                             if (folder.labels) Text(folder.mode.label, color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    if (selectedWallpaper == null) Text("Home will use the Android wallpaper", color = Color.White,
+                    if (selectedWallpaper == null && appearance.christmasPalette == LauncherChristmasPalette.OFF) Text("Home will use the Android wallpaper", color = Color.White,
                         style = MaterialTheme.typography.labelSmall)
                 }
             }

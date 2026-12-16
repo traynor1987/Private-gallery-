@@ -999,7 +999,9 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (builtin == null) {
+        if (appearance.christmasPalette != LauncherChristmasPalette.OFF && !atLibrary && !atGuardian && !atIntelligence) {
+            LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(), animate = !protectedBySanctuary)
+        } else if (builtin == null) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
         } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
@@ -1591,7 +1593,10 @@ internal fun LauncherTile(
                 LauncherIconShape.SQUIRCLE -> RoundedCornerShape(size * .41f)
             }
             val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
-            val background = launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
+            val frostedFolder = !blocked && item !is LauncherItem.App &&
+                appearance.christmasPalette != LauncherChristmasPalette.OFF
+            val background = if (frostedFolder) ChristmasFrost else
+                launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
             Box(
                 Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)),
                 contentAlignment = Alignment.Center,

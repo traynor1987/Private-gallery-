@@ -75,6 +75,7 @@ if [[ "$version_code" == 106 ]]; then
     tests+=(
         "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
         "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
+        "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
     )
 fi
 if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
