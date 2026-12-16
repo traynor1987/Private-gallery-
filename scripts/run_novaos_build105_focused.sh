@@ -76,6 +76,8 @@ if [[ "$version_code" == 106 ]]; then
         "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
         "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
         "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverChristmasPaletteLeavesTheWorkspaceIntact"
+        "$launcher.LauncherHomeLibraryPager73UiTest#foldChristmasPaletteLeavesTheWorkspaceIntact"
         "uk.co.traynor.privategallery.core.update.NovaUpdate106UiTest"
     )
 fi
@@ -86,6 +88,8 @@ if [[ "$GITHUB_REF" == refs/heads/development/novaos-build106-followup ]]; then
         "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
         "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest#healthConnectEntryOpensDataSourcesDirectly"
         "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverChristmasPaletteLeavesTheWorkspaceIntact"
+        "$launcher.LauncherHomeLibraryPager73UiTest#foldChristmasPaletteLeavesTheWorkspaceIntact"
         "uk.co.traynor.privategallery.core.update.NovaUpdate106UiTest"
     )
 elif [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then

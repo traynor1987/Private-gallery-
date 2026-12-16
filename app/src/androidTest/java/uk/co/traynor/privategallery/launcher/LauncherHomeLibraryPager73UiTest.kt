@@ -74,6 +74,40 @@ class LauncherHomeLibraryPager73UiTest {
     private val pager get() = compose.onNodeWithTag("launcher-home-pages")
     private val library get() = compose.onNodeWithTag("launcher-app-library")
 
+    @Test fun coverChristmasPaletteLeavesTheWorkspaceIntact() = verifyChristmas(false, 0)
+
+    @Test fun foldChristmasPaletteLeavesTheWorkspaceIntact() = verifyChristmas(true, 1)
+
+    private fun verifyChristmas(wide: Boolean, visibleIndex: Int) {
+        state = state.copy(
+            cover = state.cover.copy(dock = listOf(items[3])),
+            inner = state.inner.copy(dock = listOf(items[3])),
+            appearance = state.appearance.copy(studio = state.appearance.studio.copy(motion = LauncherMotion.REDUCED)),
+        )
+        val original = state
+        showLauncher()
+        val surface = compose.onNodeWithTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")
+        homeApp(visibleIndex).assertIsDisplayed()
+        val regular = surface.captureToImage().toPixelMap()
+        val regularPixel = regular[3, regular.height / 2]
+        compose.runOnIdle {
+            state = state.copy(appearance = state.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.CRIMSON, snowfall = LauncherSnowfall.MEDIUM,
+            ))
+        }
+        homeApp(visibleIndex).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        val holiday = surface.captureToImage().toPixelMap()
+        assertTrue("Applying Christmas Edition renders a different Home background",
+            regularPixel != holiday[3, holiday.height / 2])
+        captureNovaSystem(if (wide) "christmas-home-inner" else "christmas-home-cover")
+        compose.runOnIdle { state = state.copy(appearance = original.appearance) }
+        assertEquals(original.cover, state.cover)
+        assertEquals(original.inner, state.inner)
+        val restored = surface.captureToImage().toPixelMap()
+        assertEquals(regularPixel, restored[3, restored.height / 2])
+    }
+
     @Test fun coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock() {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
         val before = state

@@ -299,22 +299,39 @@ class NovaUtilitiesApi37Test {
         } finally { history.clear() }
     }
 
-    private fun showUtilities(wide: Boolean, opened: MutableList<String>) {
+    @Test fun coverDiscoverOpensTheOwnerChecklist() {
+        showUtilities(false, mutableListOf(), NovaSystemId.DISCOVER)
+        compose.onNodeWithText("What’s New").assertIsDisplayed()
+        captureNovaSystem("discover-whats-new-cover")
+        compose.onNodeWithText("Test Centre").performClick()
+        compose.onNodeWithText("Main WhatsApp capture").assertIsDisplayed()
+        captureNovaSystem("discover-test-centre-cover")
+    }
+
+    @Test fun innerDiscoverShowsTheProvisionalWaveERoadmap() {
+        showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
+        compose.onNodeWithText("Upcoming").performClick()
+        compose.onNodeWithText("Potential Build 107 features").assertIsDisplayed()
+        compose.onNodeWithText("Private Gallery refinement · Planned").assertIsDisplayed()
+        captureNovaSystem("discover-upcoming-inner")
+    }
+
+    private fun showUtilities(wide: Boolean, opened: MutableList<String>, feature: NovaSystemId = NovaSystemId.UTILITIES) {
         val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
             selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> })
         val host = NovaSystemHost(
-            NovaLauncherState(), emptyList(), emptyMap(), actions, wide, setOf(NovaSystemId.UTILITIES),
+            NovaLauncherState(), emptyList(), emptyMap(), actions, wide, setOf(feature),
             onBack = {}, open = { false },
             platform = LauncherNovaSystemsActions({ true }, { false }, { opened.add(it.label) },
                 { false }, { opened.add("Updates & About") }),
         )
         compose.setContent {
             MaterialTheme(colorScheme = if (wide) lightColorScheme() else darkColorScheme()) {
-                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.UTILITIES, host)
+                NovaSystemsPanel(novaSystemFeatures, feature, host)
             }
         }
-        compose.onNodeWithText("Nova Utilities").assertIsDisplayed()
+        compose.onNodeWithText(novaSystemFeatures.single { it.id == feature }.title).assertIsDisplayed()
     }
 }
