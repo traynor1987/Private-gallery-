@@ -1,0 +1,70 @@
+name: NovaOS Build 106 Test Edition
+on:
+  push:
+    branches: [development/novaos-build106]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    if: github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Restore exact Gradle dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare the pinned Android 17 toolchain
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh --release-preview
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+      - name: Lint and build Test Edition without production credentials
+        run: |
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+            :app:lintTestEdition :app:assembleTestEdition --no-daemon --console=plain
+      - name: Sign with a disposable independent Test Edition key and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          unsigned=(app/build/outputs/apk/testEdition/*-unsigned.apk)
+          [[ "${#unsigned[@]}" == 1 ]]
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          signing_dir=$(mktemp -d)
+          trap 'rm -rf "$signing_dir"' EXIT
+          export NOVA_TEST_KEY_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$signing_dir/test.p12" \
+            -storepass:env NOVA_TEST_KEY_PASS -alias nova-test -keyalg RSA -keysize 3072 -validity 3650 \
+            -dname "CN=NovaOS Test Edition,O=NovaOS Test" >/dev/null 2>&1
+          mkdir -p test-edition
+          "$build_tools/zipalign" -P 16 -f 4 "${unsigned[0]}" "$signing_dir/aligned.apk"
+          apk="test-edition/NovaOS-2.5.0-Build-106-Test-Edition.apk"
+          "$build_tools/apksigner" sign --ks "$signing_dir/test.p12" --ks-pass env:NOVA_TEST_KEY_PASS \
+            --key-pass env:NOVA_TEST_KEY_PASS --ks-key-alias nova-test --out "$apk" "$signing_dir/aligned.apk"
+          unset NOVA_TEST_KEY_PASS
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee test-edition/signature.txt
+          grep -Fx 'Number of signers: 1' test-edition/signature.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$signing_dir/manifest.xml"
+          python3 scripts/verify_novaos_test_edition.py "$signing_dir/manifest.xml" | tee test-edition/verification.txt
+          "$build_tools/aapt2" dump badging "$apk" > "$signing_dir/badging.txt"
+          grep -Fx "application-label:'NovaOS Test Edition'" "$signing_dir/badging.txt"
+          git rev-parse HEAD > test-edition/source-sha.txt
+          (cd test-edition && sha256sum NovaOS-2.5.0-Build-106-Test-Edition.apk > SHA256SUMS)
+      - name: Keep the separately signed test installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-test-edition
+          path: test-edition
+          if-no-files-found: error
+          retention-days: 14

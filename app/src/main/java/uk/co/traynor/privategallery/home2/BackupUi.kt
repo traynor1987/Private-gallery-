@@ -248,7 +248,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
       }
      }
      BackupOverviewDetails(history,storage)
-     if(coordinator.owner=="primary"){
+     if(coordinator.owner=="primary"&&!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
       BackupSection("Automatic local backup"){
        Text(if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text(

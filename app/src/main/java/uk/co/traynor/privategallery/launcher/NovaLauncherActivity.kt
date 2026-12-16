@@ -247,7 +247,7 @@ class NovaLauncherActivity : ComponentActivity() {
         smartFolderPresentation = identitySettings.smartFolderPresentation()
         offerSmartTemplate()
         if (guardianProbeBuild) store.setAskForDefaultHome(false)
-        askDefaultHome = store.askForDefaultHome()
+        askDefaultHome = !BuildConfig.NOVAOS_TEST_EDITION && store.askForDefaultHome()
         defaultHomeOpening = LauncherDefaultHomePromptSession(savedInstanceState?.getBoolean(DEFAULT_HOME_OFFERED) == true)
         launcherProtected = SanctuaryLauncherPolicy.launcherProtectionActive(this)
         appVisibility = SanctuaryLauncherPolicy.visibility(this)
@@ -450,7 +450,7 @@ class NovaLauncherActivity : ComponentActivity() {
         reloadWorkspaceLayout()
         refreshProtection()
         screenCapture.resume()
-        askDefaultHome = store.askForDefaultHome()
+        askDefaultHome = !BuildConfig.NOVAOS_TEST_EDITION && store.askForDefaultHome()
         pendingUsageRefresh = true
         val homeRoleChanged = updateDefaultHome()
         if (homeRoleChanged || rawApps.isEmpty()) refreshCatalogue()
@@ -514,7 +514,7 @@ class NovaLauncherActivity : ComponentActivity() {
         screenCapture.focusChanged()
         homeWindowFocused = hasFocus
         if (hasFocus) {
-            askDefaultHome = store.askForDefaultHome()
+            askDefaultHome = !BuildConfig.NOVAOS_TEST_EDITION && store.askForDefaultHome()
             if (updateDefaultHome()) refreshCatalogue()
         }
     }
@@ -588,7 +588,7 @@ class NovaLauncherActivity : ComponentActivity() {
         val safeHome = canShowDefaultHomePrompt() && hasWindowFocus() && !isFinishing &&
             runCatching { sanctuary.refresh() == null }.getOrDefault(false)
         if (!safeHome) return false
-        askDefaultHome = store.askForDefaultHome()
+        askDefaultHome = !BuildConfig.NOVAOS_TEST_EDITION && store.askForDefaultHome()
         if (updateDefaultHome()) refreshCatalogue()
         return defaultHomeOpening.claim(defaultHome, askDefaultHome, safeHome)
     }
@@ -707,6 +707,10 @@ class NovaLauncherActivity : ComponentActivity() {
     private fun launchApp(component: String, placement: DesktopPlacement? = null): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
+        if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
+            message("Device-wide controls are disabled in Test Edition.")
+            return false
+        }
         val allowed = runCatching {
             builtIn?.decision(sanctuary.refresh())?.canLaunch
                 ?: SanctuaryLauncherPolicy.appDecision(this, target).canLaunch
@@ -864,7 +868,13 @@ class NovaLauncherActivity : ComponentActivity() {
         startActivity(privateWorkspaceEntryIntent(this))
     }
 
-    private fun openHomeSettings() = launcherExit.request()
+    private fun openHomeSettings() {
+        if(BuildConfig.NOVAOS_TEST_EDITION) {
+            message("NovaOS Test Edition is a Home preview.")
+            return
+        }
+        launcherExit.request()
+    }
 
     private fun openAndroidHomeSettings() {
         if (!SanctuaryLauncherPolicy.openHomeSettings(this)) {

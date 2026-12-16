@@ -841,8 +841,8 @@ class MainActivity : FragmentActivity() {
     }
     override fun onResume() {
         super.onResume()
-        novaUpdater.refreshInstalled()
-        if (installAfterUpdatePermission) requestUpdateInstall()
+        if(!BuildConfig.NOVAOS_TEST_EDITION)novaUpdater.refreshInstalled()
+        if (!BuildConfig.NOVAOS_TEST_EDITION && installAfterUpdatePermission) requestUpdateInstall()
         activityResumed = true
         leavingForeground = false
         activityResumeRevision++
@@ -3470,10 +3470,10 @@ class MainActivity : FragmentActivity() {
         installAfterUpdatePermission = granted
         if (granted) requestUpdateInstall()
     }
-    private fun checkForUpdates() { novaUpdater.check() }
-    private fun downloadUpdate() { novaUpdater.download { requestUpdateInstall() } }
+    private fun checkForUpdates() { if(!BuildConfig.NOVAOS_TEST_EDITION)novaUpdater.check() }
+    private fun downloadUpdate() { if(!BuildConfig.NOVAOS_TEST_EDITION)novaUpdater.download { requestUpdateInstall() } }
     private fun requestUpdateInstall() {
-        if(isDestroyed || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return
+        if(BuildConfig.NOVAOS_TEST_EDITION || isDestroyed || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return
         installAfterUpdatePermission = false
         novaUpdater.requestInstall({ updateInstaller.launch(it) }, { updatePermission.launch(it) })
     }
@@ -5232,7 +5232,7 @@ internal fun SettingsHome(
     showCaptureSettings: Boolean = true,
 ) {
     val updateOwner = LocalContext.current.playerActivity() as? MainActivity
-    val liveUpdater = updateOwner?.novaUpdater
+    val liveUpdater = updateOwner?.takeUnless { BuildConfig.NOVAOS_TEST_EDITION }?.novaUpdater
     val liveUpdate = liveUpdater?.state
     val appContext = LocalContext.current.applicationContext
     val aiConfiguration = remember(appContext) { uk.co.traynor.privategallery.core.editor.AiProviderRegistry.initialize(appContext) }
@@ -5540,28 +5540,31 @@ internal fun SettingsHome(
             if (discovery.discovered && secretDiscovered) Text("Protected settings unlocked")
             Text("Latest", style = MaterialTheme.typography.titleMedium)
             Text(versionPresentation.updateStatus(liveUpdate?.message ?: updateStatus), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Last checked", style = MaterialTheme.typography.titleMedium)
-            Text(liveUpdater?.lastChecked ?: updateLastChecked, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            liveUpdate?.release?.let { release ->
-                Text("NovaOS ${release.version.raw} · Build ${release.versionCode ?: "—"}")
-                release.apkSizeBytes?.let { Text("Download size: ${uk.co.traynor.privategallery.core.update.updateMegabytes(it)} MB") }
+            if(BuildConfig.NOVAOS_TEST_EDITION)Text("Test Edition updates are installed separately.")
+            else {
+                Text("Last checked", style = MaterialTheme.typography.titleMedium)
+                Text(liveUpdater?.lastChecked ?: updateLastChecked, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                liveUpdate?.release?.let { release ->
+                    Text("NovaOS ${release.version.raw} · Build ${release.versionCode ?: "—"}")
+                    release.apkSizeBytes?.let { Text("Download size: ${uk.co.traynor.privategallery.core.update.updateMegabytes(it)} MB") }
+                }
+                liveUpdate?.release?.notes?.takeIf { it.isNotBlank() && !hideContent }?.let { Text(it) }
+                liveUpdate?.let { value ->
+                    uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
+                        value, onCancel={liveUpdater?.cancel()}, onRetry=onDownloadUpdate,
+                    )
+                }
+                liveUpdater?.let { uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(it) }
+                if(updateOwner?.canCreatePreUpdateBackup()==true && liveUpdate?.release!=null &&
+                    liveUpdate.phase!=uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
+                    androidx.compose.material3.OutlinedButton(onClick=onOpenNovaBackup,enabled=!liveUpdate.busy,
+                        modifier=Modifier.fillMaxWidth()) { Text("Create backup before updating") }
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onCheckForUpdates() }, enabled=liveUpdate?.busy!=true, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
+                if (liveUpdate?.release != null && !liveUpdate.busy && liveUpdate.phase != uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
+                    Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }
+                } else if (liveUpdate==null && updateAvailable) Button(onClick=onDownloadUpdate,modifier=Modifier.fillMaxWidth()){Text("Download & Install")}
             }
-            liveUpdate?.release?.notes?.takeIf { it.isNotBlank() && !hideContent }?.let { Text(it) }
-            liveUpdate?.let { value ->
-                uk.co.traynor.privategallery.core.update.NovaUpdateDownloadInterface(
-                    value, onCancel={liveUpdater?.cancel()}, onRetry=onDownloadUpdate,
-                )
-            }
-            liveUpdater?.let { uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(it) }
-            if(updateOwner?.canCreatePreUpdateBackup()==true && liveUpdate?.release!=null &&
-                liveUpdate.phase!=uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
-                androidx.compose.material3.OutlinedButton(onClick=onOpenNovaBackup,enabled=!liveUpdate.busy,
-                    modifier=Modifier.fillMaxWidth()) { Text("Create backup before updating") }
-            }
-            androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onCheckForUpdates() }, enabled=liveUpdate?.busy!=true, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
-            if (liveUpdate?.release != null && !liveUpdate.busy && liveUpdate.phase != uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
-                Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }
-            } else if (liveUpdate==null && updateAvailable) Button(onClick=onDownloadUpdate,modifier=Modifier.fillMaxWidth()){Text("Download & Install")}
         }
         if (category == SettingsCategory.ABOUT) SettingsSection(SettingsSections.ABOUT) {
             androidx.compose.material3.Surface(onClick = {

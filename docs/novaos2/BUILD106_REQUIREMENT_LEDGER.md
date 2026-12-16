@@ -313,3 +313,18 @@ The populated backup-and-restore rehearsal remains pending and needs its
 own acceptance evidence. The focused replacement fixture seeds different
 Fold layouts, a widget recipe, encrypted workspace appearance and media,
 then checks wrong passphrase, corruption, wrong owner and safe restoration.
+
+
+## Production and Test Edition delivery
+
+Production retains the original package, key and updater approval controls.
+Test Edition has an independent package, signer and UID, an explicit
+test-only launcher preview and the same encrypted archive reader and
+restore implementation. It omits device-wide integration permissions and
+services. Its APK is retained in a separate development workflow.
+
+See [installation and restoration instructions](BUILD106_TEST_EDITION.md).
+Verify the effective APK manifest, test signer, APK hash, side-by-side
+installation, a populated cross-edition restore and production state after
+the rehearsal. The final owner acceptance and production publication are
+separate release steps.

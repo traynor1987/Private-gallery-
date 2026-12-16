@@ -65,6 +65,7 @@ internal object SanctuaryDnd {
 
     @Synchronized
     fun start(context: Context): Boolean {
+        if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return false
         val app = application(context)
         val store = SanctuaryStore.get(app)
         val session = store.refresh()?.takeIf { it.enableDnd } ?: return false
@@ -101,6 +102,7 @@ internal object SanctuaryDnd {
 
     @Synchronized
     fun reconcile(context: Context) {
+        if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return
         val app = application(context)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val owned = prefs.getString(SESSION, null) ?: return

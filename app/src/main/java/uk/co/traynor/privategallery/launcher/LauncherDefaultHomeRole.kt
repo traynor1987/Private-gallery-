@@ -20,6 +20,7 @@ internal fun resolveAndroidHome(context: Context): ResolveInfo? = runCatching {
 }.getOrNull()
 
 internal fun requestDefaultHomeRole(context: Context, launch: (Intent) -> Unit): Boolean = runCatching {
+    if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return@runCatching false
     val roles = checkNotNull(context.getSystemService(RoleManager::class.java))
     check(roles.isRoleAvailable(RoleManager.ROLE_HOME))
     launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))

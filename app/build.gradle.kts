@@ -19,6 +19,7 @@ android {
     resValue("string", "app_name", "NovaOS")
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
+    buildConfigField("boolean", "NOVAOS_TEST_EDITION", "false")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
@@ -42,6 +43,17 @@ android {
     }
   }
   buildTypes {
+    create("testEdition") {
+      applicationIdSuffix = ".testedition"
+      versionNameSuffix = "-Test-Edition"
+      resValue("string", "app_name", "NovaOS Test Edition")
+      buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
+      buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
+      isDebuggable = false
+      // CI signs this unsigned build with a separate, replaceable test key.
+      signingConfig = null
+      matchingFallbacks += listOf("release")
+    }
     getByName("release") {
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", acceptanceDiagnostics.toString())
       signingConfigs.findByName("release")?.let { signingConfig = it }
