@@ -8,7 +8,8 @@ permissions:
 
 jobs:
   original-installer:
-    if: github.repository == 'traynor1987/Private-gallery-' && github.event.head_commit.message == 'Build 106 Test Edition: reproduce first launch'
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' && github.event.head_commit.message == 'Build 106 Test Edition: reproduce first launch'
     permissions:
       contents: read
       actions: read
@@ -47,7 +48,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   apk:
-    if: github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:') && github.event.head_commit.message != 'Build 106 Test Edition: reproduce first launch'
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:') && github.event.head_commit.message != 'Build 106 Test Edition: reproduce first launch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
