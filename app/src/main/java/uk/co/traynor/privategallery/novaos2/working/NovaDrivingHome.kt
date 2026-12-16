@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -170,14 +172,26 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             val landscape = maxWidth >= 600.dp && maxHeight < 540.dp
             val compact = maxHeight < 630.dp
             val spacing = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
-            val overflows = maxHeight < (if (landscape) 330.dp else 540.dp) || LocalDensity.current.fontScale > 1.3f
+            val overflows = maxHeight < (if (landscape) 330.dp else 480.dp) || LocalDensity.current.fontScale > 1.3f
+            val needsLocation = location.status == WorkingLocationStatus.PERMISSION
+            val compactLocationAction = needsLocation && compact && !landscape
+            val canRequestLocation = foreground && !moving
+            val locationActionLabel = if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked"
             val instruments: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
                         modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
                 }
-                Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
+                val speedCard = Modifier.fillMaxWidth().testTag("driving-speed")
+                val instrument = if (compactLocationAction) {
+                    speedCard.clickable(enabled = canRequestLocation, onClickLabel = locationActionLabel, role = Role.Button) {
+                        parked(ParkedAction.LOCATION)
+                    }
+                } else {
+                    speedCard
+                }
+                Surface(instrument, shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
                     Row(Modifier.novaPanel(shape = RoundedCornerShape(28.dp))
@@ -195,7 +209,12 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                                 location.status == WorkingLocationStatus.RECEIVING -> "Waiting for GPS speed"
                                 else -> location.status.description
                             }
-                            Text(speedLabel, style = MaterialTheme.typography.bodySmall)
+                            val displayedStatus = if (compactLocationAction && canRequestLocation) {
+                                locationActionLabel
+                            } else {
+                                speedLabel
+                            }
+                            Text(displayedStatus, style = MaterialTheme.typography.bodySmall)
                         }
                         // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -207,10 +226,10 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                         }
                     }
                 }
-                if (location.status == WorkingLocationStatus.PERMISSION) {
-                    OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = foreground && !moving,
+                if (needsLocation && !compactLocationAction) {
+                    OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = canRequestLocation,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked")
+                        Text(locationActionLabel)
                     }
                 }
                 Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
