@@ -1,5 +1,4 @@
 """Verify the signed Test Edition's effective Android manifest."""
-import json
 from pathlib import Path
 import re
 import sys
@@ -29,7 +28,7 @@ def check(path):
     assert manifest.get(ANDROID + "versionCode") == "106"
     assert manifest.get(ANDROID + "versionName") == "2.5.0-Test-Edition"
     assert not manifest.get(ANDROID + "sharedUserId")
-    for element in manifest.findall("uses-permission"):
+    for element in (node for node in manifest if node.tag.startswith("uses-permission")):
         assert element.get(ANDROID + "name") not in {
             f"android.permission.{permission}" for permission in BLOCKED_PERMISSIONS
         }
@@ -37,6 +36,10 @@ def check(path):
     assert app is not None
     assert app.get(ANDROID + "allowBackup") == "false"
     assert app.get(ANDROID + "debuggable") != "true"
+    services = {service.get(ANDROID + "name", "").split(".")[-1] for service in app.findall("service")}
+    assert not services & {"HiddenTorIsolationService", "SanctuaryGuardianService", "NativeSmsQuickReplyService",
+                           "GuardianNotificationListener", "GuardianPhoneScreeningService", "GuardianCloudJob",
+                           "SanctuaryAccessibilityService"}
     names = {element.get(ANDROID + "name") for element in app.findall(".//intent-filter/*")}
     assert not names & DEVICE_FILTERS, names & DEVICE_FILTERS
     for provider in app.findall("provider"):
@@ -58,23 +61,33 @@ def verify_variant_lint(report, log_path, gradle_status):
         return
     assert failed_tasks == [":app:lintRehearsalEdition"], failed_tasks
     assert "> Task :app:assembleRehearsalEdition" in logs
-    sarif = json.loads(Path(report).read_text())
-    errors = [result for run in sarif["runs"] for result in run.get("results", [])
-              if result.get("level") == "error"]
+    errors = [issue for issue in ET.parse(report).getroot().findall("issue")
+              if issue.get("severity") in {"Error", "Fatal"}]
     assert errors, "Missing Test Edition lint errors"
-    allowed = BLOCKED_PERMISSIONS - {"SEND_SMS", "READ_SMS", "RECEIVE_SMS"}
+    disabled_notifications = {
+        "GuardianNotificationListener.kt", "GuardianSafeNotifications.kt",
+        "NativeSmsQuickReplyService.kt", "NovaReminderReceiver.kt",
+    }
+    omitted_services = {"HiddenTorIsolationService.kt", "SanctuaryGuardianService.kt"}
+    seen = []
     for issue in errors:
-        message = issue["message"]["text"]
-        locations = [location["physicalLocation"]["artifactLocation"]["uri"]
-                     for location in issue["locations"]]
-        permissions = set(re.findall(r"android\.permission\.([A-Z_]+)", message))
-        if issue["ruleId"] == "NotificationPermission" and "POST_NOTIFICATIONS" in message:
-            permissions.add("POST_NOTIFICATIONS")
-        assert issue["ruleId"] in {"MissingPermission", "NotificationPermission"}, issue
-        assert permissions and permissions <= allowed, issue
-        assert all("src/main/" in location for location in locations), issue
-        print(f"Restricted Test Edition permission: {issue['ruleId']} ({', '.join(sorted(permissions))})")
-    print("Test Edition lint contains only findings for its omitted permissions. The APK manifest must confirm their absence.")
+        assert issue.get("severity") == "Error", issue.attrib
+        locations = [location.get("file", "") for location in issue.findall("location")]
+        assert len(locations) == 1 and "/app/src/" in locations[0], issue.attrib
+        file = Path(locations[0]).name
+        rule = issue.get("id")
+        message = issue.get("message", "")
+        allowed = (
+            rule == "NotificationPermission" and file in disabled_notifications and "POST_NOTIFICATIONS" in message
+            or rule == "ForegroundServiceType" and file in omitted_services and "startForeground()" in message
+            # The overlay contains a removal marker for this otherwise protected permission.
+            or rule == "ProtectedPermissions" and locations[0].endswith("/app/src/rehearsalEdition/AndroidManifest.xml")
+        )
+        assert allowed, (rule, locations, message)
+        seen.append((rule, file))
+    for rule, file in seen:
+        print(f"Restricted Test Edition component: {rule} ({file})")
+    print("Test Edition lint contains only the reviewed isolation findings.")
 
 
 if __name__ == "__main__":

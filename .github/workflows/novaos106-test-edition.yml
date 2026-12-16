@@ -42,7 +42,7 @@ jobs:
           set -e
           [[ "${result[1]}" == 0 ]]
           python3 scripts/verify_novaos_test_edition.py --lint \
-            app/build/reports/lint-results-rehearsalEdition.sarif "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+            app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
       - name: Keep Test Edition lint evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
