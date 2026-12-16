@@ -155,3 +155,14 @@ The [targeted follow-up run](https://github.com/traynor1987/Private-gallery-/act
 | App search | Home → Search apps | With both official YouTube apps installed, test `you`, `yt` and `YouTube Music`. Repeat under Sanctuary to confirm the existing rules still decide which apps can appear or open. |
 
 The Home Integration job on the follow-up branch now reuses pinned dependency seeding and bounded HTTP 429 recovery from the verified preview workflow. The timing effect and historical protected-scope mismatch on main remain open.
+
+### First Build 106 release-variant result
+
+The [unsigned developer preview job](https://github.com/traynor1987/Private-gallery-/actions/runs/49872057857/job/153684846986) passed release lint, unsigned assembly, APK identity and unsigned archive checks for source `c40c0606f61d0c58e2c5bc8733edc6f669b33438`. The [CI archive](https://github.com/traynor1987/Private-gallery-/actions/runs/49872057857/artifacts/17034149923) binds the release preview to that source only.
+
+| Cold run | Release lint and unsigned assembly | Whole runner job |
+| --- | --- | --- |
+| [Build 105 lint correction](https://github.com/traynor1987/Private-gallery-/actions/runs/49510743393/job/152424524516) | 14m 39s | 20m 10s, including a separate targeted JVM run |
+| Build 106 first candidate | 9m 22s | 10m 47s, with debug JVM and Android work in a parallel job |
+
+The two jobs used different source and runners. This establishes when release-variant feedback arrived. A same-input rerun is still needed to measure cache savings, and the newer follow-up requires its own release-variant result.
