@@ -380,6 +380,22 @@ The [replacement archive regression](https://github.com/traynor1987/Private-gall
 now verifies that a valid two-app folder persisted on the source before
 exporting. The [compact Driving follow-up](https://github.com/traynor1987/Private-gallery-/actions/runs/49920274126)
 places the parked-only GPS permission action in the speed card on compact
-portrait displays. Both follow-ups require completed exact-source results.
-The Driving follow-up is later than the delivered Test Edition APK and
-does not change the portable archive reader or restore implementation.
+portrait displays. The Driving follow-up requires its own completed
+results. It is later than the delivered Test Edition APK and does not
+change the portable archive reader or restore implementation.
+
+[Run 49914800974](https://github.com/traynor1987/Private-gallery-/actions/runs/49914800974)
+passed all 84 focused Android cases, early lint, focused JVM tests, release
+lint and unsigned assembly at source
+`3466768d848b02f37dd5f78118a5ad70a5f991b2`. The replacement fixture used
+different source and destination encryption keys and restored populated
+media, separate cover and inner layouts, a two-app folder and encrypted
+workspace appearance. It rejected the wrong recovery key, a corrupted
+archive and a foreign space. It previewed the widget recipe without
+copying its Android widget host binding. The release-preview and Android
+receipts are retained in the run.
+
+The tested source and the delivered APK source `9374275e` differ only in
+the Test Edition CI workflow and verifier. This is an emulator
+replacement-storage rehearsal. The installed Build 105 to Test Edition
+rehearsal and coexistence check on the owner’s Fold are still pending.
