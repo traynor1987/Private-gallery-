@@ -53,7 +53,7 @@ jobs:
             lintDebug assembleDebug assembleDebugAndroidTest testDebugUnitTest \
             --tests '*IntelligenceCloudTest' --tests '*WhatsUpConversationsTest' \
             --tests '*Sanctuary*Test' --tests '*Guardian*PolicyTest' --tests '*WorkingStateTest' \
-            --tests '*LauncherLibrary73Test' --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*StorageAssistantTest' \
+            --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*StorageAssistantTest' \
             --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' --tests '*HealthArchivePolicyTest' --tests '*SmsComposeDraftTest' --tests '*CloudTeacherProtocolTest' \
             --tests '*NativeSmsTest' --tests '*NativeMmsTest' \
             --tests '*NativeMessagingRoleTest' --tests '*WhatsUpNativeDraftTest' --tests '*WhatsUpProofHandoffTest' --tests '*NovaLockScreenStudioTest' --tests '*NovaPrivacyDashboardTest' \
