@@ -161,6 +161,8 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
     values["wallpaper-applied-v1"]?.let{safe["wallpaper-applied-v1"]=it}
     values["native-theme-bridged"]?.let{safe["native-theme-bridged"]=it}
    }
+   uk.co.traynor.privategallery.core.backup.BackupPolicy.WORKSPACE_PREFERENCES ->
+    listOf("layout","tone").forEach{key->values[key]?.let{safe[key]=it}}
    "nova_widgets_v1"->{
     listOf("reduced","clock:$spaceId").forEach{key->values[key]?.let{safe[key]=it}}
     values["layout:$spaceId"]?.let{raw->

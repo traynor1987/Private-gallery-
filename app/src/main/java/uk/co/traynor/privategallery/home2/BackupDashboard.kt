@@ -189,9 +189,18 @@ internal fun BackupAdvancedDetails(owner: String, events: List<BackupCoordinator
         if (expanded) {
             Text("Archive contents", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Encrypted active and Recently Deleted images, videos and documents, collection names, covers, membership and pins, media dates, ${BackupPolicy.mediaEditDescription(owner)}, Home layout and wallpaper, navigation, Quick Notes, Mind, saved app definitions, supported app saves and preferences.",
+                "Encrypted active and Recently Deleted images, videos and documents, collection names, covers, membership and pins, media dates, ${BackupPolicy.mediaEditDescription(owner)}, Home layout and wallpaper, workspace appearance, navigation, Quick Notes, Mind, saved app definitions, supported app saves and preferences.",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (owner == "primary") {
+                Text("The archive includes configured cover and inner Nova Home layouts, folders, themes and widget placement instructions.",
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("After moving phones, reinstall your apps, select Nova Home in Android and add widgets again from Widget Centre. Use the saved placements in the restore preview. Review Android permissions separately.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Favourite Photo links use local media identifiers. Select the photo again after restoring copies.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             Text(BackupPolicy.unsupported, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Text("Destinations", style = MaterialTheme.typography.titleSmall)

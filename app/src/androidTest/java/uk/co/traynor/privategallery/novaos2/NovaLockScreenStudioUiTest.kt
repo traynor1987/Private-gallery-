@@ -69,6 +69,7 @@ class NovaLockScreenStudioUiTest {
         compose.onNodeWithTag("nova-lock-preview").performScrollTo().assertIsDisplayed()
         captureStudio("lock-premium-cover")
         compose.runOnIdle { premium = false }
+        compose.onNodeWithTag("nova-lock-preview").performScrollTo().assertIsDisplayed()
         captureStudio("lock-classic-cover")
         compose.onNodeWithText("Apply wallpaper").performScrollTo().performClick()
         compose.onNodeWithText("Apply lock wallpaper").performClick()

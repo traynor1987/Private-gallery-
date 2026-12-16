@@ -2251,6 +2251,10 @@ class MainActivity : FragmentActivity() {
         }.getOrNull()
     }
     private var novaBackupOwner by mutableStateOf<uk.co.traynor.privategallery.core.home2.WallpaperOwner?>(null)
+    internal fun canCreatePreUpdateBackup(): Boolean =
+        route==Route.SETTINGS && !hideContent && activityResumed && !retained.hidden.selected &&
+            session.isUnlocked && sessionKey!=null
+
     internal fun openNovaBackupFromSettings() {
         if(route!=Route.SETTINGS||hideContent||!activityResumed)return
         val hidden=retained.hidden.selected
@@ -5549,6 +5553,11 @@ internal fun SettingsHome(
                 )
             }
             liveUpdater?.let { uk.co.traynor.privategallery.core.update.UpdateArchiveSettings(it) }
+            if(updateOwner?.canCreatePreUpdateBackup()==true && liveUpdate?.release!=null &&
+                liveUpdate.phase!=uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
+                androidx.compose.material3.OutlinedButton(onClick=onOpenNovaBackup,enabled=!liveUpdate.busy,
+                    modifier=Modifier.fillMaxWidth()) { Text("Create backup before updating") }
+            }
             androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onCheckForUpdates() }, enabled=liveUpdate?.busy!=true, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
             if (liveUpdate?.release != null && !liveUpdate.busy && liveUpdate.phase != uk.co.traynor.privategallery.core.update.UpdatePhase.UP_TO_DATE) {
                 Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onDownloadUpdate() }, modifier = Modifier.fillMaxWidth()) { Text(if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY) "Install update" else if(liveUpdate.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.FAILED) "Retry download" else "Download update") }

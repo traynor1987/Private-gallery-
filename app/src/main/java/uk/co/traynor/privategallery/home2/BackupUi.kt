@@ -44,6 +44,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var saved by remember(owner){mutableStateOf(false)}
  var includeHealth by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
+ var confirmLauncher by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
@@ -224,6 +225,20 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         operation{captured->"Added ${captured.restoreApps(candidate)} app definitions with fresh identifiers. Sign in again when you open them; existing apps were preserved."}
        }){Text("Add saved app definitions")}
        OutlinedButton(enabled=!busy&&candidate.settings>0,onClick={confirmSettings=true}){Text("Replace supported settings…")}
+       if(candidate.includesLauncher) {
+        OutlinedButton(enabled=!busy,onClick={confirmLauncher=true}){Text("Restore Nova Home layouts…")}
+        if(candidate.launcherWidgets.isNotEmpty()) {
+         var placementsExpanded by remember(candidate){mutableStateOf(false)}
+         TextButton(onClick={placementsExpanded=!placementsExpanded}) {
+          Text(if(placementsExpanded)"Hide saved widget placements" else "Show saved widget placements")
+         }
+         if(placementsExpanded) candidate.launcherWidgets.forEach { widget ->
+          val display=if(widget.inner)"Inner" else "Cover"
+          Text("$display · page ${widget.page+1} · ${widget.provider}"+
+           (widget.dimensions?.let{" · $it"}?: ""), style=MaterialTheme.typography.bodySmall)
+         }
+        }
+       }
       }
      }
      BackupOverviewDetails(history,storage)
@@ -279,6 +294,20 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
    }
   }
+  if(confirmLauncher)PanicHomeAlertDialog(
+   onDismissRequest={confirmLauncher=false},
+   title={Text("Replace Nova Home layouts?")},
+   text={Text("Restore the cover and inner layouts, folders and portable appearance. Installed apps and current widget bindings keep their Android permissions. Add or rebind missing widgets from Widget Centre.")},
+   confirmButton={TextButton(onClick={
+    confirmLauncher=false
+    val candidate=plan?:return@TextButton
+    operation{captured->
+     captured.restoreLauncher(candidate)
+     "Nova Home layouts restored. Open Home to see both displays."
+    }
+   }){Text("Restore layouts")}},
+   dismissButton={TextButton(onClick={confirmLauncher=false}){Text("Cancel")}},
+  )
   if(confirmSettings)PanicHomeAlertDialog(
    onDismissRequest={confirmSettings=false},
    title={Text("Replace supported settings?")},

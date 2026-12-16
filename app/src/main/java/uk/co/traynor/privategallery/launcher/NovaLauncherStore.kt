@@ -79,25 +79,27 @@ internal class NovaLauncherStore(context: Context) {
 
     fun exportLayout(): ByteArray = LauncherLayoutCodec.encode(read(), portable = true).encodeToByteArray()
 
-    fun restoreLayout(bytes: ByteArray): Boolean = synchronized(lock) {
-        if (bytes.size !in 1..MAX_LAUNCHER_BACKUP_BYTES) return@synchronized false
-        val decoded = runCatching {
-            val text = Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-            LauncherLayoutCodec.decode(text.toString(), portable = true)
-        }.getOrNull() ?: return@synchronized false
+    fun restoreLayout(bytes: ByteArray, useRestoredWorkspace: Boolean = false): Boolean = synchronized(lock) {
+        val decoded = runCatching { decodePortableLayout(bytes) }.getOrNull() ?: return@synchronized false
 
         val current = read()
         val widgets = current.widgets.map { widget ->
             val layout = if (widget.wide) decoded.inner else decoded.cover
             widget.copy(page = widget.page.coerceIn(layout.pages.indices))
         }
-        save(decoded.copy(configured = current.configured, widgets = widgets, launchCounts = current.launchCounts))
+        save(decoded.copy(configured = current.configured || useRestoredWorkspace, widgets = widgets, launchCounts = current.launchCounts))
     }
 
     internal companion object {
+        fun decodePortableLayout(bytes: ByteArray): NovaLauncherState {
+            require(bytes.size in 1..MAX_LAUNCHER_BACKUP_BYTES)
+            val text = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+            return LauncherLayoutCodec.decode(text.toString(), portable = true)
+        }
+
         val lock = Any()
         private const val NEW_APPS_OBSERVED_AT = "new_apps_observed_at"
     }
