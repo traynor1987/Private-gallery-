@@ -61,11 +61,12 @@ class BackupRuntimeTest {
    Fixture(isolated("source",sourcePrefs),false,ByteArray(32){65}).use{source->
     Fixture(isolated("target",targetPrefs),false,ByteArray(32){19}).use{destination->
      val cover=LauncherLayout(pages=listOf(listOf(LauncherItem.App("example.cover/.Main"))))
-     val inner=LauncherLayout(pages=listOf(listOf(LauncherItem.Folder("Work",listOf("example.inner/.Main")))))
+     val inner=LauncherLayout(pages=listOf(listOf(LauncherItem.Folder("Work",listOf("example.inner/.Main","example.notes/.Main")))))
      val widget=LauncherWidget(999,"example.widget/.Provider",true,0,LauncherCellRect(1,0,LauncherCellSpan(2,1)))
      val appearance=LauncherAppearance(christmasPalette=LauncherChristmasPalette.GOLD)
      assertTrue(NovaLauncherStore(source.context).save(NovaLauncherState(configured=true,separateDisplays=true,
       cover=cover,inner=inner,appearance=appearance,widgets=listOf(widget))))
+     assertEquals(inner.pages,NovaLauncherStore(source.context).read().inner.pages)
      val legacy=PrivateWorkspaceAppearance(PrivateWorkspaceLayout.LEGACY,PrivateWorkspaceTone.DARK)
      assertTrue(PrivateWorkspacePreference(source.backup.space).save(legacy))
      source.insert("synthetic replacement media".encodeToByteArray())
