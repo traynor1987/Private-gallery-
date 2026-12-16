@@ -311,7 +311,8 @@ class NovaUtilitiesApi37Test {
         val search = compose.onNodeWithText("Search NovaOS features")
         search.performTextInput("notes")
         compose.onNodeWithText(notes.label).assertDoesNotExist()
-        search.performTextClearance().performTextInput("calendar")
+        search.performTextClearance()
+        search.performTextInput("calendar")
         compose.onNodeWithText(calendar.label).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(calendar.label), opened) }
     }
