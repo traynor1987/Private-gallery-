@@ -1,14 +1,53 @@
 name: NovaOS Build 106 Test Edition
 on:
   push:
-    branches: [development/novaos-build106]
+    branches: [development/novaos-build106, development/novaos-build106-test-edition]
 
 permissions:
   contents: read
 
 jobs:
+  original-installer:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.event.head_commit.message == 'Build 106 Test Edition: reproduce first launch'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Recover the installer delivered to the Fold
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49915836660 -n novaos-build106-test-edition -D original-installer
+          echo '79cf285dee7d04dd5f5fb630b8e206a50ea8e31627fdab6ba61e36d058978046  original-installer/NovaOS-2.5.0-Build-106-Test-Edition.apk' | sha256sum -c -
+      - name: Prepare Android 17
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Reproduce first launch on an empty Android 17 device
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 scripts/run_novaos106_test_edition.py original-installer/NovaOS-2.5.0-Build-106-Test-Edition.apk test-edition-evidence
+      - name: Retain the original installer launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-original-test-edition-diagnostics
+          path: test-edition-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
   apk:
-    if: github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:')
+    if: github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:') && github.event.head_commit.message != 'Build 106 Test Edition: reproduce first launch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
