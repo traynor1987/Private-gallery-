@@ -122,3 +122,22 @@ The [first Build 106 run](https://github.com/traynor1987/Private-gallery-/action
 | Privacy Dashboard opens from NovaOS Systems. It reports NovaOS permission grants and protection status and links to Android privacy and permission controls. | `novaos2/NovaPrivacyDashboard.kt` and `NovaPrivacyStatus.kt` | JVM and API 37 regression and Fold checks. Historical global sensor activity is shown by Android's own dashboard. App Lock and notification privacy remain open |
 | NovaOS Systems can filter its public directory and allowed shortcuts and retain the query and position on return to the hub. | `novaos2/NovaSystems.kt` | Verify search and back behaviour on both displays. Discovery articles, tutorials, roadmap, Test Centre and seasonal presentation remain open |
 | Developer workflow checks debug lint and independently runs credential-free release lint and unsigned assembly in a disposable worktree. | `.github/workflows/novaos-build105-focused.yml` | Measure completed jobs. Keep developer artifacts out of production admission unless separately accepted under exact-source controls |
+
+## Build 105 certification shard timing baseline
+
+The final successful [Build 105 certification](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375) is the comparison cohort. Times run from the first to last timestamp in each runner log and exclude queue time. Every shard missed the dependency cache and ran a tracked Kotlin compilation from scratch even though preparation had retained both APKs. Subsequent calls in the same runner often reused their local outputs. The largest runtime difference between shards was 11m 37s.
+
+| Shard | Runner time | Cache observation | Compiled debug Kotlin again |
+| --- | --- | --- | --- |
+| [1](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262652633) | 34m 29s | Miss | Yes |
+| [2](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262653756) | 26m 38s | Miss | Yes |
+| [3](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262714652) | 27m 20s | Miss | Yes |
+| [4](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262654784) | 27m 44s | Miss | Yes |
+| [5](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262653590) | 26m 12s | Miss | Yes |
+| [6](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262653728) | 37m 02s | Miss | Yes |
+| [7](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262654657) | 30m 05s | Miss | Yes |
+| [8](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/job/152262652495) | 25m 25s | Miss | Yes |
+
+The existing planner balances test and fixture estimates. Rebalance using runner and fixture timing after proving output equivalence. Replacing the shard's first Gradle-connected invocation requires the same packaged APKs, emulator and fixtures, exact class-and-method inventory, raw JUnit and diagnostic outputs, cleanup proofs, and retained input/output hashes. No change to the certification runner or production admissions has been applied.
+
+The [Build 106 development run](https://github.com/traynor1987/Private-gallery-/actions/runs/49872057857) measures the focused debug job and its parallel release-variant preview. Record completed times and same-input warm-cache observations before claiming savings.
