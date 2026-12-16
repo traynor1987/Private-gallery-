@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.BrainResponse
 import uk.co.traynor.privategallery.core.brain.CloudFailure
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
@@ -21,6 +22,17 @@ class IntelligenceCloudTest {
       "configured_ceiling_micro_usd":250000,"remaining_micro_usd":250000,"request_reservation_micro_usd":102000,
       "monthly_spending_limit_micro_usd":100000000,"monthly_exposure_micro_usd":0,"monthly_remaining_micro_usd":100000000,
       "usage_reported_cost_micro_usd":0,"approved_requests_remaining":1,"expired":false,"paid_requests_halted":false}}""")
+
+    @Test fun retryCannotFollowAProviderOrCredentialChange() {
+        val question = IntelligenceQuestion("Fictional test")
+        val original = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val sameOrigin = configuration.origin
+        assertTrue(question.bind(sameOrigin, original))
+        assertTrue(question.bind(sameOrigin, original))
+        assertFalse(question.bind(sameOrigin, original.copy(connectionRevision = "connection-b")))
+        assertFalse(question.bind(sameOrigin, original.copy(provider = AssistantProvider.NOVA_BRAIN)))
+        assertFalse(question.bind(sameOrigin, original.copy(selectionRevision = "selection-b")))
+    }
 
     private fun JSONObject.http() = BrainResponse(200, toString().encodeToByteArray())
 

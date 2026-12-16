@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.brain
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.util.UUID
 
 internal enum class AssistantProvider(val title: String, val credentialId: String?) {
@@ -36,6 +37,13 @@ internal class AssistantProviderSelection(context: Context) {
 
     fun connectionWillChange(provider: AssistantProvider) {
         check(settings.edit().putString(connectionKey(provider), UUID.randomUUID().toString()).commit())
+    }
+
+    fun observe(onChanged: (AssistantProviderChoice) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onChanged(choice()) }
+        settings.registerOnSharedPreferenceChangeListener(listener)
+        onChanged(choice())
+        return AutoCloseable { settings.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     private fun connectionKey(provider: AssistantProvider) = "connection_revision_${provider.name}"

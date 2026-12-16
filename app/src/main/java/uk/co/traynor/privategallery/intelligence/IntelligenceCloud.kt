@@ -32,6 +32,7 @@ internal class IntelligenceCloud(
         private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
         val contextLimit: Int = ASSISTANT_QUESTION_LIMIT,
         val manualOnly: Boolean = false,
+        val provider: AssistantProvider? = null,
     ) {
         val unavailableMessage: String?
             get() = when {
@@ -61,14 +62,14 @@ internal class IntelligenceCloud(
                 budget.copy(model = "gpt-5-mini-2025-08-07").canAnalyze
     }
 
-    fun status(configuration: NovaBrainConfiguration): Status = withResponse(paid = false, { get(configuration) }) {
+    fun status(configuration: NovaBrainConfiguration, provider: AssistantProvider? = null): Status = withResponse(paid = false, { get(configuration) }) {
         val limit = (it.opt("assistant_context_max_chars") as? Int)
             ?.takeIf { value -> value in ASSISTANT_QUESTION_LIMIT..ASSISTANT_CONTEXT_LIMIT }
             ?: ASSISTANT_QUESTION_LIMIT
         val policy = it.optJSONObject("cloud_teacher")
         val manualOnly = policy?.opt("manual_only") == true && policy.opt("automatic_uploads") == false &&
             policy.opt("automatic_analysis_enabled") == false
-        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly)
+        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly, provider)
     }
 
     fun ask(
@@ -80,7 +81,7 @@ internal class IntelligenceCloud(
         maySend: () -> Boolean,
     ): String {
         require(question.length in 1..status.contextLimit)
-        if (status.unavailableMessage != null || !maySend()) {
+        if (status.unavailableFor(status.provider) != null || !maySend()) {
             throw CloudTeacherException(CloudFailure.DISABLED)
         }
         val payload = approvedCloudPayload(question, approved, requestId)

@@ -17,6 +17,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.AssistantProviderPicker
+import uk.co.traynor.privategallery.core.brain.rememberAssistantProviderChoice
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.NovaBrainPattern
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
@@ -60,12 +63,14 @@ internal data class NovaPrivateTurn(
     val question: String, val reply: String, val analysis: Boolean,
     val evidence: Map<String, String> = emptyMap(),
     val onDevice: Boolean = false,
+    val providerChoice: AssistantProviderChoice? = null,
 ) {
     override fun toString() = "NovaPrivateTurn(redacted)"
 }
 internal class NovaConsent(
     val question: String, val payload: String, val excerpts: Map<String, String> = emptyMap(),
     val omitted: Int = 0,
+    val providerChoice: AssistantProviderChoice? = null,
 ) {
     val analysis: Boolean get() = excerpts.isNotEmpty()
 }
@@ -96,7 +101,7 @@ internal fun novaLocalWordingReview(consent: NovaConsent): NovaPrivateTurn {
         }
         append("You can take time and decide what boundaries you want. There is no obligation to reply.")
     }
-    return NovaPrivateTurn(consent.question, reply, analysis = true, evidence = consent.excerpts, onDevice = true)
+    return NovaPrivateTurn(consent.question, reply, analysis = true, evidence = consent.excerpts, onDevice = true, providerChoice = consent.providerChoice)
 }
 
 private const val ANALYSIS_INSTRUCTIONS = """
@@ -106,10 +111,12 @@ First line: Behaviour signal: none, limited, clear or insufficient (choose one).
 Then give short exact evidence, plausible alternatives and uncertainty. Describe observable patterns without diagnosing anyone.
 Give a separate Safety line for credible immediate danger; otherwise say if none is evident in these excerpts.
 Support the owner's wellbeing and choice of boundaries. Do not pressure them to reply or engage.
+If the owner requests a reply, offer one short optional draft under Suggested reply. Never say it was sent.
 """
 
 internal fun novaAnalysisConsent(
     question: String, rows: List<GuardianInboxRow>, bodies: Map<String, String>, zone: ZoneId,
+    providerChoice: AssistantProviderChoice? = null,
 ): NovaConsent? {
     val prefix = ANALYSIS_INSTRUCTIONS.trim() + "\n\nOwner question: " + question + "\n\nCaptured excerpts:\n"
     var remaining = ASSISTANT_CONTEXT_LIMIT - prefix.length
@@ -127,7 +134,7 @@ internal fun novaAnalysisConsent(
         remaining -= line.length
     }
     if (included.isEmpty()) return null
-    return NovaConsent(question, prefix + lines.asReversed().joinToString(""), included, rows.size - included.size)
+    return NovaConsent(question, prefix + lines.asReversed().joinToString(""), included, rows.size - included.size, providerChoice)
 }
 
 internal class WhatsUpNovaState {
@@ -176,6 +183,7 @@ internal fun WhatsUpNovaComposer(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val providers = remember(context) { AssistantProviderSelection(context) }
+    val selectedProvider = rememberAssistantProviderChoice(providers)
     val colors = MaterialTheme.colorScheme
     val latestConcealed by rememberUpdatedState(concealed)
     var pendingWork by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -198,12 +206,18 @@ internal fun WhatsUpNovaComposer(
 
     Surface(Modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val consent = state.consent
-            val choice = remember(consent) { providers.choice() }
+            val consent = state.consent?.takeIf { it.providerChoice == selectedProvider }
+            val choice = selectedProvider
             val provider = choice.provider
             val onDevice = provider == AssistantProvider.LOCAL_ONLY
             Text("Private chat with Nova", style = MaterialTheme.typography.labelLarge, color = colors.primary)
-            Text("Only Nova receives your questions. WhatsApp receives no replies or read receipts.",
+            AssistantProviderPicker(provider, enabled = !state.busy) { picked ->
+                if (providers.select(picked)) {
+                    state.consent = null
+                    state.error = null
+                } else state.error = "Could not save the AI provider."
+            }
+            Text("Nova never sends replies or read receipts to your contacts.",
                 style = MaterialTheme.typography.bodySmall)
             state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
             if (onDevice) {
@@ -226,7 +240,7 @@ internal fun WhatsUpNovaComposer(
                     Button(onClick = {
                         if (!canUse() || state.busy || (consent.analysis && latestConcealed)) return@Button
                         state.consent = null
-                        if (providers.choice() != choice) {
+                        if (providers.choice() != consent.providerChoice) {
                             state.error = "The AI provider or connection changed. Review the question again."
                             return@Button
                         }
@@ -253,15 +267,15 @@ internal fun WhatsUpNovaComposer(
                         pendingWork = scope.launch {
                             try {
                                 val answer = send(request, consent)
-                                if (request.active && canUse()) {
+                                if (request.active && canUse() && providers.choice() == choice) {
                                     if (answer.cloud) {
-                                        state.addTurn(NovaPrivateTurn(answer.question, answer.answer, consent.analysis, consent.excerpts))
+                                        state.addTurn(NovaPrivateTurn(answer.question, answer.answer, consent.analysis, consent.excerpts, providerChoice = choice))
                                     } else state.error = answer.answer
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                if (request.active && canUse()) state.error = "Nova Brain could not complete this request."
+                                if (request.active && canUse()) state.error = "${provider.title} could not complete this request."
                             } finally {
                                 if (state.request === request) {
                                     state.busy = false
@@ -269,7 +283,7 @@ internal fun WhatsUpNovaComposer(
                                 }
                             }
                         }
-                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (onDevice) "Review on this device" else "Send to Nova") }
+                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (onDevice) "Review on this device" else "Send to ${provider.title}") }
                 }
             } else if (state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -311,7 +325,7 @@ internal fun WhatsUpNovaComposer(
                         val question = state.input.trim().ifEmpty { "What patterns are supported by these messages?" }
                         state.error = null
                         if (!state.options) {
-                            val recent = if (concealed) emptyList() else state.turns.takeLast(4)
+                            val recent = if (concealed) emptyList() else state.turns.takeLastWhile { it.providerChoice == choice }.takeLast(4)
                             val payload = assistantConversationFollowUp(question, recent.map { it.question to it.reply },
                                 ASSISTANT_QUESTION_LIMIT)
                             val evidence = if (!onDevice && payload == question) emptyMap()
@@ -320,7 +334,7 @@ internal fun WhatsUpNovaComposer(
                                 state.error = "Choose a captured message or date range to review on this device."
                                 return@FilledIconButton
                             }
-                            state.consent = NovaConsent(question, payload, evidence)
+                            state.consent = NovaConsent(question, payload, evidence, providerChoice = choice)
                             return@FilledIconButton
                         }
                         if (concealed || !canUse()) return@FilledIconButton
@@ -339,8 +353,8 @@ internal fun WhatsUpNovaComposer(
                         state.busy = true
                         pendingWork = scope.launch {
                             try {
-                                val approval = novaAnalysisConsent(question, rows, prepare(ids), zone)
-                                if (!canUse() || latestConcealed) return@launch
+                                val approval = novaAnalysisConsent(question, rows, prepare(ids), zone, choice)
+                                if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
                                 state.consent = approval
                                 if (approval == null) state.error = "No messages in that selection are available for review."
                             } catch (cancelled: CancellationException) {
@@ -354,8 +368,17 @@ internal fun WhatsUpNovaComposer(
                         Icon(Icons.AutoMirrored.Filled.Send, "Review before sending")
                     }
                 }
-                FilterChip(selected = state.options, onClick = { state.options = !state.options },
-                    label = { Text("Analyse captured messages") }, enabled = !concealed)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = state.options, onClick = { state.options = !state.options },
+                        label = { Text("Analyse captured messages") }, enabled = !concealed)
+                    if (!onDevice) {
+                        TextButton(enabled = !concealed, onClick = {
+                            state.options = true
+                            state.range = NovaAnalysisRange.SELECTED
+                            state.input = "Suggest a short reply to these messages."
+                        }) { Text("Suggest a reply") }
+                    }
+                }
             }
         }
     }
@@ -372,7 +395,7 @@ internal fun WhatsUpNovaReply(turn: NovaPrivateTurn) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("You → Nova", style = MaterialTheme.typography.labelMedium)
             Text(turn.question, style = MaterialTheme.typography.bodySmall)
-            Text(if (turn.onDevice) "On-device wording review" else "Nova Brain", style = MaterialTheme.typography.titleSmall)
+            Text(if (turn.onDevice) "On-device wording review" else turn.providerChoice?.provider?.title ?: "Nova · cloud", style = MaterialTheme.typography.titleSmall)
             if (turn.analysis) {
                 val signal = turn.reply.lineSequence().firstOrNull()?.trim()?.lowercase()?.removeSuffix(".")
                 val bars = when (signal) {

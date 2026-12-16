@@ -78,6 +78,8 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.brain.CloudTeacherException
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.brain.AssistantProviderPicker
+import uk.co.traynor.privategallery.core.brain.rememberAssistantProviderChoice
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 import uk.co.traynor.privategallery.launcher.novaNotificationSwipe
@@ -181,6 +183,7 @@ private fun IntelligenceContent(
     var connection by remember { mutableStateOf("Checking local configuration…") }
     val previewStore = remember(context) { OwnerPreviewStore(context) }
     val providers = remember(context) { AssistantProviderSelection(context) }
+    val selectedProvider = rememberAssistantProviderChoice(providers)
     var ownerPreviewEnabled by remember(context) { mutableStateOf(false) }
     var email by remember(emailProvider) { mutableStateOf<String?>(
         if (emailProvider === disconnectedIntelligenceEmail) "No email provider connected" else null
@@ -295,8 +298,12 @@ private fun IntelligenceContent(
         }
     }
 
+    fun addExchange(exchange: IntelligenceExchange) {
+        chat = (chat + exchange).takeLast(IntelligenceWorkspace.HISTORY_LIMIT)
+    }
+
     fun respond(question: String, answer: String, cloud: Boolean = false) {
-        chat = (chat + IntelligenceExchange(question, answer, cloud)).takeLast(IntelligenceWorkspace.HISTORY_LIMIT)
+        addExchange(IntelligenceExchange(question, answer, cloud))
     }
 
     fun <T> runWork(error: String, work: (Job) -> T, done: (T) -> Unit) {
@@ -358,7 +365,7 @@ private fun IntelligenceContent(
                 val configuration = NovaBrainConnectionStore(context, provider).read()
                 if (configuration == null) "${provider.title} is disconnected. Configure it in Settings."
                 else try {
-                    val status = IntelligenceCloud().status(configuration)
+                    val status = IntelligenceCloud().status(configuration, provider)
                     status.unavailableFor(provider) ?: buildString {
                         append("${provider.title} is authenticated")
                         status.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }
@@ -400,17 +407,17 @@ private fun IntelligenceContent(
                         OwnerPreviewClient().send(preview, test, approved = true) {
                             operation.isActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                 intelligencePrivateAllowed(context) && (workspace == null || workspace.permitted()) &&
-                                providers.current() == AssistantProvider.NOVA_BRAIN && previewStore.isCurrent(preview)
+                                providers.choice() == choice && previewStore.isCurrent(preview)
                         }
                     }) { reply -> respond(test.fixture, reply.text, cloud = true) }
             }
             return
         }
-        val previous = if (includeContext) chat.takeLastWhile { it.cloud }.map { it.question to it.answer } else emptyList()
+        val previous = if (includeContext) chat.takeLastWhile { it.cloud && it.providerChoice == choice }.map { it.question to it.answer } else emptyList()
         val payload = assistantConversationFollowUp(question.text, previous, ASSISTANT_QUESTION_LIMIT)
         val detail = if (payload == question.text)
             "Only this question goes to ${provider.title} and OpenAI. Paid limits apply."
-        else "This question and the exact excerpts of recent Nova Brain exchanges below go to ${provider.title} and OpenAI. Paid limits apply."
+        else "This question and the exact excerpts of recent exchanges with the selected provider below go to ${provider.title} and OpenAI. Paid limits apply."
         confirm("Send one question to ${provider.title}?", "$detail\n\n$payload", "Send question") {
             if (providers.choice() != choice) {
                 feedback = "The AI provider or connection changed. Review the question again."
@@ -432,15 +439,16 @@ private fun IntelligenceContent(
                                     (workspace == null || workspace.permitted()) && providers.choice() == choice
                             }, approvedText = payload)
                         }
-                        if (cloudCall === request && request.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        if (cloudCall === request && request.active && providers.choice() == choice &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                             if (result.cloud) retry = null
-                            respond(result.question, result.answer, result.cloud)
+                            addExchange(result)
                         }
                     } catch (cancelled: CancellationException) {
                         if (cloudCall === request && request.active) feedback = "Cloud request stopped. Check your connection before retrying."
                         throw cancelled
                     } catch (_: Exception) {
-                        if (cloudCall === request) respond(question.text, "Nova Brain unavailable. A submitted request may have been charged.")
+                        if (cloudCall === request) respond(question.text, "${provider.title} is unavailable. A submitted request may have been charged.")
                     } finally {
                         if (cloudCall === request) cloudCall = null
                     }
@@ -650,6 +658,12 @@ private fun IntelligenceContent(
 
     val conversation: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AssistantProviderPicker(selectedProvider.provider, enabled = !busy && confirmation == null) { picked ->
+                if (providers.select(picked)) {
+                    retry = null
+                    feedback = null
+                } else feedback = "Could not save the AI provider."
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 TextButton(enabled = !busy, onClick = {
@@ -688,7 +702,7 @@ private fun IntelligenceContent(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
                         modifier = Modifier.fillMaxWidth(.94f)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (message.cloud) "Nova Brain · cloud" else "Nova · on device",
+                            Text(if (message.cloud) message.providerChoice?.provider?.title ?: "Nova · cloud" else "Nova · on device",
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Text(message.answer, style = MaterialTheme.typography.bodyLarge)
                         }

@@ -612,7 +612,22 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-nova-review").performClick()
             compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
             compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
-            compose.onNodeWithText("Cancel", substring = false).performClick()
+            val providers = AssistantProviderSelection(context)
+            val original = providers.current()
+            val next = if (original == AssistantProvider.OPENAI_GATEWAY) AssistantProvider.NOVA_BRAIN
+                else AssistantProvider.OPENAI_GATEWAY
+            try {
+                compose.onNodeWithTag("assistant-provider-picker").performClick()
+                compose.onNodeWithTag("assistant-provider-${next.name}").performClick()
+                assertEquals(next, providers.current())
+                compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-nova-input").assertTextContains(question)
+                compose.onNodeWithTag("whats-up-nova-review").performClick()
+                compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
+                compose.onNodeWithText("Cancel", substring = false).performClick()
+            } finally {
+                assertTrue(providers.select(original))
+            }
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
             compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
@@ -1026,8 +1041,8 @@ class WhatsUpLauncherTest {
             waitFor("Review message")
             compose.onNodeWithText(body).assertDoesNotExist()
             compose.onNodeWithText("Review message").performScrollTo().performClick()
-            waitFor("Analyse with Nova Brain")
-            compose.onNodeWithText("Analyse with Nova Brain").performScrollTo().performClick()
+            waitFor("Analyse with Nova")
+            compose.onNodeWithText("Analyse with Nova").performScrollTo().performClick()
             val approve = compose.onNodeWithTag("whats-up-nova-approve")
             val payload = compose.onNodeWithTag("whats-up-nova-payload")
             approve.performScrollTo().assertIsDisplayed()
@@ -1060,8 +1075,8 @@ class WhatsUpLauncherTest {
                     unlock("guardian-conversation-history", "Unlock Guardian Inbox")
                     waitFor("Review message")
                     compose.onNodeWithText("Review message").performScrollTo().performClick()
-                    waitFor("Analyse with Nova Brain")
-                    compose.onNodeWithText("Analyse with Nova Brain").performScrollTo().performClick()
+                    waitFor("Analyse with Nova")
+                    compose.onNodeWithText("Analyse with Nova").performScrollTo().performClick()
 
                     fun review() {
                         val approve = compose.onNodeWithText("Review on this device")

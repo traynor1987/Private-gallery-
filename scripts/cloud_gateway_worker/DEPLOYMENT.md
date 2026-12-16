@@ -88,6 +88,26 @@ Check that both replies are genuine and that the gateway allowance decreases
 by exactly two reservations, with no VPS allowance change. Keep private
 messages out of deployment tests.
 
+## Build 106 production verification
+
+Run the same verifier with `--require-gateway --live-synthetic` after
+configuration. It checks the separate Worker health route, owner
+authentication and consent rejection, then uses at most four paid requests
+to verify a two-turn conversation, selected-message analysis and an optional
+reply draft. The script uses only fictional input and prints request IDs and
+outcomes without logging credentials or content. Run it separately with the
+Nova Brain production HTTPS origin, that server's own token file and
+`--live-synthetic`. Review the allowance changes independently. A failed
+paid check requires inspection of the existing ledger before another run.
+
+On the integrated Android candidate, repeat the scenarios with fictional
+messages in Ask Nova, What's Up Nova Mode and Guardian. Switch providers
+within the conversation, review the exact approved content, and confirm a
+follow-up begins without the earlier provider's transcript. Confirm
+Local-only has no network traffic and that selected messages remain scoped
+to the active conversation and account. Record source SHA, provider and
+outcome without private excerpts.
+
 ## Pause, update or roll back
 
 Set `ANALYSIS_ENABLED = "false"` and redeploy with the same D1 binding to

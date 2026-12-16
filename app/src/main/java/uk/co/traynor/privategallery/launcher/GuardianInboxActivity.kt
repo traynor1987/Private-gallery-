@@ -1489,6 +1489,9 @@ class GuardianInboxActivity : ComponentActivity() {
         }
         val providers = AssistantProviderSelection(applicationContext)
         val provider = request.provider ?: return@withContext IntelligenceExchange(consent.question, "Select an AI provider first.")
+        if (request.choice != consent.providerChoice) {
+            return@withContext IntelligenceExchange(consent.question, "Review the question for the selected AI provider.")
+        }
         val store = NovaBrainConnectionStore(applicationContext, provider)
         val preview = OwnerPreviewStore(applicationContext)
         request.execute(
@@ -1790,10 +1793,14 @@ class GuardianInboxActivity : ComponentActivity() {
             state.enabled = !state.enabled
             if (state.enabled) {
                 val approvedExcerpt = preview.take(768).trimEnd(Char::isHighSurrogate)
+                state.options = true
+                state.range = NovaAnalysisRange.SELECTED
+                state.selected = setOf(row.id)
                 state.consent = novaAnalysisConsent("What patterns does this captured message support?", listOf(row),
-                    mapOf(row.id to approvedExcerpt), ZoneId.systemDefault())
+                    mapOf(row.id to approvedExcerpt), ZoneId.systemDefault(),
+                    AssistantProviderSelection(applicationContext).choice())
             } else state.dismiss()
-        }) { Text(if (state.enabled) "Close Nova analysis" else "Analyse with Nova Brain") }
+        }) { Text(if (state.enabled) "Close Nova analysis" else "Analyse with Nova") }
         if (state.enabled) {
             state.turns.takeLast(3).forEach { WhatsUpNovaReply(it) }
             WhatsUpNovaComposer(state, listOf(row), concealed = false, explicitlyRevealed = row.id,
@@ -1806,6 +1813,9 @@ class GuardianInboxActivity : ComponentActivity() {
                         val providers = AssistantProviderSelection(applicationContext)
                         val provider = request.provider
                             ?: return@withContext IntelligenceExchange(consent.question, "Select an AI provider first.")
+                        if (request.choice != consent.providerChoice) {
+                            return@withContext IntelligenceExchange(consent.question, "Review the question for the selected AI provider.")
+                        }
                         val configuration = NovaBrainConnectionStore(applicationContext, provider)
                         val previewConnection = OwnerPreviewStore(applicationContext)
                         request.execute(read = {

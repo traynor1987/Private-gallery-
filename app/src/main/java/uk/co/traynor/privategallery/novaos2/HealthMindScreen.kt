@@ -302,7 +302,7 @@ internal fun HealthMindScreen(
                     Text("Encrypted · Primary Space", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            NovaSystemOverview("Health & Mind", "Daily measures, routines and reflection",
+            NovaSystemOverview("Your health overview", "Daily measures, routines and reflection",
                 androidx.compose.material.icons.Icons.Default.FavoriteBorder,
                 Modifier.padding(horizontal = 16.dp))
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

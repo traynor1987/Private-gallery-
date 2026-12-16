@@ -142,3 +142,10 @@ test("prior-month uncertain and in-flight reservations count until a known compl
   assert.equal((await send(question(1))).status, 402);
   assert.equal(calls(), 0);
 });
+
+test("public health identifies the independent Worker without exposing configuration", async () => {
+  const response = await worker.fetch(new Request("https://gateway.example/health"), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await response.json(), { status: "ok", service: "nova-openai-gateway" });
+});

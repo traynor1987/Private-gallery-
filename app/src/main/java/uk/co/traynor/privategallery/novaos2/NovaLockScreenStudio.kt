@@ -208,7 +208,7 @@ internal fun NovaLockScreenStudio(host: NovaSystemHost) {
 internal fun NovaLockStudioLayout(wide: Boolean, preview: @Composable () -> Unit, controls: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("nova-lock-studio"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        NovaSystemOverview("Lock Screen Studio", "Preview styles and apply an Android lock wallpaper.",
+        NovaSystemOverview("Preview and personalise", "Preview styles and apply an Android lock wallpaper.",
             androidx.compose.material.icons.Icons.Default.Lock)
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
