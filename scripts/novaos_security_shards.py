@@ -18,6 +18,7 @@ from verify_novaos99_full_evidence import (
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = REPO / "docs/novaos2/review/build100-security-inventory.tsv"
 REGRESSIONS = REPO / "docs/novaos2/review/build101-security-regressions.json"
+ANDROID_TIMINGS = REPO / "docs/novaos2/review/build105-security-android-timings.tsv"
 SHARDS = 8
 FIXTURES = ("native-routes", "evidence-locker", "process-restarts", "guardian")
 # Use XML duration to distribute work. These fixed estimates account for operations
@@ -52,7 +53,22 @@ def expand(selection, classes):
     return cases
 
 
-def plan(android, jvm, history):
+def measured_android_timings(path=ANDROID_TIMINGS):
+    """Load estimates separately from the baseline inventory that enforces coverage."""
+    timings = {}
+    for row in path.read_text().splitlines():
+        if row.startswith("#"):
+            continue
+        milliseconds, identity = row.split("\t")
+        require(identity.count("#") == 1 and identity not in timings and milliseconds.isascii()
+                and milliseconds.isdecimal() and int(milliseconds) <= 600_000,
+                f"Invalid Android timing sample: {identity}")
+        timings[identity] = int(milliseconds)
+    require(timings, "Empty Android timing sample")
+    return timings
+
+
+def plan(android, jvm, history, *, android_timings=None):
     for platform, cases in (("android", android), ("jvm", jvm)):
         require(history[platform].keys() <= cases, f"Missing Build 100 {platform} coverage: "
                 f"{sorted(history[platform].keys() - cases)}")
@@ -64,8 +80,10 @@ def plan(android, jvm, history):
     guardian = set().union(*(classes[name] for name in GUARDIAN_REPORTS))
     dedicated = dict(zip(FIXTURES, (routes, manifest_cases(), process, guardian)))
 
+    timings = history["android"] if android_timings is None else history["android"] | android_timings
+
     def duration(cases):
-        return sum(history["android"].get(case, NEW_CASE_MS) for case in cases)
+        return sum(timings.get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
     selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"], FRESH, limit=65))
@@ -143,7 +161,7 @@ def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tre
         "baseline_sha256": sha256_file(BASELINE), "discovery_sha256": sha256_file(discovery),
         "app_sha256": sha256_file(app_apk), "instrumentation_sha256": sha256_file(test_apk),
         "toolchain_sha256": sha256_file(toolchain),
-        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history),
+        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history, android_timings=measured_android_timings()),
     }
 
 
@@ -168,3 +186,4 @@ def cli():
 
 if __name__ == "__main__":
     cli()
+

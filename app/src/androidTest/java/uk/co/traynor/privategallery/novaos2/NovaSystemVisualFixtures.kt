@@ -26,7 +26,12 @@ internal fun captureNovaSystem(
         reader.readLines().map { it.trim() }.singleOrNull { it.startsWith("mCurrentFocus=") } ?: "unknown"
     }
     fun captureFocusedDisplay(): Pair<Bitmap, String> {
-        val before = focusedWindow()
+        val focusDeadline = SystemClock.elapsedRealtime() + 2_000L
+        var before = focusedWindow()
+        while (before.endsWith(" Pop-Up Window}") && SystemClock.elapsedRealtime() < focusDeadline) {
+            SystemClock.sleep(50)
+            before = focusedWindow()
+        }
         check(targetWindow.matches(before)) { "Cannot capture $name with $before" }
         val image = checkNotNull(automation.takeScreenshot())
         try {

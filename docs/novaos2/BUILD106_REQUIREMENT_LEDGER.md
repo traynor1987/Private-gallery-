@@ -231,3 +231,38 @@ The repository crosswalk and complete owner specification preserve this named in
 ### Desktop follow-up
 
 Active Desktop Mode can reorder visible pins in the selected workspace through an icon’s long-press menu. The desktop grid and taskbar use the resulting pin order. The change and its focused emulator regression are isolated at [f31d7fc7](https://github.com/traynor1987/Private-gallery-/commit/f31d7fc7b06c6a3d8d42f616292aad732f9998cd) while the core candidate is running. [Targeted follow-up verification](https://github.com/traynor1987/Private-gallery-/actions/runs/49889510660) is pending. Arbitrary cell placement, cutout clearance and the owner’s physical Desktop workflow still need implementation or verification.
+
+### Current continuation
+
+| Workstream | Candidate change | Acceptance gap |
+| --- | --- | --- |
+| A · Baseline | Split the Notes test operation returning `Unit` from the next text input. [Exact focused run](https://github.com/traynor1987/Private-gallery-/actions/runs/49897776598) passed both preview jobs. | Preserve that run's evidence at its original source revision. |
+| B/F · Premium | Shared NovaOS Systems headings and overview panels now appear in Health & Mind, Lock Screen Studio, Privacy Dashboard, Utilities, Storage and App Usage. Storage and usage bars show measured values. The new fixture captures explicitly set Premium and Classic. | Review actual captured surfaces and nested screens, then validate both Fold displays. The universal component migration and production integrations remain open. |
+| E · Production AI | Ask Nova, What's Up Nova Mode and Guardian choose a persisted provider inline. A change invalidates pending consent and separates cloud follow-up context. Seven independent Worker contract tests passed locally. The live verifier exercises two turns, analysis and a reply for each service with fictional content. | Nova Brain's production health returned HTTP 200, while Nginx returned HTTP 404 for its assistant route. The independent Worker requires Cloudflare deployment and secure provisioning. Live Android conversations remain mandatory. See [production AI setup](BUILD106_PRODUCTION_AI_SETUP.md). |
+| E · SMS and Friends | The SMS notification listener recognises message-style events from the current default SMS app even when the category is absent. Existing source, UID, profile and consent checks still apply. | Fold capture, release SMS role and MMS delivery, and Samsung Dual Messenger evidence remain open. |
+| G · Driving and Desktop | Interactive courier shortcuts require a fresh stopped reading and explicit parking confirmation. A parked stop can leave Driving Mode and open the courier while keeping the shift active. Desktop reordering applies to the current workspace. | Verify stationary, unknown and moving courier paths and the actual Fold launch. Arbitrary desktop cell placement remains open. |
+| D/H · Scope | The Christmas, Discover, welcome and update checkpoints are preserved for integrated review. | App Lock, full nested Premium review and complete feature verification remain in scope. |
+
+### Workstream I measured replay
+
+The Build 105 certification aggregate retains a 21m 11s–33m 54s Android
+step range. The earlier runner-wall comparison includes setup outside that
+step. Collected 1,408 case timings from the 1,416 Android cases listed in
+the eight passing shard receipts. The calibration checked the report XML
+hashes and common receipt source/tree/plan. Untimed cases use the existing
+baseline or new-case estimate. The scheduler retains every exact test,
+fixture allocation constraint and isolation rule.
+
+| Replay of the same 1,416 Android cases | Previous weighting | Measured weighting |
+| --- | ---: | ---: |
+| Longest estimated shard workload | 25m 15s | 21m 20s |
+| Workload spread | 8m 07s | 1m 14s |
+
+These values are a replay using the same measured workload before and after
+assignment. They exclude common runner start and emulator setup. New hosted
+certification timings require owner-authorised certification. The
+preparation and shard recipients use an exact dependency cache with a
+shared pinned key. This cache excludes APKs, Gradle local build outputs,
+runner state, credentials and receipts. Exact prepared APK and plan
+verification remains mandatory. The remaining compilation overhead and
+live failed-stage recovery need measurement in an authorised run.

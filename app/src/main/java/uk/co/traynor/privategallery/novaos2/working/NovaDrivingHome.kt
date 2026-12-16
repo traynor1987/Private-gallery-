@@ -107,8 +107,10 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             parkedAction = action
         }
     }
-    fun leave() {
-        if (saving) return
+    fun leave(openAfterParking: LauncherApp? = null) {
+        val motion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+        if (saving || !host.foregroundAllowed() || motion == true ||
+            (openAfterParking != null && motion != false)) return
         saving = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -119,7 +121,13 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
             saving = false
             if (result.isFailure) message = "Could not close the shift’s driving session."
-            else if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) != true) onExit()
+            else if (host.foregroundAllowed()) {
+                val latestMotion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+                if (latestMotion != true && (openAfterParking == null || latestMotion == false)) {
+                    onExit()
+                    openAfterParking?.let(::open)
+                }
+            }
         }
     }
     fun transport(action: ControlTransport) {
@@ -236,7 +244,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                         row.forEach { slot ->
                             val app = targets[slot]
                             val allowedWhileMoving = app != null &&
-                                (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
+                                slot.allowedInDriving(app.packageName)
                             val available = app != null && foreground && (allowedWhileMoving || stopped)
                             DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
                                 modifier = Modifier.weight(1f), compact = compact) {
@@ -302,8 +310,21 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
         }
     }
     parkedAction?.takeIf { foreground && !moving }?.let { action ->
+        val courier = requestedApp?.takeIf { app -> action == ParkedAction.OPEN_APP &&
+            WorkingShortcut.entries.any { slot -> slot.isCourier(app.packageName) } }
         AlertDialog(onDismissRequest = { parkedAction = null }, title = { Text("Parked?") },
-            text = { Text("Continue only after parking safely.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Continue only after parking safely.")
+                    if (courier != null && stopped) {
+                        Text("Leave Driving Mode to use your work apps during this stop. Your shift stays active.")
+                        OutlinedButton(enabled = !saving, onClick = {
+                            parkedAction = null
+                            leave(courier)
+                        }) { Text("Leave Driving Mode and open ${courier.label}") }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     parkedAction = null

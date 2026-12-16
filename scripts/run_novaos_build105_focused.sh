@@ -65,6 +65,7 @@ tests=(
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
+    "uk.co.traynor.privategallery.novaos2.desktop.DesktopModeUiTest#activeDesktopShortcutMenuReordersOnlyTheCurrentWorkspace"
     "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#innerDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
