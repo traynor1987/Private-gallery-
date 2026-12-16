@@ -70,7 +70,7 @@ import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
 
-private val coreAppDetails = mapOf(
+internal val novaCoreUtilityDescriptions = mapOf(
     NovaCoreApp.NOTES to "Notebooks, checklists and private notes",
     NovaCoreApp.TASKS to "Due dates, priorities and reminders",
     NovaCoreApp.CALENDAR to "Local events and schedule",
@@ -108,7 +108,7 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         }.associate { it.packageName to it.label }
     }
     val workingEnabled = NovaSystemId.WORKING in host.available
-    val items = coreAppDetails.map { (app, caption) ->
+    val items = novaCoreUtilityDescriptions.map { (app, caption) ->
         UtilityItem(app.label, caption) { host.openCoreApp(app) }
     } + listOf(
         UtilityItem("Nova Contacts", "Search and dial device contacts") {

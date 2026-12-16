@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import java.io.File
@@ -46,6 +47,8 @@ import uk.co.traynor.privategallery.home2.androidCalendarRows
 import uk.co.traynor.privategallery.home2.calendarDayWindow
 import uk.co.traynor.privategallery.home2.novaFileShareIntent
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
+import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertLockScreen
 import uk.co.traynor.privategallery.launcher.allowsGuardianAlertBody
@@ -299,6 +302,20 @@ class NovaUtilitiesApi37Test {
         } finally { history.clear() }
     }
 
+    @Test fun coverSystemsSearchOpensAllowedUtilitiesAndExcludesBlockedOnes() {
+        val calendar = LauncherBuiltIn.CALENDAR.app(compose.activity.packageName)
+        val notes = LauncherBuiltIn.NOTES.app(compose.activity.packageName)
+        val opened = mutableListOf<String>()
+        showUtilities(false, opened, null, listOf(calendar, notes),
+            mapOf(calendar.component to Decision.APPROVED, notes.component to Decision.UNAPPROVED))
+        val search = compose.onNodeWithText("Search NovaOS features")
+        search.performTextInput("notes")
+        compose.onNodeWithText(notes.label).assertDoesNotExist()
+        search.performTextClearance().performTextInput("calendar")
+        compose.onNodeWithText(calendar.label).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(calendar.label), opened) }
+    }
+
     @Test fun coverDiscoverOpensTheOwnerChecklist() {
         showUtilities(false, mutableListOf(), NovaSystemId.DISCOVER)
         compose.onNodeWithText("What’s New").assertIsDisplayed()
@@ -316,15 +333,21 @@ class NovaUtilitiesApi37Test {
         captureNovaSystem("discover-upcoming-inner")
     }
 
-    private fun showUtilities(wide: Boolean, opened: MutableList<String>, feature: NovaSystemId = NovaSystemId.UTILITIES) {
+    private fun showUtilities(
+        wide: Boolean,
+        opened: MutableList<String>,
+        feature: NovaSystemId? = NovaSystemId.UTILITIES,
+        apps: List<uk.co.traynor.privategallery.launcher.LauncherApp> = emptyList(),
+        decisions: Map<String, Decision> = emptyMap(),
+    ) {
         val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
             selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> })
         val host = NovaSystemHost(
-            NovaLauncherState(), emptyList(), emptyMap(), actions, wide, setOf(feature),
+            NovaLauncherState(), apps, decisions, actions, wide, setOfNotNull(feature),
             onBack = {}, open = { false },
-            platform = LauncherNovaSystemsActions({ true }, { false }, { opened.add(it.label) },
+            platform = LauncherNovaSystemsActions({ true }, { opened.add(it.label) }, { opened.add(it.label) },
                 { false }, { opened.add("Updates & About") }),
         )
         compose.setContent {
@@ -332,6 +355,6 @@ class NovaUtilitiesApi37Test {
                 NovaSystemsPanel(novaSystemFeatures, feature, host)
             }
         }
-        compose.onNodeWithText(novaSystemFeatures.single { it.id == feature }.title).assertIsDisplayed()
+        compose.onNodeWithText(novaSystemFeatures.firstOrNull { it.id == feature }?.title ?: "NovaOS systems").assertIsDisplayed()
     }
 }

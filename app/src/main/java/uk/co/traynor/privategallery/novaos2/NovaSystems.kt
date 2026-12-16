@@ -199,7 +199,11 @@ private fun NovaSystemsHub(
     val shortcuts = listOf(
         LauncherBuiltIn.WHATS_UP to "Captured conversations",
         LauncherBuiltIn.SAFE_NOTIFICATIONS to "Guardian notification history",
-        LauncherBuiltIn.TASKS to "Tasks and reminders",
+    ).plus(
+        LauncherBuiltIn.entries.mapNotNull { route ->
+            val description = route.coreApp?.let(novaCoreUtilityDescriptions::get) ?: return@mapNotNull null
+            route to description
+        },
     ).filter { (route, description) ->
         route.label.contains(query, ignoreCase = true) || description.contains(query, ignoreCase = true)
     }
