@@ -333,6 +333,7 @@ class NovaUtilitiesApi37Test {
                 compose.setContent {
                     androidx.compose.runtime.CompositionLocalProvider(
                         androidx.compose.ui.platform.LocalContext provides isolated,
+                        androidx.activity.compose.LocalActivityResultRegistryOwner provides compose.activity,
                     ) {
                         Build106ReviewTheme(true) {
                             IntegratedHome(lease, visible, {}, {}, {}, null, null,
