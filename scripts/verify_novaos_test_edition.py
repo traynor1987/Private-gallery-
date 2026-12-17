@@ -60,13 +60,16 @@ def verify_variant_lint(report, log_path, gradle_status):
     """Allow only missing-permission findings from the deliberately restricted variant."""
     logs = Path(log_path).read_text()
     failed_tasks = re.findall(r"^> Task (\S+) FAILED\s*$", logs, re.MULTILINE)
+    issues = ET.parse(report).getroot()
+    assert issues.tag == "issues", "Unexpected Test Edition lint report format"
+    errors = [issue for issue in issues.findall("issue")
+              if issue.get("severity") in {"Error", "Fatal"}]
     if gradle_status == 0:
         assert not failed_tasks
+        assert not errors, "Successful Test Edition lint reported errors"
         return
     assert failed_tasks == [":app:lintRehearsalEdition"], failed_tasks
     assert "> Task :app:assembleRehearsalEdition" in logs
-    errors = [issue for issue in ET.parse(report).getroot().findall("issue")
-              if issue.get("severity") in {"Error", "Fatal"}]
     assert errors, "Missing Test Edition lint errors"
     disabled_notifications = {
         "GuardianNotificationListener.kt", "GuardianSafeNotifications.kt",
