@@ -9,6 +9,7 @@ import re
 
 from build99_broad_batches import FRESH, batches
 from build99_tor_origin import PATHS as TOR_ORIGINS, REFUSALS
+from novaos_security_sms_role import SMS_CASES
 from verify_novaos99_full_evidence import (
     BACKUP, GUARDIAN_REPORTS, LAUNCHER, TOR_CLASS, VPN_CLASSES,
     discovered_cases, exact_cases, fixture_selectors, manifest_cases,
@@ -26,6 +27,7 @@ FIXTURES = ("native-routes", "evidence-locker", "process-restarts", "guardian")
 BATCH_OVERHEAD_MS = 12_000
 NEW_CASE_MS = 12_000
 FIXTURE_OVERHEAD_MS = dict(zip(FIXTURES, (120_000, 120_000, 180_000, 50_000)))
+FIXTURE_OVERHEAD_MS["sms-role"] = 90_000
 NATIVE_FRESH = set(TOR_ORIGINS) | REFUSALS
 
 
@@ -79,6 +81,10 @@ def plan(android, jvm, history, *, android_timings=None):
     process = classes[LAUNCHER] | classes[BACKUP]
     guardian = set().union(*(classes[name] for name in GUARDIAN_REPORTS))
     dedicated = dict(zip(FIXTURES, (routes, manifest_cases(), process, guardian)))
+    sms = android.intersection(SMS_CASES)
+    if sms:
+        require(sms == SMS_CASES, "Incomplete Android SMS role discovery")
+        dedicated["sms-role"] = sms
 
     timings = history["android"] if android_timings is None else history["android"] | android_timings
 
@@ -86,7 +92,7 @@ def plan(android, jvm, history, *, android_timings=None):
         return sum(timings.get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
-    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"], FRESH, limit=65))
+    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, FRESH, limit=65))
     native_batches = [selection for selection in selections if selection in NATIVE_FRESH]
     require(set(native_batches) == NATIVE_FRESH, "Missing native Tor fresh batches")
     work = []
@@ -107,8 +113,8 @@ def plan(android, jvm, history, *, android_timings=None):
     # Dedicated fixture sequences get different disposable runners even if the
     # timings suggest combining them. Balance broad batches across all runners
     # after reserving those separate environments.
-    fixture_work = sorted(work[:len(FIXTURES)], key=lambda item: (-item["weight_ms"], item["fixture"]))
-    other_work = sorted(work[len(FIXTURES):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
+    fixture_work = sorted(work[:len(dedicated)], key=lambda item: (-item["weight_ms"], item["fixture"]))
+    other_work = sorted(work[len(dedicated):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
     for shard, item in zip(shards, fixture_work):
         shard["work"].append(item)
         shard["estimated_ms"] += item["weight_ms"]

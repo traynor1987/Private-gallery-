@@ -404,6 +404,28 @@ rehearsal and coexistence check on the owner’s Fold are still pending.
 
 The dedicated Notification Centre and the refined lower Control Centre passed 10 Android 17 and 24 JVM checks. The emulator run covered compact and expanded layouts. The owner’s physical checks remain open. See the [scope and verification receipts](BUILD106_NOTIFICATION_CENTRE.md).
 
+## Recovered integrated source and Workstream I follow-up
+
+The signed [Test Edition run](https://github.com/traynor1987/Private-gallery-/actions/runs/50012966964) used
+`247ccd03aef54dcd50d241e6e525506401ef1008`, the same tree as integrated Android source
+`f6119d535e8579d4590d41468e83365d1cbc0db4`. The [integrated focused run](https://github.com/traynor1987/Private-gallery-/actions/runs/49982139571)
+passed 84 Android cases, 185 JVM cases, debug lint, release lint and unsigned assembly.
+The signed Android journey passed the recovery key, workspace and populated restore.
+The signed app uses the separate Test Edition package and does not replace the production app.
+
+Build 105's passing certification placed the four Android SMS role cases in an ordered
+fixture with an exact hand-back receipt. The Build 106 development planner had put
+those cases into broad batches. The dedicated fixture, transcript verification and
+aggregate receipt integration are restored from the certified Build 105 implementation.
+The [actual Build 105 plan](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/artifacts/16836791980)
+and [SMS role shard receipt](https://github.com/traynor1987/Private-gallery-/actions/runs/49445522375/artifacts/16841566810)
+were checked against the final aggregate. The replay preserved all 33 work items,
+five isolated fixtures, 1,416 Android cases and 901 JVM cases. Using the same measured
+weights on the certified assignment and the optimised assignment, the estimated
+longest shard fell from 26m 50s to 22m 04s and the spread from 10m 19s to 1m 59s.
+This comparison supersedes the earlier four-fixture replay above.
+Hosted Build 106 certification still awaits focused owner acceptance.
+
 ## Build 107 Wave E carry-forward
 
 Owner intake on 17 December 2026. Schedule Private Camera 2.0 and the separate Hidden Space Safety Camera for Build 107 Wave E. Both extend the encrypted media work. Record them here while Build 106 continues through its existing security corrections and certification process. Camera implementation and physical acceptance are pending.

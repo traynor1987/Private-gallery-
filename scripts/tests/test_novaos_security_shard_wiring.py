@@ -17,7 +17,8 @@ import collect_novaos_security_shards as actions
 import novaos_build102_scope as scope
 import novaos_security_shard_evidence as aggregate
 from novaos_security_shard_runtime import BOM_PINS, REPO, compose_seed, verify_build103_cases
-from novaos_security_shards import baseline, required_regressions
+from novaos_security_shards import baseline, plan, required_regressions
+from novaos_security_sms_role import SMS_CASES
 from novaos_release_dispatch import OWNER_ID
 
 SOURCE = "a" * 40
@@ -25,6 +26,19 @@ TREE = "b" * 40
 
 
 class WorkflowWiringTests(unittest.TestCase):
+    def test_sms_role_is_kept_in_its_own_ordered_fixture(self):
+        history = baseline()
+        android = set(history["android"]) | SMS_CASES
+        jvm = set(history["jvm"])
+        shards = plan(android, jvm, history)
+        tasks = [task for shard in shards for task in shard["work"] if SMS_CASES.intersection(task["cases"])]
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["fixture"], "sms-role")
+        self.assertEqual(set(tasks[0]["cases"]), SMS_CASES)
+        self.assertFalse(tasks[0]["selections"])
+        with self.assertRaisesRegex(ValueError, "Incomplete Android SMS role discovery"):
+            plan(android - {min(SMS_CASES)}, jvm, history)
+
     def test_partial_retry_keeps_original_successful_execution(self):
         run = {"id": 100, "run_attempt": 2, "head_sha": SOURCE, "head_branch": aggregate.BRANCH}
         first = [

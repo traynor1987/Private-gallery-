@@ -348,6 +348,9 @@ def verify_shard_reports(root, shared, plan, shard):
             require(proof["source_sha"] == plan["source"] and proof["decision"] == "PASS"
                     and proof["original_exit_status"] == 0 and proof["android_cases"] == len(cases),
                     "Missing exact Evidence Locker owned route proof")
+        elif fixture == "sms-role":
+            from novaos_security_sms_role import verify_sms_role
+            cases = verify_sms_role(out / "sms-role")
         elif fixture == "guardian":
             cases = set()
             for name, folder in GUARDIAN_REPORTS.items():
@@ -382,7 +385,7 @@ def retain_shard(shared, plan, shard, attempt):
     actual = verify_shard_reports(Path("."), shared, plan, shard)
     SHARD_EVIDENCE.mkdir()
     for path in (*[OUT / name for name in SHARD_REPORTS], OUT / "broad-results",
-                 OUT / "tor-publication.json", OUT / "broad-vpn-observations",
+                 OUT / "tor-publication.json", OUT / "broad-vpn-observations", OUT / "sms-role",
                  *[BUILD / name for name in OTHER_REPORTS]):
         if path.exists():
             copy_proof(path, SHARD_EVIDENCE)
@@ -414,6 +417,8 @@ def full_proof(staging, shared, shards, plan):
                 for folder in ("launcher-process-70", "backup-restart62"):
                     copytree(archive / BUILD / "home2-evidence" / folder,
                              staging / BUILD / "home2-evidence" / folder)
+            elif fixture == "sms-role":
+                copytree(out / "sms-role", staging / OUT / "sms-role")
             elif fixture == "guardian":
                 for folder in GUARDIAN_REPORTS.values():
                     copytree(archive / BUILD / "home2-evidence" / folder,
@@ -422,7 +427,8 @@ def full_proof(staging, shared, shards, plan):
     previous = Path.cwd()
     try:
         os.chdir(staging)
-        verify(BUILD, plan["source"], plan["tree"], whats_up_build100=True)
+        verify(BUILD, plan["source"], plan["tree"], whats_up_build100=True,
+               sms_role=(OUT / "sms-role").is_dir())
         proof = read_json(OUT / "receipt.json")
     finally:
         os.chdir(previous)
