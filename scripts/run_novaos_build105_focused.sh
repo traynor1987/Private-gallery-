@@ -43,6 +43,8 @@ verify_native_role=true
 tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
     "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerFourRestoresFoldLayoutsAndWorkspaceModeWithoutTransferringWidgetBindings"
+    "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerFiveRestoresDesktopOnlyToAuthenticatedPrimary"
+    "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#encryptedRecoveryCopiesExactBytesAndRejectsProviderTruncation"
     "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#scopedRestoreRetainsEligibleClipboardAndExcludesSensitiveSnippets"
     "uk.co.traynor.privategallery.core.home2.SpacePreferencesTest#favourite_photo_and_workspace_choices_survive_reauthentication_in_their_own_space"
     "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernWorkspaceHeartPicksAndReopensTheProtectedViewer"

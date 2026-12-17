@@ -162,7 +162,8 @@ internal fun WhatsUpNativeHistory(
                 val detail = mmsId
                 if (pending != null) {
                     item {
-                        WhatsUpCarrierMmsReview(pending.first, pending.second.retainedKey != null,
+                        WhatsUpCarrierMmsReview(pending.first, pending.second.state != NativeMmsNoticeState.READY &&
+                            pending.second.state != NativeMmsNoticeState.CLAIMED,
                             onCancel = { review = null }, onConfirm = ::confirmReview)
                     }
                 } else if (selected == null) {
@@ -172,15 +173,20 @@ internal fun WhatsUpNativeHistory(
                     if (available?.isEmpty() == true) item { Text("Android has no SMS or MMS conversations available.") }
                     items(notices, key = { "notice-${it.second.key}" }) { entry ->
                         val notice = entry.second
-                        val retrievable = notice.state == NativeMmsNoticeState.READY && notice.activeWindow
-                        val retained = notice.retainedKey != null
+                        val retrievable = notice.state in setOf(NativeMmsNoticeState.READY, NativeMmsNoticeState.CLAIMED) && notice.activeWindow
+                        val retained = notice.state == NativeMmsNoticeState.RETAINED || notice.state == NativeMmsNoticeState.IN_FLIGHT
                         NovaFeaturePanel(Modifier.fillMaxWidth()) {
                             Text("Protected carrier MMS · SIM account ${entry.first}")
                             if (retrievable || retained) {
                                 TextButton(enabled = !processing, onClick = { if (carrierAuthority()) review = entry }) {
                                     Text(if (retained) "Review inbox publication" else "Review retrieval")
                                 }
-                            } else Text("Carrier retrieval is unavailable or still awaiting confirmation.")
+                            } else Text(when (notice.state) {
+                                NativeMmsNoticeState.RESPONSE_CONFIRMED -> "Android confirmed the carrier acknowledgement."
+                                NativeMmsNoticeState.RESPONSE_IN_FLIGHT -> "Carrier acknowledgement outcome is unknown."
+                                NativeMmsNoticeState.RESPONSE_REJECTED -> "Android reported a carrier acknowledgement failure."
+                                else -> "Carrier retrieval is unavailable or still awaiting confirmation."
+                            })
                         }
                     }
                     items(available.orEmpty(), key = { it.key.toString() }) { entry ->
@@ -234,8 +240,8 @@ internal fun WhatsUpCarrierMmsReview(
         Text(if (downloaded) "Add MMS to Android inbox?" else "Retrieve carrier MMS?",
             style = MaterialTheme.typography.titleMedium)
         Text("SIM account $subscription")
-        Text(if (downloaded) "Android will receive a copy of this protected MMS in its message history."
-            else "Android will contact the carrier on this SIM and add the verified message to Android history. Carrier charges may apply.")
+        Text(if (downloaded) "Android will add the verified copy to its message history and may acknowledge it to the carrier on this SIM."
+            else "Android will contact the carrier on this SIM, verify the message in Android history and acknowledge supported notices. Carrier charges may apply.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onCancel) { Text("Cancel") }
             Button(onClick = onConfirm) { Text(if (downloaded) "Add to inbox" else "Retrieve MMS") }

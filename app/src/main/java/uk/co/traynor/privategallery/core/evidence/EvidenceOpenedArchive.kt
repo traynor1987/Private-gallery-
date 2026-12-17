@@ -29,6 +29,51 @@ internal class EvidenceOpenedArchive private constructor(
   decrypt(allowed).use{input->val buffer=ByteArray(32768);try{while(true){check(allowed());val n=input.read(buffer);if(n<0)break;receipt.write(buffer,0,n)}}finally{buffer.fill(0)}}
   check(allowed());receipt.flush();return receipt.receipt(false)
  }
+ @Synchronized fun writeEncryptedRecovery(output: OutputStream, current: () -> Boolean): EvidenceExportReceipt {
+  EvidenceArchive.offMain()
+  val allowed = { active() && current() }
+  check(allowed())
+  drain(allowed)
+  sealed.channel.position(0)
+  val receipt = EvidenceArchive.ReceiptOutput(output, allowed)
+  val buffer = ByteArray(32768)
+  try {
+   while (true) {
+    check(allowed())
+    val count = sealed.read(buffer)
+    if (count < 0) break
+    receipt.write(buffer, 0, count)
+   }
+   receipt.flush()
+   return receipt.receipt(true).also { check(it.sha256 == ciphertextSha256 && allowed()) }
+  } finally {
+   buffer.fill(0)
+  }
+ }
+
+ fun verifyRecoveryCopy(input: InputStream, expected: EvidenceExportReceipt, current: () -> Boolean) {
+  EvidenceArchive.offMain()
+  check(expected.encrypted && expected.sha256 == ciphertextSha256 && expected.bytes in 1..EvidenceArchiveFormat.MAX_CIPHER)
+  val digest = MessageDigest.getInstance("SHA-256")
+  val buffer = ByteArray(32768)
+  var total = 0L
+  try {
+   while (true) {
+    check(active() && current())
+    val count = input.read(buffer)
+    if (count < 0) break
+    total += count
+    check(total <= expected.bytes)
+    digest.update(buffer, 0, count)
+   }
+   val actual = digest.digest().joinToString("") { "%02x".format(it) }
+   check(active() && current() && total == expected.bytes && actual == expected.sha256) {
+    "The saved archive does not match the verified source"
+   }
+  } finally {
+   buffer.fill(0)
+  }
+ }
  override fun close(){if(closed.compareAndSet(false,true))synchronized(this){try{sealed.close()}finally{key.fill(0);header.fill(0);report.fill(0);stage.delete()}}}
  companion object {
   fun open(context:Context,owner:EvidenceCatalog.Owner,input:InputStream,passphrase:CharArray,current:()->Boolean):EvidenceOpenedArchive = openChecked(context,owner,input,passphrase,current,EvidenceArchiveFormat.MAX_CIPHER,{})

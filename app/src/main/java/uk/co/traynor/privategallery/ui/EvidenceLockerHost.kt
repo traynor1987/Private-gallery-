@@ -27,7 +27,7 @@ private class EvidencePickerTicket(
 ) {
  val delivered=AtomicBoolean();var uri:Uri?=null;var accepted=false;var inputUris:List<Uri> = emptyList()
 }
-private class EvidenceArchiveRequest(val source:Uri,val destination:Uri?=null,val cipherDigest:String?=null)
+private class EvidenceArchiveRequest(val source:Uri,val destination:Uri?=null,val cipherDigest:String?=null,val encryptedRecovery:Boolean=false)
 
 @Composable internal fun EvidenceLockerHost(owner:EvidenceOwnerSession,activityResumed:Boolean,
  preparePermission:(Context)->android.content.Intent?={android.net.VpnService.prepare(it)},onClose:()->Unit) {
@@ -49,7 +49,7 @@ private class EvidenceArchiveRequest(val source:Uri,val destination:Uri?=null,va
  var transferring by remember(owner){mutableStateOf(false)}
  var notice by remember(owner){mutableStateOf<String?>(null)}
  var startImportReview by remember(owner){mutableStateOf(false)}
- fun discardDestination(ticket:EvidencePickerTicket?){if(ticket?.kind in listOf("Encrypted","Plain","Reexport","Report"))ticket?.uri?.let{EvidenceDocumentIo.requestPartialCleanup(context,it,ticket.source)}}
+ fun discardDestination(ticket:EvidencePickerTicket?){if(ticket?.kind in listOf("Encrypted","Plain","Reexport","RecoveryCopy","Report"))ticket?.uri?.let{EvidenceDocumentIo.requestPartialCleanup(context,it,ticket.source)}}
  fun dismiss(){reportExportId=null;aiTask=null;discardDestination(pending);discardDestination(delivered);job?.cancel();controller?.let{owner.retire(it)};controller=null;aiIds=null;exportIds=null;archive=null;pending?.stage?.let{owner.discard(it)};pending=null;delivered=null;owner.close();onClose()}
  fun received(uri:Uri?,accepted:Boolean){val ticket=pending?:return;if(!ticket.delivered.compareAndSet(false,true))return;ticket.uri=uri;ticket.accepted=accepted;delivered=ticket}
  val importPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->received(uri,uri!=null)}
@@ -95,7 +95,9 @@ private class EvidenceArchiveRequest(val source:Uri,val destination:Uri?=null,va
    "Import"->{startImportReview=true;fresh.importOriginalsForReview(ticket.inputUris)}
    "Open"->ticket.uri?.let{archive=EvidenceArchiveRequest(it)}
    "Permission"->{aiMode=ticket.mode;aiIds=ticket.evidenceIds;aiTask=ticket.task}
-   "Reexport"->ticket.uri?.let{destination->archive=EvidenceArchiveRequest(checkNotNull(ticket.source),destination,ticket.cipherDigest)}
+   "Reexport","RecoveryCopy"->ticket.uri?.let{destination->
+    archive=EvidenceArchiveRequest(checkNotNull(ticket.source),destination,ticket.cipherDigest,ticket.kind=="RecoveryCopy")
+   }
    "Report"->{
     val destination=ticket.uri?:return@withContext
     val id=ticket.reportId?:return@withContext
@@ -171,7 +173,11 @@ private class EvidenceArchiveRequest(val source:Uri,val destination:Uri?=null,va
   },onPlaintext={plan->handoff(EvidencePickerTicket("Plain",plan.incidentIds.toList(),plan.evidenceIds.toList(),plan.digest)){outputPicker.launch("private-gallery-evidence.zip")}},onClose={exportIds=null})}
   archive?.let{request->EvidenceArchiveDialog(active,request.source,request.destination,request.cipherDigest,onPlaintextRequest={cipherDigest->
    handoff(EvidencePickerTicket("Reexport",source=request.source,cipherDigest=cipherDigest)){outputPicker.launch("private-gallery-evidence.zip")}
-  },onClose={archive=null})}
+  },onClose={archive=null},encryptedRecovery=request.encryptedRecovery,onRecoveryRequest={cipherDigest->
+   handoff(EvidencePickerTicket("RecoveryCopy",source=request.source,cipherDigest=cipherDigest)){
+    outputPicker.launch("private-gallery-evidence-recovery.pgevidence")
+   }
+  })}
  }
  reportExportId?.let{id->GalleryAlertDialog(onDismissRequest={reportExportId=null},title={EvidenceDialogTitle("Export AI report only")},text={Text("Save a readable .txt report to an Android document destination? The report includes selected quotations and AI interpretations, marked with an asterisk and disclaimer. Original evidence files are not exported. The chosen document leaves encrypted NovaOS storage.")},confirmButton={TextButton(enabled=!reportPreparing,onClick={
   val active=controller

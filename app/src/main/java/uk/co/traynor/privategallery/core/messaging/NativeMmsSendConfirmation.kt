@@ -37,7 +37,12 @@ internal suspend fun reviewNativeMmsNotice(
 ): String? = withContext(Dispatchers.IO) {
     val journal = NativeMmsInboxJournal(context)
     val notices = NativeMmsNoticeJournal(context)
-    val key = notice.retainedKey ?: run {
+    val existingKey = if (notice.state == NativeMmsNoticeState.IN_FLIGHT) {
+        notices.reconcileStoredResult(notice.key, subscriptionId, journal, stillApproved)
+        notices.pending(subscriptionId, mmsNoticeClock(context), stillApproved)
+            .firstOrNull { it.key == notice.key && it.state == NativeMmsNoticeState.RETAINED }?.retainedKey
+    } else notice.retainedKey
+    val key = existingKey ?: run {
         val claim = notices.approveDownload(notice.key, subscriptionId, mmsNoticeClock(context), stillApproved)
             ?: return@withContext "This carrier notice is no longer available to retrieve."
         val result = withNativeMmsReceipt(context) { receipt, callback ->
@@ -52,8 +57,24 @@ internal suspend fun reviewNativeMmsNotice(
     val ownLine = NativeSms(context).ownLine(subscriptionId)
     val projected = NativeMmsProviderProjection(context, journal)
         .project(key, NativeMmsProjectionAccount(subscriptionId, ownLine), stillApproved)
-    if (projected is NativeMmsProjection.Published) null
-    else "The MMS is retained in protected storage. Android inbox publication is pending verification."
+    if (projected !is NativeMmsProjection.Published) {
+        return@withContext "The MMS is retained in protected storage. Android inbox publication is pending verification."
+    }
+    val projection = projected.receipt
+    withNativeMmsReceipt(context) { receipt, result ->
+        val lease = NativeMmsCarrier(context).sendVerifiedResponse(
+            notice.key, key, projection, notices, receipt, stillApproved,
+        ) ?: return@withNativeMmsReceipt "MMS is in Android history. A carrier acknowledgement is unavailable for this notice."
+        lease.use {
+            val code = withTimeoutOrNull(45_000L) { result.await() }
+            if (code == null) "MMS is in Android history. Android has not confirmed the carrier acknowledgement."
+            else {
+                check(notices.recordResponse(notice.key, key, projection, code == Activity.RESULT_OK, stillApproved))
+                if (code == Activity.RESULT_OK) null
+                else "MMS is in Android history. Android reported that carrier acknowledgement failed."
+            }
+        }
+    }
 }
 
 private suspend fun <T> withNativeMmsReceipt(

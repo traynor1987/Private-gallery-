@@ -13,6 +13,8 @@ import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.HiddenSession
 import uk.co.traynor.privategallery.core.vault.*
 import uk.co.traynor.privategallery.launcher.*
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
 import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
 import uk.co.traynor.privategallery.home2.PrivateWorkspacePreference
 import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
@@ -47,6 +49,37 @@ class BackupRuntimeTest {
   fun addCollection(id:String){if(isHidden){val c=hidden.createCollection("Backed up collection");hidden.addItemsToCollection(c.id,listOf(id))}else{val c=primary.createCollection("Backed up collection");primary.addItemsToCollection(c.id,listOf(id))}}
   fun metadataFile()=if(isHidden)File(context.noBackupFilesDir,"hidden-media-v1/metadata-00000000-0000-0000-0000-000000000000.enc")else File(context.filesDir,"vault/vault-index.enc")
   override fun close(){backup.close();session.lock();key.fill(0)}
+ }
+ @Test fun readerFiveRestoresDesktopOnlyToAuthenticatedPrimary() {
+  val root=File(base.cacheDir,"backup-desktop-${UUID.randomUUID()}").apply{mkdirs()}
+  val before=DesktopSettings()
+  val after=before.update(before.current.copy(splitPercent=64,pins=listOf("example.tools/.Main"),
+   coverCells=mapOf("example.tools/.Main" to 9),expandedCells=mapOf("example.tools/.Main" to 32)))
+  val key="synthetic desktop backup test phrase".toCharArray()
+  try {
+   Fixture(scoped(File(root,"source")),false,ByteArray(32){31}).use{source->
+    Fixture(scoped(File(root,"target")),false,ByteArray(32){32}).use{target->
+     val provider=LocalFile(File(root,"desktop.enc"))
+     val destination=NovaSystemConfig(target.context,"desktop-mode")
+     NovaSystemConfig(source.context,"desktop-mode").write(after.encode())
+     destination.write(before.encode())
+     source.backup.export(provider,key.copyOf())
+     Fixture(scoped(File(root,"hidden")),true,ByteArray(32){33}).use{hidden->
+      assertThrows(Exception::class.java){hidden.backup.preview(provider,key.copyOf())}
+     }
+     target.backup.preview(provider,key.copyOf()).use{plan->
+      assertTrue(plan.includesDesktop)
+      assertEquals(before,DesktopSettings.decode(destination.read()))
+      target.backup.restoreDesktop(plan)
+      assertEquals(after,DesktopSettings.decode(destination.read()))
+     }
+     assertTrue(target.backup.historySnapshot().events.any{it.operation=="Desktop restore"&&it.status=="Verified"})
+    }
+   }
+  }finally{
+   key.fill('\u0000')
+   root.deleteRecursively()
+  }
  }
  @Test fun readerFourRestoresFoldLayoutsAndWorkspaceModeWithoutTransferringWidgetBindings(){
   val root=File(base.cacheDir,"backup-fold-${UUID.randomUUID()}").apply{mkdirs()}

@@ -46,6 +46,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
  var restoreFavourite by remember(plan){mutableStateOf(false)}
  var confirmLauncher by remember(owner){mutableStateOf(false)}
+ var confirmDesktop by remember(owner){mutableStateOf(false)}
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
@@ -221,7 +222,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Checkbox(restoreFavourite,{restoreFavourite=it},enabled=!busy)
         Text("Use the archived favourite collection only if this Space has none")
        }
-       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher) {
+       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher||candidate.includesDesktop) {
         Button(enabled=!busy,onClick={confirmFull=true}){Text("Restore everything in this archive…")}
        }
        OutlinedButton(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
@@ -231,6 +232,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         operation{captured->"Added ${captured.restoreApps(candidate)} app definitions with fresh identifiers. Sign in again when you open them; existing apps were preserved."}
        }){Text("Add saved app definitions")}
        OutlinedButton(enabled=!busy&&candidate.settings>0,onClick={confirmSettings=true}){Text("Replace supported settings…")}
+       if(candidate.includesDesktop) {
+        OutlinedButton(enabled=!busy,onClick={confirmDesktop=true}){Text("Restore Desktop layouts…")}
+       }
        if(candidate.includesLauncher) {
         OutlinedButton(enabled=!busy,onClick={confirmLauncher=true}){Text("Restore Nova Home layouts…")}
         if(candidate.launcherWidgets.isNotEmpty()) {
@@ -303,7 +307,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
   if(confirmFull)PanicHomeAlertDialog(
    onDismissRequest={confirmFull=false},
    title={Text("Restore everything in this archive?")},
-   text={Text("Each included section is applied in order. Settings and launcher layouts replace the included values. Media is added as new copies at the end. If the restore stops, check the history and resume unfinished sections individually.")},
+   text={Text("Each included section is applied in order. Settings and Home or Desktop layouts replace the included values. Media is added as new copies at the end. If the restore stops, check the history and resume unfinished sections individually.")},
    confirmButton={TextButton(onClick={
     confirmFull=false
     val candidate=plan?:return@TextButton
@@ -318,6 +322,17 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
    }){Text("Restore archive")}},
    dismissButton={TextButton(onClick={confirmFull=false}){Text("Cancel")}},
+  )
+  if(confirmDesktop)PanicHomeAlertDialog(
+   onDismissRequest={confirmDesktop=false},
+   title={Text("Replace Desktop layouts?")},
+   text={Text("Restore Desktop presets, split panes, pins and shortcut positions from this archive. App access still follows your current permissions and protections.")},
+   confirmButton={TextButton(onClick={
+    confirmDesktop=false
+    val candidate=plan?:return@TextButton
+    operation{captured->captured.restoreDesktop(candidate);"Desktop layouts restored. Reopen Desktop to see them."}
+   }){Text("Restore Desktop layouts")}},
+   dismissButton={TextButton(onClick={confirmDesktop=false}){Text("Cancel")}},
   )
   if(confirmLauncher)PanicHomeAlertDialog(
    onDismissRequest={confirmLauncher=false},

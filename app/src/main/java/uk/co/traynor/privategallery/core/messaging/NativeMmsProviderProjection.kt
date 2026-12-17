@@ -28,6 +28,7 @@ internal class NativeMmsProjectionReceipt internal constructor(
     val subscriptionId: Int,
     private val immediateResponseId: String?,
 ) {
+    fun matchesResponseTransaction(transactionId: String): Boolean = immediateResponseId == transactionId
     fun prepareImmediateCarrierResponse(): ByteArray? = immediateResponseId?.let(::encodeNativeMmsRetrievedResponse)
     override fun toString() = "NativeMmsProjectionReceipt(redacted)"
 }

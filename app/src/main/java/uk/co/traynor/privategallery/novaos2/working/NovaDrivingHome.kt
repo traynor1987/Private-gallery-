@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,6 +48,8 @@ import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.novaos2.working.*
 
 private enum class ParkedAction { EXIT, LOCATION, OPEN_APP, WHATS_UP }
+
+private data class RoadExtract(val centre: WorkingRoadPoint, val until: Long, val roads: List<WorkingRoad>)
 
 private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
 
@@ -70,7 +73,19 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
         if (result.isFailure) message = "Saved shortcuts unavailable."
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val location by workingLocation(true, permissionRevision, host.foregroundAllowed)
+    var roadLookup by remember { mutableStateOf(false) }
+    var confirmRoadLookup by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                roadLookup = false
+                confirmRoadLookup = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val location by workingLocation(true, permissionRevision, host.foregroundAllowed, roadLookup)
     val refreshClock by produceState(SystemClock.elapsedRealtime(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -86,6 +101,58 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     val motion = speed?.isMoving(now)
     val moving = motion == true
     val stopped = motion == false
+    val latestRoadFix = rememberUpdatedState(location.roadFix)
+    val roadExtract by produceState<RoadExtract?>(null, roadLookup, foreground, lifecycle) {
+        value = null
+        if (!roadLookup || !foreground) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                var nextRequest = 0L
+                var count = 0
+                while (count < 90) {
+                    val checkTime = SystemClock.elapsedRealtime()
+                    val fix = latestRoadFix.value?.takeIf { it.current(checkTime) }
+                    val current = value
+                    if (fix != null && hasWorkingLocation(context) && host.foregroundAllowed() && checkTime >= nextRequest &&
+                        (current == null || fix.point.distanceFrom(current.centre) > 260 || checkTime >= current.until)) {
+                        val centre = fix.point.lookupCentre()
+                        nextRequest = checkTime + 30_000
+                        count++
+                        try {
+                            val roads = withContext(Dispatchers.IO) { fetchWorkingRoads(centre) }
+                            if (host.foregroundAllowed() && hasWorkingLocation(context)) {
+                                value = RoadExtract(centre, checkTime + 15 * 60_000, roads)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            nextRequest = checkTime + 60_000
+                        }
+                    }
+                    delay(1_000)
+                }
+            } finally {
+                value = null
+            }
+        }
+    }
+    val candidateLimit = remember(now, roadLookup, foreground, location.roadFix, roadExtract) {
+        val fix = location.roadFix?.takeIf { it.current(now) } ?: return@remember null
+        val extract = roadExtract?.takeIf { now < it.until && fix.point.distanceFrom(it.centre) <= 300 }
+            ?: return@remember null
+        if (roadLookup && foreground && hasWorkingLocation(context)) matchWorkingRoadLimit(fix, extract.roads) else null
+    }
+    var displayedLimit by remember(candidateLimit) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(candidateLimit) {
+        if (candidateLimit != null) {
+            delay(3_000)
+            displayedLimit = candidateLimit
+        }
+    }
+    LaunchedEffect(foreground, stopped) {
+        if (!foreground) roadLookup = false
+        if (!foreground || !stopped) confirmRoadLookup = false
+    }
     val media = remember(context) { ControlCentreMedia(context) }
     var playback by remember(media) { mutableStateOf<ControlPlayback?>(null) }
     LaunchedEffect(media, foreground) {
@@ -216,13 +283,26 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                             }
                             Text(displayedStatus, style = MaterialTheme.typography.bodySmall)
                         }
-                        // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val limitControl = Modifier.clickable(enabled = stopped && foreground,
+                            onClickLabel = "Online road limits", role = Role.Button) {
+                            if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
+                                confirmRoadLookup = true
+                            }
+                        }
+                        Column(limitControl.testTag("driving-road-limit"), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
                                 contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
-                                Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(displayedLimit?.toString() ?: "?", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
-                            Text("Limit unknown", style = MaterialTheme.typography.labelMedium)
+                            Text(when {
+                                displayedLimit != null -> "Map · mph"
+                                candidateLimit != null -> "Limit changing"
+                                else -> "Limit unknown"
+                            }, style = MaterialTheme.typography.labelMedium)
+                            if (roadLookup) Text("© OpenStreetMap", style = MaterialTheme.typography.labelSmall)
+                            else if (stopped) Text("Online limits", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -328,6 +408,20 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
         }
     }
+    if (confirmRoadLookup && foreground && stopped) AlertDialog(
+        onDismissRequest = { confirmRoadLookup = false },
+        title = { Text("Online road limits") },
+        text = { Text("During this drive, Overpass receives a rounded map area near your position. Map limits are estimates. Follow posted signs. Data © OpenStreetMap contributors, ODbL.") },
+        confirmButton = {
+            TextButton(onClick = {
+                if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
+                    roadLookup = !roadLookup
+                }
+                confirmRoadLookup = false
+            }) { Text(if (roadLookup) "Turn off" else "Allow for this drive") }
+        },
+        dismissButton = { TextButton(onClick = { confirmRoadLookup = false }) { Text("Cancel") } },
+    )
     parkedAction?.takeIf { foreground && !moving }?.let { action ->
         val courier = requestedApp?.takeIf { app -> action == ParkedAction.OPEN_APP &&
             WorkingShortcut.entries.any { slot -> slot.isCourier(app.packageName) } }

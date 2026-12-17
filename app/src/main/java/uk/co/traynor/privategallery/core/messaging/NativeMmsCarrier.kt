@@ -67,6 +67,46 @@ internal class NativeMmsCarrier(context: Context) {
         }
     }
 
+    fun sendVerifiedResponse(
+        noticeKey: String,
+        retainedKey: String,
+        projection: NativeMmsProjectionReceipt,
+        notices: NativeMmsNoticeJournal,
+        receipt: PendingIntent,
+        stillApproved: () -> Boolean,
+    ): NativeMmsStaging.Lease? {
+        val allowed = {
+            canTransfer(Manifest.permission.SEND_SMS) &&
+                app.checkSelfPermission(Manifest.permission.RECEIVE_MMS) == PackageManager.PERMISSION_GRANTED &&
+                stillApproved()
+        }
+        val subscriptionId = projection.subscriptionId
+        val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
+        if (notices.responseNotice(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed) == null) return null
+        val pdu = projection.prepareImmediateCarrierResponse() ?: return null
+        val lease = try {
+            require(pdu.size <= maximum)
+            NativeMmsStaging.send(app, pdu, allowed)
+        } catch (failure: Exception) {
+            pdu.fill(0)
+            throw failure
+        }
+        return try {
+            checkActiveSubscription(subscriptionId)
+            if (!notices.markResponseDispatch(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed)) {
+                lease.close()
+                return null
+            }
+            check(allowed())
+            // Android uses the selected SIM's configured MMSC. No outgoing message body or custom route.
+            manager.sendMultimediaMessage(app, lease.uri, null, null, receipt)
+            lease
+        } catch (failure: Exception) {
+            lease.close()
+            throw failure
+        }
+    }
+
     fun requestCarrierDownload(
         claim: NativeMmsNoticeClaim,
         notices: NativeMmsNoticeJournal,

@@ -57,6 +57,7 @@ jobs:
             --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' --tests '*HealthArchivePolicyTest' --tests '*SmsComposeDraftTest' --tests '*CloudTeacherProtocolTest' \
             --tests '*NativeSmsTest' --tests '*NativeMmsTest' --tests '*DesktopLayoutTest' --tests '*LauncherAppLockRulesTest' \
             --tests '*NativeMessagingRoleTest' --tests '*WhatsUpNativeDraftTest' --tests '*WhatsUpProofHandoffTest' --tests '*NovaLockScreenStudioTest' --tests '*NovaPrivacyDashboardTest' \
+            --tests '*LauncherLayout70Test' --tests '*WorkingRoadLimitTest' --tests '*BriefingWeatherTest' --tests '*DiscoverRoadmapTest' \
             -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
             -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Save focused Gradle dependencies

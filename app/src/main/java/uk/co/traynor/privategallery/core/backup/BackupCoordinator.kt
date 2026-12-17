@@ -11,6 +11,8 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.launcher.NovaLauncherStore
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
 import uk.co.traynor.privategallery.core.vault.*
 
 internal class BackupCoordinator(private val context:Context,val access:EvidenceAccess,private val ownsAccess:Boolean=true):AutoCloseable {
@@ -40,7 +42,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   else hidden().withBackupSource(item.id,{!current()},consume)
  }
  data class Receipt(val bytes:Long,val sha256:String,val items:Int)
- class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int,val includesHealth:Boolean,val includesLauncher:Boolean = false,val launcherWidgets:List<PortableLauncherWorkspace.WidgetPlacement> = emptyList()):AutoCloseable {
+ class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int,val includesHealth:Boolean,val includesLauncher:Boolean = false,val launcherWidgets:List<PortableLauncherWorkspace.WidgetPlacement> = emptyList(),val includesDesktop:Boolean = false):AutoCloseable {
   private val ended=AtomicBoolean()
   internal fun requireOpen(){check(!ended.get())}
   override fun close(){if(ended.compareAndSet(false,true)){secret.fill('\u0000');archive.delete()}}
@@ -57,7 +59,11 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    val state=snapshot();require(state.items.all{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)}){"Finish pending media operations before backup"};val items=state.items.filter{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)};require(items.size<=10000)
    val launcher=if(owner=="primary")NovaLauncherStore(context).read().takeIf { it.configured }?.let(PortableLauncherWorkspace::encode) else null
    launcher?.let { metadata+=it }
-   val sections=values.keys + listOfNotNull(BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf { launcher!=null })
+   val desktop=if(owner=="primary")desktopStore().read()?.let { saved -> DesktopSettings.decode(saved).encode().encodeToByteArray() } else null
+   desktop?.let { metadata+=it;require(it.size<=MAX_DESKTOP_LAYOUT_BYTES) }
+   val sections=values.keys + listOfNotNull(
+    BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf { launcher!=null }, BackupPolicy.DESKTOP_LAYOUT_ENTRY.takeIf { desktop!=null },
+   )
    val reader=BackupPolicy.readerFor(sections,owner)
    val manifest=JSONObject().put("schema",BackupPolicy.manifestSchema(reader)).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion",BackupPolicy.maximumVersion(reader)).put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
    val collections=BackupMedia.collections(state);metadata+=manifest;metadata+=collections;require(collections.size<=8*1024*1024){"Collection metadata exceeds portable archive limit"};BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),items.associate{it.id to it.id},collections)
@@ -67,6 +73,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    entries+=entry("collections",collections)
    values.forEach{(name,bytes)->entries+=entry("settings",bytes,name)}
    launcher?.let{entries+=entry(BackupPolicy.LAUNCHER_LAYOUT_ENTRY,it)}
+   desktop?.let{entries+=entry(BackupPolicy.DESKTOP_LAYOUT_ENTRY,it)}
    val catalogue=BackupApps(context,access).snapshot();metadata+=catalogue;entries+=entry("apps",catalogue)
    FileOutputStream(archive).use{out->PortableArchive.write(out,key.copyOf(),entries,::current);out.fd.sync()}
    checkCurrent();val expected=hash(archive)
@@ -84,7 +91,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   checkCurrent();val file=File(stageRoot,"restore-${UUID.randomUUID()}.enc")
   try {
    provider.read().use{input->FileOutputStream(file).use{out->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024);out.fd.sync()}}
-   var manifestSeen=false;var minimumReader=1;var collectionSeen=false;var count=0;var bytes=0L;var created=0L;var apps=0;var appsSeen=false;var collectionCount=0;var launcherSeen=false;var launcherWidgets=emptyList<PortableLauncherWorkspace.WidgetPlacement>()
+   var manifestSeen=false;var minimumReader=1;var collectionSeen=false;var count=0;var bytes=0L;var created=0L;var apps=0;var appsSeen=false;var collectionCount=0;var launcherSeen=false;var desktopSeen=false;var launcherWidgets=emptyList<PortableLauncherWorkspace.WidgetPlacement>()
    val names=mutableListOf<String>();val ids=hashSetOf<String>();val values=linkedMapOf<String,ByteArray>()
    try {
     FileInputStream(file).use{input->PortableArchive.read(input,key.copyOf(),::current){meta,payload->
@@ -100,12 +107,19 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
        val bytes=readBounded(payload,PortableLauncherWorkspace.MAX_BYTES)
        try{PortableLauncherWorkspace.decode(bytes).use { launcherWidgets=it.widgets };launcherSeen=true}finally{bytes.fill(0)}
       }
+      BackupPolicy.DESKTOP_LAYOUT_ENTRY->{
+       require(owner=="primary"&&!desktopSeen)
+       val data=readBounded(payload,MAX_DESKTOP_LAYOUT_BYTES)
+       try{DesktopSettings.decode(data.decodeToString(throwOnInvalidSequence=true));desktopSeen=true}finally{data.fill(0)}
+      }
       else->error("Unsupported archive category")
      }
     }}
-    val sections=values.keys+listOfNotNull(BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf{launcherSeen})
+    val sections=values.keys+listOfNotNull(
+     BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf{launcherSeen}, BackupPolicy.DESKTOP_LAYOUT_ENTRY.takeIf{desktopSeen},
+    )
     require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections,owner));space.validateBackupValues(values);checkCurrent()
-    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
+    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets,desktopSeen).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}
  }
@@ -118,6 +132,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   val apps=if(plan.apps>0)restoreApps(plan)else 0
   if(plan.settings>0)restoreSettings(plan)
   if(plan.includesLauncher)restoreLauncher(plan)
+  if(plan.includesDesktop)restoreDesktop(plan)
   val media=if(plan.media>0||plan.collections>0)restoreMedia(plan,restoreFavourite)else 0
   return FullRestoreResult(media,apps,plan.settings>0,plan.includesLauncher)
  }
@@ -172,6 +187,39 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    throw failure
   }finally{layout?.fill(0)}
  }
+ fun restoreDesktop(plan: RestorePlan) {
+  require(owner == "primary" && plan.includesDesktop && plans.contains(plan))
+  plan.requireOpen()
+  checkCurrent()
+  record("Unverified", "Desktop layout restore in progress", 0, "Desktop restore")
+  var data: ByteArray? = null
+  try {
+   FileInputStream(plan.archive).use { input ->
+    PortableArchive.read(input, plan.secret.copyOf(), ::current) { meta, payload ->
+     if (JSONObject(meta.decodeToString()).getString("category") == BackupPolicy.DESKTOP_LAYOUT_ENTRY) {
+      check(data == null)
+      data = readBounded(payload, MAX_DESKTOP_LAYOUT_BYTES)
+     }
+    }
+   }
+   val desktop = DesktopSettings.decode(checkNotNull(data).decodeToString(throwOnInvalidSequence = true))
+   val store = desktopStore()
+   space.commitAuthorizedWrite {
+    checkCurrent()
+    store.write(desktop.encode())
+    check(DesktopSettings.decode(store.read()) == desktop) { "Desktop layout verification failed" }
+   }
+   record("Verified", "Restored Desktop layouts and pinned apps", 0, "Desktop restore")
+  } catch (failure: Throwable) {
+   if (current()) runCatching { record("Failed", "Desktop layout restore did not verify", 0, "Desktop restore") }
+   throw failure
+  } finally {
+   data?.fill(0)
+  }
+ }
+
+ private fun desktopStore() = NovaSystemConfig(context, "desktop-mode")
+
  fun restoreApps(plan:RestorePlan):Int {
   require(plans.contains(plan)){"Restore preview belongs to a different or retired operation"};plan.requireOpen();checkCurrent()
   record("Unverified","Saved apps restore in progress",0,"App definitions restore")
@@ -225,3 +273,5 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   }
  }
 }
+
+private const val MAX_DESKTOP_LAYOUT_BYTES = 8_192

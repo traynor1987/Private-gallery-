@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -349,6 +350,10 @@ class NovaUtilitiesApi37Test {
                 compose.onNodeWithTag("nova-calendar").assertIsDisplayed()
                 compose.onNodeWithText("Day").assertIsSelected()
                 compose.runOnIdle { lease.close() }
+                // Authority retirement posts the surface teardown from the evidence cleanup executor.
+                compose.waitUntil(timeoutMillis = 5_000) {
+                    compose.onAllNodesWithTag("nova-calendar").fetchSemanticsNodes().isEmpty()
+                }
                 compose.onNodeWithTag("nova-calendar").assertDoesNotExist()
             }
         } finally { root.deleteRecursively() }

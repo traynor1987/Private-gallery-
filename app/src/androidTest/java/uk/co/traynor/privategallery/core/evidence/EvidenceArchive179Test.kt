@@ -43,6 +43,21 @@ class EvidenceArchive179Test {
    }
   }
  }
+ @Test fun encryptedRecoveryCopiesExactBytesAndRejectsProviderTruncation() {
+  val fixture=Fixture()
+  val source=ByteArrayOutputStream()
+  val original=EvidenceArchive.write(fixture.plan(),fixture.reader,password,source,context)
+  val bytes=source.toByteArray()
+  EvidenceArchive.open(context,fixture.owner,ByteArrayInputStream(bytes),password){true}.use{opened->
+   val copy=ByteArrayOutputStream()
+   val receipt=opened.writeEncryptedRecovery(copy){true}
+   assertEquals(original,receipt)
+   assertArrayEquals(bytes,copy.toByteArray())
+   opened.verifyRecoveryCopy(ByteArrayInputStream(copy.toByteArray()),receipt){true}
+   rejected{opened.verifyRecoveryCopy(ByteArrayInputStream(bytes.copyOf(bytes.size-1)),receipt){true}}
+   rejected{opened.writeEncryptedRecovery(ByteArrayOutputStream()){false}}
+  }
+ }
  @Test fun wrongPasswordLateTagTruncateHeaderAndForeignOwnerNeverReturnReport(){
   val f=Fixture();val out=ByteArrayOutputStream();EvidenceArchive.write(f.plan(),f.reader,password,out,context);val bytes=out.toByteArray()
   rejected{EvidenceArchive.open(context,f.owner,ByteArrayInputStream(bytes),"wrong password long enough".toCharArray()){true}}

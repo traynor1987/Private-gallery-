@@ -4,7 +4,7 @@ The staged adapter uses Android's public MMS, Part, Addr and Threads provider su
 
 Android's thread provider can return the same thread identifier on two SIMs. Nova's native history and projection bind the thread and the subscription. A group requires a verified local line that matches the captured recipients. System provider publication needs owner approval because the completed copy follows Android's messaging permissions.
 
-A verified Inbox receipt can prepare a carrier notification response for immediate retrieval. The response carries the original carrier transaction identifier and declines recipient delivery reports. A mismatched or deferred transaction requires a different verified carrier response path. Preparation leaves submission pending.
+The reviewed retrieval can submit a notification response only after verified Inbox publication. The retained notice, original transaction identifier, verified receipt and active SIM must match. The journal records dispatch before the Android call and records an app-only platform result. The response declines recipient delivery reports and uses the selected SIM's configured MMSC. A timeout or process interruption leaves the outcome unresolved and prevents blind retransmission. Deferred and mismatched transactions still require carrier-specific verification.
 
 ## Physical verification before offering the role
 
