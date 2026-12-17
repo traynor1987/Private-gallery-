@@ -2368,11 +2368,13 @@ class MainActivity : FragmentActivity() {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching { preference.read() to favouritePreference?.read() }
             }
-            space.publishIfCurrent {
-                loaded.onSuccess { (appearance, photo) ->
-                    saved = appearance
-                    favourite = photo
-                }.onFailure { failed = true }
+            withContext(Dispatchers.Main.immediate) {
+                space.publishIfCurrent {
+                    loaded.onSuccess { (appearance, photo) ->
+                        saved = appearance
+                        favourite = photo
+                    }.onFailure { failed = true }
+                }
             }
         }
         if (saved == null) {
@@ -2387,12 +2389,14 @@ class MainActivity : FragmentActivity() {
                 failed = false
                 scope.launch {
                     val success = withContext(Dispatchers.IO) { runCatching { preference.save(next) }.getOrDefault(false) }
-                    space.publishIfCurrent {
-                        if (success) {
-                            saved = next
-                            setWorkspaceChrome(next, currentWorkspaceChrome()?.tab ?: WorkspaceTab.SPACE, hidden)
-                        } else failed = true
-                        busy = false
+                    withContext(Dispatchers.Main.immediate) {
+                        space.publishIfCurrent {
+                            if (success) {
+                                saved = next
+                                setWorkspaceChrome(next, currentWorkspaceChrome()?.tab ?: WorkspaceTab.SPACE, hidden)
+                            } else failed = true
+                            busy = false
+                        }
                     }
                 }
             }
@@ -2411,9 +2415,11 @@ class MainActivity : FragmentActivity() {
                             val updated = withContext(Dispatchers.IO) {
                                 runCatching { if (change()) favouritePreference.read() else null }.getOrNull()
                             }
-                            space.publishIfCurrent {
-                                if (updated == null) failed = true else favourite = updated
-                                busy = false
+                            withContext(Dispatchers.Main.immediate) {
+                                space.publishIfCurrent {
+                                    if (updated == null) failed = true else favourite = updated
+                                    busy = false
+                                }
                             }
                         }
                     }
