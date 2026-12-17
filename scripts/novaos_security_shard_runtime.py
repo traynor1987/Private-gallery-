@@ -15,6 +15,7 @@ from build99_tor_origin import validate as validate_origin, validate_private_app
 from novaos_build100_evidence import unique_receipt_object
 from novaos_security_shards import REPO, baseline, build_plan, expand, required_regressions
 from novaos_security_shard_evidence import BINDINGS, SECURITY_BUILDS
+from novaos_build106_scope import required_cases as build106_cases, scope_pin as build106_scope_pin
 from verify_android17_media_environment import validate as validate_media
 from verify_build99_arm64_runtime import install as install_apk, uninstall_debug_packages
 from verify_novaos99_full_evidence import (
@@ -82,7 +83,7 @@ def write_json(path, data):
 
 def context(mode):
     subprocess.run(["bash", "scripts/verify_novaos_security_context.sh", mode], check=True)
-    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104):
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104, 106):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:
         tree = os.environ["NOVAOS_BUILD101_TREE"]
@@ -203,11 +204,13 @@ def verify_build103_cases(regressions, additions):
 def plan_directory(root, source, tree, run):
     build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
-    for version in range(102, build + 1):
+    for version in range(102, min(build, 104) + 1):
         wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
         if version == 104:
             verify_build103_cases(regressions, wave_b)
         regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
+    if build == 106:
+        regressions = build106_cases(regressions)
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
     if build in (102, 103, 104):
@@ -216,6 +219,13 @@ def plan_directory(root, source, tree, run):
         focus = read_json(root / OUT / "focused-preview.json")
         require(focus["protected_scope"] == {"sha256": plan["scope_sha256"], "source": source, "tree": tree},
                 f"Build {build} shard plan has a different protected-scope pin")
+    if build == 106:
+        scope = build106_scope_pin(REPO, source, tree)
+        require(read_json(root / OUT / "focused-preview.json")["protected_scope"] == scope,
+                "Build 106 shard plan has a different protected-scope pin")
+        plan["scope_sha256"] = scope["sha256"]
+        plan["product_source"] = scope["product_source"]
+        plan["product_tree"] = scope["product_tree"]
     return plan
 
 

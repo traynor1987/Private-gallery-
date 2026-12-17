@@ -87,12 +87,13 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_workflow_requires_the_pinned_source_and_preview(self):
         path = REPO / aggregate.WORKFLOW_PATH
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH, aggregate.BUILD104_BRANCH]}})
+        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH, aggregate.BUILD104_BRANCH, aggregate.BUILD106_BRANCH]}})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"prepare", "shard", "aggregate", *companions.JOBS})
         for job in jobs.values():
             self.assertIn("refs/heads/" + aggregate.BUILD104_BRANCH, job["if"])
+            self.assertIn("refs/heads/" + aggregate.BUILD106_BRANCH, job["if"])
             self.assertIn("refs/heads/" + aggregate.BUILD103_BRANCH, job["if"])
             self.assertIn("github.sha == vars.NOVAOS_BUILD101_SOURCE", job["if"])
             self.assertIn("github.actor_id == '16270479'", job["if"])
@@ -105,6 +106,7 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertLess(steps.index(actions.BUILD102_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         self.assertLess(steps.index(actions.BUILD103_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         self.assertLess(steps.index(actions.BUILD104_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
+        self.assertLess(steps.index(actions.BUILD106_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         shard = jobs["shard"]
         self.assertEqual(shard["strategy"], {
             "fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]},
@@ -157,6 +159,12 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
         self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
         self.assertNotEqual(0, guard("prepare", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_JOB="prepare"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_SHA=SOURCE))
+
+        branch106 = "refs/heads/" + aggregate.BUILD106_BRANCH
+        pins = {"GITHUB_REF": branch106, "GITHUB_WORKFLOW_REF": f"{repo}/{aggregate.WORKFLOW_PATH}@{branch106}"}
+        self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
         self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_SHA=SOURCE))
 
     def test_104_rejects_same_count_replacement_or_recycled_regression(self):
@@ -240,7 +248,7 @@ class WorkflowWiringTests(unittest.TestCase):
                 cases = set().union(*classes.values()) if name == "wave-a" else companions.FOCUSED_TESTS[name]
                 (group / "instrumentation.txt").write_text(transcript(cases))
             self.assertEqual(companions.focused_companion(root, receipt, classes, build=102)["wave-a"], len(wave_classes))
-            visual.assert_called_once_with(focused / "wave-a", wave_classes)
+            visual.assert_called_once_with(focused / "wave-a", wave_classes, build=102)
             with self.assertRaisesRegex(ValueError, "Unexpected Android case"):
                 companions.focused_companion(root, receipt, classes, build=101)
             wave = focused / "wave-a" / "instrumentation.txt"

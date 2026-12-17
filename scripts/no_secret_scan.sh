@@ -10,17 +10,19 @@ import re
 import subprocess
 
 forbidden = re.compile(r'\.(jks|keystore|p12|pem|der|key)$|(^|/)(local\.properties|keystore\.properties|signing\.properties|release\.properties|\.env)$', re.I)
-# This historical transfer recipient is a PUBLIC X.509 certificate, not a key.
-# Its exact reviewed bytes are the only filename exception; replacement fails closed.
-public_certificate = 'docs/release1711/code80-transfer-recipient.pem'
-public_sha256 = '0055c59e3cb0fe8c6a72f3e6861f0f6231f23cb7e2a3a0ea9af1dce32c831a23'
+# Only the exact reviewed public X.509 transfer/review recipients may use a
+# certificate filename. Any byte replacement or private key is rejected.
+public_certificates = {
+    'docs/release1711/code80-transfer-recipient.pem': '0055c59e3cb0fe8c6a72f3e6861f0f6231f23cb7e2a3a0ea9af1dce32c831a23',
+    '.github/fixtures/novaos106-owner-review.pem': 'cc89575d9cc0a3a20e8850da5fd6bab50d3103d7c00392f9f8718a9192ec5f5f',
+}
 paths = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
 for path in paths:
     if not path or not forbidden.search(path):
         continue
-    if path == public_certificate:
+    if path in public_certificates:
         body = Path(path).read_bytes()
-        if hashlib.sha256(body).hexdigest() == public_sha256:
+        if hashlib.sha256(body).hexdigest() == public_certificates[path]:
             subprocess.run(['openssl', 'x509', '-in', path, '-noout'], check=True, capture_output=True)
             continue
     raise SystemExit('FAIL: tracked secret or signing-material filename detected: ' + path)

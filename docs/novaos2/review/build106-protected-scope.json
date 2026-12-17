@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "shipping_source": "3efedd66dcf23c4e96c80fab0ae64397b521fa88",
+  "shipping_tree": "517e07402fbbdd8497bee9f10784453fbef716be",
+  "product_source": "7926ea912abfc9141c055c7edb8f935fc0d9b251",
+  "product_tree": "7b6be1ee63c12b1b21230ef57c78e95c1ccb6842",
+  "product_delta_sha256": "338b3053b19ee80ddc170344ac1a7a0b61d567659a029d814d21c8ed68d7e528",
+  "product_changed_paths": 213,
+  "required_inventory_sha256": "56e08918533f75cac958e49660b4b33e7219f31498a5d5e19507b1a7be22f09d"
+}

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,7 +28,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -69,11 +72,39 @@ class WaveBNavigationTest {
             val driving = compose.onNodeWithTag("enter-driving-mode")
             compose.waitUntil(10_000) { driving.isDisplayed() }
             if (phase == null) {
+                val startedShift = requireNotNull(WorkingState.decode(working.read()?.let(::JSONObject)).active)
                 driving.performClick()
                 compose.waitUntil(10_000) { compose.onNodeWithTag("driving-speed").isDisplayed() }
                 compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
-                compose.onNodeWithText("I’m parked").performClick()
-                compose.waitUntil(10_000) { driving.isDisplayed() }
+                compose.onNodeWithText("I’m parked").assertIsDisplayed().performClick()
+                try {
+                    compose.waitUntil(10_000) { LauncherEnvironment.current(compose.activity) == LauncherEnvironment.NORMAL }
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    val activeDriving = working.read()?.let { WorkingState.decode(JSONObject(it)).active?.driving }
+                    throw AssertionError("Parked confirmation did not restore the launcher. Active shift driving: $activeDriving", timeout)
+                }
+                val active = requireNotNull(WorkingState.decode(working.read()?.let(::JSONObject)).active)
+                assertFalse("Parked confirmation must preserve the shift and clear driving state", active.driving)
+                assertEquals(startedShift.startedElapsedMillis, active.startedElapsedMillis)
+                val dashboard = compose.onNodeWithTag("driving-home")
+                compose.waitUntil(10_000) { !dashboard.isDisplayed() }
+                val workingActions = compose.onAllNodesWithTag("enter-driving-mode")
+                val settings = compose.onNodeWithContentDescription("Launcher settings")
+                val systems = compose.onNodeWithText("NovaOS systems")
+                val hub = compose.onNodeWithTag("novaos-systems-hub")
+                compose.waitUntil(10_000) {
+                    workingActions.fetchSemanticsNodes().isNotEmpty() ||
+                        hub.isDisplayed() || settings.isDisplayed() || systems.isDisplayed()
+                }
+                if (workingActions.fetchSemanticsNodes().isEmpty()) {
+                    if (!hub.isDisplayed()) {
+                        if (settings.isDisplayed()) settings.performClick()
+                        systems.assertIsDisplayed().performClick()
+                    }
+                    compose.onNodeWithText("Working Mode").assertIsDisplayed().performClick()
+                }
+                compose.waitUntil(10_000) { workingActions.fetchSemanticsNodes().isNotEmpty() }
+                driving.performScrollTo().assertIsDisplayed()
             }
             val shiftRecord = requireNotNull(working.read())
             compose.onNodeWithContentDescription("Back").performClick()
@@ -109,6 +140,7 @@ class WaveBNavigationTest {
             }
         } finally {
             if (!keepSeed) {
+                LauncherEnvironment.NORMAL.activate(compose.activity)
                 desktop.clear()
                 working.clear()
             }
