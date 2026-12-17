@@ -16,12 +16,21 @@ from budget import Budget
 from server import Handler, RequestLimiter, configure
 
 
+class GatewayReadinessHandler(Handler):
+    def do_GET(self):
+        if self.path == "/health" and self.server.independent_gateway:
+            self.send_json({"status": "ok", "service": "nova-openai-gateway"})
+        else:
+            super().do_GET()
+
+
 class Connection86Test(unittest.TestCase):
     def test_gateway_readiness_checks_its_manual_ledger_without_spending(self):
         with (
             tempfile.TemporaryDirectory(prefix="nova105-gateway-") as tmp,
-            ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
+            ThreadingHTTPServer(("127.0.0.1", 0), GatewayReadinessHandler) as server,
         ):
+            server.independent_gateway = False
             server.owner_token = "gateway-test-token-" * 3
             server.model = "gpt-5-mini"
             server.analysis_enabled = True
@@ -37,6 +46,10 @@ class Connection86Test(unittest.TestCase):
             worker.start()
             try:
                 with patch("server.answer_question") as answer:
+                    probe = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(1, probe.returncode)
+                    self.assertIn("unexpected service", probe.stderr)
+                    server.independent_gateway = True
                     probe = subprocess.run(command, check=True, capture_output=True, text=True, timeout=15)
                     self.assertEqual(2, json.loads(probe.stdout)["approved_requests_remaining"])
                     self.assertEqual(2, server.budget.status()["approved_requests_remaining"])
