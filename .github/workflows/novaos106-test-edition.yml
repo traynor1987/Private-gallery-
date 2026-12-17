@@ -117,7 +117,6 @@ jobs:
           [[ "${#inputs[@]}" == 1 && "${#tests[@]}" == 1 ]]
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
           signing_dir="$RUNNER_TEMP/novaos-journey-signing"
-          trap 'rm -rf "$signing_dir"' EXIT
           export NOVA_TEST_KEY_PASS="$(< "$signing_dir/pass")"
           mkdir -p test-edition
           apk="test-edition/$NOVAOS_JOURNEY_APK"
@@ -171,6 +170,13 @@ jobs:
           set -euo pipefail
           declare -a result
           variant="${NOVAOS_JOURNEY_VARIANT^}"
+          if [[ "$NOVAOS_JOURNEY_VARIANT" == release ]]; then
+            directory="$RUNNER_TEMP/novaos-journey-signing"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE="$directory/test.p12"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD="$(< "$directory/pass")"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS=nova-test
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD="$ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD"
+          fi
           set +e
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" ":app:lint${variant}" \
             -PnovaosTestEditionJourney=true "-PnovaosJourneyVariant=$NOVAOS_JOURNEY_VARIANT" \
@@ -201,3 +207,6 @@ jobs:
           path: test-edition
           if-no-files-found: error
           retention-days: 14
+      - name: Remove the temporary emulator signing key
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos-journey-signing"
