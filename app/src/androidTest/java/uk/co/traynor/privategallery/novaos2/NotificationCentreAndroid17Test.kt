@@ -8,6 +8,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.UserManager
 import android.service.notification.StatusBarNotification
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -27,12 +28,27 @@ import androidx.compose.ui.test.swipe
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
+import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureEntry
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureEvent
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
+import uk.co.traynor.privategallery.core.guardian.GuardianPresentationMode
+import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsAppBrand
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpIdentity
+import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
+import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.launcher.LauncherGesture
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherScreen
@@ -93,10 +109,65 @@ class NotificationCentreAndroid17Test {
             }
             compose.onNodeWithText("Harmless-fixture").assertDoesNotExist()
             assertTrue(GuardianNotificationListener.centreNotifications(context).orEmpty().any { it.tag == tag })
-            shell("cmd statusbar expand-notifications")
-            assertTrue(shell("dumpsys window displays").contains("NotificationShade", ignoreCase = true))
+            shell("input swipe 125 1 125 440 300")
+            compose.waitUntil(5_000) {
+                shell("dumpsys window displays").lineSequence().any {
+                    "mCurrentFocus" in it && it.contains("NotificationShade", ignoreCase = true)
+                }
+            }
         } finally {
             shell("cmd statusbar collapse")
+        }
+    }
+
+    @Test fun coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt() = withListener {
+        check(shell("getprop ro.kernel.qemu").trim() == "1")
+        val prefs = GuardianSafeNotifications.prefs(context)
+        check(!GuardianCapture.isEnabled(context) && prefs.all.isEmpty())
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val store = GuardianCaptureStore(context)
+        val user = context.getSystemService(UserManager::class.java)!!.getSerialNumberForUser(Process.myUserHandle())
+        val eventTime = System.currentTimeMillis()
+        val identity = "person-key:test-notification-centre"
+        val thread = "shortcut:notification-centre"
+        val body = "Good morning."
+        val trusted = GuardianTrustedContactKey(GuardianConversationKey(GUARDIAN_WHATSAPP, user, identity), "MAIN_WHATSAPP")
+        val event = GuardianCaptureEvent(user, thread, eventTime,
+            listOf(GuardianCaptureEntry(eventTime, thread, body, "Test courier")),
+            captureAccount = "MAIN_WHATSAPP", whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(identity)))
+        val now = guardianInboxClock(context)
+        check(store.append(event, 7, eventTime, assess = false, clock = now).allDurable)
+        store.assessCaptured(event, 7, now, classifyWithoutExamples = true)
+        val row = store.notificationRows(event, 7, now).single()
+        val ids = setOf(row.id)
+        assertEquals(GuardianAssessmentReason.ROUTINE, row.assessmentReason)
+        try {
+            GuardianCapture.setEnabled(context, true, includeMain = true)
+            compose.waitUntil(5_000) { GuardianCapture.isEnabled(context) }
+            check(prefs.edit().putBoolean("enabled", true).putBoolean("main", true)
+                .putBoolean("heads_up", false).putBoolean("alert_validated_preview", true).commit())
+            GuardianSafeNotifications.setPresentationMode(context, GuardianPresentationMode.SMART)
+            GuardianSafeNotifications.setAlertRouting(context, GuardianAlertRouting.SMART)
+            GuardianSafeNotifications.setWhatsAppBrand(context, GuardianWhatsAppBrand.WHATS_UP)
+            assertTrue(GuardianSafeNotifications.post(context, row))
+            store.setWhatsUpContactTrusted(setOf(trusted), true)
+            assertTrue(GuardianSafeNotifications.centreWhatsUpPreviews(context).isEmpty())
+            assertTrue(GuardianSafeNotifications.post(context, row))
+            showPanels(NovaSystemId.NOTIFICATIONS, wide = false)
+            compose.waitUntil(12_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
+            assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
+            store.setWhatsUpConversationConcealed(thread, ids, true)
+            compose.waitUntil(8_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isEmpty() }
+            assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
+        } finally {
+            GuardianSafeNotifications.cancelForRows(context, ids)
+            store.setWhatsUpConversationConcealed(thread, ids, false)
+            store.setWhatsUpContactTrusted(setOf(trusted), false)
+            store.deleteInboxMessages(ids, includeTraining = false, now = now)
+            check(prefs.edit().clear().commit())
+            GuardianCapture.setEnabled(context, false)
+            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) }
         }
     }
 

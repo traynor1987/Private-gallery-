@@ -235,12 +235,19 @@ internal object GuardianSafeNotifications {
     }
 
     /** The centre recomputes a preview from the current encrypted rules, never from posted extras. */
-    internal fun centreWhatsUpPreviews(context: Context, tags: Set<String>): List<String> {
+    internal fun centreWhatsUpPreviews(context: Context): List<String> {
         val mode = presentationMode(context)
         if (!previewsEnabled(context, mode) || whatsAppBrand(context) != GuardianWhatsAppBrand.WHATS_UP ||
             !GuardianCapture.isEnabled(context)
         ) return emptyList()
-        val ids = tags.mapNotNull { tag -> tag.takeIf { it.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG) }.toSet()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        // A sender-only alert cannot become a preview solely because the archive has since changed.
+        val ids = manager.activeNotifications.asSequence().filter { notice ->
+            val icon = notice.notification.smallIcon
+            notice.id == ID && icon?.type == android.graphics.drawable.Icon.TYPE_RESOURCE &&
+                icon.resId == R.drawable.ic_whats_up_notice &&
+                !notice.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).isNullOrBlank()
+        }.mapNotNull { notice -> notice.tag?.takeIf { it.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG) }.toSet()
         if (ids.isEmpty()) return emptyList()
         val store = GuardianCaptureStore(context)
         val contacts = store.monitoredContacts().associateBy { it.key }

@@ -1168,12 +1168,12 @@ class WhatsUpLauncherTest {
         val original = launcher.read()
         val component = LauncherBuiltIn.CALCULATOR.app(context.packageName).component
         val configured = original.copy(
-            workspaceGesture = LauncherGesture.NOTIFICATIONS,
+            workspaceGesture = LauncherGesture.NONE,
             cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App(component)))),
             homeOptions = original.homeOptions.copy(showHeading = false, showSanctuaryBanner = false),
         )
         check(launcher.save(configured))
-        assertEquals(LauncherGesture.NOTIFICATIONS, launcher.read().workspaceGesture)
+        assertEquals(LauncherGesture.NONE, launcher.read().workspaceGesture)
         val entry = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .setClass(context, NovaLauncherActivity::class.java)
         ActivityScenario.launch<NovaLauncherActivity>(entry).use {
@@ -1183,6 +1183,8 @@ class WhatsUpLauncherTest {
             val pager = compose.onNodeWithTag("launcher-home-pages")
             val start = icon.fetchSemanticsNode().boundsInRoot.center - pager.fetchSemanticsNode().boundsInRoot.topLeft
             pager.performTouchInput { swipe(start, start + androidx.compose.ui.geometry.Offset(0f, height * .35f), 240L) }
+            compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+            compose.onNodeWithText("Safe Notifications history").performScrollTo().performClick()
             compose.waitUntil(15_000) {
                 instrumentation.runOnMainSync {
                     inbox = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)

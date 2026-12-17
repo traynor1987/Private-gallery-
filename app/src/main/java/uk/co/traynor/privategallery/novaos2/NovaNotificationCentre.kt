@@ -92,7 +92,7 @@ internal fun centreAndroidNotice(
     return CentreAndroidNotice(label, field(Notification.EXTRA_TITLE, 100), field(Notification.EXTRA_TEXT, 180))
 }
 
-private fun loadNotificationCentre(context: Context): NotificationCentreState {
+private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, previous: IntelligenceGuardian?): NotificationCentreState {
     val access = GuardianNotificationListener.hasAccess(context)
     val active = if (access) GuardianNotificationListener.centreNotifications(context) else null
     val sms = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
@@ -105,10 +105,10 @@ private fun loadNotificationCentre(context: Context): NotificationCentreState {
             }
         }.getOrNull()
     }.take(32).toList()
-    val tags = active.orEmpty().asSequence().filter { it.packageName == context.packageName }
-        .mapNotNull { it.tag }.toSet()
-    val previews = runCatching { GuardianSafeNotifications.centreWhatsUpPreviews(context, tags) }.getOrDefault(emptyList())
-    val guardian = runCatching {
+    val previews = if (active == null) emptyList() else runCatching {
+        GuardianSafeNotifications.centreWhatsUpPreviews(context)
+    }.getOrDefault(emptyList())
+    val guardian = if (!refreshGuardian) previous else runCatching {
         val zone = ZoneId.systemDefault()
         intelligenceGuardian(context, LocalDate.now(zone), zone)
     }.getOrNull()
@@ -132,9 +132,12 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
     LaunchedEffect(active, context, lifecycle) {
         if (!active) return@LaunchedEffect
         try {
+            var poll = 0
             while (isActive && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
+                val refreshGuardian = poll++ % 6 == 0
+                val previous = feed?.guardian
                 val next = withContext(Dispatchers.IO) {
-                    if (intelligencePrivateAllowed(context)) loadNotificationCentre(context) else null
+                    if (intelligencePrivateAllowed(context)) loadNotificationCentre(context, refreshGuardian, previous) else null
                 }
                 feed = next.takeIf { host.foregroundAllowed() && intelligencePrivateAllowed(context) }
                 delay(2_500)

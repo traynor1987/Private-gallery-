@@ -103,7 +103,7 @@ internal fun ControlQuickLaunchTile(app: LauncherApp, enabled: Boolean, modifier
 }
 
 @Composable
-internal fun ControlPermissionCards(grants: ControlPrivacyPermissions?) {
+internal fun ControlPermissionCards(grants: ControlPrivacyPermissions?, enabled: Boolean, onManage: () -> Unit) {
     val records = listOf(
         Triple("Camera", Icons.Default.CameraAlt, grants?.camera?.let { if (it) "Allowed" else "Denied" }),
         Triple("Microphone", Icons.Default.Mic, grants?.microphone?.let { if (it) "Allowed" else "Denied" }),
@@ -111,12 +111,14 @@ internal fun ControlPermissionCards(grants: ControlPrivacyPermissions?) {
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         records.forEach { (name, icon, status) ->
-            Column(Modifier.weight(1f).novaPanel(shape = cardShape).heightIn(min = 92.dp).padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ControlIcon(icon, status != null && status != "Denied")
-                Text(name, style = MaterialTheme.typography.labelMedium)
-                Text(status ?: "Unavailable", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(onClick = onManage, enabled = enabled, shape = cardShape, modifier = Modifier.weight(1f)) {
+                Column(Modifier.novaPanel(shape = cardShape).heightIn(min = 92.dp).padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ControlIcon(icon, status != null && status != "Denied")
+                    Text(name, style = MaterialTheme.typography.labelMedium)
+                    Text(status ?: "Unavailable", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

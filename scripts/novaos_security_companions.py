@@ -58,7 +58,7 @@ WAVE_SHOTS = {
     "themes-home-inner-rounded.png", "themes-inner.png", "wave-a-control-cover-swiped.png",
     "wave-a-control-inner-from-home.png", "wave-a-studio-inner-from-home.png",
 }
-WAVE_TIMINGS = {"cover_swipe_to_control_ms", "cover_control_debug_proportional_kib", "inner_tap_to_control_ms",
+WAVE_TIMINGS = {"cover_swipe_to_notification_ms", "cover_control_debug_proportional_kib", "inner_tap_to_control_ms",
                 "inner_apply_theme_ms"}
 FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ u\d+ uk[.]co[.]traynor[.]privategallery[.]hiddenprototype/[^\s}]+\}")
 

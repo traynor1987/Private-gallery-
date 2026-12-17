@@ -476,7 +476,7 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                 }
                 NovaSystemSection("Privacy") {
                     Text("NovaOS permission grants", style = MaterialTheme.typography.labelMedium)
-                    ControlPermissionCards(privacy)
+                    ControlPermissionCards(privacy, foreground) { launchSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
                     ControlActionCard("Privacy settings", Icons.Default.Security, foreground) { act(ControlTile.PRIVACY) }
                 }
                 NovaSystemSection("Notifications") {
@@ -653,9 +653,10 @@ private fun ControlAppPicker(apps: List<LauncherApp>, placement: ControlPlacemen
     Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
         matching.forEach { app ->
             val pinned = app.component in placement.pinnedApps
-            TextButton(enabled = !saving && (pinned || placement.pinnedApps.size < ControlPlacement.PIN_LIMIT),
-                onClick = { onToggle(app) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (pinned) "Unpin ${app.controlName()}" else "Pin ${app.controlName()}")
+            ControlActionCard(app.controlName(), if (pinned) Icons.Default.CheckCircle else Icons.Default.Add,
+                !saving && (pinned || placement.pinnedApps.size < ControlPlacement.PIN_LIMIT),
+                subtitle = if (pinned) "Pinned · tap to remove" else "Pin to Quick Launch") {
+                onToggle(app)
             }
         }
     }
