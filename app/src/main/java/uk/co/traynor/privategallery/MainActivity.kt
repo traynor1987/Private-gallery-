@@ -1286,7 +1286,9 @@ class MainActivity : FragmentActivity() {
     }
     internal fun cancelNovaCredentials() {
         pendingCoreApp = null
-        if (uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(launcherEntry)) {
+        if (coreAppForAction(launcherEntry) != null ||
+            uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(launcherEntry)) {
+            launcherEntry = null
             retireWorkspaceForLauncherEntry()
             finish()
             return

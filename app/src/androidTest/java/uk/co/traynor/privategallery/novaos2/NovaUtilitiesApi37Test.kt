@@ -12,14 +12,17 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -42,6 +45,10 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+import uk.co.traynor.privategallery.core.home2.NovaCoreApp
+import uk.co.traynor.privategallery.home2.IntegratedHome
+import uk.co.traynor.privategallery.home2.NovaCalendarScreen
+import uk.co.traynor.privategallery.home2.NovaTasksScreen
 import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 import uk.co.traynor.privategallery.home2.NovaFile
@@ -268,6 +275,82 @@ class NovaUtilitiesApi37Test {
             rows.moveToPosition(-1)
             assertTrue(runCatching { androidCalendarRows(rows, local, utc, zone) { false } }.isFailure)
         }
+    }
+
+    @Test fun reminderOnlyEditsAskBeforeCalendarOrTasksCanClose() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "nova-utility-draft-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        var calendar by mutableStateOf(true)
+        var openedParent = 0
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 35 } }, Any()).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    compose.setContent {
+                        Build106ReviewTheme(true) {
+                            if (calendar) NovaCalendarScreen(space, onBack = { openedParent++ })
+                            else NovaTasksScreen(space, onBack = { openedParent++ })
+                        }
+                    }
+                    fun verifyReminder(newRecord: String, label: String, time: String) {
+                        compose.waitUntil(10_000) {
+                            compose.onAllNodes(hasText(newRecord)).fetchSemanticsNodes()
+                                .any { !it.config.contains(SemanticsProperties.Disabled) }
+                        }
+                        compose.onNodeWithText(newRecord).assertIsDisplayed().performClick()
+                        compose.onNodeWithText(label).performScrollTo().performTextInput(time)
+                        closeSoftKeyboard()
+                        compose.onNodeWithContentDescription("Back").performClick()
+                        compose.onNodeWithText("Discard unsaved changes?").assertIsDisplayed()
+                        compose.runOnIdle { assertEquals(0, openedParent) }
+                        compose.onNodeWithText("Discard").performClick()
+                        compose.onNodeWithText(newRecord).assertIsDisplayed()
+                    }
+                    verifyReminder("New event", "Remind minutes before (optional)", "15")
+                    compose.runOnIdle { calendar = false }
+                    verifyReminder("New task", "Reminder time (HH:MM, optional)", "10:00")
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun foregroundReturnKeepsCalendarViewOnlyWhileWorkspaceAuthorityIsLive() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "nova-utility-resume-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        var visible by mutableStateOf(true)
+        var request by mutableStateOf<NovaCoreApp?>(NovaCoreApp.CALENDAR)
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 37 } }, Any()).use { lease ->
+                compose.setContent {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalContext provides isolated,
+                    ) {
+                        Build106ReviewTheme(true) {
+                            IntegratedHome(lease, visible, {}, {}, {}, null, null,
+                                coreAppRequest = request, onCoreAppRequestConsumed = { request = null })
+                        }
+                    }
+                }
+                compose.onNodeWithTag("nova-calendar").assertIsDisplayed()
+                compose.onNodeWithText("Day").performClick().assertIsSelected()
+                compose.runOnIdle { visible = false }
+                compose.onNodeWithTag("nova-calendar").assertDoesNotExist()
+                compose.runOnIdle { visible = true }
+                compose.onNodeWithTag("nova-calendar").assertIsDisplayed()
+                compose.onNodeWithText("Day").assertIsSelected()
+                compose.runOnIdle { lease.close() }
+                compose.onNodeWithTag("nova-calendar").assertDoesNotExist()
+            }
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun selectedDocumentSharesOnlyItsReadGrant() {

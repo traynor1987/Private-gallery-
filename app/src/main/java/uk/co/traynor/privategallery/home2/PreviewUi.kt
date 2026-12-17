@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -80,7 +79,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
 @Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null,workspaceSpace:SpaceContext?=null,initialWorkspaceTab:WorkspaceTab=WorkspaceTab.SPACE,
  onWorkspaceChrome:(PrivateWorkspaceAppearance,WorkspaceTab)->Unit={_,_->},
- customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={}){
+ customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={},coreNavigation:PrivateCoreNavigation?=null){
  val state=data.state
  val hidden=state.current=="hidden"
  val appearance = currentNovaAppearance()
@@ -103,12 +102,20 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    var mindPage by remember{mutableStateOf("home")}
    var arcadeGame by remember{mutableStateOf<String?>(null)}
    var workspaceTab by remember { mutableStateOf(initialWorkspaceTab) }
-   var screen by remember { mutableStateOf(initialWorkspaceTab.route) }
+   val resumedCoreRoute = remember {
+    coreNavigation?.recentRoute?.takeIf { route ->
+     workspaceSpace?.current() == true && coreAppRequest == null &&
+      (sanctuaryStore?.refresh()?.let { sanctuaryAllowsNovaRoute(it, route) } != false)
+    }
+   }
+   var screen by remember { mutableStateOf(resumedCoreRoute ?: initialWorkspaceTab.route) }
    var workspaceQuery by remember { mutableStateOf("") }
    var workspaceCategory by remember { mutableStateOf<WorkspaceAppGroup?>(null) }
    var openedCoreLink by remember { mutableStateOf<NovaCoreLink?>(null) }
-   var coreReturnScreen by remember(state.current) { mutableStateOf("home") }
-   var coreReturnDrawer by remember(state.current) { mutableStateOf(false) }
+   var coreReturnScreen by remember { mutableStateOf(
+    if (resumedCoreRoute != null) coreNavigation?.parentRoute ?: "home" else "home",
+   ) }
+   var coreReturnDrawer by remember { mutableStateOf(resumedCoreRoute != null && coreNavigation?.parentDrawer == true) }
    var coreBackStack by remember(state.current) { mutableStateOf(emptyList<Pair<String, NovaCoreLink?>>()) }
    var notesPickerRevision by remember{mutableIntStateOf(0)}
    var notesPickerMessage by remember{mutableStateOf<String?>(null)}
@@ -157,6 +164,13 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    val scope=rememberCoroutineScope()
    val focusManager=LocalFocusManager.current
    val privateSpace=workspaceSpace?.takeIf{ it.spaceId==state.current && it.current() }
+   val navigation = remember(privateSpace, coreNavigation) { coreNavigation ?: PrivateCoreNavigation() }
+   SideEffect { if (privateSpace?.current() == true) navigation.record(screen, coreReturnScreen, coreReturnDrawer) }
+   LaunchedEffect(privateSpace, screen) {
+    if (privateSpace?.current() == true && NovaCoreApp.entries.any { it.route == screen }) {
+     data.shell.touchInternal(state.current, screen)
+    }
+   }
    val privatePreference=remember(privateSpace){privateSpace?.let(::PrivateWorkspacePreference)}
    val privateAppearance by remember(privatePreference){
     mutableStateOf(runCatching { privatePreference?.read() }.getOrNull() ?: PrivateWorkspaceAppearance())
@@ -208,10 +222,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      return
     }
     coreBackStack = emptyList()
-    coreReturnScreen = when (screen) {
-     "store", "search", "recents", "hidden-overview", "hidden-search", "workspace-apps" -> screen
-     else -> "home"
-    }
+    coreReturnScreen = screen.takeIf { it in coreWorkspaceParents } ?: "home"
     coreReturnDrawer = drawer && coreReturnScreen == "home"
    }
    val openRecents:()->Unit={drawer=false;quick=false;if(screen!="recents"){recentsReturn=screen;screen="recents"}}
@@ -231,7 +242,17 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     openedCoreLink = null
     drawer=false;quick=false;editing=false;edgePanel=false
     when{
-     id.startsWith("resume-internal:")->{val route=id.removePrefix("resume-internal:");if(data.shell.internalRecents.any{it.first==state.current&&it.second==route}){if(route in nativeHomeApps)onNative(route)else screen=route}}
+     id.startsWith("resume-internal:") -> {
+      val route = id.removePrefix("resume-internal:")
+      if (data.shell.internalRecents.any { it.first == state.current && it.second == route }) {
+       if (NovaCoreApp.entries.any { it.route == route }) rememberCoreAppOrigin(route)
+       when {
+        hidden && route == NovaCoreApp.FILES.route -> onNative("hidden-files")
+        route in nativeHomeApps -> onNative(route)
+        else -> screen = route
+       }
+      }
+     }
      id.startsWith("recent-tab:")->{pool.tabs.firstOrNull{it.id==id.removePrefix("recent-tab:")&&it.profile==state.current}?.let{pool.select(it);screen="home"}}
      NovaCoreApp.entries.any { it.route == id } && (!hidden || id != NovaCoreApp.FILES.route)->{screen=id}
      id == NovaCoreApp.FILES.route && hidden -> onNative("hidden-files")
@@ -397,7 +418,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
            }
            WorkspaceAppLibrary(library, workspaceQuery, { workspaceQuery=it }, workspaceCategory, { workspaceCategory=it },
             privateSpace.current(), launch, { if (privateSpace.current()) selected=it },
-            { if (privateSpace.current()) folderCreate=true })
+            { if (privateSpace.current()) folderCreate=true }, gridState = navigation.libraryScroll)
           }
          }
          "home"->if(modern && privateSpace!=null){
@@ -409,7 +430,9 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
           onWidgetEdit={selectedWidget=it},onResume=resumeTab,onLaunch=launch,onSelect={if(workspaceProjection==null)selected=it},
           onDrawer={drawer=true},onQuick={quick=true},onEdit={if(workspaceProjection==null)editing=true else screen="home-settings"})
          "workspace-search"->if(privateSpace!=null){
-          PrivateWorkspaceTheme(privateAppearance) { AuthenticatedSpaceSearch(privateSpace, goHome, openCoreLink) }
+          PrivateWorkspaceTheme(privateAppearance) {
+           AuthenticatedSpaceSearch(privateSpace, goHome, openCoreLink, navigation = navigation.recordSearch)
+          }
          }
          "home-settings"->Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag("nova-home-settings")){
           PreviewHeader(if (modern) "Home layout tools" else "Nova Settings",if (modern) "" else "Home & appearance",onBack=goHome)
@@ -470,7 +493,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          )
          "widgets"->WidgetCentre(data,widgets,widgetPage,onBack=goHome)
          "hidden-search"->if(hidden) (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let {
-          HiddenSpaceSearch(it, goHome, openCoreLink)
+          HiddenSpaceSearch(it, goHome, openCoreLink, navigation = navigation.recordSearch)
          }
          "search"->NovaSearch(data,widgets,pool,searchHistory,onBack=goHome,onResult=launch,onWeb={query->if(!hidden && permitSanctuaryRoute("browser-v1")){val tab=pool.open(standaloneBrowser,state.current);pool.setBrowserMode(tab,true);pool.navigate(tab,"https://www.google.com/search?q="+java.net.URLEncoder.encode(query,"UTF-8"));screen="home"}})
          "video"->VideoScreen(video,goHome)
@@ -533,7 +556,19 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
            },
           )
          }
-         "recents"->NovaRecents(data,pool,onHome=goHome,onResume=resumeTab,onInternal={id->if(permitSanctuaryRoute(id)){if(id in nativeHomeApps)onNative(id)else screen=id}},onCloseInternal={id->if(id=="browser-v1")onNative("close-browser");data.shell.closeInternal(state.current,id);if(id=="mind")audio.pause();if(id=="video")video.close()})
+         "recents"->NovaRecents(data,pool,onHome=goHome,onResume=resumeTab,
+          onInternal={id->launch("resume-internal:$id")},
+          onCloseInternal={id->
+           data.shell.closeInternal(state.current,id)
+           if (recentsReturn == id) recentsReturn = workspaceTab.route
+           when (id) {
+            "browser-v1" -> onNative("close-browser")
+            "mind" -> audio.pause()
+            "video" -> video.close()
+            NovaCoreApp.CALENDAR.route -> navigation.calendar = NovaCalendarNavigation()
+            NovaCoreApp.TASKS.route -> navigation.tasks = NovaTaskNavigation()
+           }
+          })
          "nova-notes-draft"->if(permitSanctuaryRoute("nova-notes-draft")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
            key(notesPickerRevision) {
@@ -548,13 +583,13 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          }
          "nova-tasks"->if(permitSanctuaryRoute("nova-tasks")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
-           NovaTasksScreen(space, onBack=closeCoreApp,
+           NovaTasksScreen(space, onBack=closeCoreApp, navigation = navigation.tasks,
             openTaskId=linkedRecord?.takeIf { it.app == NovaCoreApp.TASKS }?.id, onOpenLink=openCoreLink)
           }
          }
          "nova-calendar"->if(permitSanctuaryRoute("nova-calendar")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
-           NovaCalendarScreen(space, onBack=closeCoreApp,
+           NovaCalendarScreen(space, onBack=closeCoreApp, navigation = navigation.calendar,
             openEventId=linkedRecord?.takeIf { it.app == NovaCoreApp.CALENDAR }?.id,
             openDay=(openedCoreLink as? NovaCoreLink.DueDay)?.date, onOpenLink=openCoreLink,
             sendToAndroidCalendar=if(hidden)null else { occurrence ->

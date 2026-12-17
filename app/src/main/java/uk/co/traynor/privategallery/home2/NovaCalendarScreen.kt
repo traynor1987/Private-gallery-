@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.home2
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +31,7 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
-private enum class CalendarView(val label: String) {
+internal enum class CalendarView(val label: String) {
     MONTH("Month"), WEEK("Week"), DAY("Day"), AGENDA("Agenda");
 
     fun shift(date: LocalDate, direction: Long) = when (this) {
@@ -39,6 +40,13 @@ private enum class CalendarView(val label: String) {
         DAY -> date.plusDays(direction)
         AGENDA -> date.plusDays(30 * direction)
     }
+}
+
+internal class NovaCalendarNavigation {
+    var focus by mutableStateOf(LocalDate.now())
+    var mode by mutableStateOf(CalendarView.MONTH)
+    var query by mutableStateOf("")
+    val agendaScroll = ScrollState(0)
 }
 
 private data class CalendarEdit(
@@ -73,6 +81,7 @@ internal fun NovaCalendarScreen(
     openDay: LocalDate? = null,
     onOpenLink: ((NovaCoreLink) -> Unit)? = null,
     sendToAndroidCalendar: ((NovaOccurrence) -> Boolean)? = null,
+    navigation: NovaCalendarNavigation = remember(space) { NovaCalendarNavigation() },
 ) {
     val scope = rememberCoroutineScope()
     val hidden = space.spaceId == "hidden"
@@ -81,9 +90,10 @@ internal fun NovaCalendarScreen(
     var snapshot by remember(space) { mutableStateOf<NovaCalendarLibrary.Snapshot?>(null) }
     var tasks by remember(space) { mutableStateOf<List<NovaTask>>(emptyList()) }
     var editor by remember(space) { mutableStateOf<CalendarEdit?>(null) }
-    var focus by remember(space) { mutableStateOf(LocalDate.now(displayZone)) }
-    var mode by remember(space) { mutableStateOf(CalendarView.MONTH) }
-    var query by remember(space) { mutableStateOf("") }
+    var editorBaseline by remember(space) { mutableStateOf<CalendarEdit?>(null) }
+    var focus by navigation::focus
+    var mode by navigation::mode
+    var query by navigation::query
     var status by remember(space) { mutableStateOf<String?>(null) }
     var busy by remember(space) { mutableStateOf(true) }
     var reload by remember(space) { mutableIntStateOf(0) }
@@ -91,6 +101,16 @@ internal fun NovaCalendarScreen(
     var handoffOccurrence by remember(space) { mutableStateOf<NovaOccurrence?>(null) }
     var skipOccurrence by remember(space) { mutableStateOf<NovaOccurrence?>(null) }
     var confirmation by remember(space) { mutableStateOf<CalendarConfirmation?>(null) }
+
+    fun showEditor(value: CalendarEdit) {
+        editorBaseline = value
+        editor = value
+    }
+
+    fun clearEditor() {
+        editor = null
+        editorBaseline = null
+    }
 
     LaunchedEffect(space, reload, openEventId, openDay) {
         busy = true
@@ -107,7 +127,7 @@ internal fun NovaCalendarScreen(
             snapshot = saved
             tasks = dueTasks.getOrDefault(emptyList())
             val requested = openEventId?.let { id -> saved.events.find { it.id == id } }
-            if (requested != null) editor = CalendarEdit(requested)
+            if (requested != null) showEditor(CalendarEdit(requested))
             if (openDay != null) {
                 focus = openDay
                 mode = CalendarView.DAY
@@ -137,7 +157,7 @@ internal fun NovaCalendarScreen(
                 if (saved == null) status = "Events changed elsewhere. Close the editor and reload."
                 else {
                     snapshot = saved.first
-                    editor = null
+                    clearEditor()
                     status = if (saved.second) successMessage else "$successMessage. Android reminders could not be updated."
                 }
             }.onFailure { status = "The encrypted calendar may be full or unavailable." }
@@ -147,11 +167,9 @@ internal fun NovaCalendarScreen(
 
     fun closeEditor() {
         val current = editor ?: return
-        val saved = snapshot?.events?.find { it.id == current.event.id }?.let { CalendarEdit(it) }
-        if (current != saved && (saved != null || current.event.title.isNotBlank() ||
-                current.event.description.isNotBlank())) {
+        if (current != editorBaseline) {
             confirmation = CalendarConfirmation.DISCARD
-        } else editor = null
+        } else clearEditor()
     }
 
     BackHandler(enabled = busy || editor != null) { if (!busy) closeEditor() }
@@ -169,13 +187,13 @@ internal fun NovaCalendarScreen(
             NovaCoreAppActions {
                 Button(enabled = !busy && snapshot != null, onClick = {
                     status = null
-                    editor = CalendarEdit(NovaCalendarEvent(UUID.randomUUID().toString(), "", "", focus,
-                        null, displayZone, 30, NovaEventRepeat.NONE))
+                    showEditor(CalendarEdit(NovaCalendarEvent(UUID.randomUUID().toString(), "", "", focus,
+                        null, displayZone, 30, NovaEventRepeat.NONE)))
                 }) { Text("New event") }
                 if (!hidden) OutlinedButton(enabled = !busy && snapshot != null, onClick = {
                     status = null
-                    editor = CalendarEdit(NovaCalendarEvent(UUID.randomUUID().toString(), "Work shift", "", focus,
-                        null, displayZone, 30, NovaEventRepeat.NONE), minutes = "", allDay = false)
+                    showEditor(CalendarEdit(NovaCalendarEvent(UUID.randomUUID().toString(), "Work shift", "", focus,
+                        null, displayZone, 30, NovaEventRepeat.NONE), minutes = "", allDay = false))
                 }) { Text("Schedule shift") }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,8 +201,8 @@ internal fun NovaCalendarScreen(
                     FilterChip(mode == view, { mode = view }, { Text(view.label) })
                 }
             }
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            if (snapshot != null) Column(
+                Modifier.weight(1f).verticalScroll(navigation.agendaScroll),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 WorkspaceSearch(query, { query = it }, "Search visible events", Modifier.fillMaxWidth(),
@@ -220,7 +238,7 @@ internal fun NovaCalendarScreen(
                     }
                     matches.forEach { occurrence ->
                         val event = occurrence.event
-                        CoreWorkspaceCard(onClick = { status = null; editor = CalendarEdit(event) },
+                        CoreWorkspaceCard(onClick = { status = null; showEditor(CalendarEdit(event)) },
                             enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp)) {
                                 Text(event.title, style = MaterialTheme.typography.titleMedium)
@@ -241,7 +259,7 @@ internal fun NovaCalendarScreen(
                                 if (event.repeat != NovaEventRepeat.NONE) {
                                     TextButton(enabled = !busy, onClick = {
                                         status = null
-                                        editor = CalendarEdit(occurrence.detached())
+                                        showEditor(CalendarEdit(occurrence.detached()))
                                     }) { Text("Edit this occurrence") }
                                     TextButton(enabled = !busy, onClick = { skipOccurrence = occurrence }) {
                                         Text("Skip this occurrence")
@@ -361,7 +379,7 @@ internal fun NovaCalendarScreen(
                             }, "Event deleted")
                         }
                     }
-                    else editor = null
+                    else clearEditor()
                 }) { Text(if (deleting) "Delete" else "Discard") }
             },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } },

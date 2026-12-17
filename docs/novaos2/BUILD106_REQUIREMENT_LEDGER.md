@@ -480,6 +480,34 @@ The 32.6% checkpoint observation and existing tight verification and reuse
 rules remain recorded. The long-term target is a 50% reduction in total release
 time with all mandatory checks retained.
 
+### Utility navigation and verification continuation
+
+[Build 106 source 4f6bec17](https://github.com/traynor1987/Private-gallery-/actions/runs/50047401469)
+passed 89 focused Android cases, 194 JVM tests, debug lint, release lint and
+unsigned developer assembly. The four additional SMS-role fixture transcripts
+cover request, chooser, role ownership and hand-back on the Android emulator.
+This evidence does not establish production eligibility, direct-boot delivery
+or carrier MMS acknowledgment.
+
+The same run retained its first actual Gradle task profile. Measured total
+build time was 11m 05.55s on four CPUs. Lint analysis took 6m 44.56s and Kotlin
+compilation took 3m 43.05s. Lint reporting took 1.158s. The aggregate
+assembleRelease task performed no work itself; its dependencies did the
+assembly. Task times overlap. Preserve the profile and distinguish task
+attribution from regression causality.
+
+The private workspace now retains one eligible core-app route and basic
+navigation state while the captured Space authority remains valid. Leaving
+a linked record can return to private search and the list position for the
+parent workspace or core app. Internal Recents records app routes within
+the originating authenticated workspace. Calendar and Tasks protect edits
+consisting only of reminder or other settings before exiting the editor.
+Cancelling a standalone utility credential request closes that entry.
+Private titles, excerpts, drafts and credentials stay out of Android saved
+instance state. Physical Fold Recents, rotation and background-lock checks
+remain open. Focused Android coverage exercises reminder-only changes and
+foreground Calendar return with live and retired workspace authority.
+
 ## Build 107 Wave E carry-forward
 
 Owner intake on 17 December 2026. Schedule Private Camera 2.0 and the separate Hidden Space Safety Camera for Build 107 Wave E. Both extend the encrypted media work. Record them here while Build 106 continues through its existing security corrections and certification process. Camera implementation and physical acceptance are pending.

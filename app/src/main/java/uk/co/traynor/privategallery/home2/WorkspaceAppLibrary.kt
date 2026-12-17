@@ -177,6 +177,7 @@ internal fun WorkspaceAppLibrary(
     onLaunch: (String) -> Unit,
     onOptions: (String) -> Unit,
     onCreateFolder: () -> Unit,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
 ) {
     val focusManager = LocalFocusManager.current
     Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().padding(horizontal = 16.dp)
@@ -215,6 +216,7 @@ internal fun WorkspaceAppLibrary(
         } else matches
         LazyVerticalGrid(
             columns = GridCells.Adaptive(310.dp),
+            state = gridState,
             contentPadding = PaddingValues(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
