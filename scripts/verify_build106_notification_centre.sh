@@ -18,7 +18,44 @@ selection="$namespace.novaos2.NotificationCentreAndroid17Test,$namespace.launche
 selection+=",$namespace.novaos2.ControlCentreAndroid17Test#innerGuardianSummaryOnlyExpandsCategoryExplanations"
 selection+=",$namespace.novaos2.ControlCentreAndroid17Test#coverPrivacyReportsNovaOsGrantsAndUsesNativeFallback"
 selection+=",$namespace.launcher.WhatsUpLauncherTest#notificationSwipeOpensAuthenticatedCentre"
-adb shell am instrument -w -r -e class "$selection" "$package.test/androidx.test.runner.AndroidJUnitRunner" \
-    | tee "$evidence/instrumentation.txt"
-grep -Eq '^OK \(10 tests\)[[:space:]]*$' "$evidence/instrumentation.txt"
+owner_review="${NOVAOS106_OWNER_REVIEW:-false}"
+expected=10
+if [[ "$owner_review" == true ]]; then
+    selection+=",$namespace.novaos2.NovaUtilitiesApi37Test#innerStorageAndAppUsageUseReadableLightPremiumChrome"
+    selection+=",$namespace.novaos2.NovaUtilitiesApi37Test#coverDiscoverOpensTheOwnerChecklist"
+    selection+=",$namespace.launcher.LauncherSanctuaryControls70Test#innerShowsCountdownAndPauseStateWithoutReplacingTheMode"
+    selection+=",$namespace.Build106OwnerWorkspaceReviewTest"
+    expected=15
+fi
+
+runner_status=0
+adb shell am instrument -w -r -e class "$selection" -e novaos106OwnerInterfaceReview "$owner_review" \
+    "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$evidence/instrumentation.txt" || runner_status=$?
+
+if [[ "$owner_review" == true ]]; then
+    mkdir -p "$evidence/screens"
+    for picture in storage-premium-inner discover-whats-new-cover sanctuary-premium-inner-countdown; do
+        if adb shell run-as "$package" test -s "cache/novaos2-captures/$picture.png"; then
+            adb exec-out run-as "$package" cat "cache/novaos2-captures/$picture.png" > "$evidence/screens/$picture.png"
+        fi
+    done
+    private_images=$(mktemp -d "${RUNNER_TEMP:?}/novaos106-owner.XXXXXX")
+    trap 'rm -rf -- "$private_images"; adb logcat -d -b crash > "$evidence/crashes.txt" || true' EXIT
+    if adb shell run-as "$package" test -d cache/novaos106-owner-review; then
+        while read -r filename; do
+            [[ "$filename" =~ ^[a-z0-9-]+\.png$ ]] || continue
+            adb exec-out run-as "$package" cat "cache/novaos106-owner-review/$filename" > "$private_images/$filename"
+        done < <(adb shell run-as "$package" ls cache/novaos106-owner-review | tr -d '\r')
+        tar -C "$private_images" -czf - . | openssl cms -encrypt -binary -aes-256-gcm \
+            -outform DER -out "$evidence/owner-interface.cms" .github/fixtures/novaos106-owner-review.pem
+    fi
+fi
+
+((runner_status == 0))
+grep -Eq "^OK \($expected tests\)[[:space:]]*$" "$evidence/instrumentation.txt"
 ! grep -Eq '^INSTRUMENTATION_STATUS_CODE: -[1-4][[:space:]]*$' "$evidence/instrumentation.txt"
+if [[ "$owner_review" == true ]]; then
+    [[ $(find "$evidence/screens" -name '*.png' | wc -l) == 3 ]]
+    [[ $(find "$private_images" -name '*.png' | wc -l) == 16 ]]
+    [[ -s "$evidence/owner-interface.cms" ]]
+fi

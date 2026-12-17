@@ -84,8 +84,10 @@ class NotificationCentreAndroid17Test {
             assertEquals(0, workspaceOpens)
             assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         }
+        captureNovaOwnerView(compose.activity, "notification-centre-$display")
         compose.onNodeWithText("Control Centre").performClick()
         awaitControls(display)
+        captureNovaOwnerView(compose.activity, "control-centre-$display", secure = false)
         compose.onNodeWithTag("control-open-notification-centre").performScrollTo().performClick()
         compose.onNodeWithTag("notification-centre-$display").assertIsDisplayed()
         compose.runOnIdle { protected.value = true }

@@ -125,6 +125,8 @@ class NovaUtilitiesApi37Test {
                     compose.setContent { Build106ReviewTheme(premium, dark = theme == AppTheme.DARK) {
                         NovaStorageWorkspace(space, emptyMap(), false, {}, space::current)
                     } }
+                    compose.onNodeWithTag("nova-utility-title-area").assertIsDisplayed()
+                    assertUtilityTitleContrast()
                     captureNovaSystem("storage-premium-$pane")
                     compose.runOnIdle { premium = false }
                     captureNovaSystem("storage-classic-$pane")

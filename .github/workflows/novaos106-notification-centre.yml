@@ -12,6 +12,8 @@ jobs:
     if: "github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 notifications:')"
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      NOVAOS106_OWNER_REVIEW: ${{ contains(github.event.head_commit.message, 'owner interface') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -22,6 +24,8 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-2.*
+          restore-keys: |
+            novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
           key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
           restore-keys: |
             novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
@@ -36,7 +40,7 @@ jobs:
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
             :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest \
             --tests '*.ControlCentreLayoutTest' --tests '*.GuardianAlertPrivacyTest' --tests '*.WhatsUpConversationsTest' \
-            --no-daemon --console=plain
+            -Pnovaos106OwnerInterfaceReview="$NOVAOS106_OWNER_REVIEW" --no-daemon --console=plain
       - name: Prepare the API 37 emulator
         run: |
           sudo chmod 666 /dev/kvm

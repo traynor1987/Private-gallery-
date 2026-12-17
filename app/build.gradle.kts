@@ -31,6 +31,11 @@ android {
       assets.srcDir("src/androidTest/assets/browser-media")
     }
   }
+  if (providers.gradleProperty("novaos106OwnerInterfaceReview").orNull == "true") {
+    sourceSets.named("androidTest") {
+      kotlin.directories += "src/ownerReviewAndroidTest/java"
+    }
+  }
   if (novaosBuild102Preview.get()) {
     sourceSets.named("androidTest") {
       kotlin.directories += "src/build102PreviewAndroidTest/java"
