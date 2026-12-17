@@ -148,7 +148,17 @@ internal fun workspaceLibraryItems(
         WorkspaceAppItem("workspace-favourite-settings", "Favourite Photo", "Manage your favourite photo shortcut",
             WorkspaceAppGroup.MEDIA, icon = Icons.Default.FavoriteBorder),
     ) else emptyList()
-    return shortcuts + folders + orderedApps + hiddenMedia + labs
+    val navigationTools = listOf(
+        WorkspaceAppItem("workspace-recents", "Recent apps", "Resume apps opened in this space", WorkspaceAppGroup.TOOLS,
+            icon = Icons.Default.ViewWeek),
+        WorkspaceAppItem("workspace-quick-panel", "Quick panel", "Open workspace tools and controls", WorkspaceAppGroup.TOOLS,
+            icon = Icons.Default.Tune),
+        WorkspaceAppItem("workspace-events", "Nova events", "Review events in this space", WorkspaceAppGroup.TOOLS,
+            icon = Icons.Default.NotificationsNone),
+        WorkspaceAppItem("shell-settings", "Navigation & multitasking", "Manage navigation and workspace shortcuts",
+            WorkspaceAppGroup.TOOLS, icon = Icons.Default.DashboardCustomize),
+    )
+    return shortcuts + folders + orderedApps + hiddenMedia + navigationTools + labs
 }
 
 @Composable

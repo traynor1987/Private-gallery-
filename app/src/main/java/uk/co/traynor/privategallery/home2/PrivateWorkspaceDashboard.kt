@@ -122,9 +122,6 @@ internal fun PrivateWorkspaceDashboard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (hidden) "Hidden Space" else "Primary Space",
                     Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                IconButton(enabled = active, onClick = { launch("native-settings") }) {
-                    Icon(Icons.Default.Settings, "Open Settings")
-                }
                 if (hidden && favourite?.visible == true) {
                     val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
                         else HiddenFavouritePhotoAction.OPEN
@@ -132,6 +129,9 @@ internal fun PrivateWorkspaceDashboard(
                         modifier = Modifier.testTag("hidden-favourite-photo")) {
                         Icon(Icons.Default.FavoriteBorder, "Favourite Photo")
                     }
+                }
+                IconButton(enabled = active, onClick = { launch("native-settings") }) {
+                    Icon(Icons.Default.Settings, "Open Settings")
                 }
             }
             NovaSystemOverview("Private session active", "Your library and tools are available inside this space.", Icons.Default.Security)
@@ -286,26 +286,32 @@ internal fun WorkspaceAppearanceOptions(
             }
         }
         Text("Modern colour mode", style = MaterialTheme.typography.titleMedium)
-        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrivateWorkspaceTone.entries.forEach { tone ->
-                val icon = when (tone) {
-                    PrivateWorkspaceTone.SYSTEM -> Icons.Default.SettingsBrightness
-                    PrivateWorkspaceTone.LIGHT -> Icons.Default.LightMode
-                    PrivateWorkspaceTone.DARK -> Icons.Default.DarkMode
-                }
-                val detail = when (tone) {
-                    PrivateWorkspaceTone.SYSTEM -> "Follow Android’s appearance"
-                    PrivateWorkspaceTone.LIGHT -> "Use a light palette"
-                    PrivateWorkspaceTone.DARK -> "Use a dark palette"
-                }
-                AppearanceChoice(tone.label, detail, settings.tone == tone, !saving,
-                    modifier = Modifier.fillMaxWidth().testTag("workspace-tone-${tone.name}"), thumbnail = { Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary) }) {
-                    onChange(settings.copy(tone = tone))
-                }
-            }
-        }
+        WorkspaceToneChoices(settings.tone, !saving, "workspace-tone") { onChange(settings.copy(tone = it)) }
         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (failure) Text("Could not save your workspace appearance.", color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+internal fun WorkspaceToneChoices(
+    selected: PrivateWorkspaceTone?,
+    enabled: Boolean,
+    tagPrefix: String,
+    onSelect: (PrivateWorkspaceTone) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrivateWorkspaceTone.entries.forEach { tone ->
+            val (icon, detail) = when (tone) {
+                PrivateWorkspaceTone.SYSTEM -> Icons.Default.SettingsBrightness to "Follow Android’s appearance"
+                PrivateWorkspaceTone.LIGHT -> Icons.Default.LightMode to "Use a light palette"
+                PrivateWorkspaceTone.DARK -> Icons.Default.DarkMode to "Use a dark palette"
+            }
+            AppearanceChoice(tone.label, detail, selected == tone, enabled,
+                modifier = Modifier.fillMaxWidth().testTag("$tagPrefix-${tone.name}"),
+                thumbnail = { Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary) }) {
+                onSelect(tone)
+            }
+        }
     }
 }
 

@@ -212,6 +212,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     }
     coreReturnDrawer = drawer && coreReturnScreen == "home"
    }
+   val openRecents:()->Unit={drawer=false;quick=false;if(screen!="recents"){recentsReturn=screen;screen="recents"}}
    val launch:(String)->Unit=launch@{id->
     if (workspaceSpace != null && privateSpace?.current() != true) return@launch
     if (modern && hidden) {
@@ -283,6 +284,9 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      "nova-calculator"->{screen="nova-calculator"}
      "arcade","arcade-2048","arcade-sudoku","arcade-snake"->{arcadeGame=id.removePrefix("arcade-").takeIf{it!="arcade"};screen="arcade"}
      "lock-settings"->{onLock()}
+     "workspace-recents"->openRecents()
+     "workspace-quick-panel"->quick=true
+     "workspace-events"->notifications=true
      "shell-settings"->{shellSettings=true}
      "lock-now"->{onLock()}
      "panic"->{onPanic()}
@@ -369,7 +373,6 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     }
    }
    LaunchedEffect(screen,pool.activeId){if(screen=="browser"&&pool.active?.profile!=state.current)screen="home"}
-   val openRecents:()->Unit={drawer=false;quick=false;if(screen!="recents"){recentsReturn=screen;screen="recents"}}
    LaunchedEffect(externalRecentsRequest){if(externalRecentsRequest>0){openRecents();onRecentsConsumed()}}
    val resumeTab:(PreviewTab)->Unit={tab->if(permitSanctuaryRoute(tab.app.id, tab.app.url)){pool.select(tab);screen="home";edgePanel=false}}
    BackHandler((widgets.editingId!=null||screen!="home"||drawer||quick||editing||selected!=null||openFolder!=null||detailId!=null)){goBack()}

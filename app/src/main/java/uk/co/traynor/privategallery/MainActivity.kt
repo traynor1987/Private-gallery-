@@ -3264,7 +3264,7 @@ class MainActivity : FragmentActivity() {
         vpnProfileStatus = wireGuardEngine.diagnosticSummary()
         leaveBrowserIfOpen()
         route = Route.SETTINGS
-        refreshVpnProfiles()
+        if (!retained.hidden.selected) refreshVpnProfiles()
     }
 
     private fun openNonBrowser(destination: Route) {
@@ -4900,6 +4900,7 @@ private fun PrivateGalleryApp(
                     } else metadataActivity?.primaryStorageSummary {result->if(visible())done(result)}
                 }) } }),
                 showCaptureSettings = !hiddenState.selected,
+                onReturnToPrimarySettings = if (hiddenState.selected) onReturnToPrimary else null,
                 hiddenBrowserSettings = if(hiddenState.selected && hiddenState.authenticated && hiddenState.session.isUnlocked) ({ uk.co.traynor.privategallery.ui.HiddenBrowserPreferences() }) else null,
                 allowHiddenDiagnostics = hiddenState.selected && hiddenState.authenticated && hiddenState.session.isUnlocked,
                 hiddenSettings = if(hiddenState.selected && hiddenState.authenticated) ({
@@ -5695,6 +5696,7 @@ internal fun SettingsHome(
     allowHiddenDiagnostics: Boolean = false,
     storagePanel: (@Composable () -> Unit)? = null,
     showCaptureSettings: Boolean = true,
+    onReturnToPrimarySettings: (() -> Unit)? = null,
 ) {
     val updateOwner = LocalContext.current.playerActivity() as? MainActivity
     val liveUpdater = updateOwner?.takeUnless { BuildConfig.NOVAOS_TEST_EDITION }?.novaUpdater
@@ -5774,8 +5776,10 @@ internal fun SettingsHome(
                                 val summary = when (destination) {
                                     SettingsCategory.SECURITY -> "Panic Exit, PIN, biometrics and auto-lock"
                                     SettingsCategory.BROWSER -> if (showHiddenSettings) "Connection mode and private browsing data" else "${browserSearchEngine.label} · History ${if (browserSaveHistory) "on" else "off"}"
-                                    SettingsCategory.VPN -> uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState).let { "${it.selectedProfileName} · ${it.connectionLabel}" }
-                                    SettingsCategory.AI -> uk.co.traynor.privategallery.core.editor.AiProviderRegistry.choice.label
+                                    SettingsCategory.VPN -> if (showHiddenSettings) "Connection settings for this space"
+                                        else uk.co.traynor.privategallery.core.vpn.VpnProfilePresentation.from(vpnProfiles, vpnConnectionState).let { "${it.selectedProfileName} · ${it.connectionLabel}" }
+                                    SettingsCategory.AI -> if (showHiddenSettings) destination.summary
+                                        else uk.co.traynor.privategallery.core.editor.AiProviderRegistry.choice.label
                                     SettingsCategory.ABOUT -> versionPresentation.installed()
                                     else -> destination.summary
                                 }
@@ -5837,7 +5841,13 @@ internal fun SettingsHome(
                 }
             }
         }
-        if (category == SettingsCategory.SECURITY && !secretOpen) SettingsSection(SettingsSections.SECURITY) {
+        if (category == SettingsCategory.SECURITY && !secretOpen && showHiddenSettings) SettingsSection("Hidden vault security") {
+            WorkspacePremiumAction("Nova Backup · portable backup and restore", "Open the encrypted backup tools for this space.",
+                Icons.Default.Backup, enabled = true, onClick = onOpenNovaBackup)
+            Text("Primary PIN, biometric and recovery key settings are managed in Primary Space.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (category == SettingsCategory.SECURITY && !secretOpen && !showHiddenSettings) SettingsSection(SettingsSections.SECURITY) {
             androidx.compose.material3.OutlinedButton(onClick = { changingPin = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Change PIN")
             }
@@ -5928,16 +5938,18 @@ internal fun SettingsHome(
                 Icons.Default.DashboardCustomize, homeActivity != null) { homeActivity?.openHomePreferences() }
 
             if (homeActivity?.usesIndependentAppearance() == true) {
-                Column(Modifier.selectableGroup()) {
-                    AppTheme.entries.forEach { value ->
-                        GalleryChoiceRow(value.label, value == appTheme) { onThemeChanged(value) }
-                    }
-                }
+                Text("Hidden system colour mode", style = MaterialTheme.typography.titleMedium)
+                uk.co.traynor.privategallery.home2.WorkspaceToneChoices(
+                    uk.co.traynor.privategallery.home2.PrivateWorkspaceTone.valueOf(appTheme.name), true, "hidden-system-tone",
+                ) { tone -> onThemeChanged(AppTheme.valueOf(tone.name)) }
             } else {
-                uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
+                uk.co.traynor.privategallery.ui.NovaAppearanceSettings(premiumToneCards = homeActivity != null)
             }
         }
-        if (category == SettingsCategory.VPN) SettingsSection("VPN") {
+        if (category == SettingsCategory.VPN && showHiddenSettings) SettingsSection("Hidden connection") {
+            hiddenBrowserSettings?.invoke()
+        }
+        if (category == SettingsCategory.VPN && !showHiddenSettings) SettingsSection("VPN") {
             Text("WireGuard VPN", style = MaterialTheme.typography.titleMedium)
             Text("When VPN is required, browsing stays paused until your selected VPN is connected. This protects the in-app Browser, not other apps.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -5988,12 +6000,16 @@ internal fun SettingsHome(
             browserRequireVpn, onBrowserRequireVpnChanged, browserAutoConnectVpn, onBrowserAutoConnectVpnChanged,
             clearBrowserDataOnLock, onClearBrowserDataOnLockChanged, onClearBrowserData, contentBlocker,
         )
-        if (category == SettingsCategory.NOVA_BRAIN) {
+        if (showHiddenSettings && category in setOf(SettingsCategory.NOVA_BRAIN, SettingsCategory.AI)) {
+            WorkspacePremiumAction("Open Primary Space", "Manage these settings with Primary authentication.",
+                Icons.Default.Lock, enabled = onReturnToPrimarySettings != null) { onReturnToPrimarySettings?.invoke() }
+        }
+        if (category == SettingsCategory.NOVA_BRAIN && !showHiddenSettings) {
             uk.co.traynor.privategallery.launcher.NovaBrainConnectionSettings()
             uk.co.traynor.privategallery.launcher.CloudTeacherSettings()
             if (!hideContent && !hiddenOpen) uk.co.traynor.privategallery.intelligence.OwnerPreviewSettings()
         }
-        if (category == SettingsCategory.AI) {
+        if (category == SettingsCategory.AI && !showHiddenSettings) {
             uk.co.traynor.privategallery.ui.AiEditingSettings()
         }
         if (category == SettingsCategory.ABOUT) SettingsSection(SettingsSections.UPDATES) {

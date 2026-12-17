@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import uk.co.traynor.privategallery.core.hidden.HiddenCredentialStore
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.HiddenSession
@@ -206,17 +207,24 @@ class TestEditionFirstLaunchTest {
         compose.onNodeWithContentDescription("Open Settings").performClick()
         tabs.assertCountEquals(1)
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
-        val legacy = compose.onNodeWithTag("workspace-layout-LEGACY")
-        val modern = compose.onNodeWithTag("workspace-layout-MODERN")
-        legacy.performScrollTo().performClick().assertIsSelected()
-        modern.performScrollTo().performClick().assertIsSelected()
+        fun selectAndAwait(tag: String) {
+            val node = compose.onNodeWithTag(tag)
+            node.performScrollTo().performClick()
+            compose.waitUntil(15_000) { node.fetchSemanticsNode().config[SemanticsProperties.Selected] }
+        }
+        selectAndAwait("workspace-layout-LEGACY")
+        selectAndAwait("workspace-layout-MODERN")
         val dark = compose.onNodeWithTag("workspace-tone-DARK")
-        dark.performScrollTo().performClick().assertIsSelected()
+        selectAndAwait("workspace-tone-DARK")
         back()
         compose.onNodeWithText("Privacy & Security").assertExists()
         back()
         compose.onNodeWithText("Space settings").performScrollTo().performClick()
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("workspace-tone-DARK").fetchSemanticsNodes()
+                .any { it.config[SemanticsProperties.Selected] }
+        }
         dark.performScrollTo().assertIsSelected()
         compose.onNodeWithTag("workspace-tab-home").performClick()
 
@@ -296,6 +304,21 @@ class TestEditionFirstLaunchTest {
             hiddenFields[1].performTextInput(hiddenPin)
             compose.onNodeWithText("Create Hidden").performScrollTo().performClick()
             compose.waitUntil(20_000) { hasTextNow("Hidden Gallery") }
+            compose.onNodeWithContentDescription("Open Settings").performClick()
+            compose.onNodeWithText("Appearance").performScrollTo().performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("workspace-tone-SYSTEM").fetchSemanticsNodes()
+                    .any { it.config[SemanticsProperties.Selected] }
+            }
+            compose.onNodeWithTag("workspace-tone-LIGHT").performScrollTo().performClick()
+            compose.waitUntil(15_000) {
+                compose.onNodeWithTag("workspace-tone-LIGHT").fetchSemanticsNode().config[SemanticsProperties.Selected]
+            }
+            back()
+            compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
+            compose.onNodeWithText("Hidden auto-lock").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Change PIN").assertDoesNotExist()
+            compose.onNodeWithTag("workspace-tab-home").performClick()
 
             compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
             val search = compose.onNodeWithTag("workspace-app-search")

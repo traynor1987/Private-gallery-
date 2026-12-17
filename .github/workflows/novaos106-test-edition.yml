@@ -58,7 +58,7 @@ jobs:
         variant: ${{ contains(github.event.head_commit.message, 'recovery key confirmation') && fromJSON('["rehearsalEdition","release"]') || fromJSON('["rehearsalEdition"]') }}
     env:
       NOVAOS_JOURNEY_VARIANT: ${{ matrix.variant }}
-      NOVAOS_JOURNEY_APK: ${{ matrix.variant == 'release' && 'NovaOS-2.5.0-Build-106-Production-QA.apk' || 'NovaOS-2.5.0-Build-106-Test-Edition-Recovery.apk' }}
+      NOVAOS_JOURNEY_APK: ${{ matrix.variant == 'release' && 'NovaOS-2.5.0-Build-106-Production-QA.apk' || 'NovaOS-2.5.0-Build-106-Test-Edition-Workspace.apk' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
