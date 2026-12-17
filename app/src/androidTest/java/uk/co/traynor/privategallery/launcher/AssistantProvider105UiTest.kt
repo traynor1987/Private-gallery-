@@ -34,6 +34,7 @@ class AssistantProvider105UiTest {
             "https://provider-review.example", "synthetic-gateway-review-token-".repeat(2),
         )
         val reads = AtomicInteger()
+        val healthProbes = AtomicInteger()
         val client = IntelligenceCloud(get = { config ->
             assertEquals(fixture, config)
             reads.incrementAndGet()
@@ -43,7 +44,14 @@ class AssistantProvider105UiTest {
                 "cloud_teacher":{"manual_only":true,"automatic_uploads":false,"automatic_analysis_enabled":false},
                 "budget":null
             }""".toByteArray())
-        }, post = { _, _, _ -> error("Provider status must never submit a paid request") })
+        }, post = { _, _, _ -> error("Provider status must never submit a paid request") },
+            gatewayHealth = { origin ->
+                assertEquals(fixture.origin, origin)
+                assertEquals(0, reads.get())
+                healthProbes.incrementAndGet()
+                BrainResponse(200, """{"status":"ok","service":"nova-openai-gateway"}""".toByteArray())
+            },
+        )
         try {
             selection.select(AssistantProvider.NOVA_BRAIN)
             gateway.save(fixture)
@@ -67,6 +75,7 @@ class AssistantProvider105UiTest {
             compose.onNodeWithTag("nova-assistant-status").assertDoesNotExist()
             assertEquals(AssistantProvider.LOCAL_ONLY, selection.current())
             assertEquals(1, reads.get())
+            assertEquals(1, healthProbes.get())
             screenshot("ai-provider-local-only")
         } finally {
             if (saved == null) gateway.clear() else {

@@ -99,10 +99,22 @@ class IntelligenceCloudTest {
         val question = IntelligenceQuestion("Fictional")
         val gateway = IntelligenceRequest(question, AssistantProvider.OPENAI_GATEWAY)
         val gatewayConfiguration = configuration.copy(origin = "https://gateway.example")
-        val unverifiedGateway = IntelligenceCloud(get = { status().http() }, post = { _, _, _ ->
-            error("Unverified gateway must not receive a question")
-        })
+        val unverifiedGateway = IntelligenceCloud(
+            get = { error("A different service must not receive the gateway token") },
+            gatewayHealth = { JSONObject("""{"status":"ok"}""").http() },
+            post = { _, _, _ -> error("Unverified gateway must not receive a question") },
+        )
         assertFalse(gateway.execute({ gatewayConfiguration }, { true }, unverifiedGateway).cloud)
+        fun workerHealth(origin: String): BrainResponse {
+            assertEquals(gatewayConfiguration.origin, origin)
+            return JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http()
+        }
+        val unsafePolicy = IntelligenceCloud(
+            get = { status().http() },
+            gatewayHealth = ::workerHealth,
+            post = { _, _, _ -> error("A Worker without a manual-only policy must not receive a question") },
+        )
+        assertFalse(gateway.execute({ gatewayConfiguration }, { true }, unsafePolicy).cloud)
         val gatewayClient = IntelligenceCloud(get = {
             status().put("cloud_teacher", JSONObject().put("manual_only", true)
                 .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).http()
@@ -112,8 +124,23 @@ class IntelligenceCloudTest {
             assertEquals(question.id, JSONObject(bytes.decodeToString()).getString("request_id"))
             status().put("source", "assistant_prediction").put("request_id", question.id)
                 .put("provider_billing_verified", false).put("answer", "Fictional gateway reply").http()
-        })
+        }, gatewayHealth = ::workerHealth)
         assertTrue(gateway.execute({ gatewayConfiguration }, { true }, gatewayClient).cloud)
+    }
+
+    @Test fun providerRevocationDuringGatewayHealthPreventsAuthenticatedStatus() {
+        var allowed = true
+        val request = IntelligenceRequest(IntelligenceQuestion("Synthetic excerpt"), AssistantProvider.OPENAI_GATEWAY)
+        val client = IntelligenceCloud(
+            get = { error("Revoked selection must not send the gateway token") },
+            gatewayHealth = {
+                allowed = false
+                JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http()
+            },
+        )
+        assertThrows(CancellationException::class.java) {
+            request.execute({ configuration }, { allowed }, client)
+        }
     }
 
     @Test fun interruptedRequestsKeepOneLedgerIdentityAndNeverFollowAChangedServer() {

@@ -48,6 +48,7 @@ internal class IntelligenceRequest(
         client: IntelligenceCloud = IntelligenceCloud(
             get = { requestTrackedIntelligence(it, track = ::track) },
             post = { config, body, check -> requestTrackedIntelligence(config, body, check, ::track) },
+            gatewayHealth = { requestGatewayHealth(it, ::track) },
         ),
         approvedText: String = question.text,
     ): IntelligenceExchange {
@@ -59,8 +60,9 @@ internal class IntelligenceRequest(
         if (!question.bind(configuration.origin, choice)) return failure("The AI connection changed. Start a new question to use this connection.")
         fun permitted() = active && read() == configuration && allowed() && active
         return try {
-            if (!permitted()) throw CancellationException()
-            val status = client.status(configuration, provider)
+            val status = client.status(configuration, provider) {
+                if (!permitted()) throw CancellationException()
+            }
             status.unavailableFor(provider)?.let { return failure(it) }
             if (approvedText.length > status.contextLimit) {
                 return failure("This server cannot accept that much context. Select fewer messages or send a question by itself.")

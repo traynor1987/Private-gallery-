@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.util.UUID
 
-internal enum class AssistantProvider(val title: String, val credentialId: String?) {
-    NOVA_BRAIN("Nova Brain Server", "nova-brain-connection"),
-    OPENAI_GATEWAY("OpenAI API gateway", "nova-openai-gateway-connection"),
-    LOCAL_ONLY("Local-only", null),
+internal enum class AssistantProvider(val title: String, val credentialId: String?, val dataRecipients: String) {
+    NOVA_BRAIN("Nova Brain Server", "nova-brain-connection", "Nova Brain Server and OpenAI"),
+    OPENAI_GATEWAY("OpenAI API gateway", "nova-openai-gateway-connection", "your Cloudflare Worker and OpenAI"),
+    LOCAL_ONLY("Local-only", null, "this device"),
 }
 
 internal data class AssistantProviderChoice(

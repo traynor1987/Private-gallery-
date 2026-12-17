@@ -98,7 +98,10 @@ spent no allowance. On a funded host, paid chat also requires the existing
 analysis approval and enough remaining budget. Confirm a single synthetic
 question in the app only after the owner approves that paid check.
 
-## Independent OpenAI Secure Gateway
+## Historical independent Ubuntu gateway
+
+Build 106 uses the [independent Cloudflare Worker](../cloud_gateway_worker/DEPLOYMENT.md).
+The Ubuntu procedure below is retained as historical deployment context.
 
 Deploy this optional route on an independently hosted Ubuntu LTS instance with
 its own DNS and HTTPS certificate. The example virtual host uses

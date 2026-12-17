@@ -18,6 +18,8 @@ from server import Handler, RequestLimiter, configure
 
 class GatewayReadinessHandler(Handler):
     def do_GET(self):
+        if self.headers.get("Authorization"):
+            self.server.authenticated_gets += 1
         if self.path == "/health" and self.server.independent_gateway:
             self.send_json({"status": "ok", "service": "nova-openai-gateway"})
         else:
@@ -31,6 +33,7 @@ class Connection86Test(unittest.TestCase):
             ThreadingHTTPServer(("127.0.0.1", 0), GatewayReadinessHandler) as server,
         ):
             server.independent_gateway = False
+            server.authenticated_gets = 0
             server.owner_token = "gateway-test-token-" * 3
             server.model = "gpt-5-mini"
             server.analysis_enabled = True
@@ -46,10 +49,23 @@ class Connection86Test(unittest.TestCase):
             worker.start()
             try:
                 with patch("server.answer_question") as answer:
+                    preflight = [arg if arg != "--require-gateway" else "--gateway-preflight" for arg in command]
+                    probe = subprocess.run(preflight, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(1, probe.returncode)
+                    self.assertIn("unexpected service", probe.stderr)
+                    self.assertEqual(0, server.authenticated_gets)
                     probe = subprocess.run(command, capture_output=True, text=True, timeout=15)
                     self.assertEqual(1, probe.returncode)
                     self.assertIn("unexpected service", probe.stderr)
                     server.independent_gateway = True
+                    probe = subprocess.run(preflight, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(1, probe.returncode)
+                    self.assertIn("Disable paid analysis", probe.stderr)
+                    server.analysis_enabled = False
+                    probe = subprocess.run(preflight, check=True, capture_output=True, text=True, timeout=15)
+                    self.assertFalse(json.loads(probe.stdout)["analysis_enabled"])
+                    self.assertTrue(json.loads(probe.stdout)["manual_only"])
+                    server.analysis_enabled = True
                     probe = subprocess.run(command, check=True, capture_output=True, text=True, timeout=15)
                     self.assertEqual(2, json.loads(probe.stdout)["approved_requests_remaining"])
                     self.assertEqual(2, server.budget.status()["approved_requests_remaining"])

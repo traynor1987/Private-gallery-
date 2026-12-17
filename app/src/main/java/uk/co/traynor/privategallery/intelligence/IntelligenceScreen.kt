@@ -416,8 +416,8 @@ private fun IntelligenceContent(
         val previous = if (includeContext) chat.takeLastWhile { it.cloud && it.providerChoice == choice }.map { it.question to it.answer } else emptyList()
         val payload = assistantConversationFollowUp(question.text, previous, ASSISTANT_QUESTION_LIMIT)
         val detail = if (payload == question.text)
-            "Only this question goes to ${provider.title} and OpenAI. Paid limits apply."
-        else "This question and the exact excerpts of recent exchanges with the selected provider below go to ${provider.title} and OpenAI. Paid limits apply."
+            "Only this question goes to ${provider.dataRecipients}. Paid limits apply."
+        else "This question and the exact excerpts of recent exchanges with the selected provider below go to ${provider.dataRecipients}. Paid limits apply."
         confirm("Send one question to ${provider.title}?", "$detail\n\n$payload", "Send question") {
             if (providers.choice() != choice) {
                 feedback = "The AI provider or connection changed. Review the question again."

@@ -74,7 +74,7 @@ internal fun StorageCloudAdvice(prompt: String, canUse: () -> Boolean) {
         PanicHomeAlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Send storage totals to ${choice.provider.title}?") },
-            text = { Text("One paid request sends the exact text below to ${choice.provider.title} and OpenAI. File names, paths, contents and the text you typed stay on this device.\n\n$prompt") },
+            text = { Text("One paid request sends the exact text below to ${choice.provider.dataRecipients}. File names, paths, contents and the text you typed stay on this device.\n\n$prompt") },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null

@@ -1,59 +1,81 @@
 # Build 106 production AI setup and verification
 
-## Nova Brain production
+## Nova Brain on the existing VPS
 
-The documented production origin is `https://brain.jamestraynor.co.uk`. A
-credential-free check on 16 December 2026 at 20:43 UK time returned HTTP 200 and
-`{"status":"ok"}` from `/health`. The public `/assistant/ask` returned an
-Nginx HTML 404. The repository version of
-[the Nginx site](../../scripts/cloud_teacher/nginx-brain.conf) already routes
-both paths to the same loopback deployment. Compare the active site and live
-container with the reviewed config before changing them. The 404 predates
-authentication and does not establish whether the private upstream is
-outdated, in staging, or configured for paid requests.
+The production origin is `https://brain.jamestraynor.co.uk`. The 17 December
+2026 public check found HTTP 200 and JSON at `/health`, and HTTP 404 and HTML
+at `/assistant/ask` before authentication. The checked-in NGINX site already
+allows both routes and proxies them to `127.0.0.1:8787`. The public result
+alone cannot distinguish a live proxy configuration from an older upstream.
 
-An authorised VPS administrator can compare local and public `/assistant/ask`
-on the existing service, preserving its token, original production allowance
-and state volume. A local 401 and public 404 isolate the proxy routing. A local
-404 points to an upstream that lacks the route. Use the existing
-[production repair procedure](../../scripts/cloud_teacher/PRODUCTION-TERMUX.md)
-over the approved SSH route. Verify locally before changing the live virtual
-host. Run the authenticated verifier after its live health and assistant
-status agree. No staging environment or preview allowance is required.
+1. Open Termux and reconnect using your saved Nova Brain SSH command or host
+   alias. The historical Termux deployment was documented as
+   `ssh ubuntu@79.137.32.206`. Use that entry only if it still matches your
+   existing trusted Termux host. Check the remembered server identity before
+   proceeding. This step uses your existing local SSH key.
+2. From the VPS, identify the running service and run the two read-only
+   route checks below. They need no token and make no paid request.
 
-## Independent OpenAI provider
+   ```bash
+   sudo docker ps --filter label=com.docker.compose.service=teacher \
+     --format '{{.Names}} {{.Image}} {{.Ports}}'
+   sudo nginx -t
+   curl -sS --max-time 10 -o /dev/null -w 'Local assistant: %{http_code}\n' \
+     http://127.0.0.1:8787/assistant/ask
+   curl -sS --max-time 10 -o /dev/null -w 'Public assistant: %{http_code}\n' \
+     https://brain.jamestraynor.co.uk/assistant/ask
+   ```
 
-1. Sign in to Cloudflare on an authorised machine and open the Build 106
-   checkout. Follow the [Worker and D1 commands](../../scripts/cloud_gateway_worker/DEPLOYMENT.md)
-   with spending disabled. Wrangler will print the Worker's HTTPS origin.
-2. At Wrangler's secret prompts, set a dedicated OpenAI project key and a
-   freshly generated Worker owner token. Keep the project key in Cloudflare.
-   Save the owner token in your password manager. Use a distinct token from
-   Nova Brain.
-3. Run the authenticated preflight using the Worker HTTPS origin and its
-   token file. Confirm health, authentication and a rejected unapproved
-   request. Configure the approved expiry, request allowance and both
-   spending limits. Redeploy the same Worker over the same D1 ledger.
-4. On NovaOS open the AI provider connection settings, select **OpenAI API
-   gateway**, and save the Worker HTTPS origin and the Worker owner token.
-   **Test connection** checks the connection and reported policy. The OpenAI
-   project key stays in Cloudflare.
-5. Run the [production synthetic checks](../../scripts/cloud_gateway_worker/DEPLOYMENT.md#build-106-production-verification)
-   against each provider separately. In Ask Nova, What's Up Nova Mode and
-   Guardian's **Analyse with Nova**, use **AI provider** to switch without
-   leaving the current conversation. Test OpenAI with Nova Brain unavailable.
-   Use fictional messages through the consent prompt to verify selected-message
-   analysis and a suggested reply. Confirm Local-only stays offline.
+3. If the local response is 401 and the public response is 404, correct the
+   `/assistant/ask` allowlist entry in the existing HTTPS site, validate with
+   `sudo nginx -t`, and reload. If the local response is also 404, check
+   the running image against the reviewed backend before changing NGINX.
+   If discovery shows a different project, port, mount, or server identity,
+   resolve that existing deployment first. Use the exact commands in the
+   [Termux repair runbook](../../scripts/cloud_teacher/PRODUCTION-TERMUX.md),
+   including saving the site configuration, verifying the existing SQLite
+   backup before a container upgrade, and keeping the current image for
+   rollback. Standard defaults are Compose project `nova-cloud-teacher`,
+   state volume `nova-cloud-teacher_state` and configuration directory
+   `/etc/nova-cloud-teacher`. Leave the existing approvals, keys and budget
+   ledger in place. Deploy on the existing funded host only if it meets the
+   runbook's supported OS requirement.
+4. From the reviewed checkout's `scripts/cloud_teacher` directory, run
+   `sudo python3 verify-assistant.py https://brain.jamestraynor.co.uk`.
+   It reads the existing owner-token file on the VPS and checks authentication
+   and consent rejection without spending. In NovaOS, select **Nova Brain
+   Server** and tap **Test assistant route**. Keep secrets in Termux, on the
+   VPS, and in NovaOS's secure connection screen.
 
-The historical `openai-gateway.jamestraynor.co.uk` hostname documented for
-the old Docker gateway did not connect during the public probe on 16 December.
-The Build 106 OpenAI route uses the independent Cloudflare Worker origin.
-The existing old gateway configuration can be retained as historical evidence.
+## Independent OpenAI Worker on Cloudflare
 
-## Acceptance evidence
+1. On a computer with Node.js, open the reviewed checkout and sign in to the
+   Cloudflare account with Wrangler. Create a dedicated D1 ledger and set its
+   returned ID in the local `wrangler.toml`. Keep `ANALYSIS_ENABLED = "false"`
+   and follow the [Worker commands](../../scripts/cloud_gateway_worker/DEPLOYMENT.md)
+   to apply migrations and deploy. Use the generated Worker HTTPS address.
+2. At Wrangler's private prompts, enter a fresh Worker owner token and a
+   dedicated OpenAI project key. Keep the project key within Cloudflare and
+   keep the owner token in your password manager. Nova Brain credentials and
+   the VPS are outside this deployment.
+3. Run the Worker verifier with `--gateway-preflight` while spending is
+   disabled. It checks the public Worker identity before it sends the owner
+   token. It then checks authenticated status, manual-only policy and consent
+   rejection. Apply the owner-approved finite allowance and use
+   `--require-gateway` for the second check.
+4. In NovaOS, select **OpenAI API gateway**, enter the Worker HTTPS address
+   and owner token, and tap **Test connection**. Android checks the Worker
+   identity before presenting the token and checks authenticated manual-only
+   policy before enabling cloud analysis. Use a separate Worker origin and
+   token from the Nova Brain production connection.
 
-Record the exact Android candidate SHA, provider, production origin, checks
-performed, request UUIDs and confirmed outcomes. Keep credentials, selected
-message contents and model outputs out of the public record. Successful
-authenticated status checks and simulated-provider tests verify contracts.
-Live, consented Android replies are required for provider acceptance.
+## Build 106 acceptance
+
+Record the Android candidate SHA, provider, production origin and check
+outcomes without private excerpts. On each provider, verify one fictional
+conversation and follow-up, a consented selected-message analysis, and a
+suggested reply. Confirm that the Worker works with Nova Brain unavailable,
+that provider switching keeps transcripts separate, and that Local-only stays
+offline. Verify the results in Ask Nova, What's Up Nova Mode and Guardian.
+The backend and Worker contract checks support this step. Production AI
+acceptance requires live, consented Android replies on both providers.

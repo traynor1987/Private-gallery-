@@ -226,7 +226,7 @@ internal fun WhatsUpNovaComposer(
             }
             if (consent != null) {
                 Text(if (onDevice) "Review these excerpts on this device?" else
-                    "Send the text below to ${provider.title} and OpenAI? One paid request may be used.",
+                    "Send the text below to ${provider.dataRecipients}? One paid request may be used.",
                     style = MaterialTheme.typography.bodySmall)
                 if (consent.omitted > 0) {
                     Text("${consent.omitted} messages are omitted because they are protected, unavailable or exceed the request limit.",

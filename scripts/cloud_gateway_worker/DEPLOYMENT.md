@@ -14,8 +14,8 @@ guidance calls for routing these requests through a backend.
 
 ## Deploy with spending disabled
 
-Run these commands from a reviewed checkout on a machine with current Node.js
-and access to your Cloudflare account. In the Cloudflare dashboard, enable
+Run these commands from a reviewed checkout on a machine with Node.js 22.19
+or later and access to your Cloudflare account. In the Cloudflare dashboard, enable
 `workers.dev` for the account if needed. The example uses the generated
 `workers.dev` HTTPS origin. A custom hostname is optional.
 
@@ -28,7 +28,9 @@ npx wrangler@4.173.1 d1 create nova-openai-gateway-ledger
 cp wrangler.example.toml wrangler.toml
 ```
 
-In the ignored local `wrangler.toml`, enter the database ID returned by D1
+For an existing Worker, keep its configuration and D1 binding and skip the
+database creation and template copy. In the ignored local `wrangler.toml`,
+enter the database ID returned by D1
 and keep `ANALYSIS_ENABLED = "false"`. The worker and database names are
 examples. If you change either name, keep the binding and commands aligned.
 Keep Workers observability and preview URLs disabled. The Worker and D1 ledger do not log or store message content. Cloudflare and
@@ -63,10 +65,11 @@ read -r -p 'Worker HTTPS origin: ' nova_gateway_origin
 read -r -s -p 'Gateway owner token: ' nova_gateway_token
 printf '\n'
 python3 ../cloud_teacher/verify-assistant.py "$nova_gateway_origin" \
-  --token-file <(printf '%s\n' "$nova_gateway_token")
+  --gateway-preflight --token-file <(printf '%s\n' "$nova_gateway_token")
 unset nova_gateway_token
 ```
 
+The preflight checks the Worker identity before sending its owner token.
 Expect authenticated assistant status, `analysis_enabled: false` and
 consent rejection. To enable paid traffic, edit the four allowance values in
 the local `wrangler.toml`: an ISO UTC expiry, a maximum request count, a
@@ -80,7 +83,8 @@ the UTC monthly allowance even after a month boundary. D1 stores UUIDs,
 timestamps, reservations and outcome labels.
 
 Set `ANALYSIS_ENABLED = "true"`, deploy to the same Worker and D1 binding,
-then repeat the verifier above with `--require-gateway`. Android should report
+then repeat the verifier above with `--require-gateway` in place of
+`--gateway-preflight`. Android should report
 the gateway authenticated and show its current request allowance. Select
 **OpenAI API gateway** in NovaOS and use **Test connection**, then send one
 owner-approved fictional question and one contextual fictional follow-up.

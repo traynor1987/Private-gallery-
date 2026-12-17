@@ -13,7 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from server import NoRedirect
 
 
-def verify(origin, token, *, require_gateway=False, live=False):
+def verify(origin, token, *, require_gateway=False, gateway_preflight=False, live=False):
     address = urlsplit(origin)
     loopback = address.scheme == "http" and address.hostname == "127.0.0.1"
     if ((address.scheme != "https" and not loopback) or not address.hostname or address.username is not None
@@ -21,6 +21,8 @@ def verify(origin, token, *, require_gateway=False, live=False):
         raise ValueError("Use the HTTPS Nova Brain origin or its local 127.0.0.1 staging port.")
     if live and loopback:
         raise ValueError("Live verification requires the public production HTTPS origin.")
+    if gateway_preflight and (require_gateway or live):
+        raise ValueError("The disabled Gateway preflight cannot require or send paid requests.")
     if not re.fullmatch(r"[A-Za-z0-9_.-]{32,256}", token) or token.startswith("sk-"):
         raise ValueError("Use the backend owner-token file.")
     opener = build_opener(ProxyHandler({}), NoRedirect())
@@ -45,7 +47,7 @@ def verify(origin, token, *, require_gateway=False, live=False):
                 payload = None
         return code, payload if isinstance(payload, dict) else {}
 
-    if require_gateway:
+    if require_gateway or gateway_preflight:
         code, health = probe(url=origin.rstrip("/") + "/health")
         if code != 200 or health != {"status": "ok", "service": "nova-openai-gateway"}:
             raise ValueError(f"Independent gateway health check returned HTTP {code} or an unexpected service.")
@@ -68,23 +70,30 @@ def verify(origin, token, *, require_gateway=False, live=False):
         "budget_reported": isinstance(status.get("budget"), dict),
         "consent_denied": True,
     }
-    if require_gateway:
-        budget = status.get("budget")
+    if require_gateway or gateway_preflight:
         policy = status.get("cloud_teacher")
-        if (result["staging"] or not result["analysis_enabled"] or not isinstance(policy, dict)
-                or policy.get("manual_only") is not True or policy.get("automatic_uploads") is not False
+        if (not isinstance(policy, dict) or policy.get("manual_only") is not True
+                or policy.get("automatic_uploads") is not False
                 or policy.get("automatic_analysis_enabled") is not False):
             raise ValueError("Gateway must have manually approved analysis and automatic uploads disabled.")
+        result["manual_only"] = True
+    if gateway_preflight and result["analysis_enabled"]:
+        raise ValueError("Disable paid analysis before the initial Gateway preflight.")
+    if require_gateway:
+        if result["staging"] or not result["analysis_enabled"]:
+            raise ValueError("Gateway must have approved paid analysis before the readiness check.")
+        budget = status.get("budget")
         if not isinstance(budget, dict) or budget.get("expired") is not False or budget.get("paid_requests_halted") is not False:
             raise ValueError("Gateway requires an active, unhalted budget ledger.")
         remaining_requests = budget.get("approved_requests_remaining")
         reserved = budget.get("request_reservation_micro_usd")
         remaining = budget.get("remaining_micro_usd")
+        monthly = budget.get("monthly_remaining_micro_usd")
         if (type(remaining_requests) is not int or remaining_requests < 1 or type(reserved) is not int
-                or reserved < 1 or type(remaining) is not int or remaining < reserved):
+                or reserved < 1 or type(remaining) is not int or remaining < reserved
+                or type(monthly) is not int or monthly < reserved):
             raise ValueError("Gateway budget cannot reserve an approved request.")
         result["approved_requests_remaining"] = remaining_requests
-        result["manual_only"] = True
     if live:
         result["live_synthetic_checks"] = run_live(probe, status)
     return result
@@ -163,13 +172,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origin", help="HTTPS assistant origin or HTTP loopback origin on the server")
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument("--require-gateway", action="store_true", help="Require funded manual-only gateway readiness")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--require-gateway", action="store_true", help="Require funded manual-only gateway readiness")
+    mode.add_argument("--gateway-preflight", action="store_true", help="Verify the independent gateway with spending disabled")
     parser.add_argument("--live-synthetic", action="store_true", help="Allow up to four paid requests using only fictional data")
     args = parser.parse_args()
-    config = "nova-openai-gateway" if args.require_gateway else "nova-cloud-teacher"
+    config = "nova-openai-gateway" if args.require_gateway or args.gateway_preflight else "nova-cloud-teacher"
     token_file = args.token_file or Path("/etc") / config / "secrets" / "owner-token"
     try:
-        result = verify(args.origin, token_file.read_text().strip(), require_gateway=args.require_gateway, live=args.live_synthetic)
+        result = verify(args.origin, token_file.read_text().strip(), require_gateway=args.require_gateway,
+                        gateway_preflight=args.gateway_preflight, live=args.live_synthetic)
     except (OSError, URLError, ValueError) as error:
         if type(error) is ValueError:
             print(error, file=sys.stderr)
