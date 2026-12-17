@@ -193,6 +193,7 @@ private fun IntelligenceContent(
     var chat by chatSession.history
     var saved by remember(workspace) { mutableStateOf<List<SavedConversation>?>(null) }
     var work by remember(workspace) { mutableStateOf<String?>(null) }
+    var goal by remember(workspace) { mutableStateOf<Result<String?>?>(null) }
     var insights by chatSession.showInsights
     var diagnostics by remember { mutableStateOf(false) }
     var retry by chatSession.retry
@@ -279,10 +280,16 @@ private fun IntelligenceContent(
             work = withContext(Dispatchers.IO) {
                 runCatching { checkNotNull(workspace).workSummary() }.getOrDefault("Work summary unavailable")
             }
+            goal = withContext(Dispatchers.IO) {
+                runCatching { checkNotNull(workspace).personalGoal() }
+            }
             agenda = withContext(Dispatchers.IO) {
                 runCatching { checkNotNull(workspace).agenda(today, today.plusDays(7), now.zone, includeOverdue = true) }
             }
-        } else agenda = null
+        } else {
+            agenda = null
+            goal = null
+        }
     }
     LaunchedEffect(workspace, privateAllowed) {
         if (!privateAllowed) {
@@ -606,6 +613,13 @@ private fun IntelligenceContent(
                         summary.events.firstOrNull()?.let { Text("Next event · $it") }
                         summary.tasks.firstOrNull()?.let { Text("Outstanding · $it") }
                         summary.reminders.firstOrNull()?.let { Text("Reminder · $it") }
+                    }
+                    if (privateAllowed) {
+                        goal?.fold(
+                            onSuccess = { Text(it?.let { "Personal goal · $it" } ?: "No personal goal set in Health & Mind") },
+                            onFailure = { Text("Personal goal unavailable") },
+                        )
+                        IntelligenceWeather()
                     }
                     if (premium) NovaPanelAction("Safe Notifications", Icons.Outlined.Notifications,
                         { navigate(IntelligenceDestination.NOTIFICATIONS) })

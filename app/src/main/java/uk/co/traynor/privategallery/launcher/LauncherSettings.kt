@@ -92,6 +92,7 @@ internal fun LauncherSettings(
     armLens: (() -> Unit)? = null,
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
+    var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
     val tap = navigationHaptic()
 
     fun goBack() {
@@ -169,6 +170,23 @@ internal fun LauncherSettings(
                         item {
                             LauncherToggle("Separate Fold layouts", state.separateDisplays) {
                                 actions.save(state.copy(separateDisplays = it))
+                            }
+                            if (!protectedBySanctuary) {
+                                Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Inner display setup", style = MaterialTheme.typography.titleMedium)
+                                    Text("Choose how to set up the unfolded Home.", style = MaterialTheme.typography.bodySmall)
+                                    FoldLayoutSetup.entries.forEach { setup ->
+                                        OutlinedButton(onClick = { foldSetup = setup }, modifier = Modifier.fillMaxWidth(),
+                                            enabled = state.setupInnerDisplay(setup) != null) {
+                                            Text(setup.label)
+                                        }
+                                    }
+                                    if (state.widgets.any { it.wide }) {
+                                        Text("Inner widgets are bound to their current layout. Edit the existing layout to keep them.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                             LauncherToggle("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
@@ -315,6 +333,19 @@ internal fun LauncherSettings(
                 }
             }
         }
+    }
+    if (!protectedBySanctuary) foldSetup?.let { setup ->
+        GuardianAlertDialog(
+            onDismissRequest = { foldSetup = null },
+            title = { Text("Replace inner Home layout?") },
+            text = { Text("${setup.description} This replaces existing inner pages and dock. Add inner widgets through Edit Home.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.setupInnerDisplay(setup)?.let { if (actions.save(it)) foldSetup = null }
+                }, enabled = state.setupInnerDisplay(setup) != null) { Text(setup.label) }
+            },
+            dismissButton = { TextButton(onClick = { foldSetup = null }) { Text("Cancel") } },
+        )
     }
     if (confirmDockReset && !protectedBySanctuary) {
         GuardianAlertDialog(

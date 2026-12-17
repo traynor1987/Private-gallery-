@@ -10,6 +10,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
+import uk.co.traynor.privategallery.novaos2.HealthRecordStore
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import org.json.JSONArray
@@ -176,6 +177,13 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
                 .take(4).map { IntelligenceDestination.CALENDAR to it.title }).toList()
         verify()
         return matches
+    }
+
+    fun personalGoal(): String? {
+        verify()
+        val goal = HealthRecordStore(space).read().goal.trim().takeIf(String::isNotEmpty)
+        verify()
+        return goal
     }
 
     /** No earnings, vehicle identifiers or third-party tracker data enter the assistant. */

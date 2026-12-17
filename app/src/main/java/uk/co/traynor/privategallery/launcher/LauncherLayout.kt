@@ -112,6 +112,12 @@ internal fun LauncherLayout.withSmartFolderTemplate(
     return withProjectedPages(nextPages)
 }
 
+internal enum class FoldLayoutSetup(val label: String, val description: String) {
+    COPY_COVER("Copy Cover", "Copy cover pages, folders, dock and icon positions."),
+    BLANK("Start blank", "Keep a Home page and the Nova workspace shortcut."),
+    TABLET("Arrange for inner display", "Fit cover shortcuts to the inner grid in page order."),
+}
+
 internal data class LauncherWidget(
     val id: Int,
     val provider: String,
@@ -194,6 +200,25 @@ internal data class NovaLauncherState(
             cover = layout, coverCleanupUndo = coverCleanupUndo.takeIf { cover.sameHomePages(layout) },
             coverCleanupCells = coverCleanupCells.takeIf { cover.sameHomePages(layout) }.orEmpty(),
         )
+
+    fun setupInnerDisplay(setup: FoldLayoutSetup): NovaLauncherState? {
+        if (homeOptions.layoutLocked || dockOptions.locked || widgets.any { it.wide }) return null
+        val layout = when (setup) {
+            FoldLayoutSetup.COPY_COVER -> cover
+            FoldLayoutSetup.BLANK -> LauncherLayout()
+            FoldLayoutSetup.TABLET -> {
+                val grid = appearance.gridFor(true)
+                val capacity = (grid.columns(true) * grid.rows).coerceAtMost(MAX_LAUNCHER_PAGE_ITEMS)
+                val pages = cover.pages.flatMap { it.chunked(capacity).ifEmpty { listOf(emptyList()) } }
+                if (pages.size > MAX_LAUNCHER_PAGES) return null
+                val start = cover.pages.take(cover.startPage).sumOf { page ->
+                    ((page.size + capacity - 1) / capacity).coerceAtLeast(1)
+                }
+                cover.copy(pages = pages, pageCells = emptyMap(), startPage = start)
+            }
+        }
+        return copy(separateDisplays = true, inner = layout, innerCleanupUndo = null, innerCleanupCells = emptyMap())
+    }
 
     fun withoutPage(wide: Boolean, page: Int): NovaLauncherState {
         val current = layout(wide)

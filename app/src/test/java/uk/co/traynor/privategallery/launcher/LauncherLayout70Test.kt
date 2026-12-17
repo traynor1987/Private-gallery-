@@ -24,6 +24,23 @@ class LauncherLayout70Test {
         assertEquals(edited.inner, shared.inner)
     }
 
+    @Test fun innerSetupKeepsCoverAndItsLiveWidgets() {
+        val cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App(phone))))
+        val widget = LauncherWidget(8, "com.example.clock/.Widget", wide = false)
+        val state = NovaLauncherState(separateDisplays = false, cover = cover, widgets = listOf(widget))
+        FoldLayoutSetup.entries.forEach { setup ->
+            val configured = checkNotNull(state.setupInnerDisplay(setup))
+            assertTrue(configured.separateDisplays)
+            assertEquals(cover, configured.cover)
+            assertEquals(listOf(widget), configured.widgets)
+            assertEquals(if (setup == FoldLayoutSetup.BLANK) emptyList() else cover.pages.flatten(),
+                configured.inner.pages.flatten())
+        }
+        assertEquals(null, state.copy(widgets = listOf(widget.copy(wide = true))).setupInnerDisplay(FoldLayoutSetup.BLANK))
+        assertEquals(null, state.copy(homeOptions = state.homeOptions.copy(layoutLocked = true))
+            .setupInnerDisplay(FoldLayoutSetup.COPY_COVER))
+    }
+
     @Test fun copyCurrentHomeNeverUsesTheCatalogueAsAnImportedLayout() {
         val state = launcherInitialState(
             LauncherStartingLayout.COPY_CURRENT, LauncherTemplate.MINIMAL, listOf(phone, browser, notes),

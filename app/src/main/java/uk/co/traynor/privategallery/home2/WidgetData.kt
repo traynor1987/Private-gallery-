@@ -41,8 +41,21 @@ class WidgetData(context:Context){
  fun add(profile:String,type:String,w:Int,h:Int,page:Int):Boolean{
   val spec=widgetSpecs.firstOrNull{it.type==type}?:return false;require(w to h in spec.sizes)
   val all=slots(profile);if(readBlocked)return false
+  if(all.size>=64){error="Widget limit reached. Remove a widget or add to a stack.";return false}
   val r=WidgetRules.firstFree(w,h,all.filter{it.page==page}.map{it.rect()})?:run{error="This page is full. Choose another Home page.";return false}
   return save(profile,all+WidgetSlot(java.util.UUID.randomUUID().toString(),page,r[0],r[1],w,h,listOf(WidgetItem(java.util.UUID.randomUUID().toString(),type))))
+ }
+ fun addToStack(profile: String, id: String, type: String, page: Int): Boolean {
+  val spec = widgetSpecs.firstOrNull { it.type == type } ?: return false
+  val slots = slots(profile)
+  if (readBlocked) return false
+  val target = slots.firstOrNull { it.id == id && it.page == page }
+  if (target == null || target.items.size >= 8 || (target.w to target.h) !in spec.sizes) {
+   error = "This stack is no longer available at the selected size."
+   return false
+  }
+  val item = WidgetItem(java.util.UUID.randomUUID().toString(), type)
+  return save(profile, slots.map { if (it.id == id) it.copy(items = it.items + item) else it })
  }
  fun place(profile:String,id:String,x:Int,y:Int,w:Int,h:Int,page:Int):Boolean{
   val all=slots(profile);val slot=all.firstOrNull{it.id==id}?:return false

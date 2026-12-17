@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.R
 
 private enum class DiscoverPage(val label: String) {
     NEW("What’s New"), UPCOMING("Upcoming"), GUIDES("Tutorials"), HISTORY("Version history"),
@@ -116,6 +117,15 @@ private fun readOwnerResults(text: String?): Map<Int, OwnerResult> {
 internal fun NovaDiscover(host: NovaSystemHost) {
     var page by rememberSaveable { mutableStateOf(DiscoverPage.NEW) }
     var guideQuery by rememberSaveable { mutableStateOf("") }
+    val resources = LocalContext.current.resources
+    // Packaged with the release and covered by the same APK signature as application code.
+    val roadmap = remember(resources) {
+        runCatching {
+            resources.openRawResource(R.raw.discover_roadmap).bufferedReader().use {
+                DiscoverRoadmap.decode(it.readText(), BuildConfig.VERSION_CODE)
+            }
+        }.getOrNull()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DiscoverPage.entries.forEach { candidate ->
@@ -139,11 +149,12 @@ internal fun NovaDiscover(host: NovaSystemHost) {
                         }
                     }
                     DiscoverPage.UPCOMING -> item {
-                        NovaSystemSection("Potential Build 107 features") {
-                            Text("Private Gallery refinement · Planned")
-                            Text("Hidden Space improvements · Planned")
-                            Text("Local photo intelligence · Planned")
-                            Text("The roadmap can change before release.")
+                        NovaSystemSection(roadmap?.let { "Planned for Build ${it.targetBuild}" } ?: "Roadmap") {
+                            if (roadmap == null) Text("Roadmap unavailable for this build.")
+                            else {
+                                roadmap.items.forEach { Text(it) }
+                                Text("Plans can change before release.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     DiscoverPage.GUIDES -> {
