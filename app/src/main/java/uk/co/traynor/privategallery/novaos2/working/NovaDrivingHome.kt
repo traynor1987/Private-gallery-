@@ -49,6 +49,8 @@ import uk.co.traynor.privategallery.novaos2.working.*
 
 private enum class ParkedAction { EXIT, LOCATION, OPEN_APP, WHATS_UP }
 
+private data class DisplayRoadLimit(val mph: Int, val source: String)
+
 private data class RoadExtract(val centre: WorkingRoadPoint, val until: Long, val roads: List<WorkingRoad>)
 
 private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
@@ -74,11 +76,13 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var roadLookup by remember { mutableStateOf(false) }
+    var speedBuddy by remember { mutableStateOf(false) }
     var confirmRoadLookup by remember { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 roadLookup = false
+                speedBuddy = false
                 confirmRoadLookup = false
             }
         }
@@ -102,6 +106,21 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     val moving = motion == true
     val stopped = motion == false
     val latestRoadFix = rememberUpdatedState(location.roadFix)
+    val buddyLimit by produceState<SpeedBuddyLimit?>(null, speedBuddy, foreground, lifecycle) {
+        value = null
+        if (!speedBuddy || !foreground) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                while (host.foregroundAllowed()) {
+                    value = withContext(Dispatchers.IO) { SpeedBuddyLiveLimit.read(context) }
+                    delay(1_000)
+                }
+            } finally {
+                value = null
+            }
+        }
+    }
+    val latestBuddyLimit = rememberUpdatedState(buddyLimit)
     val roadExtract by produceState<RoadExtract?>(null, roadLookup, foreground, lifecycle) {
         value = null
         if (!roadLookup || !foreground) return@produceState
@@ -114,7 +133,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                     val checkTime = SystemClock.elapsedRealtime()
                     val fix = latestRoadFix.value?.takeIf { it.current(checkTime) }
                     val current = value
-                    if (fix != null && hasWorkingLocation(context) && host.foregroundAllowed() && checkTime >= nextRequest &&
+                    if (latestBuddyLimit.value?.isCurrent(checkTime) != true && fix != null && hasWorkingLocation(context) && host.foregroundAllowed() && checkTime >= nextRequest &&
                         (current == null || fix.point.distanceFrom(current.centre) > 260 || checkTime >= current.until)) {
                         val centre = fix.point.lookupCentre()
                         nextRequest = checkTime + 30_000
@@ -139,13 +158,17 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
         }
     }
-    val candidateLimit = remember(now, roadLookup, foreground, location.roadFix, roadExtract) {
+    val candidateLimit = remember(now, roadLookup, speedBuddy, buddyLimit, foreground, location.roadFix, roadExtract) {
+        if (!foreground) return@remember null
+        if (speedBuddy) buddyLimit?.takeIf { it.isCurrent(now) }?.let {
+            return@remember DisplayRoadLimit(it.mph, "Speed Buddy")
+        }
         val fix = location.roadFix?.takeIf { it.current(now) } ?: return@remember null
         val extract = roadExtract?.takeIf { now < it.until && fix.point.distanceFrom(it.centre) <= 300 }
             ?: return@remember null
-        if (roadLookup && foreground && hasWorkingLocation(context)) matchWorkingRoadLimit(fix, extract.roads) else null
+        if (roadLookup && foreground && hasWorkingLocation(context)) matchWorkingRoadLimit(fix, extract.roads)?.let { DisplayRoadLimit(it, "Map") } else null
     }
-    var displayedLimit by remember(candidateLimit) { mutableStateOf<Int?>(null) }
+    var displayedLimit by remember(candidateLimit) { mutableStateOf<DisplayRoadLimit?>(null) }
     LaunchedEffect(candidateLimit) {
         if (candidateLimit != null) {
             delay(3_000)
@@ -153,7 +176,10 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
         }
     }
     LaunchedEffect(foreground, stopped) {
-        if (!foreground) roadLookup = false
+        if (!foreground) {
+            roadLookup = false
+            speedBuddy = false
+        }
         if (!foreground || !stopped) confirmRoadLookup = false
     }
     val media = remember(context) { ControlCentreMedia(context) }
@@ -287,7 +313,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                             Text(displayedStatus, style = MaterialTheme.typography.bodySmall)
                         }
                         val limitControl = Modifier.clickable(enabled = stopped && foreground,
-                            onClickLabel = "Online road limits", role = Role.Button) {
+                            onClickLabel = "Road limit sources", role = Role.Button) {
                             if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
                                 confirmRoadLookup = true
                             }
@@ -296,16 +322,16 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                             Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
                                 contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(displayedLimit?.toString() ?: "?", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                    Text(displayedLimit?.mph?.toString() ?: "?", fontSize = 32.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Text(when {
-                                displayedLimit != null -> "Map · mph"
+                                displayedLimit != null -> "${displayedLimit?.source} · mph"
                                 candidateLimit != null -> "Limit changing"
                                 else -> "Limit unknown"
                             }, style = MaterialTheme.typography.labelMedium)
                             if (roadLookup) Text("© OpenStreetMap", style = MaterialTheme.typography.labelSmall)
-                            else if (stopped) Text("Online limits", style = MaterialTheme.typography.labelSmall)
+                            else if (stopped) Text("Limit sources", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -411,20 +437,37 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
         }
     }
-    if (confirmRoadLookup && foreground && stopped) AlertDialog(
-        onDismissRequest = { confirmRoadLookup = false },
-        title = { Text("Online road limits") },
-        text = { Text("During this drive, the Overpass service at ovp.dresel.systems receives a rounded map area near your position. Map limits are estimates. Follow posted signs. Data © OpenStreetMap contributors, ODbL.") },
-        confirmButton = {
-            TextButton(onClick = {
-                if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
-                    roadLookup = !roadLookup
+    if (confirmRoadLookup && foreground && stopped) {
+        var enableBuddy by remember { mutableStateOf(speedBuddy) }
+        var enableMap by remember { mutableStateOf(roadLookup) }
+        AlertDialog(
+            onDismissRequest = { confirmRoadLookup = false },
+            title = { Text("Road limit sources") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(enableBuddy, { enableBuddy = it })
+                        Text("Read the current limit from Speed Buddy")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(enableMap, { enableMap = it })
+                        Text("Allow online map fallback")
+                    }
+                    Text("Speed Buddy shares the current limit from its active driving session. The map sends a rounded area to ovp.dresel.systems. Follow posted signs. Map data © OpenStreetMap contributors, ODbL.")
                 }
-                confirmRoadLookup = false
-            }) { Text(if (roadLookup) "Turn off" else "Allow for this drive") }
-        },
-        dismissButton = { TextButton(onClick = { confirmRoadLookup = false }) { Text("Cancel") } },
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
+                        speedBuddy = enableBuddy
+                        roadLookup = enableMap
+                    }
+                    confirmRoadLookup = false
+                }) { Text("Apply for this drive") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRoadLookup = false }) { Text("Cancel") } },
+        )
+    }
     parkedAction?.takeIf { foreground && !moving }?.let { action ->
         val courier = requestedApp?.takeIf { app -> action == ParkedAction.OPEN_APP &&
             WorkingShortcut.entries.any { slot -> slot.isCourier(app.packageName) } }

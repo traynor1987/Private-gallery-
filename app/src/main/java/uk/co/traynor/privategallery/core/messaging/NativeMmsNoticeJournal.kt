@@ -203,7 +203,8 @@ internal class NativeMmsNoticeJournal(
     ): Boolean = withState(canAccess) { state, keys ->
         val row = state.notices[key] ?: return@withState false
         if (row.state != NativeMmsNoticeState.RESPONSE_IN_FLIGHT || row.retainedKey != retainedKey ||
-            row.subscriptionId != receipt.subscriptionId) return@withState false
+            row.subscriptionId != receipt.subscriptionId ||
+            NativeMmsNotice.parse(row.pdu)?.let { receipt.matchesNotice(retainedKey, it) } != true) return@withState false
         val next = if (confirmed) NativeMmsNoticeState.RESPONSE_CONFIRMED else NativeMmsNoticeState.RESPONSE_REJECTED
         state.notices[key] = row.copy(state = next)
         save(state, keys.archive, canAccess)
@@ -216,7 +217,7 @@ internal class NativeMmsNoticeJournal(
         if (row.state != NativeMmsNoticeState.RETAINED || row.subscriptionId != receipt.subscriptionId ||
             row.retainedKey != retainedKey) return null
         return NativeMmsNotice.parse(row.pdu)?.takeIf {
-            now.stillAvailable(row.received, it.availableSeconds) && receipt.matchesResponseTransaction(it.transactionId)
+            now.stillAvailable(row.received, it.availableSeconds) && receipt.matchesNotice(retainedKey, it)
         }
     }
 

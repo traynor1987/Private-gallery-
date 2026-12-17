@@ -83,7 +83,7 @@ internal class NativeMmsCarrier(context: Context) {
         val subscriptionId = projection.subscriptionId
         val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
         if (notices.responseNotice(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed) == null) return null
-        val pdu = projection.prepareImmediateCarrierResponse() ?: return null
+        val pdu = projection.prepareCarrierResponse() ?: return null
         val lease = try {
             require(pdu.size <= maximum)
             NativeMmsStaging.send(app, pdu, allowed)

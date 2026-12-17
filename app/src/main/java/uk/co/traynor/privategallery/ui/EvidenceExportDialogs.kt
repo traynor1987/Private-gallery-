@@ -105,6 +105,7 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
  var password by remember(controller,source){mutableStateOf("")};var opened by remember(controller,source){mutableStateOf<EvidenceOpenedArchive?>(null)}
  var bitmap by remember(controller,source){mutableStateOf<Bitmap?>(null)};var page by remember(controller,source){mutableIntStateOf(0)};var pages by remember(controller,source){mutableIntStateOf(1)}
  var busy by remember(controller,source){mutableStateOf(false)};var message by remember(controller,source){mutableStateOf("")};var confirmPlain by remember(controller,source){mutableStateOf(false)};var confirmRecovery by remember(controller,source){mutableStateOf(false)}
+ var confirmCatalogue by remember(controller,source){mutableStateOf(false)}
  var running by remember(controller,source){mutableStateOf<Job?>(null)};val document=remember(controller,source){java.util.concurrent.atomic.AtomicReference<EvidenceDocumentIo?>(null)}
  fun clear(){password="";bitmap?.let(::wipeReportBitmap);bitmap=null;retireEvidenceArchive(opened);opened=null;document.get()?.close();document.set(null)}
  fun dismiss(){alive.set(false);running?.cancel();if(destination!=null&&!destinationCompleted.get())EvidenceDocumentIo.requestPartialCleanup(context,destination,source);clear();onClose()}
@@ -118,7 +119,7 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
  }
  if(!controller.current())return
  EvidencePage(onBack={dismiss()},sensitive=true) {
-  Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background){Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+  Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background){Column(Modifier.fillMaxSize().novaScene().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Row(Modifier.fillMaxWidth()){Text("Open encrypted evidence",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);EvidenceSecurityControls();TextButton(onClick={dismiss()}){Text("Close")}}
    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    val archive=opened
@@ -142,9 +143,12 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
     }
    }else {
     if(message.isNotEmpty()&&message!=archive.integritySummary)Text(message)
-    Text(archive.integritySummary,style=MaterialTheme.typography.bodySmall)
+    NovaFeaturePanel { Text(archive.integritySummary,style=MaterialTheme.typography.bodySmall) }
     bitmap?.let{Image(it.asImageBitmap(),"Authenticated evidence PDF report",Modifier.weight(1f).fillMaxWidth(),contentScale=ContentScale.Fit)}?:Text("Rendering protected report…",Modifier.weight(1f))
     FlowRow {TextButton(enabled=page>0&&!busy,onClick={page--}){Text("Previous page")};Text("${page+1} / $pages");TextButton(enabled=page+1<pages&&!busy,onClick={page++}){Text("Next page")}}
+    if(destination==null) {
+     TextButton(enabled=!busy,onClick={confirmCatalogue=true}){Text("Restore to Evidence Locker…")}
+    }
     if(destination==null || !encryptedRecovery) {
      TextButton(enabled=!busy,onClick={confirmPlain=true}){Text("Export readable plaintext ZIP…")}
     }
@@ -154,6 +158,30 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
    }
   }}
  }
+ if(confirmCatalogue)GalleryAlertDialog(
+  onDismissRequest={confirmCatalogue=false},
+  title={EvidenceDialogTitle("Restore archive records?")},
+  text={Text("Restore originals and their catalogue records to this unlocked vault. Existing records are preserved. A conflicting identity stops recovery. Archive hashes verify integrity and do not establish authenticity.")},
+  confirmButton={TextButton(onClick={
+   confirmCatalogue=false
+   val archive=opened?:return@TextButton
+   busy=true
+   running=scope.launch(start=CoroutineStart.UNDISPATCHED){
+    try {
+     withContext(Dispatchers.IO){
+      val operation=currentCoroutineContext()
+      archive.recoverCatalogue(controller.access){alive.get()&&operation.isActive}
+     }
+     if(controller.access.publishIfCurrent{message="Archive records are available in Evidence Locker."})controller.refresh()
+    }catch(cancelled:CancellationException){throw cancelled}
+    catch(_:Exception){
+     controller.access.publishIfCurrent{message="Recovery could not finish. Check for conflicts in this vault before retrying with the same archive."}
+    }finally{busy=false}
+   }
+  }){Text("Restore to this vault")}},
+  dismissButton={TextButton(onClick={confirmCatalogue=false}){Text("Cancel")}},
+  properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
+ )
  if(confirmRecovery)GalleryAlertDialog(
   onDismissRequest={confirmRecovery=false},
   title={EvidenceDialogTitle("Save encrypted recovery copy?")},

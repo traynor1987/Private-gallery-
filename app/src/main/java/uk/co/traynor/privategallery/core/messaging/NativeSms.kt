@@ -106,17 +106,21 @@ internal data class SmsPartIntents(val sent: PendingIntent, val delivered: Pendi
 internal data class NativeSmsSubmission(val rowId: Long, val partCount: Int)
 
 /**
- * Telephony provider adapter for a future complete default-messaging integration.
+ * Telephony provider adapter for authenticated default messaging.
  * Role qualification and inbound receivers stay outside this adapter.
  */
 internal class NativeSms(context: Context) {
     private val app = context.applicationContext
     private val resolver = app.contentResolver
 
-    fun hasRole(): Boolean = app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
-        app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+    fun hasRole(): Boolean = runCatching {
+        app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
+            app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true &&
+            (app.packageName != uk.co.traynor.privategallery.home2.NOVA_PACKAGE ||
+                Telephony.Sms.getDefaultSmsPackage(app) == app.packageName)
+    }.getOrDefault(false)
 
-    // Only the SMS pilot declares READ_PHONE_STATE. Verify both the role and grant before querying.
+    // Verify both the live role and Android grant before querying subscriptions.
     @SuppressLint("MissingPermission")
     fun activeSims(): List<NativeSmsSim> {
         checkAccess(Manifest.permission.READ_PHONE_STATE)

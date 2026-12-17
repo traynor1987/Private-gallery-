@@ -1443,7 +1443,7 @@ class GuardianInboxActivity : ComponentActivity() {
                                             }
                                             TextButton(onClick = ::openAndroidMessagingDefaults) { Text("Change default messaging app") }
                                         } else {
-                                            Text("Use Android’s chooser if you want to try native SMS and MMS on this test device.")
+                                            Text("Choose What’s Up in Android to receive SMS and review carrier MMS here. Android lets you switch back to your previous messaging app.")
                                             Button(onClick = ::requestNativeMessagingRole) { Text("Choose default messaging app") }
                                         }
                                     }

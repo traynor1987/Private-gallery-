@@ -58,6 +58,58 @@ class EvidenceArchive179Test {
    rejected{opened.writeEncryptedRecovery(ByteArrayOutputStream()){false}}
   }
  }
+ @Test fun authenticatedCatalogueRecoveryRestoresOriginalsAndIsIdempotentInBothVaults() {
+  for (owner in EvidenceCatalog.Owner.values()) {
+   val fixture = Fixture(owner)
+   val incident = EvidenceCatalog.Incident(UUID.randomUUID().toString(), "Recovered incident", 0, 0,
+    "", "", emptyList(), listOf(fixture.id), emptyList(), false, false, emptyList())
+   fixture.catalog = fixture.catalog.upsertIncident(incident, 2, "LINK")
+   val plan = fixture.plan().copy(incidentIds = listOf(incident.id()))
+   val output = ByteArrayOutputStream()
+   EvidenceArchive.write(plan, fixture.reader, password, output, context)
+   val root = File(context.cacheDir, "evidence-recovery-${UUID.randomUUID()}")
+   val isolated = object : android.content.ContextWrapper(context) {
+    override fun getApplicationContext(): android.content.Context = this
+    override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+    override fun getNoBackupFilesDir() = File(root, "no-backup").apply { mkdirs() }
+   }
+   val key = ByteArray(32) { 53 }
+   val session = if (owner == EvidenceCatalog.Owner.HIDDEN) {
+    uk.co.traynor.privategallery.core.hidden.HiddenSession { android.os.SystemClock.elapsedRealtime() }
+     .also { assertTrue(it.complete(it.beginAuthentication(), key.copyOf())) }
+   } else null
+   val access = if (session == null) EvidenceAccess.primary(isolated, key, { key }, { true }, { key.copyOf() }, Any())
+    else EvidenceAccess.hidden(isolated, session) { true }
+   try {
+    EvidenceArchive.open(isolated, owner, output.toByteArray().inputStream(), password) { true }.use { archive ->
+     rejected { archive.recoverCatalogue(access) { false } }
+     assertTrue(access.store.read().evidence().isEmpty())
+     assertTrue(access.sources.list().isEmpty())
+     val restored = archive.recoverCatalogue(access) { true }
+     assertEquals(fixture.record, restored.evidence().single())
+     assertEquals(fixture.catalog.incidents(), restored.incidents())
+     assertEquals("RECOVER_ENCRYPTED_ARCHIVE", restored.audit().single().action())
+     access.reader().readVerified(fixture.source) { original, input ->
+      assertEquals(fixture.source, original.item.id)
+      assertArrayEquals(fixture.bytes, input.readBytes())
+     }
+     assertEquals(restored.audit(), archive.recoverCatalogue(access) { true }.audit())
+     assertEquals(1, access.sources.list().size)
+     val edited = access.store.update { it.upsertEvidence(
+      EvidenceController.annotated(fixture.record, "Live correction", "", "", emptyList(), emptyList()),
+      3, "EDIT") }
+     rejected { archive.recoverCatalogue(access) { true } }
+     assertEquals(edited.evidence(), access.store.read().evidence())
+     assertEquals(1, access.sources.list().size)
+    }
+   } finally {
+    access.close()
+    session?.lock()
+    key.fill(0)
+    root.deleteRecursively()
+   }
+  }
+ }
  @Test fun wrongPasswordLateTagTruncateHeaderAndForeignOwnerNeverReturnReport(){
   val f=Fixture();val out=ByteArrayOutputStream();EvidenceArchive.write(f.plan(),f.reader,password,out,context);val bytes=out.toByteArray()
   rejected{EvidenceArchive.open(context,f.owner,ByteArrayInputStream(bytes),"wrong password long enough".toCharArray()){true}}

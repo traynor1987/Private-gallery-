@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
 import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -378,12 +379,14 @@ internal fun LauncherSettings(
 
 @Composable
 private fun LauncherHomeRecovery() {
-    Text("Android Home recovery", style = MaterialTheme.typography.titleSmall)
-    Text(
-        "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    NovaFeaturePanel {
+        Text("Android Home recovery", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private data class LauncherFolderEdit(val index: Int?, val value: LauncherItem.Folder?)
@@ -494,7 +497,8 @@ internal fun LauncherLayoutEditor(
                                 .testTag("launcher-home-preview-$index"),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, if (index == page) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.outlineVariant)) {
-                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize())
+                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize()
+                                    .novaPanel(emphasis = index == page, shape = MaterialTheme.shapes.medium))
                             }
                             Text(if (index == layout.startPage) "Home" else "Page ${index + 1}", style = MaterialTheme.typography.labelMedium)
                         }
@@ -503,7 +507,8 @@ internal fun LauncherLayoutEditor(
                         onClick = { onEdit(layout.copy(pages = layout.pages + listOf(emptyList()))); onPage(layout.pages.size) },
                         modifier = Modifier.width(76.dp).height(110.dp).testTag("launcher-home-add-page"),
                     ) {
-                        Box(Modifier.fillMaxSize().padding(5.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().novaPanel(shape = MaterialTheme.shapes.medium).padding(5.dp),
+                            contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("+", style = MaterialTheme.typography.titleLarge)
                                 Text("Add page", style = MaterialTheme.typography.labelMedium)

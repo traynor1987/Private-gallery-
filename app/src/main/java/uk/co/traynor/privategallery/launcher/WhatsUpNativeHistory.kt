@@ -155,7 +155,11 @@ internal fun WhatsUpNativeHistory(
                 IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from native history") }
                 Text("Native SMS and MMS history", style = MaterialTheme.typography.titleLarge)
             }
-            issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            issue?.let { message ->
+                NovaFeaturePanel(Modifier.padding(vertical = 8.dp)) {
+                    Text(message, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
             val pending = review
             LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val selected = thread
@@ -168,9 +172,16 @@ internal fun WhatsUpNativeHistory(
                     }
                 } else if (selected == null) {
                     val available = threads
-                    item { Text("Recent Android conversations. Open one to review its messages.") }
-                    if (available == null && issue == null) item { Text("Reading Android conversation metadata…") }
-                    if (available?.isEmpty() == true) item { Text("Android has no SMS or MMS conversations available.") }
+                    item {
+                        NovaFeaturePanel {
+                            Text("Android conversations", style = MaterialTheme.typography.titleMedium)
+                            Text(when {
+                                available == null -> "Reading Android conversation metadata…"
+                                available.isEmpty() -> "Android has no SMS or MMS conversations available."
+                                else -> "Choose a conversation to review its messages."
+                            }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     items(notices, key = { "notice-${it.second.key}" }) { entry ->
                         val notice = entry.second
                         val retrievable = notice.state in setOf(NativeMmsNoticeState.READY, NativeMmsNoticeState.CLAIMED) && notice.activeWindow

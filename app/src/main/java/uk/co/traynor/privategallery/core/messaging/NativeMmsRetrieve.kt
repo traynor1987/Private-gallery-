@@ -50,7 +50,10 @@ internal fun decodeNativeMmsRetrieve(data: ByteArray, maximumPduBytes: Int): Nat
 
 private fun MmsPduReader.retrieve(): NativeMmsRetrieve {
     require(octet() == 0x8c && octet() == 0x84) // X-Mms-Message-Type: M-Retrieve.conf
-    val transaction = if (peek() == 0x98) { octet(); identifier(120) } else null
+    val transaction = if (peek() == 0x98) {
+        octet()
+        identifier(120).also { require(nativeMmsTransactionToken.matches(it)) }
+    } else null
     require(octet() == 0x8d && octet() in 0x90..0x93)
     val seen = mutableSetOf<Int>()
     val to = mutableListOf<String>()
