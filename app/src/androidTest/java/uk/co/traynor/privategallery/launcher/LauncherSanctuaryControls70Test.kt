@@ -5,7 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,7 +84,11 @@ class LauncherSanctuaryControls70Test {
         compose.setContent {
             CompositionLocalProvider(LocalNovaPremium provides true) {
                 Surface(Modifier.fillMaxSize()) {
-                    Box(Modifier.padding(16.dp)) { LauncherSanctuaryStatusCard(status) { opened++ } }
+                    // The standalone fixture has no launcher header or insets.
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+                        contentAlignment = Alignment.Center) {
+                        LauncherSanctuaryStatusCard(status, expanded = true) { opened++ }
+                    }
                 }
             }
         }
