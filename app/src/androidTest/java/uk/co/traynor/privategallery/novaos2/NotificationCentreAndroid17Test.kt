@@ -9,7 +9,6 @@ import android.media.session.PlaybackState
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.UserManager
-import android.service.notification.StatusBarNotification
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
@@ -172,23 +171,23 @@ class NotificationCentreAndroid17Test {
     }
 
     @Test fun coverContentProjectionExcludesMessagesAndPrivateBodies() {
-        fun notice(
+        fun project(
             pkg: String, visibility: Int, category: String, public: Notification? = null,
-        ): StatusBarNotification = StatusBarNotification(pkg, pkg, 1, null, 1000, 15000,
-            Notification.Builder(context, "fixture").setVisibility(visibility).setCategory(category)
+        ): CentreAndroidNotice? {
+            val notice = Notification.Builder(context, "fixture").setVisibility(visibility).setCategory(category)
                 .setContentTitle("Fixture title").setContentText("Protected fixture body")
-                .setPublicVersion(public).build(), Process.myUserHandle(), null, 1L)
-        fun project(notice: StatusBarNotification) =
-            centreAndroidNotice(notice, context.packageName, "sms.fixture") { "Fixture app" }
-        assertNull(project(notice("example.alerts", Notification.VISIBILITY_SECRET, Notification.CATEGORY_STATUS)))
-        assertNull(project(notice("example.alerts", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_MESSAGE)))
-        assertNull(project(notice("sms.fixture", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_STATUS)))
-        assertNull(project(notice("com.whatsapp", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_STATUS)))
-        val privateNotice = notice("example.alerts", Notification.VISIBILITY_PRIVATE, Notification.CATEGORY_STATUS)
-        assertEquals(CentreAndroidNotice("Fixture app", null, null), project(privateNotice))
+                .setPublicVersion(public).build()
+            return centreAndroidNotice(notice, pkg, context.packageName, "sms.fixture") { "Fixture app" }
+        }
+        assertNull(project("example.alerts", Notification.VISIBILITY_SECRET, Notification.CATEGORY_STATUS))
+        assertNull(project("example.alerts", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_MESSAGE))
+        assertNull(project("sms.fixture", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_STATUS))
+        assertNull(project("com.whatsapp", Notification.VISIBILITY_PUBLIC, Notification.CATEGORY_STATUS))
+        assertEquals(CentreAndroidNotice("Fixture app", null, null),
+            project("example.alerts", Notification.VISIBILITY_PRIVATE, Notification.CATEGORY_STATUS))
         val public = Notification.Builder(context, "fixture").setContentTitle("Public status").build()
         assertEquals(CentreAndroidNotice("Fixture app", "Public status", null),
-            project(notice("example.alerts", Notification.VISIBILITY_PRIVATE, Notification.CATEGORY_STATUS, public)))
+            project("example.alerts", Notification.VISIBILITY_PRIVATE, Notification.CATEGORY_STATUS, public))
     }
 
     @Test fun innerActiveSessionShowsArtworkAndSendsSupportedMediaCommands() = withListener {

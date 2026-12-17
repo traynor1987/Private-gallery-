@@ -399,3 +399,31 @@ The tested source and the delivered APK source `9374275e` differ only in
 the Test Edition CI workflow and verifier. This is an emulator
 replacement-storage rehearsal. The installed Build 105 to Test Edition
 rehearsal and coexistence check on the owner’s Fold are still pending.
+
+## Build 107 Wave E carry-forward
+
+Owner intake on 17 December 2026. Schedule Private Camera 2.0 and the separate Hidden Space Safety Camera for Build 107 Wave E. Both extend the encrypted media work. Record them here while Build 106 continues through its existing security corrections and certification process. Camera implementation and physical acceptance are pending.
+
+### Private Camera 2.0
+
+- Refresh the existing Private Camera in Primary Space and Hidden Space using Samsung Camera as a usability reference and NovaOS’s own visual design. Use an immersive preview, swipeable Photo and Video modes, a large circular shutter and compact camera controls. Keep existing capture and settings functionality.
+- Show flash, timer, aspect ratio, front and rear camera switching, supported modes and genuine optical or digital zoom only when the active camera and mode support them. Provide tap-to-focus and exposure adjustment where supported.
+- Place a private gallery thumbnail inside the authenticated camera session. Save directly to the encrypted gallery belonging to that session. Lay out the preview and controls for both the cover and inner Fold displays.
+
+### Hidden Space Safety Camera and emergency exit
+
+- Add a separate Safety Camera card available exclusively within authenticated Hidden Space. Provide a minimal dark capture screen with adjustable brightness, a compact preview, clear recording status, large photo and video controls, and minimal motion.
+- Provide an optional owner-configured calculator combination. The calculator behaves as a fully functional calculator. The combination initiates the existing Hidden Space PIN challenge and opens Safety Camera only after successful authentication. Keep the camera and microphone inactive on the calculator and all exit destinations.
+- Provide an optional three-finger Panic Exit gesture. Show the protected lock transition immediately, stop capture, finalise the recording safely, secure the result in encrypted Hidden storage, complete the Hidden Space lock, then hand off to the owner’s selected destination.
+- Store the selected destination and any website URL inside authenticated Hidden Space settings. Supported destinations are Nova Home, a fully functional Nova Calculator, a genuine owner-selected website and the Android lock screen. The calculator and website use their ordinary interactive functionality independently of the camera.
+- Preserve original capture timestamps and evidence integrity. Verify encrypted storage before releasing recoverable capture data. Recover interrupted recordings where the container permits, with recovery accessible only from authenticated Hidden Space.
+- Keep Android camera and microphone permissions and indicators visible as required by Android. Keep private capture evidence out of Device Gallery, notifications, system search and Recents previews. Keep the normal Private Camera available separately in both spaces.
+
+### Wave E acceptance
+
+| Area | Verify on both Fold displays |
+| --- | --- |
+| Private Camera | Confirm mode and capability accuracy, focus, exposure, zoom, switching, permissions, thumbnail protection and encrypted photo and video capture in each space. |
+| Safety Camera entry | Verify the Hidden-only card and calculator combination, an ordinary calculator session with camera and microphone inactive, failed/cancelled PIN attempts and successful authenticated capture. |
+| Emergency exit | While recording, trigger Panic Exit and check the lock transition, media finalisation, encrypted storage and each configured destination. Verify functional calculator and website destinations and authentication on returning to Hidden Space. |
+| Interrupted recording and privacy | Interrupt a recording, verify recoverable media and original timestamps, inspect decrypted integrity within the authenticated space and verify isolation from Primary, Device Gallery, notifications, system search and Recents. |

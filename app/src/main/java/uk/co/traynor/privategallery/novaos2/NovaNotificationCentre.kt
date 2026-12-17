@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.Context
 import android.provider.Settings
 import android.provider.Telephony
-import android.service.notification.StatusBarNotification
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -73,10 +72,9 @@ private fun CharSequence.sanitized(limit: Int): String =
 
 /** Only explicitly public status content reaches the launcher. Android owns actions and dismissal. */
 internal fun centreAndroidNotice(
-    notice: StatusBarNotification, localPackage: String, smsPackage: String?, appLabel: () -> String,
+    notification: Notification, sourcePackage: String, localPackage: String, smsPackage: String?, appLabel: () -> String,
 ): CentreAndroidNotice? {
-    val notification = notice.notification
-    if (notice.packageName in setOf(localPackage, smsPackage, GUARDIAN_WHATSAPP, GUARDIAN_MESSENGER) ||
+    if (sourcePackage in setOf(localPackage, smsPackage, GUARDIAN_WHATSAPP, GUARDIAN_MESSENGER) ||
         notification.visibility == Notification.VISIBILITY_SECRET ||
         notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
         notification.category in setOf(Notification.CATEGORY_MESSAGE, Notification.CATEGORY_EMAIL,
@@ -99,7 +97,7 @@ private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, p
     val packages = context.packageManager
     val android = active.orEmpty().asSequence().sortedByDescending { it.postTime }.mapNotNull { notice ->
         runCatching {
-            centreAndroidNotice(notice, context.packageName, sms) {
+            centreAndroidNotice(notice.notification, notice.packageName, context.packageName, sms) {
                 runCatching { packages.getApplicationLabel(packages.getApplicationInfo(notice.packageName, 0)).toString() }
                     .getOrDefault("Android app")
             }
