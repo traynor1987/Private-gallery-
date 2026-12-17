@@ -24,8 +24,6 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/caches/modules-2/metadata-2.*
-          restore-keys: |
-            novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
           key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
           restore-keys: |
             novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
