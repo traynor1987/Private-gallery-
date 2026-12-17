@@ -225,6 +225,31 @@ class DesktopModeUiTest {
         } finally { config.clear() }
     }
 
+    @Test fun innerDesktopPlacesShortcutInANonAdjacentCellWithoutChangingTaskbar() {
+        val config = NovaSystemConfig(compose.activity, "desktop-mode")
+        config.clear()
+        val first = LauncherApp("example.desktop/.First", "example.desktop", "First")
+        val second = LauncherApp("example.desktop/.Second", "example.desktop", "Second")
+        val initial = DesktopSettings()
+        config.write(initial.update(initial.current.pin(first.component).pin(second.component)).encode())
+        val host = desktopHost(true, apps = listOf(first, second)) {}
+        try {
+            compose.setContent { MaterialTheme { NovaDesktopHome(host) {} } }
+            val shortcut = compose.onNodeWithTag("desktop-shortcut-${first.component}")
+            compose.waitUntil(10_000) { shortcut.isDisplayed() }
+            shortcut.performTouchInput { longClick() }
+            compose.onNodeWithText("Move to position").performClick()
+            compose.onNodeWithTag("desktop-cell-11").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) {
+                DesktopSettings.decode(config.read()).current.expandedCells[first.component] == 11
+            }
+            val layout = DesktopSettings.decode(config.read()).current
+            assertEquals(listOf(first.component, second.component), layout.pins)
+            assertTrue(layout.coverCells.isEmpty())
+            compose.onNodeWithTag("desktop-shortcut-${first.component}").assertIsDisplayed()
+        } finally { config.clear() }
+    }
+
     private fun desktopHost(
         wide: Boolean,
         apps: List<LauncherApp> = emptyList(),

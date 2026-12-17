@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,10 +133,10 @@ internal fun LauncherThemesStudio(
             Text(if (showSystemAppearance) "Hide system appearance" else "System appearance")
         }
         if (showSystemAppearance) uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
-        LauncherOptions("Appearance preset", LauncherLook.entries, draft.studio.look, {
+        LauncherThemeGallery(draft, previewApps) {
             draft = it.preset(draft)
             notice = null
-        })
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!inner, onClick = { previewSelection = false }, label = { Text("Cover preview") })
             FilterChip(inner, onClick = { previewSelection = true }, label = { Text("Inner preview") })
@@ -258,6 +263,49 @@ internal fun LauncherThemesStudio(
             preview()
             HorizontalDivider()
             editor()
+        }
+    }
+}
+
+@Composable
+private fun LauncherThemeGallery(
+    draft: LauncherAppearance,
+    previewApps: List<LauncherApp>,
+    onChoose: (LauncherLook) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Text("Appearance presets", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (look in LauncherLook.entries) {
+            val selected = look == draft.studio.look
+            val preset = look.preset(draft)
+            Surface(
+                modifier = Modifier.weight(1f).testTag("theme-gallery-${look.name}")
+                    .selectable(selected, role = Role.RadioButton, onClick = { onChoose(look) }),
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
+                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+            ) {
+                Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(12.dp))) {
+                        val background = when (preset.wallpaper) {
+                            LauncherWallpaper.OCEAN -> "Aurora"
+                            LauncherWallpaper.PLUM -> "Dusk"
+                            else -> "Midnight"
+                        }
+                        WallpaperSurface(Wallpaper(builtin = background), context.filesDir, Modifier.matchParentSize())
+                        LauncherStudioTheme(preset) {
+                            Row(Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                previewApps.take(2).forEach { app -> LauncherArtworkIcon(app, preset, Modifier.size(19.dp)) }
+                            }
+                        }
+                    }
+                    Text(look.label, Modifier.padding(horizontal = 2.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }

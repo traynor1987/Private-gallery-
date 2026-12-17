@@ -294,6 +294,28 @@ class WhatsUpConversationsTest {
         assertEquals(setOf(first.id, second.id, alias.id), ambiguous.messages.map { it.id }.toSet())
     }
 
+    @Test fun equallyProtectedRepostPrefersVerifiedAccountWithoutOpeningAHeldCopy() {
+        val person = main.copy(conversation = "person-key:repeat")
+        val verified = row("verified", 1, GuardianInboxSection.HISTORY, person).copy(
+            assessment = GuardianAssessment.UNCERTAIN,
+            assessmentReason = GuardianAssessmentReason.INSUFFICIENT_CONTEXT,
+            captureAccount = "MAIN_WHATSAPP",
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)),
+            whatsUpRepost = "matching-stored-fields",
+        )
+        val olderFormat = verified.copy(id = "legacy", arrivedAt = 10,
+            conversation = person.copy(conversation = "shortcut:repeat"), captureAccount = null)
+        val merged = whatsUpConversationEntries(listOf(olderFormat, verified), true).single()
+        assertEquals(setOf(verified.id, olderFormat.id), merged.sourceIds)
+        assertEquals(listOf(verified.id), merged.messages.map { it.id })
+        assertEquals(setOf(verified.id), merged.openedIds(merged.trustKeys, emptySet()))
+        val heldLegacy = olderFormat.copy(section = GuardianInboxSection.PROTECTED, whatsUpHeld = true)
+        val protected = whatsUpConversationEntries(listOf(verified, heldLegacy), true).single()
+        assertEquals(listOf(heldLegacy.id), protected.messages.map { it.id })
+        assertTrue(protected.openedIds(protected.trustKeys, emptySet()).isEmpty())
+        assertFalse(protected.messages.single().mayOpenInWhatsUpThread())
+    }
+
     @Test fun authenticatedThreadVisibilityExcludesMandatoryRestrictionsAndInferredAccounts() {
         val person = main.copy(conversation = "person-key:fixture")
         val direct = row("old", 1, GuardianInboxSection.HISTORY, person).copy(

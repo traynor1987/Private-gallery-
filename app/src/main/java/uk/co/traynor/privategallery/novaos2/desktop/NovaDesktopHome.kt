@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -98,6 +97,7 @@ internal fun DesktopSurface(
     var workspaces by remember { mutableStateOf(false) }
     var placement by remember { mutableStateOf(false) }
     var shortcutMenu by remember(preset) { mutableStateOf<String?>(null) }
+    var movingShortcut by remember(preset, host.wide) { mutableStateOf<String?>(null) }
     fun open(app: LauncherApp) {
         start = false
         onOpen(app)
@@ -107,7 +107,9 @@ internal fun DesktopSurface(
         start = false
         onSave(settings.copy(preset = next))
     }
-    BackHandler(enabled = start) { start = false }
+    BackHandler(enabled = start || movingShortcut != null) {
+        if (movingShortcut != null) movingShortcut = null else start = false
+    }
     Box(Modifier.fillMaxSize().testTag("desktop-workspace").focusRequester(focus).onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyUp || !host.foregroundAllowed()) return@onPreviewKeyEvent false
         when {
@@ -128,17 +130,55 @@ internal fun DesktopSurface(
         }
         WallpaperSurface(Wallpaper(builtin = wallpaper), context.filesDir, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .23f)).safeDrawingPadding().imePadding()) {
+            val movingApp = shortcuts.firstOrNull { it.component == movingShortcut }
+            if (movingApp != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Choose a position for ${movingApp.label}", Modifier.weight(1f), color = Color.White)
+                    TextButton(onClick = { movingShortcut = null }) { Text("Cancel") }
+                }
+            }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val columns = if (host.wide) 6 else 3
+                val byComponent = shortcuts.associateBy(LauncherApp::component)
+                val occupied = layout.occupiedCells(byComponent.keys.toList(), host.wide)
+                val lastCell = occupied.keys.maxOrNull() ?: 0
+                val rows = maxOf(2, ((maxHeight - 24.dp) / 100.dp).toInt(), lastCell / columns + 1)
+                val cellCount = (rows * columns).coerceAtMost(DESKTOP_MAX_CELLS)
+                val sourceCell = occupied.entries.firstOrNull { it.value == movingApp?.component }?.key
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(92.dp),
-                    modifier = Modifier.widthIn(max = if (maxWidth >= 640.dp) 330.dp else maxWidth).fillMaxHeight(),
-                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(shortcuts, key = LauncherApp::component) { app ->
+                    items(cellCount) { cell ->
+                        val app = occupied[cell]?.let(byComponent::get)
+                        if (movingApp != null && sourceCell != null) {
+                            val allowed = !busy && cell != sourceCell &&
+                                (app == null || canPlaceDesktopShortcut(app.component))
+                            OutlinedButton(
+                                modifier = Modifier.padding(2.dp).height(96.dp).testTag("desktop-cell-$cell"),
+                                enabled = allowed,
+                                onClick = {
+                                    if (host.foregroundAllowed()) {
+                                        onSave(settings.update(layout.moveShortcut(
+                                            movingApp.component, cell, occupied, host.wide)))
+                                        movingShortcut = null
+                                    }
+                                },
+                                contentPadding = PaddingValues(4.dp),
+                            ) {
+                                Text(app?.label ?: "Empty", maxLines = 2, color = Color.White)
+                            }
+                            return@items
+                        }
+                        if (app == null) {
+                            Spacer(Modifier.height(96.dp))
+                            return@items
+                        }
                         val pinned = layout.pins.indexOf(app.component)
                         val visibleOrder = pins.indexOf(app)
-                        Box {
-                            Column(Modifier.clip(RoundedCornerShape(12.dp))
+                        Box(Modifier.height(96.dp)) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .testTag("desktop-shortcut-${app.component}")
                                 .combinedClickable(onClick = { open(app) }, onLongClick = {
                                     if (!busy && host.foregroundAllowed()) shortcutMenu = app.component
@@ -150,6 +190,12 @@ internal fun DesktopSurface(
                             }
                             DropdownMenu(expanded = shortcutMenu == app.component,
                                 onDismissRequest = { shortcutMenu = null }) {
+                                if (canPlaceDesktopShortcut(app.component)) {
+                                    DropdownMenuItem(enabled = !busy, text = { Text("Move to position") }, onClick = {
+                                        shortcutMenu = null
+                                        if (host.foregroundAllowed()) movingShortcut = app.component
+                                    })
+                                }
                                 if (pinned >= 0) {
                                     listOf(visibleOrder - 1 to "Move earlier", visibleOrder + 1 to "Move later")
                                         .forEach { (target, label) ->
