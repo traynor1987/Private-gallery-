@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,8 +38,8 @@ import uk.co.traynor.privategallery.ui.novaPanel
 @Composable
 internal fun WidgetCentre(data: PreviewData, widgets: WidgetData, page: Int, onBack: () -> Unit) {
     val profile = data.state.current
-    var query by rememberSaveable(profile) { mutableStateOf("") }
-    var selectedPage by rememberSaveable(profile, page) { mutableIntStateOf(page) }
+    var query by remember(profile) { mutableStateOf("") }
+    var selectedPage by remember(profile, page) { mutableIntStateOf(page) }
     val target = selectedPage.coerceIn(data.profile.pages.indices)
     val slots = widgets.slots(profile).filter { it.page == target }
     val matches = widgetSpecs.filter {
@@ -73,7 +72,7 @@ internal fun WidgetCentre(data: PreviewData, widgets: WidgetData, page: Int, onB
 
 @Composable
 private fun WidgetCentreCard(spec: WidgetSpec, slots: List<WidgetSlot>, add: (Pair<Int, Int>) -> Unit, stack: (String) -> Unit) {
-    var selectedSize by rememberSaveable { mutableIntStateOf(0) }
+    var selectedSize by remember { mutableIntStateOf(0) }
     var choosingStack by remember { mutableStateOf(false) }
     val size = spec.sizes[selectedSize]
     val compatible = slots.filter { (it.w to it.h) == size && it.items.size < 8 }
