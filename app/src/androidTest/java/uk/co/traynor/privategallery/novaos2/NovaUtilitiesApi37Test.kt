@@ -460,8 +460,10 @@ class NovaUtilitiesApi37Test {
     @Test fun innerDiscoverShowsTheProvisionalWaveERoadmap() {
         showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
         compose.onNodeWithText("Upcoming").performClick()
-        compose.onNodeWithText("Potential Build 107 features").assertIsDisplayed()
-        compose.onNodeWithText("Private Gallery refinement · Planned").assertIsDisplayed()
+        compose.onNodeWithText("Planned for Build 107").assertIsDisplayed()
+        compose.onNodeWithText("Private Gallery refinement").assertIsDisplayed()
+        compose.onNodeWithText("Private Camera and Safety Camera").assertIsDisplayed()
+        compose.onNodeWithText("Shared Permissions & Access").assertIsDisplayed()
         captureNovaSystem("discover-upcoming-inner")
     }
 
