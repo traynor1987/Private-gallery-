@@ -161,7 +161,45 @@ def enter_recovery_key(node, key):
         raise RuntimeError('Synthetic recovery key input failed') from None
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 
+def recovery_setup_has_transfer_controls(root):
+    return any(has(root, text) for text in (
+        'Copy Recovery Key', 'Paste Recovery Key', 'Save Recovery Key File',
+        'Hide Recovery Key', 'Reveal Recovery Key', 'Confirm recovery key',
+    ))
+
+def complete_recovery_setup_with_clipboard(root):
+    # Search upward first if a previous observation started lower in setup.
+    for _ in range(12):
+        if action_nodes(root, 'Copy Recovery Key'):
+            break
+        scroll(root, reverse=True)
+        root = tree()
+    click(root, 'Copy Recovery Key')
+    click(reveal_action('Paste Recovery Key'), 'Paste Recovery Key')
+
+    for _ in range(12):
+        root = tree()
+        checkbox = recovery_checkbox(root)
+        if checkbox is not None:
+            if checkbox.get('checked') != 'true':
+                tap(checkbox)
+            break
+        scroll(root)
+    else:
+        raise RuntimeError('Could not observe recovery acknowledgement')
+
+    root = reveal_action('Continue')
+    click(root, 'Continue')
+    rejection = 'Recovery key could not be confirmed. Check the saved key and try again.'
+    result = wait_for(lambda page: has(page, rejection) or any(has(page, title) for title in (
+        'Use biometrics?', 'Primary Space', 'Enter NovaOS', 'Settings', 'Open apps',
+    )), 'completed recovery confirmation')
+    require(not has(result, rejection), 'NovaOS rejected the pasted synthetic recovery key')
+
 def complete_recovery_setup(root):
+    if recovery_setup_has_transfer_controls(root):
+        complete_recovery_setup_with_clipboard(root)
+        return
     keys = [re.sub(r'\s', '', s) for s in labels(root) if re.fullmatch(r'[A-Za-z0-9_\- ]{43,60}', s)]
     keys = {key for key in keys if re.fullmatch(r'[A-Za-z0-9_-]{43}', key)}
     require(len(keys) == 1, 'Synthetic recovery key was not visible')
@@ -202,7 +240,7 @@ def open_updates(allow_setup):
             enter(inputs[0], PIN)
             enter(fields(tree())[1], PIN)
             click(tree(), 'Create PIN')
-        elif has(root, 'Re-enter your saved recovery key'):
+        elif recovery_setup_has_transfer_controls(root) or has(root, 'Re-enter your saved recovery key'):
             require(allow_setup, 'Unexpected recovery setup after upgrade')
             complete_recovery_setup(root)
         elif has(root, 'Enter NovaOS'):

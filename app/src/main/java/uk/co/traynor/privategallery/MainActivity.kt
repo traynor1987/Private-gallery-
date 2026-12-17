@@ -826,6 +826,7 @@ class MainActivity : FragmentActivity() {
     /** A dialog taking focus is still our foreground UI; Recents is not an owned window. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        recoverySetupWindowFocused = hasFocus
         if(hasFocus) {
             recoveryClipboard.retryClear()
             leavingForeground = false
@@ -1173,13 +1174,15 @@ class MainActivity : FragmentActivity() {
         set(value) { retained.key = value }
     /** Held only while the user is being shown the newly-created offline secret. */
     private var pendingRecoveryKey: CharArray? = null
+    private var recoverySetupWindowFocused by mutableStateOf(false)
     private val recoveryClipboard by lazy {
         RecoverySetupClipboard(checkNotNull(getSystemService(android.content.ClipboardManager::class.java)))
     }
     internal val recoverySetupDocument get() = retained.recoverySetupTransfer.document
 
     internal fun canUseRecoverySetup(): Boolean =
-        route == Route.RECOVERY_KEY_SETUP && activityResumed && window.decorView.hasWindowFocus() &&
+        route == Route.RECOVERY_KEY_SETUP && activityResumed && recoverySetupWindowFocused &&
+            window.decorView.hasWindowFocus() &&
             !hideContent && !retained.hidden.selected && session.isUnlocked && pendingRecoveryKey != null
 
     internal fun copyPendingRecoveryKey() {
@@ -5130,7 +5133,6 @@ private fun RecoveryKeySetup(recoveryKey: String, onFinish: (CharArray) -> Resul
     var error by remember(recoveryKey) { mutableStateOf<String?>(null) }
     val document = host?.recoverySetupDocument
     val active = host?.canUseRecoverySetup() == true
-    val focus = host?.privacyWindowRevision
 
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -5143,7 +5145,7 @@ private fun RecoveryKeySetup(recoveryKey: String, onFinish: (CharArray) -> Resul
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(host, document, active, focus) {
+    LaunchedEffect(host, document, active) {
         if (host != null && document != null && active) {
             try {
                 val imported = host.useRecoverySetupDocument(document)

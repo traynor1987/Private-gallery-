@@ -17,6 +17,11 @@ to the production app's saved state.
    installed and leave your current Android Home app selected.
 3. Open **NovaOS Test Edition** and select **Open Test Workspace**. Create a
    Test Edition PIN. A separate PIN keeps test and everyday access distinct.
+   On **Recovery key**, choose **Copy Recovery Key** then **Paste Recovery Key**,
+   or choose **Save Recovery Key File** then **Import Recovery Key File**.
+   Keep the plaintext file somewhere secure. Android may lock NovaOS while the
+   file picker is open. Use the Test Edition PIN if prompted when you return.
+   Acknowledge that you stored the key securely and select **Continue**.
 
 ## Back up production and rehearse restoration
 
