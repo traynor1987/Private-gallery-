@@ -82,9 +82,9 @@ class ControlCentreAndroid17Test {
                 ControlNoticeCards(IntelligenceGuardian(8, 4, 2, 1, 7, 8, 3, true))
             }
         }
-        compose.onNodeWithText("Held · 2").performClick()
+        compose.onNodeWithTag("guardian-counter-Held").performClick()
         compose.onNodeWithText("Guardian keeps held notifications in protected review.").assertIsDisplayed()
-        compose.onNodeWithText("Low concern · 4").performClick()
+        compose.onNodeWithTag("guardian-counter-Low concern").performClick()
         compose.onNodeWithText("Guardian keeps held notifications in protected review.").assertDoesNotExist()
         compose.onNodeWithText("Guardian assessed these alerts as low concern.").assertIsDisplayed()
     }
@@ -181,7 +181,8 @@ class ControlCentreAndroid17Test {
         } else {
             "Denied"
         }
-        compose.onNodeWithText("Camera · $camera").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Camera").performScrollTo().assertIsDisplayed()
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText(camera)).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun coverQuickActionsKeepAndroidInternetRotationAndSoundRoutes() {

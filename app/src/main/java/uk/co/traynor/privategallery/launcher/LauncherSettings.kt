@@ -210,7 +210,8 @@ internal fun LauncherSettings(
                     }
 
                     LauncherSettingsCategory.GESTURES -> item {
-                        LauncherOptions("Home gesture", LauncherGesture.entries, state.workspaceGesture, {
+                        LauncherOptions("Workspace shortcut gesture", listOf(LauncherGesture.NONE, LauncherGesture.DOUBLE_TAP),
+                            state.workspaceGesture.workspaceShortcutGesture(), {
                             actions.save(state.copy(workspaceGesture = it))
                         })
                         Text("Swipe down on a Home page or a Nova panel title for Nova Notification Centre. The top edge stays with Android.",

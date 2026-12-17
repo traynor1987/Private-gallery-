@@ -10,6 +10,8 @@ internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
 
     add(NovaSystemFeature(NovaSystemId.CONTROL, "Control Centre", "Device controls and safe notification status.") { NovaControlCentre(it) })
 
+    add(NovaSystemFeature(NovaSystemId.NOTIFICATIONS, "Notification Centre", "Android alerts, What’s Up and Guardian protection.") { NovaNotificationCentre(it) })
+
     add(NovaSystemFeature(NovaSystemId.LOCK, "Lock Screen Studio", "Preview styles and choose a supported lock wallpaper.") { NovaLockScreenStudio(it) })
 
     add(NovaSystemFeature(NovaSystemId.DESKTOP, "Desktop Mode", "Arrange app shortcuts and workspace panels.") { NovaDesktopMode(it) })

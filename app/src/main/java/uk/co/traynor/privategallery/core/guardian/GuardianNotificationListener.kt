@@ -680,7 +680,15 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         }
         private var synthetic: SyntheticTest? = null
         private var externalAttempt: ExternalAttempt? = null
-        private var connectedListener: GuardianNotificationListener? = null
+        @Volatile private var connectedListener: GuardianNotificationListener? = null
+
+        /** Read-only active view for the foreground notification centre. */
+        internal fun centreNotifications(context: Context): List<StatusBarNotification>? {
+            val listener = connectedListener?.takeIf { hasAccess(context) } ?: return null
+            return runCatching {
+                listener.activeNotifications.filter { it.user == Process.myUserHandle() }
+            }.getOrNull()?.takeIf { connectedListener === listener && hasAccess(context) }
+        }
 
         internal fun recheckMainNotifications(context: Context, reconcile: Boolean = false): String {
             val listener = connectedListener?.takeIf { hasAccess(context) }

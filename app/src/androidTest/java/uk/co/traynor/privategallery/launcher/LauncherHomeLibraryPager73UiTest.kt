@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.captureNovaSystem
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
@@ -309,17 +310,22 @@ class LauncherHomeLibraryPager73UiTest {
     @Test fun coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation() {
         state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS)
         val launched = mutableListOf<String>()
-        showLauncher(actions.copy(launchApp = { launched += it }))
-        val header = compose.onNodeWithTag("launcher-notification-gesture")
-        header.performTouchInput {
+        compose.setContent {
+            NovaLauncherScreen(state, apps, emptyList(), emptyMap(), true, false,
+                actions.copy(launchApp = { launched += it }),
+                novaSystems = LauncherNovaSystemsActions(
+                    foregroundAllowed = { true }, launch = { false }, openCoreApp = { false },
+                    openSystemSettings = { false }, openUpdates = { false },
+                ))
+        }
+        compose.onNodeWithTag("launcher-notification-gesture").performTouchInput {
             swipe(Offset(width * .4f, height * .2f), Offset(width * .4f, height + 160f), durationMillis = 260)
         }
-        compose.runOnIdle {
-            assertEquals(listOf(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(compose.activity.packageName).component), launched)
-        }
+        compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         pager.performTouchInput { swipeRight() }
         compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(1, launched.size) }
+        compose.runOnIdle { assertTrue(launched.isEmpty()) }
     }
 
     @Test fun coverNovaLensArmsFromGesturesAndDismissesOnRelease() = verifyNovaLens("cover", 0)

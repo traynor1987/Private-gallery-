@@ -82,6 +82,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import uk.co.traynor.privategallery.intelligence.IntelligenceApp
 import uk.co.traynor.privategallery.intelligence.IntelligenceConversation
 import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
+import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.NovaDesktopHome
@@ -142,22 +143,10 @@ internal fun NovaLauncherScreen(
                 apps.filter { decisions.forLauncherApp(it)?.canLaunch == true } else apps
             LauncherSetup(state, eligible, decisions, actions, isDefaultHome, outsideProtection, launcherProtected)
         } else {
-            val context = LocalContext.current
-            val openCentre: (() -> Unit)? = if (state.workspaceGesture == LauncherGesture.NOTIFICATIONS &&
-                !launcherProtected && sanctuaryStatus == null) {
-                {
-                    if (LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
-                        uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)) {
-                        actions.launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(context.packageName).component)
-                    }
-                }
-            } else null
-            CompositionLocalProvider(LocalNotificationSwipe provides openCentre) {
-                LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
-                    launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
-                    showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
-                    updateWelcome, acknowledgeUpdateWelcome)
-            }
+            LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
+                launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
+                showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
+                updateWelcome, acknowledgeUpdateWelcome)
         }
     }
 }
@@ -250,8 +239,21 @@ private fun LauncherRuntime(
         return true
     }
     fun closeSystems() {
-        if (systemPage == null) surface = systemsReturn else systemPage = null
+        if (systemPage == null || (systemPage == NovaSystemId.NOTIFICATIONS && systemsReturn == LauncherSurface.HOME)) {
+            surface = systemsReturn
+            systemPage = null
+        } else systemPage = null
     }
+    val openNotifications: (() -> Unit)? = if (showSystems && sanctuaryStatus == null &&
+        environment == LauncherEnvironment.NORMAL && systemPage != NovaSystemId.NOTIFICATIONS
+    ) {
+        {
+            if (LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL &&
+                intelligencePrivateAllowed(guardianContext)) {
+                openSystems(NovaSystemId.NOTIFICATIONS)
+            }
+        }
+    } else null
     if (updateWelcome != null && surface == LauncherSurface.HOME && showSystems &&
         !intelligenceSelectedAcrossDisplays && !coverGuardian && !innerGuardian && sanctuaryStatus == null &&
         environment == LauncherEnvironment.NORMAL && novaSystems?.foregroundAllowed() == true
@@ -554,6 +556,7 @@ private fun LauncherRuntime(
             }
         }
 
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
@@ -921,6 +924,7 @@ private fun LauncherRuntime(
                     app?.let { decisions.forLauncherApp(it)?.canLaunch == false } == true)
             }
         }
+        }
     }
 }
 
@@ -1011,7 +1015,10 @@ internal fun LauncherHome(
     val appearance = state.appearance
     val accent = launcherAccent(appearance)
     val context = LocalContext.current
-    val activeGesture by rememberUpdatedState(state.workspaceGesture)
+    val notificationsAvailable = LocalNotificationSwipe.current != null
+    val activeGesture by rememberUpdatedState(
+        if (notificationsAvailable) state.workspaceGesture.workspaceShortcutGesture() else state.workspaceGesture,
+    )
     val openWorkspace by rememberUpdatedState(actions.openWorkspace)
     val openDrawer by rememberUpdatedState(onDrawer)
     val editLayout by rememberUpdatedState(onEdit)
@@ -1320,17 +1327,8 @@ private fun LauncherHeader(
 ) {
     var menu by remember { mutableStateOf(false) }
     val notificationSwipe = notificationGestureEnabled && !menu && LocalNotificationSwipe.current != null
-    val openControls by rememberUpdatedState(onControlCentre)
     val swipe = if (notificationSwipe) Modifier.testTag("launcher-notification-gesture").novaNotificationSwipe()
-    else if (onControlCentre == null) Modifier else Modifier.testTag("launcher-control-gesture").pointerInput(Unit) {
-        val threshold = 36.dp.toPx()
-        var offset = 0f
-        detectVerticalDragGestures(
-            onDragStart = { offset = 0f },
-            onDragEnd = { if (offset >= threshold) openControls?.invoke() },
-            onVerticalDrag = { change, distance -> change.consume(); offset += distance },
-        )
-    }
+        else Modifier
     Row(Modifier.fillMaxWidth().then(swipe), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = actions.openWorkspace) {
             Image(painterResource(R.drawable.nova_identity), "Open NovaOS workspace", Modifier.size(28.dp))

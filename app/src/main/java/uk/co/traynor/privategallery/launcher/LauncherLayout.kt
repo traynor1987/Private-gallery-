@@ -14,6 +14,11 @@ internal enum class LauncherDrawerOrientation { VERTICAL, HORIZONTAL }
 internal enum class LauncherSearchPlacement { HOME, DRAWER, BOTH }
 internal enum class LauncherSort { NAME, FAVOURITES, FREQUENT }
 internal enum class LauncherGesture { NONE, SWIPE_DOWN, DOUBLE_TAP, NOTIFICATIONS }
+
+internal fun LauncherGesture.workspaceShortcutGesture(): LauncherGesture = when (this) {
+    LauncherGesture.SWIPE_DOWN, LauncherGesture.DOUBLE_TAP -> LauncherGesture.DOUBLE_TAP
+    LauncherGesture.NONE, LauncherGesture.NOTIFICATIONS -> LauncherGesture.NONE
+}
 internal enum class LauncherTemplate { MINIMAL, CLASSIC, PRODUCTIVITY, GAMING }
 internal enum class LauncherStartingLayout { COPY_CURRENT, START_FRESH, TEMPLATE }
 

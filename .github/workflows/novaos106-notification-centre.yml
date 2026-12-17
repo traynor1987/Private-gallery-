@@ -1,0 +1,62 @@
+name: NovaOS Build 106 Notification Centre
+
+on:
+  push:
+    branches: [development/novaos-build106, development/novaos-build106-test-edition]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: "github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 notifications:')"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+          restore-keys: |
+            novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Prepare Android 17 and Gradle
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+      - name: Build the launcher and run focused privacy and configuration tests
+        run: |
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
+            :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest \
+            --tests '*.ControlCentreLayoutTest' --tests '*.GuardianAlertPrivacyTest' --tests '*.WhatsUpConversationsTest' \
+            --no-daemon --console=plain
+      - name: Prepare the API 37 emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Verify routing, privacy and a real media session at both Fold viewport widths
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash scripts/verify_build106_notification_centre.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: novaos-build106-notification-centre-evidence
+          path: |
+            app/build/notification-centre-evidence
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 14
