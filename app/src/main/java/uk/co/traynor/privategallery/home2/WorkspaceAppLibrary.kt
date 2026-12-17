@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.ui.novaPanel
@@ -114,6 +118,7 @@ internal fun workspaceLibraryItems(
         val title = when (app.id) {
             "photos" -> "Device Gallery"
             "vault" -> if (hidden) "Hidden Gallery" else "Private Gallery"
+            "settings" -> "Home layout tools"
             else -> app.name.removeSuffix(" · Beta")
         }
         WorkspaceAppItem(app.id, title,
@@ -173,6 +178,7 @@ internal fun WorkspaceAppLibrary(
     onOptions: (String) -> Unit,
     onCreateFolder: () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
     Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().padding(horizontal = 16.dp)
         .testTag("workspace-app-library"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -184,6 +190,8 @@ internal fun WorkspaceAppLibrary(
         OutlinedTextField(
             value = query, onValueChange = { onQueryChange(it.take(120)) }, enabled = active,
             modifier = Modifier.fillMaxWidth().testTag("workspace-app-search"), singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
             shape = RoundedCornerShape(18.dp), label = { Text("Search apps and folders") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = if (query.isBlank()) null else ({
