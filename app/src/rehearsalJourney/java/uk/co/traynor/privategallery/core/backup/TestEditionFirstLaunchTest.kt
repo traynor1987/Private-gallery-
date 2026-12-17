@@ -8,6 +8,15 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.ParcelFileDescriptor
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
+import uk.co.traynor.privategallery.core.hidden.HiddenCredentialStore
+import uk.co.traynor.privategallery.core.hidden.HiddenRepository
+import uk.co.traynor.privategallery.core.hidden.HiddenSession
+import java.io.ByteArrayOutputStream
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
@@ -143,6 +152,10 @@ class TestEditionFirstLaunchTest {
                     compose.onNodeWithText("Space settings").performScrollTo().performClick()
                     compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
                     compose.onNodeWithText("After 5 minutes").performScrollTo().performClick()
+                    compose.onNodeWithTag("workspace-tab-home").performClick()
+                    verifyModernWorkspace()
+                    compose.onNodeWithContentDescription("Open Settings").performClick()
+                    compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
                     compose.onNodeWithText("Nova Backup · portable backup and restore").performScrollTo().performClick()
                     compose.onNodeWithText("Restore").performScrollTo().performClick()
                     selectDocument(fixtureName)
@@ -164,6 +177,8 @@ class TestEditionFirstLaunchTest {
                     destination.withBackupSource(restored.id, { false }) { _, input ->
                         assertArrayEquals(payload.encodeToByteArray(), input.readBytes())
                     }
+                    compose.onNodeWithText("Close").performClick()
+                    verifyGalleryTransfer(context, destination, pin)
                 } finally {
                     destinationKey.fill(0)
                 }
@@ -172,6 +187,167 @@ class TestEditionFirstLaunchTest {
             resolver.delete(document, null, null)
             sourceRoot.deleteRecursively()
         }
+    }
+
+    private fun verifyModernWorkspace() {
+        val tabs = compose.onAllNodesWithTag("workspace-navigation")
+        tabs.assertCountEquals(1)
+        compose.onNodeWithText("Primary Gallery").assertDoesNotExist()
+        compose.onNodeWithText("Hidden Gallery").assertDoesNotExist()
+        compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
+        val search = compose.onNodeWithTag("workspace-app-search")
+        search.performTextInput("calcu")
+        compose.onNodeWithTag("workspace-app-nova-calculator").performClick()
+        compose.onNodeWithTag("calculator").assertIsDisplayed()
+        tabs.assertCountEquals(1)
+        compose.onAllNodesWithTag("nova-navigation").assertCountEquals(0)
+        compose.onNodeWithTag("workspace-tab-home").performClick()
+
+        compose.onNodeWithContentDescription("Open Settings").performClick()
+        tabs.assertCountEquals(1)
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        val legacy = compose.onNodeWithTag("workspace-layout-LEGACY")
+        val modern = compose.onNodeWithTag("workspace-layout-MODERN")
+        legacy.performScrollTo().performClick().assertIsSelected()
+        modern.performScrollTo().performClick().assertIsSelected()
+        val dark = compose.onNodeWithTag("workspace-tone-DARK")
+        dark.performScrollTo().performClick().assertIsSelected()
+        back()
+        compose.onNodeWithText("Privacy & Security").assertExists()
+        back()
+        compose.onNodeWithText("Space settings").performScrollTo().performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        dark.performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("workspace-tab-home").performClick()
+
+        // Exercise the same authenticated layout in a wider Android viewport.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun resize(value: String) {
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("wm size $value"))
+                .use { it.readBytes() }
+        }
+        try {
+            resize("1800x1920")
+            compose.waitUntil(20_000) { instrumentation.targetContext.resources.configuration.screenWidthDp >= 640 }
+            compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
+            compose.onNodeWithTag("workspace-app-library").assertIsDisplayed()
+            tabs.assertCountEquals(1)
+            compose.onNodeWithTag("workspace-tab-home").performClick()
+        } finally {
+            resize("reset")
+        }
+        compose.waitUntil(20_000) { hasTextNow("Primary Space") }
+    }
+
+    private fun verifyGalleryTransfer(context: Context, primary: AndroidVaultRepository, primaryPin: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO).forEach {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it)
+        }
+        val image = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.CYAN)
+        val photo = try {
+            ByteArrayOutputStream().use { output ->
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally { image.recycle() }
+        val movie = instrumentation.context.assets.open("valid.mp4").use { it.readBytes() }
+        val files = listOf(
+            MediaFixture("Workspace-photo.png", "image/png", MediaStore.Images.Media.EXTERNAL_CONTENT_URI, photo),
+            MediaFixture("Workspace-video.mp4", "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, movie),
+        )
+        val resolver = context.contentResolver
+        val media = mutableListOf<Uri>()
+        try {
+            files.forEach { fixture ->
+                val item = checkNotNull(resolver.insert(fixture.collection, ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fixture.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, fixture.mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }))
+                media += item
+                checkNotNull(resolver.openOutputStream(item)).use { it.write(fixture.bytes) }
+                assertEquals(1, resolver.update(item, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null))
+            }
+            compose.onNodeWithTag("workspace-tab-home").performClick()
+            compose.onNodeWithText("Device Gallery").performScrollTo().performClick()
+            if (compose.onAllNodesWithText("Allow Gallery access").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithText("Allow Gallery access").performClick()
+            }
+            selectMedia(files)
+            compose.onNodeWithText("Copy to Vault").performClick()
+            compose.waitUntil(30_000) { primary.items().count { item -> files.any { it.name == item.displayName } } == 2 }
+            files.zip(media).forEach { (fixture, uri) ->
+                assertArrayEquals(fixture.bytes, checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+            }
+            compose.onNodeWithTag("workspace-tab-home").performClick()
+
+            compose.onNodeWithContentDescription("Open Settings").performClick()
+            compose.onNodeWithText("Updates & About").performScrollTo().performClick()
+            val installed = compose.onNodeWithTag("settings-installed-version")
+            repeat(5) { installed.performScrollTo().performClick() }
+            compose.onNodeWithTag("settings-about-version").performScrollTo().performClick()
+            repeat(4) { installed.performScrollTo().performClick() }
+            val hiddenPin = "769315"
+            val hiddenFields = compose.onAllNodes(hasSetTextAction())
+            hiddenFields.assertCountEquals(2)
+            hiddenFields[0].performTextInput(hiddenPin)
+            hiddenFields[1].performTextInput(hiddenPin)
+            compose.onNodeWithText("Create Hidden").performScrollTo().performClick()
+            compose.waitUntil(20_000) { hasTextNow("Hidden Gallery") }
+
+            compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
+            val search = compose.onNodeWithTag("workspace-app-search")
+            search.performTextInput("NovaOS Labs")
+            compose.onNodeWithText("No apps match your search.").assertIsDisplayed()
+            search.performTextReplacement("Primary Gallery")
+            compose.onNodeWithTag("workspace-app-workspace-primary-gallery").performClick()
+            compose.waitUntil(20_000) { hasTextNow("Enter NovaOS") || hasTextNow("Enter passcode") }
+            if (hasTextNow("Enter NovaOS")) compose.onNodeWithTag("enter-novaos").performClick()
+            primaryPin.forEach { compose.onNodeWithText(it.toString()).performClick() }
+            compose.onNodeWithText("Unlock").performScrollTo().performClick()
+            compose.waitUntil(20_000) { hasTextNow("Primary Gallery") }
+            selectMedia(files)
+            compose.onNodeWithText("Move to Hidden").performClick()
+            compose.onNodeWithText("Move 2 selected items?").assertIsDisplayed()
+            compose.onAllNodesWithText("Move to Hidden").onLast().performClick()
+            compose.waitUntil(30_000) {
+                primary.recentlyDeleted().count { item -> files.any { it.name == item.displayName } } == 2
+            }
+            val independent = HiddenSession(SystemClock::elapsedRealtime)
+            try {
+                assertTrue(independent.complete(independent.beginAuthentication(),
+                    HiddenCredentialStore(context).unlock(hiddenPin.toCharArray())))
+                val destination = HiddenRepository(context, independent)
+                files.forEach { fixture ->
+                    val item = destination.items().single { it.displayName == fixture.name }
+                    destination.verify(item.id)
+                    val decoded = destination.read(item.id)
+                    try { assertArrayEquals(fixture.bytes, decoded) } finally { decoded.fill(0) }
+                }
+            } finally { independent.lock() }
+            compose.onNodeWithTag("workspace-tab-home").performClick()
+            compose.onNodeWithText("Panic Exit").performScrollTo().performClick()
+            compose.waitUntil(20_000) { hasTextNow("Enter NovaOS") }
+            compose.onNodeWithTag("workspace-navigation").assertDoesNotExist()
+        } finally {
+            media.forEach { resolver.delete(it, null, null) }
+        }
+    }
+
+    private data class MediaFixture(val name: String, val mime: String, val collection: Uri, val bytes: ByteArray)
+
+    private fun selectMedia(files: List<MediaFixture>) {
+        files.forEach { media ->
+            compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription(media.name).fetchSemanticsNodes().isNotEmpty() }
+        }
+        compose.onNodeWithContentDescription(files.first().name).performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        compose.onNodeWithContentDescription(files.last().name).performClick()
+    }
+
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     }
 
     private fun writeFixture(

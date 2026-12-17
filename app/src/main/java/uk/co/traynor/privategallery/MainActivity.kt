@@ -2,6 +2,22 @@ package uk.co.traynor.privategallery
 
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.home2.LocalWorkspaceNavigation
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceTheme
+import uk.co.traynor.privategallery.home2.WorkspaceNavigation
+import uk.co.traynor.privategallery.home2.WorkspaceTab
+import uk.co.traynor.privategallery.home2.WorkspacePremiumAction
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+
 import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
 import uk.co.traynor.privategallery.intelligence.IntelligenceConversation
 import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
@@ -120,7 +136,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,7 +144,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
@@ -160,7 +174,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.OutlinedButton
 import java.io.File
 import java.text.DateFormat
@@ -1242,6 +1255,10 @@ class MainActivity : FragmentActivity() {
     private var pendingSourceDeletion: List<Uri> = emptyList()
     private var phoneMoveBusy = false
     private var phoneMoveStatus by mutableStateOf("")
+
+    internal fun phoneGalleryTransferFeedback(message: String) {
+        if (activityResumed && route == Route.GALLERY && !hideContent) phoneMoveStatus = message
+    }
     private var pendingVerifiedPhoneCopies=0
     private val phoneTransferGate=Any()
     @Volatile private var phoneTransferGeneration=0L
@@ -1580,7 +1597,11 @@ class MainActivity : FragmentActivity() {
                 val retainedBrowserCover=if(browserUnderHome) Modifier.graphicsLayer(alpha=0f).focusProperties {canFocus=false}.pointerInput(Unit) {
                     awaitPointerEventScope {while(true)awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach {it.consume()}}
                 } else Modifier
-                if(!displayPrivateHome() || browserUnderHome) Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = phoneMoveStatus, onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
+                if(!displayPrivateHome() || browserUnderHome) WorkspaceNativeSurface(!browserUnderHome &&
+                    route in setOf(Route.GALLERY, Route.VAULT, Route.FAVOURITE, Route.BROWSER, Route.SETTINGS) &&
+                    evidenceOwner == null && vaultCamera == null) {
+                    Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = phoneMoveStatus, onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
+                }
                 privateAppAuthentication?.let { uk.co.traynor.privategallery.ui.PrivateAppAuthentication(it) }
                 HomePresentation()
                 novaBackupOwner?.let { owner -> androidx.compose.runtime.key(owner) {uk.co.traynor.privategallery.home2.BackupHost(owner,activityResumed,onClose={if(novaBackupOwner===owner)novaBackupOwner=null},onSettingsRestored=::lockNovaSpace)} }
@@ -1589,7 +1610,13 @@ class MainActivity : FragmentActivity() {
                         if(novaWallpaperRequest===request)novaWallpaperRequest=null
                     }
                 } }
-                evidenceOwner?.let { owner -> androidx.compose.runtime.key(owner) { uk.co.traynor.privategallery.ui.EvidenceLockerHost(owner,activityResumed) { if(evidenceOwner===owner){closeEvidenceLocker();finishHomeFeature(uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.EVIDENCE_LOCKER)} } } }
+                evidenceOwner?.let { owner -> androidx.compose.runtime.key(owner) {
+                    WorkspaceNativeSurface(true, WorkspaceTab.APPS) {
+                        uk.co.traynor.privategallery.ui.EvidenceLockerHost(owner,activityResumed) {
+                            if(evidenceOwner===owner){closeEvidenceLocker();finishHomeFeature(uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.EVIDENCE_LOCKER)}
+                        }
+                    }
+                } }
                 ExternalEditingHost()
                 vaultCamera?.let { camera -> uk.co.traynor.privategallery.ui.VaultCameraScreen(camera, ::exitVaultCamera) }
                 // Observe all policy inputs during composition; hand off only after it commits.
@@ -2005,6 +2032,7 @@ class MainActivity : FragmentActivity() {
     private fun lock() = lockPrimary(revokeHidden = true)
 
     private fun lockPrimary(revokeHidden: Boolean) {
+        homeCustomisationRequested = false
         privacyWindows.protect()
         pendingNovaPrimary = null
         if (uk.co.traynor.privategallery.novaos2.NovaPrimaryPresentation.identifies(launcherEntry)) {
@@ -2213,6 +2241,196 @@ class MainActivity : FragmentActivity() {
         get()=retained.homeVisible
         set(value){retained.homeVisible=value}
     private var homeRequestRevision by mutableIntStateOf(0)
+    private data class WorkspaceChrome(
+        val appearance: PrivateWorkspaceAppearance,
+        val tab: WorkspaceTab,
+        val primary: Long?,
+        val hidden: uk.co.traynor.privategallery.core.hidden.HiddenSession.Authentication?,
+    )
+    private var workspaceChrome by mutableStateOf<WorkspaceChrome?>(null)
+    private var workspaceBrowserFullscreen by mutableStateOf(false)
+    internal var settingsStartInAppearance by mutableStateOf(false)
+        private set
+
+    private fun currentWorkspaceChrome(): WorkspaceChrome? = workspaceChrome?.takeIf {
+        activityResumed && !hideContent &&
+            if (retained.hidden.selected) {
+                retained.hidden.authenticated && retained.hidden.session.isAuthenticationCurrent(it.hidden)
+            } else {
+                sessionKey != null && it.primary?.let(session::isAuthenticationCurrent) == true
+            }
+    }
+
+    internal fun modernWorkspaceChrome(): PrivateWorkspaceAppearance? = currentWorkspaceChrome()?.appearance
+        ?.takeIf { it.layout == PrivateWorkspaceLayout.MODERN && !standalonePrimaryVaultChrome }
+
+    private fun setWorkspaceChrome(appearance: PrivateWorkspaceAppearance, tab: WorkspaceTab, hidden: Boolean) {
+        workspaceChrome = WorkspaceChrome(appearance, tab,
+            if (hidden) null else session.captureAuthenticationEpoch(),
+            if (hidden) homeHiddenAuthentication else null)
+    }
+
+    private fun workspaceGalleryTabSelected(): Boolean = route in setOf(Route.GALLERY, Route.FAVOURITE) ||
+        (route == Route.VAULT && retained.homeFeatureRoot in setOf(null, "VAULT", "COLLECTIONS", "RECENTLY_DELETED"))
+
+    internal fun selectModernWorkspaceTab(tab: WorkspaceTab) {
+        val state = currentWorkspaceChrome() ?: return
+        if (modernWorkspaceChrome() == null) return
+        if (tab == WorkspaceTab.LOCK) {
+            // A transfer presentation owns both authorities. Lock them together.
+            if (retained.hidden.selected && retained.primaryGallery) lock() else lockNovaSpace()
+            return
+        }
+        if (!workspaceRouteAllowed(tab.route)) return
+        if (vaultCamera != null) closeVaultCamera()
+        if (tab == WorkspaceTab.GALLERY) {
+            if (!workspaceGalleryTabSelected()) {
+                closeEvidenceLocker()
+                closeVaultCamera()
+                launchHome2App("vault")
+            }
+        } else {
+            workspaceChrome = state.copy(tab = tab)
+            returnPrivateHome()
+        }
+    }
+
+    private fun workspaceRouteAllowed(destination: String): Boolean {
+        if (retained.hidden.selected || activeSanctuaryForBrowser()?.allowsNovaApp(destination) != false) return true
+        homeNotice("Outside the current Sanctuary allowlist")
+        return false
+    }
+
+    @Composable
+    private fun WorkspaceNativeSurface(
+        allowed: Boolean,
+        activeTab: WorkspaceTab? = null,
+        content: @Composable () -> Unit,
+    ) {
+        val modern = if (allowed) modernWorkspaceChrome() else null
+        val tab = activeTab ?: if (workspaceGalleryTabSelected()) WorkspaceTab.GALLERY
+            else currentWorkspaceChrome()?.tab ?: WorkspaceTab.SPACE
+        val fullscreen = route == Route.BROWSER && workspaceBrowserFullscreen
+        CompositionLocalProvider(LocalWorkspaceNavigation provides (modern != null)) {
+            PrivateWorkspaceTheme(modern) {
+                val insets = if (modern == null) Modifier else Modifier.navigationBarsPadding().imePadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                Column(Modifier.fillMaxSize().then(insets)) {
+                    Box(Modifier.weight(1f)) { content() }
+                    if (modern != null && !fullscreen) WorkspaceNavigation(tab, true, ::selectModernWorkspaceTab)
+                }
+            }
+        }
+    }
+
+    @Composable
+    internal fun WorkspaceGallerySourceButton() {
+        if (modernWorkspaceChrome() == null || route !in setOf(Route.GALLERY, Route.VAULT, Route.FAVOURITE)) return
+        val hidden = retained.hidden.selected
+        var open by remember(hidden, route, retained.primaryGallery) { mutableStateOf(false) }
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.PermMedia, "Gallery sources") }
+        if (open) GalleryMenuSheet("Gallery sources", onDismiss = { open = false }) {
+            val sources = listOf(
+                Triple("vault", if (hidden) "Hidden Gallery" else "Private Gallery", "Browse encrypted photos and videos"),
+                Triple("photos", "Device Gallery", "Select, copy or move device media"),
+            ) + if (hidden) listOf(
+                Triple("workspace-primary-gallery", "Primary Gallery", "Authenticate to transfer from Primary"),
+            ) else emptyList()
+            sources.forEach { (destination, title, detail) ->
+                WorkspacePremiumAction(title, detail, if (destination == "photos") Icons.Default.PermMedia
+                    else Icons.Default.PhotoLibrary, enabled = true) {
+                    open = false
+                    if (modernWorkspaceChrome() != null && workspaceRouteAllowed(destination)) launchHome2App(destination)
+                }
+            }
+        }
+    }
+
+    @Composable
+    internal fun WorkspaceAppearanceSettings() {
+        if (hideContent || route != Route.SETTINGS) return
+        val hidden = retained.hidden.selected
+        val identity = if (hidden) homeHiddenAuthentication else session.captureAuthenticationEpoch()
+        val access = remember(hidden, identity, activityResumed) { homeAccess() } ?: return
+        val space = remember(access) { SpaceContext(this, access) }
+        DisposableEffect(space) { onDispose { space.close(); access.close() } }
+        val preference = remember(space) { uk.co.traynor.privategallery.home2.PrivateWorkspacePreference(space) }
+        var saved by remember(space) { mutableStateOf<PrivateWorkspaceAppearance?>(null) }
+        var favourite by remember(space) { mutableStateOf<uk.co.traynor.privategallery.home2.HiddenFavouritePhotoState?>(null) }
+        var busy by remember(space) { mutableStateOf(false) }
+        var failed by remember(space) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        val favouritePreference = remember(space) {
+            if (hidden) uk.co.traynor.privategallery.home2.HiddenFavouritePhotoPreference(space) else null
+        }
+        LaunchedEffect(space) {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { preference.read() to favouritePreference?.read() }
+            }
+            space.publishIfCurrent {
+                loaded.onSuccess { (appearance, photo) ->
+                    saved = appearance
+                    favourite = photo
+                }.onFailure { failed = true }
+            }
+        }
+        if (saved == null) {
+            if (failed) Text("Workspace appearance could not be loaded.", color = MaterialTheme.colorScheme.error)
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            return
+        }
+        PrivateWorkspaceTheme(checkNotNull(saved)) {
+            uk.co.traynor.privategallery.home2.WorkspaceAppearanceOptions(checkNotNull(saved), busy, failed) { next ->
+                if (busy || next == saved || !space.current() || !activityResumed) return@WorkspaceAppearanceOptions
+                busy = true
+                failed = false
+                scope.launch {
+                    val success = withContext(Dispatchers.IO) { runCatching { preference.save(next) }.getOrDefault(false) }
+                    space.publishIfCurrent {
+                        if (success) {
+                            saved = next
+                            setWorkspaceChrome(next, currentWorkspaceChrome()?.tab ?: WorkspaceTab.SPACE, hidden)
+                        } else failed = true
+                        busy = false
+                    }
+                }
+            }
+            if (favouritePreference != null) {
+                val current = favourite
+                Text("Favourite Photo", style = MaterialTheme.typography.titleMedium)
+                WorkspacePremiumAction(if (current?.photoId == null) "Choose favourite photo" else "Replace favourite photo",
+                    "Select a photo from Hidden Gallery.", Icons.Default.FavoriteBorder, !busy) {
+                    if (space.current()) launchHome2App(uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction.CHOOSE.route)
+                }
+                if (current?.photoId != null || current?.visible == true) {
+                    fun changeFavourite(change: () -> Boolean) {
+                        if (busy || !space.current() || !activityResumed) return
+                        busy = true
+                        scope.launch {
+                            val updated = withContext(Dispatchers.IO) {
+                                runCatching { if (change()) favouritePreference.read() else null }.getOrNull()
+                            }
+                            space.publishIfCurrent {
+                                if (updated == null) failed = true else favourite = updated
+                                busy = false
+                            }
+                        }
+                    }
+                    WorkspacePremiumAction(if (current.visible) "Hide shortcut" else "Show shortcut",
+                        "Control whether Favourite Photo appears on your dashboard.", Icons.Default.Visibility, !busy) {
+                        changeFavourite { favouritePreference.show(!current.visible) }
+                    }
+                    if (current.photoId != null) WorkspacePremiumAction("Remove shortcut", "Remove the shortcut from the dashboard.",
+                        Icons.Default.HeartBroken, !busy) { changeFavourite(favouritePreference::remove) }
+                }
+            }
+        }
+    }
+
+    internal fun updateWorkspaceBrowserFullscreen(fullscreen: Boolean) {
+        workspaceBrowserFullscreen = fullscreen
+    }
+
     private var novaPrimaryBrowserClosed by mutableStateOf(false)
     private var homeCustomisationRequested by mutableStateOf(false)
     private var homePrimaryAuthentication:Long?
@@ -2472,10 +2690,11 @@ class MainActivity : FragmentActivity() {
         if(session.isUnlocked && sessionKey!=null)returnPrivateHome()
     }
     internal fun lockNovaSpace() {
+        val modern = modernWorkspaceChrome() != null
         dismissNovaBlackScreen()
         homeVisible=false;retained.homeFeatureRoot=null
         retained.clearNovaNavigation()
-        if(retained.hidden.selected)retained.hidden.lock()else lock()
+        if(retained.hidden.selected && !modern)retained.hidden.lock()else lock()
     }
     internal fun novaConcealed():Boolean=hideContent
     internal fun showsStandalonePrimaryVaultChrome(selected: Route): Boolean =
@@ -2490,7 +2709,8 @@ class MainActivity : FragmentActivity() {
     internal val openedFromNovaUpdates: Boolean get() = launcherEntry == ACTION_OPEN_NOVA_UPDATES
     internal fun novaSpaceLabel():String? = uk.co.traynor.privategallery.core.home.NovaNavigation.ownerLabel(retained.hidden.selected,hideContent)
     internal fun novaApplicationTitle(selected:Route):String = if(hideContent)"NovaOS"else when(selected) {
-        Route.GALLERY -> "Gallery"
+        Route.GALLERY -> if (modernWorkspaceChrome() == null) "Gallery"
+            else if (retained.hidden.selected && retained.primaryGallery) "Primary Gallery" else "Device Gallery"
         Route.FAVOURITE -> "Favourites"
         Route.BROWSER -> "Browser"
         Route.SETTINGS -> "Settings"
@@ -2526,7 +2746,6 @@ class MainActivity : FragmentActivity() {
             Text("Startup Screen",style=MaterialTheme.typography.titleMedium)
             Text("Nova Home",color=MaterialTheme.colorScheme.primary)
             Text("Your private workspace opens at Home. Launch Gallery and every other app from its icon.",style=MaterialTheme.typography.bodySmall)
-            TextButton(onClick=::openHomePreferences){Text("Personalise Home")}
         }
     }
     private fun novaHomeAdmissionRequired():Boolean =
@@ -2621,6 +2840,9 @@ class MainActivity : FragmentActivity() {
                 finish()
             }),
             activityFilesLaunch=if(hidden)null else { request -> novaFilesFolderPicker.launch(request) },
+            initialWorkspaceTab=currentWorkspaceChrome()?.tab?.takeIf { it == WorkspaceTab.APPS } ?: WorkspaceTab.SPACE,
+            onWorkspaceChrome={appearance, tab -> if (access.current()) setWorkspaceChrome(appearance, tab, hidden)},
+            customiseHome=homeCustomisationRequested,onCustomiseHomeConsumed={homeCustomisationRequested=false},
             verifyNotebookPin=if(hidden)null else { pin ->
                 try {
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -2731,10 +2953,31 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun launchHome2App(id:String) {
+        if (id == "workspace-primary-gallery") {
+            if (!retained.hidden.selected || !retained.hidden.authenticated || hideContent || !activityResumed ||
+                !retained.hidden.session.isAuthenticationCurrent(homeHiddenAuthentication)) return
+            if (route == Route.GALLERY && retained.primaryGallery && session.isUnlocked && sessionKey != null) return
+            closeEvidenceLocker();closeVaultCamera()
+            homeVisible = false
+            retained.homeFeatureRoot = "GALLERY"
+            lockPrimary(revokeHidden = false)
+            selectGallerySource(primary = true)
+            return
+        }
+        if (id == "workspace-appearance") {
+            if (hideContent || !activityResumed || currentWorkspaceChrome() == null) return
+            launchHomeShortcut(uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.SETTINGS)
+            settingsStartInAppearance = true
+            return
+        }
         if (uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction.fromRoute(id) != null) {
             if (!retained.hidden.selected || !retained.hidden.authenticated ||
                 !retained.hidden.session.isAuthenticationCurrent(homeHiddenAuthentication) ||
-                hideContent || !activityResumed || !homeVisible || !displayPrivateHome()) return
+                hideContent || !activityResumed) return
+            val fromHome = homeVisible && displayPrivateHome()
+            val fromAppearance = route == Route.SETTINGS && !homeVisible &&
+                id == uk.co.traynor.privategallery.home2.HiddenFavouritePhotoAction.CHOOSE.route
+            if (!fromHome && !fromAppearance) return
             retained.clearNovaNavigation()
             retained.homeFeatureRoot = id
             homeVisible = false
@@ -3015,6 +3258,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun openSettings() {
+        settingsStartInAppearance = false
         revokePhoneTransfers()
         primaryCopyAccess?.close();primaryCopyAccess=null
         vpnProfileStatus = wireGuardEngine.diagnosticSummary()
@@ -3793,8 +4037,20 @@ class MainActivity : FragmentActivity() {
         primaryVaultTask({ it.itemsInCollection(collectionId) }) { onLoaded(it.getOrDefault(emptyList())) }
     }
 
-    private fun moveSelected(uris: List<Uri>, onComplete: (String) -> Unit) {
-        if (hideContent || phoneMoveBusy) { onComplete("Move unavailable or already in progress."); return }
+    private fun moveSelected(uris: List<Uri>, onComplete: (String) -> Unit) =
+        transferDeviceMedia(uris, true, { _, _ -> }, onComplete)
+
+    internal fun transferDeviceMedia(
+        uris: List<Uri>,
+        move: Boolean,
+        onProgress: (Int, Int) -> Unit,
+        onComplete: (String) -> Unit,
+    ) {
+        if (hideContent || phoneMoveBusy || route != Route.GALLERY ||
+            (retained.hidden.selected && (!retained.hidden.authenticated || retained.primaryGallery))) {
+            onComplete("Gallery transfer unavailable or already in progress.")
+            return
+        }
         val owner = sessionKey
         val generation=phoneTransferGeneration
         val hiddenSelected = retained.hidden.selected
@@ -3811,13 +4067,15 @@ class MainActivity : FragmentActivity() {
             var verified = 0
             try {
                 val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {check(current());commit()}}, authorized=current)
-                for (uri in uris.distinct()) {
+                val selected = uris.distinct()
+                for ((index, uri) in selected.withIndex()) {
                     if (!current()) break
                     try {
                         val item=transfer.copy(uri)
                         verified++
-                        transfer.deletionSource(uri,item)?.let {sources+=it}
+                        if (move) transfer.deletionSource(uri,item)?.let { sources += it }
                     } catch (_: Exception) { /* A failed item never authorizes source deletion. */ }
+                    runOnUiThread { if (current()) onProgress(index + 1, selected.size) }
                 }
                 withContext(Dispatchers.Main) {
                     if (current() && sources.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -4555,7 +4813,7 @@ private fun PrivateGalleryApp(
         } else when (route) {
             Route.GALLERY -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 if((!hiddenState.selected || !primaryGallerySelected) && phoneMoveStatus.isNotBlank()) Text(phoneMoveStatus,Modifier.padding(12.dp))
-                if (hiddenState.selected) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (hiddenState.selected && !LocalWorkspaceNavigation.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     FilterChip(selected = !primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(false) }, label = { Text("Phone Gallery") })
                     FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Primary Space") })
                 }
@@ -4567,7 +4825,8 @@ private fun PrivateGalleryApp(
                     importToSelectedVault,
                     onMove,
                     onOpenViewer = { entries, index -> viewerRequest = ViewerRequest.Gallery(entries, index) },
-                    modifier = Modifier.weight(1f), hiddenDestination = hiddenState.selected, allowMove = true)
+                    modifier = Modifier.weight(1f), hiddenDestination = hiddenState.selected, allowMove = true,
+                    onTransfer = if (LocalWorkspaceNavigation.current) metadataActivity?.let { it::transferDeviceMedia } else null)
             }
             Route.VAULT -> VaultHome(onLock, onImport, onLoadItems, onLoadCollections, onCreateCollection, onAddItemsToCollection, onRemoveItemsFromCollection, onRenameCollection, onDeleteCollection, onLoadCollectionItems, onLoadPreview, cropRevision, biometricEnabled, onEnrollBiometrics, onSetFavouriteCollection, onFavouriteStateChanged = { onLoadFavouriteCollection { favouriteLabel = it?.name } }, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding), onGenerateImage = onGenerateImage, onLoadRecentlyDeleted = onLoadRecentlyDeleted, onMoveItemsToRecentlyDeleted = onMoveItemsToRecentlyDeleted, onChangeRecentlyDeleted = onChangeRecentlyDeleted, onRestoreSelectedVaultCopies = onRestoreSelectedVaultCopies, onLoadFavouriteIds = { done -> onLoadFavouriteCollection { collection -> if(collection == null) done(emptySet()) else onLoadCollectionItems(collection.id) { items -> done(items.mapTo(mutableSetOf()) { it.id }) } } })
             Route.FAVOURITE -> FavouriteHome(onLoadFavouriteCollection, onLoadItems, onLoadCollectionItems, onAddItemsToCollection, onRemoveItemsFromCollection, onLoadPreview, cropRevision, onOpenVault, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding))
@@ -4587,6 +4846,7 @@ private fun PrivateGalleryApp(
                 session = browserV2Session,
                 connectionPresentation = BrowserConnectionPresentation.from(requireVpnForBrowsing, vpnConnectionState, vpnPermissionRequired, vpnPreparing),
                 onConnectVpn = onConnectBrowserVpn,
+                onFullscreenChanged = { metadataActivity?.updateWorkspaceBrowserFullscreen(it) },
                 onOpenGallery = onOpenGallery,
                 onOpenVault = openScopedVault,
                 onOpenFavourite = openScopedFavourite,
@@ -4666,9 +4926,19 @@ private fun PrivateGalleryApp(
                 source = MediaViewerSource.GALLERY,
                 initialIndex = request.initialIndex,
                 onClose = { viewerRequest = null },
-                onCopyToVault = { entry -> entry.uri?.let { importToSelectedVault(listOf(it)) {} } },
+                onCopyToVault = { entry -> entry.uri?.let { uri ->
+                    if (metadataActivity?.modernWorkspaceChrome() != null) {
+                        viewerRequest = null
+                        metadataActivity.transferDeviceMedia(listOf(uri), false, { _, _ -> }) {
+                            metadataActivity.phoneGalleryTransferFeedback(it)
+                        }
+                    } else importToSelectedVault(listOf(uri)) {}
+                } },
                 copyToVaultLabel = if(hiddenState.selected) "Copy to Hidden" else "Copy to Vault",
-                onMoveToVault = {entry -> entry.uri?.let {onMove(listOf(it)) {};viewerRequest=null}},
+                onMoveToVault = { entry -> entry.uri?.let { uri ->
+                    viewerRequest = null
+                    onMove(listOf(uri)) { if (metadataActivity?.modernWorkspaceChrome() != null) metadataActivity.phoneGalleryTransferFeedback(it) }
+                } },
                 moveToVaultLabel = if(hiddenState.selected) "Move to Hidden" else "Move to Vault",
             )
             is ViewerRequest.Vault -> if (primaryPresentation) FullscreenMediaViewer(
@@ -4784,6 +5054,7 @@ internal fun ProtectedAppShell(
 ) {
     val activity=androidx.activity.compose.LocalActivity.current as? MainActivity
     val security=uk.co.traynor.privategallery.ui.novaSecurityActions()
+    val modern=LocalWorkspaceNavigation.current
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -4796,12 +5067,15 @@ internal fun ProtectedAppShell(
                     onHome=security?.home,
                     onLock=security?.lock,
                     onPanic=security?.panic,
-                    actions={if(activity?.novaConcealed()==true)IconButton(onClick=activity::openNovaSettings){Icon(Icons.Default.Settings,"Open Settings")}},
+                    actions={
+                        if(activity?.novaConcealed()==true) IconButton(onClick=activity::openNovaSettings){Icon(Icons.Default.Settings,"Open Settings")}
+                        else if (modern) activity?.WorkspaceGallerySourceButton()
+                    },
                 )
             }
         },
         bottomBar = {
-            if(!hideNavigation && activity?.showsStandalonePrimaryVaultChrome(selected)!=true &&
+            if(!modern && !hideNavigation && activity?.showsStandalonePrimaryVaultChrome(selected)!=true &&
                 security!=null)uk.co.traynor.privategallery.ui.NovaNavigationRow(
                 onRecents={activity?.openNovaRecents() ?: security.home()},onHome=security.home,
                 onBack={activity?.onBackPressedDispatcher?.onBackPressed()},
@@ -4826,6 +5100,7 @@ internal fun GalleryHome(
     hiddenDestination: Boolean = false,
     allowMove: Boolean = true,
     onBrowsePrimary: (() -> Unit)? = null,
+    onTransfer: ((List<android.net.Uri>, Boolean, (Int, Int) -> Unit, (String) -> Unit) -> Unit)? = null,
 ) {
     val sortContext=androidx.compose.ui.platform.LocalContext.current
     val sortPreferences=remember {sortContext.getSharedPreferences("private-gallery-media-ui",android.content.Context.MODE_PRIVATE)}
@@ -4838,6 +5113,26 @@ internal fun GalleryHome(
     var density by rememberSaveable { mutableStateOf(ThumbnailDensity.COMPACT) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var albums by remember { mutableStateOf<List<DeviceAlbum>>(emptyList()) }
+    var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) progress = null
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    fun transfer(uris: List<Uri>, move: Boolean, done: (String) -> Unit) {
+        if (onTransfer == null) {
+            if (move) onMove(uris, done) else onImport(uris, done)
+            return
+        }
+        progress = 0 to uris.size
+        onTransfer(uris, move, { completed, total -> progress = completed to total }) {
+            progress = null
+            done(it)
+        }
+    }
     androidx.activity.compose.BackHandler(selectionMode || albumId!=null) {
         if(selectionMode){selectionMode=false;selected=emptyMap()}else albumId=null
     }
@@ -4854,7 +5149,7 @@ internal fun GalleryHome(
     ) { uris ->
         if (uris.isNotEmpty()) {
             status = "Encrypting selected media…"
-            onImport(uris) { status = it }
+            transfer(uris, false) { status = it }
         }
     }
     Column(
@@ -4869,6 +5164,11 @@ internal fun GalleryHome(
             sort=gallerySort,onSort={gallerySort=it;sortPreferences.edit().putString("phone-sort",it.name).apply()},
             showTitle=sortContext !is MainActivity,
         )
+        progress?.let { (completed, total) ->
+            Text("$completed of $total items processed", style = MaterialTheme.typography.labelMedium)
+            LinearProgressIndicator(progress = { completed.toFloat() / total.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth().testTag("device-gallery-transfer-progress"))
+        }
         onBrowsePrimary?.let { browse ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Device Gallery · Copy to Hidden", style = MaterialTheme.typography.bodySmall)
@@ -4915,10 +5215,10 @@ internal fun GalleryHome(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                enabled = selected.isNotEmpty(),
+                                enabled = selected.isNotEmpty() && progress == null,
                                 onClick = {
                                     status = "Encrypting selected media…"
-                                    onImport(selected.values.toList()) { result ->
+                                    transfer(selected.values.toList(), false) { result ->
                                         status = result
                                         selected = emptyMap(); selectionMode = false
                                         deviceMedia.refresh()
@@ -4927,10 +5227,10 @@ internal fun GalleryHome(
                                 modifier = Modifier.weight(1f),
                             ) { Text(if(hiddenDestination) "Copy to Hidden" else "Copy to Vault") }
                             if (allowMove) androidx.compose.material3.OutlinedButton(
-                                enabled = selected.isNotEmpty(),
+                                enabled = selected.isNotEmpty() && progress == null,
                                 onClick = {
                                     status = "Encrypting and verifying…"
-                                    onMove(selected.values.toList()) { result ->
+                                    transfer(selected.values.toList(), true) { result ->
                                         status = result
                                         selected = emptyMap(); selectionMode = false
                                         deviceMedia.refresh()
@@ -5404,8 +5704,12 @@ internal fun SettingsHome(
     val aiStatus by aiConfiguration.status.collectAsState()
     val versionPresentation = uk.co.traynor.privategallery.core.ui.InAppVersionPresentation(hideContent,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
     val showHiddenSettings = !hideContent && hiddenBrowserSettings != null
-    var category by remember(updateOwner?.openedFromNovaUpdates) {
-        mutableStateOf(if (!showHiddenSettings && updateOwner?.openedFromNovaUpdates == true) SettingsCategory.ABOUT else null)
+    var category by remember(updateOwner?.openedFromNovaUpdates, updateOwner?.settingsStartInAppearance) {
+        mutableStateOf(when {
+            updateOwner?.settingsStartInAppearance == true -> SettingsCategory.APPEARANCE
+            !showHiddenSettings && updateOwner?.openedFromNovaUpdates == true -> SettingsCategory.ABOUT
+            else -> null
+        })
     }
     RefreshUpdatesOnAboutEntry(category == SettingsCategory.ABOUT, liveUpdater)
     val diagnosticsGate = remember { uk.co.traynor.privategallery.core.browser.hidden.OwnerDiagnosticsGate(android.os.SystemClock::elapsedRealtime) }
@@ -5460,7 +5764,7 @@ internal fun SettingsHome(
         verticalArrangement = Arrangement.spacedBy(GalleryTokens.ContentGap),
     ) {
         if (category == null) {
-            GalleryPageTitle(if(hideContent)versionPresentation.header() else "NovaOS", "Settings")
+            if (!LocalWorkspaceNavigation.current) GalleryPageTitle(if(hideContent)versionPresentation.header() else "NovaOS", "Settings")
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = if (maxWidth >= 600.dp) 2 else 1
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -5616,11 +5920,12 @@ internal fun SettingsHome(
                 discovery = uk.co.traynor.privategallery.core.security.SecretDiscoveryState()
             }, modifier = Modifier.fillMaxWidth()) { Text("Hide Secret settings again") }
         }
-        if (category == SettingsCategory.APPEARANCE) SettingsSection(SettingsSections.APPEARANCE) {
-            Text("Appearance & Navigation",style=MaterialTheme.typography.titleMedium)
+        if (category == SettingsCategory.APPEARANCE) SettingsSection("Workspace & Home") {
             val homeActivity=LocalContext.current.playerActivity() as? MainActivity
+            homeActivity?.WorkspaceAppearanceSettings()
             homeActivity?.HomeStartupSettings()
-            TextButton(onClick={homeActivity?.openHomePreferences()}){Text("Customise Home layout")}
+            WorkspacePremiumAction("Home layout tools", "Manage pages, widgets, wallpaper and shortcuts.",
+                Icons.Default.DashboardCustomize, homeActivity != null) { homeActivity?.openHomePreferences() }
 
             if (homeActivity?.usesIndependentAppearance() == true) {
                 Column(Modifier.selectableGroup()) {
@@ -5696,7 +6001,8 @@ internal fun SettingsHome(
                 discovery = discovery.tapInstalled()
                 if (hiddenEntry.tap(false) && BuildConfig.HIDDEN_ENABLED) { if (onOpenHidden != null) onOpenHidden(hiddenEntry) else if(hiddenEntry.consumeCompletion()) hiddenOpen = true }
                 if (discovery.discovered && !secretDiscovered) onSecretDiscoveryChanged(true)
-            }, shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            }, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-installed-version"),
+                color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Installed", style = MaterialTheme.typography.titleMedium)
                     Text(versionPresentation.installed(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -5736,7 +6042,8 @@ internal fun SettingsHome(
                 discovery = discovery.tapVersion()
                 hiddenEntry.tap(true)
                 if (diagnosticsGate.tap()) authAction = java.util.UUID.randomUUID().toString() to "diagnostics"
-            }, shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            }, shape = GalleryTokens.RowShape, modifier = Modifier.testTag("settings-about-version"),
+                color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Text(versionPresentation.about(), Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.titleMedium)
             }
             Text(versionPresentation.description(), color = MaterialTheme.colorScheme.onSurfaceVariant)

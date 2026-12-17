@@ -26,7 +26,10 @@ android {
   if (providers.gradleProperty("novaosTestEditionJourney").orNull == "true") {
     testBuildType = providers.gradleProperty("novaosJourneyVariant").orElse("rehearsalEdition").get()
     check(testBuildType in setOf("rehearsalEdition", "release"))
-    sourceSets.named("androidTest") { setRoot("src/rehearsalJourney") }
+    sourceSets.named("androidTest") {
+      setRoot("src/rehearsalJourney")
+      assets.srcDir("src/androidTest/assets/browser-media")
+    }
   }
   if (novaosBuild102Preview.get()) {
     sourceSets.named("androidTest") {

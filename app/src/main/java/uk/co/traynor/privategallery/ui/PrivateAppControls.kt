@@ -120,8 +120,17 @@ private fun PrivateAppOverflowControls(
     SideEffect {if(!stillCurrent)expanded=false}
     val outside=url.isNotBlank() && !PrivateAppPolicy.inAppScope(url,app.startUrl(),app.scope())
     val origin=runCatching {Uri.parse(url).let {"${it.scheme}://${it.host.orEmpty()}${if(it.port>=0)":${it.port}"else""}"}}.getOrDefault("")
+    val modern = uk.co.traynor.privategallery.home2.LocalWorkspaceNavigation.current
     val navigation:@Composable (Boolean)->Unit = { sheet ->
-        NovaNavigationRow(onRecents={act(onRecents ?: onHome)},onHome={act(onHome)},
+        if (modern) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                IconButton(enabled = foreground && stillCurrent, onClick = {
+                    if (sheet) expanded = false else if (authorized()) { menuEpoch++; expanded = true }
+                }, modifier = Modifier.testTag("web-app-menu")) {
+                    Icon(if (sheet) Icons.Default.Close else Icons.Default.MoreVert, if (sheet) "Close app menu" else "App menu")
+                }
+            }
+        } else NovaNavigationRow(onRecents={act(onRecents ?: onHome)},onHome={act(onHome)},
             onBack={if(sheet)expanded=false else act(onNavigateBack ?: onBack)},
             onOverflow={if(sheet)expanded=false else if(authorized()){menuEpoch++;expanded=true}},
             navigationEnabled=foreground && stillCurrent)

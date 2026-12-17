@@ -1,7 +1,10 @@
 package uk.co.traynor.privategallery.home2
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
@@ -56,14 +61,16 @@ internal class PrivateWorkspacePreference(private val space: SpaceContext) {
 private data class WorkspaceDestination(val route: String, val title: String, val detail: String, val icon: ImageVector)
 
 @Composable
-internal fun PrivateWorkspaceTheme(appearance: PrivateWorkspaceAppearance, content: @Composable () -> Unit) {
-    val dark = when (appearance.tone) {
+internal fun PrivateWorkspaceTheme(appearance: PrivateWorkspaceAppearance?, content: @Composable () -> Unit) {
+    val dark = when (appearance?.tone ?: PrivateWorkspaceTone.SYSTEM) {
         PrivateWorkspaceTone.SYSTEM -> isSystemInDarkTheme()
         PrivateWorkspaceTone.LIGHT -> false
         PrivateWorkspaceTone.DARK -> true
     }
-    MaterialTheme(colorScheme = novaColorScheme(NovaAppearanceStyle.PREMIUM, dark)) {
-        CompositionLocalProvider(LocalNovaPremium provides true, content = content)
+    val colors = if (appearance == null) MaterialTheme.colorScheme else novaColorScheme(NovaAppearanceStyle.PREMIUM, dark)
+    val premium = appearance != null || LocalNovaPremium.current
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalNovaPremium provides premium, content = content)
     }
 }
 
@@ -71,9 +78,7 @@ internal fun PrivateWorkspaceTheme(appearance: PrivateWorkspaceAppearance, conte
 internal fun PrivateWorkspaceDashboard(
     space: SpaceContext,
     active: Boolean,
-    appsPage: Boolean,
     onLaunch: (String) -> Unit,
-    onLock: () -> Unit,
     onPanic: () -> Unit,
     onReturnToPrimary: (() -> Unit)?,
     favourite: HiddenFavouritePhotoState? = null,
@@ -81,12 +86,24 @@ internal fun PrivateWorkspaceDashboard(
     val hidden = space.spaceId == "hidden"
     val gallery = "vault"
     val library = listOf(
-        WorkspaceDestination(gallery, "Private Gallery", "Browse photos and videos in this space", Icons.Default.PhotoLibrary),
+        WorkspaceDestination(gallery, if (hidden) "Hidden Gallery" else "Private Gallery",
+            "Browse encrypted photos and videos in this space", Icons.Default.PhotoLibrary),
+        WorkspaceDestination("photos", "Device Gallery",
+            "Copy or move photos and videos from this device", Icons.Default.PermMedia),
         WorkspaceDestination("camera", "Private Camera", "Capture in this space", Icons.Default.PhotoCamera),
         WorkspaceDestination("collections", "Collections", "Browse your albums", Icons.Default.FolderSpecial),
         WorkspaceDestination("evidence", "Evidence Locker", "Review protected records", Icons.Default.Security),
         WorkspaceDestination("trash", "Recently Deleted", "Review and restore items", Icons.Default.DeleteOutline),
-    )
+    ) + if (hidden) listOf(
+        WorkspaceDestination("workspace-primary-gallery", "Primary Gallery",
+            "Authenticate to copy or move media into Hidden Space", Icons.Default.Lock),
+        WorkspaceDestination(
+            if (favourite?.visible == true && favourite.photoId != null) HiddenFavouritePhotoAction.OPEN.route
+            else "workspace-favourite-settings",
+            "Favourite Photo", if (favourite?.visible == true && favourite.photoId != null) "Open your chosen photo"
+            else "Manage your private favourite photo shortcut", Icons.Default.FavoriteBorder,
+        ),
+    ) else emptyList()
     val tools = listOf(
         WorkspaceDestination("private-apps", "Private Apps", "Open your private applications", Icons.Default.Apps),
         WorkspaceDestination("browser-v1", "Nova Browser", "Browse in this space", Icons.Default.Language),
@@ -103,9 +120,12 @@ internal fun PrivateWorkspaceDashboard(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
             .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (appsPage) "Workspace apps" else if (hidden) "Hidden Space" else "Primary Space",
+                Text(if (hidden) "Hidden Space" else "Primary Space",
                     Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                if (!appsPage && hidden && favourite?.visible == true) {
+                IconButton(enabled = active, onClick = { launch("native-settings") }) {
+                    Icon(Icons.Default.Settings, "Open Settings")
+                }
+                if (hidden && favourite?.visible == true) {
                     val destination = if (favourite.photoId == null) HiddenFavouritePhotoAction.CHOOSE
                         else HiddenFavouritePhotoAction.OPEN
                     IconButton(enabled = active, onClick = { launch(destination.route) },
@@ -113,23 +133,15 @@ internal fun PrivateWorkspaceDashboard(
                         Icon(Icons.Default.FavoriteBorder, "Favourite Photo")
                     }
                 }
-                IconButton(enabled = active, onClick = { launch("workspace-appearance") }) {
-                    Icon(Icons.Default.Settings, "Workspace appearance")
-                }
-                IconButton(enabled = active, onClick = onLock) { Icon(Icons.Default.Lock, "Lock Space") }
             }
-            if (!appsPage) {
-                NovaSystemOverview("Private session active", "Your library and tools are available inside this space.", Icons.Default.Security)
-                OutlinedButton(enabled = active, onClick = { launch("workspace-search") },
-                    modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Search, null, Modifier.padding(end = 8.dp))
-                    Text("Search this space")
-                }
+            NovaSystemOverview("Private session active", "Your library and tools are available inside this space.", Icons.Default.Security)
+            OutlinedButton(enabled = active, onClick = { launch("workspace-search") },
+                modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Search, null, Modifier.padding(end = 8.dp))
+                Text("Search this space")
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (appsPage) {
-                    WorkspaceSection("Private workspace", tools, active, ::launch)
-                } else if (maxWidth >= 640.dp) {
+                if (maxWidth >= 640.dp) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.weight(1f)) { WorkspaceSection("Private library", library, active, ::launch) }
                         Column(Modifier.weight(1f)) { WorkspaceSection("Private workspace", tools, active, ::launch) }
@@ -141,21 +153,46 @@ internal fun PrivateWorkspaceDashboard(
                     }
                 }
             }
-            TextButton(enabled = active, onClick = { launch("native-settings") }) { Text("Space settings") }
-            if (hidden && onReturnToPrimary != null) {
-                TextButton(enabled = active, onClick = onReturnToPrimary) { Text("Return to Primary") }
+            Text("Space Management", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WorkspacePremiumAction("Space settings", "Manage security and settings for this space.",
+                    Icons.Default.Settings, active) { launch("native-settings") }
+                if (hidden && onReturnToPrimary != null) {
+                    WorkspacePremiumAction("Return to Primary", "Leave Hidden Space and return to Primary.",
+                        Icons.Default.SwapHoriz, active) {
+                        if (space.current()) onReturnToPrimary()
+                    }
+                }
+                WorkspacePremiumAction("Panic Exit", "Immediately lock and conceal this workspace.",
+                    Icons.Default.Shield, active, warning = true) {
+                    if (space.current()) onPanic()
+                }
             }
-            TextButton(enabled = active, onClick = onPanic) { Text("Panic Exit") }
         }
-        NavigationBar {
-            NavigationBarItem(selected = !appsPage, onClick = { launch("home") }, enabled = active,
-                icon = { Icon(Icons.Default.Dashboard, null) }, label = { Text("Space") })
-            NavigationBarItem(selected = false, onClick = { launch(gallery) }, enabled = active,
-                icon = { Icon(Icons.Default.PhotoLibrary, null) }, label = { Text("Gallery") })
-            NavigationBarItem(selected = appsPage, onClick = { launch("workspace-apps") }, enabled = active,
-                icon = { Icon(Icons.Default.Apps, null) }, label = { Text("Apps") })
-            NavigationBarItem(selected = false, onClick = onLock, enabled = active,
-                icon = { Icon(Icons.Default.Lock, null) }, label = { Text("Lock") })
+    }
+}
+
+internal enum class WorkspaceTab(val route: String, val label: String, val icon: ImageVector) {
+    SPACE("home", "Space", Icons.Default.Dashboard),
+    GALLERY("vault", "Gallery", Icons.Default.PhotoLibrary),
+    APPS("workspace-apps", "Apps", Icons.Default.Apps),
+    LOCK("lock-now", "Lock", Icons.Default.Lock),
+}
+
+/** Native destinations also use this bar and suppress their legacy navigation rows. */
+internal val LocalWorkspaceNavigation = staticCompositionLocalOf { false }
+
+@Composable
+internal fun WorkspaceNavigation(selected: WorkspaceTab, active: Boolean, onSelect: (WorkspaceTab) -> Unit) {
+    NavigationBar(
+        modifier = Modifier.testTag("workspace-navigation"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        WorkspaceTab.entries.forEach { tab ->
+            NavigationBarItem(selected = tab == selected, onClick = { onSelect(tab) }, enabled = active,
+                modifier = Modifier.testTag("workspace-tab-${tab.route}"),
+                icon = { Icon(tab.icon, null) }, label = { Text(tab.label, maxLines = 1, softWrap = false) })
         }
     }
 }
@@ -192,35 +229,144 @@ private fun WorkspaceSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PrivateWorkspaceAppearanceSettings(
+internal fun WorkspacePremiumAction(
+    title: String,
+    detail: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    warning: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val accent = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Surface(onClick = onClick, enabled = enabled, shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().novaPanel(shape = shape).heightIn(min = 70.dp).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(12.dp), color = accent.copy(alpha = 0.13f)) {
+                Icon(icon, null, Modifier.padding(10.dp), tint = accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = if (warning) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun WorkspaceAppearanceOptions(
     settings: PrivateWorkspaceAppearance,
     saving: Boolean,
     failure: Boolean,
     onChange: (PrivateWorkspaceAppearance) -> Unit,
-    onBack: () -> Unit,
-    favouriteControls: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)
-        .testTag("private-workspace-appearance"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CoreWorkspaceHeader("Workspace appearance", true, onBack)
+    Column(Modifier.fillMaxWidth().testTag("private-workspace-appearance"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Home layout", style = MaterialTheme.typography.titleMedium)
-        PrivateWorkspaceLayout.entries.forEach { layout ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = settings.layout == layout, enabled = !saving,
-                    onClick = { onChange(settings.copy(layout = layout)) })
-                TextButton(enabled = !saving, onClick = { onChange(settings.copy(layout = layout)) }) { Text(layout.label) }
+        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+            if (maxWidth >= 540.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrivateWorkspaceLayout.entries.forEach { layout ->
+                        LayoutChoice(layout, settings.layout == layout, !saving, Modifier.weight(1f)) {
+                            onChange(settings.copy(layout = layout))
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrivateWorkspaceLayout.entries.forEach { layout ->
+                        LayoutChoice(layout, settings.layout == layout, !saving, Modifier.fillMaxWidth()) {
+                            onChange(settings.copy(layout = layout))
+                        }
+                    }
+                }
             }
         }
         Text("Modern colour mode", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PrivateWorkspaceTone.entries.forEach { tone ->
-                FilterChip(selected = settings.tone == tone, enabled = !saving,
-                    onClick = { onChange(settings.copy(tone = tone)) }, label = { Text(tone.label) })
+                val icon = when (tone) {
+                    PrivateWorkspaceTone.SYSTEM -> Icons.Default.SettingsBrightness
+                    PrivateWorkspaceTone.LIGHT -> Icons.Default.LightMode
+                    PrivateWorkspaceTone.DARK -> Icons.Default.DarkMode
+                }
+                val detail = when (tone) {
+                    PrivateWorkspaceTone.SYSTEM -> "Follow Android’s appearance"
+                    PrivateWorkspaceTone.LIGHT -> "Use a light palette"
+                    PrivateWorkspaceTone.DARK -> "Use a dark palette"
+                }
+                AppearanceChoice(tone.label, detail, settings.tone == tone, !saving,
+                    modifier = Modifier.fillMaxWidth().testTag("workspace-tone-${tone.name}"), thumbnail = { Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary) }) {
+                    onChange(settings.copy(tone = tone))
+                }
             }
         }
-        favouriteControls()
+        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (failure) Text("Could not save your workspace appearance.", color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun LayoutChoice(
+    layout: PrivateWorkspaceLayout,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val modern = layout == PrivateWorkspaceLayout.MODERN
+    AppearanceChoice(layout.label,
+        if (modern) "Space dashboard and a searchable app library" else "Home pages, Dock and app drawer",
+        selected, enabled, modifier.testTag("workspace-layout-${layout.name}"), thumbnail = { LayoutSketch(modern) }, onClick = onClick)
+}
+
+@Composable
+private fun AppearanceChoice(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    thumbnail: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier.selectable(selected, enabled, Role.RadioButton, onClick = onClick),
+        shape = shape, border = androidx.compose.foundation.BorderStroke(1.dp,
+            if (selected) colors.primary else colors.outlineVariant),
+        color = if (selected) colors.surfaceContainerHighest else colors.surfaceContainerHigh) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            thumbnail()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            Icon(if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null,
+                Modifier.size(20.dp), tint = if (selected) colors.primary else colors.outline)
+        }
+    }
+}
+
+@Composable
+private fun LayoutSketch(modern: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.size(66.dp, 55.dp).clearAndSetSemantics {}
+        .background(colors.surface, RoundedCornerShape(9.dp)).padding(7.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.width(24.dp).height(4.dp).background(colors.primary, RoundedCornerShape(4.dp)))
+        repeat(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(if (modern) 2 else 4) {
+                    Box(Modifier.weight(1f).height(10.dp).background(
+                        if (modern) colors.primaryContainer else colors.secondaryContainer, RoundedCornerShape(3.dp)))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(5.dp).background(colors.tertiaryContainer, RoundedCornerShape(4.dp)))
     }
 }

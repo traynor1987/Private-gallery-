@@ -394,7 +394,7 @@ internal val visualUtilities: List<VisualModule> = listOf(
                 detail = "This walkthrough does not inspect, start or change VPN or Tor. It makes no claim about the current connection.",
                 rows = listOf(
                     VisualRow("Connection information", "A proposed page could distinguish verified status from unavailable information. All status in this demo is synthetic.", "Design only"),
-                    VisualRow("Privacy boundaries", "Browser engines, live sessions and existing Primary and Hidden routing remain outside this demo.", "No access"),
+                    VisualRow("Privacy boundaries", "Browser engines, live sessions and real workspace routing remain outside this demo.", "No access"),
                 ),
             ),
         ),
