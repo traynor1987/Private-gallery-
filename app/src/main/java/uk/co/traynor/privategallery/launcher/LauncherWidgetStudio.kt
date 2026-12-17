@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -48,7 +49,9 @@ internal fun LauncherWidgetStudio(
 ) {
     var query by remember { mutableStateOf("") }
     var selection by remember(choices) { mutableStateOf(choices.firstOrNull()) }
-    val selected = selection
+    val matches = choices.filter { it.label.contains(query.trim(), ignoreCase = true) ||
+        it.appLabel.contains(query.trim(), ignoreCase = true) }
+    val selected = selection?.takeIf { it in matches }
     val options = selected?.let(sizes).orEmpty()
     val previewImage = remember(selected) { selected?.let { artwork(it, true) } }
     var selectedSpan by remember(selected) { mutableStateOf<LauncherCellSpan?>(null) }
@@ -59,11 +62,11 @@ internal fun LauncherWidgetStudio(
         anchor?.takeIf { page.grid.canPlace(it.rect(footprint), occupied) }
             ?: page.grid.firstVacancy(footprint, occupied)?.cell
     }
-    LauncherPanel("Widget Studio", onBack) {
+    LauncherPanel("Widget Centre", onBack) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("launcher-widget-studio"),
             verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Find a widget") }, singleLine = true)
+                OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Find a widget") }, singleLine = true)
             }
             if (selected != null) item {
                 OutlinedCard(Modifier.fillMaxWidth()) {
@@ -86,8 +89,6 @@ internal fun LauncherWidgetStudio(
                     }
                 }
             }
-            val matches = choices.filter { it.label.contains(query.trim(), ignoreCase = true) ||
-                it.appLabel.contains(query.trim(), ignoreCase = true) }
             if (matches.isEmpty()) item { Text("No matching widgets") }
             matches.groupBy { it.id.substringBefore('/') }.forEach { (app, appWidgets) ->
                 item("provider:$app") {
@@ -100,9 +101,14 @@ internal fun LauncherWidgetStudio(
                     }
                 }
                 items(appWidgets, key = LauncherWidgetChoice::id) { choice ->
-                    OutlinedCard(onClick = { selection = choice }, modifier = Modifier.fillMaxWidth()) {
-                        ListItem(headlineContent = { Text(choice.label) },
-                            leadingContent = { Icon(Icons.Default.Widgets, null) })
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().selectable(choice == selected, onClick = { selection = choice }, role = Role.RadioButton)
+                            .novaPanel(emphasis = choice == selected).heightIn(min = 54.dp).padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Widgets, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(choice.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            if (choice == selected) Text("Selected", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }

@@ -203,6 +203,16 @@ internal fun LauncherSettings(
                             OutlinedButton(onClick = onEdit, enabled = !state.homeOptions.layoutLocked) {
                                 Text("Edit Home pages, dock and widgets")
                             }
+                            if (!protectedBySanctuary) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val inner = wide && state.separateDisplays
+                                        actions.addWidgetAt?.invoke(inner, state.layout(wide).startPage) ?: actions.addWidget(inner)
+                                    },
+                                    enabled = !state.homeOptions.layoutLocked,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Widget Centre") }
+                            }
                             LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
                                 val appearance = state.appearance
                                 val next = if (wide) appearance.copy(studio = appearance.studio.copy(innerGrid = it))

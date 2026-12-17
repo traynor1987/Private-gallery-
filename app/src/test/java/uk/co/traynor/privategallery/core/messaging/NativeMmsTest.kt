@@ -239,6 +239,33 @@ class NativeMmsTest {
         assertNull(restarted.approveDownload(noticeKey, 9, at) { true })
     }
 
+    @Test fun verifiedCarrierResponseIsBoundToTheNoticeAndCannotBeResentAfterRestart() {
+        val root = File(temporaryFolder.root, "carrier-response")
+        val inbox = NativeMmsInboxJournal(File(temporaryFolder.root, "carrier-response-inbox")) { fixtureKeys }
+        val at = NativeMmsNoticeClock(2_000, 100_000, 4)
+        val journal = NativeMmsNoticeJournal(root) { fixtureKeys }
+        journal.capture(9, notice("https://mmsc.example/response"), at) { true }
+        val noticeKey = journal.pending(9, at) { true }.single().key
+        val claim = checkNotNull(journal.approveDownload(noticeKey, 9, at) { true })
+        assertTrue(journal.markDispatch(claim, at) { true })
+        val retained = inbox.retain(9, claim.notice, retrieved(transaction = claim.notice.transactionId)) { true }
+            as NativeMmsIntake.Staged
+        assertTrue(journal.recordResult(claim, retained) { true })
+        val receipt = checkNotNull(inbox.readForProjection(retained.key, 9) { true }).use { source ->
+            val plan = checkNotNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(9, "+447700900001")))
+            (projectNativeMms(plan, FakeMmsProvider()) { true } as NativeMmsProjection.Published).receipt
+        }
+        assertNull(journal.responseNotice(noticeKey, retained.key, NativeMmsProjectionReceipt(10, 8, claim.notice.transactionId), at) { true })
+        assertNull(journal.responseNotice(noticeKey, retained.key, NativeMmsProjectionReceipt(10, 9, "different"), at) { true })
+        assertTrue(journal.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+        val restarted = NativeMmsNoticeJournal(root) { fixtureKeys }
+        assertEquals(NativeMmsNoticeState.RESPONSE_IN_FLIGHT, restarted.pending(9, at) { true }.single().state)
+        assertFalse(restarted.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+        assertTrue(restarted.recordResponse(noticeKey, retained.key, receipt, confirmed = true) { true })
+        assertEquals(NativeMmsNoticeState.RESPONSE_CONFIRMED, journal.pending(9, at) { true }.single().state)
+        assertFalse(journal.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+    }
+
     @Test fun projectionKeepsTheExactSimGroupAndHoldsUnsafeOrUnverifiedParts() {
         val source = projectionSource()
         assertNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(8, "+447700900001")))

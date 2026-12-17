@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.novaos2.working
 
 import java.net.URI
 import java.net.URLEncoder
+import java.time.Duration
+import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -63,9 +65,12 @@ internal fun matchWorkingRoadLimit(fix: WorkingRoadFix, roads: List<WorkingRoad>
     }
 }
 
-internal fun decodeWorkingRoads(response: String): List<WorkingRoad> {
+internal fun decodeWorkingRoads(response: String, now: Instant): List<WorkingRoad> {
     val root = JSONObject(response)
     require(!root.has("remark"))
+    val updated = Instant.parse(root.getJSONObject("osm3s").getString("timestamp_osm_base"))
+    val age = Duration.between(updated, now)
+    require(age >= Duration.ofMinutes(-5) && age <= Duration.ofHours(48))
     val elements = root.getJSONArray("elements")
     require(elements.length() in 1..501)
     val count = elements.getJSONObject(elements.length() - 1)
@@ -100,24 +105,27 @@ internal fun fetchWorkingRoads(centre: WorkingRoadPoint): List<WorkingRoad> {
         way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|road|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"](around:400,${centre.latitude},${centre.longitude});
         out body geom;out count;""".trimIndent()
     val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
-    val connection = URI("https://overpass-api.de/api/interpreter?data=$encoded").toURL().openConnection() as HttpsURLConnection
+    val connection = URI("https://ovp.dresel.systems/api/interpreter?data=$encoded").toURL().openConnection() as HttpsURLConnection
     return try {
         connection.connectTimeout = 6_000
         connection.readTimeout = 8_000
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.setRequestProperty("User-Agent", "NovaOS owner road lookup")
-        require(connection.responseCode == 200)
+        connection.setRequestProperty("Accept", "application/json")
+        val deadline = System.nanoTime() + 14_000_000_000L
+        require(connection.responseCode == 200 && connection.contentType?.startsWith("application/json") == true)
         connection.inputStream.bufferedReader(Charsets.UTF_8).use { source ->
             val buffer = CharArray(8_192)
             val body = StringBuilder()
             while (true) {
+                require(System.nanoTime() < deadline)
                 val length = source.read(buffer)
                 if (length < 0) break
                 require(body.length + length <= 512 * 1024)
                 body.append(buffer, 0, length)
             }
-            decodeWorkingRoads(body.toString())
+            decodeWorkingRoads(body.toString(), Instant.now())
         }
     } finally {
         connection.disconnect()

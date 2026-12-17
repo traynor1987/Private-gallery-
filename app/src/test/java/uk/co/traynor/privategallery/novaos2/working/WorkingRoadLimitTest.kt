@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2.working
 
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,9 +22,11 @@ class WorkingRoadLimitTest {
     }
 
     @Test fun conditionalLimitsAndIncompleteExtractsFailClosed() {
-        val fixture = """{"elements":[{"type":"way","tags":{"maxspeed":"30 mph"},"geometry":[{"lat":51.499,"lon":-0.1},{"lat":51.501,"lon":-0.1}]},{"type":"count","tags":{"ways":"1"}}]}"""
-        assertEquals(30, decodeWorkingRoads(fixture).single().mph)
-        assertNull(decodeWorkingRoads(fixture.replace("\"30 mph\"", "\"30 mph\",\"maxspeed:conditional\":\"20 mph @ (Mo-Fr)\"")).single().mph)
-        assertTrue(runCatching { decodeWorkingRoads(fixture.replace("\"ways\":\"1\"", "\"ways\":\"2\"")) }.isFailure)
+        val now = Instant.parse("2026-12-17T12:00:00Z")
+        val fixture = """{"osm3s":{"timestamp_osm_base":"2026-12-17T00:00:00Z"},"elements":[{"type":"way","tags":{"maxspeed":"30 mph"},"geometry":[{"lat":51.499,"lon":-0.1},{"lat":51.501,"lon":-0.1}]},{"type":"count","tags":{"ways":"1"}}]}"""
+        assertEquals(30, decodeWorkingRoads(fixture, now).single().mph)
+        assertTrue(runCatching { decodeWorkingRoads(fixture, now.plusSeconds(172_800)) }.isFailure)
+        assertNull(decodeWorkingRoads(fixture.replace("\"30 mph\"", "\"30 mph\",\"maxspeed:conditional\":\"20 mph @ (Mo-Fr)\""), now).single().mph)
+        assertTrue(runCatching { decodeWorkingRoads(fixture.replace("\"ways\":\"1\"", "\"ways\":\"2\""), now) }.isFailure)
     }
 }

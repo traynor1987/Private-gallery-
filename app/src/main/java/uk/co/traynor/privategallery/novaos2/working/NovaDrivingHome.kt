@@ -109,6 +109,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             try {
                 var nextRequest = 0L
                 var count = 0
+                var failureBackoff = 60_000L
                 while (count < 90) {
                     val checkTime = SystemClock.elapsedRealtime()
                     val fix = latestRoadFix.value?.takeIf { it.current(checkTime) }
@@ -120,13 +121,15 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                         count++
                         try {
                             val roads = withContext(Dispatchers.IO) { fetchWorkingRoads(centre) }
+                            failureBackoff = 60_000L
                             if (host.foregroundAllowed() && hasWorkingLocation(context)) {
                                 value = RoadExtract(centre, checkTime + 15 * 60_000, roads)
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            nextRequest = checkTime + 60_000
+                            nextRequest = checkTime + failureBackoff
+                            failureBackoff = (failureBackoff * 2).coerceAtMost(240_000L)
                         }
                     }
                     delay(1_000)
@@ -411,7 +414,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     if (confirmRoadLookup && foreground && stopped) AlertDialog(
         onDismissRequest = { confirmRoadLookup = false },
         title = { Text("Online road limits") },
-        text = { Text("During this drive, Overpass receives a rounded map area near your position. Map limits are estimates. Follow posted signs. Data © OpenStreetMap contributors, ODbL.") },
+        text = { Text("During this drive, the Overpass service at ovp.dresel.systems receives a rounded map area near your position. Map limits are estimates. Follow posted signs. Data © OpenStreetMap contributors, ODbL.") },
         confirmButton = {
             TextButton(onClick = {
                 if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
