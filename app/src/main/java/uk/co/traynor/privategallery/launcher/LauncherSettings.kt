@@ -348,7 +348,10 @@ internal fun LauncherSettings(
         GuardianAlertDialog(
             onDismissRequest = { foldSetup = null },
             title = { Text("Replace inner Home layout?") },
-            text = { Text("${setup.description} This replaces existing inner pages and dock. Add inner widgets through Edit Home.") },
+            text = {
+                val dock = if (state.dockOptions.locked) "The locked inner dock is preserved." else "The inner dock is replaced."
+                Text("${setup.description} This replaces existing inner pages. $dock Add inner widgets through Edit Home.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     state.setupInnerDisplay(setup)?.let { if (actions.save(it)) foldSetup = null }

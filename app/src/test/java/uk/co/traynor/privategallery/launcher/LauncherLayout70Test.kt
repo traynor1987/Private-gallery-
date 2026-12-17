@@ -27,15 +27,19 @@ class LauncherLayout70Test {
     @Test fun innerSetupKeepsCoverAndItsLiveWidgets() {
         val cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App(phone))))
         val widget = LauncherWidget(8, "com.example.clock/.Widget", wide = false)
-        val state = NovaLauncherState(separateDisplays = false, cover = cover, widgets = listOf(widget))
+        val inner = LauncherLayout(dock = listOf(LauncherItem.App(browser), LauncherItem.Workspace))
+        val state = NovaLauncherState(separateDisplays = false, cover = cover, inner = inner, widgets = listOf(widget))
         FoldLayoutSetup.entries.forEach { setup ->
             val configured = checkNotNull(state.setupInnerDisplay(setup))
             assertTrue(configured.separateDisplays)
             assertEquals(cover, configured.cover)
+            assertEquals(inner.dock, configured.inner.dock)
             assertEquals(listOf(widget), configured.widgets)
             assertEquals(if (setup == FoldLayoutSetup.BLANK) emptyList() else cover.pages.flatten(),
                 configured.inner.pages.flatten())
         }
+        val unlocked = state.copy(dockOptions = state.dockOptions.copy(locked = false))
+        assertEquals(cover.dock, unlocked.setupInnerDisplay(FoldLayoutSetup.COPY_COVER)?.inner?.dock)
         assertEquals(null, state.copy(widgets = listOf(widget.copy(wide = true))).setupInnerDisplay(FoldLayoutSetup.BLANK))
         assertEquals(null, state.copy(homeOptions = state.homeOptions.copy(layoutLocked = true))
             .setupInnerDisplay(FoldLayoutSetup.COPY_COVER))
