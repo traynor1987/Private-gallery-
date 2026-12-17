@@ -82,7 +82,10 @@ internal class NativeMmsCarrier(context: Context) {
         }
         val subscriptionId = projection.subscriptionId
         val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
-        if (notices.responseNotice(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed) == null) return null
+        val notice = notices.responseNotice(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed)
+            ?: return null
+        val destination = nativeMmsAcknowledgementDestination(notice,
+            manager.carrierConfigValues.getBoolean(SmsManager.MMS_CONFIG_NOTIFY_WAP_MMSC_ENABLED, false))
         val pdu = projection.prepareCarrierResponse() ?: return null
         val lease = try {
             require(pdu.size <= maximum)
@@ -98,8 +101,8 @@ internal class NativeMmsCarrier(context: Context) {
                 return null
             }
             check(allowed())
-            // Android uses the selected SIM's configured MMSC. No outgoing message body or custom route.
-            manager.sendMultimediaMessage(app, lease.uri, null, null, receipt)
+            // Use the chosen SIM's MMSC unless its carrier enables replies to the verified WAP location.
+            manager.sendMultimediaMessage(app, lease.uri, destination, null, receipt)
             lease
         } catch (failure: Exception) {
             lease.close()
@@ -172,3 +175,6 @@ internal class NativeMmsCarrier(context: Context) {
         }
     }
 }
+
+internal fun nativeMmsAcknowledgementDestination(notice: NativeMmsNotice, replyToWapLocation: Boolean): String? =
+    notice.contentLocation.toASCIIString().takeIf { replyToWapLocation }

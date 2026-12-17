@@ -259,6 +259,8 @@ class NativeMmsTest {
                 (projectNativeMms(plan, FakeMmsProvider()) { true } as NativeMmsProjection.Published).receipt
             }
             val location = claim.notice.contentLocation.toASCIIString()
+            assertNull(nativeMmsAcknowledgementDestination(claim.notice, replyToWapLocation = false))
+            assertEquals(location, nativeMmsAcknowledgementDestination(claim.notice, replyToWapLocation = true))
             fun wrong(sim: Int = 9, key: String = retained.key, notice: String = claim.notice.transactionId,
                       uri: String = location) = NativeMmsProjectionReceipt(10, sim, key, notice, uri, transaction, deferred)
             assertNull(journal.responseNotice(noticeKey, retained.key, wrong(sim = 8), at) { true })
