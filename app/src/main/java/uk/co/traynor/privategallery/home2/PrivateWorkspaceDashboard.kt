@@ -69,8 +69,10 @@ internal fun PrivateWorkspaceTheme(appearance: PrivateWorkspaceAppearance?, cont
     }
     val colors = if (appearance == null) MaterialTheme.colorScheme else novaColorScheme(NovaAppearanceStyle.PREMIUM, dark)
     val premium = appearance != null || LocalNovaPremium.current
+    val contentColor = if (appearance == null) LocalContentColor.current else colors.onSurface
     MaterialTheme(colorScheme = colors) {
-        CompositionLocalProvider(LocalNovaPremium provides premium, content = content)
+        CompositionLocalProvider(LocalNovaPremium provides premium, LocalContentColor provides contentColor,
+            content = content)
     }
 }
 

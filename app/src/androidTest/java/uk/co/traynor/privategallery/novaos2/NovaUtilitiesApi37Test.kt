@@ -93,6 +93,28 @@ class NovaUtilitiesApi37Test {
         assertTrue(GuardianAlertLockScreen.FOLLOW.allowsGuardianAlertBody())
     }
 
+    @Test fun coverModernWorkspaceUsesItsChosenToneForInheritedTextAndIcons() {
+        val workspace = uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance(
+            tone = uk.co.traynor.privategallery.home2.PrivateWorkspaceTone.LIGHT,
+        )
+        var correctContrast = false
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.White,
+            ) {
+                uk.co.traynor.privategallery.home2.PrivateWorkspaceTheme(workspace) {
+                    val foreground = androidx.compose.material3.LocalContentColor.current
+                    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+                    androidx.compose.runtime.SideEffect {
+                        correctContrast = foreground == scheme.onSurface &&
+                            (scheme.surface.luminance() + 0.05) / (foreground.luminance() + 0.05) >= 4.5
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { assertTrue("Light workspace must replace inherited white text and icons", correctContrast) }
+    }
+
     @Test fun coverUtilityCardsDispatchExistingEntry() {
         val opened = mutableListOf<String>()
         var premium by mutableStateOf(true)
