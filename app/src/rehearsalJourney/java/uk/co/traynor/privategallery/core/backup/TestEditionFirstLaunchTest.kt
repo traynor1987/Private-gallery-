@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.backup
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -84,9 +85,18 @@ class TestEditionFirstLaunchTest {
                 compose.onNodeWithText(recoveryKey).performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Paste Recovery Key").performScrollTo().performClick()
                 compose.onNodeWithText("Recovery key pasted.").assertExists()
-                compose.runOnIdle { assertNull(clipboard.primaryClip) }
-
-                compose.onNode(isToggleable()).performScrollTo().performClick()
+                compose.runOnIdle {
+                    assertNull(clipboard.primaryClip)
+                    val formatted = "\uFEFF  " + recoveryKey.chunked(5).joinToString("\r\n") + "=\n"
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Synthetic formatting fixture", formatted))
+                }
+                compose.onNodeWithText("Paste Recovery Key").performScrollTo().performClick()
+                compose.onNodeWithText("Recovery key pasted.").assertExists()
+                compose.runOnIdle {
+                    assertEquals("Synthetic formatting fixture", clipboard.primaryClipDescription?.label?.toString())
+                    clipboard.clearPrimaryClip()
+                }
+                compose.onNode(isToggleable() and isOff()).performScrollTo().performClick()
                 val different = (if (recoveryKey.first() == 'A') "B" else "A") + recoveryKey.drop(1)
                 compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(different)
                 compose.onNodeWithText("Continue").performScrollTo().performClick()
@@ -101,7 +111,9 @@ class TestEditionFirstLaunchTest {
                 selectDocument(RecoverySetupInput.FILE_NAME)
                 resumeRecoveryAfterPicker(pin)
                 compose.waitUntil(20_000) { hasTextNow("Recovery key loaded into the confirmation field.") }
-                compose.onNode(isToggleable()).performScrollTo().performClick()
+                if (compose.onAllNodes(isToggleable() and isOff()).fetchSemanticsNodes().isNotEmpty()) {
+                    compose.onNode(isToggleable() and isOff()).performScrollTo().performClick()
+                }
                 compose.onNodeWithText("Continue").performScrollTo().performClick()
                 compose.waitUntil(20_000) {
                     compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty() ||
@@ -238,6 +250,15 @@ class TestEditionFirstLaunchTest {
             }
             return false
         }
+        fun awaitReturn() {
+            val target = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+            val deadline = SystemClock.uptimeMillis() + 20_000
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (automation.rootInActiveWindow?.packageName?.toString() == target) return
+                Thread.sleep(100)
+            }
+            error("Android DocumentsUI did not return to NovaOS")
+        }
         val deadline = SystemClock.uptimeMillis() + 20_000
         var openedDrawer = false
         var selectedDownloads = false
@@ -246,11 +267,17 @@ class TestEditionFirstLaunchTest {
             if (root?.packageName?.contains("documentsui") == true) {
                 if (fileName == null) {
                     find(root) { it.text?.toString()?.equals("Save", ignoreCase = true) == true && it.isEnabled }?.let {
-                        if (click(it)) return
+                        if (click(it)) {
+                            awaitReturn()
+                            return
+                        }
                     }
                 } else {
                     find(root) { it.text?.toString() == fileName }?.let {
-                        if (click(it)) return
+                        if (click(it)) {
+                            awaitReturn()
+                            return
+                        }
                     }
                 }
                 if (!selectedDownloads) {

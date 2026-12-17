@@ -5206,7 +5206,7 @@ private fun RecoveryKeySetup(recoveryKey: String, onFinish: (CharArray) -> Resul
             else { confirmation = pasted; status = "Recovery key pasted." }
         }) { Text("Paste Recovery Key") }
         OutlinedButton(onClick = { pick(RecoverySetupTransfer.Operation.IMPORT) }) { Text("Import Recovery Key File") }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
             Text("I have stored this recovery key securely.")
         }
