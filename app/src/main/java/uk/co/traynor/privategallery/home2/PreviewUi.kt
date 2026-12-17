@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -154,6 +155,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    val pager=rememberPagerState(pageCount={data.profile.pages.size})
    val homePager=if(workspaceProjection==null)pager else rememberPagerState(pageCount={displayProfile.pages.size})
    val scope=rememberCoroutineScope()
+   val focusManager=LocalFocusManager.current
    val privateSpace=workspaceSpace?.takeIf{ it.spaceId==state.current && it.current() }
    val privatePreference=remember(privateSpace){privateSpace?.let(::PrivateWorkspacePreference)}
    val privateAppearance by remember(privatePreference){
@@ -224,6 +226,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       ?: return@launch
     } else null
     if (!permitSanctuaryRoute(recent?.id ?: id, recent?.url)) return@launch
+    if (modern && screen == "workspace-apps") focusManager.clearFocus()
     if (NovaCoreApp.entries.any { it.route == id }) rememberCoreAppOrigin(id)
     openedCoreLink = null
     drawer=false;quick=false;editing=false;edgePanel=false
@@ -334,6 +337,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     onDispose { lifecycle.removeObserver(observer) }
    }
    val goHome:()->Unit={
+    if (modern) focusManager.clearFocus()
     widgets.editingId=null;drawer=false;quick=false;editing=false;selected=null;openFolder=null;detailId=null;edgePanel=false;pool.closeFullscreen()
     host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}
     visual.reset()

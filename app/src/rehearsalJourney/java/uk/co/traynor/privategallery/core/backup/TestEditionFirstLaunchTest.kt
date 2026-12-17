@@ -155,7 +155,7 @@ class TestEditionFirstLaunchTest {
                     compose.onNodeWithText("After 5 minutes").performScrollTo().performClick()
                     compose.onNodeWithTag("workspace-tab-home").performClick()
                     verifyModernWorkspace()
-                    compose.onNodeWithContentDescription("Open Settings").performClick()
+                    openWorkspaceSettings()
                     compose.onNodeWithText("Privacy & Security").performScrollTo().performClick()
                     compose.onNodeWithText("Nova Backup · portable backup and restore").performScrollTo().performClick()
                     compose.onNodeWithText("Restore").performScrollTo().performClick()
@@ -198,13 +198,14 @@ class TestEditionFirstLaunchTest {
         compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
         val search = compose.onNodeWithTag("workspace-app-search")
         search.performTextInput("calcu")
+        search.performImeAction()
         compose.onNodeWithTag("workspace-app-nova-calculator").performClick()
         compose.onNodeWithTag("calculator").assertIsDisplayed()
         tabs.assertCountEquals(1)
         compose.onAllNodesWithTag("nova-navigation").assertCountEquals(0)
         compose.onNodeWithTag("workspace-tab-home").performClick()
 
-        compose.onNodeWithContentDescription("Open Settings").performClick()
+        openWorkspaceSettings()
         tabs.assertCountEquals(1)
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
         fun selectAndAwait(tag: String) {
@@ -220,6 +221,7 @@ class TestEditionFirstLaunchTest {
         compose.onNodeWithText("Privacy & Security").assertExists()
         back()
         compose.onNodeWithText("Space settings").performScrollTo().performClick()
+        awaitWorkspaceSettings()
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("workspace-tone-DARK").fetchSemanticsNodes()
@@ -291,7 +293,7 @@ class TestEditionFirstLaunchTest {
             }
             compose.onNodeWithTag("workspace-tab-home").performClick()
 
-            compose.onNodeWithContentDescription("Open Settings").performClick()
+            openWorkspaceSettings()
             compose.onNodeWithText("Updates & About").performScrollTo().performClick()
             val installed = compose.onNodeWithTag("settings-installed-version")
             repeat(5) { installed.performScrollTo().performClick() }
@@ -304,7 +306,7 @@ class TestEditionFirstLaunchTest {
             hiddenFields[1].performTextInput(hiddenPin)
             compose.onNodeWithText("Create Hidden").performScrollTo().performClick()
             compose.waitUntil(20_000) { hasTextNow("Hidden Gallery") }
-            compose.onNodeWithContentDescription("Open Settings").performClick()
+            openWorkspaceSettings()
             compose.onNodeWithText("Appearance").performScrollTo().performClick()
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithTag("workspace-tone-SYSTEM").fetchSemanticsNodes()
@@ -367,6 +369,22 @@ class TestEditionFirstLaunchTest {
         }
         compose.onNodeWithContentDescription(files.first().name).performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         compose.onNodeWithContentDescription(files.last().name).performClick()
+    }
+
+    private fun openWorkspaceSettings() {
+        compose.waitUntil(15_000) { hasTextNow("Primary Space") || hasTextNow("Hidden Space") }
+        compose.onNodeWithContentDescription("Open Settings").performClick()
+        awaitWorkspaceSettings()
+    }
+
+    private fun awaitWorkspaceSettings() {
+        try {
+            compose.waitUntil(20_000) { hasTextNow("Appearance") && hasTextNow("Privacy & Security") }
+        } catch (failure: ComposeTimeoutException) {
+            val visible = listOf("Enter NovaOS", "Set up NovaOS", "Primary Space", "Hidden Space",
+                "Settings", "Appearance", "Privacy & Security").filter(::hasTextNow)
+            throw AssertionError("The unified Settings menu did not open. Known labels: $visible", failure)
+        }
     }
 
     private fun back() {

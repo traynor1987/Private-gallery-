@@ -2253,7 +2253,7 @@ class MainActivity : FragmentActivity() {
         private set
 
     private fun currentWorkspaceChrome(): WorkspaceChrome? = workspaceChrome?.takeIf {
-        activityResumed && !hideContent &&
+        !hideContent &&
             if (retained.hidden.selected) {
                 retained.hidden.authenticated && retained.hidden.session.isAuthenticationCurrent(it.hidden)
             } else {
@@ -2274,6 +2274,7 @@ class MainActivity : FragmentActivity() {
         (route == Route.VAULT && retained.homeFeatureRoot in setOf(null, "VAULT", "COLLECTIONS", "RECENTLY_DELETED"))
 
     internal fun selectModernWorkspaceTab(tab: WorkspaceTab) {
+        if (!activityResumed) return
         val state = currentWorkspaceChrome() ?: return
         if (modernWorkspaceChrome() == null) return
         if (tab == WorkspaceTab.LOCK) {
@@ -2317,7 +2318,7 @@ class MainActivity : FragmentActivity() {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 Column(Modifier.fillMaxSize().then(insets)) {
                     Box(Modifier.weight(1f)) { content() }
-                    if (modern != null && !fullscreen) WorkspaceNavigation(tab, true, ::selectModernWorkspaceTab)
+                    if (modern != null && !fullscreen) WorkspaceNavigation(tab, activityResumed, ::selectModernWorkspaceTab)
                 }
             }
         }
@@ -6065,7 +6066,10 @@ internal fun SettingsHome(
             Text(versionPresentation.description(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.material3.OutlinedButton(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); showingLicences = true }, modifier = Modifier.fillMaxWidth()) { Text("Third-party licences") }
         }
-        Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onLock() }, modifier = Modifier.fillMaxWidth()) { Text("Lock") }
+        if (!LocalWorkspaceNavigation.current) {
+            Button(onClick = { discovery = discovery.reset(); hiddenEntry.reset(); onLock() },
+                modifier = Modifier.fillMaxWidth()) { Text("Lock") }
+        }
     }
     authAction?.let { requested ->
         SecretAuthenticationDialog(
