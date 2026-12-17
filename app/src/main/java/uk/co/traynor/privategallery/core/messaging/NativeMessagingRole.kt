@@ -36,14 +36,16 @@ internal class NativeMessagingRole(context: Context) {
     private val app = context.applicationContext
     private val packages = app.packageManager
     private val androidRole = app.getSystemService(RoleManager::class.java)
-    private val qualifications = listOf(
-        "launcher.NativeSmsEntryActivity",
-        "core.messaging.NativeSmsQuickReplyService",
-        "core.messaging.NativeSmsDeliveryReceiver",
-        "core.messaging.NativeMmsNoticeReceiver",
-        "core.messaging.NativeMmsPduProvider",
-        "core.messaging.NativeMessagingRoleChangeReceiver",
-    ).map { ComponentName(app, "uk.co.traynor.privategallery.$it") }
+    private val entry = component("launcher.NativeSmsEntryActivity")
+    private val quickReply = component("core.messaging.NativeSmsQuickReplyService")
+    private val smsDelivery = component("core.messaging.NativeSmsDeliveryReceiver")
+    private val mmsDelivery = component("core.messaging.NativeMmsNoticeReceiver")
+    private val pdu = component("core.messaging.NativeMmsPduProvider")
+    private val roleChange = component("core.messaging.NativeMessagingRoleChangeReceiver")
+    private val qualifications = listOf(entry, quickReply, smsDelivery, mmsDelivery, pdu, roleChange)
+    private val matchDisabled = PackageManager.ComponentInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong())
+
+    private fun component(relative: String) = ComponentName(app, "uk.co.traynor.privategallery.$relative")
 
     fun snapshot(): NativeMessagingRoleSnapshot {
         val isPilot = pilotAvailable()
@@ -64,7 +66,7 @@ internal class NativeMessagingRole(context: Context) {
 
     /** Call only after authenticated, explicit owner intent to open Android's chooser. */
     fun requestIntent(): Intent? {
-        if (!snapshot().canRequest) return null
+        if (!snapshot().canRequest || !hasProtectedDeliveryComponents()) return null
         val manager = androidRole ?: return null
         return runCatching {
             changeQualification(enabled = true)
@@ -107,10 +109,23 @@ internal class NativeMessagingRole(context: Context) {
         }
         // The debug-only entry is absent in ordinary product builds.
         return runCatching {
-            packages.getActivityInfo(qualifications.first(),
-                PackageManager.ComponentInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()))
+            packages.getActivityInfo(entry, matchDisabled)
         }.isSuccess
     }
+
+    private fun hasProtectedDeliveryComponents(): Boolean = runCatching {
+        val activity = packages.getActivityInfo(entry, matchDisabled)
+        val service = packages.getServiceInfo(quickReply, matchDisabled)
+        val sms = packages.getReceiverInfo(smsDelivery, matchDisabled)
+        val mms = packages.getReceiverInfo(mmsDelivery, matchDisabled)
+        val change = packages.getReceiverInfo(roleChange, matchDisabled)
+        val provider = packages.getProviderInfo(pdu, matchDisabled)
+        activity.exported && service.exported && service.permission == Manifest.permission.SEND_RESPOND_VIA_MESSAGE &&
+            sms.exported && sms.permission == Manifest.permission.BROADCAST_SMS &&
+            mms.exported && mms.permission == Manifest.permission.BROADCAST_WAP_PUSH &&
+            !change.exported && !provider.exported && provider.grantUriPermissions &&
+            provider.authority == "${app.packageName}.native-mms"
+    }.getOrDefault(false)
 }
 
 

@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.novaos2
 import androidx.compose.material.icons.filled.Security
 import android.Manifest
 import android.app.NotificationManager
+import android.app.role.RoleManager
 import android.app.usage.StorageStatsManager
 import android.content.ClipData
 import android.content.ClipDescription
@@ -83,11 +84,16 @@ private fun readNovaPrivacy(context: Context): NovaPrivacySnapshot {
         backupSchedule = runCatching { BackupSchedule.status(context) }.getOrDefault("Schedule unavailable"),
         storage = storage,
         lockScreenNotifications = GuardianSafeNotifications.lockScreen(context).label,
+        defaultMessagingRole = runCatching {
+            context.getSystemService(RoleManager::class.java)
+                ?.takeIf { it.isRoleAvailable(RoleManager.ROLE_SMS) }
+                ?.isRoleHeld(RoleManager.ROLE_SMS)
+        }.getOrNull(),
     )
 }
 
 @Composable
-internal fun NovaPrivacyDashboard(host: NovaSystemHost) {
+internal fun NovaPrivacyDashboard(host: NovaSystemHost, permissionsOnly: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var snapshot by remember { mutableStateOf<NovaPrivacySnapshot?>(null) }
@@ -102,20 +108,27 @@ internal fun NovaPrivacyDashboard(host: NovaSystemHost) {
         }
     }
 
-    NovaPrivacyContent(snapshot, host.wide, message, onRefresh = {
+    val settings: (String) -> Unit = { action ->
+        message = if (host.openSystemSettings(action)) null else "This Android settings page is unavailable."
+    }
+    val reload: () -> Unit = {
         message = null
         refresh++
-    }, onSettings = { action ->
-        message = if (host.openSystemSettings(action)) null else "This Android settings page is unavailable."
-    }, openWorkspace = {
+    }
+    if (permissionsOnly) {
+        NovaPermissionsContent(snapshot, message, reload, settings, onHealth = { host.open(NovaSystemId.HEALTH) },
+            openAppLock = host.actions.openAppLockSettings)
+        return
+    }
+    NovaPrivacyContent(snapshot, host.wide, message, onRefresh = reload, onSettings = settings, openWorkspace = {
         if (host.foregroundAllowed()) host.actions.openWorkspace()
         else message = "Return to NovaOS Home to open the workspace."
-    })
+    }, openPermissions = { host.open(NovaSystemId.ACCESS) })
 }
 
 @Composable
 internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, message: String?,
-    onRefresh: () -> Unit, onSettings: (String) -> Unit, openWorkspace: () -> Unit) {
+    onRefresh: () -> Unit, onSettings: (String) -> Unit, openWorkspace: () -> Unit, openPermissions: (() -> Unit)? = null) {
     val context = LocalContext.current
     var copied by remember(snapshot) { mutableStateOf<String?>(null) }
     val permissions = @Composable {
@@ -187,6 +200,7 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
         .testTag("nova-privacy-dashboard"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         NovaSystemOverview("Privacy at a glance", "Permission grants, protection settings and device controls",
             androidx.compose.material.icons.Icons.Default.Security)
+        openPermissions?.let { TextButton(onClick = it) { Text("Permissions & Access") } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("On-device status", Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onRefresh) { Text("Refresh") }
@@ -200,6 +214,51 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
         } else {
             permissions()
             protection()
+        }
+    }
+}
+
+@Composable
+internal fun NovaPermissionsContent(
+    snapshot: NovaPrivacySnapshot?,
+    message: String?,
+    onRefresh: () -> Unit,
+    onSettings: (String) -> Unit,
+    onHealth: () -> Unit,
+    openAppLock: (() -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
+        .testTag("nova-permissions-access"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onRefresh) { Text("Refresh") }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        NovaSystemSection("Android permissions and roles") {
+            NovaPrivacyRow("Camera", snapshot?.camera?.label)
+            NovaPrivacyRow("Microphone", snapshot?.microphone?.label)
+            NovaPrivacyRow("Location", snapshot?.location?.label)
+            NovaPrivacyRow("Contacts", snapshot?.contacts?.label)
+            NovaPrivacyRow("Post notifications", snapshot?.notifications?.label)
+            PrivacySettingsButton("Manage NovaOS Android permissions", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, onSettings)
+            NovaPrivacyRow("Android messaging role", snapshot?.defaultMessagingRole?.let {
+                if (it) "NovaOS is the default messaging app" else "Another app or no default is selected"
+            })
+            PrivacySettingsButton("Manage default messaging app", Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, onSettings)
+            TextButton(onClick = onHealth) { Text("Manage Health Connect access") }
+        }
+        NovaSystemSection("Android special access") {
+            NovaPrivacyRow("Guardian notifications", snapshot?.guardian?.label)
+            NovaPrivacyRow("Sanctuary accessibility", snapshot?.accessibility?.label)
+            NovaPrivacyRow("App usage access", snapshot?.usageAccess?.label)
+            NovaPrivacyRow("Display over other apps", snapshot?.overlay?.label)
+            PrivacySettingsButton("Manage notification access", Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, onSettings)
+            PrivacySettingsButton("Manage accessibility", Settings.ACTION_ACCESSIBILITY_SETTINGS, onSettings)
+            PrivacySettingsButton("Manage usage access", Settings.ACTION_USAGE_ACCESS_SETTINGS, onSettings)
+            PrivacySettingsButton("Manage display over other apps", Settings.ACTION_MANAGE_OVERLAY_PERMISSION, onSettings)
+        }
+        NovaSystemSection("NovaOS confirmations") {
+            openAppLock?.let { TextButton(onClick = it) { Text("App Lock") } }
+            NovaPrivacyRow("Messaging", "Review and confirm each send.")
+            NovaPrivacyRow("AI and cloud providers", "Review the selected provider and exact content before sending.")
+            NovaPrivacyRow("Files, calendar and clipboard", "Use the controls in the relevant NovaOS app to choose data and confirm sharing.")
         }
     }
 }

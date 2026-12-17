@@ -19,6 +19,7 @@ internal val novaSystemFeatures: List<NovaSystemFeature> = buildList {
     add(NovaSystemFeature(NovaSystemId.HEALTH, "Nova Health & Mind", "Private check-ins, health records, reflections and Health Connect.") { NovaHealthMind(it) })
 
     add(NovaSystemFeature(NovaSystemId.PRIVACY, "Privacy Dashboard", "Permissions, protection and cloud-consent status.") { NovaPrivacyDashboard(it) })
+    add(NovaSystemFeature(NovaSystemId.ACCESS, "Permissions & Access", "Review Android grants and the controls for NovaOS integrations.") { NovaPrivacyDashboard(it, permissionsOnly = true) })
 
     add(NovaSystemFeature(NovaSystemId.UTILITIES, "Nova Utilities", "Open Nova apps, contacts, sharing, usage and updates.") { NovaUtilities(it) })
 }

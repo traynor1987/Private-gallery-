@@ -80,7 +80,7 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.launcher.forLauncherApp
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 
-internal enum class NovaSystemId { DISCOVER, THEMES, WORKING, CONTROL, NOTIFICATIONS, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES }
+internal enum class NovaSystemId { DISCOVER, THEMES, WORKING, CONTROL, NOTIFICATIONS, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES, ACCESS }
 
 private val systemPanels = setOf(
     Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.Panel.ACTION_VOLUME,
@@ -88,6 +88,7 @@ private val systemPanels = setOf(
     Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_PRIVACY_SETTINGS,
     Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, Settings.ACTION_ACCESSIBILITY_SETTINGS,
     Settings.ACTION_LOCATION_SOURCE_SETTINGS, Settings.ACTION_VPN_SETTINGS, Settings.ACTION_USAGE_ACCESS_SETTINGS,
+    Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
 )
 
 internal fun novaSystemSettingsIntent(context: Context, action: String): Intent? = when (action) {
@@ -308,7 +309,7 @@ private fun NovaSystemId.hubCategory(): String = when (this) {
     NovaSystemId.DISCOVER -> "Discover"
     NovaSystemId.CONTROL, NovaSystemId.THEMES, NovaSystemId.DESKTOP, NovaSystemId.LOCK -> "Display and controls"
     NovaSystemId.WORKING, NovaSystemId.HEALTH -> "Work and wellbeing"
-    NovaSystemId.NOTIFICATIONS, NovaSystemId.PRIVACY, NovaSystemId.UTILITIES -> "Privacy and tools"
+    NovaSystemId.NOTIFICATIONS, NovaSystemId.PRIVACY, NovaSystemId.UTILITIES, NovaSystemId.ACCESS -> "Privacy and tools"
 }
 
 private fun NovaSystemId.hubIcon(): ImageVector = when (this) {
@@ -321,6 +322,7 @@ private fun NovaSystemId.hubIcon(): ImageVector = when (this) {
     NovaSystemId.LOCK -> Icons.Default.Lock
     NovaSystemId.HEALTH -> Icons.Default.FavoriteBorder
     NovaSystemId.PRIVACY -> Icons.Default.Security
+    NovaSystemId.ACCESS -> Icons.Default.Security
     NovaSystemId.UTILITIES -> Icons.Default.Settings
 }
 

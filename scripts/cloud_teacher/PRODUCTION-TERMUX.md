@@ -30,6 +30,58 @@ sudo docker ps --filter label=com.docker.compose.service=teacher \
 sudo nginx -t
 ```
 
+### Check which route needs repair
+
+Run both requests in the SSH session. These unauthenticated GET requests
+neither read a token nor spend the allowance.
+
+```bash
+curl --noproxy '*' -sS --max-time 10 -o /dev/null \
+  -w 'Local assistant: %{http_code}\n' http://127.0.0.1:8787/assistant/ask
+curl -sS --max-time 10 -o /dev/null \
+  -w 'Public assistant: %{http_code}\n' https://brain.jamestraynor.co.uk/assistant/ask
+```
+
+If local is 401 and public is 404, repair just the active HTTPS site.
+
+```bash
+sudo nginx -T 2>&1 | awk '
+  /^# configuration file / { file = $0 }
+  /server_name[[:space:]]+brain[.]jamestraynor[.]co[.]uk[[:space:]]*;/ { print file }
+' | sort -u
+read -r -p 'Existing Nova Brain HTTPS site file: ' nova_brain_site_input
+nova_brain_site=$(sudo realpath -e -- "$nova_brain_site_input") &&
+  sudo test -f "$nova_brain_site" &&
+  nova_brain_proxy_backup=$(sudo mktemp -d /var/backups/nova-brain-proxy.XXXXXXXX) &&
+  sudo cp -a -- "$nova_brain_site" "$nova_brain_proxy_backup/nginx-brain.conf" &&
+  sudoedit "$nova_brain_site"
+```
+
+In the existing anchored location allowlist, add `assistant/ask`. For the
+standard site, the result is
+`location ~ ^/(health|guardian/(status|analyze)|assistant/ask)$ {`.
+Keep the existing location body including authorization forwarding, TLS,
+logging policy, rate limits and the verified local upstream.
+
+```bash
+if [[ -z "${nova_brain_site:-}" || -z "${nova_brain_proxy_backup:-}" ]] ||
+   ! sudo test -s "$nova_brain_proxy_backup/nginx-brain.conf"; then
+  printf 'Missing site backup. Complete the previous step first.\n' >&2
+elif sudo nginx -t; then
+  sudo systemctl reload nginx
+else
+  sudo cp -a -- "$nova_brain_proxy_backup/nginx-brain.conf" "$nova_brain_site"
+  sudo nginx -t
+fi
+curl -sS --max-time 10 -o /dev/null \
+  -w 'Public assistant: %{http_code}\n' https://brain.jamestraynor.co.uk/assistant/ask
+```
+
+Use the no-spend authenticated checks in step 4 after the public route returns
+401. A loopback 404 calls for the existing container and state checks below.
+Any other loopback result calls for checking the discovered port and service
+before editing the proxy.
+
 For a funded rollout, `deploy.sh` and `rollback.sh` require Ubuntu 24.04 or
 26.04. Ubuntu 24.10 is supported by this repository only for private loopback
 staging without spending. If the active funded host still uses 24.10 or any

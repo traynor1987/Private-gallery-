@@ -79,7 +79,7 @@ The baseline is owner-reported or screenshot-supported. All tests still require 
 | C | Widget Centre, stacks, movable system widgets and YouTube Music | Resize works. Provider rendering incomplete in test 11. Verify rendered sizes and provider metadata, build supported widget gallery and stacks, and use real battery, Wi-Fi, signal, Bluetooth and weather data. |
 | C | App badges and universal search | Ranking defect in test 18. Scope badges, aliases, public and opted-in search to authorised data. Preserve Sanctuary and Hidden Space filtering. |
 | D | Lock Screen Studio | Historical implementation recovered; integration and Fold previews pending. Review wallpapers, clocks, widgets and shortcuts within Android keyguard limits. |
-| D | App Lock | Verify existing native and NovaOS app protection before implementing explicit per-app PIN/fingerprint and relock. Third-party enforcement and previews are platform-sensitive. |
+| D | App Lock | Nova Home per-app, per-profile protection uses Android screen lock or strong fingerprint, authenticated policy changes and a fresh check for each supported launch. Verify credential fallback, cancellation, relock, profiles and external launch limitations on the Fold. |
 | D | Privacy Dashboard and notification privacy | Historical branch implementation recovered. Verify grant versus activity signals, recommendations, supported Sanctuary status, sender-only/concealed previews and real lock-screen behaviour. |
 | D | Themes Studio and Christmas Edition | Test 44 requests visual gallery. Audit existing themes, previews, icon packs and wallpaper picker. Cover both displays, saved themes, palettes, optional snowfall levels, reduced motion, battery saver and preserving icons/widgets/layout. |
 | E | Nova Brain, OpenAI gateway, Local-only | Selector works. Production Brain authentication and live turns failed; gateway deployment/configuration outstanding. Keep local assistance, consent, accounting and explicit selection. |
@@ -426,7 +426,7 @@ longest shard fell from 26m 50s to 22m 04s and the spread from 10m 19s to 1m 59s
 This comparison supersedes the earlier four-fixture replay above.
 Hosted Build 106 certification still awaits focused owner acceptance.
 
-## Owner review follow-up and RC1 admission
+## Owner review follow-up and in-app updater admission
 
 Focused owner acceptance is pending. The 38-page report contained three blank
 fixture frames. The later passing 4434c8f archive rendered Storage Intelligence
@@ -442,15 +442,43 @@ and production work in the preceding crosswalk. Launcher and native integrations
 require the production configuration and applicable Android permissions.
 No inference from a contact's display name can establish duplicate identity.
 
-Build 106 RC1 uses the production Android package and original certificate only
-after exact-source certification and explicit owner authorization. The protected
-populated 105 to 106 rehearsal gates availability. Build 105's stable updater
-rejects draft and prerelease metadata. Owner-only delivery therefore needs a
-separately reviewed private route that binds the exact rehearsed bytes and
-keeps plaintext off the public updater and public artifacts. The 50 physical
-checks and final production approval follow private RC1 installation.
-The long-term target remains a 50% reduction in total release time with all
-mandatory checks retained.
+Build 106 follows the established in-app updater process. The separate RC1
+delivery proposal is withdrawn. Build 105 remains the live updater baseline.
+Preserve the earlier source-bound screenshots, signed Test Edition receipts
+and verification when they apply. No further Test Edition or manual APK
+delivery is requested. The owner gates are focused acceptance, exact-source
+eight-shard certification and combined unsigned verification, independent
+review, protected original-key populated 105 to 106 rehearsal, and explicit
+final production approval before release through the updater. The 50-device
+review remains part of the evidence ledger. Record device-only checks that
+require access to the original-key build and their availability through the
+normal updater.
+
+Permissions & Access links Launcher Settings, NovaOS Systems and Privacy
+Dashboard to actual Android controls and existing Health Connect settings.
+Nova Home App Lock adds per-package, per-profile screen-lock or fingerprint
+confirmation to launcher icons, shortcuts and Desktop launch paths.
+It requires authentication to change the rules and retains no unlock session.
+Android Recents, notification launches and other apps' launches are outside a
+third-party launcher's enforcement. Physical Fold verification remains open.
+The shared permission policy and scoped grants, revocation and history require
+the cross-feature changes tracked in [Build 107 Permissions & Access](BUILD107_PERMISSIONS_ACCESS.md).
+The production SMS/MMS work remains in Build 106. The pilot now checks
+protected receiver and service registration and its private transport
+provider before asking Android for the role. Production role eligibility and
+carrier acceptance remain open.
+
+The 13m 47s lint and assembly run restored dependency files and executed all
+53 Gradle tasks. The runner image version matched the earlier 9m 21s run.
+The Kotlin log interval grew from 2m 43s to 4m 18s. The interval from lint
+analysis to its report grew from 5m 08s to 7m 44s. These are log intervals with
+overlapping tasks. A second dependency-cache hit on `2e8643db` took 11m 39s,
+with the same cache key and all 53 tasks executed. The variation rules out a
+missing dependency cache as a complete explanation. The developer workflow now preserves Gradle task profiles
+and CPU, memory and image metadata on the same required lint and assembly run.
+The 32.6% checkpoint observation and existing tight verification and reuse
+rules remain recorded. The long-term target is a 50% reduction in total release
+time with all mandatory checks retained.
 
 ## Build 107 Wave E carry-forward
 

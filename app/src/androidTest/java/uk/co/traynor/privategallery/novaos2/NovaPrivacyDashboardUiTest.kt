@@ -84,6 +84,24 @@ class NovaPrivacyDashboardUiTest {
         }
     }
 
+    @Test fun permissionsSectionRoutesAndroidGrantsAndHealthToTheirOwnControls() {
+        var requestedSettings: String? = null
+        var openedHealth = false
+        compose.setContent {
+            Build106ReviewTheme(true) {
+                NovaPermissionsContent(fixture(), null, {}, { requestedSettings = it }, { openedHealth = true })
+            }
+        }
+        compose.onNodeWithTag("nova-permissions-access").assertIsDisplayed()
+        compose.onNodeWithText("Manage NovaOS Android permissions").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, requestedSettings) }
+        compose.onNodeWithText("Manage default messaging app").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, requestedSettings) }
+        compose.onNodeWithText("Manage Health Connect access").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, openedHealth) }
+        compose.onNodeWithText("Review and confirm each send.").performScrollTo().assertIsDisplayed()
+    }
+
     /** PixelCopy the rendered fixture window. SystemUI's clipboard overlay has its own window. */
     private fun captureDashboard(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

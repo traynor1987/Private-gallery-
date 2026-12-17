@@ -94,6 +94,10 @@ class NovaLauncherActivity : ComponentActivity() {
     private val store by lazy { NovaLauncherStore(this) }
     private val tracking by lazy { LauncherSmartTracking(applicationContext) }
     private val identitySettings by lazy { LauncherIdentitySettings(applicationContext) }
+    private val appLock by lazy { LauncherAppLock(this) }
+    private var showAppLocks by mutableStateOf(false)
+    private var appLockRevision by mutableIntStateOf(0)
+    private var pendingAppLockAction: Runnable? = null
     private var smartFolderPresentation by mutableStateOf(LauncherSmartFolderPresentation.AUTOMATIC)
     private var renaming by mutableStateOf<LauncherApp?>(null)
     private var rawApps = emptyList<LauncherApp>()
@@ -328,6 +332,7 @@ class NovaLauncherActivity : ComponentActivity() {
             },
             addWidgetAt = ::pickWidget,
             widgetSizes = ::widgetSizes,
+            openAppLockSettings = { if (novaSystemForegroundAllowed()) showAppLocks = true },
         )
         fun openPrivateIntelligence(tab: uk.co.traynor.privategallery.intelligence.IntelligenceTab) {
             if (intelligenceResumed() && intelligencePrivateAllowed(this)) {
@@ -401,6 +406,18 @@ class NovaLauncherActivity : ComponentActivity() {
                 }
                 SanctuaryDialogs()
                 LauncherExitProtectionDialogs(launcherExit)
+                if (showAppLocks && !launcherProtected) {
+                    val selected = remember(appLockRevision) { runCatching { appLock.read() }.getOrNull() }
+                    val essential = remember { SanctuaryGuardian.essentialPackages(this) }
+                    LauncherAppLockDialog(
+                        apps.filter { it.packageName !in essential }, selected,
+                        onDismiss = { cancelAppLockAction(); showAppLocks = false },
+                        onChange = { key, locked ->
+                            editAppLock { appLock.update(key, locked) }
+                        },
+                        onReset = { editAppLock(appLock::reset) },
+                    )
+                }
                 WidgetPickerSurface()
                 RenameLauncherAppDialog()
             }
@@ -471,6 +488,8 @@ class NovaLauncherActivity : ComponentActivity() {
             decisions = emptyMap()
             blocked = null
             review = false
+            showAppLocks = false
+            cancelAppLockAction()
         }
         launcherProtected = active
         appVisibility = SanctuaryLauncherPolicy.visibility(this)
@@ -521,6 +540,7 @@ class NovaLauncherActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         screenCapture.userLeaving()
+        cancelAppLockAction()
         super.onUserLeaveHint()
     }
 
@@ -540,6 +560,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        cancelAppLockAction()
         screenCapture.close()
         if (isFinishing) releasePendingWidget()
         super.onDestroy()
@@ -704,7 +725,11 @@ class NovaLauncherActivity : ComponentActivity() {
         return true
     }
 
-    private fun launchApp(component: String, placement: DesktopPlacement? = null): Boolean {
+    private fun launchApp(
+        component: String,
+        placement: DesktopPlacement? = null,
+        authenticated: LauncherAppLockKey? = null,
+    ): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
         if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
@@ -722,6 +747,10 @@ class NovaLauncherActivity : ComponentActivity() {
         if (!allowed) {
             blocked = target
             return false
+        }
+        if (builtIn == null) {
+            val key = LauncherAppLockKey(target.packageName, target.profileSerial)
+            if (authenticated != key) return withAppLock(key, target.label) { launchApp(component, placement, key) }
         }
         if (placement != null) {
             if (builtIn != null || !novaSystemForegroundAllowed() || !startDesktopApp(target, placement)) return false
@@ -755,6 +784,51 @@ class NovaLauncherActivity : ComponentActivity() {
     private fun novaSystemForegroundAllowed() = homeTopResumed && intelligenceResumed() &&
         !isFinishing && !isDestroyed && intelligencePrivateAllowed(this)
 
+    private fun editAppLock(change: () -> Unit) {
+        if (!novaSystemForegroundAllowed() || !showAppLocks) return
+        if (!authorizeAppLock("Confirm App Lock change") {
+                if (!novaSystemForegroundAllowed() || !showAppLocks) return@authorizeAppLock
+                if (runCatching(change).isSuccess) appLockRevision++
+                else message("App Lock settings could not be saved.")
+            }) message("Set up a secure Android screen lock to manage App Lock.")
+    }
+
+    private fun withAppLock(key: LauncherAppLockKey, label: String, launch: () -> Boolean): Boolean {
+        val locked = runCatching { key in appLock.read() }.getOrElse {
+            message("App Lock settings could not be verified. Review Permissions & Access.")
+            return false
+        }
+        if (!locked) return launch()
+        if (!homeTopResumed || !intelligenceResumed() || !intelligenceDeviceReady(this)) return false
+        return authorizeAppLock("Unlock $label") {
+            launch()
+        }.also { started ->
+            if (!started) message("Use Android screen lock or fingerprint to open this app.")
+        }
+    }
+
+    private fun authorizeAppLock(title: String, approved: () -> Unit): Boolean {
+        pendingAppLockAction?.let(window.decorView::removeCallbacks)
+        pendingAppLockAction = null
+        return appLock.authorize(title) {
+            val action = Runnable {
+                pendingAppLockAction = null
+                if (homeTopResumed && intelligenceResumed() && !isFinishing && !isDestroyed &&
+                    intelligenceDeviceReady(this)) approved()
+            }
+            pendingAppLockAction = action
+            // System authentication can return just before the launcher regains top-resumed state.
+            if (homeTopResumed && intelligenceResumed()) action.run()
+            else window.decorView.postDelayed(action, 250)
+        }
+    }
+
+    private fun cancelAppLockAction() {
+        pendingAppLockAction?.let(window.decorView::removeCallbacks)
+        pendingAppLockAction = null
+        appLock.cancel()
+    }
+
     private fun openNovaSystemSettings(action: String): Boolean {
         if (!novaSystemForegroundAllowed()) return false
         val intent = novaSystemSettingsIntent(this, action) ?: return false
@@ -763,17 +837,27 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun launchShortcut(shortcut: LauncherShortcut) {
+        launchVerifiedShortcut(shortcut, authenticated = false)
+    }
+
+    private fun launchVerifiedShortcut(shortcut: LauncherShortcut, authenticated: Boolean): Boolean {
         val allowed = runCatching {
             !SanctuaryLauncherPolicy.launcherProtectionActive(this) &&
                 SanctuaryLauncherPolicy.decision(this, shortcut.packageName).canLaunch
         }.getOrDefault(false)
         if (shortcut !in shortcuts || !allowed) {
             message("This shortcut is unavailable during Sanctuary protection.")
-            return
+            return false
+        }
+        if (!authenticated) return withAppLock(LauncherAppLockKey(shortcut.packageName, null), shortcut.label) {
+            launchVerifiedShortcut(shortcut, authenticated = true)
         }
         if (directory.start(shortcut)) {
             apps.firstOrNull { it.component == shortcut.activityComponent }?.let(::recordLauncherSuccess)
-        } else message("This app shortcut is no longer available.")
+            return true
+        }
+        message("This app shortcut is no longer available.")
+        return false
     }
 
     private fun openUsageAccess(intent: Intent) {

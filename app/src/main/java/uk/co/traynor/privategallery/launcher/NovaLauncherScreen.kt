@@ -792,6 +792,7 @@ private fun LauncherRuntime(
                         showNotificationBar = showNotificationBar,
                         onNotificationBarChange = onNotificationBarChange,
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
+                        onPermissions = if (showSystems) ({ openSystems(NovaSystemId.ACCESS); Unit }) else null,
                         lensZoom = lensZoom,
                         onLensZoom = {
                             lensZoom = it

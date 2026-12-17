@@ -86,6 +86,7 @@ internal fun LauncherSettings(
     showNotificationBar: Boolean = true,
     onNotificationBarChange: (Boolean) -> Unit = {},
     onNovaSystems: (() -> Unit)? = null,
+    onPermissions: (() -> Unit)? = null,
     lensZoom: Float = 2f,
     onLensZoom: ((Float) -> Unit)? = null,
     armLens: (() -> Unit)? = null,
@@ -110,6 +111,11 @@ internal fun LauncherSettings(
                 if (category == null && onNovaSystems != null) item(key = "novaos2-systems") {
                     androidx.compose.material3.OutlinedButton(onClick = onNovaSystems, modifier = Modifier.fillMaxWidth()) {
                         Text("NovaOS systems")
+                    }
+                }
+                if (category == null && onPermissions != null) item(key = "novaos2-permissions") {
+                    OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth()) {
+                        Text("Permissions & Access")
                     }
                 }
                 when (category) {
