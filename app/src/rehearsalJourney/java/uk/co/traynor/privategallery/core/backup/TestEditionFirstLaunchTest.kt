@@ -25,6 +25,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import uk.co.traynor.privategallery.MainActivity
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -191,8 +194,9 @@ class TestEditionFirstLaunchTest {
     }
 
     private fun verifyModernWorkspace() {
-        val tabs = compose.onAllNodesWithTag("workspace-navigation")
-        tabs.assertCountEquals(1)
+        // Compose caches node IDs on a queried collection. Each destination owns a new bar.
+        fun tabs() = compose.onAllNodesWithTag("workspace-navigation")
+        tabs().assertCountEquals(1)
         compose.onNodeWithText("Primary Gallery").assertDoesNotExist()
         compose.onNodeWithText("Hidden Gallery").assertDoesNotExist()
         compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
@@ -201,21 +205,31 @@ class TestEditionFirstLaunchTest {
         search.performImeAction()
         compose.onNodeWithTag("workspace-app-nova-calculator").performClick()
         compose.onNodeWithTag("calculator").assertIsDisplayed()
-        tabs.assertCountEquals(1)
+        tabs().assertCountEquals(1)
         compose.onAllNodesWithTag("nova-navigation").assertCountEquals(0)
         compose.onNodeWithTag("workspace-tab-home").performClick()
 
         openWorkspaceSettings()
-        tabs.assertCountEquals(1)
+        try {
+            compose.waitUntil(20_000) { tabs().fetchSemanticsNodes().size == 1 }
+        } catch (failure: ComposeTimeoutException) {
+            val layout = compose.runOnIdle {
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<MainActivity>().singleOrNull()?.modernWorkspaceChrome()?.layout
+            }
+            val legacyBars = compose.onAllNodesWithTag("nova-navigation").fetchSemanticsNodes().size
+            throw AssertionError("Settings opened with ${tabs().fetchSemanticsNodes().size} workspace bars, " +
+                "$legacyBars legacy bars and layout $layout.", failure)
+        }
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
         fun selectAndAwait(tag: String) {
-            val node = compose.onNodeWithTag(tag)
-            node.performScrollTo().performClick()
-            compose.waitUntil(15_000) { node.fetchSemanticsNode().config[SemanticsProperties.Selected] }
+            compose.onNodeWithTag(tag).performScrollTo().performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag(tag).fetchSemanticsNodes().any { it.config[SemanticsProperties.Selected] }
+            }
         }
         selectAndAwait("workspace-layout-LEGACY")
         selectAndAwait("workspace-layout-MODERN")
-        val dark = compose.onNodeWithTag("workspace-tone-DARK")
         selectAndAwait("workspace-tone-DARK")
         back()
         compose.onNodeWithText("Privacy & Security").assertExists()
@@ -227,7 +241,7 @@ class TestEditionFirstLaunchTest {
             compose.onAllNodesWithTag("workspace-tone-DARK").fetchSemanticsNodes()
                 .any { it.config[SemanticsProperties.Selected] }
         }
-        dark.performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("workspace-tone-DARK").performScrollTo().assertIsSelected()
         compose.onNodeWithTag("workspace-tab-home").performClick()
 
         // Exercise the same authenticated layout in a wider Android viewport.
@@ -241,7 +255,7 @@ class TestEditionFirstLaunchTest {
             compose.waitUntil(20_000) { instrumentation.targetContext.resources.configuration.screenWidthDp >= 640 }
             compose.onNodeWithTag("workspace-tab-workspace-apps").performClick()
             compose.onNodeWithTag("workspace-app-library").assertIsDisplayed()
-            tabs.assertCountEquals(1)
+            tabs().assertCountEquals(1)
             compose.onNodeWithTag("workspace-tab-home").performClick()
         } finally {
             resize("reset")

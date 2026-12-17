@@ -91,11 +91,10 @@ jobs:
           keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$directory/test.p12" \
             -storepass:env NOVA_TEST_KEY_PASS -alias nova-test -keyalg RSA -keysize 3072 -validity 3650 \
             -dname "CN=NovaOS Recovery Journey,O=NovaOS Test" >/dev/null 2>&1
-      - name: Lint and build the APK without production credentials
+      - name: Build the APK without production credentials
         shell: bash
         run: |
           set -euo pipefail
-          declare -a result
           variant="${NOVAOS_JOURNEY_VARIANT^}"
           if [[ "$NOVAOS_JOURNEY_VARIANT" == release ]]; then
             directory="$RUNNER_TEMP/novaos-journey-signing"
@@ -104,29 +103,10 @@ jobs:
             export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS=nova-test
             export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD="$ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD"
           fi
-          set +e
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            ":app:lint${variant}" ":app:assemble${variant}" ":app:assemble${variant}AndroidTest" \
+            ":app:assemble${variant}" ":app:assemble${variant}AndroidTest" \
             -PnovaosTestEditionJourney=true "-PnovaosJourneyVariant=$NOVAOS_JOURNEY_VARIANT" \
-            --continue --no-daemon --console=plain \
-            2>&1 | tee "$RUNNER_TEMP/nova-test-edition-gradle.log"
-          result=("${PIPESTATUS[@]}")
-          set -e
-          [[ "${result[1]}" == 0 ]]
-          if [[ "$NOVAOS_JOURNEY_VARIANT" == rehearsalEdition ]]; then
-            python3 scripts/verify_novaos_test_edition.py --lint \
-              app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
-          else
-            [[ "${result[0]}" == 0 ]]
-          fi
-      - name: Keep Test Edition lint evidence
-        if: always() && matrix.variant == 'rehearsalEdition'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: novaos-build106-test-edition-lint
-          path: app/build/reports/lint-results-rehearsalEdition.*
-          if-no-files-found: ignore
-          retention-days: 14
+            --no-daemon --console=plain
       - name: Sign the installer and its instrumentation APK with one independent test key
         shell: bash
         run: |
@@ -183,6 +163,34 @@ jobs:
         with:
           name: novaos-build106-recovery-journey-${{ matrix.variant }}
           path: test-edition-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Verify release and Test Edition lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -a result
+          variant="${NOVAOS_JOURNEY_VARIANT^}"
+          set +e
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" ":app:lint${variant}" \
+            -PnovaosTestEditionJourney=true "-PnovaosJourneyVariant=$NOVAOS_JOURNEY_VARIANT" \
+            --no-daemon --console=plain \
+            2>&1 | tee "$RUNNER_TEMP/nova-test-edition-gradle.log"
+          result=("${PIPESTATUS[@]}")
+          set -e
+          [[ "${result[1]}" == 0 ]]
+          if [[ "$NOVAOS_JOURNEY_VARIANT" == rehearsalEdition ]]; then
+            python3 scripts/verify_novaos_test_edition.py --lint \
+              app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+          else
+            [[ "${result[0]}" == 0 ]]
+          fi
+      - name: Keep Test Edition lint evidence
+        if: always() && matrix.variant == 'rehearsalEdition'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-test-edition-lint
+          path: app/build/reports/lint-results-rehearsalEdition.*
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the separately signed test installer
