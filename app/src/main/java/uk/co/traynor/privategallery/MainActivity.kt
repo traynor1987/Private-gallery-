@@ -862,6 +862,9 @@ class MainActivity : FragmentActivity() {
         if(!BuildConfig.NOVAOS_TEST_EDITION)novaUpdater.refreshInstalled()
         if (!BuildConfig.NOVAOS_TEST_EDITION && installAfterUpdatePermission) requestUpdateInstall()
         activityResumed = true
+        if (route == Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery)) {
+            mediaAccessAvailable = hasDeviceMediaAccess()
+        }
         leavingForeground = false
         activityResumeRevision++
         retryPendingNovaPrivateApp()
@@ -3250,10 +3253,10 @@ class MainActivity : FragmentActivity() {
         revokePhoneTransfers()
         primaryCopyAccess?.close();primaryCopyAccess=null
         retained.primaryGallery = primary
+        if (!primary) mediaAccessAvailable = hasDeviceMediaAccess()
         if (!primary && retained.hidden.selected && retained.hidden.session.isUnlocked) {
             retained.hidden.outside()
             openNonBrowser(Route.GALLERY)
-            mediaAccessAvailable = hasDeviceMediaAccess()
             return
         }
         if (primary && retained.hidden.selected) retained.hidden.outside()

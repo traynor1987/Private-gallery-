@@ -267,6 +267,7 @@ class TestEditionFirstLaunchTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO).forEach {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it)
+            assertEquals(android.content.pm.PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(it))
         }
         val image = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         image.eraseColor(Color.CYAN)
@@ -296,10 +297,8 @@ class TestEditionFirstLaunchTest {
             }
             compose.onNodeWithTag("workspace-tab-home").performClick()
             compose.onNodeWithText("Device Gallery").performScrollTo().performClick()
-            if (compose.onAllNodesWithText("Allow Gallery access").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithText("Allow Gallery access").performClick()
-            }
             selectMedia(files)
+            compose.onNodeWithText("Allow Gallery access").assertDoesNotExist()
             compose.onNodeWithText("Copy to Vault").performClick()
             compose.waitUntil(30_000) { primary.items().count { item -> files.any { it.name == item.displayName } } == 2 }
             files.zip(media).forEach { (fixture, uri) ->
@@ -379,7 +378,14 @@ class TestEditionFirstLaunchTest {
 
     private fun selectMedia(files: List<MediaFixture>) {
         files.forEach { media ->
-            compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription(media.name).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(25_000) {
+                try {
+                    compose.onAllNodesWithContentDescription(media.name).fetchSemanticsNodes().isNotEmpty()
+                } catch (transition: IllegalStateException) {
+                    if (transition.message?.contains("No compose hierarchies") != true) throw transition
+                    false
+                }
+            }
         }
         compose.onNodeWithContentDescription(files.first().name).performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         compose.onNodeWithContentDescription(files.last().name).performClick()
