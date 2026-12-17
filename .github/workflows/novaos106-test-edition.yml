@@ -106,7 +106,7 @@ jobs:
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
             ":app:assemble${variant}" ":app:assemble${variant}AndroidTest" \
             -PnovaosTestEditionJourney=true "-PnovaosJourneyVariant=$NOVAOS_JOURNEY_VARIANT" \
-            --no-daemon --console=plain
+            --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/nova-workspace-assemble.log"
       - name: Sign the installer and its instrumentation APK with one independent test key
         shell: bash
         run: |
@@ -186,8 +186,10 @@ jobs:
           set -e
           [[ "${result[1]}" == 0 ]]
           if [[ "$NOVAOS_JOURNEY_VARIANT" == rehearsalEdition ]]; then
+            cat "$RUNNER_TEMP/nova-workspace-assemble.log" "$RUNNER_TEMP/nova-test-edition-gradle.log" \
+              > "$RUNNER_TEMP/nova-test-edition-verified-build.log"
             python3 scripts/verify_novaos_test_edition.py --lint \
-              app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+              app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-verified-build.log" "${result[0]}"
           else
             [[ "${result[0]}" == 0 ]]
           fi
