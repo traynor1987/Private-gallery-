@@ -36,17 +36,17 @@ def wait_for_label(label, timeout=75):
     raise AssertionError(f"Test Edition did not display {label!r}")
 
 
-def install_fresh(apk):
-    adb("uninstall", PACKAGE, check=False)
-    assert not adb("shell", "pm", "path", PACKAGE, check=False).stdout.strip()
+def install_fresh(apk, package=PACKAGE):
+    # Both variants are tested only on a disposable emulator.
+    assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
+    assert adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() == "37"
+    adb("uninstall", package, check=False)
+    assert not adb("shell", "pm", "path", package, check=False).stdout.strip()
     assert "Success" in adb("install", str(apk)).stdout
-    assert adb("shell", "pm", "path", PACKAGE).stdout.startswith("package:")
+    assert adb("shell", "pm", "path", package).stdout.startswith("package:")
 
 
 def check_workspace(apk):
-    # Always use a disposable API 37 emulator. Never remove another app package.
-    assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
-    assert adb("shell", "getprop", "ro.build.version.sdk").stdout.strip() == "37"
     install_fresh(apk)
     adb("logcat", "-b", "crash", "-c")
     component = f"{PACKAGE}/uk.co.traynor.privategallery.TestEditionLauncherActivity"
@@ -60,13 +60,13 @@ def check_workspace(apk):
     print("Fresh Test Edition opened its first-launch PIN screen.")
 
 
-def check_backup_journey(apk, tests, evidence):
-    install_fresh(apk)
+def check_backup_journey(apk, tests, evidence, package=PACKAGE):
+    install_fresh(apk, package)
     assert "Success" in adb("install", str(tests)).stdout
     result = adb(
         "shell", "am", "instrument", "-w", "-r", "-e", "class",
         "uk.co.traynor.privategallery.core.backup.TestEditionFirstLaunchTest",
-        f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner",
+        f"{package}.test/androidx.test.runner.AndroidJUnitRunner",
         check=False, timeout=300,
     )
     output = result.stdout + result.stderr
@@ -80,12 +80,18 @@ if __name__ == "__main__":
     cli.add_argument("apk", type=Path)
     cli.add_argument("evidence", type=Path)
     cli.add_argument("--tests", type=Path)
+    cli.add_argument("--production-config", action="store_true")
     arguments = cli.parse_args()
     arguments.evidence.mkdir(parents=True, exist_ok=True)
     try:
-        check_workspace(arguments.apk)
-        if arguments.tests:
-            check_backup_journey(arguments.apk, arguments.tests, arguments.evidence)
+        if arguments.production_config:
+            if arguments.tests is None:
+                cli.error("--production-config requires --tests")
+            check_backup_journey(arguments.apk, arguments.tests, arguments.evidence, "uk.co.traynor.privategallery")
+        else:
+            check_workspace(arguments.apk)
+            if arguments.tests:
+                check_backup_journey(arguments.apk, arguments.tests, arguments.evidence)
     finally:
         crashes = crash_log()
         (arguments.evidence / "crashes.txt").write_text(crashes)

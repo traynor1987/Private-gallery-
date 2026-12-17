@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.core.backup
 
 import android.app.Activity
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -8,8 +10,6 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -21,6 +21,7 @@ import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
 import uk.co.traynor.privategallery.core.security.RecoveryVaultKeyStore
+import uk.co.traynor.privategallery.core.security.RecoverySetupInput
 import uk.co.traynor.privategallery.core.vault.AndroidVaultRepository
 import uk.co.traynor.privategallery.core.vault.ImportResult
 import uk.co.traynor.privategallery.core.vault.VaultImportSource
@@ -32,8 +33,12 @@ class TestEditionFirstLaunchTest {
     @Test fun freshLauncherCreatesPinOpensWorkspaceAndImportsPortableArchive() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        assertEquals("uk.co.traynor.privategallery.testedition", context.packageName)
-        assertTrue(BuildConfig.NOVAOS_TEST_EDITION)
+        val packageName = if (BuildConfig.NOVAOS_TEST_EDITION) {
+            "uk.co.traynor.privategallery.testedition"
+        } else {
+            "uk.co.traynor.privategallery"
+        }
+        assertEquals(packageName, context.packageName)
         val pinStore = PinVaultKeyStore(context)
         assertFalse("Test Edition must be freshly installed", pinStore.isConfigured)
         val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
@@ -48,10 +53,15 @@ class TestEditionFirstLaunchTest {
         val document = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         try {
             ActivityScenario.launch<Activity>(launch).use {
-                compose.onNodeWithText("Open Test Workspace").assertIsDisplayed().performClick()
-                compose.waitUntil(20_000) {
-                    compose.onAllNodesWithText("Set up NovaOS").fetchSemanticsNodes().isNotEmpty()
+                if (BuildConfig.NOVAOS_TEST_EDITION) {
+                    compose.onNodeWithText("Open Test Workspace").assertIsDisplayed().performClick()
+                } else {
+                    compose.waitUntil(20_000) {
+                        hasTextNow("Set up NovaOS") || hasTextNow("Not Now")
+                    }
+                    if (hasTextNow("Not Now")) compose.onNodeWithText("Not Now").performClick()
                 }
+                compose.waitUntil(20_000) { hasTextNow("Set up NovaOS") }
                 compose.onNodeWithText("Set up NovaOS").assertIsDisplayed()
                 val pin = "613842"
                 val fields = compose.onAllNodes(hasSetTextAction())
@@ -61,13 +71,37 @@ class TestEditionFirstLaunchTest {
                 compose.onNodeWithText("Create PIN").performScrollTo().performClick()
 
                 compose.waitUntil(20_000) { compose.onAllNodesWithText("Recovery key").fetchSemanticsNodes().isNotEmpty() }
-                val recoveryKey = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
-                    useUnmergedTree = true).fetchSemanticsNodes()
-                    .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                    .map { it.text }
-                    .single { it.replace(" ", "").matches(Regex("[A-Za-z0-9_-]{43}")) }
+                val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                compose.onNodeWithText("Copy Recovery Key").performScrollTo().performClick()
+                val recoveryKey = compose.runOnIdle {
+                    val copied = checkNotNull(clipboard.primaryClip)
+                    assertTrue(copied.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
+                    checkNotNull(copied.getItemAt(0).text).toString()
+                }
+                compose.onNodeWithText("Hide Recovery Key").performScrollTo().performClick()
+                compose.onNodeWithText(recoveryKey).assertDoesNotExist()
+                compose.onNodeWithText("Reveal Recovery Key").performScrollTo().performClick()
+                compose.onNodeWithText(recoveryKey).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Paste Recovery Key").performScrollTo().performClick()
+                compose.onNodeWithText("Recovery key pasted.").assertExists()
+                compose.runOnIdle { assertNull(clipboard.primaryClip) }
+
                 compose.onNode(isToggleable()).performScrollTo().performClick()
-                compose.onNode(hasSetTextAction()).performScrollTo().performTextInput(recoveryKey)
+                val different = (if (recoveryKey.first() == 'A') "B" else "A") + recoveryKey.drop(1)
+                compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(different)
+                compose.onNodeWithText("Continue").performScrollTo().performClick()
+                compose.onNodeWithText("Recovery key could not be confirmed. Check the saved key and try again.").assertExists()
+                assertFalse(RecoveryVaultKeyStore(context).isConfigured)
+
+                compose.onNodeWithText("Save Recovery Key File").performScrollTo().performClick()
+                selectDocument()
+                resumeRecoveryAfterPicker(pin)
+                compose.waitUntil(20_000) { hasTextNow("Recovery key file saved.") }
+                compose.onNodeWithText("Import Recovery Key File").performScrollTo().performClick()
+                selectDocument(RecoverySetupInput.FILE_NAME)
+                resumeRecoveryAfterPicker(pin)
+                compose.waitUntil(20_000) { hasTextNow("Recovery key loaded into the confirmation field.") }
+                compose.onNode(isToggleable()).performScrollTo().performClick()
                 compose.onNodeWithText("Continue").performScrollTo().performClick()
                 compose.waitUntil(20_000) {
                     compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty() ||
@@ -81,6 +115,8 @@ class TestEditionFirstLaunchTest {
                 assertTrue(RecoveryVaultKeyStore(context).isConfigured)
                 val destinationKey = pinStore.unlock(pin.toCharArray())
                 try {
+                    val recovered = RecoveryVaultKeyStore(context).unlock(recoveryKey.toCharArray())
+                    try { assertTrue(recovered.contentEquals(destinationKey)) } finally { recovered.fill(0) }
                     val destination = AndroidVaultRepository(context, destinationKey)
                     assertTrue(destination.items().isEmpty())
                     val recovery = "synthetic Test Edition archive recovery"
@@ -166,7 +202,25 @@ class TestEditionFirstLaunchTest {
         }
     }
 
-    private fun selectDocument(fileName: String) {
+    private fun hasTextNow(text: String): Boolean = try {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    } catch (transition: IllegalStateException) {
+        if (transition.message?.contains("No compose hierarchies") != true) throw transition
+        false
+    }
+
+    private fun resumeRecoveryAfterPicker(pin: String) {
+        compose.waitUntil(20_000) {
+            hasTextNow("Recovery key") || hasTextNow("Enter NovaOS") || hasTextNow("Enter passcode")
+        }
+        if (hasTextNow("Recovery key")) return
+        if (hasTextNow("Enter NovaOS")) compose.onNodeWithTag("enter-novaos").performClick()
+        pin.forEach { compose.onNodeWithText(it.toString()).performClick() }
+        compose.onNodeWithText("Unlock").performScrollTo().performClick()
+        compose.waitUntil(20_000) { hasTextNow("Recovery key") }
+    }
+
+    private fun selectDocument(fileName: String? = null) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         fun find(node: AccessibilityNodeInfo?, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
             if (node == null) return null
@@ -190,8 +244,14 @@ class TestEditionFirstLaunchTest {
         while (SystemClock.uptimeMillis() < deadline) {
             val root = automation.rootInActiveWindow
             if (root?.packageName?.contains("documentsui") == true) {
-                find(root) { it.text?.toString() == fileName }?.let {
-                    if (click(it)) return
+                if (fileName == null) {
+                    find(root) { it.text?.toString()?.equals("Save", ignoreCase = true) == true && it.isEnabled }?.let {
+                        if (click(it)) return
+                    }
+                } else {
+                    find(root) { it.text?.toString() == fileName }?.let {
+                        if (click(it)) return
+                    }
                 }
                 if (!selectedDownloads) {
                     find(root) { it.text?.toString() == "Downloads" }?.let { selectedDownloads = click(it) }
@@ -204,6 +264,6 @@ class TestEditionFirstLaunchTest {
             }
             Thread.sleep(100)
         }
-        error("Android DocumentsUI did not open the synthetic archive")
+        error("Android DocumentsUI did not finish selecting the test document")
     }
 }

@@ -188,6 +188,9 @@ import uk.co.traynor.privategallery.core.security.BiometricVaultKeyStore
 import uk.co.traynor.privategallery.core.security.RecoveryVaultKeyStore
 import uk.co.traynor.privategallery.core.security.RecoverySetupState
 import uk.co.traynor.privategallery.core.security.RecoveryKeySetupPolicy
+import uk.co.traynor.privategallery.core.security.RecoverySetupInput
+import uk.co.traynor.privategallery.core.security.RecoverySetupTransfer
+import uk.co.traynor.privategallery.ui.RecoverySetupClipboard
 import uk.co.traynor.privategallery.core.crypto.InvalidRecoveryKeyException
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 import uk.co.traynor.privategallery.core.security.BiometricPromptPolicy
@@ -824,6 +827,7 @@ class MainActivity : FragmentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) {
+            recoveryClipboard.retryClear()
             leavingForeground = false
             seenOwnedWindowFocus=true;authenticationFocusLost=false
             resumeFocusHandoffUntil=0;privacyWindows.focusAcquired()
@@ -876,6 +880,7 @@ class MainActivity : FragmentActivity() {
         decor.invalidate()
     }
     internal fun panicExit() {
+        retained.recoverySetupTransfer.clear()
         if (coreAppForAction(launcherEntry) != null) launcherEntry = null
         pendingCoreApp = null
         novaFilesPickerTicket.clear()
@@ -932,6 +937,7 @@ class MainActivity : FragmentActivity() {
         }
     }
     override fun onPause() {
+        recoveryClipboard.clear()
         dismissNovaBlackScreen()
         activityResumed = false
         browserV2Session.pauseForBackground()
@@ -1167,6 +1173,69 @@ class MainActivity : FragmentActivity() {
         set(value) { retained.key = value }
     /** Held only while the user is being shown the newly-created offline secret. */
     private var pendingRecoveryKey: CharArray? = null
+    private val recoveryClipboard by lazy {
+        RecoverySetupClipboard(checkNotNull(getSystemService(android.content.ClipboardManager::class.java)))
+    }
+    internal val recoverySetupDocument get() = retained.recoverySetupTransfer.document
+
+    internal fun canUseRecoverySetup(): Boolean =
+        route == Route.RECOVERY_KEY_SETUP && activityResumed && window.decorView.hasWindowFocus() &&
+            !hideContent && !retained.hidden.selected && session.isUnlocked && pendingRecoveryKey != null
+
+    internal fun copyPendingRecoveryKey() {
+        check(canUseRecoverySetup())
+        recoveryClipboard.copy(checkNotNull(pendingRecoveryKey).concatToString())
+    }
+
+    internal fun pastePendingRecoveryKey(): String? {
+        check(canUseRecoverySetup())
+        return recoveryClipboard.paste()
+    }
+
+    internal fun pickRecoverySetupDocument(operation: RecoverySetupTransfer.Operation) {
+        check(canUseRecoverySetup())
+        val transfer = retained.recoverySetupTransfer
+        transfer.start(operation)
+        try {
+            when (operation) {
+                RecoverySetupTransfer.Operation.SAVE -> recoveryKeySaveLauncher.launch(RecoverySetupInput.FILE_NAME)
+                RecoverySetupTransfer.Operation.IMPORT -> recoveryKeyImportLauncher.launch(arrayOf("text/plain", "application/octet-stream"))
+            }
+        } catch (failure: Exception) {
+            transfer.returned(operation, null)
+            throw failure
+        }
+    }
+
+    /** Only a currently authenticated, foreground setup can use the temporary picker grant. */
+    internal suspend fun useRecoverySetupDocument(document: RecoverySetupTransfer.Document): String? {
+        check(canUseRecoverySetup() && recoverySetupDocument === document)
+        val transfer = retained.recoverySetupTransfer
+        val bytes = if (document.operation == RecoverySetupTransfer.Operation.SAVE) {
+            val key = checkNotNull(pendingRecoveryKey)
+            ByteArray(key.size) { key[it].code.toByte() }
+        } else null
+        try {
+            val imported = withContext(Dispatchers.IO) {
+                if (bytes != null) {
+                    checkNotNull(contentResolver.openOutputStream(document.uri, "wt")).use { target ->
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        target.write(bytes)
+                    }
+                    null
+                } else {
+                    checkNotNull(contentResolver.openInputStream(document.uri)).use { source ->
+                        requireNotNull(RecoverySetupInput.read(source))
+                    }
+                }
+            }
+            check(canUseRecoverySetup())
+            return imported
+        } finally {
+            bytes?.fill(0)
+            transfer.take(document)
+        }
+    }
     private var pendingSourceDeletion: List<Uri> = emptyList()
     private var phoneMoveBusy = false
     private var phoneMoveStatus by mutableStateOf("")
@@ -1291,6 +1360,12 @@ class MainActivity : FragmentActivity() {
     }
     private val backupRestoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         backupRestoreUri = uri
+    }
+    private val recoveryKeySaveLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        retained.recoverySetupTransfer.returned(RecoverySetupTransfer.Operation.SAVE, uri)
+    }
+    private val recoveryKeyImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        retained.recoverySetupTransfer.returned(RecoverySetupTransfer.Operation.IMPORT, uri)
     }
     private var hiddenVpnPermissionMode: uk.co.traynor.privategallery.core.browser.hidden.HiddenConnectionPolicy.Mode? = null
     private var vpnPermissionWasHidden = false
@@ -3137,6 +3212,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun finishRecoveryKeySetup(confirmation: CharArray): Result<Unit> = runCatching {
+        check(canUseRecoverySetup())
         val owner = checkNotNull(sessionKey) { "Unlock Primary first" }
         val epoch = session.captureAuthenticationEpoch()
         recoveryKeys.confirm(confirmation, owner) { commit ->
@@ -3149,6 +3225,8 @@ class MainActivity : FragmentActivity() {
         }
         pendingRecoveryKey?.fill('\u0000')
         pendingRecoveryKey = null
+        retained.recoverySetupTransfer.clear()
+        recoveryClipboard.clear()
         route = if (biometricAvailable) Route.BIOMETRIC_SETUP else retained.afterAuthentication
     }.also { confirmation.fill('\u0000') }
 
@@ -3164,11 +3242,22 @@ class MainActivity : FragmentActivity() {
                 action()
             }
         }
-        pendingRecoveryKey = if (recoveryKeys.setupState == RecoverySetupState.PENDING_CONFIRMATION) {
-            recoveryKeys.restartPending(owner, commit)
-        } else {
-            recoveryKeys.create(owner, commit)
-        }
+        val transfer = retained.recoverySetupTransfer
+        pendingRecoveryKey = recoveryKeys.pendingIdentity?.let { transfer.revealKey(it, owner) }
+            ?: run {
+                val generated = if (recoveryKeys.setupState == RecoverySetupState.PENDING_CONFIRMATION) {
+                    recoveryKeys.restartPending(owner, commit)
+                } else {
+                    recoveryKeys.create(owner, commit)
+                }
+                try {
+                    transfer.rememberKey(checkNotNull(recoveryKeys.pendingIdentity), generated, owner)
+                    generated
+                } catch (failure: Throwable) {
+                    generated.fill('\u0000')
+                    throw failure
+                }
+            }
         return true
     }
 
@@ -5032,31 +5121,101 @@ internal fun PinUnlock(onUnlock: (CharArray) -> Result<Unit>, biometricEnabled: 
 @Composable
 private fun RecoveryKeySetup(recoveryKey: String, onFinish: (CharArray) -> Result<Unit>) {
     uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
-    var acknowledged by remember { mutableStateOf(false) }
-    var confirmation by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    val host = androidx.activity.compose.LocalActivity.current as? MainActivity
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var acknowledged by remember(recoveryKey) { mutableStateOf(false) }
+    var confirmation by remember(recoveryKey) { mutableStateOf("") }
+    var revealed by remember(recoveryKey) { mutableStateOf(true) }
+    var status by remember(recoveryKey) { mutableStateOf<String?>(null) }
+    var error by remember(recoveryKey) { mutableStateOf<String?>(null) }
+    val document = host?.recoverySetupDocument
+    val active = host?.canUseRecoverySetup() == true
+    val focus = host?.privacyWindowRevision
+
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                revealed = false
+                confirmation = ""
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(host, document, active, focus) {
+        if (host != null && document != null && active) {
+            try {
+                val imported = host.useRecoverySetupDocument(document)
+                if (imported != null) confirmation = imported
+                error = null
+                status = if (imported == null) "Recovery key file saved." else "Recovery key loaded into the confirmation field."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = null
+                error = if (document.operation == RecoverySetupTransfer.Operation.SAVE) {
+                    "Could not save the recovery key file. Try another location."
+                } else {
+                    "Could not read a recovery key from this file."
+                }
+            }
+        }
+    }
+
+    fun pick(operation: RecoverySetupTransfer.Operation) {
+        error = null
+        status = null
+        runCatching { checkNotNull(host).pickRecoverySetupDocument(operation) }
+            .onFailure { error = "Could not open the Android document picker." }
+    }
+
     LockSurface {
         GalleryPageTitle("Keep this offline", "Recovery key")
-        Text("This key can restore access if you forget your PIN. Store it somewhere safe. It will only be shown once.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-            Text(recoveryKey, modifier = Modifier.padding(GalleryTokens.RowPaddingHorizontal, GalleryTokens.RowPaddingVertical), style = MaterialTheme.typography.titleMedium)
+        Text("This key can restore access if you forget your PIN.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (revealed) {
+            Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                Text(recoveryKey, modifier = Modifier.padding(GalleryTokens.RowPaddingHorizontal, GalleryTokens.RowPaddingVertical),
+                    style = MaterialTheme.typography.titleMedium)
+            }
         }
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            androidx.compose.material3.Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
-            Text("I have stored this recovery key securely.")
+        TextButton(onClick = { revealed = !revealed }) {
+            Text(if (revealed) "Hide Recovery Key" else "Reveal Recovery Key")
         }
+        OutlinedButton(onClick = {
+            error = null
+            runCatching { checkNotNull(host).copyPendingRecoveryKey() }
+                .onSuccess { status = "Recovery key copied. Paste it into the confirmation field." }
+                .onFailure { error = "Could not copy the recovery key." }
+        }) { Text("Copy Recovery Key") }
+        OutlinedButton(onClick = { pick(RecoverySetupTransfer.Operation.SAVE) }) { Text("Save Recovery Key File") }
+        Text("The file contains your recovery key in plain text. Store it securely in a trusted location and keep it private.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = confirmation,
-            onValueChange = { confirmation = it; error = null },
-            label = { Text("Re-enter your saved recovery key") },
-            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            onValueChange = { confirmation = it.take(RecoverySetupInput.MAX_LENGTH); error = null },
+            label = { Text("Confirm recovery key") },
+            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
+        OutlinedButton(onClick = {
+            error = null
+            val pasted = runCatching { host?.pastePendingRecoveryKey() }.getOrNull()
+            if (pasted == null) error = "Copy a valid recovery key first."
+            else { confirmation = pasted; status = "Recovery key pasted." }
+        }) { Text("Paste Recovery Key") }
+        OutlinedButton(onClick = { pick(RecoverySetupTransfer.Operation.IMPORT) }) { Text("Import Recovery Key File") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
+            Text("I have stored this recovery key securely.")
+        }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
-            val result = onFinish(confirmation.toCharArray())
-            if (result.isSuccess) confirmation = ""
+            val key = RecoverySetupInput.parse(confirmation)
+            if (key == null) error = "Enter the recovery key shown above or import your recovery key file."
+            else if (onFinish(key.toCharArray()).isSuccess) confirmation = ""
             else error = "Recovery key could not be confirmed. Check the saved key and try again."
         }, enabled = acknowledged && confirmation.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continue") }
     }

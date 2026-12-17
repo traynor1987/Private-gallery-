@@ -24,7 +24,8 @@ android {
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
   if (providers.gradleProperty("novaosTestEditionJourney").orNull == "true") {
-    testBuildType = "rehearsalEdition"
+    testBuildType = providers.gradleProperty("novaosJourneyVariant").orElse("rehearsalEdition").get()
+    check(testBuildType in setOf("rehearsalEdition", "release"))
     sourceSets.named("androidTest") { setRoot("src/rehearsalJourney") }
   }
   if (novaosBuild102Preview.get()) {

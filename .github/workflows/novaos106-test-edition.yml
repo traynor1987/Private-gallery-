@@ -52,6 +52,13 @@ jobs:
       github.repository == 'traynor1987/Private-gallery-' && startsWith(github.event.head_commit.message, 'Build 106 Test Edition:') && github.event.head_commit.message != 'Build 106 Test Edition: reproduce first launch'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ contains(github.event.head_commit.message, 'recovery key confirmation') && fromJSON('["rehearsalEdition","release"]') || fromJSON('["rehearsalEdition"]') }}
+    env:
+      NOVAOS_JOURNEY_VARIANT: ${{ matrix.variant }}
+      NOVAOS_JOURNEY_APK: ${{ matrix.variant == 'release' && 'NovaOS-2.5.0-Build-106-Production-QA.apk' || 'NovaOS-2.5.0-Build-106-Test-Edition-Recovery.apk' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -70,23 +77,48 @@ jobs:
           bash scripts/prime_gradle95_ci.sh
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
-      - name: Lint and build Test Edition without production credentials
+      - name: Generate an isolated emulator signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          directory="$RUNNER_TEMP/novaos-journey-signing"
+          mkdir "$directory"
+          openssl rand -hex 32 > "$directory/pass"
+          export NOVA_TEST_KEY_PASS="$(< "$directory/pass")"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$directory/test.p12" \
+            -storepass:env NOVA_TEST_KEY_PASS -alias nova-test -keyalg RSA -keysize 3072 -validity 3650 \
+            -dname "CN=NovaOS Recovery Journey,O=NovaOS Test" >/dev/null 2>&1
+      - name: Lint and build the APK without production credentials
         shell: bash
         run: |
           set -euo pipefail
           declare -a result
+          variant="${NOVAOS_JOURNEY_VARIANT^}"
+          if [[ "$NOVAOS_JOURNEY_VARIANT" == release ]]; then
+            directory="$RUNNER_TEMP/novaos-journey-signing"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE="$directory/test.p12"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD="$(< "$directory/pass")"
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS=nova-test
+            export ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD="$ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD"
+          fi
           set +e
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            :app:lintRehearsalEdition :app:assembleRehearsalEdition :app:assembleRehearsalEditionAndroidTest \
-            -PnovaosTestEditionJourney=true --continue --no-daemon --console=plain \
+            ":app:lint${variant}" ":app:assemble${variant}" ":app:assemble${variant}AndroidTest" \
+            -PnovaosTestEditionJourney=true "-PnovaosJourneyVariant=$NOVAOS_JOURNEY_VARIANT" \
+            --continue --no-daemon --console=plain \
             2>&1 | tee "$RUNNER_TEMP/nova-test-edition-gradle.log"
           result=("${PIPESTATUS[@]}")
           set -e
           [[ "${result[1]}" == 0 ]]
-          python3 scripts/verify_novaos_test_edition.py --lint \
-            app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+          if [[ "$NOVAOS_JOURNEY_VARIANT" == rehearsalEdition ]]; then
+            python3 scripts/verify_novaos_test_edition.py --lint \
+              app/build/reports/lint-results-rehearsalEdition.xml "$RUNNER_TEMP/nova-test-edition-gradle.log" "${result[0]}"
+          else
+            [[ "${result[0]}" == 0 ]]
+          fi
       - name: Keep Test Edition lint evidence
-        if: always()
+        if: always() && matrix.variant == 'rehearsalEdition'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-build106-test-edition-lint
@@ -98,19 +130,16 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          unsigned=(app/build/outputs/apk/rehearsalEdition/*-unsigned.apk)
-          tests=(app/build/outputs/apk/androidTest/rehearsalEdition/*.apk)
-          [[ "${#unsigned[@]}" == 1 && "${#tests[@]}" == 1 ]]
+          inputs=(app/build/outputs/apk/"$NOVAOS_JOURNEY_VARIANT"/*.apk)
+          tests=(app/build/outputs/apk/androidTest/"$NOVAOS_JOURNEY_VARIANT"/*.apk)
+          [[ "${#inputs[@]}" == 1 && "${#tests[@]}" == 1 ]]
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
-          signing_dir=$(mktemp -d)
+          signing_dir="$RUNNER_TEMP/novaos-journey-signing"
           trap 'rm -rf "$signing_dir"' EXIT
-          export NOVA_TEST_KEY_PASS="$(openssl rand -hex 32)"
-          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$signing_dir/test.p12" \
-            -storepass:env NOVA_TEST_KEY_PASS -alias nova-test -keyalg RSA -keysize 3072 -validity 3650 \
-            -dname "CN=NovaOS Test Edition,O=NovaOS Test" >/dev/null 2>&1
+          export NOVA_TEST_KEY_PASS="$(< "$signing_dir/pass")"
           mkdir -p test-edition
-          "$build_tools/zipalign" -P 16 -f 4 "${unsigned[0]}" "$signing_dir/aligned.apk"
-          apk="test-edition/NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk"
+          apk="test-edition/$NOVAOS_JOURNEY_APK"
+          "$build_tools/zipalign" -P 16 -f 4 "${inputs[0]}" "$signing_dir/aligned.apk"
           "$build_tools/apksigner" sign --ks "$signing_dir/test.p12" --ks-pass env:NOVA_TEST_KEY_PASS \
             --key-pass env:NOVA_TEST_KEY_PASS --ks-key-alias nova-test --out "$apk" "$signing_dir/aligned.apk"
           "$build_tools/zipalign" -P 16 -f 4 "${tests[0]}" "$signing_dir/aligned-tests.apk"
@@ -120,12 +149,17 @@ jobs:
           unset NOVA_TEST_KEY_PASS
           "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee test-edition/signature.txt
           grep -Fx 'Number of signers: 1' test-edition/signature.txt
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$signing_dir/manifest.xml"
-          python3 scripts/verify_novaos_test_edition.py "$signing_dir/manifest.xml" | tee test-edition/verification.txt
           "$build_tools/aapt2" dump badging "$apk" > "$signing_dir/badging.txt"
-          grep -Fx "application-label:'NovaOS Test Edition'" "$signing_dir/badging.txt"
+          if [[ "$NOVAOS_JOURNEY_VARIANT" == rehearsalEdition ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$signing_dir/manifest.xml"
+            python3 scripts/verify_novaos_test_edition.py "$signing_dir/manifest.xml" | tee test-edition/verification.txt
+            grep -Fx "application-label:'NovaOS Test Edition'" "$signing_dir/badging.txt"
+          else
+            grep -F "package: name='uk.co.traynor.privategallery' versionCode='106' versionName='2.5.0'" "$signing_dir/badging.txt"
+            ! grep -q '^application-debuggable' "$signing_dir/badging.txt"
+          fi
           git rev-parse HEAD > test-edition/source-sha.txt
-          (cd test-edition && sha256sum NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk > SHA256SUMS)
+          (cd test-edition && sha256sum "$NOVAOS_JOURNEY_APK" > SHA256SUMS)
       - name: Prepare a disposable Android 17 emulator
         run: |
           sudo chmod 666 /dev/kvm
@@ -139,19 +173,18 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: >-
-            python3 scripts/run_novaos106_test_edition.py
-            test-edition/NovaOS-2.5.0-Build-106-Test-Edition-Fixed.apk
-            test-edition-evidence --tests "$RUNNER_TEMP/test-edition-instrumentation.apk"
+          script: |-
+            python3 scripts/run_novaos106_test_edition.py "test-edition/$NOVAOS_JOURNEY_APK" test-edition-evidence --tests "$RUNNER_TEMP/test-edition-instrumentation.apk" ${{ matrix.variant == 'release' && '--production-config' || '' }}
       - name: Retain fresh-install Android evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: novaos-build106-test-edition-journey
+          name: novaos-build106-recovery-journey-${{ matrix.variant }}
           path: test-edition-evidence/
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the separately signed test installer
+        if: matrix.variant == 'rehearsalEdition'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-build106-test-edition
