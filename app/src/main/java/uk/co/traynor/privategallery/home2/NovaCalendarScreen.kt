@@ -423,8 +423,7 @@ private fun CalendarEditFields(value: CalendarEdit, enabled: Boolean, onEdit: (C
         modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = enabled)
     OutlinedTextField(value.event.description, { onEdit(value.copy(event = value.event.copy(description = it.take(4096)))) },
         modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = enabled)
-    OutlinedTextField(value.date, { onEdit(value.copy(date = it.take(10))) },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Date (YYYY-MM-DD)") }, singleLine = true, enabled = enabled)
+    CoreWorkspaceDateField(value.date, "Date", enabled, onChange = { onEdit(value.copy(date = it)) })
     FilterChip(value.allDay, { onEdit(value.copy(allDay = !value.allDay)) }, { Text("All day") }, enabled = enabled)
     if (!value.allDay) {
         OutlinedTextField(value.time, { onEdit(value.copy(time = it.take(5))) },

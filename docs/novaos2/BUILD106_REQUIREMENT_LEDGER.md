@@ -426,6 +426,32 @@ longest shard fell from 26m 50s to 22m 04s and the spread from 10m 19s to 1m 59s
 This comparison supersedes the earlier four-fixture replay above.
 Hosted Build 106 certification still awaits focused owner acceptance.
 
+## Owner review follow-up and RC1 admission
+
+Focused owner acceptance is pending. The 38-page report contained three blank
+fixture frames. The later passing 4434c8f archive rendered Storage Intelligence
+on the inner display and Discover What's New on the cover. Sanctuary countdown
+still needed a fresh capture. A dedicated emulator review now rejects blank
+frames and encrypts synthetic protected workspace and centre images for owner review.
+
+The candidate scope includes Desktop cell placement per workspace and display,
+visual Themes Studio presets, the trusted-history representative selection fix,
+Calendar and Tasks date pickers and an authenticated Share Hub destination for
+sensitive Clipboard snippets. It still needs hosted verification and the device
+and production work in the preceding crosswalk. Launcher and native integrations
+require the production configuration and applicable Android permissions.
+No inference from a contact's display name can establish duplicate identity.
+
+Build 106 RC1 uses the production Android package and original certificate only
+after exact-source certification and explicit owner authorization. The protected
+populated 105 to 106 rehearsal gates availability. Build 105's stable updater
+rejects draft and prerelease metadata. Owner-only delivery therefore needs a
+separately reviewed private route that binds the exact rehearsed bytes and
+keeps plaintext off the public updater and public artifacts. The 50 physical
+checks and final production approval follow private RC1 installation.
+The long-term target remains a 50% reduction in total release time with all
+mandatory checks retained.
+
 ## Build 107 Wave E carry-forward
 
 Owner intake on 17 December 2026. Schedule Private Camera 2.0 and the separate Hidden Space Safety Camera for Build 107 Wave E. Both extend the encrypted media work. Record them here while Build 106 continues through its existing security corrections and certification process. Camera implementation and physical acceptance are pending.

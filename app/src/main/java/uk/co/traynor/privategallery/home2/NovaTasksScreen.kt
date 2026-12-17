@@ -236,9 +236,8 @@ internal fun NovaTasksScreen(
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = !loading)
                 OutlinedTextField(task.project, { editor = current.copy(task = task.copy(project = it.take(120))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Project") }, singleLine = true, enabled = !loading)
-                OutlinedTextField(current.dueText, { editor = current.copy(dueText = it.take(10)) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Due date (YYYY-MM-DD)") },
-                    isError = invalidDate, singleLine = true, enabled = !loading)
+                CoreWorkspaceDateField(current.dueText, "Due date", !loading,
+                    onChange = { editor = current.copy(dueText = it) }, invalid = invalidDate)
                 OutlinedTextField(current.reminderText, { editor = current.copy(reminderText = it.take(8)) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Reminder time (HH:MM, optional)") },
                     supportingText = { if (invalidReminder) Text("Enter a valid time and set a due date.") },

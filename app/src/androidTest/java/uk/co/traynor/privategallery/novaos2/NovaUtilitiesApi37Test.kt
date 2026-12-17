@@ -42,6 +42,7 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 import uk.co.traynor.privategallery.home2.NovaFile
 import uk.co.traynor.privategallery.home2.androidCalendarRows
@@ -207,15 +208,20 @@ class NovaUtilitiesApi37Test {
         try {
             access().use { lease -> SpaceContext(isolated, lease).use { space ->
                 assertFalse(saveNovaSharedRecord(space, "Fixture", privateText, true) { false })
+                assertFalse(saveNovaSharedSnippet(space, "Fixture", privateText) { false })
                 assertTrue(NovaNotesLibrary(space).read().notes.isEmpty())
                 assertTrue(saveNovaSharedRecord(space, "Fixture note", privateText, true) { true })
                 assertTrue(saveNovaSharedRecord(space, "Fixture task", privateText, false) { true })
+                assertTrue(saveNovaSharedSnippet(space, "Fixture snippet", privateText) { true })
             } }
             assertTrue(root.walkTopDown().any { it.isFile && it.extension == "enc" })
             assertFalse(root.walkTopDown().filter(File::isFile).any { it.readBytes().decodeToString().contains(privateText) })
             access().use { lease -> SpaceContext(isolated, lease).use { space ->
                 assertEquals(privateText, NovaNotesLibrary(space).read().notes.single().body)
                 assertEquals(privateText, NovaTaskLibrary(space).read().tasks.single().description)
+                val snippet = NovaClipboardLibrary(space).read(java.time.Instant.now()).snippets.single()
+                assertTrue(snippet.sensitive)
+                assertEquals(privateText, snippet.text)
             } }
         } finally { root.deleteRecursively() }
     }
