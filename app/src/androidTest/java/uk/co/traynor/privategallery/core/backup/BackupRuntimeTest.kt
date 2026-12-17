@@ -82,6 +82,19 @@ class BackupRuntimeTest {
      Fixture(scoped(File(root,"other-scope")),true,ByteArray(32){27}).use{other->
       assertThrows(Exception::class.java){other.backup.preview(provider,key.copyOf())}
      }
+     val before=NovaLauncherStore(destination.context).read()
+     destination.backup.preview(provider,key.copyOf()).use{damaged->
+      java.io.RandomAccessFile(damaged.archive,"rw").use{copy->
+       val last=copy.length()-1
+       copy.seek(last)
+       val original=copy.readUnsignedByte()
+       copy.seek(last)
+       copy.writeByte(original xor 1)
+      }
+      assertThrows(Exception::class.java){destination.backup.restoreLauncher(damaged)}
+      assertEquals(before,NovaLauncherStore(destination.context).read())
+      assertEquals("Failed",destination.backup.historySnapshot().events.first{it.operation=="Launcher restore"}.status)
+     }
      destination.backup.preview(provider,key.copyOf()).use{plan->
       assertTrue(plan.includesLauncher)
       assertEquals(1,plan.launcherWidgets.size)
@@ -92,6 +105,8 @@ class BackupRuntimeTest {
       assertTrue(restored.settingsRestored)
       assertTrue(restored.launcherRestored)
      }
+     val launcherReceipts=destination.backup.historySnapshot().events.filter{it.operation=="Launcher restore"}
+     assertEquals(listOf("Verified","Failed"),launcherReceipts.map{it.status})
      val restored=NovaLauncherStore(destination.context).read()
      assertTrue(restored.configured)
      assertTrue(restored.separateDisplays)

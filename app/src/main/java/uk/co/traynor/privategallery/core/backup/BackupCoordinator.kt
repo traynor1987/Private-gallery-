@@ -150,6 +150,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
  fun restoreLauncher(plan:RestorePlan) {
   require(owner=="primary"&&plan.includesLauncher&&plans.contains(plan))
   plan.requireOpen();checkCurrent()
+  record("Unverified","Launcher layout restore in progress",0,"Launcher restore")
   var layout:ByteArray?=null
   try {
    FileInputStream(plan.archive).use{input->PortableArchive.read(input,plan.secret.copyOf(),::current){meta,payload->
@@ -166,6 +167,9 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
     }
    }
    record("Verified","Restored cover and inner launcher layouts",0,"Launcher restore")
+  }catch(failure:Throwable){
+   if(current())runCatching{record("Failed","Launcher restore did not verify; reopen Home to inspect the current layout",0,"Launcher restore")}
+   throw failure
   }finally{layout?.fill(0)}
  }
  fun restoreApps(plan:RestorePlan):Int {
