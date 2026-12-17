@@ -41,7 +41,12 @@ internal class HiddenRepository(context: Context, private val session: HiddenSes
     private fun restoreMedia(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
         restoreFavourite: Boolean, recoveringEvidence: Boolean, current: () -> Boolean = { true }): Int = operation {op ->
         check(current())
-        val before=snapshot(op);val added=mutableListOf<VaultItem>();val ids=linkedMapOf<String,String>()
+        val before=snapshot(op)
+        if (recoveringEvidence && !records.file("metadata", METADATA_ID).exists()) {
+            check(current())
+            save(before, op)
+        }
+        val added=mutableListOf<VaultItem>();val ids=linkedMapOf<String,String>()
         val staged=mutableListOf<File>();val promoted=mutableListOf<File>();var publicationAttempted=false
         try {
             val collections=producer.produce {source,input ->
@@ -76,8 +81,11 @@ internal class HiddenRepository(context: Context, private val session: HiddenSes
             val metadata=try{records.stage("metadata",METADATA_ID,bytes,op.key())}finally{bytes.fill(0)};staged+=metadata
             added.forEachIndexed {i,item->
                 checkCurrent(op)
-                promoted+=records.file("media",item.id)
-                publishIfAllowed {session.commit(op){check(current());records.promote(staged[i],"media",item.id)}}
+                publishIfAllowed { session.commit(op) {
+                    check(current())
+                    records.promote(staged[i], "media", item.id)
+                    promoted += records.file("media", item.id)
+                } }
             }
             records.syncPromotions()
             publishIfAllowed {session.commit(op){checkCurrent(op);check(current());publicationAttempted=true;records.promote(metadata,"metadata",METADATA_ID)}}

@@ -132,7 +132,12 @@ class AndroidVaultRepository @JvmOverloads constructor(
     private fun restoreMedia(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
         restoreFavourite: Boolean, recoveringEvidence: Boolean, current: () -> Boolean = { true }): Int = synchronized(METADATA_LOCK) {
         check(current())
-        val before=snapshot();val added=mutableListOf<VaultItem>();val files=mutableListOf<File>();val ids=linkedMapOf<String,String>()
+        val before=snapshot()
+        if (recoveringEvidence && !File(root, "vault-index.enc").exists()) {
+            // Commit a known empty index first, so interrupted media promotion remains recoverable.
+            publish { check(authorized() && current()); index.saveSnapshot(before, vaultKey) }
+        }
+        val added=mutableListOf<VaultItem>();val files=mutableListOf<File>();val ids=linkedMapOf<String,String>()
         var published=false
         try {
             val collections=producer.produce { source,input ->
@@ -150,7 +155,13 @@ class AndroidVaultRepository @JvmOverloads constructor(
                     return@produce
                 }
                 require(before.items.size + added.size < 100000)
-                val payload=payloads.writeAndVerify(id,input,vaultKey,source.mimeType.startsWith("video/")){!authorized() || !current()};files+=payload.file
+                val cancelled = { !authorized() || !current() }
+                val payload = if (recoveringEvidence) {
+                    payloads.recoverUnindexedEvidence(id, input, vaultKey, cancelled)
+                } else {
+                    payloads.writeAndVerify(id, input, vaultKey, source.mimeType.startsWith("video/"), cancelled)
+                }
+                files += payload.file
                 uk.co.traynor.privategallery.core.backup.BackupMedia.verify(source,payload.plaintextSize,payload.plaintextSha256)
                 ids[source.id]=id;added+=source.copy(id=id,payloadNonce=payload.nonce)
             }

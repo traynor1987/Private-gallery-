@@ -85,6 +85,18 @@ class EvidenceArchive179Test {
      rejected { archive.recoverCatalogue(access) { false } }
      assertTrue(access.store.read().evidence().isEmpty())
      assertTrue(access.sources.list().isEmpty())
+     // Simulate process loss after a ciphertext promotion and before publishing its metadata.
+     // The existing authenticated empty index proves the original ID is still unindexed.
+     val orphan = if (session == null) {
+      val vault = File(isolated.filesDir, "vault")
+      EncryptedIndexStore(vault).saveSnapshot(VaultIndexSnapshot(emptyList()), key)
+      File(vault, "payloads/${fixture.source}.vault")
+     } else {
+      access.sources.recoverOriginals({ null }) { true }
+      File(isolated.noBackupFilesDir, "hidden-media-v1/media-${fixture.source}.enc")
+     }
+     orphan.parentFile!!.mkdirs()
+     orphan.writeBytes(byteArrayOf(1, 2, 3))
      val restored = archive.recoverCatalogue(access) { true }
      assertEquals(fixture.record, restored.evidence().single())
      assertEquals(fixture.catalog.incidents(), restored.incidents())
