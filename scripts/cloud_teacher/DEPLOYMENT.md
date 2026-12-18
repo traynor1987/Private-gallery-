@@ -304,3 +304,39 @@ new service paid-disabled. After confirmed cutover, stop only the old
 container to retire its legacy TCP port; preserve its image and the shared
 state volume. Rollback must not restore an old ledger or start another
 funded cycle. Review the old Docker port exposure before any rollback.
+
+### Legacy socket test: provider failure diagnosis (18 December 2026)
+
+The existing owner-approved fictional request has been consumed. The captured
+VPS ledger showed `uncertain`, bound `102000` micro-USD, actual `NULL`, and
+zero approved requests remaining. Keep analysis disabled and retain this row.
+Do not run the paid test again, change its request ID, reset its cycle, change
+its funding, or infer a refund from an HTTP error. The existing service and
+credential configuration are unchanged by this diagnostic patch.
+
+OpenAI's [deprecation register](https://developers.openai.com/api/docs/deprecations)
+lists GPT-5 mini and its snapshot as shut down on 11 December 2026. A successful
+GET model lookup is not a successful Responses POST. Retirement is a strong
+explanation for the uncertain result, but its exact HTTP status or timeout
+cannot be reconstructed from the existing ledger. No live generation was
+performed to verify this hypothesis. A supported-model migration needs separate
+review of model-specific pricing, request bound and consent before paid use;
+do not silently substitute a model or re-enable the spent approval.
+
+Authenticated, consented requests that reach the provider now expose only
+fixed diagnostic stages: `provider_http` (numeric upstream status only),
+`provider_timeout`, `provider_transport`, `response_size`, `response_json`,
+`response_incomplete`, `response_shape`, `response_text`, or
+`response_lesson`. Pricing incompatibility reports `pricing_unverified` and
+still halts the ledger; missing or invalid usage reports `usage_unverified`
+and retains the full reservation. The local client prints only allowlisted
+error stages and numeric HTTP status, never the upstream error body, message,
+credential or headers. Existing HTTP error names and codes are retained.
+The 15-second upstream socket timeout and 25-second local client timeout
+are unchanged; socket timeouts are not an end-to-end wall-clock deadline.
+Do not retry an ambiguous outcome. Diagnostics only apply to future calls:
+they do not retroactively classify or modify the consumed request.
+
+Offline verification: `python3 -m unittest discover -v` in this directory.
+The provider path is exercised with mocked HTTP responses and a temporary
+SQLite ledger; no provider network access or real credentials are used.

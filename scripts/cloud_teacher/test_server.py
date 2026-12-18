@@ -1,6 +1,9 @@
 import io
 import json
 import os
+import sqlite3
+import tempfile
+from pathlib import Path
 import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -11,6 +14,7 @@ from uuid import uuid4
 
 from server import Handler, RequestLimiter, analyze, authorize, request_cost_bound
 from protocol import AnalysisResult
+from budget import Budget
 
 LESSON = {'assessment':'UNCERTAIN','patterns':['EMOTIONAL_PRESSURE'],
           'uncertainty':'HIGH','summary':'Possible pressure.'}
@@ -116,6 +120,7 @@ class TeacherTest(unittest.TestCase):
                     self.assertEqual(json.loads(body)['lesson'], {**LESSON,'summary':'Advisory'})
                     self.assertEqual(json.loads(body)['source'], 'model_prediction')
                     self.assertFalse(json.loads(body)['provider_billing_verified'])
+                    self.assertEqual(json.loads(body)['diagnostic_stage'], 'usage_unverified')
                     self.assertEqual(json.loads(body)['budget'], {'synthetic_fixture': True})
                     self.assertEqual(send("owner-test", True)[0], 429)
                     server.analysis_enabled = False
@@ -148,10 +153,110 @@ class TeacherTest(unittest.TestCase):
                         upstream.assert_called_once()
                 self.assertEqual(server.budget.begin_request.call_count, len(failures))
                 self.assertGreaterEqual(server.budget.mark_uncertain.call_count, len(failures))
+                server.limiter = RequestLimiter()
+                with patch("server.analyze", return_value=AnalysisResult(LESSON,None,True)):
+                    status, body = send("owner-test", True)
+                    self.assertEqual(status, 503)
+                    self.assertEqual(json.loads(body)["diagnostic_stage"], "pricing_unverified")
+                    server.budget.halt_unverified_pricing.assert_called_once()
+
             finally:
                 server.shutdown()
                 worker.join()
 
+
+    def test_provider_diagnostics_preserve_real_one_request_ledger(self):
+        private = "private-provider-body-and-key"
+        cases = [
+            (HTTPError("https://api.openai.com/v1/responses", 404, private, {}, io.BytesIO(private.encode())), 502, "provider_http", 404),
+            (HTTPError("https://api.openai.com/v1/responses", 429, private, {}, None), 502, "provider_http", 429),
+            (TimeoutError(private), 504, "provider_timeout", None),
+            (URLError(TimeoutError(private)), 504, "provider_timeout", None),
+            (URLError(private), 502, "provider_transport", None),
+            (b"not JSON "+private.encode(), 502, "response_json", None),
+            (b"x"*65537, 502, "response_size", None),
+            (json.dumps({"status":"incomplete","incomplete_details":{"reason":private}}).encode(), 502, "response_incomplete", None),
+            (json.dumps({"status":"completed","output":[private]}).encode(), 502, "response_shape", None),
+            (json.dumps({"status":"completed","output":[]}).encode(), 502, "response_text", None),
+        ]
+        for outcome, expected_status, stage, upstream_status in cases:
+            with self.subTest(stage=stage, status=upstream_status), tempfile.TemporaryDirectory() as tmp:
+                db_path = str(Path(tmp)/"budget.db")
+                with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+                    server.owner_token = "owner-test"
+                    server.openai_key = "server-only"
+                    server.model = "gpt-5-mini"
+                    server.output_tokens = 1000
+                    server.reasoning_effort = "low"
+                    server.cost_bound = 102000
+                    server.analysis_enabled = True
+                    server.limiter = RequestLimiter()
+                    server.budget = Budget(db_path, "fixture", 2000000000, 5000000, 102000, 5000000,
+                                           clock=lambda:1797550000, monthly_limit=5000000, request_limit=1)
+                    worker = Thread(target=server.serve_forever, kwargs={"poll_interval":0.01}, daemon=True)
+                    worker.start()
+                    def send(request_id):
+                        conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                        try:
+                            conn.request("POST", "/assistant/ask", json.dumps({"message":"fictional", "consent":True, "request_id":request_id}), {"Authorization":"Bearer owner-test"})
+                            response = conn.getresponse()
+                            return response.status, json.loads(response.read())
+                        finally:
+                            conn.close()
+                    try:
+                        with patch("server.build_opener") as factory:
+                            opener = factory.return_value.open
+                            if isinstance(outcome, Exception):
+                                opener.side_effect = outcome
+                            else:
+                                opener.return_value = io.BytesIO(outcome)
+                            request_id = str(uuid4())
+                            status, body = send(request_id)
+                            self.assertEqual(status, expected_status)
+                            self.assertEqual(body["error"], "paid_outcome_uncertain")
+                            self.assertEqual(body.get("diagnostic_stage"), stage)
+                            self.assertEqual(body.get("provider_http_status"), upstream_status)
+                            self.assertNotIn(private, json.dumps(body))
+                            self.assertNotIn("server-only", json.dumps(body))
+                            self.assertEqual(send(request_id)[0], 409)
+                            self.assertEqual(send(str(uuid4()))[0], 402)
+                            opener.assert_called_once()
+                            self.assertEqual(opener.call_args.kwargs["timeout"], 15)
+                            req = opener.call_args.args[0]
+                            self.assertEqual(req.full_url, "https://api.openai.com/v1/responses")
+                            self.assertEqual(req.get_method(), "POST")
+                            payload = json.loads(req.data)
+                            self.assertEqual(payload["reasoning"], {"effort":"low"})
+                            self.assertEqual(payload["max_output_tokens"], 1000)
+                            self.assertEqual(payload["tools"], [])
+                            self.assertFalse(payload["store"])
+                            self.assertEqual(payload["service_tier"], "default")
+                        with sqlite3.connect(db_path) as db:
+                            self.assertEqual(db.execute("SELECT state,bound,actual FROM request_reservations").fetchall(), [("uncertain",102000,None)])
+                        budget = server.budget.status()
+                        self.assertEqual(budget["approved_requests_remaining"], 0)
+                        self.assertEqual(budget["monthly_exposure_micro_usd"], 102000)
+                    finally:
+                        server.shutdown()
+                        worker.join()
+
+    def test_pricing_diagnostics_distinguish_missing_usage_and_unverified_pricing(self):
+        from server import provider_reply
+        envelope = {"status":"completed","model":"gpt-5-mini","service_tier":"default",
+                    "output":[{"type":"message","content":[{"type":"output_text","text":"Fictional"}]}]}
+        for changes, expected in [
+            ({}, ("Fictional", None, False)),
+            ({"service_tier":"priority"}, ("Fictional",None,True)),
+            ({"tool_usage":{"web_search":{"num_requests":0}}}, ("Fictional",None,True)),
+            ({"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15,
+                       "input_tokens_details":{"cached_tokens":0},
+                       "output_tokens_details":{"reasoning_tokens":0}}}, ("Fictional",13,False)),
+        ]:
+            with self.subTest(changes=changes):
+                result = provider_reply("fictional","server-only","gpt-5-mini",
+                    lambda *a, **kw: io.BytesIO(json.dumps({**envelope, **changes}).encode()),
+                    1000,"low","fixture")
+                self.assertEqual(result,expected)
 
     def test_staging_ignores_funded_settings_and_blocks_analysis(self):
         from server import configure

@@ -18,13 +18,21 @@ from time import monotonic
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from budget import Budget, DEFAULT_LIMIT_MICRO_USD
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 from protocol import (
     AnalysisResult, LEGACY_MODELS, LEGACY_RATES, LESSON_SCHEMA, LUNA_CONTEXT, LUNA_LONG_RATES, LUNA_MODEL,
     parse_lesson, response_pricing_verified, token_cost, usage_cost,
 )
+
+
+class ProviderFailure(ValueError):
+    """Only fixed diagnostic categories and numeric HTTP status leave this boundary."""
+    def __init__(self, stage, http_status=None):
+        super().__init__(stage)
+        self.stage = stage
+        self.http_status = http_status
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -80,19 +88,39 @@ def provider_reply(text, key, model, opener, output_tokens, reasoning_effort, in
         payload["reasoning"] = {"effort": reasoning_effort}
     request = Request("https://api.openai.com/v1/responses", json.dumps(payload).encode(),
                       {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    with opener(request, timeout=15) as response:
-        body = response.read(65537)
+    try:
+        with opener(request, timeout=15) as response:
+            body = response.read(65537)
+    except HTTPError as error:
+        status = error.code
+        error.close()
+        raise ProviderFailure("provider_http", status) from None
+    except TimeoutError:
+        raise ProviderFailure("provider_timeout") from None
+    except URLError as error:
+        stage = "provider_timeout" if isinstance(error.reason, TimeoutError) else "provider_transport"
+        raise ProviderFailure(stage) from None
+    except (HTTPException, OSError):
+        raise ProviderFailure("provider_transport") from None
     if len(body) > 65536:
-        raise ValueError("Oversized response")
-    result = json.loads(body)
+        raise ProviderFailure("response_size")
+    try:
+        result = json.loads(body)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ProviderFailure("response_json") from None
+    if not isinstance(result, dict):
+        raise ProviderFailure("response_shape")
     if result.get("status") != "completed":
-        raise ValueError("Incomplete response")
-    advice = " ".join(
-        part["text"] for item in result.get("output", []) if item.get("type") == "message"
-        for part in item.get("content", []) if part.get("type") == "output_text"
-    ).strip()
+        raise ProviderFailure("response_incomplete")
+    try:
+        advice = " ".join(
+            part["text"] for item in result.get("output", []) if item.get("type") == "message"
+            for part in item.get("content", []) if part.get("type") == "output_text"
+        ).strip()
+    except (TypeError, AttributeError, KeyError):
+        raise ProviderFailure("response_shape") from None
     if not advice or len(advice) > 4000 or any(ord(c) < 32 and c not in "\n\t" for c in advice):
-        raise ValueError("Invalid model response")
+        raise ProviderFailure("response_text")
     return advice, usage_cost(result, model, output_tokens), not response_pricing_verified(result, model)
 
 
@@ -101,7 +129,11 @@ def analyze(text, key, model, opener=None, *, output_tokens=1000, reasoning_effo
         text, key, model, opener, output_tokens, reasoning_effort, GUARDIAN_INSTRUCTIONS,
         {"type": "json_schema", "name": "nova_brain_advisory", "strict": True, "schema": LESSON_SCHEMA},
     )
-    return AnalysisResult(parse_lesson(reply), cost, unverified)
+    try:
+        lesson = parse_lesson(reply)
+    except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
+        raise ProviderFailure("response_lesson") from None
+    return AnalysisResult(lesson, cost, unverified)
 
 
 def answer_question(text, key, model, *, output_tokens, reasoning_effort):
@@ -183,8 +215,13 @@ class Handler(BaseHTTPRequestHandler):
                                 "monthly_maximum_micro_usd": 100_000_000,
                             }})
 
-    def send_failure(self, code, reason):
-        body = json.dumps({'error': reason, 'local_processing_available': True}).encode()
+    def send_failure(self, code, reason, *, diagnostic=None):
+        data = {'error': reason, 'local_processing_available': True}
+        if diagnostic is not None:
+            data['diagnostic_stage'] = diagnostic.stage
+            if type(diagnostic.http_status) is int and 100 <= diagnostic.http_status <= 599:
+                data['provider_http_status'] = diagnostic.http_status
+        body = json.dumps(data).encode()
         self.send_response(code)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')
@@ -267,6 +304,11 @@ class Handler(BaseHTTPRequestHandler):
                              reasoning_effort=self.server.reasoning_effort)
             if not isinstance(result, AnalysisResult):
                 raise ValueError('Invalid advisory result')
+        except ProviderFailure as diagnostic:
+            self.retain_uncertain(request_id)
+            self.send_failure(504 if diagnostic.stage == "provider_timeout" else 502,
+                              'paid_outcome_uncertain', diagnostic=diagnostic)
+            return
         except TimeoutError:
             self.retain_uncertain(request_id)
             self.send_failure(504, 'paid_outcome_uncertain')
@@ -283,7 +325,8 @@ class Handler(BaseHTTPRequestHandler):
             if result.pricing_unverified:
                 self.server.budget.halt_unverified_pricing()
                 self.retain_uncertain(request_id)
-                self.send_failure(503, 'pricing_verification_required')
+                self.send_failure(503, 'pricing_verification_required',
+                                  diagnostic=ProviderFailure('pricing_unverified'))
                 return
             if result.usage_cost_micro_usd is not None:
                 self.server.budget.reconcile(request_id, result.usage_cost_micro_usd)
@@ -295,6 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({**response, "request_id": request_id,
                             "usage_cost_micro_usd": result.usage_cost_micro_usd,
                             "provider_billing_verified": False,
+                            **({"diagnostic_stage": "usage_unverified"} if result.usage_cost_micro_usd is None else {}),
                             "status": "authenticated", "model": self.server.model,
                             "analysis_enabled": self.server.analysis_enabled,
                             "budget": self.server.budget.status()})

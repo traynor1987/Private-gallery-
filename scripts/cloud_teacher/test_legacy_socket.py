@@ -1,4 +1,6 @@
 import json
+import io
+from contextlib import redirect_stdout
 import os
 import pathlib
 import stat
@@ -9,7 +11,33 @@ import unittest
 from unittest.mock import patch
 
 from server import Handler, UnixTeacherServer, configure
-from legacy_socket_client import UnixConnection
+from legacy_socket_client import UnixConnection, verify, CYCLE
+
+class LocalDiagnosticTest(unittest.TestCase):
+    def test_paid_failure_only_prints_allowlisted_stage_and_numeric_status(self):
+        budget = {"cycle": CYCLE, "expires_at":1797897600, "expired":False,
+                  "paid_requests_halted":False,"funded_allowance_micro_usd":5000000,
+                  "configured_spending_limit_micro_usd":5000000,"monthly_spending_limit_micro_usd":5000000,
+                  "approved_request_limit":1,"request_reservation_micro_usd":102000,
+                  "approved_requests_remaining":1,"remaining_micro_usd":5000000,
+                  "reserved_upper_bound_micro_usd":0,"monthly_exposure_micro_usd":0}
+        ready = {"analysis_enabled":True,"assistant_available":True,"model":"gpt-5-mini",
+                 "cloud_teacher":{"manual_only":True,"automatic_uploads":False},"budget":budget}
+        for diagnostics, expected in [
+            ({"diagnostic_stage":"provider_http","provider_http_status":404},"provider_http"),
+            ({"diagnostic_stage":"private-text","provider_http_status":"private-text"},None),
+        ]:
+            with self.subTest(diagnostics=diagnostics), patch("legacy_socket_client.Path.read_text",return_value="secret"), \
+                 patch("legacy_socket_client.request",side_effect=[(401,{}),(200,ready),(502,diagnostics)]) as req, \
+                 redirect_stdout(io.StringIO()) as output:
+                with self.assertRaises(ValueError):
+                    verify(True)
+                self.assertEqual(req.call_count,3)
+                self.assertNotIn("private-text",output.getvalue())
+                self.assertNotIn("secret",output.getvalue())
+                if expected:
+                    self.assertIn(expected,output.getvalue())
+                    self.assertIn("404",output.getvalue())
 
 class SocketTest(unittest.TestCase):
     def setUp(self):

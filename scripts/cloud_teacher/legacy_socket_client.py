@@ -66,8 +66,17 @@ def verify(paid=False):
             "consent": True, "protocol_version": 2, "request_id": REQUEST_ID
         })
         # Do not print arbitrary upstream error data or retry ambiguous outcomes.
-        if status != 200 or not result.get("answer") or result.get("request_id") != REQUEST_ID:
+        if status != 200 or not isinstance(result, dict) or not result.get("answer") or result.get("request_id") != REQUEST_ID:
             print("Fictional request did not complete. HTTP", status)
+            stage = result.get("diagnostic_stage") if isinstance(result, dict) else None
+            if stage in ("provider_http", "provider_timeout", "provider_transport",
+                         "response_size", "response_json", "response_incomplete",
+                         "response_shape", "response_text", "response_lesson", "pricing_unverified"):
+                diagnostic = {"diagnostic_stage": stage}
+                upstream_status = result.get("provider_http_status")
+                if stage == "provider_http" and type(upstream_status) is int and 100 <= upstream_status <= 599:
+                    diagnostic["provider_http_status"] = upstream_status
+                print(json.dumps(diagnostic))
             raise ValueError("Check ledger; no retry authorised")
         print(json.dumps({"request_id": REQUEST_ID, "answer": result["answer"], "usage_cost_micro_usd": result.get("usage_cost_micro_usd"), "provider_billing_verified": result.get("provider_billing_verified")}))
     return True
