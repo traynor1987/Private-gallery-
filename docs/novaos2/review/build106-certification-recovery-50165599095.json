@@ -160,5 +160,112 @@
     "No Android emulator in current workspace; no repair execution or fresh certification claimed by this record.",
     "No protected original-key rehearsal started.",
     "No modification to product, backend, review or prepare refs; this diagnostic record is on a separate branch."
-  ]
+  ],
+  "diagnostic_recovery": {
+    "status": "DIAGNOSTIC_ONLY_NOT_CERTIFIED",
+    "distinct_cases_with_pass": 11,
+    "first": {
+      "source": "52bcc006d9a7948db371b1b73d53836b395d0ec1",
+      "run": 50284632809,
+      "artifact": 17221003969,
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.MindForegroundLifecycleTest.real_mind_controller_cannot_resume_after_pause_or_authority_revocation",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.supplied_owner_factory_denial_never_falls_back_to_home_access",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.ArcadeUiTest.catalogueShortcutLaunchesNativeGameAndAddsToExistingHomeLayout",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.SanctuaryUiTest.opensFromPrimaryAndSettingsDoNotExposeGuardianInHidden",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.VisualFoundationTest.catalogueOpensFromRealPrimaryHomeAndStoreButIsAbsentInHidden",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest.modernWorkspaceHeartPicksAndReopensTheProtectedViewer",
+          "status": "PASS"
+        }
+      ],
+      "remaining_failure_context": "Pixel Launcher ANR obscured app and picker; calculator Espresso root lacked focus. Do not change existing assertions."
+    },
+    "independent_review_followup": {
+      "source": "fd58f6ce6d13610d1703ea02bd7ddf917fc8b3d5",
+      "run": 50286533575,
+      "artifact": 17221494787,
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.actualHomeInitiallyShowsRealStatusWithoutExternalWindowManipulation",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeReceivesBatteryUpdatesAndRestoresAfterNativeReturnAndResume",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeStatusFitsCompactWideAndLandscapeConfigurations",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.NovaPrivateAppColdLaunch59Test.actualNativeRootsAndStandaloneBrowserShareOneRowAndRecentsWithoutAppOverflow",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry",
+          "status": "PASS"
+        }
+      ]
+    },
+    "infrastructure_failures": [
+      {
+        "run": 50286121963,
+        "stage": "toolchain",
+        "detail": "Maven Central HTTP 429 exhausted bounded plugin retry; no instrumentation executed"
+      },
+      {
+        "run": 50286937036,
+        "stage": "preflight",
+        "detail": "Diagnostic executor splits shell lines; multiline conditional failed before tests. Compiled successfully; no test result"
+      }
+    ],
+    "transfer_history": {
+      "source": "e747c08a37b4fc5691c333d549b1e7e2f8ce7cab",
+      "run": 50288139462,
+      "issue": "30 records successfully loaded but UI header remained Loading; atomic authority-keyed state repair independently reviewed, unchanged tests awaiting execution"
+    },
+    "pending_remaining": {
+      "source": "ba95ae8c5ef15fdfbc18545c58a40dbad448f322",
+      "run": 50288736684,
+      "count": 19,
+      "dependency_fix": "existing checksum-pinned public Maven seed and stock-home preflight; no certification access"
+    },
+    "deferred_live": "HiddenMainBrowserLifecycle1762Test.realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies must use authenticated owner-gated live fixture; no bypass",
+    "independent_review": "Static review of proposed diagnostic changes; not certification approval",
+    "paid_requests": 0,
+    "release": "NOT PUBLISHED",
+    "note": "Diagnostic passes are tied to source commits; six original-pass cases and five followup passes overlap once. New product corrections require focused acceptance and exact-source aggregate."
+  }
 }
