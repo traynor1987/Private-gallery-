@@ -30,7 +30,7 @@ class NovaBrowserApps17102Test {
    compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;activity.returnPrivateHome()}
    compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
    compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
-   compose.onNodeWithTag("workspace-app-search").performTextInput("Tor Browser")
+   compose.onNode(hasTestTag("workspace-app-search") and hasAnyAncestor(hasTestTag("workspace-app-library")) and hasSetTextAction()).assertIsDisplayed().performTextInput("Tor Browser")
    androidx.test.espresso.Espresso.closeSoftKeyboard()
    compose.onNodeWithTag("workspace-app-library").assertIsDisplayed()
    compose.onNodeWithTag("workspace-app-hidden-tor").assertDoesNotExist()
@@ -40,7 +40,7 @@ class NovaBrowserApps17102Test {
     state.hidden.select();assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){91}));state.hidden.authenticated=true;activity.returnPrivateHome()
    }
    compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
-   compose.onNodeWithTag("workspace-app-search").performTextInput("Tor Browser")
+   compose.onNode(hasTestTag("workspace-app-search") and hasAnyAncestor(hasTestTag("workspace-app-library")) and hasSetTextAction()).assertIsDisplayed().performTextInput("Tor Browser")
    androidx.test.espresso.Espresso.closeSoftKeyboard()
    compose.onNode(hasTestTag("workspace-app-hidden-tor") and hasAnyAncestor(hasTestTag("workspace-app-library"))).assertIsDisplayed()
    compose.onNodeWithTag("workspace-tab-home").performClick()

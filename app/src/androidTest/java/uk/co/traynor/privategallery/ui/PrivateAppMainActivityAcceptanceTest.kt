@@ -166,7 +166,7 @@ class PrivateAppMainActivityAcceptanceTest {
         }
         // Reopen through the real Home drawer/controller, retaining the same page and session.
         compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("workspace-app-search").performTextInput(f.app.name())
+        compose.onNode(hasTestTag("workspace-app-search") and hasAnyAncestor(hasTestTag("workspace-app-library")) and hasSetTextAction()).assertIsDisplayed().performTextInput(f.app.name())
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithTag("workspace-app-web:${f.app.id()}").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("App menu").assertIsDisplayed()

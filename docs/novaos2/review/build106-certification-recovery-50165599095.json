@@ -163,7 +163,7 @@
   ],
   "diagnostic_recovery": {
     "status": "DIAGNOSTIC_ONLY_NOT_CERTIFIED",
-    "distinct_cases_with_pass": 12,
+    "distinct_cases_with_pass": 30,
     "first": {
       "source": "52bcc006d9a7948db371b1b73d53836b395d0ec1",
       "run": 50284632809,
@@ -276,20 +276,122 @@
       "source": "ba95ae8c5ef15fdfbc18545c58a40dbad448f322",
       "run": 50288736684,
       "count": 19,
-      "dependency_fix": "existing checksum-pinned public Maven seed and stock-home preflight; no certification access"
+      "dependency_fix": "existing checksum-pinned public Maven seed and stock-home preflight; no certification access",
+      "status": "COMPLETED_16_PASS_3_FAIL_ZERO_SKIPS",
+      "artifact": 17224960988,
+      "artifact_sha256": "086a04478e3895e45aa9b4ef3c630efd4c37e73a987c9ec7d8bab0a638973838",
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.NovaWaveAIntegrationTest.innerControlSurvivesWidthChangeAndOpensRegisteredThemes",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest.desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest.coverTopRowAndPageDrag",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.LauncherWorkspace70Test.directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.SanctuaryUiTest.startsPanicSessionAndRequiresTypedConfirmationToEnd",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverCloudDisconnectedLeavesOfflineCommandsAvailable",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverAskNovaLocalRetryAndClear",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverEnteringSanctuaryClearsChatAndDismissesCloudConsent",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.settingsNavigationRetainsAuthenticationButHidesHiddenMedia",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.browserNavigationRetainsAuthenticationButHidesHiddenMedia",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.NovaNavigation17101Test.authenticatedExistingInstallStartsAtNovaHomeAndAppRootReturnsHome",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator",
+          "status": "PASS"
+        }
+      ]
     },
     "deferred_live": "HiddenMainBrowserLifecycle1762Test.realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies must use authenticated owner-gated live fixture; no bypass",
     "independent_review": "Static review of proposed diagnostic changes; not certification approval",
     "paid_requests": 0,
     "release": "NOT PUBLISHED",
-    "note": "Seven first-run passes plus five review-followup passes (one overlapping), plus one transfer pass; twelve distinct original failed cases have diagnostic receipts on exact listed commits. Formal certification not granted.",
+    "note": "Thirty distinct original failed cases have diagnostic pass evidence on the exact listed commits; formal certification not granted. The five run artifact identities and job conclusions were rechecked; per-case results for the nineteen-case run reconcile its exact selection with the three named failures and zero skips.",
     "roadmap_driving": {
       "source": "9de7662ec6d38a9ff766eef12dfe15528511df9c",
       "run": 50289783072,
-      "status": "RUNNING",
+      "status": "PASS",
       "roadmap": "Historical unsigned debug prototype source identity only; production strict installed-build equality intact.",
       "driving": "Test fixture now routes through production-style standalone Driving Home environment transition; stronger assertion for emergency enabled.",
-      "review": "Independent static review found no concrete blocker; exact runtime required."
+      "review": "Independent static review found no concrete blocker; exact runtime required.",
+      "artifact": 17223947964,
+      "artifact_sha256": "4b05725ac1e1ce2f6c2d357e001ff58cbd9c059452058bd218801131f3a63565",
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test.innerDiscoverShowsTheProvisionalWaveERoadmap",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest.coverDrivingHidesEditingAndFinishingPersistsTheShift",
+          "status": "PASS"
+        }
+      ]
+    },
+    "final_three": {
+      "status": "PATCH_PREPARED_FOR_DIAGNOSTIC_RUN",
+      "cases": [
+        "uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt",
+        "uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference",
+        "uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks"
+      ],
+      "fix": "Select editable app-library search rather than the identically tagged Nova Search card; isolate calculator synthetic credential storage and guarantee restoration on setup failure. Preserve all security assertions."
     }
   }
 }
