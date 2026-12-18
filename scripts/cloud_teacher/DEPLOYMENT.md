@@ -340,3 +340,35 @@ they do not retroactively classify or modify the consumed request.
 Offline verification: `python3 -m unittest discover -v` in this directory.
 The provider path is exercised with mocked HTTP responses and a temporary
 SQLite ledger; no provider network access or real credentials are used.
+
+### GPT-6 Luna migration (paid-disabled only)
+
+The approved GPT-5 mini request is spent, not refunded. Do **not** re-run the
+historical paid test. The backend's existing Luna request construction disables
+storage, implicit prompt caching and tools. Current pricing documents list
+standard short-context rates of $0.10 input and $0.50 output per million
+tokens. Keep the conservative full-context request bound of 211000 micro-USD;
+the original uncertain 102000 reservation is not increased or reconciled.
+
+The Luna compatibility fix recognizes only the documented image generation and
+web search zero-usage envelope; any nonzero, unknown, malformed or unexpected
+tool invocation still halts pricing. See
+https://developers.openai.com/api/docs/models/gpt-6-luna and
+https://developers.openai.com/api/reference/resources/responses/methods/retrieve.
+
+From the clean reviewed backend worktree, run **only**:
+
+```sh
+sudo bash legacy-luna-prepare.sh
+```
+
+The script checks the exact spent request in the existing SQLite volume via
+read-only access, the old service and isolation, the full original funded
+cycle configuration, and forces manual/automatic analysis off. It builds
+before replacing only the local socket container; on failure it attempts
+rollback to the previous image and disabled configuration. No changes to the
+old service, original settings file, NGINX, credential files or ledger funding.
+It verifies the migrated model and that the old bound, request identity and
+zero remaining approvals survive. It never makes a provider request. Docker
+execution and Unix socket verification still require the VPS. HTTPS cutover and
+paid generation remain unverified; neither is performed by this script.

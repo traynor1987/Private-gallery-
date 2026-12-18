@@ -58,6 +58,31 @@ class ProtocolTest(unittest.TestCase):
         details.pop('cache_write_tokens')
         self.assertFalse(response_pricing_verified(body, 'gpt-6-luna'))
 
+    def test_luna_documented_zero_tool_usage_does_not_halt(self):
+        body = self.envelope()
+        body['model'] = 'gpt-6-luna'
+        body['usage']['input_tokens_details'].update(cached_tokens=0, cache_write_tokens=0)
+        zero = {'image_gen': {'input_tokens':0,'output_tokens':0,'total_tokens':0,
+                              'input_tokens_details':{'image_tokens':0,'text_tokens':0}},
+                'web_search':{'num_requests':0}}
+        body['tool_usage'] = zero
+        body['tools'] = []
+        body['output'] = [{'type':'reasoning'}, {'type':'message'}]
+        self.assertEqual(usage_cost(body, 'gpt-6-luna', 1000), 150)
+        import copy
+        for path, value in [
+            (('image_gen','input_tokens'),1), (('web_search','num_requests'),True),
+            (('image_gen','extra'),0), (('unknown',),{}),
+            (('image_gen','input_tokens_details'),{}),
+        ]:
+            altered = copy.deepcopy(body)
+            item = altered['tool_usage']
+            for key in path[:-1]: item = item[key]
+            item[path[-1]] = value
+            with self.subTest(path=path): self.assertFalse(response_pricing_verified(altered,'gpt-6-luna'))
+        body['output'].append({'type':'web_search_call'})
+        self.assertFalse(response_pricing_verified(body,'gpt-6-luna'))
+
     def test_structured_predictions_are_bounded_and_never_include_extra_fields(self):
         lesson={'assessment':'UNCERTAIN','patterns':['BOUNDARY_PRESSURE'],'uncertainty':'HIGH','summary':'Context is missing.'}
         self.assertEqual(parse_lesson(json.dumps(lesson)),lesson)

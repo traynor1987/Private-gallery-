@@ -8,6 +8,7 @@ LUNA_CONTEXT = 1_050_000
 LUNA_SHORT_CONTEXT = 272_000
 # Standard US micro-USD per million tokens. Luna prompts disable cache use and writes.
 LUNA_RATES = (100_000, 500_000)
+# Retain the reviewed conservative long-output bound (published rates have varied).
 LUNA_LONG_RATES = (200_000, 1_000_000)
 LEGACY_RATES = (250_000, 2_000_000)
 PATTERNS = ('GUILT','GASLIGHTING','EMOTIONAL_PRESSURE','REPEATED_DEMAND','BLAME_SHIFTING',
@@ -85,12 +86,48 @@ def token_cost(incoming, cached, outgoing, input_rate, output_rate):
             outgoing * output_rate + 999_999) // 1_000_000
 
 
+def zero_hosted_tool_usage(value):
+    """Recognize only the documented zero-count Responses tool usage envelope."""
+    if value is None or value == {}:
+        return True
+    def zeros(obj, keys):
+        return (isinstance(obj, dict) and set(obj) == set(keys)
+                and all(type(v) is int and v == 0 for v in obj.values()))
+    if not isinstance(value, dict) or set(value) != {'image_gen', 'web_search'}:
+        return False
+    image = value['image_gen']
+    required = {'input_tokens', 'output_tokens', 'total_tokens', 'input_tokens_details'}
+    optional = {'cached_tokens', 'cached_tokens_details', 'output_tokens_details'}
+    if not isinstance(image, dict) or not required <= set(image) <= required | optional:
+        return False
+    if not zeros({k:image[k] for k in ('input_tokens','output_tokens','total_tokens')},
+                 ('input_tokens','output_tokens','total_tokens')):
+        return False
+    if not zeros(image['input_tokens_details'], ('image_tokens','text_tokens')):
+        return False
+    if 'cached_tokens' in image and (type(image['cached_tokens']) is not int or image['cached_tokens'] != 0):
+        return False
+    for key, fields in (('cached_tokens_details', ('cached_image_tokens','cached_text_tokens')),
+                        ('output_tokens_details', ('image_tokens','text_tokens'))):
+        if key in image and not zeros(image[key], fields):
+            return False
+    return zeros(value['web_search'], ('num_requests',))
+
+
 def response_pricing_verified(result, model):
     try:
         returned_model = result.get('model')
         expected = returned_model == LUNA_MODEL if model == LUNA_MODEL else (
             model in LEGACY_MODELS and returned_model in LEGACY_MODELS)
-        if not expected or result.get('service_tier') != 'default' or result.get('tool_usage') not in (None, {}):
+        if not expected or result.get('service_tier') != 'default':
+            return False
+        if model == LUNA_MODEL:
+            if not zero_hosted_tool_usage(result.get('tool_usage')) or result.get('tools') not in (None, []):
+                return False
+            if any(not isinstance(item, dict) or item.get('type') not in ('reasoning','message')
+                   for item in result.get('output', [])):
+                return False
+        elif result.get('tool_usage') not in (None, {}):
             return False
         usage = result.get('usage')
         if usage is None:

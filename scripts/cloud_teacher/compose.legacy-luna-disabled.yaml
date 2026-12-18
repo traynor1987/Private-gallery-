@@ -1,0 +1,9 @@
+# Explicit disabled-only migration override; retain original settings/ledger.
+services:
+  teacher:
+    environment:
+      NOVA_CLOUD_TEACHER_MODEL: gpt-6-luna
+      NOVA_CLOUD_REASONING_EFFORT: none
+      NOVA_CLOUD_MAX_REQUEST_MICRO_USD: "211000"
+      NOVA_CLOUD_ANALYSIS_APPROVED: "false"
+      NOVA_CLOUD_AUTOMATIC_APPROVED: "false"

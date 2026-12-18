@@ -39,6 +39,38 @@ class LocalDiagnosticTest(unittest.TestCase):
                     self.assertIn(expected,output.getvalue())
                     self.assertIn("404",output.getvalue())
 
+class LunaMigrationTest(unittest.TestCase):
+    def test_disabled_migration_checks_consumed_ledger_without_post(self):
+        from legacy_socket_client import verify_preserved
+        import sqlite3
+        with tempfile.TemporaryDirectory() as directory:
+            db = str(pathlib.Path(directory)/"budget.db")
+            with sqlite3.connect(db) as conn:
+                conn.execute("CREATE TABLE request_reservations(id,cycle,state,bound,actual)")
+                from legacy_socket_client import REQUEST_ID,CYCLE
+                conn.execute("INSERT INTO request_reservations VALUES(?,?,?,?,?)",
+                             (REQUEST_ID,CYCLE,"uncertain",102000,None))
+            budget = {"cycle":CYCLE,"expires_at":1797897600,
+                      "funded_allowance_micro_usd":5000000,"configured_spending_limit_micro_usd":5000000,
+                      "monthly_spending_limit_micro_usd":5000000,"approved_request_limit":1,
+                      "approved_requests_remaining":0,"reserved_upper_bound_micro_usd":102000,
+                      "monthly_exposure_micro_usd":102000,"request_reservation_micro_usd":211000}
+            ready = {"model":"gpt-6-luna","analysis_enabled":False,"assistant_available":True,
+                     "cloud_teacher":{"manual_only":True,"automatic_uploads":False,"automatic_analysis_enabled":False},
+                     "budget":budget}
+            for approval in (0,1):
+                budget["approved_requests_remaining"] = approval
+                with patch("legacy_socket_client.Path.read_text",return_value="secret"), \
+                     patch("legacy_socket_client.request",side_effect=[(401,{}),(200,ready)]) as req:
+                    if approval == 0:
+                        verify_preserved("gpt-6-luna", db)
+                    else:
+                        with self.assertRaises(ValueError): verify_preserved("gpt-6-luna",db)
+                    self.assertEqual([c.args[0] for c in req.call_args_list], ["GET","GET"])
+            with sqlite3.connect(db) as conn:
+                self.assertEqual(conn.execute("SELECT state,bound,actual FROM request_reservations").fetchall(),
+                                 [("uncertain",102000,None)])
+
 class SocketTest(unittest.TestCase):
     def setUp(self):
         try:

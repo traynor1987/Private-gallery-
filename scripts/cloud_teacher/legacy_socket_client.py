@@ -2,6 +2,7 @@
 import http.client
 import json
 import socket
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -81,6 +82,37 @@ def verify(paid=False):
         print(json.dumps({"request_id": REQUEST_ID, "answer": result["answer"], "usage_cost_micro_usd": result.get("usage_cost_micro_usd"), "provider_billing_verified": result.get("provider_billing_verified")}))
     return True
 
+def verify_preserved(model, database="/state/budget.db"):
+    """Read only: refuse migration unless the specific spent approval is intact."""
+    if model not in ("gpt-5-mini", "gpt-6-luna"):
+        raise ValueError("Unexpected migration model")
+    token = Path(TOKEN).read_text().strip()
+    if request("GET", "/assistant/ask")[0] != 401:
+        raise ValueError("Unauthorized request not rejected")
+    status, data = request("GET", "/assistant/ask", token)
+    if (status != 200 or data.get("analysis_enabled") is not False
+            or data.get("assistant_available") is not True or data.get("model") != model):
+        raise ValueError("Expected paid-disabled model")
+    policy, budget = data["cloud_teacher"], data["budget"]
+    if (policy.get("manual_only") is not True or policy.get("automatic_uploads") is not False
+            or policy.get("automatic_analysis_enabled") is not False
+            or budget["cycle"] != CYCLE or budget["expires_at"] != 1797897600
+            or budget["funded_allowance_micro_usd"] != 5_000_000
+            or budget["configured_spending_limit_micro_usd"] != 5_000_000
+            or budget["monthly_spending_limit_micro_usd"] != 5_000_000
+            or budget["approved_request_limit"] != 1 or budget["approved_requests_remaining"] != 0
+            or budget["reserved_upper_bound_micro_usd"] != 102_000
+            or budget["monthly_exposure_micro_usd"] < 102_000
+            or budget["request_reservation_micro_usd"] != (211_000 if model == "gpt-6-luna" else 102_000)):
+        raise ValueError("Original budget or consumed approval not preserved")
+    with sqlite3.connect(Path(database).resolve().as_uri()+"?mode=ro", uri=True) as db:
+        rows = db.execute("SELECT id,cycle,state,bound,actual FROM request_reservations WHERE cycle=?", (CYCLE,)).fetchall()
+    if rows != [(REQUEST_ID,CYCLE,"uncertain",102_000,None)]:
+        raise ValueError("Original uncertain reservation not preserved")
+    print(json.dumps({"model":model,"analysis_enabled":False,"approval_remaining":0,
+                      "reserved_micro_usd":102000,"configured_request_bound":budget["request_reservation_micro_usd"]}))
+
+
 if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["health"]:
@@ -88,9 +120,11 @@ if __name__ == "__main__":
                 raise ValueError
         elif sys.argv[1:] == ["verify"]:
             verify()
+        elif len(sys.argv) == 3 and sys.argv[1] == "verify-preserved":
+            verify_preserved(sys.argv[2])
         elif sys.argv[1:] == ["one-fictional-test"]:
             verify(True)
         else:
             raise ValueError
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, http.client.HTTPException):
         sys.exit("Nova Brain local verification failed; no automatic retry.")
