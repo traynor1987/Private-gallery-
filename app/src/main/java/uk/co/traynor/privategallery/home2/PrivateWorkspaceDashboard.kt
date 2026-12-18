@@ -123,7 +123,7 @@ internal fun PrivateWorkspaceDashboard(
         // Reuse the existing lifecycle-aware status strip rather than hiding all
         // battery/network/time information on the Modern Workspace.
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
-            uk.co.traynor.privategallery.ui.status.NovaSystemStatus()
+            uk.co.traynor.privategallery.ui.status.NovaSystemStatus(enabled = active && space.current())
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
             .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
