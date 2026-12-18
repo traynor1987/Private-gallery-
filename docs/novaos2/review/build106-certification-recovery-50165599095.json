@@ -467,10 +467,17 @@
       "tree": "df917f309332019c1fac5b5528c1fab3809b41ef",
       "path_count": 43,
       "product_parent": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
-      "status": "FOCUSED_RECEIPTS_PINNED_AWAITING_OWNER_GATED_CERTIFICATION",
+      "status": "OWNER_GATED_CERTIFICATION_RUNNING",
       "planned_ref": "review/novaos-build106-recovery-security",
       "required_android": 1452,
-      "required_jvm": 927
+      "required_jvm": 927,
+      "run": 50320545847,
+      "prepare_job": 155221944506,
+      "authenticated_owner": "traynor1987",
+      "attempt": 1,
+      "focused_admission": "PASS",
+      "protected_scope": "PASS",
+      "independent_final_overlay_review": "PASS_STATIC_ONLY; all protected runtime jobs still pending"
     }
   }
 }
