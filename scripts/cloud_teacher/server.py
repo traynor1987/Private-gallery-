@@ -6,6 +6,10 @@ import json
 import os
 import re
 import sqlite3
+import socket
+import socketserver
+import stat
+import errno
 import sys
 from collections import deque
 from threading import Lock
@@ -349,10 +353,53 @@ class TeacherServer(ThreadingHTTPServer):
         print('Nova Brain request failed; details withheld', file=sys.stderr)
 
 
+class UnixTeacherServer(TeacherServer):
+    """Same authenticated HTTP handler, reachable only via a filesystem socket."""
+    address_family = socket.AF_UNIX
+
+    def server_bind(self):
+        path = self.server_address
+        try:
+            existing = os.lstat(path)
+        except FileNotFoundError:
+            existing = None
+        if existing is not None:
+            if not stat.S_ISSOCK(existing.st_mode) or existing.st_uid != os.getuid():
+                raise ValueError("Refusing unexpected local socket entry")
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+                probe.settimeout(1)
+                try:
+                    probe.connect(path)
+                except OSError as error:
+                    if error.errno != errno.ECONNREFUSED:
+                        raise
+                else:
+                    raise ValueError("Local socket is already in use")
+            os.unlink(path)
+        previous = os.umask(0o117)
+        try:
+            socketserver.TCPServer.server_bind(self)
+            os.chmod(path, 0o660)
+        finally:
+            os.umask(previous)
+        self.server_name, self.server_port = "localhost", 8787
+
+    def get_request(self):
+        connection, _ = super().get_request()
+        return connection, ("127.0.0.1", 0)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--staging", action="store_true", help="Disable all cloud analysis")
     args = parser.parse_args()
-    with TeacherServer((os.environ.get("NOVA_CLOUD_BIND", "127.0.0.1"), 8787), Handler) as server:
+    unix_path = os.environ.get("NOVA_CLOUD_UNIX_SOCKET")
+    if unix_path:
+        if unix_path != "/run/nova-socket/brain.sock":
+            raise ValueError("Unexpected Nova Brain socket path")
+        listener = UnixTeacherServer(unix_path, Handler)
+    else:
+        listener = TeacherServer((os.environ.get("NOVA_CLOUD_BIND", "127.0.0.1"), 8787), Handler)
+    with listener as server:
         configure(server, staging=args.staging)
         server.serve_forever()
