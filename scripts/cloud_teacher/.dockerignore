@@ -3,3 +3,4 @@
 !server.py
 !budget.py
 !protocol.py
+!legacy_socket_client.py
