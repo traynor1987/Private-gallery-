@@ -1,0 +1,75 @@
+name: Build 106 fixture repair diagnostics (not certification)
+on:
+  push:
+    branches: [diagnostic/build106-certification-50165599095]
+    paths:
+      - 'app/src/androidTest/**'
+      - '.github/workflows/build106-fixture-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17' }
+      - name: Prepare disposable API 37 debug toolchain
+        run: |
+          mkdir -p app/build/full99
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Run exact failed fixture cases (synthetic debug data only)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build106-fixture-diagnostic
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: |
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.core.home2.MindForegroundLifecycleTest#real_mind_controller_cannot_resume_after_pause_or_authority_revocation,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#supplied_owner_factory_denial_never_falls_back_to_home_access,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#primary_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#hidden_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.home2.ArcadeUiTest#catalogueShortcutLaunchesNativeGameAndAddsToExistingHomeLayout,uk.co.traynor.privategallery.home2.CalculatorUiTest#drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator,uk.co.traynor.privategallery.home2.SanctuaryUiTest#opensFromPrimaryAndSettingsDoNotExposeGuardianInHidden,uk.co.traynor.privategallery.home2.VisualFoundationTest#catalogueOpensFromRealPrimaryHomeAndStoreButIsAbsentInHidden,uk.co.traynor.privategallery.HiddenSpaceAppsTest#sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry,uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernWorkspaceHeartPicksAndReopensTheProtectedViewer -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
+      - name: Require every selected case to pass without skips
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = set(["uk.co.traynor.privategallery.core.home2.MindForegroundLifecycleTest.real_mind_controller_cannot_resume_after_pause_or_authority_revocation","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.supplied_owner_factory_denial_never_falls_back_to_home_access","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.home2.ArcadeUiTest.catalogueShortcutLaunchesNativeGameAndAddsToExistingHomeLayout","uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator","uk.co.traynor.privategallery.home2.SanctuaryUiTest.opensFromPrimaryAndSettingsDoNotExposeGuardianInHidden","uk.co.traynor.privategallery.home2.VisualFoundationTest.catalogueOpensFromRealPrimaryHomeAndStoreButIsAbsentInHidden","uk.co.traynor.privategallery.HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry","uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest.modernWorkspaceHeartPicksAndReopensTheProtectedViewer"])
+          passed = set()
+          for path in Path('app/build/outputs/androidTest-results/connected/debug').rglob('TEST-*.xml'):
+              for test in ET.parse(path).iter('testcase'):
+                  name = test.attrib['classname'] + '.' + test.attrib['name']
+                  if name not in expected:
+                      continue
+                  assert name not in passed, f'duplicate result: {name}'
+                  assert all(test.find(tag) is None for tag in ('failure', 'error', 'skipped')), name
+                  passed.add(name)
+          assert passed == expected, f'missing tests: {sorted(expected - passed)}'
+          print('All exact selected diagnostic cases passed; NOT a certification receipt.')
+          PY
+      - name: Retain diagnostic XML only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build106-fixture-diagnostic-xml
+          path: app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 14
