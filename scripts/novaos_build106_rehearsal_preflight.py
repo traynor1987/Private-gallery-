@@ -12,8 +12,12 @@ from prepare_novaos_build106_rehearsal_fixture import BASELINE, BASELINE_TREE, C
 def main():
     repo = Path.cwd()
     api = GitHub(os.environ["GH_TOKEN"])
-    current = "ff999c99697984b8719709bbce88a164c74daaaa"
-    policy = parse(git(repo,"show",f"{current}:docs/novaos2/release-controls/build104-active-policy.json"))
+    current = "ab807d995da7c103da8888eddfd8be325260b5e5"
+    policy_source = "ff999c99697984b8719709bbce88a164c74daaaa"
+    policy = parse(git(repo,"show",f"{policy_source}:docs/novaos2/release-controls/build104-active-policy.json"))
+    require(git(repo, "show", f"{current}:docs/novaos2/release-controls/build104-active-policy.json") ==
+            git(repo, "show", f"{policy_source}:docs/novaos2/release-controls/build104-active-policy.json"),
+            "Live policy changed")
     protected_controls(api,policy,current)
     authenticate(api)
     baseline_state(api)
