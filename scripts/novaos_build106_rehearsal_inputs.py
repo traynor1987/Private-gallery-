@@ -112,6 +112,29 @@ def preparation_context(env, authority):
     require(all(env.get(key) == value for key, value in expected.items()), "Expected authenticated hosted unsigned preparation")
 
 
+def compile_unsigned_release(source, init, env):
+    # Keep the product Gradle configuration unchanged. The cold release Kotlin
+    # daemon exhausted its inherited 2 GiB heap after the baseline compilation.
+    # Give this invocation a bounded 3 GiB heap and limit concurrent workers.
+    print("Release compiler: Kotlin daemon heap 3 GiB; maximum Gradle workers 2", flush=True)
+    gradle = source / RELEASE_BUILD
+    original = gradle.read_bytes()
+    transformed = unsigned_gradle(original)
+    gradle.write_bytes(transformed)
+    try:
+        subprocess.run(["bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init],
+                       cwd=source, env=env, check=True, timeout=1200)
+        subprocess.run(["./gradlew", "--init-script", init, "lintRelease", "assembleRelease",
+                        "--no-daemon", "--console=plain",
+                        "-Pkotlin.daemon.jvmargs=-Xmx3g", "--max-workers=2"], cwd=source, env=env, check=True, timeout=3600)
+        require(gradle.read_bytes() == transformed
+                and git(source, "diff", "--name-only").decode().splitlines() == [RELEASE_BUILD],
+                "Unsigned build modified reviewed source inputs")
+    finally:
+        gradle.write_bytes(original)
+    return original
+
+
 def build(repo, root, tools, authority):
     from novaos_security_shard_runtime import verify_compose_seed
 
@@ -140,20 +163,7 @@ def build(repo, root, tools, authority):
                    cwd=baseline, env=env, check=True, timeout=1200)
     subprocess.run(["./gradlew", "--init-script", init, "assembleDebugAndroidTest", "--no-daemon",
                     "-Pkotlin.incremental=false", "--console=plain"], cwd=baseline, env=env, check=True, timeout=3600)
-    gradle = source / RELEASE_BUILD
-    original = gradle.read_bytes()
-    transformed = unsigned_gradle(original)
-    gradle.write_bytes(transformed)
-    try:
-        subprocess.run(["bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init],
-                       cwd=source, env=env, check=True, timeout=1200)
-        subprocess.run(["./gradlew", "--init-script", init, "lintRelease", "assembleRelease",
-                        "--no-daemon", "--console=plain"], cwd=source, env=env, check=True, timeout=3600)
-        require(gradle.read_bytes() == transformed
-                and git(source, "diff", "--name-only").decode().splitlines() == [RELEASE_BUILD],
-                "Unsigned build modified reviewed source inputs")
-    finally:
-        gradle.write_bytes(original)
+    original = compile_unsigned_release(source, init, env)
     fresh = root / "transfer"
     fresh.mkdir(mode=0o700)
     assembled = source / "app/build/outputs/apk/release/app-release-unsigned.apk"

@@ -1,0 +1,81 @@
+name: Build 106 credential-free release heap verification
+on:
+  push:
+    branches: [review/novaos-build106-rehearsal-oom]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  verify:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-rehearsal-oom'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Verify infrastructure and frozen evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test ! -e .novaos-build106-rehearsal-approval
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_release_heap.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_rehearsal_evidence.py'
+          git worktree add --detach "$RUNNER_TEMP/novaos106-fixture-preflight" 3efedd66dcf23c4e96c80fab0ae64397b521fa88
+          python3 -B scripts/novaos_build106_rehearsal_preflight.py
+          git worktree add --detach "$RUNNER_TEMP/novaos106-release-heap" 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Exercise baseline compiler and exact unsigned release without signing
+        run: |
+          set -euo pipefail
+          awk '/^MemTotal:/ { print "runner " $0 }' /proc/meminfo
+          printf 'available CPUs: %s\n' "$(nproc)"
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          from novaos_build106_rehearsal_inputs import (
+              COMPOSE_INIT_SHA256, compile_unsigned_release, digest_file,
+              trusted_worktree, unsigned_apk, require,
+          )
+          from novaos_security_shard_runtime import verify_compose_seed
+          from prepare_novaos_build106_rehearsal_fixture import CANDIDATE, CANDIDATE_TREE
+          temp = Path(os.environ["RUNNER_TEMP"]).resolve()
+          source = temp / "novaos106-release-heap"
+          baseline = temp / "novaos106-fixture-preflight"
+          init = temp / "novaos100-compose-seed.gradle"
+          tools = Path(os.environ["ANDROID_HOME"]).resolve() / "build-tools" / "36.0.0"
+          trusted_worktree(source, CANDIDATE, CANDIDATE_TREE)
+          require(init.is_file() and not init.is_symlink() and digest_file(init) == COMPOSE_INIT_SHA256,
+                  "Gradle initialization differs from the reviewed Compose seed")
+          verify_compose_seed(temp / "novaos100-compose-seed")
+          env = {key: value for key, value in os.environ.items()
+                 if key not in {"GH_TOKEN", "GITHUB_TOKEN", "KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"}
+                 and not key.startswith(("ORG_GRADLE_PROJECT_PRIVATE_GALLERY_", "PRIVATE_GALLERY_SIGNING_"))}
+          # Exercise the preceding compiler without packaging or signing a debug APK.
+          subprocess.run(["bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init],
+                         cwd=baseline, env=env, check=True, timeout=1200)
+          subprocess.run(["./gradlew", "--init-script", init, "compileDebugKotlin", "--no-daemon",
+                          "-Pkotlin.incremental=false", "--console=plain"], cwd=baseline, env=env, check=True, timeout=3600)
+          original = compile_unsigned_release(source, init, env)
+          require((source / "app/build.gradle.kts").read_bytes() == original, "Signer guard not restored")
+          subprocess.run(["git", "diff", "--exit-code"], cwd=source, check=True)
+          apk = source / "app/build/outputs/apk/release/app-release-unsigned.apk"
+          unsigned_apk(apk, tools)
+          aligned = temp / "novaos106-heap-aligned.apk"
+          subprocess.run([tools / "zipalign", "-f", "-P", "16", "4", apk, aligned], check=True, timeout=120)
+          unsigned_apk(aligned, tools)
+          subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", aligned], check=True, timeout=120)
+          print("Exact unsigned Build 106 release and lint passed; guard restored; no APK retained.")
+          PY
+      - name: Remove disposable unsigned verification inputs
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f -- "$RUNNER_TEMP/novaos106-heap-aligned.apk"
+          for root in "$RUNNER_TEMP/novaos106-release-heap" "$RUNNER_TEMP/novaos106-fixture-preflight"; do
+            if [[ -f "$root/.git" ]]; then git worktree remove --force -- "$root"; fi
+          done
