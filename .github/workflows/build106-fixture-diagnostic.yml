@@ -1,4 +1,4 @@
-name: Build 106 focus-obstruction retest (not certification)
+name: Build 106 transfer history and unresolved diagnostics (not certification)
 on:
   push:
     branches: [diagnostic/build106-certification-50165599095]
@@ -48,25 +48,17 @@ jobs:
             adb shell wm dismiss-keyguard
             # Compile before checking Android window focus, not during the preflight.
             ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon --console=plain
-            adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' || true
-            # The first run showed an unrelated Pixel Launcher ANR obscuring the app.
-            # Restart only the disposable emulator's system launcher; do not hide ANR dialogs.
-            if adb shell dumpsys window displays | grep -q 'Application Not Responding: com.google.android.apps.nexuslauncher'; then
-              adb shell am force-stop com.google.android.apps.nexuslauncher
-              adb shell input keyevent KEYCODE_HOME
-            fi
-            adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' || true
-            if adb shell dumpsys window displays | grep -q 'Application Not Responding:'; then
-              echo 'Emulator remains obstructed by an ANR; failing diagnostic before tests'
-              exit 1
-            fi
-            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.core.home2.WallpaperUiTest#primary_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#hidden_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.home2.CalculatorUiTest#drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
+            # Report the exact debug BuildConfig identity; never change historical APK version codes.
+            find app/build/generated -name BuildConfig.java -exec grep -H 'VERSION_CODE' {} \;
+            # Same bounded stock Home check as the existing security runner.
+            bash scripts/build106_diagnostic_stock_home.sh
+            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap,uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
       - name: Require every selected case to pass without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          expected = set(["uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator"])
+          expected = set(["uk.co.traynor.privategallery.ui.ModalCompletion1762Test.innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation","uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test.innerDiscoverShowsTheProvisionalWaveERoadmap","uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest.coverDrivingHidesEditingAndFinishingPersistsTheShift"])
           passed = set()
           for path in Path('app/build/outputs/androidTest-results/connected/debug').rglob('TEST-*.xml'):
               for test in ET.parse(path).iter('testcase'):
@@ -83,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build106-focus-obstruction-xml
+          name: build106-transfer-diagnostic-xml
           path: app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
