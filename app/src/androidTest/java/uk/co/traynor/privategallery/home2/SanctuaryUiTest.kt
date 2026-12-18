@@ -39,6 +39,8 @@ class SanctuaryUiTest {
         val attached = mutableStateOf(true)
         val store = SanctuaryStore.get(base.applicationContext)
         try {
+            uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, primary)
+            uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, hidden)
             compose.setContent {
                 if (attached.value) key(access.value) {
                     CompositionLocalProvider(LocalContext provides context) {

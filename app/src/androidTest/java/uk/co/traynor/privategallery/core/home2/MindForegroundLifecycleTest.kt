@@ -33,6 +33,7 @@ class MindForegroundLifecycleTest {
   val attached=mutableStateOf(true)
   fun controllers()=(activity.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as MediaSessionManager).getActiveSessionsForPackage(activity.packageName).map { MediaController(activity,it) }
   try{
+   uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, access)
    compose.setContent{if(attached.value)CompositionLocalProvider(LocalContext provides context){IntegratedHome(access,true,{},{},{},null,null)}}
    compose.onNodeWithContentDescription("Home page 2").performClick()
    compose.onNodeWithTag("app-mind").performClick()

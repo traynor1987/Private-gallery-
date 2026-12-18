@@ -25,7 +25,9 @@ import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
 import uk.co.traynor.privategallery.ui.BrowserBetaAcknowledgement
 
 class HiddenSpaceDashboardUiTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: org.junit.rules.TestRule = org.junit.rules.RuleChain
+        .outerRule(IsolatedHomeStorageRule(includeHiddenMedia = true)).around(compose)
 
     @Test fun hiddenDashboardOpensSharedNotesAndLocksWithoutExposingPrivateTiles() {
         val activity = compose.activity
