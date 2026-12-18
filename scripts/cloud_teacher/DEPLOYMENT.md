@@ -241,3 +241,66 @@ caps (at most 5,000,000 micro-USD), and one approved request remaining.
 Do not create a new credit cycle or retry an uncertain request. Requests
 must be sent inside the container, using its existing credential file
 without printing it; there is no public endpoint in legacy mode.
+
+## Legacy socket cutover candidate (owner-approved single fictional test only)
+
+This is a separate Compose project with an outbound bridge and **only a
+filesystem Unix socket** for requests. There are no published TCP ports.
+It retains all existing backend authentication and accounting. It uses the
+existing external state volume, and refuses to start if the old reviewed
+container has a configured credit cycle or an unexpected container is using
+that volume. The old service, configuration, image and NGINX remain untouched.
+
+The observed organization balance on 18 December 2026 was USD 105; the
+USD 100 subscription grant expires December 23. This test deliberately
+expires at 00:00 UTC December 22 and limits the existing owner approval
+to USD 5 and one manual request. The cycle, UUID and expiry are fixed.
+Do not rotate the cycle, delete the ledger or retry an uncertain outcome.
+
+From a clean worktree of this reviewed commit:
+
+```sh
+sudo bash legacy-socket-test.sh
+```
+
+This builds a new, initially paid-disabled backend, checks UNIX health,
+the owner authentication, budget, one-request ceiling and lack of published
+ports. No provider request is made. On success, the owner can execute:
+
+```sh
+sudo bash legacy-socket-test.sh --one-fictional-test
+```
+
+It enables exactly the fixed one request in the owner-local socket, calls
+the API with fictional material, prints only the fictional result and
+accounting, then disables paid analysis even on an error. A failed
+disable triggers stop; do not retry the request. It intentionally refuses
+paid operation once the socket directory is opened for NGINX.
+
+### HTTPS cutover, after local success
+
+Ubuntu 24.10 remains unsupported; this does not make its kernel or host
+security equivalent to supported Ubuntu. No Docker port is published by
+the new backend. NGINX retains the existing TLS certificate, hostname,
+path allowlist, rate limits, consent enforcement and authorization forwarding.
+Inspect the live virtual host before changing it; do not replace unrelated
+sites. The intended upstream directive (no URI suffix in a regex location) is:
+
+```nginx
+proxy_pass http://unix:/var/lib/nova-brain-legacy/socket/brain.sock:;
+```
+
+Before applying, confirm actual NGINX worker user/group, existing site path,
+and the observed upstream; ensure the new service is paid-disabled.
+Set the socket directory group to the verified worker group, mode 2750
+and socket group the same, mode 0660. Never use world-writable socket
+permissions. Verify worker access using a local health GET only.
+Back up the actual site outside sites-enabled; extend the existing exact
+route allowlist only if needed for /assistant/ask. Validate via nginx -t,
+reload and run the existing read-only HTTPS assistant verifier, never
+--live-synthetic (it allows multiple paid requests).
+If cutover fails, restore the site backup, validate, reload and leave the
+new service paid-disabled. After confirmed cutover, stop only the old
+container to retire its legacy TCP port; preserve its image and the shared
+state volume. Rollback must not restore an old ledger or start another
+funded cycle. Review the old Docker port exposure before any rollback.
