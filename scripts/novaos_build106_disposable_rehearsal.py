@@ -6,7 +6,7 @@ import re
 import secrets
 import subprocess
 import sys
-import time
+from novaos_build106_offline import guest_report, witness
 
 from novaos_build100_baseline import APK, digest_file
 from novaos_build100_intake import require, git
@@ -25,7 +25,7 @@ from prepare_novaos_build106_rehearsal_fixture import (
 from novaos_security_shard_runtime import verify_compose_seed
 from verify_signed_upgrade1711 import verify as verify_payload
 
-BRANCH = "refs/heads/diagnostic/build106-disposable-upgrade"
+BRANCH = "refs/heads/diagnostic/build106-disposable-network-v2"
 WORKFLOW = ".github/workflows/novaos-build106-disposable-upgrade.yml"
 
 def context():
@@ -178,21 +178,9 @@ def exercise(root, tools):
     baseline, candidate, fixture = (digest_file(root / name) for name in
                                     ("baseline.apk", "candidate.apk", "instrumentation.apk"))
     # No external access; only synthetic local fixture contents.
+    witness()
     with disposable_device() as home:
-        shell("cmd", "connectivity", "airplane-mode", "enable")
-        shell("svc", "wifi", "disable")
-        shell("svc", "data", "disable")
-        deadline = time.monotonic() + 20
-        while True:
-            offline = (shell("settings", "get", "global", "airplane_mode_on") == "1"
-                       and shell("settings", "get", "global", "wifi_on") == "0"
-                       and shell("settings", "get", "global", "mobile_data") == "0"
-                       and re.search(r"(?m)^\s*Active default network: none\s*$",
-                                     shell("dumpsys", "connectivity")) is not None)
-            if offline:
-                break
-            require(time.monotonic() < deadline, "Emulator retains a default network; no diagnostic permitted")
-            time.sleep(1)
+        guest_report(shell)
         adb("logcat", "-c")
         try:
             adb("install", root / "baseline.apk")
@@ -228,6 +216,7 @@ def exercise(root, tools):
             require(attempt.returncode != 0 and "INSTALL_FAILED_VERSION_DOWNGRADE" in attempt.stdout + attempt.stderr,
                     "Disposable Android downgrade was not rejected")
             installed_identity(candidate, fixture, 106)
+            witness()
             print("DIAGNOSTIC: restart and downgrade rejection PASS; not a protected release receipt.", flush=True)
         finally:
             marker_names = {"WELCOME_OBSERVED_WHILE_ACTIVITY_UNFOCUSED", "WELCOME_HOME_CLICKED",

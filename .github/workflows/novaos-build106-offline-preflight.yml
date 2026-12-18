@@ -1,0 +1,25 @@
+name: Build 106 unsigned offline emulator network preflight
+on:
+  push:
+    branches: [review/novaos-build106-disposable-network]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-disposable-network' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Verify isolation unit tests
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_build106_offline.py'
+      - name: Prepare exact emulator image; no APK or signer
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install 'system-images;android-37.0;google_apis;x86_64'
+          sudo chmod 666 /dev/kvm
+      - name: Verify empty emulator in offline namespace
+        run: bash scripts/novaos_build106_offline_emulator.sh preflight
