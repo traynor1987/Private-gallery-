@@ -416,7 +416,7 @@
       "source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
       "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
       "run": 50308301793,
-      "status": "IN_PROGRESS",
+      "status": "PASS",
       "owner_approval": "Focused verification only; no signing, publication or upgrade rehearsal.",
       "unsigned_release": {
         "status": "PASS",
@@ -429,6 +429,18 @@
         "target_sdk": 37,
         "source_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
         "verification": "Downloaded archive digest, exact git source, lint final line, APK receipt and computed APK SHA-256, package identity and target verified."
+      },
+      "focused": {
+        "status": "PASS",
+        "run": 50308301793,
+        "job": 155179703419,
+        "artifact": 17235046365,
+        "artifact_sha256": "ee662ece926107331b51a9471fc1e170b98086254ea08ead639f0808da2bbd46",
+        "android_cases": 94,
+        "sms_role_phases": 4,
+        "jvm_cases": 212,
+        "skips": 0,
+        "verified": "Downloaded archive SHA-256, exact four single SMS role phases, 94 instrumentation cases, all 212 unique JVM XML cases passed including new Roadmap regression."
       }
     },
     "independent_archive_verification": {
@@ -447,6 +459,16 @@
       "source": "bbee205d63b13631e2d2b31d4e79ee5e7e06f7ca",
       "tree": "c0344e8c44eea61cde37399b3cbf95c094b89d02",
       "status": "INDEPENDENT_STATIC_REVIEW_PASS_PENDING_FOCUSED_ARTIFACT_PINS",
+      "required_android": 1452,
+      "required_jvm": 927
+    },
+    "final_recovery_overlay": {
+      "sha": "f7269d3e82e89ca6a3c3d72769daa0017a58cbbd",
+      "tree": "df917f309332019c1fac5b5528c1fab3809b41ef",
+      "path_count": 43,
+      "product_parent": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+      "status": "FOCUSED_RECEIPTS_PINNED_AWAITING_OWNER_GATED_CERTIFICATION",
+      "planned_ref": "review/novaos-build106-recovery-security",
       "required_android": 1452,
       "required_jvm": 927
     }
