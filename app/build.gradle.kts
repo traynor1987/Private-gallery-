@@ -17,6 +17,8 @@ android {
     versionCode = novaosVersionCode
     versionName = novaosVersionName
     resValue("string", "app_name", "NovaOS")
+    // Source version, distinct from the historical unsigned debug upgrade fixture identity.
+    buildConfigField("int", "NOVAOS_SOURCE_BUILD", novaosVersionCode.toString())
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
     buildConfigField("boolean", "NOVAOS_TEST_EDITION", "false")

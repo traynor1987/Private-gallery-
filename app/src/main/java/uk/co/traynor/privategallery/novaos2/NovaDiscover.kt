@@ -122,7 +122,10 @@ internal fun NovaDiscover(host: NovaSystemHost) {
     val roadmap = remember(resources) {
         runCatching {
             resources.openRawResource(R.raw.discover_roadmap).bufferedReader().use {
-                DiscoverRoadmap.decode(it.readText(), BuildConfig.VERSION_CODE)
+                DiscoverRoadmap.decode(it.readText(), DiscoverRoadmap.sourceVersion(
+                    BuildConfig.VERSION_CODE, BuildConfig.NOVAOS_SOURCE_BUILD, BuildConfig.DEBUG,
+                    BuildConfig.HIDDEN_PROTOTYPE, BuildConfig.APPLICATION_ID,
+                ))
             }
         }.getOrNull()
     }

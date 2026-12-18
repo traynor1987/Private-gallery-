@@ -4,6 +4,13 @@ import org.json.JSONObject
 
 internal data class DiscoverRoadmap(val targetBuild: Int, val items: List<String>) {
     companion object {
+        /** Historical unsigned upgrade fixtures intentionally keep package build 71.
+         * Never substitute source metadata for an installed production/rehearsal build.
+         */
+        fun sourceVersion(installedBuild: Int, sourceBuild: Int, debug: Boolean, prototype: Boolean, applicationId: String): Int =
+            if (debug && prototype && installedBuild == 71 && applicationId == "uk.co.traynor.privategallery.hiddenprototype")
+                sourceBuild else installedBuild
+
         fun decode(text: String, installedBuild: Int): DiscoverRoadmap {
             require(text.length <= 4096)
             val json = JSONObject(text)
