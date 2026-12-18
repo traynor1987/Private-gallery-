@@ -1,0 +1,11 @@
+# Build 106 protected receipt-only rehearsal — staging
+
+Product PR #131 is a draft at 88fd2d80ae1ef844f070fd18cf13e729b21e51f2 (tree d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e). Main remains published Build 105 (3efedd66dcf23c4e96c80fab0ae64397b521fa88). No application source change is part of this controls branch.
+
+The pinned aggregate for run 50358989826 attempt 2 authenticates the distinct security overlay 1f9d67a69c69d468a8b7a75c2c384749bcd08113 and its accepted product parent. It preserves attempt 1 for seven shards and attempt 2 for shard 6. It binds 1,452 Android and 928 JVM cases and the three passing companion lanes. The prior 105 rehearsal template is adapted to version 106 while preserving original signer fingerprint, owner-only first-attempt marker, protected environment, exact artifact binding, six populated phases, real updater path, downgrade rejection, receipt-only output, and cleanup. It has no publication job.
+
+The new workflow on this review branch is **credential-free only**. The protected rehearsal template is inert documentation until separately reviewed and deployed to the existing protected controls ref. The independent reviewer needs to check the exact final branch and the owner-governed branch/environment custody. Do not activate or create an approval marker based on this draft alone.
+
+The baseline fixture is compiled against the authentic Build 105 ABI. The Build 106 IntelligenceExchange constructor gained a providerChoice field; seed retains the old constructor on Build 105 only, and verify checks restored field values and legacy null providerChoice explicitly. No product assertions were removed. Credential-free compilation is not a substitute for the actual original-key populated upgrade.
+
+After credential-free preflight and independent review of the exact staged controls: make PR #131 ready (without merging), deploy only the reviewed controls to the protected owner ref through authenticated owner mechanism, and verify the marker-free protected preflight. Bind any owner marker to the exact live controls tree and independent custody/technical audit. Only then request explicit rehearsal approval. No signing, publication, or production authorization is part of this staging.

@@ -1,0 +1,45 @@
+name: Build 106 credential-free rehearsal staging preflight
+on:
+  push:
+    branches: [review/novaos-build106-protected-staging]
+    paths:
+      - '.github/workflows/novaos-build106-rehearsal-preflight.yml'
+      - 'scripts/*106*'
+      - 'scripts/tests/*106*'
+      - 'docs/novaos2/release-controls/build106-*'
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  review:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-protected-staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Test exact evidence pin and rejection paths
+        run: python3 -B -m unittest discover -s scripts/tests -p test_build106_rehearsal_evidence.py
+      - name: Prepare unsigned historical fixture and authenticate evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/novaos106-fixture-preflight" 3efedd66dcf23c4e96c80fab0ae64397b521fa88
+          python3 -B scripts/novaos_build106_rehearsal_preflight.py
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Compile historical fixture without production signer
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          cd "$RUNNER_TEMP/novaos106-fixture-preflight"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" assembleDebugAndroidTest --no-daemon -Pkotlin.incremental=false --console=plain
+      - name: Remove fixture worktree
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/novaos106-fixture-preflight/.git" ]]; then
+            git worktree remove --force "$RUNNER_TEMP/novaos106-fixture-preflight"
+          fi
