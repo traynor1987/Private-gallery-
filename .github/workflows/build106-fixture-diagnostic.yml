@@ -1,4 +1,4 @@
-name: Build 106 independent review follow-up diagnostics (not certification)
+name: Build 106 focus-obstruction retest (not certification)
 on:
   push:
     branches: [diagnostic/build106-certification-50165599095]
@@ -40,19 +40,33 @@ jobs:
           disk-size: 8G
           emulator-boot-timeout: 1200
           disable-animations: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
           script: |
             adb shell wm size 1200x1800
             adb shell wm density 160
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
-            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.ui.NovaHomeStatus60Test#actualHomeInitiallyShowsRealStatusWithoutExternalWindowManipulation,uk.co.traynor.privategallery.ui.NovaHomeStatus60Test#manuallyHiddenActualHomeReceivesBatteryUpdatesAndRestoresAfterNativeReturnAndResume,uk.co.traynor.privategallery.ui.NovaHomeStatus60Test#manuallyHiddenActualHomeStatusFitsCompactWideAndLandscapeConfigurations,uk.co.traynor.privategallery.ui.NovaPrivateAppColdLaunch59Test#actualNativeRootsAndStandaloneBrowserShareOneRowAndRecentsWithoutAppOverflow,uk.co.traynor.privategallery.HiddenSpaceAppsTest#sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
+            # Compile before checking Android window focus, not during the preflight.
+            ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon --console=plain
+            adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+            # The first run showed an unrelated Pixel Launcher ANR obscuring the app.
+            # Restart only the disposable emulator's system launcher; do not hide ANR dialogs.
+            if adb shell dumpsys window displays | grep -q 'Application Not Responding: com.google.android.apps.nexuslauncher'; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher
+              adb shell input keyevent KEYCODE_HOME
+            fi
+            adb shell dumpsys window displays | grep -E 'mCurrentFocus=|mFocusedApp=' || true
+            if adb shell dumpsys window displays | grep -q 'Application Not Responding:'; then
+              echo 'Emulator remains obstructed by an ANR; failing diagnostic before tests'
+              exit 1
+            fi
+            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.core.home2.WallpaperUiTest#primary_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#hidden_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.home2.CalculatorUiTest#drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
       - name: Require every selected case to pass without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          expected = set(["uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.actualHomeInitiallyShowsRealStatusWithoutExternalWindowManipulation","uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeReceivesBatteryUpdatesAndRestoresAfterNativeReturnAndResume","uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeStatusFitsCompactWideAndLandscapeConfigurations","uk.co.traynor.privategallery.ui.NovaPrivateAppColdLaunch59Test.actualNativeRootsAndStandaloneBrowserShareOneRowAndRecentsWithoutAppOverflow","uk.co.traynor.privategallery.HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry"])
+          expected = set(["uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator"])
           passed = set()
           for path in Path('app/build/outputs/androidTest-results/connected/debug').rglob('TEST-*.xml'):
               for test in ET.parse(path).iter('testcase'):
@@ -69,7 +83,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build106-review-followup-xml
+          name: build106-focus-obstruction-xml
           path: app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
