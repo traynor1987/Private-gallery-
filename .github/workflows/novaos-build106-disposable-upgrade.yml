@@ -1,0 +1,67 @@
+name: Build 106 single disposable-key migration diagnostic
+on:
+  push:
+    branches: [diagnostic/build106-disposable-upgrade]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-disposable-upgrade' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare verified synthetic migration inputs
+        run: |
+          set -euo pipefail
+          umask 077
+          test ! -e .novaos-build106-rehearsal-approval
+          root="$RUNNER_TEMP/novaos106-disposable"
+          mkdir -m 0700 "$root" "$root/baseline"
+          git worktree add --detach "$root/baseline-source" 3efedd66dcf23c4e96c80fab0ae64397b521fa88
+          git worktree add --detach "$root/source" 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
+          base_url=https://github.com/traynor1987/Private-gallery-/releases/download/v2.4.0
+          for name in private-gallery-release.apk private-gallery-release.apk.sha256 private-gallery-release.metadata.json; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 240 --output "$root/baseline/$name" "$base_url/$name"
+          done
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$root/sdk.json"
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_runtime_diagnostics.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_rehearsal_evidence.py'
+          python3 -B scripts/novaos_build106_disposable_rehearsal.py build
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Single offline populated diagnostic; never a release receipt
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos106-disposable-upgrade
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B scripts/novaos_build106_disposable_rehearsal.py exercise
+      - name: Destroy disposable APKs, key, worktrees and device
+        if: always()
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/novaos106-disposable"
+          trap 'rm -rf -- "$root"' EXIT
+          for worktree in "$root/source" "$root/baseline-source"; do
+            if [[ -f "$worktree/.git" ]]; then git worktree remove --force -- "$worktree"; fi
+          done
+          if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
+            rm -rf -- "$ANDROID_AVD_HOME/novaos106-disposable-upgrade.avd" "$ANDROID_AVD_HOME/novaos106-disposable-upgrade.ini"
+          fi

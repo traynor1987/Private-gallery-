@@ -1,0 +1,246 @@
+"""One isolated Build 105 -> 106 migration with a disposable signer; never a release receipt."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import time
+
+from novaos_build100_baseline import APK, digest_file
+from novaos_build100_intake import require, git
+from novaos_build106_rehearsal_inputs import (
+    COMPOSE_INIT_SHA256, compile_unsigned_release, trusted_worktree, unsigned_apk,
+)
+from novaos_build106_rehearsal_runtime import (
+    PACKAGE, TEST, RUNNER, HOME, adb, shell, phase, disposable_device, home_activity,
+    installed_identity, check_fixture_manifest, check_original_signature,
+    passing_transcript, report_phase_failure, CERTIFICATE,
+)
+from novaos_build106_release_assets import BASELINE_SHA256, verify_assets
+from prepare_novaos_build106_rehearsal_fixture import (
+    BASELINE, BASELINE_TREE, CANDIDATE, CANDIDATE_TREE, fixture_sources, FIXTURE_PATH,
+)
+from novaos_security_shard_runtime import verify_compose_seed
+from verify_signed_upgrade1711 import verify as verify_payload
+
+BRANCH = "refs/heads/diagnostic/build106-disposable-upgrade"
+WORKFLOW = ".github/workflows/novaos-build106-disposable-upgrade.yml"
+
+def context():
+    required = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                "GITHUB_REPOSITORY_ID": "1374324372", "GITHUB_REPOSITORY": "traynor1987/Private-gallery-",
+                "GITHUB_REF": BRANCH, "GITHUB_EVENT_NAME": "push", "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_ACTOR_ID": "16270479", "GITHUB_ACTOR": "traynor1987",
+                "GITHUB_TRIGGERING_ACTOR": "traynor1987", "GITHUB_JOB": "diagnose"}
+    require(all(os.environ.get(k) == v for k, v in required.items()), "Not the single authorized diagnostic lane")
+    require(os.environ.get("GITHUB_SHA") == os.environ.get("GITHUB_WORKFLOW_SHA")
+            and os.environ.get("GITHUB_WORKFLOW_REF") == "traynor1987/Private-gallery-/" + WORKFLOW + "@" + BRANCH,
+            "Diagnostic workflow must use its exact pushed source")
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    require(event.get("created") is True and event.get("before") == "0" * 40
+            and event.get("after") == os.environ["GITHUB_SHA"]
+            and event.get("sender", {}).get("id") == 16270479, "Only the owner’s initial branch creation is admitted")
+    require(not Path(".novaos-build106-rehearsal-approval").exists(), "Protected marker forbidden")
+    require(not any(name in os.environ for name in
+                    ("KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD", "PRODUCTION_UPGRADE"))
+            and not any(name.startswith(("ORG_GRADLE_PROJECT_PRIVATE_GALLERY_", "PRIVATE_GALLERY_SIGNING_"))
+                        for name in os.environ), "Production signing context forbidden")
+
+def execute(*args, **kw):
+    return subprocess.run(args, check=True, timeout=kw.pop("timeout", 3600), **kw)
+
+def replace_once(data, old, new):
+    require(data.count(old) == 1, "Diagnostic fixture insertion point differs")
+    return data.replace(old, new)
+
+# The diagnostic-only marker simulates the preceding updater's persisted handoff.
+# Never used by, or added to, either production application or the protected fixture.
+PRIME = b'''    @Test fun diagnosticPrimeWelcome() {
+        guard()
+        assertEquals(baselineCode, context.packageManager.getPackageInfo(context.packageName, 0).versionCode)
+        val prefs = context.getSharedPreferences("private-gallery-settings", 0)
+        assertFalse(prefs.contains("update-install-target"))
+        check(prefs.edit().putLong("update-install-target", candidateCode.toLong()).commit())
+    }
+
+'''
+PROBE = b'''    /** Diagnostic only: observe and acknowledge exactly the legitimate post-update welcome. */
+    private fun diagnosticAcknowledgeWelcome(): Boolean {
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != context.packageName) return false
+        fun exact(text: String) = root.findAccessibilityNodeInfosByText(text).filter {
+            it.packageName?.toString() == context.packageName && it.text?.toString() == text && it.isVisibleToUser
+        }
+        if (exact("Welcome to NovaOS").size != 1 || exact("2.5.0 \xc2\xb7 Build 106 is installed.").size != 1) return false
+        val home = exact("Home").singleOrNull() ?: return false
+        var button: android.view.accessibility.AccessibilityNodeInfo? = home
+        repeat(3) {
+            val node = button ?: return false
+            if (node.packageName?.toString() != context.packageName || !node.isVisibleToUser || !node.isEnabled) return false
+            if (node.isClickable) {
+                android.util.Log.i("Nova106Diag", "WELCOME_OBSERVED_WHILE_ACTIVITY_UNFOCUSED")
+                val clicked = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                if (clicked) android.util.Log.i("Nova106Diag", "WELCOME_HOME_CLICKED")
+                return clicked
+            }
+            button = node.parent
+        }
+        return false
+    }
+
+'''
+# Python bytes only; escaped UTF-8 separator above belongs to the generated Kotlin source.
+def instrument(base):
+    base = replace_once(base, b"    @Test fun verify() {", PRIME + b"    @Test fun verify() {")
+    base = replace_once(base, b"    private fun verifyProductionLauncher(previousHome: String) {",
+                        PROBE + b"    private fun verifyProductionLauncher(previousHome: String) {")
+    base = replace_once(base, b"            var verified = false\n", b"            var verified = false\n            var welcomeClicked = false\n")
+    base = replace_once(base, b"                if (!verified) SystemClock.sleep(50)\n",
+                        b'''                if (!verified && started != null && !welcomeClicked) {
+                    welcomeClicked = diagnosticAcknowledgeWelcome()
+                }
+                if (!verified) SystemClock.sleep(50)
+''')
+    base = replace_once(base, b'            assertTrue("Production HOME activity resumed with window focus',
+                        b'''            if (verified && welcomeClicked) android.util.Log.i("Nova106Diag", "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME")
+            assertTrue("Production HOME activity resumed with window focus''')
+    return base
+
+def sign(tools, root, original, output, password, env):
+    execute(tools / "zipalign", "-f", "-P", "16", "4", original, root / "aligned.apk", timeout=120)
+    execute(tools / "apksigner", "sign", "--ks", root / "disposable.p12", "--ks-key-alias", "diagnostic",
+            "--ks-pass", "env:NOVA_DIAG_KEY_PASSWORD", "--key-pass", "env:NOVA_DIAG_KEY_PASSWORD",
+            "--min-sdk-version", "24", "--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled", "true",
+            "--v4-signing-enabled", "false", "--out", output, root / "aligned.apk",
+            env={**env, "NOVA_DIAG_KEY_PASSWORD": password}, timeout=180)
+    verify_payload(original, output)
+    execute(tools / "zipalign", "-c", "-P", "16", "4", output, timeout=90)
+    report = subprocess.check_output([tools / "apksigner", "verify", "--min-sdk-version", "24",
+                                      "--verbose", "--print-certs", output], text=True, timeout=120)
+    certs = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$", report, re.M)
+    require(len(certs) == 1 and certs[0] != CERTIFICATE
+            and "Number of signers: 1" in report
+            and "Verified using v2 scheme (APK Signature Scheme v2): true" in report
+            and "Verified using v3 scheme (APK Signature Scheme v3): true" in report,
+            "Expected one disposable nonproduction v2/v3 signer")
+    return certs[0]
+
+def build(root, tools):
+    repo = Path.cwd()
+    source, baseline = root / "source", root / "baseline-source"
+    trusted_worktree(source, CANDIDATE, CANDIDATE_TREE)
+    trusted_worktree(baseline, BASELINE, BASELINE_TREE)
+    verify_assets(root / "baseline", tools, BASELINE_SHA256, baseline=True)
+    init = root.parent / "novaos100-compose-seed.gradle"
+    require(init.is_file() and not init.is_symlink() and digest_file(init) == COMPOSE_INIT_SHA256,
+            "Unexpected Compose init script")
+    verify_compose_seed(root.parent / "novaos100-compose-seed")
+    for path in ("gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"):
+        require((source / path).read_bytes() == (baseline / path).read_bytes(), "Unexpected Gradle wrapper")
+    env = {k: v for k, v in os.environ.items()
+           if k not in {"GH_TOKEN", "GITHUB_TOKEN", "KEYSTORE_BASE64", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"}
+           and not k.startswith(("ORG_GRADLE_PROJECT_PRIVATE_GALLERY_", "PRIVATE_GALLERY_SIGNING_"))}
+    for path, data in fixture_sources(repo).items():
+        target = baseline / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(instrument(data) if path == FIXTURE_PATH else data)
+    execute("bash", ".github/scripts/retry_gradle_plugin_resolution.sh", "--init-script", init,
+            cwd=baseline, env=env, timeout=1200)
+    execute("./gradlew", "--init-script", init, "assembleDebugAndroidTest", "--no-daemon",
+            "-Pkotlin.incremental=false", "--console=plain", cwd=baseline, env=env)
+    original = compile_unsigned_release(source, init, env)
+    require((source / "app/build.gradle.kts").read_bytes() == original
+            and not git(source, "diff", "--name-only"), "Certified source altered")
+    unsigned = source / "app/build/outputs/apk/release/app-release-unsigned.apk"
+    unsigned_apk(unsigned, tools)
+    compiled = baseline / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+    check_fixture_manifest(tools, compiled)
+    password = secrets.token_hex(24)
+    execute("keytool", "-genkeypair", "-keystore", root / "disposable.p12", "-storetype", "PKCS12",
+            "-storepass:env", "NOVA_DIAG_KEY_PASSWORD", "-keypass:env", "NOVA_DIAG_KEY_PASSWORD",
+            "-alias", "diagnostic", "-dname", "CN=Disposable Build 106 diagnostic only",
+            "-keyalg", "RSA", "-keysize", "3072", "-validity", "2",
+            env={**env, "NOVA_DIAG_KEY_PASSWORD": password}, timeout=120,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        certs = {sign(tools, root, a, root / b, password, env) for a, b in
+                 ((root / "baseline" / APK, "baseline.apk"), (unsigned, "candidate.apk"),
+                  (compiled, "instrumentation.apk"))}
+        require(len(certs) == 1, "Disposable signer mismatch")
+        print("DIAGNOSTIC: all three verified APK payloads use the same nonproduction certificate.", flush=True)
+    finally:
+        (root / "disposable.p12").unlink(missing_ok=True)
+        (root / "aligned.apk").unlink(missing_ok=True)
+
+def exercise(root, tools):
+    baseline, candidate, fixture = (digest_file(root / name) for name in
+                                    ("baseline.apk", "candidate.apk", "instrumentation.apk"))
+    # No external access; only synthetic local fixture contents.
+    with disposable_device() as home:
+        shell("cmd", "connectivity", "airplane-mode", "enable")
+        shell("svc", "wifi", "disable")
+        shell("svc", "data", "disable")
+        deadline = time.monotonic() + 20
+        while True:
+            offline = (shell("settings", "get", "global", "airplane_mode_on") == "1"
+                       and shell("settings", "get", "global", "wifi_on") == "0"
+                       and shell("settings", "get", "global", "mobile_data") == "0"
+                       and re.search(r"(?m)^\s*Active default network: none\s*$",
+                                     shell("dumpsys", "connectivity")) is not None)
+            if offline:
+                break
+            require(time.monotonic() < deadline, "Emulator retains a default network; no diagnostic permitted")
+            time.sleep(1)
+        adb("logcat", "-c")
+        try:
+            adb("install", root / "baseline.apk")
+            adb("install", root / "instrumentation.apk")
+            shell("svc", "power", "stayon", "true")
+            phase("seed", baseline, fixture)
+            print("DIAGNOSTIC: seed PASS", flush=True)
+            shell("cmd", "package", "set-home-activity", "--user", "0", HOME)
+            phase("default_before", baseline, fixture)
+            name = PACKAGE + ".upgrade.UpgradeFixtureTest#diagnosticPrimeWelcome"
+            log = shell("am", "instrument", "-w", "-r", "-e", "baselineCode", "105",
+                        "-e", "candidateCode", "106", "-e", "class", name, RUNNER)
+            try:
+                passing_transcript(log, {name})
+            except ValueError:
+                report_phase_failure("diagnostic_prime", name, log)
+                raise
+            installed_identity(baseline, fixture, 105)
+            adb("install", "-r", root / "candidate.apk")
+            phase("default_upgrade", candidate, fixture)
+            shell("am", "force-stop", PACKAGE)
+            phase("default_restart", candidate, fixture)
+            shell("cmd", "package", "set-home-activity", "--user", "0", home)
+            require(home_activity() == home, "Original Home was not restored")
+            print("DIAGNOSTIC: entering exact verify phase", flush=True)
+            phase("verify", candidate, fixture)
+            print("DIAGNOSTIC: populated verify PASS", flush=True)
+            shell("am", "force-stop", PACKAGE)
+            phase("after_restart", candidate, fixture)
+            require(home_activity() == home, "Home not restored after restart")
+            attempt = subprocess.run(["adb", "install", "--no-streaming", "-r", root / "baseline.apk"],
+                                     capture_output=True, text=True, timeout=240)
+            require(attempt.returncode != 0 and "INSTALL_FAILED_VERSION_DOWNGRADE" in attempt.stdout + attempt.stderr,
+                    "Disposable Android downgrade was not rejected")
+            installed_identity(candidate, fixture, 106)
+            print("DIAGNOSTIC: restart and downgrade rejection PASS; not a protected release receipt.", flush=True)
+        finally:
+            marker_names = {"WELCOME_OBSERVED_WHILE_ACTIVITY_UNFOCUSED", "WELCOME_HOME_CLICKED",
+                            "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME"}
+            lines = adb("logcat", "-d", "-s", "-v", "raw", "Nova106Diag:I", "*:S").splitlines()
+            for line in lines:
+                if line.strip() in marker_names:
+                    print("DIAGNOSTIC: " + line.strip(), flush=True)
+
+if __name__ == "__main__":
+    context()
+    root = Path(os.environ["RUNNER_TEMP"]).resolve() / "novaos106-disposable"
+    require(root.is_dir() and not root.is_symlink(), "Unexpected diagnostic root")
+    tools = Path(os.environ["ANDROID_HOME"]).resolve() / "build-tools" / "36.0.0"
+    require(sys.argv[1:] in (["build"], ["exercise"]), "Expected diagnostic build or exercise")
+    (build if sys.argv[1] == "build" else exercise)(root, tools)
