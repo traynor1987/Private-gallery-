@@ -51,12 +51,23 @@ WAVE_CLASSES = {f"{PACKAGE}.{name}" for name in (
 WAVE_B_CLASSES = {f"{PACKAGE}.{name}" for name in (
     "novaos2.WaveBNavigationTest", "novaos2.desktop.DesktopModeUiTest", "novaos2.working.WorkingModeUiTest",
 )}
+WAVE_106_CLASSES = {f"{PACKAGE}.novaos2.{name}" for name in (
+    "NovaUtilitiesApi37Test", "NovaHealthMindUiTest", "NotificationCentreAndroid17Test",
+    "NovaLockScreenStudioUiTest", "NovaPrivacyDashboardUiTest",
+)}
 WAVE_SHOTS = {
     "control-cover-collapsed.png", "control-cover.png", "control-inner.png", "themes-cover-original.png",
     "themes-cover.png", "themes-home-cover-floating.png", "themes-home-cover-nova.png",
     "themes-home-cover-rounded.png", "themes-home-inner-floating.png", "themes-home-inner-nova.png",
     "themes-home-inner-rounded.png", "themes-inner.png", "wave-a-control-cover-swiped.png",
     "wave-a-control-inner-from-home.png", "wave-a-studio-inner-from-home.png",
+}
+WAVE_106_SHOTS = {
+    "lock-premium-cover.png", "lock-classic-cover.png", "lock-premium-inner.png", "lock-classic-inner.png",
+    "privacy-premium-cover.png", "privacy-classic-cover.png", "privacy-premium-inner.png", "privacy-classic-inner.png",
+    "health-premium-cover.png", "health-weekly-premium-inner.png",
+    "utilities-premium-cover.png", "utilities-premium-inner.png", "storage-premium-inner.png",
+    "discover-whats-new-cover.png", "discover-upcoming-inner.png",
 }
 WAVE_TIMINGS = {"cover_swipe_to_notification_ms", "cover_control_debug_proportional_kib", "inner_tap_to_control_ms",
                 "inner_apply_theme_ms"}
@@ -158,7 +169,9 @@ def focused_companion(root, receipt, classes, *, build=101):
             "Missing a fresh focused emulator group")
     results = {}
     serials = set()
-    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103, 104) else WAVE_CLASSES
+    wave_classes = WAVE_CLASSES | WAVE_B_CLASSES if build in (102, 103, 104, 106) else WAVE_CLASSES
+    if build == 106:
+        wave_classes = wave_classes | WAVE_106_CLASSES
     require(wave_classes <= classes.keys(), "Missing mandatory NovaOS systems test discovery")
     for name in DEVICES:
         group = reports / name
@@ -171,19 +184,21 @@ def focused_companion(root, receipt, classes, *, build=101):
         same_text(group / "installed-apks.txt", f"{receipt['app_sha256']}\n{receipt['instrumentation_sha256']}")
         expected = (set().union(*(classes[cls] for cls in wave_classes)) if name == "wave-a" else FOCUSED_TESTS[name])
         results[name] = passing_transcript((group / "instrumentation.txt").read_text(), expected)
-    verify_wave_a(reports / "wave-a", wave_classes)
+    verify_wave_a(reports / "wave-a", wave_classes, build=build)
     return results
 
 
-def verify_wave_a(wave, wave_classes=WAVE_CLASSES):
+def verify_wave_a(wave, wave_classes=WAVE_CLASSES, *, build=101):
     exact_cases(set((wave / "test-selection.txt").read_text().splitlines()), wave_classes, "NovaOS systems focused groups")
     samples = dict(line.split("=", 1) for line in (wave / "wave-a-emulator-samples.txt").read_text().splitlines())
     historical_timings = WAVE_TIMINGS - {"cover_swipe_to_notification_ms"} | {"cover_swipe_to_control_ms"}
-    require(samples.keys() in (WAVE_TIMINGS, historical_timings)
+    allowed_timings = (WAVE_TIMINGS,) if build == 106 else (WAVE_TIMINGS, historical_timings)
+    require(samples.keys() in allowed_timings
             and all(re.fullmatch(r"[1-9][0-9]*", value) for value in samples.values()),
             "Missing Wave A timing or memory sample")
     pictures = {path.name for path in (wave / "screenshots").iterdir() if path.is_file()}
-    require(WAVE_SHOTS <= pictures, "Missing Wave A device captures")
+    required_shots = WAVE_SHOTS | WAVE_106_SHOTS if build == 106 else WAVE_SHOTS
+    require(required_shots <= pictures, "Missing NovaOS systems device captures")
     focus = [line.split("\t", 1) for line in (wave / "capture-focus.tsv").read_text().splitlines()]
     require(len(focus) == len(pictures) and {shot for shot, _ in focus} == pictures and
             all(FOCUS.fullmatch(window) for _, window in focus), "Wave A screenshot lost fixture window ownership")

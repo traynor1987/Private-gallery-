@@ -64,6 +64,12 @@ class NovaPrivateAppColdLaunch59Test {
   }
  }
  @Test fun actualNativeRootsAndStandaloneBrowserShareOneRowAndRecentsWithoutAppOverflow()=fixture{_,_,_->
+  compose.runOnIdle {
+   val access=checkNotNull(call("homeAccess") as? EvidenceAccess)
+   access.use { selectLegacyWorkspaceForTest(compose.activity, it) }
+   compose.activity.returnPrivateHome()
+  }
+  compose.onNodeWithTag("preview-home").assertIsDisplayed()
   listOf(HomeLayout.Shortcut.GALLERY,HomeLayout.Shortcut.VAULT,HomeLayout.Shortcut.SETTINGS,HomeLayout.Shortcut.BROWSER).forEach {destination->
    compose.runOnIdle{call("launchHomeShortcut",destination)}
    compose.onAllNodesWithTag("nova-navigation").assertCountEquals(1)
@@ -71,7 +77,7 @@ class NovaPrivateAppColdLaunch59Test {
    compose.onNodeWithTag("web-app-menu").assertDoesNotExist()
    compose.onNodeWithTag("nova-recents").performClick()
    compose.onNodeWithTag("nova-recents-screen").assertIsDisplayed()
-   compose.onNodeWithTag("nova-home").performClick()
+   compose.onNodeWithTag("nova-home").assertIsDisplayed().performClick()
    compose.onNodeWithTag("preview-home").assertIsDisplayed()
   }
  }

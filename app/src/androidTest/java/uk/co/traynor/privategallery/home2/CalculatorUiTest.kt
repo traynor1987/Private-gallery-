@@ -44,7 +44,7 @@ class CalculatorUiTest {
  }
  @After fun close(){compose.runOnIdle{attached=false};access?.close();root?.deleteRecursively()}
  @Test fun drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator(){
-  val space=fixture();compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides local!!){IntegratedHome(access!!,true,{},{},{},null,null)}}
+  val space=fixture();uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(local!!, access!!);compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides local!!){IntegratedHome(access!!,true,{},{},{},null,null)}}
   compose.onNodeWithTag("open-apps").performClick();compose.onNodeWithTag("drawer-search").performTextInput("Nova Calculator");compose.onNodeWithTag("app-nova-calculator").performClick()
   awaitCalculatorWindow()
   compose.onNodeWithTag("calculator").assertIsDisplayed()

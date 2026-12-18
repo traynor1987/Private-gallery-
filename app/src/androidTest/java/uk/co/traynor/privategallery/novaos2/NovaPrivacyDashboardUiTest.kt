@@ -109,6 +109,7 @@ class NovaPrivacyDashboardUiTest {
         val heading = compose.onNodeWithText("NovaOS app permissions").fetchSemanticsNode().boundsInRoot
         val file = File(File(context.cacheDir, "novaos2-captures").apply { mkdirs() }, "$name.png")
         compose.waitUntil(timeoutMillis = 5_000) {
+            val focus = novaFixtureFocus() ?: return@waitUntil false
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             try {
                 // Reject transient blank surfaces by requiring actual light background and dark type
@@ -123,7 +124,9 @@ class NovaPrivacyDashboardUiTest {
                     }
                 }
                 if (dark < 16 || light < 16) false else {
+                    if (novaFixtureFocus() != focus) return@waitUntil false
                     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    File(context.cacheDir, "novaos2-capture-focus.tsv").appendText("$name.png\t$focus\n")
                     true
                 }
             } finally { bitmap.recycle() }
