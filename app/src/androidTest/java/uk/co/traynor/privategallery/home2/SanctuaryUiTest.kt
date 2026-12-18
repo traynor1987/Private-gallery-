@@ -83,23 +83,62 @@ class SanctuaryUiTest {
         }
         val store = SanctuaryStore(persistence) { SanctuaryTime(1_000_000_000L, 120_000L, 1) }
         val settings = mutableStateOf(false)
-        compose.setContent {
-            if (settings.value) SanctuarySettings(store, { settings.value = false }, {})
-            else SanctuaryHome(store, emptyMap(), emptyMap(), "Android protection is inactive",
-                store::start, {}, {}, {}, {})
+        val app = compose.activity.applicationContext
+        check(app.packageName.endsWith(".hiddenprototype"))
+        val keys = uk.co.traynor.privategallery.core.security.PinVaultKeyStore(app)
+        check(!keys.isConfigured)
+        val fixturePin = "219438"
+        val prefs = app.getSharedPreferences("nova_sanctuary_exit_challenges", Context.MODE_PRIVATE)
+        val previous = prefs.all
+        val prefix = SanctuaryMode.PANIC.name
+        try {
+            keys.create(fixturePin.toCharArray()).fill(0)
+            // No optional challenges, but Build 106's mandatory PIN and five-second hold
+            // remain enabled by production code regardless of historic preferences.
+            check(prefs.edit().putString("${prefix}_sudoku", "OFF")
+                .putString("${prefix}_extra_phrase", "").commit())
+            compose.setContent {
+                if (settings.value) SanctuarySettings(store, { settings.value = false }, {})
+                else SanctuaryHome(store, emptyMap(), emptyMap(), "Android protection is inactive",
+                    store::start, {}, {}, {}, {})
+            }
+            compose.onNodeWithTag("sanctuary-mode-panic").performScrollTo().performClick()
+            compose.onNodeWithTag("sanctuary-start").performScrollTo().performClick()
+            compose.onNodeWithTag("sanctuary-countdown").performScrollTo().assertIsDisplayed()
+            val sessionId = compose.runOnIdle {
+                check(store.current.value?.mode == SanctuaryMode.PANIC)
+                settings.value = true
+                checkNotNull(store.current.value).id
+            }
+            val review = compose.onNodeWithTag("sanctuary-end-review")
+            review.performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("sanctuary-end-phrase").performScrollTo().performTextInput(SanctuaryStore.END_PHRASE)
+            review.performScrollTo().assertIsNotEnabled()
+            val hold = compose.onNodeWithTag("sanctuary-end-hold")
+            hold.performScrollTo().performTouchInput { click() }
+            review.performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("sanctuary-end-pin").performScrollTo().performTextInput(fixturePin)
+            compose.onNodeWithText("Verify PIN").performScrollTo().performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Verify PIN").fetchSemanticsNodes().isEmpty() }
+            review.performScrollTo().assertIsNotEnabled()
+            hold.performScrollTo().performTouchInput { down(center) }
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText("Release to continue").fetchSemanticsNodes().isNotEmpty()
+            }
+            hold.performTouchInput { up() }
+            review.performScrollTo().assertIsEnabled().performClick()
+            compose.runOnIdle { check(store.current.value?.id == sessionId) }
+            compose.onNodeWithTag("sanctuary-confirm-end").performClick()
+            compose.runOnIdle { check(store.current.value == null) }
+        } finally {
+            prefs.edit().apply {
+                for (suffix in listOf("sudoku", "extra_phrase")) {
+                    val key = "${prefix}_$suffix"
+                    (previous[key] as? String)?.let { putString(key, it) } ?: remove(key)
+                }
+            }.commit()
+            if (keys.isConfigured) uk.co.traynor.privategallery.core.security.PrimaryCredentialFixture.clearPin(app)
         }
-        compose.onNodeWithTag("sanctuary-mode-panic").performScrollTo().performClick()
-        compose.onNodeWithTag("sanctuary-start").performScrollTo().performClick()
-        compose.onNodeWithTag("sanctuary-countdown").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle {
-            check(store.current.value?.mode == SanctuaryMode.PANIC)
-            settings.value = true
-        }
-        compose.onNodeWithTag("sanctuary-end-review").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithTag("sanctuary-end-phrase").performScrollTo().performTextInput(SanctuaryStore.END_PHRASE)
-        compose.onNodeWithTag("sanctuary-end-review").performScrollTo().assertIsEnabled().performClick()
-        compose.onNodeWithTag("sanctuary-confirm-end").performClick()
-        compose.runOnIdle { check(store.current.value == null) }
     }
 
     @Test fun workPinningIsOffAndModeOptionsAreSavedIndependently() {

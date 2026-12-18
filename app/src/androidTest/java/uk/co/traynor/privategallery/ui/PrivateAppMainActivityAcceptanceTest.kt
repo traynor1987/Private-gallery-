@@ -165,9 +165,10 @@ class PrivateAppMainActivityAcceptanceTest {
                 js(f.view,"document.getElementById('fixture-audio').currentTime").toDouble()>before
         }
         // Reopen through the real Home drawer/controller, retaining the same page and session.
-        compose.onNodeWithTag("open-apps").performClick()
-        compose.onNodeWithTag("drawer-search").performTextInput(f.app.name())
-        compose.onNodeWithTag("app-web:${f.app.id()}").performClick()
+        compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("workspace-app-search").performTextInput(f.app.name())
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithTag("workspace-app-web:${f.app.id()}").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("App menu").assertIsDisplayed()
         compose.runOnIdle {assertEquals(f.id,f.owner.tabs.activeTab.id);assertSame(f.view,f.owner.activeWebViewOrNull())}
         assertEquals("true",js(f.view,"window.fixtureStarted===true && !document.getElementById('fixture-audio').paused"))

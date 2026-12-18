@@ -71,7 +71,7 @@ class NovaPrivateAppColdLaunch59Test {
    compose.onNodeWithTag("web-app-menu").assertDoesNotExist()
    compose.onNodeWithTag("nova-recents").performClick()
    compose.onNodeWithTag("nova-recents-screen").assertIsDisplayed()
-   compose.onNodeWithTag("nova-home").performClick()
+   compose.onNodeWithTag("workspace-tab-home").assertIsDisplayed().performClick()
    compose.onNodeWithTag("preview-home").assertIsDisplayed()
   }
  }

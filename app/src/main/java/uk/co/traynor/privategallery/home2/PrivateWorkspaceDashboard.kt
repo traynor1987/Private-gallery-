@@ -119,6 +119,12 @@ internal fun PrivateWorkspaceDashboard(
         if (active && space.current()) onLaunch(route)
     }
     Column(Modifier.fillMaxSize().novaScene().statusBarsPadding().testTag("preview-home")) {
+        // IntegratedHome retains its immersive status-bar policy in both layouts.
+        // Reuse the existing lifecycle-aware status strip rather than hiding all
+        // battery/network/time information on the Modern Workspace.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+            uk.co.traynor.privategallery.ui.status.NovaSystemStatus()
+        }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
             .testTag("private-modern-workspace"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -131,6 +137,9 @@ internal fun PrivateWorkspaceDashboard(
                         modifier = Modifier.testTag("hidden-favourite-photo")) {
                         Icon(Icons.Default.FavoriteBorder, "Favourite Photo")
                     }
+                }
+                IconButton(enabled = active, onClick = { launch("workspace-quick-panel") }) {
+                    Icon(Icons.Default.Tune, "Open Quick Panel")
                 }
                 IconButton(enabled = active, onClick = { launch("native-settings") }) {
                     Icon(Icons.Default.Settings, "Open Settings")

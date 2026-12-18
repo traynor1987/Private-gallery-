@@ -75,7 +75,7 @@ class WaveBNavigationTest {
                 val startedShift = requireNotNull(WorkingState.decode(working.read()?.let(::JSONObject)).active)
                 driving.performClick()
                 compose.waitUntil(10_000) { compose.onNodeWithTag("driving-speed").isDisplayed() }
-                compose.onNodeWithText("Leave Driving Mode").performScrollTo().performClick()
+                compose.onNodeWithText("Leave Driving Mode").assertIsDisplayed().performClick()
                 compose.onNodeWithText("I’m parked").assertIsDisplayed().performClick()
                 try {
                     compose.waitUntil(10_000) { LauncherEnvironment.current(compose.activity) == LauncherEnvironment.NORMAL }

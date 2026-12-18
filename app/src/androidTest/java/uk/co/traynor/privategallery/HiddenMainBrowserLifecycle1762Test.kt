@@ -242,12 +242,12 @@ class HiddenMainBrowserLifecycle1762Test {
                 // A resumed Activity and a cleared feature root precede Home's first frame.
                 // Exercise the rendered, authenticated launcher before observing the native child.
                 compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("open-apps").fetchSemanticsNodes().any()
+                    compose.onAllNodesWithTag("workspace-tab-workspace-apps").fetchSemanticsNodes().any()
                 }
-                compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
-                compose.onNodeWithTag("drawer-search").performTextReplacement(label)
+                compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("workspace-app-search").performTextReplacement(label)
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
-                compose.onNodeWithTag("app-$appId").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("workspace-app-$appId").assertIsDisplayed().performClick()
                 compose.waitForIdle()
                 instrumentation.runOnMainSync {
                     assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)

@@ -29,21 +29,21 @@ class NovaBrowserApps17102Test {
    preferences.edit().putString("mode","TOR_ONLY").commit()
    compose.runOnIdle{state.key=key;state.session.unlock();route.value=Route.VAULT;activity.returnPrivateHome()}
    compose.waitUntil(15000){compose.onAllNodesWithTag("preview-home").fetchSemanticsNodes().isNotEmpty()}
-   compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
-   compose.onNodeWithTag("drawer-search").performTextInput("Tor Browser")
+   compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
+   compose.onNodeWithTag("workspace-app-search").performTextInput("Tor Browser")
    androidx.test.espresso.Espresso.closeSoftKeyboard()
-   compose.onNodeWithTag("drawer-sheet").assertIsDisplayed()
-   compose.onNodeWithTag("app-hidden-tor").assertDoesNotExist()
-   compose.onNodeWithContentDescription("Close app drawer").performClick()
+   compose.onNodeWithTag("workspace-app-library").assertIsDisplayed()
+   compose.onNodeWithTag("workspace-app-hidden-tor").assertDoesNotExist()
+   compose.onNodeWithTag("workspace-tab-home").performClick()
    compose.runOnIdle{launch.invoke(activity,HomeLayout.Shortcut.TOR_BROWSER);assertEquals(Route.VAULT,route.value);assertTrue(state.homeVisible)}
    compose.runOnIdle{
     state.hidden.select();assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(),ByteArray(32){91}));state.hidden.authenticated=true;activity.returnPrivateHome()
    }
-   compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
-   compose.onNodeWithTag("drawer-search").performTextInput("Tor Browser")
+   compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
+   compose.onNodeWithTag("workspace-app-search").performTextInput("Tor Browser")
    androidx.test.espresso.Espresso.closeSoftKeyboard()
-   compose.onNode(hasTestTag("app-hidden-tor") and hasAnyAncestor(hasTestTag("drawer-sheet"))).assertIsDisplayed()
-   compose.onNodeWithContentDescription("Close app drawer").performClick()
+   compose.onNode(hasTestTag("workspace-app-hidden-tor") and hasAnyAncestor(hasTestTag("workspace-app-library"))).assertIsDisplayed()
+   compose.onNodeWithTag("workspace-tab-home").performClick()
    compose.runOnIdle {
     val prior=state.hidden.session.authority()
     launch.invoke(activity,HomeLayout.Shortcut.BROWSER)

@@ -111,8 +111,8 @@ class HiddenSpaceAppsTest {
     private fun assertOwnerBoundArchives(root: File) {
         val secret = "synthetic owner-bound archive recovery".toCharArray()
         try {
-            uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-primary")).use { primary ->
-                uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-hidden"), true).use { hidden ->
+            uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-primary"), false, ByteArray(32) { 19 }).use { primary ->
+                uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-hidden"), true, ByteArray(32) { 87 }).use { hidden ->
                     writeFixture(primary.coordinator.space, "primary archive marker")
                     writeFixture(hidden.coordinator.space, "hidden archive marker")
                     val primaryFile = File(root, "primary.archive")
