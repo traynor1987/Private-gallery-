@@ -202,6 +202,7 @@ class IntelligenceLauncherUiTest {
     }
 
     @Test fun coverEnteringSanctuaryClearsChatAndDismissesCloudConsent() {
+        assertOfflineBrainFixture()
         var protected by mutableStateOf(false)
         show(protected = { protected })
         compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
@@ -209,10 +210,10 @@ class IntelligenceLauncherUiTest {
         send("Open Hidden Vault")
         compose.onNodeWithText("Open Hidden Vault").assertIsDisplayed()
         send("Synthetic private question")
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
 
         compose.runOnIdle { protected = true }
-        compose.onNodeWithText("Send one question to Nova Brain?").assertDoesNotExist()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertDoesNotExist()
         compose.onNodeWithText("Private briefing paused during Sanctuary").assertExists()
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithText("Open Hidden Vault").assertDoesNotExist()
@@ -220,21 +221,22 @@ class IntelligenceLauncherUiTest {
     }
 
     @Test fun coverCloudDisconnectedLeavesOfflineCommandsAvailable() {
+        assertOfflineBrainFixture()
         show()
         compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
         compose.onNodeWithContentDescription("Intelligence settings").performClick()
         compose.onNodeWithText("Check connection").performScrollTo().performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Cloud is disconnected. Configure Nova Brain in Settings.")
+            compose.onAllNodesWithText("Nova Brain Server is disconnected. Configure it in Settings.")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Ask Nova").performClick()
         send("What is a haiku?")
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
         compose.onNodeWithText("Send question").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Cloud is disconnected.", substring = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Nova Brain Server is disconnected.", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         send("Open Nova Notes")
         compose.runOnIdle { assertEquals(listOf(IntelligenceDestination.NOTES), destinations) }
@@ -253,7 +255,7 @@ class IntelligenceLauncherUiTest {
             }
             send("Tell me something else")
             compose.onNodeWithText("Owner Preview accepts only", substring = true).assertIsDisplayed()
-            compose.onNodeWithText("Send one question to Nova Brain?").assertDoesNotExist()
+            compose.onNodeWithText("Send one question to Nova Brain Server?").assertDoesNotExist()
             send(OwnerPreviewTest.ASK_NOVA.fixture)
             compose.onNodeWithText("Send synthetic question to Owner Preview?").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
@@ -270,12 +272,23 @@ class IntelligenceLauncherUiTest {
         compose.onNodeWithTag("launcher-open-drawer").assertDoesNotExist()
     }
 
+    private fun assertOfflineBrainFixture() {
+        val context = compose.activity
+        val brain = uk.co.traynor.privategallery.core.brain.AssistantProvider.NOVA_BRAIN
+        val gateway = uk.co.traynor.privategallery.core.brain.AssistantProvider.OPENAI_GATEWAY
+        check(uk.co.traynor.privategallery.core.brain.AssistantProviderSelection(context).current() == brain)
+        check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context, brain).read() == null)
+        check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(context, gateway).read() == null)
+        check(!OwnerPreviewStore(context).isEnabled())
+    }
+
     private fun send(message: String) {
         compose.onNodeWithTag("intelligence-input").performTextInput(message)
         compose.onNodeWithContentDescription("Send message").performClick()
     }
 
     @Test fun coverAskNovaLocalRetryAndClear() {
+        assertOfflineBrainFixture()
         // No configured credential is allowed in this offline interaction.
         check(uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore(compose.activity).read() == null)
         show()
@@ -290,7 +303,7 @@ class IntelligenceLauncherUiTest {
             compose.onAllNodesWithText("Retry with same request ID").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Retry with same request ID").performScrollTo().performClick()
-        compose.onNodeWithText("Send one question to Nova Brain?").assertIsDisplayed()
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("New chat").performClick()
         compose.onNodeWithText("What can I help with?").assertIsDisplayed()

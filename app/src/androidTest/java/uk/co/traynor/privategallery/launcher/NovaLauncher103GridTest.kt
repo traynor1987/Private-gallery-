@@ -55,9 +55,13 @@ class NovaLauncher103GridTest {
         val name = if (inner) "inner" else "cover"
         fun tile() = compose.onNodeWithTag("launcher-app-${app.component}")
         fun destination(cell: LauncherCell): Offset {
-            val grid = compose.onNodeWithTag("launcher-home-cell-grid").fetchSemanticsNode().boundsInRoot
-            return Offset(grid.left + (cell.column + .5f) * grid.width / state.homeGrid(inner).columns,
-                grid.top + (cell.row + .5f) * launcherHomeRowHeight(state.appearance))
+            val node = compose.onNodeWithTag("launcher-home-cell-grid").fetchSemanticsNode()
+            val grid = node.boundsInRoot
+            // The accepted cover layout fits rows to the viewport. Use the measured
+            // grid rather than assuming the regular (unfitted) dp row height.
+            val rows = state.homeGrid(inner).rows
+            return Offset(grid.left + (cell.column + .5f) * node.size.width / state.homeGrid(inner).columns,
+                grid.top + (cell.row + .5f) * node.size.height / rows)
         }
         fun assertPosition(page: Int, cell: LauncherCell) {
             val actual = tile().assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center

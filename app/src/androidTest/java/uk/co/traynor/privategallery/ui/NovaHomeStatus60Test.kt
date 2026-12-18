@@ -192,7 +192,7 @@ class NovaHomeStatus60Test {
         compose.runOnIdle { call("launchHomeShortcut", HomeLayout.Shortcut.SETTINGS) }
         compose.onNodeWithTag("preview-home").assertDoesNotExist()
         checkpoint("native-settings")
-        compose.onNodeWithTag("nova-home").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("workspace-tab-home").assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { nodes("preview-home").size == 1 }
         assertBattery(37)
         checkpoint("returned-to-actual-home", requireScreenshot = true)

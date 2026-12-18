@@ -104,6 +104,7 @@ class NovaLockScreenStudioUiTest {
         val directory = File(context.cacheDir, "novaos2-captures").apply { mkdirs() }
         val clock = compose.onNodeWithText("17:45").fetchSemanticsNode().boundsInRoot
         compose.waitUntil(timeoutMillis = 5_000) {
+            val focus = novaFixtureFocus() ?: return@waitUntil false
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             try {
                 var glyphPixels = 0
@@ -116,7 +117,9 @@ class NovaLockScreenStudioUiTest {
                     }
                 }
                 if (glyphPixels < 24 || backgroundPixels < 24) false else {
+                    if (novaFixtureFocus() != focus) return@waitUntil false
                     File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    File(context.cacheDir, "novaos2-capture-focus.tsv").appendText("$name.png\t$focus\n")
                     true
                 }
             } finally { bitmap.recycle() }

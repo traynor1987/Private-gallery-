@@ -117,7 +117,7 @@ class NovaWaveAIntegrationTest {
         compose.onNodeWithText("Theme applied.").performScrollTo().assertIsDisplayed()
         sample("inner_apply_theme_ms", SystemClock.elapsedRealtime() - applyStart)
         assertBarIcons(darkIcons = true)
-        compose.onNodeWithText("Appearance preset").performScrollTo()
+        compose.onNodeWithText("Appearance presets").performScrollTo().assertIsDisplayed()
         captureNovaSystem("wave-a-studio-inner-from-home")
         compose.runOnIdle {
             assertEquals(LauncherLook.ROUNDED, launcher.value.appearance.studio.look)
