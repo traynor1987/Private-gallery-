@@ -1,5 +1,7 @@
 import importlib.util, socket, struct, unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 spec=importlib.util.spec_from_file_location('fixture1762',Path('scripts/hidden_vpn_fixture1762.py'))
 fixture=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixture)
 
@@ -7,6 +9,27 @@ def query(name,kind=1):
  return b'\x12\x34'+struct.pack('!HHHHH',0x100,1,0,0,0)+b''.join(bytes([len(x)])+x.encode() for x in name.split('.'))+b'\0'+struct.pack('!HH',kind,1)
 
 class HiddenVpnFixtureTest(unittest.TestCase):
+ def test_upload_path_serves_only_the_original_hidden_png_form(self):
+  # Obtain the real HTTP handler without binding fixture network sockets.
+  with TemporaryDirectory() as folder:
+   service=fixture.Fixture(folder)
+   with patch.object(fixture.socketserver,'ThreadingUDPServer'), patch.object(fixture.socketserver,'ThreadingTCPServer'), patch.object(fixture.threading,'Thread'), patch.object(fixture.http.server,'ThreadingHTTPServer') as http:
+    service.run('10.91.0.1','192.0.2.1')
+   handler=object.__new__(http.call_args.args[1])
+   handler.path='/upload';handler.headers={};handler.client_address=('10.91.0.2',12345);handler.connection=None;handler.reply=Mock()
+   handler.do_GET()
+   handler.reply.assert_called_once_with(fixture.UPLOAD_PAGE)
+   self.assertEqual(service.events[-1]['path'],'/upload')
+   self.assertEqual(service.events[-1]['source'],'10.91.0.2')
+   self.assertIn(fixture.UPLOAD_FORM,fixture.PAGE)
+   self.assertIn(fixture.UPLOAD_FORM,fixture.UPLOAD_PAGE)
+   self.assertIn(b'Choose Hidden upload',fixture.UPLOAD_PAGE)
+   self.assertIn(b'Upload media',fixture.UPLOAD_PAGE)
+   self.assertIn(b"/chooser-click",fixture.UPLOAD_PAGE)
+   self.assertIn(b'action="/uploaded"',fixture.UPLOAD_PAGE)
+   self.assertIn(b'accept=".png"',fixture.UPLOAD_PAGE)
+   self.assertNotIn(b'Choose app document',fixture.UPLOAD_PAGE)
+   self.assertNotIn(b'<iframe',fixture.UPLOAD_PAGE)
  def test_ipv4_fixture_answer_and_transaction_match(self):
   request=query('fixture.invalid');reply=fixture.fixture_answer(request)
   self.assertEqual(b'\x12\x34',reply[:2]);self.assertEqual(1,struct.unpack_from('!H',reply,6)[0]);self.assertEqual(socket.inet_aton('203.0.113.10'),reply[-4:])

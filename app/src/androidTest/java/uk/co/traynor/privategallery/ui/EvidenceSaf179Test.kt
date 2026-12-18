@@ -65,6 +65,8 @@ class EvidenceSaf179Test {
   val failureClass=java.util.concurrent.atomic.AtomicReference<String?>(null)
   val writeHolding=java.util.concurrent.atomic.AtomicBoolean()
   val cancelledDuringWriteHold=java.util.concurrent.atomic.AtomicBoolean()
+  val readHolding=java.util.concurrent.atomic.AtomicBoolean()
+  val cancelledDuringReadHold=java.util.concurrent.atomic.AtomicBoolean()
   private val workers=Executors.newCachedThreadPool()
   fun file(id:String)=File(directory,if(id=="archive-alias")"archive"else id)
   override fun onCreate()=true
@@ -84,12 +86,12 @@ class EvidenceSaf179Test {
   override fun openDocument(documentId:String,mode:String,signal:CancellationSignal?):ParcelFileDescriptor {
    val input=mode=="r";phase.set(if(input)"read opened"else"write opened")
    if(input)reads.incrementAndGet()else writes.incrementAndGet()
-   signal?.setOnCancelListener{if(writeHolding.get())cancelledDuringWriteHold.set(true);cancellations.incrementAndGet();release.countDown()}
+   signal?.setOnCancelListener{if(writeHolding.get())cancelledDuringWriteHold.set(true);if(readHolding.get())cancelledDuringReadHold.set(true);cancellations.incrementAndGet();release.countDown()}
    if((!input&&blockWrites)||(input&&blockReads)) {
     val pipe=ParcelFileDescriptor.createReliablePipe()
     workers.execute{
      try {
-      if(input){phase.set("read gate");readEntered.countDown();check(release.await(30,TimeUnit.SECONDS));ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use{it.write(file(documentId).readBytes())}}
+      if(input){phase.set("read gate");readHolding.set(true);readEntered.countDown();try{check(release.await(30,TimeUnit.SECONDS))}finally{readHolding.set(false)};ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use{it.write(file(documentId).readBytes())}}
       else ParcelFileDescriptor.AutoCloseInputStream(pipe[0]).use{stream->
        check(stream.read()>=0){"Provider received no output bytes"};phase.set("write gate");writeHolding.set(true);writeEntered.countDown()
        try{check(release.await(30,TimeUnit.SECONDS))}finally{writeHolding.set(false)}
@@ -216,6 +218,19 @@ class EvidenceSaf179Test {
  private fun click(text:String){
   if(text=="Import Evidence"||text=="Open encrypted export")compose.evidenceNode(hasText("More actions")).performClick()
   compose.evidenceNode(hasText(text),last=true).performClick()
+ }
+ // Measure the real menu OnClick handler on Main, not Compose lookup, input dispatch
+ // or its post-action idle wait. The same two-second bound and live held-operation
+ // precondition apply; actual authority retirement is still independently asserted.
+ private fun timedRetirementClick(action:String,held:()->Boolean){
+  compose.evidenceNode(hasText(action),last=true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick){invoke->
+   assertTrue("Retirement starts while operation is still held",held())
+   val before=android.os.SystemClock.elapsedRealtime()
+   assertTrue("Production security menu action accepted",invoke())
+   val elapsed=android.os.SystemClock.elapsedRealtime()-before
+   android.util.Log.i("Evidence179Fixture","Security action $action main-handler durationMs=$elapsed")
+   assertTrue("Retirement handler must return within 2000ms while operation is held; elapsed=$elapsed",elapsed<2000)
+  }
  }
  private fun assertEmptyArchivePassword(){compose.waitUntil(15000){compose.onAllNodesWithText("Archive password").fetchSemanticsNodes().isNotEmpty()};assertEquals("",field("Archive password").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)}
  @Test fun importPickerRecreatesAuthorityOnlyAfterResumedOriginalAuthentication()=importFlow(false,false,0)
@@ -437,8 +452,7 @@ class EvidenceSaf179Test {
    assertFalse(rendered.get()!!.isRecycled)
    compose.onAllNodesWithContentDescription("Evidence security controls").onLast().performClick()
    assertTrue("Native callback must still hold its borrowed return",nativeHolding.get());assertFalse(renderCompleted.get())
-   val before=android.os.SystemClock.elapsedRealtime();click(action)
-   assertTrue("Retirement must not wait on borrowed native report",android.os.SystemClock.elapsedRealtime()-before<2000)
+   timedRetirementClick(action){nativeHolding.get()&&!renderCompleted.get()&&release.count==1L}
    assertFalse(f.owner.sameAuthentication());compose.onNodeWithContentDescription("Authenticated evidence PDF report").assertDoesNotExist()
    assertTrue("Native callback must remain held through retirement",nativeHolding.get());assertFalse(renderCompleted.get());assertNull(renderFailure.get())
    release.countDown();compose.waitUntil(15000){rendered.get()?.isRecycled==true}
@@ -510,9 +524,11 @@ class EvidenceSaf179Test {
   f.show();f.provider.file("archive").writeBytes(f.archiveBytes());f.provider.blockReads=true
   click("Open encrypted export");f.returnFromPicker(f.provider.uri("archive"));f.authenticate()
   assertTrue(f.provider.readEntered.await(15,TimeUnit.SECONDS))
-  compose.onAllNodesWithContentDescription("Evidence security controls").onLast().performClick();val before=android.os.SystemClock.elapsedRealtime();click(action)
-  assertTrue(android.os.SystemClock.elapsedRealtime()-before<2000)
+  compose.onAllNodesWithContentDescription("Evidence security controls").onLast().performClick()
+  assertEquals("Provider remains held before retirement",1L,f.provider.release.count)
+  timedRetirementClick(action){f.provider.readHolding.get()&&f.provider.release.count==1L}
   compose.waitUntil(15000){f.provider.cancellations.get()>0&&f.provider.closes.get()>0}
+  assertTrue("Retirement must cancel the still-held archive reader",f.provider.cancelledDuringReadHold.get())
   compose.onNodeWithContentDescription("Authenticated evidence PDF report").assertDoesNotExist();assertTrue(f.provider.file("archive").isFile);assertTrue(f.provider.deleted.isEmpty());assertFalse(f.owner.sameAuthentication())
  }}
  companion object{private const val PASSWORD="synthetic179 archive password"}
