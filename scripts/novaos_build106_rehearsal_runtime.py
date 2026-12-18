@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 
 from novaos_build99_rehearsal import verify_tor_package
 from novaos_build100_baseline import APK, digest_file
@@ -84,6 +85,47 @@ def check_original_signature(tools, apk):
             "Protected APK requires the single original certificate and verified v2 and v3 signatures")
 
 
+def report_phase_failure(label, name, log):
+    """Report bounded structure only; never print the raw Android transcript or exception message."""
+    expected_class, expected_test = name.split("#", 1)
+    statuses, exception_types, fixture_lines = [], set(), set()
+    fields = {}
+    known_exceptions = {
+        "AssertionError", "AssertionFailedError", "ComparisonFailure", "NoSuchMethodError",
+        "NoSuchMethodException", "NoSuchFieldError", "NoSuchFieldException", "ClassNotFoundException",
+        "NoClassDefFoundError", "IllegalStateException", "IllegalArgumentException",
+        "NullPointerException", "InvocationTargetException", "SecurityException",
+        "TimeoutException", "VerifyError", "IncompatibleClassChangeError",
+    }
+    for line in log.splitlines():
+        if line.startswith("INSTRUMENTATION_STATUS: "):
+            key, _, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+            if key in {"class", "test"}:
+                expected = expected_class if key == "class" else expected_test
+                fields[key] = key not in fields and value == expected
+        elif line.startswith("INSTRUMENTATION_STATUS_CODE:"):
+            code = line.partition(":")[2].strip()
+            if len(statuses) < 16:
+                statuses.append({"class_matches": fields.get("class", False),
+                                 "test_matches": fields.get("test", False),
+                                 "code": code if code in {"-4", "-3", "-2", "-1", "0", "1", "2"} else "other"})
+            fields.clear()
+        match = re.match(r"^(?:INSTRUMENTATION_STATUS: stack=|\s*Caused by: )"
+                         r"(?:java\.(?:lang|lang\.reflect|util\.concurrent)|junit\.framework|org\.junit)"
+                         r"\.([A-Za-z]+)(?::|$)", line)
+        if match and match[1] in known_exceptions:
+            exception_types.add(match[1])
+        frame = re.fullmatch(r"\s*at " + re.escape(expected_class) +
+                             r"(?:\$[A-Za-z0-9_$]+)?\.[A-Za-z0-9_$<>]+"
+                             r"\(UpgradeFixtureTest\.kt:([1-9][0-9]{0,4})\)", line)
+        if frame and len(fixture_lines) < 16:
+            fixture_lines.add(int(frame[1]))
+    print("NOVA_REHEARSAL_PHASE_FAILURE " + json.dumps({
+        "phase": label, "statuses": statuses, "exception_types": sorted(exception_types),
+        "fixture_lines": sorted(fixture_lines),
+    }, sort_keys=True), file=sys.stderr, flush=True)
+
+
 def phase(label, app_hash, fixture_hash):
     method, code = PHASES[label]
     before = installed_identity(app_hash, fixture_hash, code)
@@ -92,7 +134,11 @@ def phase(label, app_hash, fixture_hash):
     name = f"{PACKAGE}.upgrade.UpgradeFixtureTest#{method}"
     log = shell("am", "instrument", "-w", "-r", "-e", "restartCheck", str(label in ("default_restart", "after_restart")).lower(),
                 "-e", "baselineCode", str(BASELINE_CODE), "-e", "candidateCode", str(CODE), "-e", "class", name, RUNNER)
-    passing_transcript(log, {name})
+    try:
+        passing_transcript(log, {name})
+    except ValueError:
+        report_phase_failure(label, name, log)
+        raise
     return {"test": name, "before": before, "after": installed_identity(app_hash, fixture_hash, code),
             "transcript_sha256": sha256(log.encode()).hexdigest()}
 
@@ -255,3 +301,4 @@ if __name__ == "__main__":
     parser.add_argument("tools", type=Path)
     args = parser.parse_args()
     run(args.root.absolute(), args.tools.resolve())
+
