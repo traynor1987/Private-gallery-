@@ -446,3 +446,54 @@ sudo python3 legacy_https_cutover.py rollback
 That old loopback-published Docker port has the pre-28 same-L2 exposure
 limitation; rollback is not an equivalent isolation posture. Do not delete
 the backup or recreate the test cycle. The host is still unsupported.
+
+### Proposed bounded single-owner manual operating window (approval required)
+
+After the successful Unix-socket cutover at 658fec90, the existing cycle
+expires at 00:00 UTC on December 22, 2026. The proposed operating policy
+uses the existing $5 ceiling, not another $5 or a renewed cycle. Preserve
+102029 micro-USD exposure and the two consumed request IDs. Allow at most
+20 additional owner-consented requests (22 cumulative), each reserving
+211000 micro-USD; if all remain uncertain, total exposure is 4322029.
+No automatic upload/analysis, no provider retries, no publication.
+This is an explicit, short-lived single-owner legacy exception, not the
+supported-host production policy. Ubuntu 24.10 remains unsupported.
+
+Review the proposal offline with:
+```sh
+python3 legacy_manual_activation.py plan
+```
+Do not activate until the authenticated owner separately approves this exact
+window and reconfirms sufficient unexpired provider credits after accounting
+for other consumers, including the independent Cloudflare Worker. The
+existing configured allowance is not independent proof of current funding.
+The following is the owner-approved activation command only AFTER approval:
+```sh
+sudo python3 legacy_manual_activation.py activate approve-20-manual-requests-within-existing-5-usd-until-2026-12-22
+```
+This checks the existing image, resolved Compose configuration, current
+socket isolation, prior NGINX backup, unchanged TLS configuration, current
+funded window and both historical reservation rows. It recreates only the
+socket teacher using the same image, volume and credentials, with no
+build or pull. It changes only the cumulative count and manual paid-mode
+flag. GET checks and a consent-denied POST verify the live HTTPS policy;
+no consent-true/provider request is performed by this utility. A short
+backend restart is expected. Do not submit real requests during activation.
+If interrupted, check the service before use; an abrupt host interruption
+cannot guarantee automatic rollback.
+
+Disable or roll back to the paid-disabled Unix socket service with:
+```sh
+sudo python3 legacy_manual_activation.py disable
+```
+This preserves the existing cumulative approval count, ledger and HTTPS.
+On failed disabled recreation it stops the socket container rather than
+leave paid analysis enabled. Emergency immediate stop:
+```sh
+sudo docker stop nova-cloud-teacher-legacy-socket-teacher-1
+```
+Never use the pre-cutover TCP rollback as a paid-mode rollback. Never reset
+the ledger, use a new cycle, extend expiry or run the old fictional test.
+The Worker is independently funded; this proposal is VPS-only, not an
+aggregate provider account spending limit. Its status can be checked using
+the existing non-paid verifier and its separate owner token.

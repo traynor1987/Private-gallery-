@@ -1,0 +1,8 @@
+# Separate owner-approved manual window; disabled unless the activation utility
+# supplies its explicit approval, never used by the one-shot test.
+services:
+  teacher:
+    environment:
+      NOVA_CLOUD_APPROVED_REQUEST_LIMIT: "22"
+      NOVA_CLOUD_ANALYSIS_APPROVED: "${NOVA_LEGACY_MANUAL_APPROVED:-false}"
+      NOVA_CLOUD_AUTOMATIC_APPROVED: "false"
