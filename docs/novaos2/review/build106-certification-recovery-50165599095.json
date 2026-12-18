@@ -163,7 +163,7 @@
   ],
   "diagnostic_recovery": {
     "status": "DIAGNOSTIC_ONLY_NOT_CERTIFIED",
-    "distinct_cases_with_pass": 11,
+    "distinct_cases_with_pass": 12,
     "first": {
       "source": "52bcc006d9a7948db371b1b73d53836b395d0ec1",
       "run": 50284632809,
@@ -254,7 +254,23 @@
     "transfer_history": {
       "source": "e747c08a37b4fc5691c333d549b1e7e2f8ce7cab",
       "run": 50288139462,
-      "issue": "30 records successfully loaded but UI header remained Loading; atomic authority-keyed state repair independently reviewed, unchanged tests awaiting execution"
+      "artifact": 17224030631,
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.ui.ModalCompletion1762Test.innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test.innerDiscoverShowsTheProvisionalWaveERoadmap",
+          "status": "FAIL"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest.coverDrivingHidesEditingAndFinishingPersistsTheShift",
+          "status": "FAIL"
+        }
+      ],
+      "debug_build_config_version_code": 71,
+      "issue": "Atomic current-authority history state passes unchanged encrypted history/cancellation regression; roadmap and embedded Driving failures reproduced."
     },
     "pending_remaining": {
       "source": "ba95ae8c5ef15fdfbc18545c58a40dbad448f322",
@@ -266,6 +282,14 @@
     "independent_review": "Static review of proposed diagnostic changes; not certification approval",
     "paid_requests": 0,
     "release": "NOT PUBLISHED",
-    "note": "Diagnostic passes are tied to source commits; six original-pass cases and five followup passes overlap once. New product corrections require focused acceptance and exact-source aggregate."
+    "note": "Seven first-run passes plus five review-followup passes (one overlapping), plus one transfer pass; twelve distinct original failed cases have diagnostic receipts on exact listed commits. Formal certification not granted.",
+    "roadmap_driving": {
+      "source": "9de7662ec6d38a9ff766eef12dfe15528511df9c",
+      "run": 50289783072,
+      "status": "RUNNING",
+      "roadmap": "Historical unsigned debug prototype source identity only; production strict installed-build equality intact.",
+      "driving": "Test fixture now routes through production-style standalone Driving Home environment transition; stronger assertion for emergency enabled.",
+      "review": "Independent static review found no concrete blocker; exact runtime required."
+    }
   }
 }
