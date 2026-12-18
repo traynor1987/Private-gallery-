@@ -3,6 +3,9 @@ package uk.co.traynor.privategallery
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -245,7 +248,7 @@ class HiddenMainBrowserLifecycle1762Test {
                     compose.onAllNodesWithTag("workspace-tab-workspace-apps").fetchSemanticsNodes().any()
                 }
                 compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
-                compose.onNodeWithTag("workspace-app-search").performTextReplacement(label)
+                compose.onNode(hasTestTag("workspace-app-search") and hasAnyAncestor(hasTestTag("workspace-app-library")) and hasSetTextAction()).assertIsDisplayed().performTextReplacement(label)
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
                 compose.onNodeWithTag("workspace-app-$appId").assertIsDisplayed().performClick()
                 compose.waitForIdle()

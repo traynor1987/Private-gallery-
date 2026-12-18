@@ -1,0 +1,46 @@
+{
+  "status": "PREPARATION_ONLY_NOT_ADMITTED_NOT_CERTIFIED",
+  "accepted_product": {
+    "sha": "7926ea912abfc9141c055c7edb8f935fc0d9b251",
+    "tree": "7b6be1ee63c12b1b21230ef57c78e95c1ccb6842"
+  },
+  "existing_owner_review_ref": {
+    "ref": "review/novaos-build106-security",
+    "sha": "2240680d4db72a53fd38cf03eec3929ef1612251",
+    "disposition": "Unchanged. Existing scope admits exactly one direct child of the accepted product, so a repair cannot be appended to it or force-pushed."
+  },
+  "proposed_focused_product": {
+    "sha": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+    "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+    "branch": "diagnostic/build106-focused-product-corrections",
+    "files": [
+      "app/build.gradle.kts",
+      "app/src/main/java/uk/co/traynor/privategallery/home2/PrivateWorkspaceDashboard.kt",
+      "app/src/main/java/uk/co/traynor/privategallery/novaos2/DiscoverRoadmap.kt",
+      "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaDiscover.kt",
+      "app/src/main/java/uk/co/traynor/privategallery/ui/TransferHistoryDialog.kt",
+      "app/src/test/java/uk/co/traynor/privategallery/novaos2/DiscoverRoadmapTest.kt"
+    ],
+    "owner_acceptance": "PENDING; diagnostic receipts on a separate overlay do not certify the product-only candidate."
+  },
+  "diagnostic": {
+    "sha": "c26fc27f1123c6e91067e716839cdc352313ec28",
+    "run": 50303989537,
+    "prior_pass_count": 30,
+    "remaining_run": "in progress when preparation created"
+  },
+  "live_vpn_tor": {
+    "test": "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test.realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies",
+    "status": "REQUIRES_OWNER_GATED_LIVE_RUN",
+    "fix": "Match app-library editable search field, not same-tag Nova Search card; preserve all live VPN/Tor process, cookie, authority and controlled-fixture assertions."
+  },
+  "next_gates": [
+    "Verify final three exact diagnostic XML cases with no skips. Retain earlier receipts without treating them as certification.",
+    "Review and obtain focused owner acceptance of exact corrected product SHA/tree. Verify product-only candidate with focused unsigned evidence; no Test Edition APK or paid requests.",
+    "Prepare fresh owner-gated certification ref and single direct-child overlay of accepted corrected product. Independently review all changed paths, frozen test inventory including added DiscoverRoadmap regression, preserved Workstream I evidence adapter, authenticated owner identity and original-key separation. Bind exact source/tree and allowlist; preserve existing owner push, nonforce, same-repo and hosted workflow checks. Do not modify the existing review ref or broaden admission.",
+    "Owner must perform authenticated unforced push to separately reviewed recovery ref. Run all eight shards, including the live VPN/Tor lifecycle under existing fixture tools, final four, focused companion/comparison and aggregate; require every mandatory case with no skips and correct fixture evidence.",
+    "Obtain independent certification review. Only then request protected original-key Build 105 to 106 upgrade rehearsal approval. No signing, publishing or merging now."
+  ],
+  "paid_requests": 0,
+  "publication": "NOT PUBLISHED"
+}
