@@ -1,12 +1,12 @@
 name: Build 106 single disposable-key migration diagnostic
 on:
   push:
-    branches: [diagnostic/build106-disposable-network-v2]
+    branches: [diagnostic/build106-disposable-focus-v3]
 permissions:
   contents: read
 jobs:
   diagnose:
-    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-disposable-network-v2' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-disposable-focus-v3' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -36,6 +36,7 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p 'test_build106_offline.py'
           python3 -B -m unittest discover -s scripts/tests -p 'test_build106_runtime_diagnostics.py'
           python3 -B -m unittest discover -s scripts/tests -p 'test_build106_rehearsal_evidence.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_focus_preflight.py'
           python3 -B scripts/novaos_build106_disposable_rehearsal.py build
       - name: Enable disposable emulator acceleration
         run: sudo chmod 666 /dev/kvm

@@ -6,6 +6,7 @@ import re
 import secrets
 import subprocess
 import sys
+import time
 from novaos_build106_offline import guest_report, witness
 
 from novaos_build100_baseline import APK, digest_file
@@ -25,7 +26,7 @@ from prepare_novaos_build106_rehearsal_fixture import (
 from novaos_security_shard_runtime import verify_compose_seed
 from verify_signed_upgrade1711 import verify as verify_payload
 
-BRANCH = "refs/heads/diagnostic/build106-disposable-network-v2"
+BRANCH = "refs/heads/diagnostic/build106-disposable-focus-v3"
 WORKFLOW = ".github/workflows/novaos-build106-disposable-upgrade.yml"
 
 def context():
@@ -68,25 +69,50 @@ PRIME = b'''    @Test fun diagnosticPrimeWelcome() {
 '''
 PROBE = b'''    /** Diagnostic only: observe and acknowledge exactly the legitimate post-update welcome. */
     private fun diagnosticAcknowledgeWelcome(): Boolean {
-        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow ?: return false
-        if (root.packageName?.toString() != context.packageName) return false
+        val root = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        if (root == null) {
+            android.util.Log.i("Nova106Diag", "WELCOME_ROOT_ABSENT")
+            return false
+        }
+        if (root.packageName?.toString() != context.packageName) {
+            android.util.Log.i("Nova106Diag", "WELCOME_ROOT_OTHER_PACKAGE")
+            return false
+        }
+        android.util.Log.i("Nova106Diag", "WELCOME_ROOT_TARGET_PACKAGE")
         fun exact(text: String) = root.findAccessibilityNodeInfosByText(text).filter {
             it.packageName?.toString() == context.packageName && it.text?.toString() == text && it.isVisibleToUser
         }
-        if (exact("Welcome to NovaOS").size != 1 || exact("2.5.0 \xc2\xb7 Build 106 is installed.").size != 1) return false
-        val home = exact("Home").singleOrNull() ?: return false
+        if (exact("Welcome to NovaOS").size != 1) {
+            android.util.Log.i("Nova106Diag", "WELCOME_TITLE_NOT_UNIQUE")
+            return false
+        }
+        if (exact("2.5.0 \xc2\xb7 Build 106 is installed.").size != 1) {
+            android.util.Log.i("Nova106Diag", "WELCOME_BODY_NOT_UNIQUE")
+            return false
+        }
+        val home = exact("Home").singleOrNull()
+        if (home == null) {
+            android.util.Log.i("Nova106Diag", "WELCOME_HOME_NOT_UNIQUE")
+            return false
+        }
+        android.util.Log.i("Nova106Diag", "WELCOME_EXACT_LABELS_OBSERVED")
         var button: android.view.accessibility.AccessibilityNodeInfo? = home
         repeat(3) {
-            val node = button ?: return false
-            if (node.packageName?.toString() != context.packageName || !node.isVisibleToUser || !node.isEnabled) return false
+            val node = button
+            if (node == null || node.packageName?.toString() != context.packageName || !node.isVisibleToUser || !node.isEnabled) {
+                android.util.Log.i("Nova106Diag", "WELCOME_BUTTON_UNAVAILABLE")
+                return false
+            }
             if (node.isClickable) {
                 android.util.Log.i("Nova106Diag", "WELCOME_OBSERVED_WHILE_ACTIVITY_UNFOCUSED")
                 val clicked = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                 if (clicked) android.util.Log.i("Nova106Diag", "WELCOME_HOME_CLICKED")
+                else android.util.Log.i("Nova106Diag", "WELCOME_CLICK_REJECTED")
                 return clicked
             }
             button = node.parent
         }
+        android.util.Log.i("Nova106Diag", "WELCOME_NO_CLICKABLE_ANCESTOR")
         return false
     }
 
@@ -104,7 +130,8 @@ def instrument(base):
                 if (!verified) SystemClock.sleep(50)
 ''')
     base = replace_once(base, b'            assertTrue("Production HOME activity resumed with window focus',
-                        b'''            if (verified && welcomeClicked) android.util.Log.i("Nova106Diag", "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME")
+                        b'''            android.util.Log.i("Nova106Diag", if (started != null) "HOME_RESUMED_OBSERVED" else "HOME_RESUMED_NOT_OBSERVED")
+            if (verified && welcomeClicked) android.util.Log.i("Nova106Diag", "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME")
             assertTrue("Production HOME activity resumed with window focus''')
     return base
 
@@ -174,6 +201,42 @@ def build(root, tools):
         (root / "disposable.p12").unlink(missing_ok=True)
         (root / "aligned.apk").unlink(missing_ok=True)
 
+def focused_original_home(home, windows, power):
+    """Match only a unique exact focused user-0 component and awake power state."""
+    def normalize(component):
+        package, activity = component.split("/", 1)
+        return package + "/" + (package + activity if activity.startswith(".") else activity)
+    if not re.fullmatch(r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+", home):
+        return False
+    focus = re.findall(r"(?m)^\s*mCurrentFocus=([^\r\n]+)$", windows)
+    if len(focus) != 1 or "Application Not Responding" in windows:
+        return False
+    match = re.fullmatch(r"Window\{[a-fA-F0-9]+ u0 ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)\}", focus[0])
+    awake = re.findall(r"(?m)^\s*mWakefulness=([^\r\n]+)$", power)
+    return bool(match and normalize(match[1]) == normalize(home) and awake == ["Awake"])
+
+
+def prepare_original_home_focus(home):
+    """Only the disposable diagnostic: start the exact fixture from a settled original Home."""
+    require(home_activity() == home, "Original Home role differs before focus preflight")
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+    shell("input", "keyevent", "KEYCODE_HOME")
+    consecutive = 0
+    for observation in range(30):
+        require(home_activity() == home, "Original Home role changed during focus preflight")
+        windows = shell("dumpsys", "window", "displays")
+        power = shell("dumpsys", "power")
+        consecutive = consecutive + 1 if focused_original_home(home, windows, power) else 0
+        if consecutive == 2:
+            require(home_activity() == home, "Original Home role changed at focus admission")
+            print("DIAGNOSTIC: ORIGINAL_HOME_FOCUS_CONFIRMED", flush=True)
+            return
+        if observation != 29:
+            time.sleep(1)
+    raise ValueError("Original Home never acquired stable window focus")
+
+
 def exercise(root, tools):
     baseline, candidate, fixture = (digest_file(root / name) for name in
                                     ("baseline.apk", "candidate.apk", "instrumentation.apk"))
@@ -205,10 +268,12 @@ def exercise(root, tools):
             phase("default_restart", candidate, fixture)
             shell("cmd", "package", "set-home-activity", "--user", "0", home)
             require(home_activity() == home, "Original Home was not restored")
+            prepare_original_home_focus(home)
             print("DIAGNOSTIC: entering exact verify phase", flush=True)
             phase("verify", candidate, fixture)
             print("DIAGNOSTIC: populated verify PASS", flush=True)
             shell("am", "force-stop", PACKAGE)
+            prepare_original_home_focus(home)
             phase("after_restart", candidate, fixture)
             require(home_activity() == home, "Home not restored after restart")
             attempt = subprocess.run(["adb", "install", "--no-streaming", "-r", root / "baseline.apk"],
@@ -220,11 +285,16 @@ def exercise(root, tools):
             print("DIAGNOSTIC: restart and downgrade rejection PASS; not a protected release receipt.", flush=True)
         finally:
             marker_names = {"WELCOME_OBSERVED_WHILE_ACTIVITY_UNFOCUSED", "WELCOME_HOME_CLICKED",
-                            "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME"}
+                            "ACTIVITY_FOCUS_VERIFIED_AFTER_WELCOME", "HOME_RESUMED_OBSERVED",
+                            "HOME_RESUMED_NOT_OBSERVED", "WELCOME_ROOT_ABSENT",
+                            "WELCOME_ROOT_OTHER_PACKAGE", "WELCOME_ROOT_TARGET_PACKAGE",
+                            "WELCOME_TITLE_NOT_UNIQUE", "WELCOME_BODY_NOT_UNIQUE",
+                            "WELCOME_HOME_NOT_UNIQUE", "WELCOME_EXACT_LABELS_OBSERVED",
+                            "WELCOME_BUTTON_UNAVAILABLE", "WELCOME_CLICK_REJECTED",
+                            "WELCOME_NO_CLICKABLE_ANCESTOR"}
             lines = adb("logcat", "-d", "-s", "-v", "raw", "Nova106Diag:I", "*:S").splitlines()
-            for line in lines:
-                if line.strip() in marker_names:
-                    print("DIAGNOSTIC: " + line.strip(), flush=True)
+            for marker in sorted({line.strip() for line in lines} & marker_names):
+                print("DIAGNOSTIC: " + marker, flush=True)
 
 if __name__ == "__main__":
     context()
