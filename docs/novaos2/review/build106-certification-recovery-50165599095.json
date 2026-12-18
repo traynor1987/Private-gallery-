@@ -163,7 +163,7 @@
   ],
   "diagnostic_recovery": {
     "status": "DIAGNOSTIC_ONLY_NOT_CERTIFIED",
-    "distinct_cases_with_pass": 30,
+    "distinct_cases_with_pass": 33,
     "first": {
       "source": "52bcc006d9a7948db371b1b73d53836b395d0ec1",
       "run": 50284632809,
@@ -363,7 +363,7 @@
     "independent_review": "Static review of proposed diagnostic changes; not certification approval",
     "paid_requests": 0,
     "release": "NOT PUBLISHED",
-    "note": "Thirty distinct original failed cases have diagnostic pass evidence on the exact listed commits; formal certification not granted. The five run artifact identities and job conclusions were rechecked; per-case results for the nineteen-case run reconcile its exact selection with the three named failures and zero skips.",
+    "note": "33 of 34 original cases have verified diagnostic pass evidence; the remaining VPN/Tor lifecycle must pass authenticated owner-gated live certification. Not certified.",
     "roadmap_driving": {
       "source": "9de7662ec6d38a9ff766eef12dfe15528511df9c",
       "run": 50289783072,
@@ -385,13 +385,39 @@
       ]
     },
     "final_three": {
-      "status": "PATCH_PREPARED_FOR_DIAGNOSTIC_RUN",
+      "status": "PASS_3_ZERO_SKIPS",
       "cases": [
         "uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt",
         "uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference",
         "uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks"
       ],
-      "fix": "Select editable app-library search rather than the identically tagged Nova Search card; isolate calculator synthetic credential storage and guarantee restoration on setup failure. Preserve all security assertions."
+      "fix": "Select editable app-library search rather than the identically tagged Nova Search card; isolate calculator synthetic credential storage and guarantee restoration on setup failure. Preserve all security assertions.",
+      "source": "c26fc27f1123c6e91067e716839cdc352313ec28",
+      "run": 50303989537,
+      "job": 155164883650,
+      "artifact": 17231350514,
+      "artifact_sha256": "5f7147bd4361c116f689b2806a62e01b34488e9fc627229adb83783866fa4516",
+      "results": [
+        {
+          "test": "uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference",
+          "status": "PASS"
+        },
+        {
+          "test": "uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks",
+          "status": "PASS"
+        }
+      ]
+    },
+    "focused_reverification": {
+      "source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+      "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+      "run": 50308301793,
+      "status": "IN_PROGRESS",
+      "owner_approval": "Focused verification only; no signing, publication or upgrade rehearsal."
     }
   }
 }
