@@ -1,4 +1,4 @@
-name: Build 106 transfer history and unresolved diagnostics (not certification)
+name: Build 106 remaining fixture recovery (not certification)
 on:
   push:
     branches: [diagnostic/build106-certification-50165599095]
@@ -16,13 +16,21 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with: { distribution: temurin, java-version: '17' }
+      - name: Restore exact Gradle dependency cache (read only)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
       - name: Prepare disposable API 37 debug toolchain
         run: |
           mkdir -p app/build/full99
           bash .github/scripts/prepare_build100_api37_sdk.sh
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
           bash scripts/prime_gradle95_ci.sh
-          bash .github/scripts/retry_gradle_plugin_resolution.sh
+          python3 -B scripts/build106_diagnostic_compose_seed.py
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
           bash .github/scripts/prepare_api37_emulator_image.sh --bounded
@@ -47,18 +55,18 @@ jobs:
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             # Compile before checking Android window focus, not during the preflight.
-            ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon --console=plain
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" assembleDebug assembleDebugAndroidTest --no-daemon --console=plain
             # Report the exact debug BuildConfig identity; never change historical APK version codes.
             find app/build/generated -name BuildConfig.java -exec grep -H 'VERSION_CODE' {} \;
             # Same bounded stock Home check as the existing security runner.
             bash scripts/build106_diagnostic_stock_home.sh
-            ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.ui.ModalCompletion1762Test#innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap,uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest#coverDrivingHidesEditingAndFinishingPersistsTheShift -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.co.traynor.privategallery.novaos2.NovaWaveAIntegrationTest#innerControlSurvivesWidthChangeAndOpensRegisteredThemes,uk.co.traynor.privategallery.novaos2.WaveBNavigationTest#desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation,uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest#coverTopRowAndPageDrag,uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest#productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt,uk.co.traynor.privategallery.LauncherWorkspace70Test#directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome,uk.co.traynor.privategallery.home2.SanctuaryUiTest#startsPanicSessionAndRequiresTypedConfirmationToEnd,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverCloudDisconnectedLeavesOfflineCommandsAvailable,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverAskNovaLocalRetryAndClear,uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest#coverEnteringSanctuaryClearsChatAndDismissesCloudConsent,uk.co.traynor.privategallery.ui.HiddenHostRoutingTest#foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs,uk.co.traynor.privategallery.ui.HiddenHostRoutingTest#authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode,uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest#settingsNavigationRetainsAuthenticationButHidesHiddenMedia,uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest#browserNavigationRetainsAuthenticationButHidesHiddenMedia,uk.co.traynor.privategallery.NovaBrowserApps17102Test#launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference,uk.co.traynor.privategallery.NovaNavigation17101Test#authenticatedExistingInstallStartsAtNovaHomeAndAppRootReturnsHome,uk.co.traynor.privategallery.CalculatorMainSecurity62Test#actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#primary_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.core.home2.WallpaperUiTest#hidden_home_vault_picker_cancel_apply_and_reopen,uk.co.traynor.privategallery.home2.CalculatorUiTest#drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator -Pandroid.enableAdditionalTestOutput=true --no-daemon --console=plain --stacktrace
       - name: Require every selected case to pass without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          expected = set(["uk.co.traynor.privategallery.ui.ModalCompletion1762Test.innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation","uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test.innerDiscoverShowsTheProvisionalWaveERoadmap","uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest.coverDrivingHidesEditingAndFinishingPersistsTheShift"])
+          expected = set(["uk.co.traynor.privategallery.novaos2.NovaWaveAIntegrationTest.innerControlSurvivesWidthChangeAndOpensRegisteredThemes","uk.co.traynor.privategallery.novaos2.WaveBNavigationTest.desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation","uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest.coverTopRowAndPageDrag","uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt","uk.co.traynor.privategallery.LauncherWorkspace70Test.directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome","uk.co.traynor.privategallery.home2.SanctuaryUiTest.startsPanicSessionAndRequiresTypedConfirmationToEnd","uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverCloudDisconnectedLeavesOfflineCommandsAvailable","uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverAskNovaLocalRetryAndClear","uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverEnteringSanctuaryClearsChatAndDismissesCloudConsent","uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs","uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode","uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.settingsNavigationRetainsAuthenticationButHidesHiddenMedia","uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.browserNavigationRetainsAuthenticationButHidesHiddenMedia","uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference","uk.co.traynor.privategallery.NovaNavigation17101Test.authenticatedExistingInstallStartsAtNovaHomeAndAppRootReturnsHome","uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen","uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator"])
           passed = set()
           for path in Path('app/build/outputs/androidTest-results/connected/debug').rglob('TEST-*.xml'):
               for test in ET.parse(path).iter('testcase'):
@@ -75,7 +83,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build106-transfer-diagnostic-xml
+          name: build106-remaining-diagnostic-xml
           path: app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
           if-no-files-found: warn
           retention-days: 14
