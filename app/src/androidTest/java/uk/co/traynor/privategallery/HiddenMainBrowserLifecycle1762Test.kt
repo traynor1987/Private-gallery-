@@ -3,6 +3,9 @@ package uk.co.traynor.privategallery
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -242,12 +245,12 @@ class HiddenMainBrowserLifecycle1762Test {
                 // A resumed Activity and a cleared feature root precede Home's first frame.
                 // Exercise the rendered, authenticated launcher before observing the native child.
                 compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("open-apps").fetchSemanticsNodes().any()
+                    compose.onAllNodesWithTag("workspace-tab-workspace-apps").fetchSemanticsNodes().any()
                 }
-                compose.onNodeWithTag("open-apps").assertIsDisplayed().performClick()
-                compose.onNodeWithTag("drawer-search").performTextReplacement(label)
+                compose.onNodeWithTag("workspace-tab-workspace-apps").assertIsDisplayed().performClick()
+                compose.onNode(hasTestTag("workspace-app-search") and hasAnyAncestor(hasTestTag("workspace-app-library")) and hasSetTextAction()).assertIsDisplayed().performTextReplacement(label)
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
-                compose.onNodeWithTag("app-$appId").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("workspace-app-$appId").assertIsDisplayed().performClick()
                 compose.waitForIdle()
                 instrumentation.runOnMainSync {
                     assertTrue(state.hidden.selected && state.hidden.session.isUnlocked)

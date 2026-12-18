@@ -23,22 +23,17 @@ internal fun captureNovaSystem(
     val automation = instrumentation.uiAutomation
     val targetPackage = instrumentation.targetContext.packageName
     val targetWindow = Regex("""mCurrentFocus=Window\{\S+ u\d+ ${Regex.escape(targetPackage)}/[^\s}]+\}""")
-    fun focusedWindow(): String = ParcelFileDescriptor.AutoCloseInputStream(
-        automation.executeShellCommand("dumpsys window displays")
-    ).bufferedReader().use { reader ->
-        reader.readLines().map { it.trim() }.singleOrNull { it.startsWith("mCurrentFocus=") } ?: "unknown"
-    }
     fun captureFocusedDisplay(): Pair<Bitmap, String> {
         val focusDeadline = SystemClock.elapsedRealtime() + 2_000L
-        var before = focusedWindow()
+        var before = focusedNovaWindow(automation)
         while (!targetWindow.matches(before) && SystemClock.elapsedRealtime() < focusDeadline) {
             SystemClock.sleep(50)
-            before = focusedWindow()
+            before = focusedNovaWindow(automation)
         }
         check(targetWindow.matches(before)) { "Cannot capture $name with $before" }
         val image = checkNotNull(automation.takeScreenshot())
         try {
-            val after = focusedWindow()
+            val after = focusedNovaWindow(automation)
             check(after == before) { "Window changed during $name capture: $before -> $after" }
             return image to after
         } catch (failure: Throwable) {
@@ -71,6 +66,21 @@ internal fun captureNovaSystem(
             .appendText("$name.png\t$focus\n")
         if (contrast != null) println("NovaOS gesture handle contrast $name=$contrast")
     } finally { screenshot.recycle() }
+}
+
+private fun focusedNovaWindow(automation: android.app.UiAutomation): String = ParcelFileDescriptor.AutoCloseInputStream(
+    automation.executeShellCommand("dumpsys window displays")
+).bufferedReader().use { reader ->
+    reader.readLines().map { it.trim() }.singleOrNull { it.startsWith("mCurrentFocus=") } ?: "unknown"
+}
+
+/** Pair a fixture-owned Compose capture with the same before/after focus check. */
+internal fun novaFixtureFocus(): String? {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val target = instrumentation.targetContext.packageName
+    check(target.endsWith(".hiddenprototype"))
+    val owned = Regex("""mCurrentFocus=Window\{\S+ u\d+ ${Regex.escape(target)}/[^\s}]+\}""")
+    return focusedNovaWindow(instrumentation.uiAutomation).takeIf(owned::matches)
 }
 
 private fun visibleFixtureContent(bitmap: Bitmap): Boolean {

@@ -1,7 +1,7 @@
 name: NovaOS Android 17 security
 on:
   push:
-    branches: [review/novaos-build101-security, review/novaos-build102-security, review/novaos-build103-security, review/novaos-build104-security]
+    branches: [review/novaos-build101-security, review/novaos-build102-security, review/novaos-build103-security, review/novaos-build104-security, review/novaos-build106-final-recovery-security]
 permissions:
   contents: read
 env:
@@ -23,7 +23,8 @@ jobs:
             vars.NOVAOS_BUILD101_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD101_PREVIEW_RUN != '' &&
             vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT != '' && vars.NOVAOS_BUILD101_PREVIEW_SHA256 != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 80
@@ -46,6 +47,9 @@ jobs:
       - name: Verify the exact Build 104 protected scope
         if: github.ref == 'refs/heads/review/novaos-build104-security'
         run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context build104
+      - name: Verify the exact Build 106 protected scope
+        if: github.ref == 'refs/heads/review/novaos-build106-final-recovery-security'
+        run: python3 -B scripts/novaos_build106_scope.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Restore exact Gradle dependencies
@@ -125,7 +129,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -204,7 +209,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -271,7 +277,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
@@ -384,7 +391,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
           (needs.prepare.result == 'success' || github.run_attempt != '1') && needs.final_four.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -444,7 +452,8 @@ jobs:
           ((github.ref == 'refs/heads/review/novaos-build101-security' &&
             github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
            ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
+             github.ref == 'refs/heads/review/novaos-build104-security' ||
+             github.ref == 'refs/heads/review/novaos-build106-final-recovery-security') &&
             github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -453,7 +462,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Authenticate and aggregate security evidence
         env:
           GH_TOKEN: ${{ github.token }}
