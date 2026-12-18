@@ -24,7 +24,7 @@ Use the initial setup commands only for a fresh configuration. Keep an existing 
 
 ## Isolated staging on Ubuntu 24.10
 
-From the existing checkout, run the commands below on the VPS. Use a current Docker Engine with loopback-only publishing support (28.0 or later). Staging uses its own Compose project and binds to `127.0.0.1:8788`. If that port is occupied, supply a free port with `sudo env NOVA_STAGING_PORT=YOUR_PORT bash deploy-staging.sh`.
+From the existing checkout, run the commands below on the VPS. Use a current Docker Engine with loopback-only publishing support (28.0 or later), or the isolated legacy mode below. Staging uses its own Compose project and binds to `127.0.0.1:8788`. If that port is occupied, supply a free port with `sudo env NOVA_STAGING_PORT=YOUR_PORT bash deploy-staging.sh`.
 
 ```sh
 cd ~/nova-cloud-source/scripts/cloud_teacher
@@ -196,3 +196,48 @@ the approved initial live test. Staging always reports automatic analysis
 disabled. The existing `/guardian/analyze` endpoint validates the automatic
 excerpt and spends against the same SQLite ledger and request-ID reservation as
 manual requests.
+
+## Owner-authorised legacy local compatibility (Ubuntu 24.10 / Docker 27.5.1)
+
+Ubuntu 24.10 is end-of-life. This mode is NOT a public HTTPS deployment or
+a substitute for OS security updates. Docker before 28 can expose even
+localhost-published ports to adjacent network hosts:
+https://docs.docker.com/engine/network/port-publishing/
+The legacy files publish no ports and bind inside the container to its own
+127.0.0.1. Do not use host networking, add port mappings, or change NGINX.
+The staging project additionally has no network, paid credential or ledger.
+
+Start isolated staging first (no production changes):
+
+```sh
+sudo bash deploy-staging.sh up --legacy-local
+sudo env NOVA_STAGING_IMAGE_TAG="$(git rev-parse HEAD)" docker compose -p nova-cloud-teacher-staging -f compose.staging-legacy.yaml exec -T teacher python -c 'from urllib.request import urlopen; print(urlopen("http://127.0.0.1:8787/health").status)'
+sudo env NOVA_STAGING_IMAGE_TAG="$(git rev-parse HEAD)" docker compose -p nova-cloud-teacher-staging -f compose.staging-legacy.yaml ps
+sudo env NOVA_STAGING_IMAGE_TAG="$(git rev-parse HEAD)" docker compose -p nova-cloud-teacher-staging -f compose.staging-legacy.yaml exec -T teacher python - http://127.0.0.1:8787 --token-file /run/secrets/owner-token < verify-assistant.py
+sudo bash deploy-staging.sh down --legacy-local
+```
+
+Compose requires an image tag even for exec/ps: export
+`NOVA_STAGING_IMAGE_TAG=$(git rev-parse HEAD)` for commands above (use
+`sudo env NOVA_STAGING_IMAGE_TAG="$NOVA_STAGING_IMAGE_TAG" docker compose ...`
+if sudo strips it). No paid test is performed.
+
+The legacy production-project mode is a **local-only replacement**;
+it deliberately removes the published port, so existing NGINX may return
+502. Do not run it while the existing route must remain available. Preserve
+and verify the current image tag, configuration and existing ledger backup
+first; do not delete volumes, reset cycles, or restore an older ledger.
+It uses the same project, image naming and state volume. No automatic
+paid analysis is allowed. Start with `sudo bash deploy.sh --legacy-local`;
+rollback with `sudo bash rollback.sh PREVIOUS_COMMIT_SHA --legacy-local`
+using a reviewed prior image from the same series. Rollback disables paid
+analysis. Normal public deploy/rollback require supported Ubuntu LTS and
+Docker Engine 28+.
+
+A separate owner-approved local fictional request can be prepared only
+after validating the real ledger, expiry, provider credit, all configured
+caps (at most 5,000,000 micro-USD), and one approved request remaining.
+`sudo bash deploy.sh --legacy-local-paid-test` is an explicit opt-in, not a funding operation.
+Do not create a new credit cycle or retry an uncertain request. Requests
+must be sent inside the container, using its existing credential file
+without printing it; there is no public endpoint in legacy mode.
