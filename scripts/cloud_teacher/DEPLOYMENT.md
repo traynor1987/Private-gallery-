@@ -372,3 +372,40 @@ It verifies the migrated model and that the old bound, request identity and
 zero remaining approvals survive. It never makes a provider request. Docker
 execution and Unix socket verification still require the VPS. HTTPS cutover and
 paid generation remain unverified; neither is performed by this script.
+
+### Owner-approved second, fixed fictional Luna request
+
+Owner approval on 18 December 2026 permits **one** additional fictional
+request (bound 211000 micro-USD), cumulative count two in the same original
+cycle. The original uncertain 102000 micro-USD remains intact. Maximum
+combined exposure is 313000 micro-USD within the existing 5000000 ceiling.
+No new cycle, funding, credentials or provider test approval is created.
+
+From the clean new backend commit, run only:
+
+```sh
+sudo bash legacy-luna-one-test.sh
+```
+
+This requires the migrated container's exact reviewed image
+`72f6364be94366db7da32348effb10b6241872de`, original host and state volume,
+private socket directory, and the exact single old reservation. The normal
+container is recreated with cumulative count two but **always paid-disabled**;
+the old original service is not disturbed. The script uses a private socket
+pair inside a short-lived docker exec process to exercise the unchanged
+authenticated HTTP Handler with a fixed fictional request and UUID.
+No listener or network port is opened, and the main service never loads
+the provider key. Only the private process enables its own context and
+discards it on exit. Existing ledger logic counts the reservation atomically
+before provider access. Success reconciles verified usage; unknown outcomes
+retain the full bound. The script verifies both rows and paid-disabled status
+afterward. A rerun is refused after configuration or reservation consumption;
+do not rotate the request ID or undo the approval count.
+
+The script uses the already installed image with no rebuild and no changes
+to the original settings/credentials or NGINX. If recreation fails before
+the request, it attempts disabled-service rollback. Do not roll back the
+ledger. If any failure or interruption occurs, inspect current status
+read-only; do not rerun the test. No live request was made during development.
+Offline provider-mocked verification exercises the actual handler through the
+private socketpair with a temporary SQLite ledger.

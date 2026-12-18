@@ -1,0 +1,7 @@
+# Cumulative approval only; the long-running service must never enable paid analysis.
+services:
+  teacher:
+    environment:
+      NOVA_CLOUD_APPROVED_REQUEST_LIMIT: "2"
+      NOVA_CLOUD_ANALYSIS_APPROVED: "false"
+      NOVA_CLOUD_AUTOMATIC_APPROVED: "false"
