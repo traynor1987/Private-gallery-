@@ -1,12 +1,12 @@
 name: Build 106 unsigned offline emulator network preflight
 on:
   push:
-    branches: [review/novaos-build106-disposable-network]
+    branches: [review/novaos-build106-disposable-network-v2]
 permissions:
   contents: read
 jobs:
   check:
-    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-disposable-network' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-disposable-network-v2' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -19,7 +19,7 @@ jobs:
       - name: Prepare exact emulator image; no APK or signer
         run: |
           bash .github/scripts/prepare_build100_api37_sdk.sh
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install 'system-images;android-37.0;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install 'platform-tools' 'system-images;android-37.0;google_apis;x86_64'
           sudo chmod 666 /dev/kvm
       - name: Verify empty emulator in offline namespace
         run: bash scripts/novaos_build106_offline_emulator.sh preflight

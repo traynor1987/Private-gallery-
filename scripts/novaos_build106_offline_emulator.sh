@@ -7,6 +7,9 @@ mode=${1:?}
 [[ "$mode" == preflight || "$mode" == exercise ]]
 avd=novaos106-disposable-offline
 sdk=${ANDROID_HOME:?}
+export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+test -x "$sdk/platform-tools/adb"
+test -x "$sdk/emulator/emulator"
 root=${RUNNER_TEMP:?}/nova106-offline
 if [[ ${2:-} == inner ]]; then
     python3 -B scripts/novaos_build106_offline.py
@@ -52,6 +55,7 @@ export ANDROID_AVD_HOME="$root/avd"
 mkdir -m 0700 "$ANDROID_AVD_HOME"
 printf 'no\n' | "$sdk/cmdline-tools/22.0/bin/avdmanager" create avd --force -n "$avd" \
   -k 'system-images;android-37.0;google_apis;x86_64' --device pixel_2
+test -s "$ANDROID_AVD_HOME/$avd.avd/config.ini"
 printf '\nhw.ramSize=4096\nvm.heapSize=512\ndisk.dataPartition.size=8G\n' >> "$ANDROID_AVD_HOME/$avd.avd/config.ini"
 ns="nova106-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 [[ "$ns" =~ ^nova106-[0-9]+-[0-9]+$ ]]

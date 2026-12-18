@@ -29,7 +29,7 @@ jobs:
               --max-time 240 --output "$root/baseline/$name" "$base_url/$name"
           done
           bash .github/scripts/prepare_build100_api37_sdk.sh
-          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install 'system-images;android-37.0;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install 'platform-tools' 'system-images;android-37.0;google_apis;x86_64'
           python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$root/sdk.json"
           bash scripts/prime_gradle95_ci.sh
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
