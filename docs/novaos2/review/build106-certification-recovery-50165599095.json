@@ -417,7 +417,38 @@
       "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
       "run": 50308301793,
       "status": "IN_PROGRESS",
-      "owner_approval": "Focused verification only; no signing, publication or upgrade rehearsal."
+      "owner_approval": "Focused verification only; no signing, publication or upgrade rehearsal.",
+      "unsigned_release": {
+        "status": "PASS",
+        "job": 155179703956,
+        "artifact": 17232900843,
+        "artifact_sha256": "1c6ff7dd9a185bd4d624086e6a526c75be01ad9e0e3605c851ae1f5dcbde0acc",
+        "lint": "0 errors, 367 warnings, 1 hint",
+        "apk_sha256": "5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94",
+        "version_code": 106,
+        "target_sdk": 37,
+        "source_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+        "verification": "Downloaded archive digest, exact git source, lint final line, APK receipt and computed APK SHA-256, package identity and target verified."
+      }
+    },
+    "independent_archive_verification": {
+      "status": "PASS_33_DISTINCT_NO_SKIPS",
+      "artifacts": [
+        17221003969,
+        17221494787,
+        17224030631,
+        17224960988,
+        17223947964,
+        17231350514
+      ],
+      "verification": "All six downloaded archives matched published SHA-256; parsed every XML case and checked against the 34 original failed identities. Only live protected VPN/Tor lifecycle remains."
+    },
+    "overlay_draft": {
+      "source": "bbee205d63b13631e2d2b31d4e79ee5e7e06f7ca",
+      "tree": "c0344e8c44eea61cde37399b3cbf95c094b89d02",
+      "status": "INDEPENDENT_STATIC_REVIEW_PASS_PENDING_FOCUSED_ARTIFACT_PINS",
+      "required_android": 1452,
+      "required_jvm": 927
     }
   }
 }
