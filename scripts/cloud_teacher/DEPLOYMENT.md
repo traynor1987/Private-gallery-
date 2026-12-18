@@ -409,3 +409,38 @@ ledger. If any failure or interruption occurs, inspect current status
 read-only; do not rerun the test. No live request was made during development.
 Offline provider-mocked verification exercises the actual handler through the
 private socketpair with a temporary SQLite ledger.
+
+### Post-Luna HTTPS cutover (no new paid approval)
+
+Only after commit 03f9e975's successful fixed fictional test: the deployed
+image remains 72f6364b, the current cycle has two consumed approvals and
+102029 micro-USD exposure (102000 uncertain + 29 calculated usage). The
+provider invoice is not verified. The paid and automatic flags remain false.
+
+From the clean, reviewed backend worktree, run:
+```sh
+sudo python3 legacy_https_cutover.py apply
+```
+The script requires the actual active dedicated NGINX configuration to match
+the reviewed template (or its older exact allowlist), otherwise it stops
+before making changes. It changes only the upstream, disables proxy retries
+and caching and adds the assistant route if necessary. It preserves TLS,
+authentication forwarding, rate limits, certificate renewal route, and other
+sites. It shares the socket only with the actual non-root NGINX worker group.
+It saves a root-only backup in /var/lib/nova-brain-https-cutover, checks the
+hostname certificate through loopback and normal DNS, checks unauthenticated
+denial, consent denial, and the exact paid-disabled ledger state. It stops
+the old TCP container only after these checks; on failure it attempts to
+restore the previous site and private socket permissions. No rebuild,
+provider call, ledger modification, or new request approval is performed.
+
+Do not rerun on failure. If the script refuses a different live NGINX site,
+inspect that dedicated configuration before preparing a narrower patch.
+If later rollback is genuinely needed, the following restores the previous
+site and old TCP container without restoring ledger data:
+```sh
+sudo python3 legacy_https_cutover.py rollback
+```
+That old loopback-published Docker port has the pre-28 same-L2 exposure
+limitation; rollback is not an equivalent isolation posture. Do not delete
+the backup or recreate the test cycle. The host is still unsupported.
