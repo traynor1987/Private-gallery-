@@ -422,8 +422,10 @@ From the clean, reviewed backend worktree, run:
 sudo python3 legacy_https_cutover.py apply
 ```
 The script requires the actual active dedicated NGINX configuration to match
-the reviewed template (or its older exact allowlist), otherwise it stops
-before making changes. It changes only the upstream, disables proxy retries
+the reviewed template (including the older exact allowlist), or the exact
+observed static landing-page fallback at /var/www/brain.jamestraynor.co.uk
+with index.html and try_files $uri $uri/ =404. Otherwise it stops before making
+changes. The existing static site is not edited. It changes only the upstream, disables proxy retries
 and caching and adds the assistant route if necessary. It preserves TLS,
 authentication forwarding, rate limits, certificate renewal route, and other
 sites. It shares the socket only with the actual non-root NGINX worker group.

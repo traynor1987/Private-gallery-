@@ -18,6 +18,26 @@ class CutoverTests(unittest.TestCase):
         old = self.template.replace(cut.ROUTES + "|assistant/ask", cut.ROUTES)
         self.assertEqual(cut.plan_config(old, self.template), cut.plan_config(self.template,self.template))
 
+    def test_observed_static_fallback_preserved(self):
+        # Exact VPS structure, including the original Guardian-only route.
+        old = self.template.replace(cut.DENY_FALLBACK, """location / {
+        root /var/www/brain.jamestraynor.co.uk;
+        index index.html;
+        try_files $uri $uri/ =404;
+    }""").replace(cut.ROUTES + "|assistant/ask", cut.ROUTES)
+        expected = old.replace(cut.ROUTES, cut.ROUTES + "|assistant/ask").replace(
+            cut.OLD_UPSTREAM, cut.NEW_UPSTREAM + "\n        proxy_next_upstream off;\n        proxy_cache off;")
+        self.assertEqual(cut.plan_config(old, self.template), expected)
+
+    def test_unreviewed_static_fallback_rejected(self):
+        live = self.template.replace(cut.DENY_FALLBACK, cut.STATIC_FALLBACK)
+        for variant in (live.replace("/var/www/brain.jamestraynor.co.uk", "/etc"),
+                        live.replace("=404;", "/index.html;"),
+                        live.replace("index index.html;", "index index.html; autoindex on;"),
+                        live.replace("proxy_set_header Authorization $http_authorization;", "")):
+            with self.subTest(variant=variant), self.assertRaises(RuntimeError):
+                cut.plan_config(variant, self.template)
+
     def test_unexpected_configs_refused(self):
         for modified in (self.template.replace("TLSv1.2 TLSv1.3","TLSv1.1"),
             self.template.replace("proxy_set_header Authorization $http_authorization;",""),

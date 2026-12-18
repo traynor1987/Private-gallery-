@@ -26,6 +26,13 @@ OLD = "nova-cloud-teacher-teacher-1"
 OLD_UPSTREAM = "proxy_pass http://127.0.0.1:8787;"
 NEW_UPSTREAM = f"proxy_pass http://unix:{SOCK}:;"
 ROUTES = "health|guardian/(status|analyze)"
+DENY_FALLBACK = "location / { return 404; }"
+# Exact existing owner site observed on the VPS; do not modify its static files.
+STATIC_FALLBACK = """location / {
+        root /var/www/brain.jamestraynor.co.uk;
+        index index.html;
+        try_files $uri $uri/ =404;
+    }"""
 CYCLE = "nova-brain-owner-test-2026-12-18"
 
 def require(ok, reason):
@@ -41,7 +48,13 @@ def canonical(s):
     return re.sub(r"\s+", " ", re.sub(r"(?m)^\s*#.*$", "", s)).strip()
 
 def plan_config(source, template):
-    allowed = (canonical(template), canonical(template.replace(ROUTES + "|assistant/ask", ROUTES)))
+    require(template.count(DENY_FALLBACK) == 1, "Unexpected reviewed fallback")
+    static_template = template.replace(DENY_FALLBACK, STATIC_FALLBACK)
+    allowed = {
+        canonical(variant)
+        for fallback in (template, static_template)
+        for variant in (fallback, fallback.replace(ROUTES + "|assistant/ask", ROUTES))
+    }
     require(canonical(source) in allowed, "Live NGINX site differs from reviewed template; no changes")
     require(source.count(OLD_UPSTREAM) == 1, "Unexpected upstream spelling or count")
     result = source.replace(OLD_UPSTREAM, NEW_UPSTREAM + "\n        proxy_next_upstream off;\n        proxy_cache off;")
