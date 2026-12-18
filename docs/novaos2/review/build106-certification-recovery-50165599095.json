@@ -1,0 +1,164 @@
+{
+  "status": "BLOCKED_NOT_CERTIFIED",
+  "accepted_product_commit": "7926ea912abfc9141c055c7edb8f935fc0d9b251",
+  "accepted_protected_tree": "7b6be1ee63c12b1b21230ef57c78e95c1ccb6842",
+  "certification_overlay": "2240680d4db72a53fd38cf03eec3929ef1612251",
+  "backend_commit": "7ff7d58b4df57430546d7605b243f0219d647c8c",
+  "evidence": {
+    "focused_candidate_run": "50125931766",
+    "certification_run": "50165599095",
+    "prepared_job": {
+      "id": "154699838620",
+      "status": "success"
+    },
+    "final_four": {
+      "id": "154711833231",
+      "status": "success"
+    },
+    "focused_companion": {
+      "id": "154711833366",
+      "status": "failure"
+    },
+    "prepared_comparison": {
+      "id": "154725406487",
+      "status": "failure"
+    },
+    "aggregate": {
+      "id": "154732536901",
+      "status": "failure"
+    },
+    "shards": [
+      {
+        "shard": 1,
+        "job": "154711833745",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.ui.ModalCompletion1762Test.innerDarkEncryptedTransferHistoryScrollsAndCancelsOnlyRecordedOperation",
+          "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.actualHomeInitiallyShowsRealStatusWithoutExternalWindowManipulation",
+          "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeReceivesBatteryUpdatesAndRestoresAfterNativeReturnAndResume",
+          "uk.co.traynor.privategallery.ui.NovaHomeStatus60Test.manuallyHiddenActualHomeStatusFitsCompactWideAndLandscapeConfigurations",
+          "uk.co.traynor.privategallery.ui.NovaPrivateAppColdLaunch59Test.actualNativeRootsAndStandaloneBrowserShareOneRowAndRecentsWithoutAppOverflow"
+        ]
+      },
+      {
+        "shard": 2,
+        "job": "154711833584",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test.realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies",
+          "uk.co.traynor.privategallery.core.home2.MindForegroundLifecycleTest.real_mind_controller_cannot_resume_after_pause_or_authority_revocation",
+          "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.supplied_owner_factory_denial_never_falls_back_to_home_access",
+          "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.primary_home_vault_picker_cancel_apply_and_reopen",
+          "uk.co.traynor.privategallery.core.home2.WallpaperUiTest.hidden_home_vault_picker_cancel_apply_and_reopen"
+        ]
+      },
+      {
+        "shard": 3,
+        "job": "154711833740",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test.innerDiscoverShowsTheProvisionalWaveERoadmap",
+          "uk.co.traynor.privategallery.novaos2.NovaWaveAIntegrationTest.innerControlSurvivesWidthChangeAndOpensRegisteredThemes",
+          "uk.co.traynor.privategallery.novaos2.WaveBNavigationTest.desktopWorkspaceAndActiveShiftKeepIndependentStateDuringNavigation",
+          "uk.co.traynor.privategallery.novaos2.working.WorkingModeUiTest.coverDrivingHidesEditingAndFinishingPersistsTheShift",
+          "uk.co.traynor.privategallery.launcher.NovaLauncher103GridTest.coverTopRowAndPageDrag"
+        ]
+      },
+      {
+        "shard": 4,
+        "job": "154711833668",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.ui.PrivateAppMainActivityAcceptanceTest.productionAppReservesNavigationAndHomeRetainsUserStartedAudioWhileExitClosesIt"
+        ]
+      },
+      {
+        "shard": 5,
+        "job": "154711833579",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.LauncherWorkspace70Test.directPrimaryVaultHidesOnlyInternalNavigationUntilReturningHome"
+        ]
+      },
+      {
+        "shard": 6,
+        "job": "154711833576",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.home2.ArcadeUiTest.catalogueShortcutLaunchesNativeGameAndAddsToExistingHomeLayout",
+          "uk.co.traynor.privategallery.home2.CalculatorUiTest.drawerLaunchArithmeticMemoryHistoryAndCopyUseNativeCalculator",
+          "uk.co.traynor.privategallery.home2.SanctuaryUiTest.opensFromPrimaryAndSettingsDoNotExposeGuardianInHidden",
+          "uk.co.traynor.privategallery.home2.SanctuaryUiTest.startsPanicSessionAndRequiresTypedConfirmationToEnd",
+          "uk.co.traynor.privategallery.home2.VisualFoundationTest.catalogueOpensFromRealPrimaryHomeAndStoreButIsAbsentInHidden",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverCloudDisconnectedLeavesOfflineCommandsAvailable",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverAskNovaLocalRetryAndClear",
+          "uk.co.traynor.privategallery.intelligence.IntelligenceLauncherUiTest.coverEnteringSanctuaryClearsChatAndDismissesCloudConsent"
+        ]
+      },
+      {
+        "shard": 7,
+        "job": "154711833674",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.foregroundCreatesFreshBrowserOwnerWithoutRestoringTabs",
+          "uk.co.traynor.privategallery.ui.HiddenHostRoutingTest.authenticatedHiddenTransitionToBrowserKeepsAuthorityAndNeverStartsUnavailableMode",
+          "uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.settingsNavigationRetainsAuthenticationButHidesHiddenMedia",
+          "uk.co.traynor.privategallery.ui.HiddenVaultIntegrationTest.browserNavigationRetainsAuthenticationButHidesHiddenMedia",
+          "uk.co.traynor.privategallery.NovaBrowserApps17102Test.launcherKeepsTorHiddenOnlyAndIgnoresLegacyTransportPreference",
+          "uk.co.traynor.privategallery.NovaNavigation17101Test.authenticatedExistingInstallStartsAtNovaHomeAndAppRootReturnsHome"
+        ]
+      },
+      {
+        "shard": 8,
+        "job": "154711833675",
+        "failed_tests": [
+          "uk.co.traynor.privategallery.CalculatorMainSecurity62Test.actualCalculatorAdmissionRequiresIndependentPinAndPanicRejectsRetainedCallbacks",
+          "uk.co.traynor.privategallery.HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry",
+          "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest.modernWorkspaceHeartPicksAndReopensTheProtectedViewer"
+        ]
+      }
+    ]
+  },
+  "provider_checks": {
+    "nova_brain": {
+      "health_http": 200,
+      "unauthenticated_assistant_http": 401,
+      "manual_activation": "owner screenshot reports verified",
+      "budget_exposure_micro_usd": 102029,
+      "approved_additional_manual_requests": 20,
+      "approval_expiry": "2026-12-22T00:00:00Z"
+    },
+    "cloudflare": {
+      "health_http": 200,
+      "unauthenticated_assistant_http": 401,
+      "model_and_authenticated_current_budget": "not independently verified this turn"
+    },
+    "paid_requests_sent": 0
+  },
+  "findings": [
+    {
+      "kind": "confirmed contract mismatch",
+      "test": "HiddenSpaceAppsTest.sameRecordIdsStayIndependentAndHiddenHandlesRetireOnExpiry",
+      "detail": "Line 58 requires all NovaCoreApp namespaces to be ineligible for Hidden backups. Accepted BackupPolicy.preferencesFor(hidden) now includes NovaCoreAppBackup.namespaces under the approved separate Hidden backup implementation. Review against the exact backup contract; replace obsolete blanket exclusion with equally strong owner-bound encrypted export/restore and cross-space refusal assertions without weakening isolation; no test removed."
+    },
+    {
+      "kind": "confirmed outdated layout dependency (subset)",
+      "detail": "Modern is default in PrivateWorkspaceDashboard; some retained UI cases launch actual Home and assert legacy open-apps selectors without explicitly selecting Legacy. Reconcile each case with its intended path and verify both layouts; do not replace genuine security assertions."
+    },
+    {
+      "kind": "unresolved cryptographic fixture or product regression",
+      "test": "HiddenSpaceDashboardUiTest.modernWorkspaceHeartPicksAndReopensTheProtectedViewer",
+      "detail": "AEADBadTagException in HiddenRepository.importMedia before favourite viewer assertion, line 83. Test uses real noBackupFilesDir/hidden-media-v1 with injected fixed key; existing IsolatedHomeStorageRule only isolates evidence-state. Investigate ciphertext/key provenance and reproduce on isolated synthetic emulator storage. No production data deletion or exception suppression."
+    },
+    {
+      "kind": "unresolved",
+      "detail": "All remaining named failures must be independently classified and repaired; Sanctuary confirmation and browser/authority lifecycle are security-sensitive. Repeated comparison failures prevent treating the whole run as transient."
+    }
+  ],
+  "next_steps": [
+    "Reproduce failed cases with exact accepted source and diagnostic logs; verify each repair, including backup cross-space refusal and encrypted viewer before certification.",
+    "Preserve successful receipt artifacts and Workstream I shared preparation; reuse only when current controls permit exact-source reuse.",
+    "Keep certification review ref unchanged: existing scope requires one direct child of accepted commit and exact allowed paths; owner push must be unforced. Prepare independently reviewed corrected admission mechanism, not an ordinary descendant or force push.",
+    "If product fix needed, seek focused owner acceptance of revised product commit before certification. No release-key rehearsal until passing exact-source aggregate and independent review, then owner authorization.",
+    "Perform read-only authenticated provider status before asking for a separately approved bounded synthetic Android verification; no paid calls by this record.",
+    "After mandatory certification and original-key populated upgrade rehearsal pass, obtain final separate release authorization; no publication."
+  ],
+  "limitations": [
+    "No Android emulator in current workspace; no repair execution or fresh certification claimed by this record.",
+    "No protected original-key rehearsal started.",
+    "No modification to product, backend, review or prepare refs; this diagnostic record is on a separate branch."
+  ]
+}
