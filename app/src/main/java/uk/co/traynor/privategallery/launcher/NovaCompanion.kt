@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,13 +37,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
@@ -82,6 +88,35 @@ internal fun NovaCompanion(
     var unavailable by remember { mutableStateOf(false) }
     fun collapse() { expanded = false; unavailable = false }
     BackHandler(expanded) { collapse() }
+    val latestMoveSide by rememberUpdatedState(onMoveSide)
+    val latestStartSide by rememberUpdatedState(onStartSide)
+    val latestRtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val dockGesture = if (onMoveSide != null) Modifier.pointerInput(Unit) {
+        var horizontalDrag = 0f
+        var startSide = latestStartSide
+        var rtl = latestRtl
+        detectHorizontalDragGestures(
+            onDragStart = {
+                horizontalDrag = 0f
+                startSide = latestStartSide
+                rtl = latestRtl
+            },
+            onHorizontalDrag = { change, amount ->
+                change.consume()
+                horizontalDrag += amount
+            },
+            onDragCancel = { horizontalDrag = 0f },
+            onDragEnd = {
+                val move = latestMoveSide
+                if (move != null && startSide == latestStartSide && rtl == latestRtl &&
+                    CompanionDockPolicy.shouldSwap(startSide, rtl, horizontalDrag / density)) {
+                    collapse()
+                    move()
+                }
+                horizontalDrag = 0f
+            },
+        )
+    } else Modifier
     DisposableEffect(Unit) { onDispose { onBubblePositioned(null) } }
     Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,6 +163,7 @@ internal fun NovaCompanion(
         }
         FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
+                .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics { contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion" }) {
             NovaCompanionCharacter(Modifier.size(48.dp))

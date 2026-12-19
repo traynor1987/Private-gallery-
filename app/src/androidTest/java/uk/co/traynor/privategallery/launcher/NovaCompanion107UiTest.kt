@@ -3,6 +3,12 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +22,48 @@ import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 
 class NovaCompanion107UiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens() {
+        val startSide = mutableStateOf(false)
+        val swaps = mutableListOf<Boolean>()
+        val routes = mutableListOf<CompanionPolicy.Destination>()
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                NovaCompanion(
+                    canNavigate = { true },
+                    onDestination = { routes.add(it) },
+                    onStartSide = startSide.value,
+                    onMoveSide = {
+                        startSide.value = !startSide.value
+                        swaps.add(startSide.value)
+                    },
+                )
+            }
+        }
+        val bubble = compose.onNodeWithTag("nova-companion-bubble")
+        bubble.performTouchInput {
+            swipe(Offset(width * .05f, height * .5f), Offset(width * .95f, height * .5f), durationMillis = 250)
+        }
+        compose.runOnIdle { assertEquals(emptyList<Boolean>(), swaps) }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        bubble.performTouchInput {
+            swipe(Offset(width * .95f, height * .5f), Offset(width * .05f, height * .5f), durationMillis = 250)
+        }
+        compose.runOnIdle { assertEquals(listOf(true), swaps) }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        bubble.performClick()
+        compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+        bubble.performTouchInput {
+            swipe(Offset(width * .05f, height * .5f), Offset(width * .95f, height * .5f), durationMillis = 250)
+        }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(true, false), swaps)
+            assertEquals(emptyList<CompanionPolicy.Destination>(), routes)
+        }
+        bubble.performClick()
+        compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+    }
 
     @Test fun defaultsOffAndPermissionLossDestroysExpandedState() {
         val optedIn = mutableStateOf(false)
