@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,9 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.espresso.Espresso.closeSoftKeyboard
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -85,20 +85,36 @@ class CompanionReminder107UiTest {
                     val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
                     timeField.performScrollTo().performTextReplacement(time.toString())
                     timeField.assertTextContains(time.toString(), substring = false)
-                    closeSoftKeyboard()
+                    // Atomic SetText does not require opening or closing Android's keyboard.
+                    // Deliver the explicit owner Save via the real button's semantic action,
+                    // rather than relying on touch coordinates inside two nested scrollables.
+                    compose.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
                     assertTrue(space.current())
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
-                    compose.onNodeWithText("Save reminder").performScrollTo().assertIsEnabled().performClick()
+                    val save = compose.onNodeWithText("Save reminder").assertIsEnabled()
+                    save.performSemanticsAction(SemanticsActions.OnClick) { click ->
+                        assertTrue("Enabled Save reminder semantic action must be handled", click())
+                    }
                     val failureMessages = listOf(
                         "Tasks changed elsewhere. Return to the list and reload.",
                         "Tasks could not be saved. Encrypted storage may be full or unavailable.",
                         "Choose an unambiguous future reminder time while Primary Space is unlocked.",
+                        "Discard unsaved changes?",
                     )
                     fun visibleFailure(): String? = failureMessages.firstOrNull { message ->
                         compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
                     }
-                    compose.waitUntil(10_000) {
-                        !space.current() || NovaTaskLibrary(space).read().tasks.isNotEmpty() || visibleFailure() != null
+                    try {
+                        compose.waitUntil(10_000) {
+                            !space.current() || NovaTaskLibrary(space).read().tasks.isNotEmpty() || visibleFailure() != null
+                        }
+                    } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                        throw AssertionError(
+                            "Save action handled but no durable task or failure; draft still visible=" +
+                                compose.onAllNodesWithTag("companion-reminder-draft").fetchSemanticsNodes().isNotEmpty() +
+                                "; saved status=" +
+                                compose.onAllNodesWithText("Reminder saved", substring = true).fetchSemanticsNodes().isNotEmpty() +
+                                "; current authority=" + space.current(), timeout)
                     }
                     assertTrue("Primary fixture authority must remain current after Save", space.current())
                     assertNull("The real task editor rejected Save", visibleFailure())
