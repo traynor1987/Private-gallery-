@@ -58,7 +58,7 @@ WAVE_SHOTS = {
     "themes-home-inner-rounded.png", "themes-inner.png", "wave-a-control-cover-swiped.png",
     "wave-a-control-inner-from-home.png", "wave-a-studio-inner-from-home.png",
 }
-WAVE_TIMINGS = {"cover_swipe_to_control_ms", "cover_control_debug_proportional_kib", "inner_tap_to_control_ms",
+WAVE_TIMINGS = {"cover_swipe_to_notification_ms", "cover_control_debug_proportional_kib", "inner_tap_to_control_ms",
                 "inner_apply_theme_ms"}
 FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ u\d+ uk[.]co[.]traynor[.]privategallery[.]hiddenprototype/[^\s}]+\}")
 
@@ -178,7 +178,9 @@ def focused_companion(root, receipt, classes, *, build=101):
 def verify_wave_a(wave, wave_classes=WAVE_CLASSES):
     exact_cases(set((wave / "test-selection.txt").read_text().splitlines()), wave_classes, "NovaOS systems focused groups")
     samples = dict(line.split("=", 1) for line in (wave / "wave-a-emulator-samples.txt").read_text().splitlines())
-    require(samples.keys() == WAVE_TIMINGS and all(re.fullmatch(r"[1-9][0-9]*", value) for value in samples.values()),
+    historical_timings = WAVE_TIMINGS - {"cover_swipe_to_notification_ms"} | {"cover_swipe_to_control_ms"}
+    require(samples.keys() in (WAVE_TIMINGS, historical_timings)
+            and all(re.fullmatch(r"[1-9][0-9]*", value) for value in samples.values()),
             "Missing Wave A timing or memory sample")
     pictures = {path.name for path in (wave / "screenshots").iterdir() if path.is_file()}
     require(WAVE_SHOTS <= pictures, "Missing Wave A device captures")

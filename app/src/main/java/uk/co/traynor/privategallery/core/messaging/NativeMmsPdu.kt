@@ -18,6 +18,7 @@ private const val TRANSACTION_ID = 0x98
 private const val SEND_REQUEST = 0x80
 private const val NOTIFICATION_INDICATION = 0x82
 private const val NOTIFICATION_RESPONSE = 0x83
+private const val ACKNOWLEDGE_INDICATION = 0x85
 private const val STATUS = 0x95
 private const val STATUS_RETRIEVED = 0x81
 private const val REPORT_ALLOWED = 0x91
@@ -33,17 +34,27 @@ private const val LENGTH_QUOTE = 0x1f
 internal const val MAX_NATIVE_MMS_PDU_BYTES = 4_194_304
 
 private val phoneNumber = Regex("\\+?[0-9]{1,20}")
-private val transactionToken = Regex("[A-Za-z0-9._~+-]{1,120}")
+internal val nativeMmsTransactionToken = Regex("[A-Za-z0-9._~+-]{1,120}")
 
 /** Immediate retrieval response contains only the carrier transaction identifier and status. */
 internal fun encodeNativeMmsRetrievedResponse(transactionId: String): ByteArray = ByteArrayOutputStream().apply {
-    require(transactionToken.matches(transactionId))
+    require(nativeMmsTransactionToken.matches(transactionId))
     write(MESSAGE_TYPE); write(NOTIFICATION_RESPONSE)
     write(TRANSACTION_ID); textString(transactionId)
     write(MMS_VERSION); write(VERSION_1_2)
     write(STATUS); write(STATUS_RETRIEVED)
     write(REPORT_ALLOWED); write(REPORT_NO)
 }.toByteArray()
+
+/** Deferred retrieval acknowledges the Retrieve.conf transaction, with reports declined. */
+internal fun encodeNativeMmsDeferredAcknowledgement(transactionId: String): ByteArray =
+    ByteArrayOutputStream().apply {
+        require(nativeMmsTransactionToken.matches(transactionId))
+        write(MESSAGE_TYPE); write(ACKNOWLEDGE_INDICATION)
+        write(TRANSACTION_ID); textString(transactionId)
+        write(MMS_VERSION); write(VERSION_1_2)
+        write(REPORT_ALLOWED); write(REPORT_NO)
+    }.toByteArray()
 
 internal enum class NativeMmsImageType(val mimeType: String, val extension: String) {
     JPEG("image/jpeg", "jpg"), PNG("image/png", "png"), GIF("image/gif", "gif");
@@ -68,7 +79,7 @@ internal fun encodeNativeMmsSendRequest(
     images: List<NativeMmsImage>,
     maximumPduBytes: Int,
 ): ByteArray {
-    require(transactionToken.matches(transactionId))
+    require(nativeMmsTransactionToken.matches(transactionId))
     require(recipients.size in 1..8 && recipients.all(phoneNumber::matches))
     require(recipients.distinct().size == recipients.size)
     require(images.size <= 8 && maximumPduBytes in 1..MAX_NATIVE_MMS_PDU_BYTES)
@@ -183,7 +194,7 @@ internal class NativeMmsNotice private constructor(
                 val reader = MmsPduReader(data)
                 require(reader.octet() == MESSAGE_TYPE && reader.octet() == NOTIFICATION_INDICATION)
                 require(reader.octet() == TRANSACTION_ID)
-                val transaction = reader.ascii(120).also { require(transactionToken.matches(it)) }
+                val transaction = reader.ascii(120).also { require(nativeMmsTransactionToken.matches(it)) }
                 require(reader.octet() == MMS_VERSION && reader.octet() in 0x90..0x93)
                 var location: URI? = null
                 var size: Long? = null

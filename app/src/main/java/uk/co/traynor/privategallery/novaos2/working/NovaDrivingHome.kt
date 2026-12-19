@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,6 +48,10 @@ import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.novaos2.working.*
 
 private enum class ParkedAction { EXIT, LOCATION, OPEN_APP, WHATS_UP }
+
+private data class DisplayRoadLimit(val mph: Int, val source: String)
+
+private data class RoadExtract(val centre: WorkingRoadPoint, val until: Long, val roads: List<WorkingRoad>)
 
 private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
 
@@ -68,7 +75,21 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
         if (result.isFailure) message = "Saved shortcuts unavailable."
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val location by workingLocation(true, permissionRevision, host.foregroundAllowed)
+    var roadLookup by remember { mutableStateOf(false) }
+    var speedBuddy by remember { mutableStateOf(false) }
+    var confirmRoadLookup by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                roadLookup = false
+                speedBuddy = false
+                confirmRoadLookup = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val location by workingLocation(true, permissionRevision, host.foregroundAllowed, roadLookup)
     val refreshClock by produceState(SystemClock.elapsedRealtime(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -84,6 +105,83 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     val motion = speed?.isMoving(now)
     val moving = motion == true
     val stopped = motion == false
+    val latestRoadFix = rememberUpdatedState(location.roadFix)
+    val buddyLimit by produceState<SpeedBuddyLimit?>(null, speedBuddy, foreground, lifecycle) {
+        value = null
+        if (!speedBuddy || !foreground) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                while (host.foregroundAllowed()) {
+                    value = withContext(Dispatchers.IO) { SpeedBuddyLiveLimit.read(context) }
+                    delay(1_000)
+                }
+            } finally {
+                value = null
+            }
+        }
+    }
+    val latestBuddyLimit = rememberUpdatedState(buddyLimit)
+    val roadExtract by produceState<RoadExtract?>(null, roadLookup, foreground, lifecycle) {
+        value = null
+        if (!roadLookup || !foreground) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                var nextRequest = 0L
+                var count = 0
+                var failureBackoff = 60_000L
+                while (count < 90) {
+                    val checkTime = SystemClock.elapsedRealtime()
+                    val fix = latestRoadFix.value?.takeIf { it.current(checkTime) }
+                    val current = value
+                    if (latestBuddyLimit.value?.isCurrent(checkTime) != true && fix != null && hasWorkingLocation(context) && host.foregroundAllowed() && checkTime >= nextRequest &&
+                        (current == null || fix.point.distanceFrom(current.centre) > 260 || checkTime >= current.until)) {
+                        val centre = fix.point.lookupCentre()
+                        nextRequest = checkTime + 30_000
+                        count++
+                        try {
+                            val roads = withContext(Dispatchers.IO) { fetchWorkingRoads(centre) }
+                            failureBackoff = 60_000L
+                            if (host.foregroundAllowed() && hasWorkingLocation(context)) {
+                                value = RoadExtract(centre, checkTime + 15 * 60_000, roads)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            nextRequest = checkTime + failureBackoff
+                            failureBackoff = (failureBackoff * 2).coerceAtMost(240_000L)
+                        }
+                    }
+                    delay(1_000)
+                }
+            } finally {
+                value = null
+            }
+        }
+    }
+    val candidateLimit = remember(now, roadLookup, speedBuddy, buddyLimit, foreground, location.roadFix, roadExtract) {
+        if (!foreground) return@remember null
+        if (speedBuddy) buddyLimit?.takeIf { it.isCurrent(now) }?.let {
+            return@remember DisplayRoadLimit(it.mph, "Speed Buddy")
+        }
+        val fix = location.roadFix?.takeIf { it.current(now) } ?: return@remember null
+        val extract = roadExtract?.takeIf { now < it.until && fix.point.distanceFrom(it.centre) <= 300 }
+            ?: return@remember null
+        if (roadLookup && foreground && hasWorkingLocation(context)) matchWorkingRoadLimit(fix, extract.roads)?.let { DisplayRoadLimit(it, "Map") } else null
+    }
+    var displayedLimit by remember(candidateLimit) { mutableStateOf<DisplayRoadLimit?>(null) }
+    LaunchedEffect(candidateLimit) {
+        if (candidateLimit != null) {
+            delay(3_000)
+            displayedLimit = candidateLimit
+        }
+    }
+    LaunchedEffect(foreground, stopped) {
+        if (!foreground) {
+            roadLookup = false
+            speedBuddy = false
+        }
+        if (!foreground || !stopped) confirmRoadLookup = false
+    }
     val media = remember(context) { ControlCentreMedia(context) }
     var playback by remember(media) { mutableStateOf<ControlPlayback?>(null) }
     LaunchedEffect(media, foreground) {
@@ -107,8 +205,10 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             parkedAction = action
         }
     }
-    fun leave() {
-        if (saving) return
+    fun leave(openAfterParking: LauncherApp? = null) {
+        val motion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+        if (saving || !host.foregroundAllowed() || motion == true ||
+            (openAfterParking != null && motion != false)) return
         saving = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -119,7 +219,13 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
             saving = false
             if (result.isFailure) message = "Could not close the shift’s driving session."
-            else if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) != true) onExit()
+            else if (host.foregroundAllowed()) {
+                val latestMotion = location.speed?.isMoving(SystemClock.elapsedRealtime())
+                if (latestMotion != true && (openAfterParking == null || latestMotion == false)) {
+                    onExit()
+                    openAfterParking?.let(::open)
+                }
+            }
         }
     }
     fun transport(action: ControlTransport) {
@@ -162,14 +268,26 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             val landscape = maxWidth >= 600.dp && maxHeight < 540.dp
             val compact = maxHeight < 630.dp
             val spacing = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
-            val overflows = maxHeight < (if (landscape) 330.dp else 540.dp) || LocalDensity.current.fontScale > 1.3f
+            val overflows = maxHeight < (if (landscape) 330.dp else 480.dp) || LocalDensity.current.fontScale > 1.3f
+            val needsLocation = location.status == WorkingLocationStatus.PERMISSION
+            val compactLocationAction = needsLocation && compact && !landscape
+            val canRequestLocation = foreground && !moving
+            val locationActionLabel = if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked"
             val instruments: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
                         modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
                 }
-                Surface(Modifier.fillMaxWidth().testTag("driving-speed"), shape = RoundedCornerShape(28.dp),
+                val speedCard = Modifier.fillMaxWidth().testTag("driving-speed")
+                val instrument = if (compactLocationAction) {
+                    speedCard.clickable(enabled = canRequestLocation, onClickLabel = locationActionLabel, role = Role.Button) {
+                        parked(ParkedAction.LOCATION)
+                    }
+                } else {
+                    speedCard
+                }
+                Surface(instrument, shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .45f))) {
                     Row(Modifier.novaPanel(shape = RoundedCornerShape(28.dp))
@@ -187,22 +305,40 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                                 location.status == WorkingLocationStatus.RECEIVING -> "Waiting for GPS speed"
                                 else -> location.status.description
                             }
-                            Text(speedLabel, style = MaterialTheme.typography.bodySmall)
+                            val displayedStatus = if (compactLocationAction && canRequestLocation) {
+                                locationActionLabel
+                            } else {
+                                speedLabel
+                            }
+                            Text(displayedStatus, style = MaterialTheme.typography.bodySmall)
                         }
-                        // Speed Buddy currently exposes a launch activity only. Never infer a limit from device speed.
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val limitControl = Modifier.clickable(enabled = stopped && foreground,
+                            onClickLabel = "Road limit sources", role = Role.Button) {
+                            if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
+                                confirmRoadLookup = true
+                            }
+                        }
+                        Column(limitControl.testTag("driving-road-limit"), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(Modifier.size(60.dp), shape = CircleShape, color = Color.White,
                                 contentColor = Color.Black, border = BorderStroke(6.dp, Color(0xffc31822))) {
-                                Box(contentAlignment = Alignment.Center) { Text("?", fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(displayedLimit?.mph?.toString() ?: "?", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
-                            Text("Limit unknown", style = MaterialTheme.typography.labelMedium)
+                            Text(when {
+                                displayedLimit != null -> "${displayedLimit?.source} · mph"
+                                candidateLimit != null -> "Limit changing"
+                                else -> "Limit unknown"
+                            }, style = MaterialTheme.typography.labelMedium)
+                            if (roadLookup) Text("© OpenStreetMap", style = MaterialTheme.typography.labelSmall)
+                            else if (stopped) Text("Limit sources", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-                if (location.status == WorkingLocationStatus.PERMISSION) {
-                    OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = foreground && !moving,
+                if (needsLocation && !compactLocationAction) {
+                    OutlinedButton({ parked(ParkedAction.LOCATION) }, enabled = canRequestLocation,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked")
+                        Text(locationActionLabel)
                     }
                 }
                 Surface(Modifier.fillMaxWidth().testTag("driving-youtube-music"), shape = RoundedCornerShape(20.dp),
@@ -236,7 +372,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                         row.forEach { slot ->
                             val app = targets[slot]
                             val allowedWhileMoving = app != null &&
-                                (slot.allowedInDriving(app.packageName) || slot.allowsDeliveryWhileMoving(app.packageName))
+                                slot.allowedInDriving(app.packageName)
                             val available = app != null && foreground && (allowedWhileMoving || stopped)
                             DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
                                 modifier = Modifier.weight(1f), compact = compact) {
@@ -301,9 +437,53 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             }
         }
     }
+    if (confirmRoadLookup && foreground && stopped) {
+        var enableBuddy by remember { mutableStateOf(speedBuddy) }
+        var enableMap by remember { mutableStateOf(roadLookup) }
+        AlertDialog(
+            onDismissRequest = { confirmRoadLookup = false },
+            title = { Text("Road limit sources") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(enableBuddy, { enableBuddy = it })
+                        Text("Read the current limit from Speed Buddy")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(enableMap, { enableMap = it })
+                        Text("Allow online map fallback")
+                    }
+                    Text("Speed Buddy shares the current limit from its active driving session. The map sends a rounded area to ovp.dresel.systems. Follow posted signs. Map data © OpenStreetMap contributors, ODbL.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (host.foregroundAllowed() && location.speed?.isMoving(SystemClock.elapsedRealtime()) == false) {
+                        speedBuddy = enableBuddy
+                        roadLookup = enableMap
+                    }
+                    confirmRoadLookup = false
+                }) { Text("Apply for this drive") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRoadLookup = false }) { Text("Cancel") } },
+        )
+    }
     parkedAction?.takeIf { foreground && !moving }?.let { action ->
+        val courier = requestedApp?.takeIf { app -> action == ParkedAction.OPEN_APP &&
+            WorkingShortcut.entries.any { slot -> slot.isCourier(app.packageName) } }
         AlertDialog(onDismissRequest = { parkedAction = null }, title = { Text("Parked?") },
-            text = { Text("Continue only after parking safely.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Continue only after parking safely.")
+                    if (courier != null && stopped) {
+                        Text("Leave Driving Mode to use your work apps during this stop. Your shift stays active.")
+                        OutlinedButton(enabled = !saving, onClick = {
+                            parkedAction = null
+                            leave(courier)
+                        }) { Text("Leave Driving Mode and open ${courier.label}") }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     parkedAction = null

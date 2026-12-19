@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -43,12 +46,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -72,7 +80,7 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherState
 import uk.co.traynor.privategallery.launcher.forLauncherApp
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopPlacement
 
-internal enum class NovaSystemId { THEMES, WORKING, CONTROL, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES }
+internal enum class NovaSystemId { DISCOVER, THEMES, WORKING, CONTROL, NOTIFICATIONS, LOCK, DESKTOP, HEALTH, PRIVACY, UTILITIES, ACCESS }
 
 private val systemPanels = setOf(
     Settings.Panel.ACTION_INTERNET_CONNECTIVITY, Settings.Panel.ACTION_VOLUME,
@@ -80,6 +88,7 @@ private val systemPanels = setOf(
     Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_PRIVACY_SETTINGS,
     Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, Settings.ACTION_ACCESSIBILITY_SETTINGS,
     Settings.ACTION_LOCATION_SOURCE_SETTINGS, Settings.ACTION_VPN_SETTINGS, Settings.ACTION_USAGE_ACCESS_SETTINGS,
+    Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
 )
 
 internal fun novaSystemSettingsIntent(context: Context, action: String): Intent? = when (action) {
@@ -154,6 +163,8 @@ internal class NovaSystemConfig(context: Context, key: String) {
 @Composable
 internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaSystemId?, host: NovaSystemHost) {
     val current = features.firstOrNull { it.id == selected }
+    var search by rememberSaveable { mutableStateOf("") }
+    val hubScroll = rememberLazyGridState()
     NovaSurfaceBarAppearance()
     Surface(Modifier.fillMaxSize().testTag("novaos2-panel")) {
         Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -171,22 +182,41 @@ internal fun NovaSystemsPanel(features: List<NovaSystemFeature>, selected: NovaS
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.widthIn(max = 1180.dp).fillMaxWidth().weight(1f)) {
                 if (current != null) current.content(host)
-                else NovaSystemsHub(features, host)
+                else NovaSystemsHub(features, host, search, { search = it }, hubScroll)
             }
         }
     }
 }
 
 @Composable
-private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHost) {
+private fun NovaSystemsHub(
+    features: List<NovaSystemFeature>,
+    host: NovaSystemHost,
+    search: String,
+    onSearch: (String) -> Unit,
+    scroll: LazyGridState,
+) {
     val packageName = LocalContext.current.packageName
-    val shortcuts = listOf(LauncherBuiltIn.WHATS_UP, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.TASKS)
-        .mapNotNull { route ->
+    val query = search.trim()
+    val shortcuts = listOf(
+        LauncherBuiltIn.WHATS_UP to "Captured conversations",
+        LauncherBuiltIn.SAFE_NOTIFICATIONS to "Guardian notification history",
+    ).plus(
+        LauncherBuiltIn.entries.mapNotNull { route ->
+            val description = route.coreApp?.let(novaCoreUtilityDescriptions::get) ?: return@mapNotNull null
+            route to description
+        },
+    ).filter { (route, description) ->
+        route.label.contains(query, ignoreCase = true) || description.contains(query, ignoreCase = true)
+    }
+        .mapNotNull { (route, description) ->
             val component = route.app(packageName).component
             host.apps.firstOrNull { it.component == component && host.decisions.forLauncherApp(it)?.canLaunch == true }
-                ?.let { app -> route to app }
+                ?.let { app -> Triple(route, app, description) }
         }
-    val grouped = features.groupBy { it.id.hubCategory() }
+    val grouped = features.filter { feature ->
+        feature.title.contains(query, ignoreCase = true) || feature.description.contains(query, ignoreCase = true)
+    }.groupBy { it.id.hubCategory() }
     val planned = listOf(
         NovaSystemId.HEALTH to "Health & Mind",
         NovaSystemId.LOCK to "Lock Screen Studio",
@@ -194,6 +224,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
     ).filterNot { (id, _) -> id in host.available }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(310.dp),
+        state = scroll,
         modifier = Modifier.fillMaxSize().testTag("novaos-systems-hub"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -212,6 +243,13 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
                 }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedTextField(value = search, onValueChange = { onSearch(it.take(100)) }, singleLine = true,
+                label = { Text("Search NovaOS features") }, modifier = Modifier.fillMaxWidth())
+        }
+        if (query.isNotEmpty() && grouped.isEmpty() && shortcuts.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("No matching features") }
+        }
         grouped.forEach { (category, entries) ->
             item(span = { GridItemSpan(maxLineSpan) }) { HubHeading(category) }
             items(entries, key = { it.id.name }) { feature ->
@@ -222,12 +260,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
         }
         if (shortcuts.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { HubHeading("Nova apps") }
-            items(shortcuts, key = { it.second.component }) { (route, app) ->
-                val description = when (route) {
-                    LauncherBuiltIn.WHATS_UP -> "Captured conversations"
-                    LauncherBuiltIn.SAFE_NOTIFICATIONS -> "Guardian notification history"
-                    else -> "Tasks and reminders"
-                }
+            items(shortcuts, key = { it.second.component }) { (route, app, description) ->
                 val icon = when (route) {
                     LauncherBuiltIn.WHATS_UP -> Icons.Default.Sms
                     LauncherBuiltIn.SAFE_NOTIFICATIONS -> Icons.Default.Security
@@ -236,7 +269,7 @@ private fun NovaSystemsHub(features: List<NovaSystemFeature>, host: NovaSystemHo
                 HubRow(route.label, description, icon, host.foregroundAllowed()) { host.launch(app) }
             }
         }
-        if (planned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (query.isEmpty() && planned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 HubHeading("Planned")
                 Text(planned.joinToString(" · ") { it.second }, style = MaterialTheme.typography.bodySmall,
@@ -273,19 +306,23 @@ private fun HubRow(title: String, description: String, icon: ImageVector, enable
 }
 
 private fun NovaSystemId.hubCategory(): String = when (this) {
+    NovaSystemId.DISCOVER -> "Discover"
     NovaSystemId.CONTROL, NovaSystemId.THEMES, NovaSystemId.DESKTOP, NovaSystemId.LOCK -> "Display and controls"
     NovaSystemId.WORKING, NovaSystemId.HEALTH -> "Work and wellbeing"
-    NovaSystemId.PRIVACY, NovaSystemId.UTILITIES -> "Privacy and tools"
+    NovaSystemId.NOTIFICATIONS, NovaSystemId.PRIVACY, NovaSystemId.UTILITIES, NovaSystemId.ACCESS -> "Privacy and tools"
 }
 
 private fun NovaSystemId.hubIcon(): ImageVector = when (this) {
+    NovaSystemId.DISCOVER -> Icons.Default.AutoAwesome
     NovaSystemId.CONTROL -> Icons.Default.Tune
+    NovaSystemId.NOTIFICATIONS -> Icons.Default.Notifications
     NovaSystemId.THEMES -> Icons.Default.Palette
     NovaSystemId.WORKING -> Icons.Default.Work
     NovaSystemId.DESKTOP -> Icons.Default.DesktopWindows
     NovaSystemId.LOCK -> Icons.Default.Lock
     NovaSystemId.HEALTH -> Icons.Default.FavoriteBorder
     NovaSystemId.PRIVACY -> Icons.Default.Security
+    NovaSystemId.ACCESS -> Icons.Default.Security
     NovaSystemId.UTILITIES -> Icons.Default.Settings
 }
 
@@ -314,7 +351,9 @@ internal fun NovaSystemSection(title: String, content: @Composable ColumnScope.(
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.novaPanel(shape = RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = if (uk.co.traynor.privategallery.ui.LocalNovaPremium.current)
+                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             content()
         }
     }

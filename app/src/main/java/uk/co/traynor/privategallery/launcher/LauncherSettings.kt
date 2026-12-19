@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.ui.NovaFeaturePanel
 import uk.co.traynor.privategallery.ui.novaPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -86,11 +87,13 @@ internal fun LauncherSettings(
     showNotificationBar: Boolean = true,
     onNotificationBarChange: (Boolean) -> Unit = {},
     onNovaSystems: (() -> Unit)? = null,
+    onPermissions: (() -> Unit)? = null,
     lensZoom: Float = 2f,
     onLensZoom: ((Float) -> Unit)? = null,
     armLens: (() -> Unit)? = null,
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
+    var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
     val tap = navigationHaptic()
 
     fun goBack() {
@@ -110,6 +113,11 @@ internal fun LauncherSettings(
                 if (category == null && onNovaSystems != null) item(key = "novaos2-systems") {
                     androidx.compose.material3.OutlinedButton(onClick = onNovaSystems, modifier = Modifier.fillMaxWidth()) {
                         Text("NovaOS systems")
+                    }
+                }
+                if (category == null && onPermissions != null) item(key = "novaos2-permissions") {
+                    OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth()) {
+                        Text("Permissions & Access")
                     }
                 }
                 when (category) {
@@ -164,6 +172,23 @@ internal fun LauncherSettings(
                             LauncherToggle("Separate Fold layouts", state.separateDisplays) {
                                 actions.save(state.copy(separateDisplays = it))
                             }
+                            if (!protectedBySanctuary) {
+                                Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Inner display setup", style = MaterialTheme.typography.titleMedium)
+                                    Text("Choose how to set up the unfolded Home.", style = MaterialTheme.typography.bodySmall)
+                                    FoldLayoutSetup.entries.forEach { setup ->
+                                        OutlinedButton(onClick = { foldSetup = setup }, modifier = Modifier.fillMaxWidth(),
+                                            enabled = state.setupInnerDisplay(setup) != null) {
+                                            Text(setup.label)
+                                        }
+                                    }
+                                    if (state.widgets.any { it.wide }) {
+                                        Text("Inner widgets are bound to their current layout. Edit the existing layout to keep them.",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                             LauncherToggle("Lock Home layout", state.homeOptions.layoutLocked) { locked ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(layoutLocked = locked)))
                             }
@@ -178,6 +203,16 @@ internal fun LauncherSettings(
                             }
                             OutlinedButton(onClick = onEdit, enabled = !state.homeOptions.layoutLocked) {
                                 Text("Edit Home pages, dock and widgets")
+                            }
+                            if (!protectedBySanctuary) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val inner = wide && state.separateDisplays
+                                        actions.addWidgetAt?.invoke(inner, state.layout(wide).startPage) ?: actions.addWidget(inner)
+                                    },
+                                    enabled = !state.homeOptions.layoutLocked,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Widget Centre") }
                             }
                             LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
                                 val appearance = state.appearance
@@ -210,7 +245,8 @@ internal fun LauncherSettings(
                     }
 
                     LauncherSettingsCategory.GESTURES -> item {
-                        LauncherOptions("Home gesture", LauncherGesture.entries, state.workspaceGesture, {
+                        LauncherOptions("Workspace shortcut gesture", listOf(LauncherGesture.NONE, LauncherGesture.DOUBLE_TAP),
+                            state.workspaceGesture.workspaceShortcutGesture(), {
                             actions.save(state.copy(workspaceGesture = it))
                         })
                         Text("Swipe down on a Home page or a Nova panel title for Nova Notification Centre. The top edge stays with Android.",
@@ -309,6 +345,22 @@ internal fun LauncherSettings(
             }
         }
     }
+    if (!protectedBySanctuary) foldSetup?.let { setup ->
+        GuardianAlertDialog(
+            onDismissRequest = { foldSetup = null },
+            title = { Text("Replace inner Home layout?") },
+            text = {
+                val dock = if (state.dockOptions.locked) "The locked inner dock is preserved." else "The inner dock is replaced."
+                Text("${setup.description} This replaces existing inner pages. $dock Add inner widgets through Edit Home.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.setupInnerDisplay(setup)?.let { if (actions.save(it)) foldSetup = null }
+                }, enabled = state.setupInnerDisplay(setup) != null) { Text(setup.label) }
+            },
+            dismissButton = { TextButton(onClick = { foldSetup = null }) { Text("Cancel") } },
+        )
+    }
     if (confirmDockReset && !protectedBySanctuary) {
         GuardianAlertDialog(
             onDismissRequest = { confirmDockReset = false },
@@ -327,12 +379,14 @@ internal fun LauncherSettings(
 
 @Composable
 private fun LauncherHomeRecovery() {
-    Text("Android Home recovery", style = MaterialTheme.typography.titleSmall)
-    Text(
-        "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    NovaFeaturePanel {
+        Text("Android Home recovery", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "If the launcher cannot open, pull down Android Quick Settings and choose Settings → Apps → Default apps → Home app → One UI Home.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private data class LauncherFolderEdit(val index: Int?, val value: LauncherItem.Folder?)
@@ -443,7 +497,8 @@ internal fun LauncherLayoutEditor(
                                 .testTag("launcher-home-preview-$index"),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, if (index == page) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.outlineVariant)) {
-                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize())
+                                LauncherPageThumbnail(geometry, state.appearance.wallpaper, Modifier.fillMaxSize()
+                                    .novaPanel(emphasis = index == page, shape = MaterialTheme.shapes.medium))
                             }
                             Text(if (index == layout.startPage) "Home" else "Page ${index + 1}", style = MaterialTheme.typography.labelMedium)
                         }
@@ -452,7 +507,8 @@ internal fun LauncherLayoutEditor(
                         onClick = { onEdit(layout.copy(pages = layout.pages + listOf(emptyList()))); onPage(layout.pages.size) },
                         modifier = Modifier.width(76.dp).height(110.dp).testTag("launcher-home-add-page"),
                     ) {
-                        Box(Modifier.fillMaxSize().padding(5.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().novaPanel(shape = MaterialTheme.shapes.medium).padding(5.dp),
+                            contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("+", style = MaterialTheme.typography.titleLarge)
                                 Text("Add page", style = MaterialTheme.typography.labelMedium)

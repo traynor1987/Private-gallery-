@@ -227,6 +227,20 @@ PY_CAPTURE
             bash scripts/run_launcher70_restart.sh
             python3 scripts/run_backup_restart62.py
             ;;
+        sms-role)
+            # Gradle uninstalls both debug packages after the broad instrumentation batches.
+            python3 -B scripts/novaos_security_shard_runtime.py install | tee "$out/sms-role-install.txt"
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME \
+                -p com.google.android.apps.nexuslauncher > "$out/sms-role-home.txt"
+            if ! stock_home_preflight; then
+                echo "Stock Home did not regain focus before the SMS role fixture" >&2
+                adb shell dumpsys window displays | awk '/mCurrentFocus=/ { print }' >> "$out/sms-role-home.txt"
+                return 1
+            fi
+            python3 -B scripts/novaos_security_sms_role.py "$out/sms-role"
+            ;;
         guardian)
             bash scripts/run_guardian_notification_pipeline93.sh
             adb shell wm size 1200x1800

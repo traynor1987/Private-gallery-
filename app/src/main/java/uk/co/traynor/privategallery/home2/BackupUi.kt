@@ -44,6 +44,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var saved by remember(owner){mutableStateOf(false)}
  var includeHealth by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
+ var restoreFavourite by remember(plan){mutableStateOf(false)}
+ var confirmLauncher by remember(owner){mutableStateOf(false)}
+ var confirmDesktop by remember(owner){mutableStateOf(false)}
+ var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
@@ -56,7 +60,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  val closeCallback by rememberUpdatedState(onClose)
  fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
- fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,block:suspend (BackupCoordinator)->String){
+ fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,block:suspend (BackupCoordinator)->String){
   val captured=active?:return;if(busy)return;busy=true;notice=null
   job=scope.launch {
    try{
@@ -65,7 +69,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
      Triple(message,captured.historySnapshot(),if(refreshStorage)runCatching{captured.storageBytes()}.getOrNull()else null)
     }
     ensureActive()
-    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false}}
+    var completed=false
+    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false;completed=true}}
+    if(completed)afterSuccess?.invoke()
    }
    catch(cancelled:CancellationException){throw cancelled}
    catch(_:Exception){
@@ -190,7 +196,6 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
       }
      }
      plan?.let{candidate->
-      var restoreFavourite by remember(candidate){mutableStateOf(false)}
       BackupSection("Restore preview"){
        BackupDetail("Media in this archive",backupSizeDisplay(candidate.bytes))
        BackupDetail("Created",backupDate(candidate.created))
@@ -217,17 +222,37 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Checkbox(restoreFavourite,{restoreFavourite=it},enabled=!busy)
         Text("Use the archived favourite collection only if this Space has none")
        }
-       Button(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
+       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher||candidate.includesDesktop) {
+        Button(enabled=!busy,onClick={confirmFull=true}){Text("Restore everything in this archive…")}
+       }
+       OutlinedButton(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
         operation(refreshStorage=true){captured->"Restored ${captured.restoreMedia(candidate,restoreFavourite)} media copies and their collections. Existing originals preserved."}
        }){Text("Add media and collections")}
        OutlinedButton(enabled=!busy&&candidate.apps>0,onClick={
         operation{captured->"Added ${captured.restoreApps(candidate)} app definitions with fresh identifiers. Sign in again when you open them; existing apps were preserved."}
        }){Text("Add saved app definitions")}
        OutlinedButton(enabled=!busy&&candidate.settings>0,onClick={confirmSettings=true}){Text("Replace supported settings…")}
+       if(candidate.includesDesktop) {
+        OutlinedButton(enabled=!busy,onClick={confirmDesktop=true}){Text("Restore Desktop layouts…")}
+       }
+       if(candidate.includesLauncher) {
+        OutlinedButton(enabled=!busy,onClick={confirmLauncher=true}){Text("Restore Nova Home layouts…")}
+        if(candidate.launcherWidgets.isNotEmpty()) {
+         var placementsExpanded by remember(candidate){mutableStateOf(false)}
+         TextButton(onClick={placementsExpanded=!placementsExpanded}) {
+          Text(if(placementsExpanded)"Hide saved widget placements" else "Show saved widget placements")
+         }
+         if(placementsExpanded) candidate.launcherWidgets.forEach { widget ->
+          val display=if(widget.inner)"Inner" else "Cover"
+          Text("$display · page ${widget.page+1} · ${widget.provider}"+
+           (widget.dimensions?.let{" · $it"}?: ""), style=MaterialTheme.typography.bodySmall)
+         }
+        }
+       }
       }
      }
      BackupOverviewDetails(history,storage)
-     if(coordinator.owner=="primary"){
+     if(coordinator.owner=="primary"&&!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
       BackupSection("Automatic local backup"){
        Text(if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text(
@@ -279,15 +304,57 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
    }
   }
+  if(confirmFull)PanicHomeAlertDialog(
+   onDismissRequest={confirmFull=false},
+   title={Text("Restore everything in this archive?")},
+   text={Text("Each included section is applied in order. Settings and Home or Desktop layouts replace the included values. Media is added as new copies at the end. If the restore stops, check the history and resume unfinished sections individually.")},
+   confirmButton={TextButton(onClick={
+    confirmFull=false
+    val candidate=plan?:return@TextButton
+    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null){captured->
+     val result=captured.restoreAll(candidate,restoreFavourite)
+     val remindersReady=!result.settingsRestored||captured.owner!="primary"||runCatching {
+      NovaReminders.syncTasks(captured.space,NovaTaskLibrary(captured.space).read().tasks)
+      NovaReminders.syncCalendar(captured.space,NovaCalendarLibrary(captured.space).read().events)
+     }.isSuccess
+     val summary="Restore verified. Added ${result.mediaCopies} media copies and ${result.appDefinitions} saved app definitions."
+     if(remindersReady)summary else "$summary Reopen Tasks and Calendar to restore their device reminders."
+    }
+   }){Text("Restore archive")}},
+   dismissButton={TextButton(onClick={confirmFull=false}){Text("Cancel")}},
+  )
+  if(confirmDesktop)PanicHomeAlertDialog(
+   onDismissRequest={confirmDesktop=false},
+   title={Text("Replace Desktop layouts?")},
+   text={Text("Restore Desktop presets, split panes, pins and shortcut positions from this archive. App access still follows your current permissions and protections.")},
+   confirmButton={TextButton(onClick={
+    confirmDesktop=false
+    val candidate=plan?:return@TextButton
+    operation{captured->captured.restoreDesktop(candidate);"Desktop layouts restored. Reopen Desktop to see them."}
+   }){Text("Restore Desktop layouts")}},
+   dismissButton={TextButton(onClick={confirmDesktop=false}){Text("Cancel")}},
+  )
+  if(confirmLauncher)PanicHomeAlertDialog(
+   onDismissRequest={confirmLauncher=false},
+   title={Text("Replace Nova Home layouts?")},
+   text={Text("Restore the cover and inner layouts, folders and portable appearance. Installed apps and current widget bindings keep their Android permissions. Add or rebind missing widgets from Widget Centre.")},
+   confirmButton={TextButton(onClick={
+    confirmLauncher=false
+    val candidate=plan?:return@TextButton
+    operation{captured->
+     captured.restoreLauncher(candidate)
+     "Nova Home layouts restored. Open Home to see both displays."
+    }
+   }){Text("Restore layouts")}},
+   dismissButton={TextButton(onClick={confirmLauncher=false}){Text("Cancel")}},
+  )
   if(confirmSettings)PanicHomeAlertDialog(
    onDismissRequest={confirmSettings=false},
    title={Text("Replace supported settings?")},
    text={
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
      Text("The archive replaces the included Home, wallpaper, navigation, notes and app data in this Space.")
-     if (owner.owner == EvidenceCatalog.Owner.PRIMARY) {
-      Text("Depending on the archive, this includes Notes, Tasks, Calendar and Clipboard. Android folder grants and external files stay on this device.")
-     }
+     Text("Depending on the archive, this includes Notes, Tasks, Calendar and eligible Clipboard items. Android folder grants and external files stay on this device.")
      Text("Media and authentication settings are preserved. This Space locks after the restore so each screen reloads the restored settings.")
     }
    },

@@ -48,6 +48,9 @@ internal class RecoverySetupLifecycle(private val persistence: RecoveryEnvelopeP
     @Volatile private var writeFailed = false
     private var installedRestore: Map<String, String>? = null
     val setupState: RecoverySetupState get() = snapshot().state
+    val pendingIdentity: String? get() = snapshot().let {
+        if (it.state == RecoverySetupState.PENDING_CONFIRMATION) it.values["pending_salt"] else null
+    }
     val isLegacyExisting: Boolean get() = snapshot().legacy
     val isPossessionVerified: Boolean get() = snapshot().let { it.state == RecoverySetupState.CONFIRMED && !it.unverifiedLegacy }
 

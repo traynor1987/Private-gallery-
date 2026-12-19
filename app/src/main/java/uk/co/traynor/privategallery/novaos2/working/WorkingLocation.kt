@@ -31,16 +31,19 @@ internal data class WorkingLocation(
     val status: WorkingLocationStatus,
     val speed: WorkingSpeed? = null,
     val displaySpeed: WorkingSpeed? = speed,
+    val roadFix: WorkingRoadFix? = null,
 )
 
 internal fun hasWorkingLocation(context: Context) =
     context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: () -> Boolean): State<WorkingLocation> {
+internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: () -> Boolean,
+                             shareRoadFix: Boolean = false): State<WorkingLocation> {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestAllowed = rememberUpdatedState(allowed)
+    val latestShareRoadFix = rememberUpdatedState(shareRoadFix)
     // Home can lose its top-resumed position on a Fold while Android still reports RESUMED.
     val foreground = allowed()
     return produceState(WorkingLocation(WorkingLocationStatus.OFF), active, foreground, permissionRevision, lifecycle) {
@@ -73,7 +76,7 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                         value = WorkingLocation(WorkingLocationStatus.WAITING, displaySpeed = lastDisplayable)
                         return
                     }
-                    // Coordinates never leave the callback. Only sensor measurements are retained.
+                    // Only the opt-in foreground map lookup can receive a fresh road position.
                     val measuredAt = TimeUnit.NANOSECONDS.toMillis(location.elapsedRealtimeNanos)
                     val now = SystemClock.elapsedRealtime()
                     if (measuredAt <= newestFix || measuredAt > now) return
@@ -88,7 +91,12 @@ internal fun workingLocation(active: Boolean, permissionRevision: Int, allowed: 
                     if (current != null) lastDisplayable = current
                     // A speedless fix invalidates parked-only authority immediately. The previous
                     // real reading stays on the display until its own freshness limit expires.
-                    value = WorkingLocation(WorkingLocationStatus.RECEIVING, current, lastDisplayable)
+                    val roadFix = if (latestShareRoadFix.value && location.hasBearing() && location.hasAccuracy() &&
+                        location.latitude in -90.0..90.0 && location.longitude in -180.0..180.0) {
+                        WorkingRoadFix(WorkingRoadPoint(location.latitude, location.longitude),
+                            location.accuracy, location.bearing, measuredAt).takeIf { it.current(now) }
+                    } else null
+                    value = WorkingLocation(WorkingLocationStatus.RECEIVING, current, lastDisplayable, roadFix)
                 }
 
                 override fun onProviderDisabled(provider: String) {

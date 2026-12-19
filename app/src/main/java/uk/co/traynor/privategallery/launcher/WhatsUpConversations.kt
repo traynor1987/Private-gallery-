@@ -242,7 +242,11 @@ private fun whatsUpEntry(
         if (copies.map { it.conversation }.distinct().size == copies.size) listOf(copies) else copies.map(::listOf)
     }.map { copies ->
         val message = copies.maxWith(compareBy<GuardianInboxRow>(::whatsUpProtection)
-            .thenBy { it.remainingMillis }.then(whatsUpMessageOrder))
+            .thenBy { it.remainingMillis }
+            // Prefer original account evidence among equally protected copies.
+            // The representative still brings its own assessment and consent state.
+            .thenBy { key.captureAccount != null && it.captureAccount == key.captureAccount }
+            .then(whatsUpMessageOrder))
         message.copy(whatsUpRead = copies.any { it.whatsUpRead || it.id in readIds })
     }.sortedWith(whatsUpMessageOrder)
     val newest = messages.last()

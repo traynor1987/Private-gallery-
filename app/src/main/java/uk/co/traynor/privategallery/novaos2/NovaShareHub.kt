@@ -35,14 +35,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
+import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
 import uk.co.traynor.privategallery.home2.NovaNote
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+import uk.co.traynor.privategallery.home2.NovaSnippet
 import uk.co.traynor.privategallery.home2.NovaTask
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
@@ -97,6 +100,7 @@ internal fun acceptedNovaShare(intent: Intent): String? {
 }
 
 private data class NovaExport(val uri: Uri, val text: String)
+private enum class ShareDestination { NOTES, TASKS, CLIPBOARD }
 
 @Composable
 internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> Unit, canUse: () -> Boolean) {
@@ -140,23 +144,30 @@ internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> U
         status = if (written) "Text saved in the selected document." else "Text write could not be completed."
     }
 
-    fun save(toNotes: Boolean) {
+    fun save(destination: ShareDestination) {
         if (!authorized() || working) return
         val body = parseNovaSharedText(text) ?: return
         val name = title.trim().ifBlank { novaShareTitle(body) }
-        if (name.isBlank() || (!toNotes && body.length > NOVA_SHARE_TASK_LIMIT)) return
+        if (name.isBlank() || (destination == ShareDestination.TASKS && body.length > NOVA_SHARE_TASK_LIMIT)) return
         working = true
         status = null
         scope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching { saveNovaSharedRecord(space, name, body, toNotes, canUse) }.getOrDefault(false)
+                    runCatching {
+                        when (destination) {
+                            ShareDestination.NOTES -> saveNovaSharedRecord(space, name, body, true, canUse)
+                            ShareDestination.TASKS -> saveNovaSharedRecord(space, name, body, false, canUse)
+                            ShareDestination.CLIPBOARD -> saveNovaSharedSnippet(space, name, body, canUse)
+                        }
+                    }.getOrDefault(false)
                 }
                 if (!authorized()) return@launch
                 status = when {
                     !saved -> "The destination could not be saved. Retry when it is available."
-                    toNotes -> "Saved to Nova Notes."
-                    else -> "Added to Nova Tasks."
+                    destination == ShareDestination.NOTES -> "Saved to Nova Notes."
+                    destination == ShareDestination.TASKS -> "Added to Nova Tasks."
+                    else -> "Saved as a sensitive snippet in Nova Clipboard."
                 }
                 if (saved) { text = ""; title = "" }
             } finally { working = false }
@@ -178,11 +189,13 @@ internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> U
                 label = { Text("Title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(text, { if (it.length <= NOVA_SHARE_TEXT_LIMIT) text = it }, enabled = !working,
                 label = { Text("Shared text") }, modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 10)
-            Button(onClick = { save(true) }, enabled = selectable != null && !working,
+            Button(onClick = { save(ShareDestination.NOTES) }, enabled = selectable != null && !working,
                 modifier = Modifier.fillMaxWidth()) { Text("Save to Nova Notes") }
-            OutlinedButton(onClick = { save(false) }, enabled = selectable != null && !working &&
+            OutlinedButton(onClick = { save(ShareDestination.TASKS) }, enabled = selectable != null && !working &&
                 text.length <= NOVA_SHARE_TASK_LIMIT, modifier = Modifier.fillMaxWidth()) { Text("Add to Nova Tasks") }
-            if (text.length > NOVA_SHARE_TASK_LIMIT) Text("Tasks accept up to 4,096 characters. Notes and Files can keep this longer text.")
+            if (text.length > NOVA_SHARE_TASK_LIMIT) Text("Tasks accept up to 4,096 characters.")
+            OutlinedButton(onClick = { save(ShareDestination.CLIPBOARD) }, enabled = selectable != null && !working,
+                modifier = Modifier.fillMaxWidth()) { Text("Save to Nova Clipboard as sensitive") }
             OutlinedButton(onClick = {
                 val body = selectable ?: return@OutlinedButton
                 if (!authorized() || working) return@OutlinedButton
@@ -206,6 +219,18 @@ internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> U
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+}
+
+internal fun saveNovaSharedSnippet(space: SpaceContext, title: String, text: String, canUse: () -> Boolean): Boolean {
+    if (space.spaceId != "primary" || !space.current() || !canUse()) return false
+    require(title.isNotBlank() && title.length <= NOVA_SHARE_TITLE_LIMIT && title.none(Char::isISOControl) &&
+        parseNovaSharedText(text) == text)
+    val now = Instant.now()
+    val library = NovaClipboardLibrary(space)
+    val before = library.read(now)
+    if (!space.current() || !canUse()) return false
+    val snippet = NovaSnippet(UUID.randomUUID().toString(), title, text, "", false, true, now)
+    return library.save(before, before.retention, before.snippets + snippet, now) != null
 }
 
 internal fun saveNovaSharedRecord(

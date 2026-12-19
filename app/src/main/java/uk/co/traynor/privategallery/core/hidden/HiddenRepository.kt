@@ -32,17 +32,46 @@ internal class HiddenRepository(context: Context, private val session: HiddenSes
     internal fun backupSnapshot():VaultIndexSnapshot = operation {op ->snapshot(op).let {it.copy(items=VaultPresentationStore(root,"hidden",op.key()).decorate(it.items),collections=VaultPresentationStore(root,"hidden",op.key()).decorateCollections(it.collections))}}
 
     /** Keeps all existing records. Batch media becomes visible through one authenticated metadata promotion. */
-    internal fun restorePortable(producer:uk.co.traynor.privategallery.core.backup.BackupMediaProducer,restoreFavourite:Boolean=false):Int = operation {op ->
-        val before=snapshot(op);val added=mutableListOf<VaultItem>();val ids=linkedMapOf<String,String>()
+    internal fun restorePortable(producer:uk.co.traynor.privategallery.core.backup.BackupMediaProducer,restoreFavourite:Boolean=false):Int =
+        restoreMedia(producer, restoreFavourite, recoveringEvidence = false)
+
+    internal fun recoverEvidenceOriginals(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
+        current: () -> Boolean): Int = restoreMedia(producer, restoreFavourite = false, recoveringEvidence = true, current = current)
+
+    private fun restoreMedia(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
+        restoreFavourite: Boolean, recoveringEvidence: Boolean, current: () -> Boolean = { true }): Int = operation {op ->
+        check(current())
+        val before=snapshot(op)
+        if (recoveringEvidence && !records.file("metadata", METADATA_ID).exists()) {
+            check(current())
+            save(before, op)
+        }
+        val added=mutableListOf<VaultItem>();val ids=linkedMapOf<String,String>()
         val staged=mutableListOf<File>();val promoted=mutableListOf<File>();var publicationAttempted=false
         try {
             val collections=producer.produce {source,input ->
-                checkCurrent(op);require(!ids.containsKey(source.id));require(before.items.size+added.size<10000)
-                val id=UUID.randomUUID().toString()
-                val payload=HiddenChunkStore.stage(root,id,input,op.key()){checkCurrent(op)};staged+=payload.file
+                checkCurrent(op)
+                check(current())
+                require(!ids.containsKey(source.id))
+                val id = if (recoveringEvidence) source.id else UUID.randomUUID().toString()
+                val existing = if (recoveringEvidence) before.items.firstOrNull { it.id == id } else null
+                if (existing != null) {
+                    uk.co.traynor.privategallery.core.backup.BackupMedia.verifyRecoveryIdentity(source, existing)
+                    readOriginalSource(existing, op, { !current() }) { _, input ->
+                        uk.co.traynor.privategallery.core.backup.BackupMedia.drainRecoveryOriginal(input)
+                    }
+                    ids[source.id] = id
+                    return@produce
+                }
+                require(before.items.size + added.size < 10000)
+                val payload=HiddenChunkStore.stage(root,id,input,op.key()){checkCurrent(op);check(current())};staged+=payload.file
                 uk.co.traynor.privategallery.core.backup.BackupMedia.verify(source,payload.size,payload.hash)
-                HiddenChunkStore.Reader(payload.file,id,payload.size,payload.hash,payload.nonce,op.key()){checkCurrent(op)}.use{it.verify()}
+                HiddenChunkStore.Reader(payload.file,id,payload.size,payload.hash,payload.nonce,op.key()){checkCurrent(op);check(current())}.use{it.verify()}
                 ids[source.id]=id;added+=source.copy(id=id,payloadNonce=payload.nonce)
+            }
+            if (recoveringEvidence) {
+                require(collections == null)
+                if (added.isEmpty()) return@operation 0
             }
             val merged=try{uk.co.traynor.privategallery.core.backup.BackupMedia.merge(before,added,ids,collections,restoreFavourite)}finally{collections?.fill(0)}
             require(merged.imageEdits.isEmpty()) {"Hidden uses edited media copies rather than a crop ledger"}
@@ -52,11 +81,14 @@ internal class HiddenRepository(context: Context, private val session: HiddenSes
             val metadata=try{records.stage("metadata",METADATA_ID,bytes,op.key())}finally{bytes.fill(0)};staged+=metadata
             added.forEachIndexed {i,item->
                 checkCurrent(op)
-                promoted+=records.file("media",item.id)
-                publishIfAllowed {session.commit(op){records.promote(staged[i],"media",item.id)}}
+                publishIfAllowed { session.commit(op) {
+                    check(current())
+                    records.promote(staged[i], "media", item.id)
+                    promoted += records.file("media", item.id)
+                } }
             }
             records.syncPromotions()
-            publishIfAllowed {session.commit(op){checkCurrent(op);publicationAttempted=true;records.promote(metadata,"metadata",METADATA_ID)}}
+            publishIfAllowed {session.commit(op){checkCurrent(op);check(current());publicationAttempted=true;records.promote(metadata,"metadata",METADATA_ID)}}
             records.syncPromotions();checkCurrent(op);added.size
         }finally {staged.forEach{it.delete()};if(!publicationAttempted)promoted.forEach{it.delete()}}
     }

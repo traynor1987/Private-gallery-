@@ -1,7 +1,7 @@
 name: NovaOS Build 105 focused Android acceptance
 on:
   push:
-    branches: [development/novaos-build105]
+    branches: [development/novaos-build105, development/novaos-build106, development/novaos-build106-followup]
     paths:
       - 'app/**'
       - 'gradle/**'
@@ -9,6 +9,7 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/scripts/**'
+      - '.github/workflows/novaos-build105-focused.yml'
       - 'scripts/run_novaos_build105_focused.sh'
       - 'scripts/verify_android17_device.sh'
       - 'scripts/verify_android17_sdk.py'
@@ -17,8 +18,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: novaos-build105-focused
-  cancel-in-progress: true
+  group: novaos-focused-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/development/novaos-build106' }}
 jobs:
   preview:
     if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push'
@@ -31,13 +32,14 @@ jobs:
         with: { ref: '${{ github.sha }}', persist-credentials: false }
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+      - name: Restore focused Gradle dependencies
+        id: gradle-dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: privacy1751-${{ runner.os }}-
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
       - name: Prepare pinned Android 17 preview inputs
         run: |
           bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
@@ -45,18 +47,27 @@ jobs:
           PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
           bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build105-focused/android17-sdk.json
-      - name: Build debug packages and run focused JVM tests
+      - name: Run early lint, build debug packages and run focused JVM tests
         run: |
           ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \
-            assembleDebug assembleDebugAndroidTest testDebugUnitTest \
+            lintDebug assembleDebug assembleDebugAndroidTest testDebugUnitTest \
             --tests '*IntelligenceCloudTest' --tests '*WhatsUpConversationsTest' \
             --tests '*Sanctuary*Test' --tests '*Guardian*PolicyTest' --tests '*WorkingStateTest' \
-            --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*StorageAssistantTest' \
+            --tests '*LauncherHomeCellsTest' --tests '*LauncherLibrary73Test' --tests '*LauncherWidgetBounds104Test' --tests '*NovaUtilitiesTest' --tests '*StorageAssistantTest' \
             --tests '*UpdateArchiveCacheTest' --tests '*HealthRecordsTest' --tests '*HealthArchivePolicyTest' --tests '*SmsComposeDraftTest' --tests '*CloudTeacherProtocolTest' \
-            --tests '*NativeSmsTest' --tests '*NativeMmsTest' \
-            --tests '*NativeMessagingRoleTest' --tests '*WhatsUpNativeDraftTest' --tests '*WhatsUpProofHandoffTest' \
+            --tests '*NativeSmsTest' --tests '*NativeMmsTest' --tests '*DesktopLayoutTest' --tests '*LauncherAppLockRulesTest' \
+            --tests '*NativeMessagingRoleTest' --tests '*WhatsUpNativeDraftTest' --tests '*WhatsUpProofHandoffTest' --tests '*NovaLockScreenStudioTest' --tests '*NovaPrivacyDashboardTest' \
+            --tests '*LauncherLayout70Test' --tests '*WorkingRoadLimitTest' --tests '*BriefingWeatherTest' --tests '*DiscoverRoadmapTest' \
             -Pandroid.enableAdditionalTestOutput=true -PnovaosBuild102Preview=true \
             -Pkotlin.incremental=false --no-daemon --console=plain
+      - name: Save focused Gradle dependencies
+        if: steps.gradle-dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: ${{ steps.gradle-dependencies.outputs.cache-primary-key }}
       - name: Prepare Android 17 emulator
         run: |
           sudo chmod 666 /dev/kvm
@@ -97,3 +108,109 @@ jobs:
           path: |
             app/build/build105-focused/
             app/build/test-results/testDebugUnitTest/TEST-*.xml
+            app/build/reports/lint-results-debug.*
+  release-preview:
+    if: github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' && github.ref == 'refs/heads/development/novaos-build106'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Restore focused Gradle dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 release-variant inputs
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh --release-preview
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/build106-release-preview/android17-sdk.json
+      - name: Lint release and assemble an unsigned developer APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          evidence="$GITHUB_WORKSPACE/app/build/build106-release-preview"
+          source_dir="$RUNNER_TEMP/novaos106-release-preview"
+          git worktree add --detach "$source_dir" "$GITHUB_SHA"
+          trap 'git worktree remove --force "$source_dir"' EXIT
+          git rev-parse HEAD 'HEAD^{tree}' > "$evidence/git-source.txt"
+          {
+            printf 'runner image: %s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+            printf 'available CPUs: %s\n' "$(nproc)"
+            awk '/^MemTotal:/ { print "runner " $0 }' /proc/meminfo
+            java -version
+          } > "$evidence/release-runner.txt" 2>&1
+          # The production signer guard remains intact in the tracked source.
+          python3 -B - "$source_dir/app/build.gradle.kts" <<'PY'
+          SIGNER_ASSERTION = b'''  tasks.configureEach {
+              if (name.contains("release", ignoreCase = true)) {
+                doFirst {
+                  check(releaseSigningConfigured) {
+                    "Release builds require the permanent Private Gallery signing credentials. Refusing a debug-signed release."
+                  }
+                }
+              }
+            }
+          '''
+          from pathlib import Path
+          import sys
+
+          gradle = Path(sys.argv[1])
+          original = gradle.read_bytes()
+          if original.count(SIGNER_ASSERTION) != 1:
+              raise SystemExit("Reviewed release signer assertion differs")
+          gradle.write_bytes(original.replace(SIGNER_ASSERTION, b""))
+          PY
+          (
+            cd "$source_dir"
+            retain_reports() {
+              if compgen -G "app/build/reports/lint-results-release.*" > /dev/null; then
+                cp app/build/reports/lint-results-release.* "$evidence/"
+              fi
+              if [[ -d build/reports/profile ]]; then
+                cp -R build/reports/profile "$evidence/gradle-profile"
+              fi
+            }
+            trap retain_reports EXIT
+            ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" lintRelease assembleRelease --profile --no-daemon --console=plain
+            apk=app/build/outputs/apk/release/app-release-unsigned.apk
+            sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
+            "$sdk_tools/aapt" dump badging "$apk" > "$evidence/apk-badging.txt"
+            grep -Fq "package: name='uk.co.traynor.privategallery' versionCode='106' versionName='2.5.0'" "$evidence/apk-badging.txt"
+            grep -Fxq "sdkVersion:'37'" "$evidence/apk-badging.txt"
+            grep -Fxq "targetSdkVersion:'37'" "$evidence/apk-badging.txt"
+            if grep -q '^application-debuggable' "$evidence/apk-badging.txt"; then exit 1; fi
+            python3 -B - "$apk" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          from zipfile import ZipFile
+
+          path = Path(sys.argv[1])
+          with ZipFile(path) as apk, path.open("rb") as stream:
+              names = apk.namelist()
+              if len(names) != len(set(names)) or not {"AndroidManifest.xml", "classes.dex"} <= set(names):
+                  raise SystemExit("Invalid release APK")
+              if any(re.fullmatch(r"META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)", name, re.I) for name in names):
+                  raise SystemExit("Release preview contains a JAR signature")
+              stream.seek(apk.start_dir - 16)
+              if stream.read(16) == b"APK Sig Block 42":
+                  raise SystemExit("Release preview contains an APK signature")
+          PY
+            cp "$apk" "$evidence/"
+            (cd "$evidence" && sha256sum app-release-unsigned.apk > unsigned-apk.sha256)
+          )
+      - name: Retain developer release lint and unsigned preview
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build106-unsigned-developer-preview
+          if-no-files-found: warn
+          path: app/build/build106-release-preview/

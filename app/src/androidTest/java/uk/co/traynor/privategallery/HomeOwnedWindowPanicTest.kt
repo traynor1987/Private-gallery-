@@ -461,6 +461,14 @@ class HomeOwnedWindowPanicTest {
                 if(pickerGrace)timeout(uk.co.traynor.privategallery.core.security.AutoLockTimeout.MINUTES_5)
                 owner.key=key;owner.session.unlock()
                 if(hidden){owner.hidden.select();assertTrue(owner.hidden.session.complete(owner.hidden.session.beginAuthentication(),ByteArray(32){79}));owner.hidden.authenticated=true}else owner.hidden.leave()
+                val fixtureAccess=if(hidden)uk.co.traynor.privategallery.core.evidence.EvidenceAccess.hidden(activity, owner.hidden.session){true}
+                else uk.co.traynor.privategallery.core.evidence.EvidenceAccess.primary(activity,key,{owner.key},{true},{key.copyOf()},owner)
+                fixtureAccess.use { access ->
+                    uk.co.traynor.privategallery.core.home2.SpaceContext(activity,access).use { space ->
+                        check(uk.co.traynor.privategallery.home2.PrivateWorkspacePreference(space).save(
+                            uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance(uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout.LEGACY)))
+                    }
+                }
                 state<Route>("route").value=Route.VAULT;activity.privacySettingsChanged();activity.returnPrivateHome()
             }
             compose.onNodeWithTag("preview-home").assertIsDisplayed()

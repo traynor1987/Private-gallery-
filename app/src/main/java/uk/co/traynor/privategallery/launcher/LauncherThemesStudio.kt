@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,10 +133,10 @@ internal fun LauncherThemesStudio(
             Text(if (showSystemAppearance) "Hide system appearance" else "System appearance")
         }
         if (showSystemAppearance) uk.co.traynor.privategallery.ui.NovaAppearanceSettings()
-        LauncherOptions("Appearance preset", LauncherLook.entries, draft.studio.look, {
+        LauncherThemeGallery(draft, previewApps) {
             draft = it.preset(draft)
             notice = null
-        })
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!inner, onClick = { previewSelection = false }, label = { Text("Cover preview") })
             FilterChip(inner, onClick = { previewSelection = true }, label = { Text("Inner preview") })
@@ -150,6 +155,12 @@ internal fun LauncherThemesStudio(
         notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
     val editor: @Composable () -> Unit = {
+        LauncherOptions("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
+            draft = draft.copy(christmasPalette = it)
+        })
+        if (draft.christmasPalette != LauncherChristmasPalette.OFF) {
+            LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.snowfall, { draft = draft.copy(snowfall = it) })
+        }
         LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
         if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
             Text("Android wallpaper settings")
@@ -257,6 +268,49 @@ internal fun LauncherThemesStudio(
 }
 
 @Composable
+private fun LauncherThemeGallery(
+    draft: LauncherAppearance,
+    previewApps: List<LauncherApp>,
+    onChoose: (LauncherLook) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Text("Appearance presets", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (look in LauncherLook.entries) {
+            val selected = look == draft.studio.look
+            val preset = look.preset(draft)
+            Surface(
+                modifier = Modifier.weight(1f).testTag("theme-gallery-${look.name}")
+                    .selectable(selected, role = Role.RadioButton, onClick = { onChoose(look) }),
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
+                border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+            ) {
+                Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(12.dp))) {
+                        val background = when (preset.wallpaper) {
+                            LauncherWallpaper.OCEAN -> "Aurora"
+                            LauncherWallpaper.PLUM -> "Dusk"
+                            else -> "Midnight"
+                        }
+                        WallpaperSurface(Wallpaper(builtin = background), context.filesDir, Modifier.matchParentSize())
+                        LauncherStudioTheme(preset) {
+                            Row(Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                previewApps.take(2).forEach { app -> LauncherArtworkIcon(app, preset, Modifier.size(19.dp)) }
+                            }
+                        }
+                    }
+                    Text(look.label, Modifier.padding(horizontal = 2.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeHour(title: String, hour: Int, excluded: Int, onChoose: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     fun label(value: Int) = "%02d:00".format(Locale.getDefault(), value)
@@ -308,7 +362,9 @@ private fun LauncherThemePreview(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.then(if (inner) Modifier else Modifier.widthIn(max = 350.dp))
                 .fillMaxWidth().clip(shape).testTag(if (inner) "theme-preview-inner" else "theme-preview-cover")) {
-                if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
+                if (appearance.christmasPalette != LauncherChristmasPalette.OFF) {
+                    LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
+                } else if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
                 else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LauncherThemeClock(appearance, compact = true)
@@ -333,7 +389,8 @@ private fun LauncherThemePreview(
                     Surface(
                         Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(if (floating) .87f else 1f),
                         color = when (appearance.dock) {
-                            LauncherDock.GLASS -> Color.White.copy(alpha = .19f)
+                            LauncherDock.GLASS -> if (appearance.christmasPalette != LauncherChristmasPalette.OFF) ChristmasFrost
+                                else Color.White.copy(alpha = .19f)
                             LauncherDock.SOLID -> Color(0xFF273550)
                             LauncherDock.TRANSPARENT, LauncherDock.HIDDEN -> Color.Transparent
                         },
@@ -356,7 +413,7 @@ private fun LauncherThemePreview(
                             if (folder.labels) Text(folder.mode.label, color = Color.White, style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    if (selectedWallpaper == null) Text("Home will use the Android wallpaper", color = Color.White,
+                    if (selectedWallpaper == null && appearance.christmasPalette == LauncherChristmasPalette.OFF) Text("Home will use the Android wallpaper", color = Color.White,
                         style = MaterialTheme.typography.labelSmall)
                 }
             }

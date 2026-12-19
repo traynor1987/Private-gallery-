@@ -26,9 +26,18 @@ internal sealed interface NativeMmsProjection {
 internal class NativeMmsProjectionReceipt internal constructor(
     val providerRowId: Long,
     val subscriptionId: Int,
-    private val immediateResponseId: String?,
+    private val stagedKey: String,
+    private val noticeTransactionId: String,
+    private val noticeLocation: String,
+    private val retrieveTransactionId: String?,
+    private val reviewedRetrieval: Boolean,
 ) {
-    fun prepareImmediateCarrierResponse(): ByteArray? = immediateResponseId?.let(::encodeNativeMmsRetrievedResponse)
+    fun matchesNotice(key: String, notice: NativeMmsNotice): Boolean = key == stagedKey &&
+        notice.transactionId == noticeTransactionId && notice.contentLocation.toASCIIString() == noticeLocation
+
+    fun prepareCarrierResponse(): ByteArray? =
+        if (reviewedRetrieval) retrieveTransactionId?.let(::encodeNativeMmsDeferredAcknowledgement)
+        else encodeNativeMmsRetrievedResponse(noticeTransactionId)
     override fun toString() = "NativeMmsProjectionReceipt(redacted)"
 }
 
@@ -52,7 +61,8 @@ internal fun projectNativeMms(
 ): NativeMmsProjection = synchronized(projectionLock) {
     fun verified(rowId: Long): NativeMmsProjection {
         if (!provider.sameBody(rowId, plan, NativeMmsProjectionBox.INBOX) || !canPublish()) return NativeMmsProjection.Held
-        return NativeMmsProjection.Published(NativeMmsProjectionReceipt(rowId, plan.subscriptionId, plan.immediateResponseId))
+        return NativeMmsProjection.Published(NativeMmsProjectionReceipt(rowId, plan.subscriptionId,
+            plan.stagedKey, plan.noticeTransactionId, plan.noticeLocation, plan.retrieveTransactionId, plan.reviewedRetrieval))
     }
 
     check(canPublish())

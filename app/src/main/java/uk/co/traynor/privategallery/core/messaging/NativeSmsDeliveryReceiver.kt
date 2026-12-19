@@ -13,7 +13,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Android default-role delivery entry. The component remains unregistered during transport verification. */
+/** Android default-role delivery entry. The component is enabled only for the Android role chooser. */
 class NativeSmsDeliveryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
@@ -27,7 +27,10 @@ class NativeSmsDeliveryReceiver : BroadcastReceiver() {
             worker.execute {
                 try {
                     val inserted = NativeSms(app).persistDelivery(delivery, receivedAt) { protectedAndCurrent(app) }
-                    if (inserted != null) pending.resultCode = Activity.RESULT_OK
+                    if (inserted != null) {
+                        pending.resultCode = Activity.RESULT_OK
+                        notifyNativeMessage(app)
+                    }
                 } catch (_: Exception) {
                     // Return the failure result when the Android inbox could not retain the delivery.
                 } finally { pending.finish() }

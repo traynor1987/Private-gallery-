@@ -67,6 +67,49 @@ internal class NativeMmsCarrier(context: Context) {
         }
     }
 
+    fun sendVerifiedResponse(
+        noticeKey: String,
+        retainedKey: String,
+        projection: NativeMmsProjectionReceipt,
+        notices: NativeMmsNoticeJournal,
+        receipt: PendingIntent,
+        stillApproved: () -> Boolean,
+    ): NativeMmsStaging.Lease? {
+        val allowed = {
+            canTransfer(Manifest.permission.SEND_SMS) &&
+                app.checkSelfPermission(Manifest.permission.RECEIVE_MMS) == PackageManager.PERMISSION_GRANTED &&
+                stillApproved()
+        }
+        val subscriptionId = projection.subscriptionId
+        val (manager, maximum) = carrier(subscriptionId, receipt, allowed)
+        val notice = notices.responseNotice(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed)
+            ?: return null
+        val destination = nativeMmsAcknowledgementDestination(notice,
+            manager.carrierConfigValues.getBoolean(SmsManager.MMS_CONFIG_NOTIFY_WAP_MMSC_ENABLED, false))
+        val pdu = projection.prepareCarrierResponse() ?: return null
+        val lease = try {
+            require(pdu.size <= maximum)
+            NativeMmsStaging.send(app, pdu, allowed)
+        } catch (failure: Exception) {
+            pdu.fill(0)
+            throw failure
+        }
+        return try {
+            checkActiveSubscription(subscriptionId)
+            if (!notices.markResponseDispatch(noticeKey, retainedKey, projection, mmsNoticeClock(app), allowed)) {
+                lease.close()
+                return null
+            }
+            check(allowed())
+            // Use the chosen SIM's MMSC unless its carrier enables replies to the verified WAP location.
+            manager.sendMultimediaMessage(app, lease.uri, destination, null, receipt)
+            lease
+        } catch (failure: Exception) {
+            lease.close()
+            throw failure
+        }
+    }
+
     fun requestCarrierDownload(
         claim: NativeMmsNoticeClaim,
         notices: NativeMmsNoticeJournal,
@@ -132,3 +175,6 @@ internal class NativeMmsCarrier(context: Context) {
         }
     }
 }
+
+internal fun nativeMmsAcknowledgementDestination(notice: NativeMmsNotice, replyToWapLocation: Boolean): String? =
+    notice.contentLocation.toASCIIString().takeIf { replyToWapLocation }

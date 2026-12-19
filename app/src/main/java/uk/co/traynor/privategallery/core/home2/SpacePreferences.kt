@@ -161,6 +161,8 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
     values["wallpaper-applied-v1"]?.let{safe["wallpaper-applied-v1"]=it}
     values["native-theme-bridged"]?.let{safe["native-theme-bridged"]=it}
    }
+   uk.co.traynor.privategallery.core.backup.BackupPolicy.WORKSPACE_PREFERENCES ->
+    listOf("layout","tone").forEach{key->values[key]?.let{safe[key]=it}}
    "nova_widgets_v1"->{
     listOf("reduced","clock:$spaceId").forEach{key->values[key]?.let{safe[key]=it}}
     values["layout:$spaceId"]?.let{raw->
@@ -170,7 +172,7 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
    "nova_mind_v1"->listOf(spaceId,"preferred").forEach{key->values[key]?.let{safe[key]=it}}
    "nova_shell_v1"->listOf("displayDim","reverse","gestures","edge","left","edgePosition","favourites:$spaceId").forEach{key->values[key]?.let{safe[key]=it}}
    in uk.co.traynor.privategallery.core.home2.NovaCoreAppBackup.namespaces ->
-    safe.putAll(uk.co.traynor.privategallery.core.home2.NovaCoreAppBackup.portableAt(name,values,spaceId,java.time.Instant.now()))
+    safe.putAll(uk.co.traynor.privategallery.core.home2.NovaCoreAppBackup.portableAt(name,values,spaceId,java.time.Instant.now(),includeSensitiveClipboard=restore))
    else->values.forEach{(key,value)->require(!Regex("(?i)(secret|pin|password|token|credential|cookie|api.?key)").containsMatchIn(key)){"Sensitive app setting is not eligible"};safe[key]=copy(value)}
   }
   if(!restore)uk.co.traynor.privategallery.core.backup.PortablePreferenceSchema.validate(name,safe,spaceId)

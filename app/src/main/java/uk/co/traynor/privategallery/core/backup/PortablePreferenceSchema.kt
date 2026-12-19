@@ -14,6 +14,11 @@ internal object PortablePreferenceSchema {
   fun text(key:String,action:(String)->Unit){values[key]?.let{require(it is String);action(it)}}
   fun floating(key:String,min:Float,max:Float){values[key]?.let{require(it is Float&&it.isFinite()&&it in min..max)}}
   when(name){
+   BackupPolicy.WORKSPACE_PREFERENCES -> {
+    keys("layout", "tone")
+    text("layout"){value->require(uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout.entries.any { it.name == value })}
+    text("tone"){value->require(uk.co.traynor.privategallery.home2.PrivateWorkspaceTone.entries.any { it.name == value })}
+   }
    "nova_preview_v1"->{
     keys("state","wallpaper-applied-v1","native-theme-bridged");boolean("native-theme-bridged")
     text("wallpaper-applied-v1"){wallpaper(JSONObject(it))}

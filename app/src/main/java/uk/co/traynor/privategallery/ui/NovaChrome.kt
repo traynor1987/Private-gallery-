@@ -29,16 +29,17 @@ import uk.co.traynor.privategallery.core.home.HomeLayout
  onLock:(()->Unit)?=null,onPanic:(()->Unit)?=null,actions:@Composable RowScope.()->Unit={},
 ) {
  val tap=navigationHaptic()
+ val modern=uk.co.traynor.privategallery.home2.LocalWorkspaceNavigation.current
  Surface(color=MaterialTheme.colorScheme.surface.copy(alpha=.96f),tonalElevation=0.dp) {
   Row(Modifier.fillMaxWidth().novaPanel(base=MaterialTheme.colorScheme.surface).heightIn(min=60.dp).testTag("nova-app-header").padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
    if(onBack!=null)IconButton(onClick={tap();onBack()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back")}
-   if(onHome!=null)IconButton(onClick={tap();onHome()}){Icon(Icons.Default.Home,"Nova Home")}
+   if(onHome!=null && !modern)IconButton(onClick={tap();onHome()}){Icon(Icons.Default.Home,"Nova Home")}
    Column(Modifier.weight(1f).padding(horizontal=8.dp,vertical=8.dp)) {
     Text(title,style=if(title.length>16)MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
     if(space!=null)Text(space,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
    }
    actions()
-   if(onLock!=null)IconButton(onClick=onLock){Icon(Icons.Default.Lock,"Lock Space")}
+   if(onLock!=null && !modern)IconButton(onClick=onLock){Icon(Icons.Default.Lock,"Lock Space")}
    if(onPanic!=null)IconButton(onClick=onPanic){Icon(Icons.Default.PowerSettingsNew,"Panic Exit",tint=MaterialTheme.colorScheme.primary)}
   }
  }

@@ -9,19 +9,25 @@ import android.database.MatrixCursor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import java.io.File
@@ -40,15 +46,23 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.ui.AppTheme
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+import uk.co.traynor.privategallery.core.home2.NovaCoreApp
+import uk.co.traynor.privategallery.home2.IntegratedHome
+import uk.co.traynor.privategallery.home2.NovaCalendarScreen
+import uk.co.traynor.privategallery.home2.NovaTasksScreen
+import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 import uk.co.traynor.privategallery.home2.NovaFile
 import uk.co.traynor.privategallery.home2.androidCalendarRows
 import uk.co.traynor.privategallery.home2.calendarDayWindow
 import uk.co.traynor.privategallery.home2.novaFileShareIntent
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
+import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
+import uk.co.traynor.privategallery.core.guardian.GuardianAlertLockScreen
+import uk.co.traynor.privategallery.launcher.allowsGuardianAlertBody
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
-import uk.co.traynor.privategallery.ui.PrivateGalleryTheme
 
 class NovaUtilitiesApi37Test {
     private val compose = createAndroidComposeRule<ComponentActivity>()
@@ -57,13 +71,67 @@ class NovaUtilitiesApi37Test {
         if (method.startsWith("inner")) 820 to 920 else 375 to 850
     }).around(compose)
 
+    @Test fun privateIntelligenceEntryCarriesOnlyTheSelectedTab() {
+        val context = compose.activity
+        val conversation = uk.co.traynor.privategallery.intelligence.IntelligenceConversation()
+        for (tab in uk.co.traynor.privategallery.intelligence.IntelligenceTab.entries) {
+            val request = uk.co.traynor.privategallery.privateIntelligenceEntryIntent(context, tab)
+            assertNull(request.extras)
+            assertNull(request.data)
+            assertEquals(tab, uk.co.traynor.privategallery.intelligenceTabForLauncherAction(request.action))
+            val reopened = uk.co.traynor.privategallery.intelligence.IntelligenceConversation(tab)
+            assertEquals(tab, reopened.selectedTab)
+            assertTrue(reopened.history.value.isEmpty())
+        }
+        assertNull(uk.co.traynor.privategallery.intelligenceTabForLauncherAction("uk.co.traynor.privategallery.action.OPEN_INTELLIGENCE.UNKNOWN"))
+        assertEquals(uk.co.traynor.privategallery.intelligence.IntelligenceTab.BRIEFING, conversation.selectedTab)
+    }
+
+    @Test fun updateWelcomeRequiresTheExactInstalledTarget() {
+        val policy = uk.co.traynor.privategallery.core.update.UpdateInstallPolicy
+        assertFalse(policy.confirmedWelcome(0, 106))
+        assertFalse(policy.confirmedWelcome(106, 105))
+        assertFalse(policy.confirmedWelcome(106, 107))
+        assertTrue(policy.confirmedWelcome(106, 106))
+    }
+
+    @Test fun senderOnlyGuardianAlertsCannotCarryMessageBodies() {
+        assertFalse(GuardianAlertLockScreen.SENDER.allowsGuardianAlertBody())
+        assertTrue(GuardianAlertLockScreen.HIDDEN.allowsGuardianAlertBody())
+        assertTrue(GuardianAlertLockScreen.FOLLOW.allowsGuardianAlertBody())
+    }
+
+    @Test fun coverModernWorkspaceUsesItsChosenToneForInheritedTextAndIcons() {
+        val workspace = uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance(
+            tone = uk.co.traynor.privategallery.home2.PrivateWorkspaceTone.LIGHT,
+        )
+        var correctContrast = false
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.White,
+            ) {
+                uk.co.traynor.privategallery.home2.PrivateWorkspaceTheme(workspace) {
+                    val foreground = androidx.compose.material3.LocalContentColor.current
+                    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+                    androidx.compose.runtime.SideEffect {
+                        correctContrast = foreground == scheme.onSurface &&
+                            (scheme.surface.luminance() + 0.05) / (foreground.luminance() + 0.05) >= 4.5
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { assertTrue("Light workspace must replace inherited white text and icons", correctContrast) }
+    }
+
     @Test fun coverUtilityCardsDispatchExistingEntry() {
         val opened = mutableListOf<String>()
-        showUtilities(false, opened)
-        compose.onNodeWithText("Notebooks, checklists and private notes").assertIsDisplayed()
-        compose.onNodeWithText("Nova Notes").assertIsDisplayed().performClick()
+        var premium by mutableStateOf(true)
+        showUtilities(false, opened, premium = { premium })
+        captureNovaSystem("utilities-premium-cover")
+        compose.onNodeWithText("Nova Notes").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("Nova Notes"), opened) }
-        captureNovaSystem("utilities-cover")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("utilities-classic-cover")
     }
 
     @Test fun coverStorageQuestionsUseLocalEvidenceBeforeAnyCloudReview() =
@@ -84,23 +152,32 @@ class NovaUtilitiesApi37Test {
         try {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 27 } }, gate).use { lease ->
                 SpaceContext(isolated, lease).use { space ->
-                    compose.setContent { PrivateGalleryTheme(theme, useSystemAppearanceMode = false) {
+                    var premium by mutableStateOf(true)
+                    compose.setContent { Build106ReviewTheme(premium, dark = theme == AppTheme.DARK) {
                         NovaStorageWorkspace(space, emptyMap(), false, {}, space::current)
                     } }
-                    compose.onNodeWithTag("storage-question").performTextInput("Which duplicate files were found?")
+                    compose.onNodeWithTag("nova-utility-title-area").assertIsDisplayed()
+                    assertUtilityTitleContrast()
+                    captureNovaSystem("storage-premium-$pane")
+                    compose.runOnIdle { premium = false }
+                    captureNovaSystem("storage-classic-$pane")
+                    compose.runOnIdle { premium = true }
+                    compose.onNodeWithTag("storage-question").performScrollTo().performTextInput("Which duplicate files were found?")
                     closeSoftKeyboard()
                     compose.onNodeWithText("Ask locally").performClick()
                     compose.onNodeWithText("Review your Nova Files folder first.", substring = true).assertIsDisplayed()
                     assertUtilityTitleContrast()
                     captureNovaSystem("storage-local-advice-$pane")
-                    compose.onNodeWithTag("storage-review-apps").performClick()
+                    compose.onNodeWithTag("storage-review-apps").performScrollTo().performClick()
                     compose.onNodeWithTag("nova-app-usage").assertIsDisplayed()
                     compose.onNodeWithText("Last 7 days").assertIsSelected()
                     compose.onNodeWithText("Read activity for this period").assertIsDisplayed()
                     assertUtilityTitleContrast()
-                    captureNovaSystem("storage-app-review-$pane")
+                    captureNovaSystem("app-usage-premium-$pane")
+                    compose.runOnIdle { premium = false }
+                    captureNovaSystem("app-usage-classic-$pane")
                     compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-                    compose.onNodeWithTag("storage-review-apps").assertIsDisplayed()
+                    compose.onNodeWithTag("storage-review-apps").performScrollTo().assertIsDisplayed()
                 }
             }
         } finally { root.deleteRecursively() }
@@ -123,11 +200,14 @@ class NovaUtilitiesApi37Test {
 
     @Test fun innerUtilityCardsKeepBothColumnsAccessible() {
         val opened = mutableListOf<String>()
-        showUtilities(true, opened)
-        compose.onNodeWithText("Nova Tasks").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Nova Update Centre").assertIsDisplayed()
+        var premium by mutableStateOf(true)
+        showUtilities(true, opened, premium = { premium })
+        captureNovaSystem("utilities-premium-inner")
+        compose.onNodeWithText("Nova Tasks").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Nova Update Centre").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("Nova Tasks"), opened) }
-        captureNovaSystem("utilities-inner")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("utilities-classic-inner")
         compose.onNodeWithText("Nova Update Centre").performClick()
         compose.onNodeWithText("Installed NovaOS").assertIsDisplayed()
         compose.onNodeWithText("Open Updates & About").performClick()
@@ -158,15 +238,20 @@ class NovaUtilitiesApi37Test {
         try {
             access().use { lease -> SpaceContext(isolated, lease).use { space ->
                 assertFalse(saveNovaSharedRecord(space, "Fixture", privateText, true) { false })
+                assertFalse(saveNovaSharedSnippet(space, "Fixture", privateText) { false })
                 assertTrue(NovaNotesLibrary(space).read().notes.isEmpty())
                 assertTrue(saveNovaSharedRecord(space, "Fixture note", privateText, true) { true })
                 assertTrue(saveNovaSharedRecord(space, "Fixture task", privateText, false) { true })
+                assertTrue(saveNovaSharedSnippet(space, "Fixture snippet", privateText) { true })
             } }
             assertTrue(root.walkTopDown().any { it.isFile && it.extension == "enc" })
             assertFalse(root.walkTopDown().filter(File::isFile).any { it.readBytes().decodeToString().contains(privateText) })
             access().use { lease -> SpaceContext(isolated, lease).use { space ->
                 assertEquals(privateText, NovaNotesLibrary(space).read().notes.single().body)
                 assertEquals(privateText, NovaTaskLibrary(space).read().tasks.single().description)
+                val snippet = NovaClipboardLibrary(space).read(java.time.Instant.now()).snippets.single()
+                assertTrue(snippet.sensitive)
+                assertEquals(privateText, snippet.text)
             } }
         } finally { root.deleteRecursively() }
     }
@@ -191,6 +276,87 @@ class NovaUtilitiesApi37Test {
             rows.moveToPosition(-1)
             assertTrue(runCatching { androidCalendarRows(rows, local, utc, zone) { false } }.isFailure)
         }
+    }
+
+    @Test fun reminderOnlyEditsAskBeforeCalendarOrTasksCanClose() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "nova-utility-draft-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        var calendar by mutableStateOf(true)
+        var openedParent = 0
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 35 } }, Any()).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    compose.setContent {
+                        Build106ReviewTheme(true) {
+                            if (calendar) NovaCalendarScreen(space, onBack = { openedParent++ })
+                            else NovaTasksScreen(space, onBack = { openedParent++ })
+                        }
+                    }
+                    fun verifyReminder(newRecord: String, label: String, time: String) {
+                        compose.waitUntil(10_000) {
+                            compose.onAllNodes(hasText(newRecord)).fetchSemanticsNodes()
+                                .any { !it.config.contains(SemanticsProperties.Disabled) }
+                        }
+                        compose.onNodeWithText(newRecord).assertIsDisplayed().performClick()
+                        compose.onNodeWithText(label).performScrollTo().performTextInput(time)
+                        closeSoftKeyboard()
+                        compose.onNodeWithContentDescription("Back").performClick()
+                        compose.onNodeWithText("Discard unsaved changes?").assertIsDisplayed()
+                        compose.runOnIdle { assertEquals(0, openedParent) }
+                        compose.onNodeWithText("Discard").performClick()
+                        compose.onNodeWithText(newRecord).assertIsDisplayed()
+                    }
+                    verifyReminder("New event", "Remind minutes before (optional)", "15")
+                    compose.runOnIdle { calendar = false }
+                    verifyReminder("New task", "Reminder time (HH:MM, optional)", "10:00")
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun foregroundReturnKeepsCalendarViewOnlyWhileWorkspaceAuthorityIsLive() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "nova-utility-resume-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        var visible by mutableStateOf(true)
+        var request by mutableStateOf<NovaCoreApp?>(NovaCoreApp.CALENDAR)
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 37 } }, Any()).use { lease ->
+                compose.setContent {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalContext provides isolated,
+                        androidx.activity.compose.LocalActivityResultRegistryOwner provides compose.activity,
+                    ) {
+                        Build106ReviewTheme(true) {
+                            IntegratedHome(lease, visible, {}, {}, {}, null, null,
+                                coreAppRequest = request, onCoreAppRequestConsumed = { request = null })
+                        }
+                    }
+                }
+                compose.onNodeWithTag("nova-calendar").assertIsDisplayed()
+                compose.onNodeWithText("Day").performClick().assertIsSelected()
+                compose.runOnIdle { visible = false }
+                compose.onNodeWithTag("nova-calendar").assertDoesNotExist()
+                compose.runOnIdle { visible = true }
+                compose.onNodeWithTag("nova-calendar").assertIsDisplayed()
+                compose.onNodeWithText("Day").assertIsSelected()
+                compose.runOnIdle { lease.close() }
+                // Authority retirement posts the surface teardown from the evidence cleanup executor.
+                compose.waitUntil(timeoutMillis = 5_000) {
+                    compose.onAllNodesWithTag("nova-calendar").fetchSemanticsNodes().isEmpty()
+                }
+                compose.onNodeWithTag("nova-calendar").assertDoesNotExist()
+            }
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun selectedDocumentSharesOnlyItsReadGrant() {
@@ -267,22 +433,63 @@ class NovaUtilitiesApi37Test {
         } finally { history.clear() }
     }
 
-    private fun showUtilities(wide: Boolean, opened: MutableList<String>) {
+    @Test fun coverSystemsSearchOpensAllowedUtilitiesAndExcludesBlockedOnes() {
+        val calendar = LauncherBuiltIn.CALENDAR.app(compose.activity.packageName)
+        val notes = LauncherBuiltIn.NOTES.app(compose.activity.packageName)
+        val opened = mutableListOf<String>()
+        showUtilities(false, opened, null, listOf(calendar, notes),
+            mapOf(calendar.component to Decision.APPROVED, notes.component to Decision.UNAPPROVED))
+        val search = compose.onNodeWithText("Search NovaOS features")
+        search.performTextInput("notes")
+        compose.onNodeWithText(notes.label).assertDoesNotExist()
+        search.performTextClearance()
+        search.performTextInput("calendar")
+        compose.onNodeWithText(calendar.label).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(calendar.label), opened) }
+    }
+
+    @Test fun coverDiscoverOpensTheOwnerChecklist() {
+        showUtilities(false, mutableListOf(), NovaSystemId.DISCOVER)
+        compose.onNodeWithText("What’s New").assertIsDisplayed()
+        captureNovaSystem("discover-whats-new-cover")
+        compose.onNodeWithText("Test Centre").performClick()
+        compose.onNodeWithText("Main WhatsApp capture").assertIsDisplayed()
+        captureNovaSystem("discover-test-centre-cover")
+    }
+
+    @Test fun innerDiscoverShowsTheProvisionalWaveERoadmap() {
+        showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
+        compose.onNodeWithText("Upcoming").performClick()
+        compose.onNodeWithText("Planned for Build 107").assertIsDisplayed()
+        compose.onNodeWithText("Private Gallery refinement").assertIsDisplayed()
+        compose.onNodeWithText("Private Camera and Safety Camera").assertIsDisplayed()
+        compose.onNodeWithText("Shared Permissions & Access").assertIsDisplayed()
+        captureNovaSystem("discover-upcoming-inner")
+    }
+
+    private fun showUtilities(
+        wide: Boolean,
+        opened: MutableList<String>,
+        feature: NovaSystemId? = NovaSystemId.UTILITIES,
+        apps: List<uk.co.traynor.privategallery.launcher.LauncherApp> = emptyList(),
+        decisions: Map<String, Decision> = emptyMap(),
+        premium: () -> Boolean = { false },
+    ) {
         val actions = LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
             selectHome = {}, continueWithCurrentHome = {}, emergencyPhone = {}, reviewSanctuary = {},
             setOutsideProtection = {}, chooseWallpaper = {}, addWidget = {}, removeWidget = {},
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> })
         val host = NovaSystemHost(
-            NovaLauncherState(), emptyList(), emptyMap(), actions, wide, setOf(NovaSystemId.UTILITIES),
+            NovaLauncherState(), apps, decisions, actions, wide, setOfNotNull(feature),
             onBack = {}, open = { false },
-            platform = LauncherNovaSystemsActions({ true }, { false }, { opened.add(it.label) },
+            platform = LauncherNovaSystemsActions({ true }, { opened.add(it.label) }, { opened.add(it.label) },
                 { false }, { opened.add("Updates & About") }),
         )
         compose.setContent {
-            MaterialTheme(colorScheme = if (wide) lightColorScheme() else darkColorScheme()) {
-                NovaSystemsPanel(novaSystemFeatures, NovaSystemId.UTILITIES, host)
+            Build106ReviewTheme(premium(), dark = !wide) {
+                NovaSystemsPanel(novaSystemFeatures, feature, host)
             }
         }
-        compose.onNodeWithText("Nova Utilities").assertIsDisplayed()
+        compose.onNodeWithText(novaSystemFeatures.firstOrNull { it.id == feature }?.title ?: "NovaOS systems").assertIsDisplayed()
     }
 }

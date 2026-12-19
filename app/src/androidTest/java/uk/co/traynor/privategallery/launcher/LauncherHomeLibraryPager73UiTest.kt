@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import uk.co.traynor.privategallery.core.security.ScreenPrivacyPreference
+import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.captureNovaSystem
 import uk.co.traynor.privategallery.ui.BrowserViewportRule
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
@@ -73,6 +74,40 @@ class LauncherHomeLibraryPager73UiTest {
     )
     private val pager get() = compose.onNodeWithTag("launcher-home-pages")
     private val library get() = compose.onNodeWithTag("launcher-app-library")
+
+    @Test fun coverChristmasPaletteLeavesTheWorkspaceIntact() = verifyChristmas(false, 0)
+
+    @Test fun foldChristmasPaletteLeavesTheWorkspaceIntact() = verifyChristmas(true, 1)
+
+    private fun verifyChristmas(wide: Boolean, visibleIndex: Int) {
+        state = state.copy(
+            cover = state.cover.copy(dock = listOf(items[3])),
+            inner = state.inner.copy(dock = listOf(items[3])),
+            appearance = state.appearance.copy(studio = state.appearance.studio.copy(motion = LauncherMotion.REDUCED)),
+        )
+        val original = state
+        showLauncher()
+        val surface = compose.onNodeWithTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")
+        homeApp(visibleIndex).assertIsDisplayed()
+        val regular = surface.captureToImage().toPixelMap()
+        val regularPixel = regular[3, regular.height / 2]
+        compose.runOnIdle {
+            state = state.copy(appearance = state.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.CRIMSON, snowfall = LauncherSnowfall.MEDIUM,
+            ))
+        }
+        homeApp(visibleIndex).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-dock-slot-0").assertIsDisplayed()
+        val holiday = surface.captureToImage().toPixelMap()
+        assertTrue("Applying Christmas Edition renders a different Home background",
+            regularPixel != holiday[3, holiday.height / 2])
+        captureNovaSystem(if (wide) "christmas-home-inner" else "christmas-home-cover")
+        compose.runOnIdle { state = state.copy(appearance = original.appearance) }
+        assertEquals(original.cover, state.cover)
+        assertEquals(original.inner, state.inner)
+        val restored = surface.captureToImage().toPixelMap()
+        assertEquals(regularPixel, restored[3, restored.height / 2])
+    }
 
     @Test fun coverGuardianIsLeftOfHomeAndDoesNotExposeAnInboxOrDock() {
         state = state.copy(cover = state.cover.copy(dock = listOf(items[3])))
@@ -275,17 +310,22 @@ class LauncherHomeLibraryPager73UiTest {
     @Test fun coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation() {
         state = state.copy(workspaceGesture = LauncherGesture.NOTIFICATIONS)
         val launched = mutableListOf<String>()
-        showLauncher(actions.copy(launchApp = { launched += it }))
-        val header = compose.onNodeWithTag("launcher-notification-gesture")
-        header.performTouchInput {
+        compose.setContent {
+            NovaLauncherScreen(state, apps, emptyList(), emptyMap(), true, false,
+                actions.copy(launchApp = { launched += it }),
+                novaSystems = LauncherNovaSystemsActions(
+                    foregroundAllowed = { true }, launch = { false }, openCoreApp = { false },
+                    openSystemSettings = { false }, openUpdates = { false },
+                ))
+        }
+        compose.onNodeWithTag("launcher-notification-gesture").performTouchInput {
             swipe(Offset(width * .4f, height * .2f), Offset(width * .4f, height + 160f), durationMillis = 260)
         }
-        compose.runOnIdle {
-            assertEquals(listOf(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(compose.activity.packageName).component), launched)
-        }
+        compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         pager.performTouchInput { swipeRight() }
         compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(1, launched.size) }
+        compose.runOnIdle { assertTrue(launched.isEmpty()) }
     }
 
     @Test fun coverNovaLensArmsFromGesturesAndDismissesOnRelease() = verifyNovaLens("cover", 0)

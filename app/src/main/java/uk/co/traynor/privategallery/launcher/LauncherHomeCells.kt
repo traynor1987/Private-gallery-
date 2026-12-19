@@ -18,6 +18,23 @@ internal fun launcherHomeRowHeight(appearance: LauncherAppearance): Int =
         else -> 96
     }
 
+internal fun launcherFittedHomeRowHeight(
+    appearance: LauncherAppearance,
+    availableHeight: Float,
+    rows: Int,
+    fontScale: Float,
+): Float {
+    val regular = launcherHomeRowHeight(appearance).toFloat()
+    val icon = when (appearance.iconSize) {
+        LauncherIconSize.SMALL -> 44f
+        LauncherIconSize.MEDIUM -> 56f
+        LauncherIconSize.LARGE -> 68f
+    }
+    val minimum = maxOf(48f, icon * .85f + if (appearance.labels) 26f * fontScale else 8f)
+    val fitted = availableHeight / rows
+    return if (fontScale <= 1.3f && fitted in minimum..regular) fitted else regular
+}
+
 internal data class LauncherHomePage(
     val grid: LauncherCellGrid,
     val shortcuts: List<LauncherCellRect>,

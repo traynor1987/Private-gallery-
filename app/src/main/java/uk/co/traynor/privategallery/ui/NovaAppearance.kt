@@ -67,7 +67,7 @@ internal fun currentNovaAppearance(): NovaAppearance {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NovaAppearanceSettings() {
+internal fun NovaAppearanceSettings(premiumToneCards: Boolean = false) {
     val prefs = rememberNovaAppearancePreferences()
     val selection = currentNovaAppearance()
     val colors = MaterialTheme.colorScheme
@@ -106,7 +106,13 @@ internal fun NovaAppearanceSettings() {
             }
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (premiumToneCards) {
+        Text("System-wide colour mode", style = MaterialTheme.typography.titleMedium)
+        uk.co.traynor.privategallery.home2.WorkspaceToneChoices(
+            selection.mode?.let { uk.co.traynor.privategallery.home2.PrivateWorkspaceTone.valueOf(it.name) },
+            enabled = true, tagPrefix = "system-tone",
+        ) { tone -> prefs.edit().putString(MODE, ThemePreference.encode(AppTheme.valueOf(tone.name))).apply() }
+    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppTheme.entries.forEach { mode ->
             FilterChip(
                 selected = selection.mode == mode,

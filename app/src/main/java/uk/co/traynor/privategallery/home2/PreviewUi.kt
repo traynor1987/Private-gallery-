@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -49,6 +49,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.home2.SpaceContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
@@ -74,7 +77,9 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 /** Adapted from recovered HomeDesktopScreen: pager, dock, gesture alternatives,
  * clock, procedural wallpapers and bounded adaptive grids. Preview data only. */
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
-@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null){
+@Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null,workspaceSpace:SpaceContext?=null,initialWorkspaceTab:WorkspaceTab=WorkspaceTab.SPACE,
+ onWorkspaceChrome:(PrivateWorkspaceAppearance,WorkspaceTab)->Unit={_,_->},
+ customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={},coreNavigation:PrivateCoreNavigation?=null){
  val state=data.state
  val hidden=state.current=="hidden"
  val appearance = currentNovaAppearance()
@@ -96,10 +101,22 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    var mindLaunch by remember{mutableIntStateOf(0)}
    var mindPage by remember{mutableStateOf("home")}
    var arcadeGame by remember{mutableStateOf<String?>(null)}
-   var screen by remember{mutableStateOf("home")}
+   var workspaceTab by remember { mutableStateOf(initialWorkspaceTab) }
+   val resumedCoreRoute = remember {
+    coreNavigation?.recentRoute?.takeIf { route ->
+     workspaceSpace?.current() == true && coreAppRequest == null &&
+      (sanctuaryStore?.refresh()?.let { sanctuaryAllowsNovaRoute(it, route) } != false)
+    }
+   }
+   var screen by remember { mutableStateOf(resumedCoreRoute ?: initialWorkspaceTab.route) }
+   var workspaceQuery by remember { mutableStateOf("") }
+   var workspaceCategory by remember { mutableStateOf<WorkspaceAppGroup?>(null) }
    var openedCoreLink by remember { mutableStateOf<NovaCoreLink?>(null) }
-   var coreReturnScreen by remember(state.current) { mutableStateOf("home") }
-   var coreReturnDrawer by remember(state.current) { mutableStateOf(false) }
+   var coreReturnScreen by remember { mutableStateOf(
+    if (resumedCoreRoute != null) coreNavigation?.parentRoute ?: "home" else "home",
+   ) }
+   var coreReturnDrawer by remember { mutableStateOf(resumedCoreRoute != null && coreNavigation?.parentDrawer == true) }
+   var coreBackStack by remember(state.current) { mutableStateOf(emptyList<Pair<String, NovaCoreLink?>>()) }
    var notesPickerRevision by remember{mutableIntStateOf(0)}
    var notesPickerMessage by remember{mutableStateOf<String?>(null)}
    var filesPickerRevision by remember{mutableIntStateOf(0)}
@@ -145,6 +162,32 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    val pager=rememberPagerState(pageCount={data.profile.pages.size})
    val homePager=if(workspaceProjection==null)pager else rememberPagerState(pageCount={displayProfile.pages.size})
    val scope=rememberCoroutineScope()
+   val focusManager=LocalFocusManager.current
+   val privateSpace=workspaceSpace?.takeIf{ it.spaceId==state.current && it.current() }
+   val navigation = remember(privateSpace, coreNavigation) { coreNavigation ?: PrivateCoreNavigation() }
+   SideEffect { if (privateSpace?.current() == true) navigation.record(screen, coreReturnScreen, coreReturnDrawer) }
+   LaunchedEffect(privateSpace, screen) {
+    if (privateSpace?.current() == true && NovaCoreApp.entries.any { it.route == screen }) {
+     data.shell.touchInternal(state.current, screen)
+    }
+   }
+   val privatePreference=remember(privateSpace){privateSpace?.let(::PrivateWorkspacePreference)}
+   val privateAppearance by remember(privatePreference){
+    mutableStateOf(runCatching { privatePreference?.read() }.getOrNull() ?: PrivateWorkspaceAppearance())
+   }
+   val favouritePreference=remember(privateSpace){privateSpace?.takeIf{it.spaceId=="hidden"}?.let(::HiddenFavouritePhotoPreference)}
+   var favouritePhoto by remember(favouritePreference){mutableStateOf<HiddenFavouritePhotoState?>(null)}
+   LaunchedEffect(favouritePreference,screen){
+    if(favouritePreference!=null && screen in setOf("home","workspace-apps")){
+     val loaded=withContext(Dispatchers.IO){runCatching{favouritePreference.read()}.getOrNull()}
+     if(privateSpace?.current()==true)favouritePhoto=loaded
+    }
+   }
+   val modern=privateSpace!=null && privateAppearance.layout==PrivateWorkspaceLayout.MODERN && onCloseStandaloneCoreApp==null
+   if (privateSpace!=null) SideEffect { onWorkspaceChrome(privateAppearance, workspaceTab) }
+   LaunchedEffect(modern) {
+    if (!modern && screen == "workspace-apps") { workspaceTab = WorkspaceTab.SPACE; screen = "home" }
+   }
    val currentPage=pager.currentPage.coerceIn(0,profile.pages.lastIndex)
    LaunchedEffect(profile.pages.size){if(pager.currentPage>profile.pages.lastIndex)pager.scrollToPage(profile.pages.lastIndex)}
    if(workspaceProjection!=null)LaunchedEffect(displayProfile.pages.size){
@@ -173,34 +216,59 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     }
     filesPicker.acknowledge()
    }
-   fun rememberCoreAppOrigin() {
-    if (NovaCoreApp.entries.any { it.route == screen }) return
-    coreReturnScreen = when (screen) {
-     "store", "search", "recents", "hidden-overview", "hidden-search" -> screen
-     else -> "home"
+   fun rememberCoreAppOrigin(destination: String) {
+    if (NovaCoreApp.entries.any { it.route == screen }) {
+     if (screen != destination) coreBackStack = (coreBackStack + (screen to openedCoreLink)).takeLast(16)
+     return
     }
+    coreBackStack = emptyList()
+    coreReturnScreen = screen.takeIf { it in coreWorkspaceParents } ?: "home"
     coreReturnDrawer = drawer && coreReturnScreen == "home"
    }
+   val openRecents:()->Unit={drawer=false;quick=false;if(screen!="recents"){recentsReturn=screen;screen="recents"}}
    val launch:(String)->Unit=launch@{id->
+    if (workspaceSpace != null && privateSpace?.current() != true) return@launch
+    if (modern && hidden) {
+     if (id == "chat" || id == "store" || id.startsWith("web:") || id.startsWith("visual:") ||
+         id.startsWith("workspace-concept:") || id == "visual-catalogue") return@launch
+    }
     val recent = if (id.startsWith("recent-tab:")) {
      pool.tabs.firstOrNull{it.id==id.removePrefix("recent-tab:")&&it.profile==state.current}?.app
       ?: return@launch
     } else null
     if (!permitSanctuaryRoute(recent?.id ?: id, recent?.url)) return@launch
-    if (NovaCoreApp.entries.any { it.route == id }) rememberCoreAppOrigin()
+    if (modern && screen == "workspace-apps") focusManager.clearFocus()
+    if (NovaCoreApp.entries.any { it.route == id }) rememberCoreAppOrigin(id)
     openedCoreLink = null
     drawer=false;quick=false;editing=false;edgePanel=false
     when{
-     id.startsWith("resume-internal:")->{val route=id.removePrefix("resume-internal:");if(data.shell.internalRecents.any{it.first==state.current&&it.second==route}){if(route in nativeHomeApps)onNative(route)else screen=route}}
+     id.startsWith("resume-internal:") -> {
+      val route = id.removePrefix("resume-internal:")
+      if (data.shell.internalRecents.any { it.first == state.current && it.second == route }) {
+       if (NovaCoreApp.entries.any { it.route == route }) rememberCoreAppOrigin(route)
+       when {
+        hidden && route == NovaCoreApp.FILES.route -> onNative("hidden-files")
+        route in nativeHomeApps -> onNative(route)
+        else -> screen = route
+       }
+      }
+     }
      id.startsWith("recent-tab:")->{pool.tabs.firstOrNull{it.id==id.removePrefix("recent-tab:")&&it.profile==state.current}?.let{pool.select(it);screen="home"}}
      NovaCoreApp.entries.any { it.route == id } && (!hidden || id != NovaCoreApp.FILES.route)->{screen=id}
      id == NovaCoreApp.FILES.route && hidden -> onNative("hidden-files")
+     id.startsWith("workspace-concept:") && !hidden -> {
+      val moduleId = id.removePrefix("workspace-concept:")
+      if (visualModules.any { it.id == moduleId } && permitSanctuaryRoute("visual:$moduleId")) {
+       openVisual(workspaceTab.route)
+       visual.open(moduleId)
+      }
+     }
      id.startsWith("visual:") && state.current=="primary"->{
       val moduleId=id.removePrefix("visual:")
       val healthSpace=localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext
       if(moduleId=="health") {
        if(healthSpace?.current()==true) screen="health-mind"
-      } else if(visualModules.any{it.id==moduleId}){openVisual("home");visual.open(moduleId)}
+      } else if(visualModules.any{it.id==moduleId}){openVisual(if(modern)workspaceTab.route else "home");visual.open(moduleId)}
      }
      id.startsWith("mind:")->{mindPage=id.removePrefix("mind:");mindLaunch++;screen="mind"}
      id.startsWith("store:")->{screen="store";detailId=id.removePrefix("store:")}
@@ -213,7 +281,18 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       screen="home"
      }
      else->when(id){
-     "home"->screen=id
+     "home"->{workspaceTab=WorkspaceTab.SPACE;screen=id}
+     "workspace-apps"->if(modern){workspaceTab=WorkspaceTab.APPS;screen=id}
+     "workspace-appearance"->if(privateSpace?.current()==true)onNative(id)
+     "workspace-search"->if(privateSpace?.current()==true)screen=id
+     "workspace-favourite-settings"->if (modern && hidden) {
+      val saved = favouritePhoto
+      if (saved?.visible == true && saved.photoId != null) onNative(HiddenFavouritePhotoAction.OPEN.route)
+      else onNative("workspace-appearance")
+     }
+     "workspace-primary-gallery"->if (modern && hidden) onNative(id)
+     "visual-catalogue"->if (!hidden) openVisual(workspaceTab.route)
+     HiddenFavouritePhotoAction.OPEN.route,HiddenFavouritePhotoAction.CHOOSE.route->if(privateSpace?.spaceId=="hidden"&&privateSpace.current())onNative(id)
      "hidden-overview"->if(hidden){screen=id}
      "downloads"->onNative(id)
      "hidden-files","hidden-downloads","hidden-tor"->if(hidden)onNative(id)
@@ -229,6 +308,9 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      "nova-calculator"->{screen="nova-calculator"}
      "arcade","arcade-2048","arcade-sudoku","arcade-snake"->{arcadeGame=id.removePrefix("arcade-").takeIf{it!="arcade"};screen="arcade"}
      "lock-settings"->{onLock()}
+     "workspace-recents"->openRecents()
+     "workspace-quick-panel"->quick=true
+     "workspace-events"->notifications=true
      "shell-settings"->{shellSettings=true}
      "lock-now"->{onLock()}
      "panic"->{onPanic()}
@@ -243,6 +325,12 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      else->if(id.startsWith("folder:"))openFolder=id else if(data.app(id)?.website!=null){pool.open(data.app(id)!!.website!!,data.state.current);drawer=false}else onNative(id)
     }}
    }
+   LaunchedEffect(customiseHome) {
+    if (customiseHome && privateSpace?.current() == true) {
+     launch("settings")
+     onCustomiseHomeConsumed()
+    }
+   }
    LaunchedEffect(coreAppRequest, state.current) {
     if (state.current == "primary" && coreAppRequest != null) {
      launch(coreAppRequest.route)
@@ -251,7 +339,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
    }
    val openCoreLink: (NovaCoreLink) -> Unit = { link ->
     if ((!hidden || link.app != NovaCoreApp.FILES) && permitSanctuaryRoute(link.app.route)) {
-     rememberCoreAppOrigin()
+     rememberCoreAppOrigin(link.app.route)
      openedCoreLink = link
      drawer=false;quick=false;editing=false;edgePanel=false
      screen = link.app.route
@@ -270,24 +358,35 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     onDispose { lifecycle.removeObserver(observer) }
    }
    val goHome:()->Unit={
+    if (modern) focusManager.clearFocus()
     widgets.editingId=null;drawer=false;quick=false;editing=false;selected=null;openFolder=null;detailId=null;edgePanel=false;pool.closeFullscreen()
     host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}
     visual.reset()
-    openedCoreLink = null; coreReturnScreen = "home"; coreReturnDrawer = false
-    screen=if(sanctuary)"sanctuary"else "home"
+    openedCoreLink = null; coreReturnScreen = "home"; coreReturnDrawer = false; coreBackStack = emptyList()
+    screen=if(sanctuary)"sanctuary"else if(modern)workspaceTab.route else "home"
    }
    val closeCoreApp: () -> Unit = {
-    val destination = coreReturnScreen
-    val reopenDrawer = coreReturnDrawer
-    goHome()
-    if (!sanctuary && permitSanctuaryRoute(destination)) {
-     screen = destination
-     drawer = reopenDrawer
+    val parent = coreBackStack.lastOrNull()
+    if (parent != null && permitSanctuaryRoute(parent.first)) {
+     coreBackStack = coreBackStack.dropLast(1)
+     openedCoreLink = parent.second
+     screen = parent.first
+    } else if (onCloseStandaloneCoreApp != null) {
+     onCloseStandaloneCoreApp()
+    } else {
+     val destination = coreReturnScreen
+     val reopenDrawer = coreReturnDrawer
+     goHome()
+     if (!sanctuary && permitSanctuaryRoute(destination)) {
+      screen = destination
+      drawer = reopenDrawer
+     }
     }
    }
    val goBack:()->Unit={
     val ime=host?.window?.decorView?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime())==true
-    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"||screen=="system-appearance"->screen="home-settings";screen=="sanctuary-permissions"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);else->screen=if(sanctuary)"sanctuary"else "home"}
+    if(ime)host?.let{(it.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(it.window.decorView.windowToken,0)}else when{screen=="home"&&widgets.editingId!=null->widgets.editingId=null;selected!=null->selected=null;openFolder!=null->openFolder=null;detailId!=null->detailId=null;editing->editing=false;quick->quick=false;drawer->drawer=false;screen=="visual-foundation"->{if(!visual.back())screen=visualReturn};screen=="chat-inspector"->screen=inspectorReturn;screen=="chat-settings"->screen="chat";screen=="navigation-settings"||screen=="sanctuary-settings"||screen=="system-appearance"->screen="home-settings";screen=="sanctuary-permissions"->screen="sanctuary";NovaCoreApp.entries.any { it.route == screen } -> closeCoreApp();screen=="recents"->screen=if(recentsReturn in listOf("chat","mind","store","wallpaper","photos","guide","video","search","widgets","backup","arcade","nova-calculator","lock-settings")&&data.shell.internalRecents.none{it.first==state.current&&it.second==recentsReturn})"home"else PreviewShellRules.returnRoute(recentsReturn,pool.active?.profile==state.current);screen=="workspace-apps"->{workspaceTab=WorkspaceTab.SPACE;screen="home"}
+    else->screen=if(sanctuary)"sanctuary"else if(modern)workspaceTab.route else "home"}
    }
    LaunchedEffect(screen, sanctuaryStore) {
     if (sanctuaryStore != null && screen in setOf("sanctuary", "sanctuary-settings", "sanctuary-permissions")) {
@@ -299,20 +398,46 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
     }
    }
    LaunchedEffect(screen,pool.activeId){if(screen=="browser"&&pool.active?.profile!=state.current)screen="home"}
-   val openRecents:()->Unit={drawer=false;quick=false;if(screen!="recents"){recentsReturn=screen;screen="recents"}}
    LaunchedEffect(externalRecentsRequest){if(externalRecentsRequest>0){openRecents();onRecentsConsumed()}}
    val resumeTab:(PreviewTab)->Unit={tab->if(permitSanctuaryRoute(tab.app.id, tab.app.url)){pool.select(tab);screen="home";edgePanel=false}}
    BackHandler((widgets.editingId!=null||screen!="home"||drawer||quick||editing||selected!=null||openFolder!=null||detailId!=null)){goBack()}
    run {
    Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()){
+    Column(Modifier.fillMaxSize()
+     .then(if(modern) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
+     .navigationBarsPadding().imePadding()){
      Box(Modifier.weight(1f).fillMaxWidth()){
       if(screen !in listOf("browser","chat"))Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
        routeTransition.AnimatedContent(transitionSpec={if(widgets.reduced)androidx.compose.animation.ContentTransform(androidx.compose.animation.EnterTransition.None,androidx.compose.animation.ExitTransition.None)else androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(),androidx.compose.animation.fadeOut())}){route->
         key(route){when(route){
+         "workspace-apps"->if(modern && privateSpace!=null) {
+          PrivateWorkspaceTheme(privateAppearance) {
+           val library = remember(profile, displayProfile, hidden) {
+            workspaceLibraryItems(data.allApps(), profile, hidden,
+             (host as? uk.co.traynor.privategallery.MainActivity)?.hiddenHomeNetworkingAvailable == true, displayProfile)
+           }
+           WorkspaceAppLibrary(library, workspaceQuery, { workspaceQuery=it }, workspaceCategory, { workspaceCategory=it },
+            privateSpace.current(), launch, { if (privateSpace.current()) selected=it },
+            { if (privateSpace.current()) folderCreate=true }, gridState = navigation.libraryScroll)
+          }
+         }
+         "home"->if(modern && privateSpace!=null){
+          PrivateWorkspaceTheme(privateAppearance) {
+           PrivateWorkspaceDashboard(privateSpace,privateSpace.current(),launch,onPanic,
+            data.onSwitch.takeIf{hidden},favouritePhoto)
+          }
+         } else Home(data,displayProfile,filesDir,homePager,widgets,pool,audio,video,
+          onWidgetEdit={selectedWidget=it},onResume=resumeTab,onLaunch=launch,onSelect={if(workspaceProjection==null)selected=it},
+          onDrawer={drawer=true},onQuick={quick=true},onEdit={if(workspaceProjection==null)editing=true else screen="home-settings"})
+         "workspace-search"->if(privateSpace!=null){
+          PrivateWorkspaceTheme(privateAppearance) {
+           AuthenticatedSpaceSearch(privateSpace, goHome, openCoreLink, navigation = navigation.recordSearch)
+          }
+         }
          "home-settings"->Column(Modifier.fillMaxSize().novaScene().safeDrawingPadding().testTag("nova-home-settings")){
-          PreviewHeader("Nova Settings","Home & appearance",onBack=goHome)
+          PreviewHeader(if (modern) "Home layout tools" else "Nova Settings",if (modern) "" else "Home & appearance",onBack=goHome)
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
+     if(!modern && privateSpace?.current()==true)ActionRow("Workspace appearance",Icons.Default.Palette){launch("workspace-appearance")}
      Text("Home tools",style=MaterialTheme.typography.titleMedium)
      ActionRow("Widget Centre",Icons.Default.Widgets){launch("widgets")}
 
@@ -335,12 +460,14 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
      if(profile.pages.size>1&&profile.pages[currentPage].isEmpty()&&widgets.slots(state.current).none{it.page==currentPage})ActionRow("Remove empty page",Icons.Default.Remove){data.removePage(currentPage)}
      if(currentPage>0)ActionRow("Move page left",Icons.Default.ChevronLeft){data.movePage(currentPage,-1);scope.launch{pager.scrollToPage(currentPage-1)}}
      if(currentPage<profile.pages.lastIndex)ActionRow("Move page right",Icons.Default.ChevronRight){data.movePage(currentPage,1);scope.launch{pager.scrollToPage(currentPage+1)}}
-     ActionRow("Add apps from drawer",Icons.Default.Apps){editing=false;drawer=true}
+     ActionRow(if (modern) "Open app library" else "Add apps from drawer",Icons.Default.Apps){
+      editing=false
+      if (modern) launch("workspace-apps") else drawer=true
+     }
      ActionRow("Create folder",Icons.Default.CreateNewFolder){folderCreate=true}
-     if (hidden) {
-      ActionRow("Theme · ${state.theme}",Icons.Default.Palette){data.setTheme(uk.co.traynor.privategallery.core.ui.NativeThemePolicy.next(state.theme))}
-     } else {
-      ActionRow("System appearance", Icons.Default.Palette) { screen = "system-appearance" }
+     if (!modern) {
+      if (hidden) ActionRow("Theme · ${state.theme}",Icons.Default.Palette){data.setTheme(uk.co.traynor.privategallery.core.ui.NativeThemePolicy.next(state.theme))}
+      else ActionRow("System appearance", Icons.Default.Palette) { screen = "system-appearance" }
      }
      data.onSwitch?.takeIf{data.state.current=="hidden"}?.let{changeSpace->ActionRow("Return to Primary",Icons.Default.SwapHoriz){changeSpace()}}
      ActionRow("Restore Home defaults",Icons.Default.RestartAlt){reset=true}
@@ -366,7 +493,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          )
          "widgets"->WidgetCentre(data,widgets,widgetPage,onBack=goHome)
          "hidden-search"->if(hidden) (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let {
-          HiddenSpaceSearch(it, goHome, openCoreLink)
+          HiddenSpaceSearch(it, goHome, openCoreLink, navigation = navigation.recordSearch)
          }
          "search"->NovaSearch(data,widgets,pool,searchHistory,onBack=goHome,onResult=launch,onWeb={query->if(!hidden && permitSanctuaryRoute("browser-v1")){val tab=pool.open(standaloneBrowser,state.current);pool.setBrowserMode(tab,true);pool.navigate(tab,"https://www.google.com/search?q="+java.net.URLEncoder.encode(query,"UTF-8"));screen="home"}})
          "video"->VideoScreen(video,goHome)
@@ -429,7 +556,19 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
            },
           )
          }
-         "recents"->NovaRecents(data,pool,onHome=goHome,onResume=resumeTab,onInternal={id->if(permitSanctuaryRoute(id)){if(id in nativeHomeApps)onNative(id)else screen=id}},onCloseInternal={id->if(id=="browser-v1")onNative("close-browser");data.shell.closeInternal(state.current,id);if(id=="mind")audio.pause();if(id=="video")video.close()})
+         "recents"->NovaRecents(data,pool,onHome=goHome,onResume=resumeTab,
+          onInternal={id->launch("resume-internal:$id")},
+          onCloseInternal={id->
+           data.shell.closeInternal(state.current,id)
+           if (recentsReturn == id) recentsReturn = workspaceTab.route
+           when (id) {
+            "browser-v1" -> onNative("close-browser")
+            "mind" -> audio.pause()
+            "video" -> video.close()
+            NovaCoreApp.CALENDAR.route -> navigation.calendar = NovaCalendarNavigation()
+            NovaCoreApp.TASKS.route -> navigation.tasks = NovaTaskNavigation()
+           }
+          })
          "nova-notes-draft"->if(permitSanctuaryRoute("nova-notes-draft")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
            key(notesPickerRevision) {
@@ -444,13 +583,13 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          }
          "nova-tasks"->if(permitSanctuaryRoute("nova-tasks")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
-           NovaTasksScreen(space, onBack=closeCoreApp,
+           NovaTasksScreen(space, onBack=closeCoreApp, navigation = navigation.tasks,
             openTaskId=linkedRecord?.takeIf { it.app == NovaCoreApp.TASKS }?.id, onOpenLink=openCoreLink)
           }
          }
          "nova-calendar"->if(permitSanctuaryRoute("nova-calendar")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
-           NovaCalendarScreen(space, onBack=closeCoreApp,
+           NovaCalendarScreen(space, onBack=closeCoreApp, navigation = navigation.calendar,
             openEventId=linkedRecord?.takeIf { it.app == NovaCoreApp.CALENDAR }?.id,
             openDay=(openedCoreLink as? NovaCoreLink.DueDay)?.date, onOpenLink=openCoreLink,
             sendToAndroidCalendar=if(hidden)null else { occurrence ->
@@ -480,7 +619,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
           }
          }
          "visual-foundation"->if(state.current=="primary")VisualFoundation(
-          visual,onClose={screen=visualReturn},onRealApp={id->visual.reset();screen="home";launch(id)},
+          visual,onClose={screen=visualReturn},onRealApp={id->visual.reset();screen=if(modern)workspaceTab.route else "home";launch(id)},
           canOpenModule={id->permitSanctuaryRoute("visual:$id")},
          )
          "store"->StoreScreen(data,onBack=goHome,onDetail={if(permitSanctuaryRoute("store:${it.id}",it.url))detailId=it.id},onCustom={custom=true},
@@ -500,12 +639,25 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
         }}
        }
       }
-      if(!drawer && (!hidden || screen=="home"))NovaEdgeHandle(data.shell){edgePanel=true}
+      val workspaceSurface=screen=="workspace-appearance" || screen=="workspace-search" || screen=="workspace-apps" ||
+       (modern && screen=="home")
+      if(!modern && !drawer && !workspaceSurface && (!hidden || screen=="home"))NovaEdgeHandle(data.shell){edgePanel=true}
       VideoMiniPlayer(video){if(permitSanctuaryRoute("video"))screen="video"}
      }
      if(audio.sound.isNotBlank())Surface(tonalElevation=3.dp){Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically){Text("Calm · ${audio.sound}",Modifier.weight(1f));IconButton(onClick={if(audio.playing)audio.pause()else audio.resume()}){Icon(if(audio.playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Toggle calm sound")};TextButton(onClick={launch("mind:sounds")}){Text("Open")}}}
      if(screen!="browser")NovaMiniPlayer(pool,state.current,onResume=resumeTab)
-     if (NovaCoreApp.entries.none { it.route == screen }) {
+     if (modern && privateSpace != null) {
+      PrivateWorkspaceTheme(privateAppearance) {
+       WorkspaceNavigation(workspaceTab, privateSpace.current()) { tab ->
+        if (privateSpace.current()) {
+         if (tab == WorkspaceTab.SPACE) { workspaceTab=tab;goHome() }
+         else if (tab == WorkspaceTab.APPS) {
+          if (permitSanctuaryRoute(tab.route)) { workspaceTab=tab;goHome() }
+         } else launch(tab.route)
+        }
+       }
+      }
+     } else if (NovaCoreApp.entries.none { it.route == screen } && screen !in setOf("workspace-appearance","workspace-apps","workspace-search")) {
       NovaNavigation(data.shell,onRecents=openRecents,onHome=goHome,onBack=goBack)
      }
     }
@@ -588,7 +740,12 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
       if(localFolder)IconButton(onClick={rename=activeFolder.id}){Icon(Icons.Default.Edit,"Rename folder")}
       IconButton(onClick={openFolder=null}){Icon(Icons.Default.Close,"Close folder")}
      }
-     AdaptiveAppGrid(data,activeFolder.apps,onLaunch={openFolder=null;launch(it)},
+     val members = if (modern && hidden) activeFolder.apps.filter {
+      it !in setOf("chat", "store") && data.app(it)?.website == null &&
+       ((host as? uk.co.traynor.privategallery.MainActivity)?.hiddenHomeNetworkingAvailable == true ||
+        it !in setOf("browser-v1", "hidden-tor", "private-apps"))
+     } else activeFolder.apps
+     AdaptiveAppGrid(data,members,onLaunch={openFolder=null;launch(it)},
       onSelect={if(localFolder){openFolder=null;selected=it}},modifier=Modifier.heightIn(min=170.dp,max=420.dp))
      if(localFolder){
       Text("Long-press an app for placement and order actions.",style=MaterialTheme.typography.bodySmall)

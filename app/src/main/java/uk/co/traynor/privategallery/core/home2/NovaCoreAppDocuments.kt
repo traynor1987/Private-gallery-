@@ -107,7 +107,7 @@ internal object NovaCoreAppBackup {
     val namespaces: Set<String> get() = portable.keys
 
     fun validate(namespace: String, values: Map<String, Any>, owner: String) {
-        require(owner == "primary")
+        require(owner == "primary" || owner == "hidden")
         val app = portable.getValue(namespace)
         val allowed = if (app == NovaCoreApp.NOTES) setOf("library", "editor", "draft") else setOf("library")
         require(values.keys.all { it in allowed })
@@ -175,7 +175,10 @@ internal object NovaCoreAppBackup {
         }
     }
 
-    fun portableAt(namespace: String, values: Map<String, Any>, owner: String, now: Instant): Map<String, Any> {
+    fun portableAt(
+        namespace: String, values: Map<String, Any>, owner: String, now: Instant,
+        includeSensitiveClipboard: Boolean = false,
+    ): Map<String, Any> {
         validate(namespace, values, owner)
         if (namespace != NovaCoreApp.CLIPBOARD.namespace) return values
         val raw = values["library"] as? String ?: return values
@@ -185,14 +188,15 @@ internal object NovaCoreAppBackup {
             "DAY" -> 1L
             "WEEK" -> 7L
             "MONTH" -> 30L
-            else -> return values
+            else -> null
         }
-        val threshold = now.minus(Duration.ofDays(days)).toEpochMilli()
+        val threshold = days?.let { now.minus(Duration.ofDays(it)).toEpochMilli() }
         val original = data.getJSONArray("snippets")
         val retained = JSONArray()
         repeat(original.length()) { index ->
             val snippet = original.getJSONObject(index)
-            if (snippet.getBoolean("pinned") || snippet.getLong("updated") >= threshold) retained.put(snippet)
+            if (!includeSensitiveClipboard && snippet.getBoolean("sensitive")) return@repeat
+            if (threshold == null || snippet.getBoolean("pinned") || snippet.getLong("updated") >= threshold) retained.put(snippet)
         }
         if (original.length() == retained.length()) return values
         val normalized = data.put("snippets", retained).toString()

@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.intelligence
 
 import java.time.LocalDate
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
 import java.util.Locale
 
 internal sealed interface IntelligenceCommand {
@@ -90,4 +91,9 @@ internal data class IntelligenceApp(val label: String, val component: String)
 internal fun intelligenceApp(name: String, approved: List<IntelligenceApp>) =
     approved.singleOrNull { it.label.equals(name, ignoreCase = true) }
 
-internal data class IntelligenceExchange(val question: String, val answer: String, val cloud: Boolean = false)
+internal data class IntelligenceExchange(
+    val question: String,
+    val answer: String,
+    val cloud: Boolean = false,
+    val providerChoice: AssistantProviderChoice? = null,
+)

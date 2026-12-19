@@ -218,6 +218,7 @@ class SanctuaryStore internal constructor(
     fun startFoldTest(mode: SanctuaryMode): Boolean = start(mode, foldTest = true)
 
     private fun start(mode: SanctuaryMode, foldTest: Boolean): Boolean {
+        if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return false
         if (refresh() != null) return false
         // If the expiry transition could not be persisted, do not discard its history.
         if (state.session != null) return false

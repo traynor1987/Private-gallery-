@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.launcher
 
+import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -80,6 +82,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import uk.co.traynor.privategallery.intelligence.IntelligenceApp
 import uk.co.traynor.privategallery.intelligence.IntelligenceConversation
 import uk.co.traynor.privategallery.intelligence.IntelligenceScreen
+import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.NovaDesktopHome
@@ -131,6 +134,8 @@ internal fun NovaLauncherScreen(
     onHomeSurfaceVisible: (Boolean) -> Unit = {},
     intelligence: LauncherIntelligenceActions? = null,
     novaSystems: LauncherNovaSystemsActions? = null,
+    updateWelcome: NovaInstalledUpdate? = null,
+    acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean = { false },
 ) {
     LauncherStudioTheme(state.appearance) {
         if (!state.configured) {
@@ -138,21 +143,10 @@ internal fun NovaLauncherScreen(
                 apps.filter { decisions.forLauncherApp(it)?.canLaunch == true } else apps
             LauncherSetup(state, eligible, decisions, actions, isDefaultHome, outsideProtection, launcherProtected)
         } else {
-            val context = LocalContext.current
-            val openCentre: (() -> Unit)? = if (state.workspaceGesture == LauncherGesture.NOTIFICATIONS &&
-                !launcherProtected && sanctuaryStatus == null) {
-                {
-                    if (LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
-                        uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)) {
-                        actions.launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(context.packageName).component)
-                    }
-                }
-            } else null
-            CompositionLocalProvider(LocalNotificationSwipe provides openCentre) {
-                LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
-                    launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
-                    showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems)
-            }
+            LauncherRuntime(state, apps, shortcuts, decisions, actions, isDefaultHome, outsideProtection,
+                launcherProtected, homeGeneration, sanctuaryStatus, smartState, smartSettings, defaultHomeUi, smartFolderPresentation, appVisibility,
+                showNotificationBar, onNotificationBarChange, onHomeSurfaceVisible, intelligence, novaSystems,
+                updateWelcome, acknowledgeUpdateWelcome)
         }
     }
 }
@@ -206,6 +200,8 @@ private fun LauncherRuntime(
     onHomeSurfaceVisible: (Boolean) -> Unit,
     intelligence: LauncherIntelligenceActions?,
     novaSystems: LauncherNovaSystemsActions?,
+    updateWelcome: NovaInstalledUpdate?,
+    acknowledgeUpdateWelcome: (NovaInstalledUpdate) -> Boolean,
 ) {
     val intelligenceConversation = remember(homeGeneration, launcherProtected) { IntelligenceConversation() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -243,7 +239,41 @@ private fun LauncherRuntime(
         return true
     }
     fun closeSystems() {
-        if (systemPage == null) surface = systemsReturn else systemPage = null
+        if (systemPage == null || (systemPage == NovaSystemId.NOTIFICATIONS && systemsReturn == LauncherSurface.HOME)) {
+            surface = systemsReturn
+            systemPage = null
+        } else systemPage = null
+    }
+    val openNotifications: (() -> Unit)? = if (showSystems && sanctuaryStatus == null &&
+        environment == LauncherEnvironment.NORMAL && systemPage != NovaSystemId.NOTIFICATIONS
+    ) {
+        {
+            if (LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL &&
+                intelligencePrivateAllowed(guardianContext)) {
+                openSystems(NovaSystemId.NOTIFICATIONS)
+            }
+        }
+    } else null
+    if (updateWelcome != null && surface == LauncherSurface.HOME && showSystems &&
+        !intelligenceSelectedAcrossDisplays && !coverGuardian && !innerGuardian && sanctuaryStatus == null &&
+        environment == LauncherEnvironment.NORMAL && novaSystems?.foregroundAllowed() == true
+    ) {
+        GuardianAlertDialog(
+            onDismissRequest = { acknowledgeUpdateWelcome(updateWelcome) },
+            title = { Text("Welcome to NovaOS") },
+            text = {
+                val label = updateWelcome.version.takeIf(String::isNotBlank)?.let { "$it · " }.orEmpty()
+                Text("${label}Build ${updateWelcome.code} is installed.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (acknowledgeUpdateWelcome(updateWelcome)) openSystems(NovaSystemId.DISCOVER)
+                }) { Text("What’s New") }
+            },
+            dismissButton = {
+                TextButton(onClick = { acknowledgeUpdateWelcome(updateWelcome) }) { Text("Home") }
+            },
+        )
     }
     LaunchedEffect(showSystems, surface) {
         if (!showSystems && surface == LauncherSurface.SYSTEMS) {
@@ -526,6 +556,7 @@ private fun LauncherRuntime(
             }
         }
 
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
@@ -632,6 +663,7 @@ private fun LauncherRuntime(
                                     guardianVisible = guardianOptions.showPage,
                                     protectedBySanctuary = launcherProtected,
                                     openPrivate = bridge.openPrivate,
+                                    openPrivateAt = bridge.openPrivateAt,
                                     openDestination = bridge.openDestination,
                                     apps = approved,
                                     openApp = { component ->
@@ -760,6 +792,7 @@ private fun LauncherRuntime(
                         showNotificationBar = showNotificationBar,
                         onNotificationBarChange = onNotificationBarChange,
                         onNovaSystems = if (showSystems) ({ openSystems(null); Unit }) else null,
+                        onPermissions = if (showSystems) ({ openSystems(NovaSystemId.ACCESS); Unit }) else null,
                         lensZoom = lensZoom,
                         onLensZoom = {
                             lensZoom = it
@@ -892,6 +925,7 @@ private fun LauncherRuntime(
                     app?.let { decisions.forLauncherApp(it)?.canLaunch == false } == true)
             }
         }
+        }
     }
 }
 
@@ -982,7 +1016,10 @@ internal fun LauncherHome(
     val appearance = state.appearance
     val accent = launcherAccent(appearance)
     val context = LocalContext.current
-    val activeGesture by rememberUpdatedState(state.workspaceGesture)
+    val notificationsAvailable = LocalNotificationSwipe.current != null
+    val activeGesture by rememberUpdatedState(
+        if (notificationsAvailable) state.workspaceGesture.workspaceShortcutGesture() else state.workspaceGesture,
+    )
     val openWorkspace by rememberUpdatedState(actions.openWorkspace)
     val openDrawer by rememberUpdatedState(onDrawer)
     val editLayout by rememberUpdatedState(onEdit)
@@ -999,7 +1036,9 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (builtin == null) {
+        if (appearance.christmasPalette != LauncherChristmasPalette.OFF && !atLibrary && !atGuardian && !atIntelligence) {
+            LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(), animate = !protectedBySanctuary)
+        } else if (builtin == null) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
         } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
@@ -1105,81 +1144,92 @@ internal fun LauncherHome(
                                 smartFolderPresentation.expands(homeWidth, homeHeight, items)
                             val showClock = state.homeOptions.showHeading && index == layout.startPage
                             val content: @Composable (Modifier) -> Unit = { modifier ->
-                                val scroll = pageScroll
-                                val threshold = with(LocalDensity.current) { 24.dp.toPx() }
-                                val direction = if (activePage) gestures.scrollDirection(index, threshold) else 0
-                                LaunchedEffect(direction, scroll) {
-                                    if (direction == 0) return@LaunchedEffect
-                                    delay(240)
-                                    while (scroll.scrollBy(direction * threshold / 4f) != 0f) delay(24)
-                                }
-                                Column(modifier.fillMaxWidth().verticalScroll(scroll)) {
-                                    val drawWidget: @Composable (LauncherWidget) -> Unit = { widget ->
-                                        key(widget.id) {
-                                            val permitted = !protectedBySanctuary || apps.values.any { app ->
-                                                app.profileSerial == null && app.packageName == widget.provider.substringBefore('/') &&
-                                                    decisions.forLauncherApp(app)?.canLaunch == true
-                                            }
-                                            if (permitted) {
-                                                actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                BoxWithConstraints(modifier.fillMaxWidth()) {
+                                    val gestureHeight = if (widgets.isEmpty() && !expandedFolders) 56.dp else 72.dp
+                                    val fittedCellHeight = if (widgets.isEmpty() && !expandedFolders && items.isNotEmpty()) {
+                                        val height = launcherFittedHomeRowHeight(
+                                            appearance, maxHeight.value - gestureHeight.value, geometry.grid.rows,
+                                            LocalDensity.current.fontScale,
+                                        )
+                                        height.dp
+                                    } else launcherHomeRowHeight(appearance).dp
+                                    val scroll = pageScroll
+                                    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+                                    val direction = if (activePage) gestures.scrollDirection(index, threshold) else 0
+                                    LaunchedEffect(direction, scroll) {
+                                        if (direction == 0) return@LaunchedEffect
+                                        delay(240)
+                                        while (scroll.scrollBy(direction * threshold / 4f) != 0f) delay(24)
+                                    }
+                                    Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                                        val drawWidget: @Composable (LauncherWidget) -> Unit = { widget ->
+                                            key(widget.id) {
+                                                val permitted = !protectedBySanctuary || apps.values.any { app ->
+                                                    app.profileSerial == null && app.packageName == widget.provider.substringBefore('/') &&
+                                                        decisions.forLauncherApp(app)?.canLaunch == true
+                                                }
+                                                if (permitted) {
+                                                    actions.renderWidget(widget, Modifier.fillMaxSize().recordWidgetTouch(widgetTouch))
+                                                }
                                             }
                                         }
-                                    }
-                                    if (expandedFolders) {
-                                        LauncherHomeGrid(
-                                            items, geometry.grid.columns, appearance, apps, decisions, onItem,
-                                            gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
-                                            smartMembers = smartMembers, visible = ::visible, onFolder = onFolder,
-                                            expandedSmartFolders = expandedFolders,
-                                        )
-                                    } else if (items.isNotEmpty() || widgets.isNotEmpty()) {
-                                        LauncherSpatialPage(
-                                            index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
-                                            gestures.takeIf { activePage }, onItem, onFolder,
-                                            renderWidget = { drawWidget(it) },
-                                            editable = state.takeIf { activePage && canAddWidget }, widgetActions = actions, widgetTouch = widgetTouch,
-                                            renderStack = { stackWidgets ->
-                                                LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it) }
-                                            },
-                                            onEdit = { homeMenu = true },
-                                        )
-                                    } else Box {
-                                        LauncherSpatialPage(
-                                            index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
-                                            gestures.takeIf { activePage }, onItem, onFolder,
-                                            renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
-                                        )
-                                        LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
-                                            { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
-                                            onMenu = { homeMenu = true }, editable = canEditHome)
-                                    }
-                                    if (items.isEmpty() && widgets.isEmpty()) return@Column
-                                    Box(
-                                        Modifier.fillMaxWidth().heightIn(min = if (items.isEmpty()) 144.dp else 72.dp)
-                                            .testTag("launcher-home-gestures")
-                                            .pointerInput(Unit) {
-                                                detectTapGestures(
-                                                    onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
-                                                    onLongPress = { homeMenu = true },
-                                                )
-                                            }
-                                            .pointerInput(Unit) {
-                                                var distance = 0f
-                                                detectVerticalDragGestures(
-                                                    onDragStart = { distance = 0f },
-                                                    onVerticalDrag = { _, delta -> distance += delta },
-                                                    onDragEnd = {
-                                                        val threshold = 60.dp.toPx()
-                                                        if (distance < -threshold) openDrawer(false)
-                                                        if (distance > threshold && activeGesture == LauncherGesture.SWIPE_DOWN) openWorkspace()
-                                                    },
-                                                )
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (items.isEmpty() && widgets.isEmpty()) {
-                                            TextButton(onClick = onEdit, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                                                Text("Edit this Home page")
+                                        if (expandedFolders) {
+                                            LauncherHomeGrid(
+                                                items, geometry.grid.columns, appearance, apps, decisions, onItem,
+                                                gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
+                                                smartMembers = smartMembers, visible = ::visible, onFolder = onFolder,
+                                                expandedSmartFolders = expandedFolders,
+                                            )
+                                        } else if (items.isNotEmpty() || widgets.isNotEmpty()) {
+                                            LauncherSpatialPage(
+                                                index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
+                                                gestures.takeIf { activePage }, onItem, onFolder,
+                                                renderWidget = { drawWidget(it) },
+                                                rowHeight = fittedCellHeight,
+                                                editable = state.takeIf { activePage && canAddWidget }, widgetActions = actions, widgetTouch = widgetTouch,
+                                                renderStack = { stackWidgets ->
+                                                    LauncherHomeWidgetStack(stackWidgets, motion) { drawWidget(it) }
+                                                },
+                                                onEdit = { homeMenu = true },
+                                            )
+                                        } else Box {
+                                            LauncherSpatialPage(
+                                                index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
+                                                gestures.takeIf { activePage }, onItem, onFolder,
+                                                renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
+                                            )
+                                            LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
+                                                { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
+                                                onMenu = { homeMenu = true }, editable = canEditHome)
+                                        }
+                                        if (items.isEmpty() && widgets.isEmpty()) return@Column
+                                        Box(
+                                            Modifier.fillMaxWidth().heightIn(min = gestureHeight)
+                                                .testTag("launcher-home-gestures")
+                                                .pointerInput(Unit) {
+                                                    detectTapGestures(
+                                                        onDoubleTap = { if (activeGesture == LauncherGesture.DOUBLE_TAP) openWorkspace() },
+                                                        onLongPress = { homeMenu = true },
+                                                    )
+                                                }
+                                                .pointerInput(Unit) {
+                                                    var distance = 0f
+                                                    detectVerticalDragGestures(
+                                                        onDragStart = { distance = 0f },
+                                                        onVerticalDrag = { _, delta -> distance += delta },
+                                                        onDragEnd = {
+                                                            val threshold = 60.dp.toPx()
+                                                            if (distance < -threshold) openDrawer(false)
+                                                            if (distance > threshold && activeGesture == LauncherGesture.SWIPE_DOWN) openWorkspace()
+                                                        },
+                                                    )
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (items.isEmpty() && widgets.isEmpty()) {
+                                                TextButton(onClick = onEdit, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                                                    Text("Edit this Home page")
+                                                }
                                             }
                                         }
                                     }
@@ -1278,17 +1328,8 @@ private fun LauncherHeader(
 ) {
     var menu by remember { mutableStateOf(false) }
     val notificationSwipe = notificationGestureEnabled && !menu && LocalNotificationSwipe.current != null
-    val openControls by rememberUpdatedState(onControlCentre)
     val swipe = if (notificationSwipe) Modifier.testTag("launcher-notification-gesture").novaNotificationSwipe()
-    else if (onControlCentre == null) Modifier else Modifier.testTag("launcher-control-gesture").pointerInput(Unit) {
-        val threshold = 36.dp.toPx()
-        var offset = 0f
-        detectVerticalDragGestures(
-            onDragStart = { offset = 0f },
-            onDragEnd = { if (offset >= threshold) openControls?.invoke() },
-            onVerticalDrag = { change, distance -> change.consume(); offset += distance },
-        )
-    }
+        else Modifier
     Row(Modifier.fillMaxWidth().then(swipe), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = actions.openWorkspace) {
             Image(painterResource(R.drawable.nova_identity), "Open NovaOS workspace", Modifier.size(28.dp))
@@ -1414,8 +1455,10 @@ private fun LauncherSpatialPage(
     editable: NovaLauncherState? = null,
     widgetActions: LauncherUiActions? = null,
     widgetTouch: WidgetTouchOrigin? = null,
+    rowHeight: Dp = launcherHomeRowHeight(appearance).dp,
 ) {
-    val cellHeight = launcherHomeRowHeight(appearance).dp
+    val cellHeight = rowHeight
+    val fitted = rowHeight < launcherHomeRowHeight(appearance).dp
     val edit by rememberUpdatedState(onEdit)
     if (gestures != null) DisposableEffect(gestures, page) {
         onDispose { gestures.clearPageGrid(page) }
@@ -1434,7 +1477,8 @@ private fun LauncherSpatialPage(
             if (visible(item)) Box(bounds(geometry.shortcuts[index]), contentAlignment = Alignment.Center) {
                 LauncherTile(item, appearance, apps, decisions, {
                     if (item is LauncherItem.Folder && onFolder != null) onFolder(item, slot) else onItem(item)
-                }, gestures = gestures, origin = LauncherIconOrigin(item, slot), smartMembers = smartMembers,
+                }, compact = fitted, showLabel = appearance.labels, labelLines = if (fitted) 1 else 2,
+                    gestures = gestures, origin = LauncherIconOrigin(item, slot), smartMembers = smartMembers,
                     folderMembers = { folder -> folder.apps.filter { visible(LauncherItem.App(it)) }.mapNotNull(apps::get) })
             }
         }
@@ -1541,6 +1585,7 @@ internal fun LauncherTile(
     expandedSmartFolder: Boolean = false,
     fullTileIcon: Boolean = false,
     folderMembers: (LauncherItem.Folder) -> List<LauncherApp> = { folder -> folder.apps.mapNotNull(apps::get) },
+    labelLines: Int = 2,
 ) {
     val app = (item as? LauncherItem.App)?.let { apps[it.component] }
     val blocked = app?.let { decisions.forLauncherApp(it)?.canLaunch == false } == true
@@ -1591,7 +1636,10 @@ internal fun LauncherTile(
                 LauncherIconShape.SQUIRCLE -> RoundedCornerShape(size * .41f)
             }
             val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
-            val background = launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
+            val frostedFolder = !blocked && item !is LauncherItem.App &&
+                appearance.christmasPalette != LauncherChristmasPalette.OFF
+            val background = if (frostedFolder) ChristmasFrost else
+                launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
             Box(
                 Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)),
                 contentAlignment = Alignment.Center,
@@ -1627,7 +1675,7 @@ internal fun LauncherTile(
         if (showLabel) {
             val displayedLabel = app?.profileLabel?.let { "$label · $it" } ?: label
             Text(displayedLabel, Modifier.fillMaxWidth().padding(top = 4.dp), style = MaterialTheme.typography.labelMedium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                maxLines = labelLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }

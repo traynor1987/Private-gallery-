@@ -36,7 +36,11 @@ internal class NativeMmsProjectionPlan(
     val marker: String,
     val messageId: String,
     val carrierTransactionId: String,
-    val immediateResponseId: String?,
+    val retrieveTransactionId: String?,
+    val reviewedRetrieval: Boolean,
+    val stagedKey: String,
+    val noticeTransactionId: String,
+    val noticeLocation: String,
     val dateSeconds: Long,
     val mediaType: String,
     val subject: String?,
@@ -52,6 +56,7 @@ internal class NativeMmsProjectionPlan(
 internal fun planNativeMmsProjection(
     source: NativeMmsProjectionSource,
     account: NativeMmsProjectionAccount,
+    reviewedRetrieval: Boolean = true,
 ): NativeMmsProjectionPlan? {
     if (source.subscriptionId != account.subscriptionId || !STAGED_KEY.matches(source.key)) return null
     val message = decodeNativeMmsRetrieve(source.pdu, MAX_NATIVE_MMS_PDU_BYTES) as? NativeMmsRetrieve.Message ?: return null
@@ -99,9 +104,9 @@ internal fun planNativeMmsProjection(
             validateSmil(checkNotNull(it.text), parts.map { part -> part.location }.toSet(), contentIds.toSet())
         }
         val carrierTransaction = message.transactionId ?: source.noticeTransactionId
-        val immediateResponse = source.noticeTransactionId.takeIf { it == carrierTransaction }
         NativeMmsProjectionPlan(account.subscriptionId, "nova-mms-${source.key}", message.messageId, carrierTransaction,
-            immediateResponse, message.carrierDateSeconds, message.mediaType, message.subject, participants, addresses, parts,
+            message.transactionId, reviewedRetrieval, source.key, source.noticeTransactionId, source.noticeLocation, message.carrierDateSeconds, message.mediaType,
+            message.subject, participants, addresses, parts,
             source.pdu)
     }.getOrNull()
 }

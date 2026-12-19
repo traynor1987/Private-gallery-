@@ -234,6 +234,36 @@ internal object GuardianSafeNotifications {
             ?.take(320)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
     }
 
+    /** The centre recomputes a preview from the current encrypted rules, never from posted extras. */
+    internal fun centreWhatsUpPreviews(context: Context): List<String> {
+        val mode = presentationMode(context)
+        if (!previewsEnabled(context, mode) || whatsAppBrand(context) != GuardianWhatsAppBrand.WHATS_UP ||
+            !GuardianCapture.isEnabled(context)
+        ) return emptyList()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        // A sender-only alert cannot become a preview solely because the archive has since changed.
+        val ids = manager.activeNotifications.asSequence().filter { notice ->
+            val icon = notice.notification.smallIcon
+            notice.id == ID && icon?.type == android.graphics.drawable.Icon.TYPE_RESOURCE &&
+                icon.resId == R.drawable.ic_whats_up_notice &&
+                !notice.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).isNullOrBlank()
+        }.mapNotNull { notice -> notice.tag?.takeIf { it.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG) }.toSet()
+        if (ids.isEmpty()) return emptyList()
+        val store = GuardianCaptureStore(context)
+        val contacts = store.monitoredContacts().associateBy { it.key }
+        return store.whatsUpRows(GuardianCapture.retention(context), guardianInboxClock(context))
+            .asSequence().filter { row -> row.id in ids }.sortedByDescending { it.arrivedAt }.take(4)
+            .mapNotNull { row ->
+                if (alertTarget(context, row) != GuardianAlertTarget.WHATS_UP_CONVERSATION ||
+                    deliveryChannel(context, row).first != GuardianAlertDelivery.READY
+                ) return@mapNotNull null
+                val contact = contacts[row.conversation]
+                val sender = guardianAlertSender(contact?.alertSender ?: senderMode(context), row.senderName, contact?.alertAlias)
+                if (sender == null) return@mapNotNull null
+                whatsUpPreview(context, store, row, mode, allowTrustedRoutine = true)
+            }.toList()
+    }
+
     internal fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget {
         val service = alertService(context, row.conversation)
         val routing = service?.let { serviceAlertRouting(context, it) } ?: alertRouting(context)
@@ -307,7 +337,7 @@ internal object GuardianSafeNotifications {
         val optedIn = allowPreview && previewsEnabled(context, mode)
         val eligible = source != "Phone Messages" && row.section == GuardianInboxSection.READY &&
             row.ownerLabel != GuardianAssessment.UPSETTING
-        val preview = if (optedIn && eligible && kind == GuardianNoticeKind.LOW &&
+        val preview = if (lockScreen.allowsGuardianAlertBody() && optedIn && eligible && kind == GuardianNoticeKind.LOW &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).refresh() == null) {
             runCatching { whatsUpPreview(context, store, row, mode) }.getOrNull()
         } else null
@@ -328,11 +358,15 @@ internal object GuardianSafeNotifications {
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Nova Guardian")
             .setContentText(icon + text)
-            .setStyle(Notification.BigTextStyle().bigText("$icon$text\n${kind.title}\n" +
-                (preview ?: if (kind == GuardianNoticeKind.LOW ||
-                    kind == GuardianNoticeKind.UNCERTAIN && row.section != GuardianInboxSection.COOLING)
-                    "New message · open $openLabel to read."
-                    else "Message protected until Guardian review.")))
+            .apply {
+                if (lockScreen.allowsGuardianAlertBody()) {
+                    setStyle(Notification.BigTextStyle().bigText("$icon$text\n${kind.title}\n" +
+                        (preview ?: if (kind == GuardianNoticeKind.LOW ||
+                            kind == GuardianNoticeKind.UNCERTAIN && row.section != GuardianInboxSection.COOLING)
+                            "New message · open $openLabel to read."
+                            else "Message protected until Guardian review.")))
+                }
+            }
             .applyGuardianAlertPolicy(retention(context), lockScreen, publicVersion)
             .setLocalOnly(true)
             .setOnlyAlertOnce(true)
@@ -353,6 +387,10 @@ internal object GuardianSafeNotifications {
     }
 }
 
+
+// Android may display the main version of a PRIVATE notification when the owner allows all
+// lock-screen notifications. Sender-only therefore omits the message body at construction.
+internal fun GuardianAlertLockScreen.allowsGuardianAlertBody(): Boolean = this != GuardianAlertLockScreen.SENDER
 
 internal fun Notification.Builder.applyGuardianAlertPolicy(
     retention: GuardianAlertRetention,

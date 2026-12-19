@@ -790,6 +790,8 @@ private fun WhatsUpThread(
                         val explicit = revealed?.takeIf { it.first == row.id }?.second
                         MessageBubble(row, bodies[row.id], explicit, expanded == row.id,
                             !concealed && (row.mayShowWhatsUpBody() || (row.id in opened && row.mayOpenInWhatsUpThread())),
+                            needsAccountReview = row.captureAccount == null && thread.captureAccount != null &&
+                                row.mayOpenInWhatsUpThread() && !row.mayShowWhatsUpBody() && !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
                             onSelectForNova = if (nova.enabled && nova.options && !concealed &&
@@ -830,6 +832,7 @@ private fun MessageBubble(
     explicit: String?,
     expanded: Boolean,
     showSafe: Boolean,
+    needsAccountReview: Boolean,
     sender: String?,
     onExpand: () -> Unit,
     onView: () -> Unit,
@@ -871,6 +874,7 @@ private fun MessageBubble(
                 val warning = when {
                     cooling -> row.availableAfter?.let { "Cooling down until ${timeOf(it)}." }
                         ?: "This message is cooling down."
+                    needsAccountReview -> "This saved message has no verified account. You can view it individually."
                     row.assessment == GuardianAssessment.UPSETTING -> "Guardian flagged potentially upsetting content."
                     row.assessment == GuardianAssessment.UNCERTAIN -> "Guardian is unsure how this message may affect you."
                     row.assessment == null -> "Guardian will check this message before opening it."

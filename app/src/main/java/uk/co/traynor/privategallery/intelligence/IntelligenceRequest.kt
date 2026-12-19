@@ -13,8 +13,11 @@ import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 
 /** Never retain credentials, the transcript or private tool results in a retry. */
 internal class IntelligenceQuestion(val text: String, val id: String = UUID.randomUUID().toString()) {
-    private val endpoint = AtomicReference<String?>()
-    fun bind(origin: String): Boolean = endpoint.compareAndSet(null, origin) || endpoint.get() == origin
+    private val endpoint = AtomicReference<Pair<String, AssistantProviderChoice?>?>()
+    fun bind(origin: String, choice: AssistantProviderChoice? = null): Boolean {
+        val route = origin to choice
+        return endpoint.compareAndSet(null, route) || endpoint.get() == route
+    }
 }
 
 internal class IntelligenceRequest(
@@ -45,25 +48,28 @@ internal class IntelligenceRequest(
         client: IntelligenceCloud = IntelligenceCloud(
             get = { requestTrackedIntelligence(it, track = ::track) },
             post = { config, body, check -> requestTrackedIntelligence(config, body, check, ::track) },
+            gatewayHealth = { requestGatewayHealth(it, ::track) },
         ),
         approvedText: String = question.text,
     ): IntelligenceExchange {
         fun failure(reason: String) = IntelligenceExchange(question.text, reason)
         if (!active || !allowed()) throw CancellationException()
         if (provider == AssistantProvider.LOCAL_ONLY) return failure("Local-only is active.")
-        val configuration = read() ?: return failure("Cloud is disconnected. Configure Nova Brain in Settings. Local commands are available.")
-        if (!question.bind(configuration.origin)) return failure("Nova Brain changed. Start a new question to use this server.")
+        val title = provider?.title ?: AssistantProvider.NOVA_BRAIN.title
+        val configuration = read() ?: return failure("$title is disconnected. Configure it in Settings. Local commands are available.")
+        if (!question.bind(configuration.origin, choice)) return failure("The AI connection changed. Start a new question to use this connection.")
         fun permitted() = active && read() == configuration && allowed() && active
         return try {
-            if (!permitted()) throw CancellationException()
-            val status = client.status(configuration)
+            val status = client.status(configuration, provider) {
+                if (!permitted()) throw CancellationException()
+            }
             status.unavailableFor(provider)?.let { return failure(it) }
             if (approvedText.length > status.contextLimit) {
                 return failure("This server cannot accept that much context. Select fewer messages or send a question by itself.")
             }
             val answer = client.ask(configuration, approvedText, true, question.id, status, ::permitted)
             if (!permitted()) throw CancellationException()
-            IntelligenceExchange(question.text, answer, cloud = true)
+            IntelligenceExchange(question.text, answer, cloud = true, providerChoice = choice)
         } catch (missing: IntelligenceRouteUnavailable) {
             failure(if (provider == AssistantProvider.OPENAI_GATEWAY)
                 "The assistant route is unavailable on the configured OpenAI gateway." else checkNotNull(missing.message))

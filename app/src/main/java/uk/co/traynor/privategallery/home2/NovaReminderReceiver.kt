@@ -96,6 +96,7 @@ internal object NovaReminders {
         records.values.mapNotNull { it.schedule.nextAfter(it.cursor, zone) }.minOrNull()
 
     private fun arm(context: Context, records: Map<String, Entry>) {
+        if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return
         val manager = context.getSystemService(AlarmManager::class.java)
         val next = nextAt(records, ZoneId.systemDefault())
         val flags = PendingIntent.FLAG_IMMUTABLE or if (next == null) PendingIntent.FLAG_NO_CREATE else 0

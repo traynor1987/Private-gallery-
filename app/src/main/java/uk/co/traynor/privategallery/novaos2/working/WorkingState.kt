@@ -32,7 +32,7 @@ internal enum class WorkingShortcut(val label: String, val knownPackages: Set<St
 
     val isDrivingShortcut: Boolean get() = this == NAVIGATION || this == AUDIO || this == ROAD_INFORMATION
 
-    fun allowsDeliveryWhileMoving(packageName: String): Boolean = when (this) {
+    fun isCourier(packageName: String): Boolean = when (this) {
         DOMINOS -> packageName in knownPackages || packageName.startsWith("com.dominos.delivery")
         UBER, DELIVEROO, JUST_EAT -> packageName in knownPackages
         else -> false

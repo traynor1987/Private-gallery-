@@ -32,29 +32,94 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import uk.co.traynor.privategallery.ui.LocalNovaPremium
+import uk.co.traynor.privategallery.ui.novaPanel
 
-@Composable internal fun WidgetCentre(data:PreviewData,widgets:WidgetData,page:Int,onBack:()->Unit){
- var query by remember{mutableStateOf("")};var target by remember{mutableIntStateOf(page)}
- Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("widget-centre")){
-  PreviewHeader("Widget Centre","Nova widgets · encrypted in this Space",onBack)
-  Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-   OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().testTag("widget-search"),label={Text("Find a widget")},singleLine=true)
-   Text("Add to Home page ${target+1}");Row(Modifier.horizontalScroll(rememberScrollState())){data.profile.pages.indices.forEach{i->FilterChip(target==i,{target=i},label={Text("${i+1}")})}}
-   widgetSpecs.filter{it.name.contains(query,true)||it.description.contains(query,true)}.forEach{spec->
-    var size by remember(spec.type){mutableStateOf(spec.sizes.first())}
-    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(26.dp)){Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically){Icon(widgetIcon(spec.type),null);Text(spec.name,Modifier.padding(start=12.dp),style=MaterialTheme.typography.titleLarge)}
-     Text(spec.description,style=MaterialTheme.typography.bodyMedium)
-     Surface(Modifier.fillMaxWidth().height(86.dp),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.secondaryContainer){Box(contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Icon(widgetIcon(spec.type),null);Text(if(spec.type=="clock")"Clock & date"else spec.name,Modifier.padding(top=6.dp));Text("Layout preview · ${size.first} × ${size.second}",style=MaterialTheme.typography.labelSmall)}}}
-     Row(Modifier.horizontalScroll(rememberScrollState())){spec.sizes.forEach{s->FilterChip(size==s,{size=s},label={Text("${s.first} × ${s.second}")})}}
-     Button(onClick={if(widgets.add(data.state.current,spec.type,size.first,size.second,target))onBack()},modifier=Modifier.fillMaxWidth().testTag("add-widget-${spec.type}")){Text("Add to Home")}
-    }}
-   }
-   widgets.error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-   Text("Widgets occupy their own snapped grid above shortcuts. Your existing app arrangement and Dock stay intact. Scroll the widget area when more room is needed.",style=MaterialTheme.typography.bodySmall)
-  }
- }
+@Composable
+internal fun WidgetCentre(data: PreviewData, widgets: WidgetData, page: Int, onBack: () -> Unit) {
+    val profile = data.state.current
+    var query by remember(profile) { mutableStateOf("") }
+    var selectedPage by remember(profile, page) { mutableIntStateOf(page) }
+    val target = selectedPage.coerceIn(data.profile.pages.indices)
+    val slots = widgets.slots(profile).filter { it.page == target }
+    val matches = widgetSpecs.filter {
+        it.name.contains(query.trim(), ignoreCase = true) || it.description.contains(query.trim(), ignoreCase = true)
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("widget-centre")) {
+        PreviewHeader("Widget Centre", "Widgets in this Space", onBack)
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth().testTag("widget-search"),
+                label = { Text("Find a widget") }, singleLine = true)
+            Text("Add to Home page ${target + 1}", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                data.profile.pages.indices.forEach { index ->
+                    FilterChip(target == index, { selectedPage = index }, label = { Text("Page ${index + 1}") })
+                }
+            }
+            widgets.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (matches.isEmpty()) Text("No widgets match your search.")
+            matches.forEach { spec ->
+                key(spec.type) {
+                    WidgetCentreCard(spec, slots,
+                        add = { size -> if (widgets.add(profile, spec.type, size.first, size.second, target)) onBack() },
+                        stack = { id -> if (widgets.addToStack(profile, id, spec.type, target)) onBack() })
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun WidgetCentreCard(spec: WidgetSpec, slots: List<WidgetSlot>, add: (Pair<Int, Int>) -> Unit, stack: (String) -> Unit) {
+    var selectedSize by remember { mutableIntStateOf(0) }
+    var choosingStack by remember { mutableStateOf(false) }
+    val size = spec.sizes[selectedSize]
+    val compatible = slots.filter { (it.w to it.h) == size && it.items.size < 8 }
+    val shape = RoundedCornerShape(26.dp)
+    val premium = LocalNovaPremium.current
+    Surface(Modifier.fillMaxWidth(), shape = shape,
+        color = if (premium) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.then(if (premium) Modifier.novaPanel(shape = shape) else Modifier)
+            .padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(widgetIcon(spec.type), null, tint = MaterialTheme.colorScheme.primary)
+                Text(spec.name, style = MaterialTheme.typography.titleLarge)
+            }
+            Text(spec.description, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                spec.sizes.forEachIndexed { index, span ->
+                    FilterChip(selectedSize == index, { selectedSize = index }, label = { Text("${span.first} × ${span.second}") })
+                }
+            }
+            Button(onClick = { add(size) }, modifier = Modifier.fillMaxWidth().testTag("add-widget-${spec.type}")) {
+                Text("Add to Home")
+            }
+            if (compatible.isNotEmpty()) {
+                OutlinedButton(onClick = { choosingStack = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Add to a stack")
+                }
+            }
+        }
+    }
+    if (choosingStack) AlertDialog(
+        onDismissRequest = { choosingStack = false },
+        title = { Text("Choose a widget stack") },
+        text = {
+            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                compatible.forEach { slot ->
+                    val item = slot.items[WidgetRules.active(slot.active, slot.items.size)]
+                    val name = widgetSpecs.firstOrNull { it.type == item.type }?.name ?: "Unavailable widget"
+                    TextButton(onClick = { choosingStack = false; stack(slot.id) }) {
+                        Text("$name · Row ${slot.y + 1}, column ${slot.x + 1} · ${slot.items.size}/8")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosingStack = false }) { Text("Cancel") } },
+    )
+}
+
 internal fun widgetIcon(type:String)=when(type){"clock"->Icons.Default.Schedule;"media"->Icons.Default.GraphicEq;"recents"->Icons.Default.ViewWeek;"mind"->Icons.Default.Spa;"note"->Icons.Default.EditNote;"search"->Icons.Default.Search;else->Icons.Default.Widgets}
 
 @OptIn(ExperimentalFoundationApi::class)

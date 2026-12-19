@@ -2,7 +2,12 @@
 set -euo pipefail
 
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- ]]
-[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/development/novaos-build105 ]]
+[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+case "${GITHUB_REF:-}" in
+    refs/heads/development/novaos-build105) version_code=105; version_name=2.4.0 ;;
+    refs/heads/development/novaos-build106|refs/heads/development/novaos-build106-followup) version_code=106; version_name=2.5.0 ;;
+    *) exit 1 ;;
+esac
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 
@@ -14,7 +19,7 @@ pictures="/sdcard/Android/media/$app/additional_test_output"
 mkdir -p "$out/screens"
 bash scripts/verify_android17_device.sh "$out"
 "${ANDROID_HOME:?}/build-tools/36.0.0/aapt" dump badging "$apk" > "$out/debug-apk-badging.txt"
-grep -Fq "package: name='$app' versionCode='105' versionName='2.4.0-TEST-ONLY'" "$out/debug-apk-badging.txt"
+grep -Fq "package: name='$app' versionCode='$version_code' versionName='$version_name-TEST-ONLY'" "$out/debug-apk-badging.txt"
 grep -Fxq application-debuggable "$out/debug-apk-badging.txt"
 sha256sum "$apk" "$test_apk" > "$out/debug-inputs.sha256"
 
@@ -37,6 +42,13 @@ native_role_test=uk.co.traynor.privategallery.core.messaging.NativeMessagingRole
 verify_native_role=true
 tests=(
     "uk.co.traynor.privategallery.core.brain.NovaBrain86RuntimeTest"
+    "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerFourRestoresFoldLayoutsAndWorkspaceModeWithoutTransferringWidgetBindings"
+    "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerFiveRestoresDesktopOnlyToAuthenticatedPrimary"
+    "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#encryptedRecoveryCopiesExactBytesAndRejectsProviderTruncation"
+    "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#authenticatedCatalogueRecoveryRestoresOriginalsAndIsIdempotentInBothVaults"
+    "uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#scopedRestoreRetainsEligibleClipboardAndExcludesSensitiveSnippets"
+    "uk.co.traynor.privategallery.core.home2.SpacePreferencesTest#favourite_photo_and_workspace_choices_survive_reauthentication_in_their_own_space"
+    "uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernWorkspaceHeartPicksAndReopensTheProtectedViewer"
     "uk.co.traynor.privategallery.core.guardian.GuardianEvidence90RuntimeTest"
     "$launcher.AssistantProvider105UiTest"
     "$launcher.CloudTeacher83UiTest"
@@ -49,6 +61,7 @@ tests=(
     "$launcher.WhatsUpLauncherTest#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
     "$launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays"
     "$launcher.WhatsUpLauncherTest#bulkVisibilityAndOpeningPreference"
+    "uk.co.traynor.privategallery.core.guardian.GuardianNotificationCompatibility77Test#phoneMessageStyleIsAcceptedOnlyFromTheSelectedSmsApp"
     "$launcher.WhatsUpLauncherTest#supportedMessengerCaptureUsesItsOwnServiceIdentityAndExplicitContactScope"
     "$launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
     "$launcher.WhatsUpLauncherTest#settingsSaveEachNotificationRoutingChoice"
@@ -59,6 +72,10 @@ tests=(
     "uk.co.traynor.privategallery.core.messaging.WhatsUpNativeComposerTest"
     "$launcher.WhatsUpLauncherTest#novaModeRequiresExplicitConsentAndRetainsReader"
     "$working.WorkingModeUiTest#coverDrivingKeepsLargeAppShortcutsSeparateFromParkedTools"
+    "uk.co.traynor.privategallery.novaos2.desktop.DesktopModeUiTest#activeDesktopShortcutMenuReordersOnlyTheCurrentWorkspace"
+    "uk.co.traynor.privategallery.novaos2.desktop.DesktopModeUiTest#innerDesktopPlacesShortcutInANonAdjacentCellWithoutChangingTaskbar"
+    "$launcher.LauncherThemesStudioUiTest#coverPreviewsOriginalAndAppliesRoundedWithoutChangingLayout"
+    "$launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact"
     "$working.WorkingModeUiTest#compactCoverDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#innerDrivingFitsEveryShortcut"
     "$working.WorkingModeUiTest#landscapeDrivingFitsEveryShortcut"
@@ -66,7 +83,28 @@ tests=(
     "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test"
     "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest"
 )
-if [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
+if [[ "$version_code" == 106 ]]; then
+    tests+=(
+        "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
+        "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverChristmasPaletteLeavesTheWorkspaceIntact"
+        "$launcher.LauncherHomeLibraryPager73UiTest#foldChristmasPaletteLeavesTheWorkspaceIntact"
+        "uk.co.traynor.privategallery.core.update.NovaUpdate106UiTest"
+    )
+fi
+if [[ "$GITHUB_REF" == refs/heads/development/novaos-build106-followup ]]; then
+    verify_native_role=false
+    tests=(
+        "uk.co.traynor.privategallery.novaos2.NovaLockScreenStudioUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaPrivacyDashboardUiTest"
+        "uk.co.traynor.privategallery.novaos2.NovaHealthMindUiTest#healthConnectEntryOpensDataSourcesDirectly"
+        "$launcher.LauncherLayoutStore70Test#christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets"
+        "$launcher.LauncherHomeLibraryPager73UiTest#coverChristmasPaletteLeavesTheWorkspaceIntact"
+        "$launcher.LauncherHomeLibraryPager73UiTest#foldChristmasPaletteLeavesTheWorkspaceIntact"
+        "uk.co.traynor.privategallery.core.update.NovaUpdate106UiTest"
+    )
+elif [[ "${NOVAOS105_LAUNCHER_RECHECK:-false}" == true ]]; then
     verify_native_role=false
     tests=(
         "$launcher.LauncherHomeLibraryPager73UiTest#coverNotificationSwipeFromHomeHeaderKeepsHorizontalGuardianNavigation"

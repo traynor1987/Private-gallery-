@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -70,7 +71,7 @@ import uk.co.traynor.privategallery.ui.NovaSegments
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
 
-private val coreAppDetails = mapOf(
+internal val novaCoreUtilityDescriptions = mapOf(
     NovaCoreApp.NOTES to "Notebooks, checklists and private notes",
     NovaCoreApp.TASKS to "Due dates, priorities and reminders",
     NovaCoreApp.CALENDAR to "Local events and schedule",
@@ -82,6 +83,7 @@ private val coreAppDetails = mapOf(
 internal fun NovaUtilities(host: NovaSystemHost) {
     val context = LocalContext.current
     var updateSummary by rememberSaveable { mutableStateOf(false) }
+    var utilityQuery by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableStateOf<UpdateSummary?>(null) }
     var versionLoaded by remember { mutableStateOf(false) }
@@ -108,7 +110,7 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         }.associate { it.packageName to it.label }
     }
     val workingEnabled = NovaSystemId.WORKING in host.available
-    val items = coreAppDetails.map { (app, caption) ->
+    val items = novaCoreUtilityDescriptions.map { (app, caption) ->
         UtilityItem(app.label, caption) { host.openCoreApp(app) }
     } + listOf(
         UtilityItem("Nova Contacts", "Search and dial device contacts") {
@@ -145,7 +147,13 @@ internal fun NovaUtilities(host: NovaSystemHost) {
                 error = if (host.openUpdates()) null else "Updates & About could not be opened."
             }
         } else {
-            UtilitiesGrid(items, host.wide) { name -> error = "Could not open $name here." }
+            NovaSystemOverview("On-device tools", "Find local tools, privacy controls and updates.", Icons.Default.Settings)
+            androidx.compose.material3.OutlinedTextField(utilityQuery, { utilityQuery = it.take(100) },
+                label = { Text("Find a utility") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            val query = utilityQuery.trim()
+            val matches = items.filter { it.name.contains(query, ignoreCase = true) || it.detail.contains(query, ignoreCase = true) }
+            if (matches.isEmpty()) Text("No utilities match this search.")
+            else UtilitiesGrid(matches, host.wide) { name -> error = "Could not open $name here." }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -198,6 +206,14 @@ internal fun UtilitiesGrid(items: List<UtilityItem>, wide: Boolean, onUnavailabl
                     Modifier.fillMaxWidth().novaPanel().padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (LocalNovaPremium.current) {
+                        NovaSystemIconTile(when (item.name) {
+                            "Nova Calendar" -> Icons.Default.DateRange
+                            "Nova Update Centre" -> Icons.Default.Settings
+                            else -> Icons.Default.ChevronRight
+                        })
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
                         Text(item.detail, style = MaterialTheme.typography.bodyMedium,
@@ -330,6 +346,7 @@ private fun NovaAppUsage(
     NovaUtilityWorkspaceSurface("Nova App Usage", true, onBack, Modifier.testTag("nova-app-usage")) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NovaSystemOverview("Activity on this device", "Foreground time and saved history", Icons.Default.DateRange)
             NovaSystemSection("On-device activity") {
                 Text("Read Android foreground events on request. You can save daily totals to Primary Space.")
                 if (LocalNovaPremium.current) {
@@ -365,11 +382,18 @@ private fun NovaAppUsage(
                         else -> {
                             Text("${utilityDuration(snapshot.usage.dailyMillis.values.sum())} observed across visible apps")
                             Text("Android may omit events outside its retention window.", style = MaterialTheme.typography.bodySmall)
-                            for ((date, time) in snapshot.usage.dailyMillis.toSortedMap()) {
-                                Text("${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))} · ${utilityDuration(time)}")
+                            val daily = snapshot.usage.dailyMillis.toSortedMap()
+                            val busiestDay = daily.values.maxOrNull() ?: 0L
+                            if (days > 1) Text("Observed time by day", style = MaterialTheme.typography.titleSmall)
+                            for ((date, time) in daily) {
+                                val label = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+                                if (days > 1) NovaSystemMetricBar(label, utilityDuration(time), time, busiestDay)
+                                else Text("$label · ${utilityDuration(time)}")
                             }
-                            for ((id, time) in snapshot.usage.appMillis.entries.sortedByDescending { it.value }.take(12)) {
-                                Text("${apps.getValue(id)} · ${utilityDuration(time)}")
+                            val ranked = snapshot.usage.appMillis.entries.sortedByDescending { it.value }.take(12)
+                            if (ranked.isNotEmpty()) Text("Most observed apps", style = MaterialTheme.typography.titleSmall)
+                            for ((id, time) in ranked) {
+                                NovaSystemMetricBar(apps[id] ?: id, utilityDuration(time), time, ranked.first().value)
                             }
                         }
                     }

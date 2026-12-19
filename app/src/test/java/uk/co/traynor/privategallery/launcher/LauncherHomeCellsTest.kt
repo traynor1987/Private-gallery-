@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LauncherHomeCellsTest {
+    @org.junit.Test fun homeFitsRowsWhenThereIsSpaceForCompactTiles() {
+        val appearance = LauncherAppearance()
+        org.junit.Assert.assertEquals(80f, launcherFittedHomeRowHeight(appearance, 400f, 5, 1f), .01f)
+        org.junit.Assert.assertEquals(96f, launcherFittedHomeRowHeight(appearance, 250f, 5, 1f), .01f)
+        org.junit.Assert.assertEquals(96f, launcherFittedHomeRowHeight(appearance, 400f, 5, 1.6f), .01f)
+    }
+
     private val mail = LauncherItem.App("com.example.mail/.Main")
     private val maps = LauncherItem.App("com.example.maps/.Main")
     private val clock = LauncherWidget(7, "com.example.clock/.Widget", false)

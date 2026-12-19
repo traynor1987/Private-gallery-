@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,7 +52,8 @@ class NovaHealthMindUiTest {
     }).around(compose)
 
     @Test fun coverLogsManualMeasurementWithValidationAndNoAutomaticRead() = withSpace { space, _, _ ->
-        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { HealthMindScreen(space, {}) } }
+        var premium by mutableStateOf(true)
+        compose.setContent { Build106ReviewTheme(premium, dark = true) { HealthMindScreen(space, {}) } }
         val log = compose.onNodeWithTag("health-log-measurement")
         compose.waitUntil(8_000) { log.isDisplayed() }
         log.performClick()
@@ -62,11 +62,21 @@ class NovaHealthMindUiTest {
         compose.onNodeWithTag("health-value").performTextInput("450")
         save.performClick()
         compose.waitUntil(8_000) { compose.onNodeWithText("450 mL").isDisplayed() }
-        captureNovaSystem("health-cover")
+        captureNovaSystem("health-premium-cover")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("health-classic-cover")
         ReleaseScreenshots62.capture(compose.onRoot(), "health-manual-cover")
         compose.onNodeWithText("Data & sources").performClick()
         compose.onNodeWithText("Health Connect").assertIsDisplayed()
         compose.onNodeWithTag("health-steps-status").assertDoesNotExist()
+        captureNovaSystem("health-sources-classic-cover")
+        compose.runOnIdle { premium = true }
+        captureNovaSystem("health-sources-premium-cover")
+    }
+
+    @Test fun healthConnectEntryOpensDataSourcesDirectly() = withSpace { space, _, _ ->
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { HealthMindScreen(space, {}, openSources = true) } }
+        compose.onNodeWithText("Health Connect").assertIsDisplayed()
     }
 
     @Test fun innerWeeklyReviewAndFoldingKeepTheMeasuredValues() = withSpace { space, _, _ ->
@@ -75,15 +85,18 @@ class NovaHealthMindUiTest {
                 .withMeasurement(LocalDate.now(), HealthMetric.WEIGHT, HealthMetric.WEIGHT.parse("72.25"))
         }
         var width by mutableStateOf(820.dp)
+        var premium by mutableStateOf(true)
         compose.setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {
+            Build106ReviewTheme(premium) {
                 Box(Modifier.width(width)) { HealthMindScreen(space, {}) }
             }
         }
         compose.onNodeWithText("Weekly review").performClick()
         compose.waitUntil(8_000) { compose.onNodeWithText("72.25 kg").isDisplayed() }
         compose.onNodeWithText("410 min · 1 entry").assertIsDisplayed()
-        captureNovaSystem("health-inner")
+        captureNovaSystem("health-weekly-premium-inner")
+        compose.runOnIdle { premium = false }
+        captureNovaSystem("health-weekly-classic-inner")
         ReleaseScreenshots62.capture(compose.onRoot(), "health-weekly-inner")
         compose.runOnIdle { width = 375.dp }
         compose.onNodeWithText("72.25 kg").performScrollTo().assertIsDisplayed()

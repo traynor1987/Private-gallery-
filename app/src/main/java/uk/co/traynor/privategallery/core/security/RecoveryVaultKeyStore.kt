@@ -27,6 +27,7 @@ class RecoveryVaultKeyStore(context: Context) {
     }))
 
     val setupState: RecoverySetupState get() = lifecycle.setupState
+    internal val pendingIdentity: String? get() = lifecycle.pendingIdentity
     val isConfigured: Boolean get() = setupState == RecoverySetupState.CONFIRMED
     val isLegacyExisting: Boolean get() = lifecycle.isLegacyExisting
     val isPossessionVerified: Boolean get() = lifecycle.isPossessionVerified

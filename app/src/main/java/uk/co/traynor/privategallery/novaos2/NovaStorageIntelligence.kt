@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2
 
+import androidx.compose.material.icons.filled.Storage
 import android.app.DownloadManager
 import android.content.ContentResolver
 import android.content.Intent
@@ -229,9 +230,13 @@ internal fun NovaStorageIntelligence(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item {
+                NovaSystemOverview("Storage at a glance", "Review device capacity and permitted local files.",
+                    androidx.compose.material.icons.Icons.Default.Storage)
                 NovaSystemSection("Device storage") {
                     capacity?.let {
-                        Text("${format(it.total)} total · ${format(it.used)} used · ${format(it.available)} available")
+                        NovaSystemMetricBar("Storage used", "${format(it.used)} of ${format(it.total)}",
+                            it.used, it.total)
+                        Text("${format(it.available)} available to apps", style = MaterialTheme.typography.bodyMedium)
                     } ?: Text("Storage totals unavailable.")
                     OutlinedButton(enabled = active, onClick = {
                         if (!canUse()) return@OutlinedButton

@@ -239,6 +239,47 @@ class NativeMmsTest {
         assertNull(restarted.approveDownload(noticeKey, 9, at) { true })
     }
 
+    @Test fun verifiedCarrierResponseIsBoundToTheNoticeAndCannotBeResentAfterRestart() {
+        for ((deferred, changedToken) in listOf(false to false, true to false, true to true)) {
+            val root = File(temporaryFolder.root, "carrier-response-$deferred-$changedToken")
+            val inbox = NativeMmsInboxJournal(File(temporaryFolder.root, "carrier-response-inbox-$deferred-$changedToken")) { fixtureKeys }
+            val at = NativeMmsNoticeClock(2_000, 100_000, 4)
+            val journal = NativeMmsNoticeJournal(root) { fixtureKeys }
+            journal.capture(9, notice("https://mmsc.example/response"), at) { true }
+            val noticeKey = journal.pending(9, at) { true }.single().key
+            val claim = checkNotNull(journal.approveDownload(noticeKey, 9, at) { true })
+            assertTrue(journal.markDispatch(claim, at) { true })
+            val transaction = if (changedToken) "deferred-verified" else claim.notice.transactionId
+            val retained = inbox.retain(9, claim.notice, retrieved(transaction = transaction)) { true }
+                as NativeMmsIntake.Staged
+            assertTrue(journal.recordResult(claim, retained) { true })
+            val receipt = checkNotNull(inbox.readForProjection(retained.key, 9) { true }).use { source ->
+                val plan = checkNotNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(9, "+447700900001"),
+                    reviewedRetrieval = deferred))
+                (projectNativeMms(plan, FakeMmsProvider()) { true } as NativeMmsProjection.Published).receipt
+            }
+            val location = claim.notice.contentLocation.toASCIIString()
+            assertNull(nativeMmsAcknowledgementDestination(claim.notice, replyToWapLocation = false))
+            assertEquals(location, nativeMmsAcknowledgementDestination(claim.notice, replyToWapLocation = true))
+            fun wrong(sim: Int = 9, key: String = retained.key, notice: String = claim.notice.transactionId,
+                      uri: String = location) = NativeMmsProjectionReceipt(10, sim, key, notice, uri, transaction, deferred)
+            assertNull(journal.responseNotice(noticeKey, retained.key, wrong(sim = 8), at) { true })
+            assertNull(journal.responseNotice(noticeKey, retained.key, wrong(key = "a".repeat(64)), at) { true })
+            assertNull(journal.responseNotice(noticeKey, retained.key, wrong(notice = "different"), at) { true })
+            assertNull(journal.responseNotice(noticeKey, retained.key, wrong(uri = "https://mmsc.example/other"), at) { true })
+            val acknowledgement = if (deferred) hex("8c 85 98") + field(transaction) + hex("8d 92 91 81")
+                else encodeNativeMmsRetrievedResponse(transaction)
+            assertArrayEquals(acknowledgement, receipt.prepareCarrierResponse())
+            assertTrue(journal.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+            val restarted = NativeMmsNoticeJournal(root) { fixtureKeys }
+            assertEquals(NativeMmsNoticeState.RESPONSE_IN_FLIGHT, restarted.pending(9, at) { true }.single().state)
+            assertFalse(restarted.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+            assertTrue(restarted.recordResponse(noticeKey, retained.key, receipt, confirmed = true) { true })
+            assertEquals(NativeMmsNoticeState.RESPONSE_CONFIRMED, journal.pending(9, at) { true }.single().state)
+            assertFalse(journal.markResponseDispatch(noticeKey, retained.key, receipt, at) { true })
+        }
+    }
+
     @Test fun projectionKeepsTheExactSimGroupAndHoldsUnsafeOrUnverifiedParts() {
         val source = projectionSource()
         assertNull(planNativeMmsProjection(source, NativeMmsProjectionAccount(8, "+447700900001")))
@@ -261,7 +302,7 @@ class NativeMmsTest {
     }
 
     @Test fun retriesAfterPartialDraftAndAfterPublicationWithoutASecondInboxWrite() {
-        val plan = checkNotNull(planNativeMmsProjection(projectionSource(), NativeMmsProjectionAccount(9, "+447700900001")))
+        val plan = checkNotNull(planNativeMmsProjection(projectionSource(), NativeMmsProjectionAccount(9, "+447700900001"), reviewedRetrieval = false))
         val provider = FakeMmsProvider().apply { failWrite = true }
         assertThrows(IllegalStateException::class.java) { projectNativeMms(plan, provider) { true } }
         assertEquals(0, provider.inboxWrites)
@@ -277,7 +318,7 @@ class NativeMmsTest {
         assertEquals(9, recovered.receipt.subscriptionId)
         assertArrayEquals(
             hex("8c 83 98") + field("orig-1") + hex("8d 92 95 81 91 81"),
-            recovered.receipt.prepareImmediateCarrierResponse(),
+            recovered.receipt.prepareCarrierResponse(),
         )
     }
 
@@ -295,18 +336,22 @@ class NativeMmsTest {
         val deferred = checkNotNull(planNativeMmsProjection(projectionSource(retrieved(transaction = "carrier-deferred")),
             NativeMmsProjectionAccount(9, "+447700900001")))
         val result = projectNativeMms(deferred, FakeMmsProvider()) { true } as NativeMmsProjection.Published
-        assertNull(result.receipt.prepareImmediateCarrierResponse())
+        assertArrayEquals(hex("8c 85 98") + field("carrier-deferred") + hex("8d 92 91 81"), result.receipt.prepareCarrierResponse())
+        val withoutToken = checkNotNull(planNativeMmsProjection(projectionSource(retrieved(transaction = null)),
+            NativeMmsProjectionAccount(9, "+447700900001")))
+        val unacknowledged = projectNativeMms(withoutToken, FakeMmsProvider()) { true } as NativeMmsProjection.Published
+        assertNull(unacknowledged.receipt.prepareCarrierResponse())
     }
 
 
-    private fun retrieved(transaction: String = "orig-1", to: String = "+447700900001/TYPE=PLMN",
+    private fun retrieved(transaction: String? = "orig-1", to: String = "+447700900001/TYPE=PLMN",
                           text: String = "Private fictional text", count: Int = 2,
                           extraPart: ByteArray = byteArrayOf()): ByteArray {
         val from = field("+447700900000/TYPE=PLMN")
         val rootType = hex("b3 89 83 8a") + field("<view>")
         val parts = part(hex("83 c0 22") + field("<view>"), text.encodeToByteArray()) +
             part(hex("a0 8e") + field("image.png"), PNG)
-        return hex("8c 84 98") + field(transaction) + hex("8d 92 8b") + field("carrier-retrieved-1") +
+        return hex("8c 84") + (transaction?.let { hex("98") + field(it) } ?: byteArrayOf()) + hex("8d 92 8b") + field("carrier-retrieved-1") +
             hex("85 04 67 57 2c 00 89") + byteArrayOf((from.size + 1).toByte(), 0x80.toByte()) + from +
             hex("97") + field(to) + hex("82") + field("+447700900002/TYPE=PLMN") +
             hex("81") + field("+447700900003/TYPE=PLMN") + hex("96") + field("Fixture subject") +
@@ -315,7 +360,7 @@ class NativeMmsTest {
     }
 
     private fun projectionSource(pdu: ByteArray = retrieved()) =
-        NativeMmsProjectionSource("d".repeat(64), 9, "orig-1", pdu)
+        NativeMmsProjectionSource("d".repeat(64), 9, "orig-1", pdu, "https://mmsc.example/message")
 
     private fun field(value: String): ByteArray = value.encodeToByteArray() + byteArrayOf(0)
 

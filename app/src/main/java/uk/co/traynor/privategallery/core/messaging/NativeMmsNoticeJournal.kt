@@ -36,6 +36,7 @@ internal data class NativeMmsNoticeClock(val elapsedMillis: Long, val wallMillis
 
 internal enum class NativeMmsNoticeState(val code: Int) {
     READY(1), CLAIMED(2), IN_FLIGHT(3), RETAINED(4), HELD(5),
+    RESPONSE_IN_FLIGHT(6), RESPONSE_CONFIRMED(7), RESPONSE_REJECTED(8),
 }
 
 internal enum class NativeMmsNoticeCapture { RETAINED, DUPLICATE, UNSUPPORTED_HELD, DIFFERENT_PDU }
@@ -174,6 +175,50 @@ internal class NativeMmsNoticeJournal(
         } ?: return false
         val retained = inbox.retainedForClaim(claim, canAccess) ?: return false
         return recordResult(claim, retained, canAccess)
+    }
+
+    /** The same stored notice, SIM and verified Inbox receipt must authorize the response. */
+    fun responseNotice(
+        key: String, retainedKey: String, receipt: NativeMmsProjectionReceipt, now: NativeMmsNoticeClock,
+        canAccess: () -> Boolean,
+    ): NativeMmsNotice? = withState(canAccess) { state, _ ->
+        state.notices[key]?.let { eligibleResponse(it, retainedKey, receipt, now) }
+    }
+
+    /** Persist intent before handing a PDU to Android. A timeout or death must not resend it. */
+    fun markResponseDispatch(
+        key: String, retainedKey: String, receipt: NativeMmsProjectionReceipt, now: NativeMmsNoticeClock,
+        canDispatch: () -> Boolean,
+    ): Boolean = withState(canDispatch) { state, keys ->
+        val row = state.notices[key] ?: return@withState false
+        if (eligibleResponse(row, retainedKey, receipt, now) == null) return@withState false
+        state.notices[key] = row.copy(state = NativeMmsNoticeState.RESPONSE_IN_FLIGHT)
+        save(state, keys.archive, canDispatch)
+        true
+    }
+
+    fun recordResponse(
+        key: String, retainedKey: String, receipt: NativeMmsProjectionReceipt, confirmed: Boolean,
+        canAccess: () -> Boolean,
+    ): Boolean = withState(canAccess) { state, keys ->
+        val row = state.notices[key] ?: return@withState false
+        if (row.state != NativeMmsNoticeState.RESPONSE_IN_FLIGHT || row.retainedKey != retainedKey ||
+            row.subscriptionId != receipt.subscriptionId ||
+            NativeMmsNotice.parse(row.pdu)?.let { receipt.matchesNotice(retainedKey, it) } != true) return@withState false
+        val next = if (confirmed) NativeMmsNoticeState.RESPONSE_CONFIRMED else NativeMmsNoticeState.RESPONSE_REJECTED
+        state.notices[key] = row.copy(state = next)
+        save(state, keys.archive, canAccess)
+        true
+    }
+
+    private fun eligibleResponse(
+        row: NoticeRecord, retainedKey: String, receipt: NativeMmsProjectionReceipt, now: NativeMmsNoticeClock,
+    ): NativeMmsNotice? {
+        if (row.state != NativeMmsNoticeState.RETAINED || row.subscriptionId != receipt.subscriptionId ||
+            row.retainedKey != retainedKey) return null
+        return NativeMmsNotice.parse(row.pdu)?.takeIf {
+            now.stillAvailable(row.received, it.availableSeconds) && receipt.matchesNotice(retainedKey, it)
+        }
     }
 
     private fun updateClaim(claim: NativeMmsNoticeClaim, expected: NativeMmsNoticeState,

@@ -36,6 +36,7 @@ internal class NativeMmsProjectionSource(
     val subscriptionId: Int,
     val noticeTransactionId: String,
     val pdu: ByteArray,
+    val noticeLocation: String,
 ) : AutoCloseable {
     override fun close() = pdu.fill(0)
     override fun toString() = "NativeMmsProjectionSource(redacted)"
@@ -218,7 +219,7 @@ internal class NativeMmsInboxJournal(
                 if (snapshot.subId != subscriptionId || snapshot.status != NativeMmsStageStatus.STORED) return@locked null
                 check(canRead())
                 NativeMmsProjectionSource(stagedKey, subscriptionId, snapshot.noticeTransaction,
-                    record.copyOfRange(snapshot.pduStart, record.size)).also {
+                    record.copyOfRange(snapshot.pduStart, record.size), snapshot.noticeLocation).also {
                     if (!canRead()) {
                         it.close()
                         error("MMS projection authority changed.")

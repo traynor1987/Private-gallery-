@@ -42,7 +42,8 @@ internal fun LauncherSharedDock(
         width.fillMaxWidth().padding(top = 1.dp).testTag("launcher-shared-dock")
             .then(if (canEdit) Modifier.onGloballyPositioned(gestures::setDock) else Modifier),
         color = when (appearance.dock) {
-            LauncherDock.GLASS -> Color.White.copy(alpha = if (floating) .21f else .14f)
+            LauncherDock.GLASS -> if (appearance.christmasPalette != LauncherChristmasPalette.OFF) ChristmasFrost
+                else Color.White.copy(alpha = if (floating) .21f else .14f)
             LauncherDock.SOLID -> Color(0xFF273550)
             LauncherDock.TRANSPARENT, LauncherDock.HIDDEN -> Color.Transparent
         },

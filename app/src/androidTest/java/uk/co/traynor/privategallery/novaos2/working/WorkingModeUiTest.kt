@@ -132,7 +132,7 @@ class WorkingModeUiTest {
                     WorkingShortcut.ROAD_INFORMATION to gig.component,
                 ),
             ).encode().toString())
-            show(apps = listOf(maps, music, gig), launch = { launches += it; true })
+            show(apps = listOf(maps, music, gig), standaloneDriving = true, launch = { launches += it; true })
 
             val navigation = compose.onNodeWithTag("driving-shortcut-navigation")
             compose.waitUntil(10_000) { navigation.isDisplayed() }
@@ -143,6 +143,7 @@ class WorkingModeUiTest {
             compose.onNodeWithText(music.label).assertIsDisplayed()
             compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
             compose.onNodeWithTag("driving-shortcut-road_information").assertDoesNotExist()
+            compose.onNodeWithTag("driving-shortcut-uber").assertIsDisplayed().assertIsNotEnabled()
             compose.onNodeWithText("Work apps").assertDoesNotExist()
         } finally { persisted.clear() }
     }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -189,6 +190,7 @@ internal data class ControlPlayback(
     val actions: Set<ControlTransport>,
     val title: String? = null,
     val artist: String? = null,
+    val artwork: Bitmap? = null,
 )
 
 /** Reuses the existing approved listener only for explicitly enabled media transport. */
@@ -210,15 +212,20 @@ internal class ControlCentreMedia(context: Context) {
         candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: candidates.firstOrNull { it.playbackState != null }
 
-    fun watch(packageName: String? = null) = callbackFlow {
+    fun watch(packageName: String? = null, includeArtwork: Boolean = false) = callbackFlow {
         var selected: MediaController? = null
         fun publish() {
             val current = selected
             val snapshot = current?.playbackState?.snapshot(current.sessionToken)
-            val metadata = if (packageName != null) runCatching { current?.metadata }.getOrNull() else null
-            fun field(key: String) = metadata?.getString(key)?.trim()?.take(100)?.takeIf(String::isNotBlank)
-            trySend(snapshot?.copy(title = field(MediaMetadata.METADATA_KEY_TITLE),
-                artist = field(MediaMetadata.METADATA_KEY_ARTIST)))
+            val metadata = if (packageName != null || includeArtwork) runCatching { current?.metadata }.getOrNull() else null
+            fun field(key: String) = metadata?.getString(key)?.take(100)
+                ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+                ?.trim()?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
+            trySend(snapshot?.copy(
+                title = field(MediaMetadata.METADATA_KEY_TITLE) ?: field(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+                artist = field(MediaMetadata.METADATA_KEY_ARTIST) ?: field(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                artwork = if (includeArtwork) metadata?.controlArtwork() else null,
+            ))
         }
         val playback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -226,7 +233,7 @@ internal class ControlCentreMedia(context: Context) {
             }
 
             override fun onMetadataChanged(metadata: MediaMetadata?) {
-                if (packageName != null) publish()
+                if (packageName != null || includeArtwork) publish()
             }
 
             override fun onSessionDestroyed() {
@@ -269,6 +276,17 @@ internal class ControlCentreMedia(context: Context) {
         }
     }.isSuccess
 }
+
+private fun MediaMetadata.controlArtwork(): Bitmap? = runCatching {
+    val original = getBitmap(MediaMetadata.METADATA_KEY_ART)
+        ?: getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+        ?: getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        ?: return null
+    val longest = maxOf(original.width, original.height)
+    if (longest <= 256) original else Bitmap.createScaledBitmap(original,
+        (original.width * 256L / longest).toInt().coerceAtLeast(1),
+        (original.height * 256L / longest).toInt().coerceAtLeast(1), true)
+}.getOrNull()
 
 private fun PlaybackState.snapshot(session: MediaSession.Token): ControlPlayback {
     val playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING

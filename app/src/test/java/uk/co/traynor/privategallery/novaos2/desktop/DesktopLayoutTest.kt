@@ -37,4 +37,28 @@ class DesktopLayoutTest {
             DesktopLayout(DesktopPanel.FILES, DesktopPanel.FILES)
         }
     }
+
+    @Test fun positionsPreserveGapsSwapIconsAndKeepCoverAndExpandedIndependent() {
+        val first = "com.example/.First"
+        val second = "com.example/.Second"
+        val apps = listOf(first, second)
+        val settings = DesktopSettings()
+        val spaced = settings.current.moveShortcut(first, 11, settings.current.occupiedCells(apps, true), expanded = true)
+        assertEquals(mapOf(11 to first, 1 to second), spaced.occupiedCells(apps, expanded = true))
+        val swapped = spaced.moveShortcut(second, 11, spaced.occupiedCells(apps, true), expanded = true)
+        val restored = DesktopSettings.decode(settings.update(swapped).encode()).current
+        assertEquals(mapOf(1 to first, 11 to second), restored.occupiedCells(apps, expanded = true))
+        assertEquals(mapOf(0 to first, 1 to second), restored.occupiedCells(apps, expanded = false))
+        assertEquals(emptyList<String>(), restored.pins)
+    }
+
+    @Test fun oldWorkspacesLoadWithTheirPinnedOrderAndNoExplicitPositions() {
+        val restored = DesktopSettings.decode(
+            """{"version":1,"preset":"PRODUCTIVITY","layouts":{"PRODUCTIVITY":{"left":"NOVA_APPS","right":"PINNED","split":60,"pins":["com.example/.First"]}}}"""
+        ).current
+        assertEquals(listOf("com.example/.First"), restored.pins)
+        assertEquals(60, restored.splitPercent)
+        assertEquals(emptyMap<String, Int>(), restored.expandedCells)
+        assertEquals(emptyMap<String, Int>(), restored.coverCells)
+    }
 }

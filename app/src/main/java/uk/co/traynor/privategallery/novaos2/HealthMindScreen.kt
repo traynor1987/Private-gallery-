@@ -1,5 +1,6 @@
 package uk.co.traynor.privategallery.novaos2
 
+import androidx.compose.material.icons.filled.FavoriteBorder
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -91,13 +92,15 @@ import uk.co.traynor.privategallery.ui.novaScene
 internal fun NovaHealthMind(host: NovaSystemHost) {
     val context = LocalContext.current
     var failed by remember { mutableStateOf(false) }
+    fun openHealth(openSources: Boolean) {
+        failed = !host.foregroundAllowed() || !openNovaPrimaryPresentation(context) { space, back, allowed ->
+            HealthMindScreen(space, back, allowed, openSources = openSources)
+        }
+    }
     NovaSystemSection("Private workspace") {
         Text("Track daily measurements, habits and mood. Your entries are encrypted in Primary Space.")
-        Button(onClick = {
-            failed = !host.foregroundAllowed() || !openNovaPrimaryPresentation(context) { space, back, allowed ->
-                HealthMindScreen(space, back, allowed)
-            }
-        }) { Text("Open Health & Mind") }
+        Button(onClick = { openHealth(openSources = false) }) { Text("Open Health & Mind") }
+        TextButton(onClick = { openHealth(openSources = true) }) { Text("Open Health Connect") }
         if (failed) Text("Unlock your phone and try again when NovaOS can open the private workspace.")
     }
 }
@@ -112,12 +115,22 @@ private enum class HealthConfirmation(val title: String, val message: String, va
     EXPORT("Export a readable data copy?", "The selected file will contain your manual health log, mood and journal entries as readable JSON. Choose where it can be stored. A cloud destination may sync this copy.", "Choose destination"),
 }
 
+@Composable
+internal fun HealthMindScreen(
+    space: SpaceContext,
+    onBack: () -> Unit,
+    canUse: () -> Boolean = { space.current() },
+) {
+    HealthMindScreen(space, onBack, canUse, openSources = false)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HealthMindScreen(
     space: SpaceContext,
     onBack: () -> Unit,
     canUse: () -> Boolean = { space.current() },
+    openSources: Boolean,
 ) {
     if (space.spaceId != "primary" || !space.current()) return
     val sanctuaryStore = remember(space) { SanctuaryStore.get(space.baseContext) }
@@ -139,7 +152,7 @@ internal fun HealthMindScreen(
     val store = remember(space) { HealthRecordStore(space) }
     val mind = remember(space) { runCatching { MindData(space) }.getOrNull() }
     val routine = remember(space) { HealthSleepRoutine(space) }
-    var tab by rememberSaveable { mutableStateOf(HealthTab.TODAY) }
+    var tab by rememberSaveable(openSources) { mutableStateOf(if (openSources) HealthTab.DATA else HealthTab.TODAY) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     var dayOffset by rememberSaveable { mutableStateOf(0) }
     val day = today.minusDays(dayOffset.toLong())
@@ -289,6 +302,9 @@ internal fun HealthMindScreen(
                     Text("Encrypted · Primary Space", style = MaterialTheme.typography.labelMedium)
                 }
             }
+            NovaSystemOverview("Your health overview", "Daily measures, routines and reflection",
+                androidx.compose.material.icons.Icons.Default.FavoriteBorder,
+                Modifier.padding(horizontal = 16.dp))
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HealthTab.entries.forEach { page ->
                     FilterChip(tab == page, { tab = page }, { Text(page.label) }, modifier = Modifier.heightIn(min = 48.dp))

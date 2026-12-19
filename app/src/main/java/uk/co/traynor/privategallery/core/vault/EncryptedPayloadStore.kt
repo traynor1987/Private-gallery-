@@ -33,7 +33,16 @@ class EncryptedPayloadStore(
     fun writeAndVerify(id: String, source: InputStream, key: ByteArray, chunkedVideo: Boolean = false): StoredPayload =
         writeAndVerify(id,source,key,chunkedVideo){false}
 
-    fun writeAndVerify(id:String,source:InputStream,key:ByteArray,chunkedVideo:Boolean,cancelled:()->Boolean):StoredPayload {
+    fun writeAndVerify(id:String,source:InputStream,key:ByteArray,chunkedVideo:Boolean,cancelled:()->Boolean):StoredPayload =
+        writeVerifiedPayload(id, source, key, chunkedVideo, replaceUnindexed = false, cancelled = cancelled)
+
+    /** Caller has authenticated the vault index and holds the metadata lock for this exact unindexed ID. */
+    internal fun recoverUnindexedEvidence(id: String, source: InputStream, key: ByteArray,
+        cancelled: () -> Boolean): StoredPayload =
+        writeVerifiedPayload(id, source, key, chunkedVideo = false, replaceUnindexed = true, cancelled = cancelled)
+
+    private fun writeVerifiedPayload(id: String, source: InputStream, key: ByteArray, chunkedVideo: Boolean,
+        replaceUnindexed: Boolean, cancelled: () -> Boolean): StoredPayload {
         require(ID_PATTERN.matches(id)) { "Invalid vault item id" }
         require(key.size == 32) { "Vault key must be 256 bits" }
         if (chunkedVideo) return source.use { ChunkedVaultVideoStore.writeAndVerify(id, it, key, root, null, cancelled) }
@@ -41,7 +50,7 @@ class EncryptedPayloadStore(
         staging.mkdirs()
         val temporary = File(staging, "$id.part")
         val destination = File(payloads, "$id.vault")
-        check(!destination.exists()) { "Vault payload already exists" }
+        check(replaceUnindexed || !destination.exists()) { "Vault payload already exists" }
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
         var nonce: ByteArray? = null

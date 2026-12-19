@@ -244,6 +244,28 @@ public final class EvidenceCatalog {
   return List.copyOf(values);
  }
  private static void signal(Map<String,LinkedHashSet<String>> values,Map<String,String> labels,String key,String label,String id){if(values.size()>=8192&&!values.containsKey(key))return;LinkedHashSet<String> set=values.computeIfAbsent(key,k->new LinkedHashSet<>());if(set.size()<128)set.add(id);labels.put(key,label);}
+ // Archive recovery only appends exact records. The authenticated container supplies their historical
+ // references. Live mutation callbacks must continue to pass the stricter successor validation.
+ EvidenceCatalog recoverArchive(EvidenceCatalog archive,String archiveHash,long now) {
+  if(archive.owner!=owner)throw invalid("Foreign evidence owner");
+  digest(archiveHash);
+  List<Evidence> restoredEvidence=appendRecovered(evidence,archive.evidence,Evidence::id);
+  List<Incident> restoredIncidents=appendRecovered(incidents,archive.incidents,Incident::id);
+  List<Analysis> restoredAnalyses=appendRecovered(analyses,archive.analyses,Analysis::id);
+  if(restoredEvidence.size()==evidence.size()&&restoredIncidents.size()==incidents.size()&&restoredAnalyses.size()==analyses.size())return this;
+  return changed(restoredEvidence,restoredIncidents,restoredAnalyses,rejectedSuggestions,now,"RECOVER_ENCRYPTED_ARCHIVE",List.of(),
+   "Owner confirmed archive recovery. Ciphertext SHA-256 "+archiveHash);
+ }
+
+ private static <T> List<T> appendRecovered(List<T> live,List<T> recovered,Function<T,String> id) {
+  Map<String,T> merged=new LinkedHashMap<>();
+  for(T record:live)merged.put(id.apply(record),record);
+  for(T record:recovered){
+   T existing=merged.putIfAbsent(id.apply(record),record);
+   if(existing!=null&&!existing.equals(record))throw invalid("Archive record conflicts with the live catalogue");
+  }
+  return List.copyOf(merged.values());
+ }
  /** A callback may compose domain mutations, but cannot use decoded objects to rewrite history. */
  void validateSuccessor(EvidenceCatalog before) {
   if(encodingVersion!=2)throw invalid("Evidence mutations must use the current bounded schema");

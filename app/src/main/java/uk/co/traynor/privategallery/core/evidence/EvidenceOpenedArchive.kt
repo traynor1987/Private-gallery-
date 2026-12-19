@@ -5,11 +5,15 @@ import android.system.Os
 import java.io.*
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import uk.co.traynor.privategallery.core.vault.VaultDocumentPolicy
+import uk.co.traynor.privategallery.core.vault.VaultItem
+import uk.co.traynor.privategallery.core.vault.VaultItemState
 
 /** Owns one sealed ciphertext descriptor, key and bounded authenticated report. No plaintext files. */
 internal class EvidenceOpenedArchive private constructor(
  val owner:EvidenceCatalog.Owner,private val stage:File,private val sealed:FileInputStream,
  private val header:ByteArray,private val key:ByteArray,private val report:ByteArray,
+ private var recoveryCatalog: EvidenceCatalog?,
  val originalCount:Int,val ciphertextSha256:String,private val originatingCurrent:()->Boolean,
 ):AutoCloseable {
  private val closed=AtomicBoolean()
@@ -29,7 +33,94 @@ internal class EvidenceOpenedArchive private constructor(
   decrypt(allowed).use{input->val buffer=ByteArray(32768);try{while(true){check(allowed());val n=input.read(buffer);if(n<0)break;receipt.write(buffer,0,n)}}finally{buffer.fill(0)}}
   check(allowed());receipt.flush();return receipt.receipt(false)
  }
- override fun close(){if(closed.compareAndSet(false,true))synchronized(this){try{sealed.close()}finally{key.fill(0);header.fill(0);report.fill(0);stage.delete()}}}
+ @Synchronized fun writeEncryptedRecovery(output: OutputStream, current: () -> Boolean): EvidenceExportReceipt {
+  EvidenceArchive.offMain()
+  val allowed = { active() && current() }
+  check(allowed())
+  drain(allowed)
+  sealed.channel.position(0)
+  val receipt = EvidenceArchive.ReceiptOutput(output, allowed)
+  val buffer = ByteArray(32768)
+  try {
+   while (true) {
+    check(allowed())
+    val count = sealed.read(buffer)
+    if (count < 0) break
+    receipt.write(buffer, 0, count)
+   }
+   receipt.flush()
+   return receipt.receipt(true).also { check(it.sha256 == ciphertextSha256 && allowed()) }
+  } finally {
+   buffer.fill(0)
+  }
+ }
+
+ @Synchronized
+ fun recoverCatalogue(access: EvidenceAccess, current: () -> Boolean): EvidenceCatalog {
+  EvidenceArchive.offMain()
+  require(access.owner == owner)
+  val allowed = { active() && current() && access.current() }
+  check(allowed())
+  val catalog = checkNotNull(recoveryCatalog)
+  val now = System.currentTimeMillis()
+  // Check live conflicts and quotas before publishing any media. The locked catalogue commit
+  // repeats the same check in case another current writer changed the catalogue.
+  access.store.read().recoverArchive(catalog, ciphertextSha256, now)
+  drain(allowed)
+  val originals = catalog.evidence().distinctBy { it.sourceId() }.associateBy { EvidenceArchive.path(it.sourceId()) }
+  access.sources.recoverOriginals({ accept ->
+   decrypt(allowed).use { input ->
+    EvidenceArchiveFormat.readZip(input, { allowed() }) { path, bytes ->
+     val record = originals[path] ?: return@readZip
+     require(EvidenceMetadata.supported(record.mime()))
+     val metadata = record.metadata()
+     val hash = record.sha256().chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+     val item = VaultItem(
+      record.sourceId(), record.mime(), metadata.sourceName().take(200).ifBlank { "Recovered evidence" },
+      record.importedAt(), record.size(), hash, ByteArray(12),
+      VaultItemState.COMPLETE, vaultOnly = metadata.vaultOnly(),
+      addedAtEpochMillis = metadata.dateAddedAt().takeIf { it > 0 },
+      capturedAtEpochMillis = metadata.captureAt().takeIf { it > 0 },
+      modifiedAtEpochMillis = metadata.fileModifiedAt().takeIf { it > 0 },
+     )
+     // The repository retains this item in its pending encrypted batch, including the hash.
+     if (VaultDocumentPolicy.isDocument(item.mimeType)) {
+      VaultDocumentPolicy.validatingStream(item.mimeType, bytes) { !allowed() }.use { accept(item, it) }
+     } else accept(item, bytes)
+    }
+   }
+   null
+  }, allowed)
+  // A lock or interruption between the two commits leaves only encrypted originals. A retry
+  // verifies and reuses their exact IDs before trying the additive catalogue commit again.
+  check(allowed())
+  return access.store.recoverArchive(catalog, ciphertextSha256, now) { allowed() }
+ }
+
+ fun verifyRecoveryCopy(input: InputStream, expected: EvidenceExportReceipt, current: () -> Boolean) {
+  EvidenceArchive.offMain()
+  check(expected.encrypted && expected.sha256 == ciphertextSha256 && expected.bytes in 1..EvidenceArchiveFormat.MAX_CIPHER)
+  val digest = MessageDigest.getInstance("SHA-256")
+  val buffer = ByteArray(32768)
+  var total = 0L
+  try {
+   while (true) {
+    check(active() && current())
+    val count = input.read(buffer)
+    if (count < 0) break
+    total += count
+    check(total <= expected.bytes)
+    digest.update(buffer, 0, count)
+   }
+   val actual = digest.digest().joinToString("") { "%02x".format(it) }
+   check(active() && current() && total == expected.bytes && actual == expected.sha256) {
+    "The saved archive does not match the verified source"
+   }
+  } finally {
+   buffer.fill(0)
+  }
+ }
+ override fun close(){if(closed.compareAndSet(false,true))synchronized(this){try{sealed.close()}finally{key.fill(0);header.fill(0);report.fill(0);recoveryCatalog=null;stage.delete()}}}
  companion object {
   fun open(context:Context,owner:EvidenceCatalog.Owner,input:InputStream,passphrase:CharArray,current:()->Boolean):EvidenceOpenedArchive = openChecked(context,owner,input,passphrase,current,EvidenceArchiveFormat.MAX_CIPHER,{})
   // Deterministic fault injection shares the production implementation and can only lower its bound.
@@ -84,7 +175,7 @@ internal class EvidenceOpenedArchive private constructor(
      val transcript=EvidencePdf.text(EvidenceArchive.Selected(fakePlan,catalog,sources)).toByteArray(Charsets.UTF_8)
      try{require(MessageDigest.isEqual(transcript,held.getValue("transcript.txt"))){"Transcript differs from selected annotations"}}finally{transcript.fill(0)}
      phase("validated");check(current());report=held.remove("report.pdf")!!
-     val result=EvidenceOpenedArchive(owner,stage,sealed!!,header!!,key!!,report!!,originals.size,EvidenceArchive.hex(hash.digest()),current)
+     val result=EvidenceOpenedArchive(owner,stage,sealed!!,header!!,key!!,report!!,catalog,originals.size,EvidenceArchive.hex(hash.digest()),current)
      transferred=true;sealed=null;header=null;key=null;report=null;return result
     }finally{held.values.forEach{it.fill(0)}}
    }finally{key?.fill(0);header?.fill(0);report?.fill(0);try{sealed?.close()}finally{if(!transferred)stage.delete()}}

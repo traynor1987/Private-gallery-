@@ -8,7 +8,12 @@ import java.security.KeyStore
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
+import uk.co.traynor.privategallery.home2.HiddenFavouritePhotoPreference
 import uk.co.traynor.privategallery.home2.MindData
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
+import uk.co.traynor.privategallery.home2.PrivateWorkspacePreference
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceTone
 import uk.co.traynor.privategallery.home2.NovaNote
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
 import uk.co.traynor.privategallery.home2.NovaReminders
@@ -41,6 +46,44 @@ class SpacePreferencesTest {
  private fun refused(action: () -> Unit) {
   try { action(); fail("Retired handle accepted") } catch (_: IllegalStateException) {}
  }
+ @Test fun favourite_photo_and_workspace_choices_survive_reauthentication_in_their_own_space() = Fixture().use { f ->
+  val favourite = UUID.randomUUID().toString()
+  val replacement = UUID.randomUUID().toString()
+  val legacy = PrivateWorkspaceAppearance(PrivateWorkspaceLayout.LEGACY, PrivateWorkspaceTone.DARK)
+  val primary = PrivateWorkspacePreference(f.space)
+  assertEquals(PrivateWorkspaceAppearance(), primary.read())
+  assertThrows(IllegalArgumentException::class.java) { HiddenFavouritePhotoPreference(f.space) }
+  val unlock = { assertTrue(f.hidden.complete(f.hidden.beginAuthentication(), ByteArray(32) { 19 })) }
+  unlock()
+  EvidenceAccess.hidden(f.context, f.hidden) { true }.use { access ->
+   SpaceContext(f.context, access).use { hidden ->
+    val shortcut = HiddenFavouritePhotoPreference(hidden)
+    assertTrue(shortcut.choose(favourite))
+    assertTrue(shortcut.show(false))
+    assertTrue(PrivateWorkspacePreference(hidden).save(legacy))
+    f.hidden.lock()
+    refused { shortcut.read() }
+   }
+  }
+  assertEquals(PrivateWorkspaceAppearance(), primary.read())
+  assertFalse(f.root.walkTopDown().filter(File::isFile).any { it.readBytes().decodeToString().contains(favourite) })
+  unlock()
+  EvidenceAccess.hidden(f.context, f.hidden) { true }.use { access ->
+   SpaceContext(f.context, access).use { hidden ->
+    val shortcut = HiddenFavouritePhotoPreference(hidden)
+    assertEquals(favourite, shortcut.read().photoId)
+    assertFalse(shortcut.read().visible)
+    assertEquals(legacy, PrivateWorkspacePreference(hidden).read())
+    assertTrue(shortcut.choose(replacement))
+    assertEquals(replacement, shortcut.read().photoId)
+    assertTrue(shortcut.read().visible)
+    assertTrue(shortcut.remove())
+    assertNull(shortcut.read().photoId)
+    assertFalse(shortcut.read().visible)
+   }
+  }
+ }
+
  @Test fun core_app_documents_are_encrypted_namespaced_and_reject_stale_saves() = Fixture().use { f ->
   val marker = "private-code81-draft-value"
   val notes = NovaCoreAppDocuments(f.space, NovaCoreApp.NOTES)

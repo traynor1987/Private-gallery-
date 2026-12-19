@@ -2,6 +2,14 @@ package uk.co.traynor.privategallery.launcher
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +83,13 @@ class LauncherSanctuaryControls70Test {
         var opened = 0
         compose.setContent {
             CompositionLocalProvider(LocalNovaPremium provides true) {
-                LauncherSanctuaryStatusCard(status) { opened++ }
+                Surface(Modifier.fillMaxSize()) {
+                    // The standalone fixture has no launcher header or insets.
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+                        contentAlignment = Alignment.Center) {
+                        LauncherSanctuaryStatusCard(status, expanded = true) { opened++ }
+                    }
+                }
             }
         }
         compose.onNodeWithTag("launcher-sanctuary-countdown", useUnmergedTree = true).assertTextEquals("1:01:01")
@@ -111,7 +125,11 @@ class LauncherSanctuaryControls70Test {
     }
 
     @Test fun coverEarlyExitRequiresConfiguredHoldAndFinalConfirmation() {
-        val prefs = compose.activity.getSharedPreferences("nova_sanctuary_exit_challenges", Context.MODE_PRIVATE)
+        val app = compose.activity.applicationContext
+        val keys = PinVaultKeyStore(app)
+        check(!keys.isConfigured)
+        val fixturePin = "219438"
+        val prefs = app.getSharedPreferences("nova_sanctuary_exit_challenges", Context.MODE_PRIVATE)
         val previous = prefs.all
         val mode = SanctuaryMode.GAMING
         val prefix = mode.name
@@ -123,8 +141,9 @@ class LauncherSanctuaryControls70Test {
         val sessionId = checkNotNull(store.current.value).id
         var exit by mutableStateOf(false)
         try {
-            prefs.edit().putBoolean("${prefix}_hold", true).putBoolean("${prefix}_pin", false)
-                .putString("${prefix}_sudoku", "OFF").putString("${prefix}_extra_phrase", "").commit()
+            keys.create(fixturePin.toCharArray()).fill(0)
+            check(prefs.edit().putBoolean("${prefix}_hold", false).putBoolean("${prefix}_pin", false)
+                .putString("${prefix}_sudoku", "OFF").putString("${prefix}_extra_phrase", "").commit())
             compose.setContent {
                 if (exit) LauncherSanctuaryExitDialog(store, { exit = false }, { exit = false })
                 else LauncherSanctuaryDialog(
@@ -146,6 +165,10 @@ class LauncherSanctuaryControls70Test {
                 compose.onAllNodesWithText("Release to continue").fetchSemanticsNodes().isNotEmpty()
             }
             hold.performTouchInput { up() }
+            review.performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithTag("sanctuary-end-pin").performScrollTo().performTextInput(fixturePin)
+            compose.onNodeWithText("Verify PIN").performScrollTo().performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Verify PIN").fetchSemanticsNodes().isEmpty() }
             review.performScrollTo().assertIsEnabled().performClick()
             compose.runOnIdle { assertEquals(sessionId, store.current.value?.id) }
             compose.onNodeWithTag("sanctuary-confirm-end").performClick()
@@ -161,6 +184,7 @@ class LauncherSanctuaryControls70Test {
                     (previous[key] as? String)?.let { putString(key, it) } ?: remove(key)
                 }
             }.commit()
+            if (keys.isConfigured) PrimaryCredentialFixture.clearPin(app)
         }
     }
 

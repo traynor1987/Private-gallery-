@@ -18,7 +18,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DesktopWindows
@@ -35,6 +43,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -156,7 +166,7 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 mediaAccess = permitted() && media.permissionAvailable()
-                if (mediaAccess == true) media.watch().collect { state -> playback = state.takeIf { permitted() } }
+                if (mediaAccess == true) media.watch(includeArtwork = true).collect { state -> playback = state.takeIf { permitted() } }
             } finally {
                 playback = null
                 mediaAccess = null
@@ -407,8 +417,9 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
 
             val otherControls: @Composable () -> Unit = {
                 NovaSystemSection("Media") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Media controls", Modifier.weight(1f).padding(top = 12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Media controls", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                         Switch(checked = current.mediaEnabled, enabled = !saving && foreground, onCheckedChange = {
                             save(current.copy(mediaEnabled = it))
                         }, modifier = Modifier.semantics { contentDescription = "Enable media controls" })
@@ -425,27 +436,36 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                             }
                         }
                     }
-                    if (enabled && mediaForeground && mediaAccess == false) TextButton(onClick = {
-                        launchSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                    }) { Text("Open notification access settings") }
-                    TextButton(onClick = { act(ControlTile.VOLUME) }) { Text("Sound settings") }
+                    if (enabled && mediaForeground && mediaAccess == false) {
+                        ControlActionCard("Notification access", Icons.Default.Settings, foreground,
+                            subtitle = "Allow media controls in Android") {
+                            launchSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        }
+                    }
+                    ControlActionCard("Sound settings", Icons.AutoMirrored.Filled.VolumeUp, foreground) { act(ControlTile.VOLUME) }
                 }
                 if (expanded) NovaSystemSection("Quick launch") {
                     val pinned = placement.pinnedApps.mapNotNull { id -> allowedApps.firstOrNull { it.component == id } }
-                    if (pinned.isEmpty()) Text("No apps pinned for this display.")
-                    pinned.forEach { app ->
-                        TextButton(onClick = {
-                            if (permitted() && !host.launch(app)) message = "The selected app is unavailable."
-                        }) { Text(app.controlName()) }
+                    if (pinned.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pinned.forEach { app ->
+                                ControlQuickLaunchTile(app, foreground, Modifier.weight(1f)) {
+                                    if (permitted() && !host.launch(app)) message = "The selected app is unavailable."
+                                }
+                            }
+                            repeat(ControlPlacement.PIN_LIMIT - pinned.size) { Box(Modifier.weight(1f)) }
+                        }
                     }
                     val unavailable = placement.pinnedApps.filter { id -> pinned.none { it.component == id } }
                     unavailable.forEach { id ->
-                        TextButton(enabled = !saving, onClick = {
+                        ControlActionCard("Remove unavailable pin", Icons.Default.Close, !saving && foreground) {
                             save(current.changePlacement(host.wide) { it.toggleApp(id) })
-                        }) { Text("Remove unavailable pin") }
+                        }
                     }
-                    TextButton(enabled = !saving, onClick = { selectingApps = !selectingApps }) {
-                        Text(if (selectingApps) "Close app picker" else "Choose pinned apps")
+                    ControlActionCard(if (selectingApps) "Close app picker" else "Choose pinned apps",
+                        if (selectingApps) Icons.Default.Close else Icons.Default.Add, !saving && foreground,
+                        subtitle = if (!selectingApps && pinned.isEmpty()) "Pin up to three apps for this display" else null) {
+                        selectingApps = !selectingApps
                     }
                     if (selectingApps) {
                         if (allowedApps.isEmpty()) Text("No approved apps are available.")
@@ -455,20 +475,32 @@ internal fun NovaControlCentre(host: NovaSystemHost) {
                     }
                 }
                 NovaSystemSection("Privacy") {
-                    ControlPrivacyStatus(privacy)
-                    TextButton(enabled = foreground, onClick = { act(ControlTile.PRIVACY) }) { Text("Open privacy settings") }
+                    Text("NovaOS permission grants", style = MaterialTheme.typography.labelMedium)
+                    ControlPermissionCards(privacy, foreground) { launchSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+                    ControlActionCard("Privacy settings", Icons.Default.Security, foreground) { act(ControlTile.PRIVACY) }
                 }
                 NovaSystemSection("Notifications") {
+                    if (NovaSystemId.NOTIFICATIONS in host.available) {
+                        ControlActionCard("Notification Centre", Icons.Default.Notifications, foreground,
+                            modifier = Modifier.testTag("control-open-notification-centre"),
+                            subtitle = "Android alerts, What’s Up and Guardian") {
+                            if (permitted()) host.open(NovaSystemId.NOTIFICATIONS)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Guardian protection", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        IconButton(enabled = foreground && !summaryLoading,
+                            onClick = { if (permitted()) refresh++ }) { Icon(Icons.Default.Refresh, "Refresh Guardian summary") }
+                    }
                     when {
                         summaryLoading -> Text("Checking Guardian…")
                         summary == null -> Text("Guardian summary is unavailable.")
                         else -> summary?.let { ControlNoticeCards(it) }
                     }
-                    TextButton(enabled = !summaryLoading, onClick = { if (permitted()) refresh++ }) { Text("Refresh summary") }
                     notifications?.let { app ->
-                        TextButton(onClick = {
+                        ControlActionCard("Safe Notifications history", Icons.Default.Security, foreground) {
                             if (permitted() && !host.launch(app)) message = "Safe Notifications could not be opened."
-                        }) { Text("Open Safe Notifications history") }
+                        }
                     }
                 }
             }
@@ -505,18 +537,6 @@ private fun ControlSliderRow(icon: ImageVector, label: String, percent: Int, sli
             slider()
         }
     }
-}
-
-@Composable
-private fun ControlPrivacyStatus(permissions: ControlPrivacyPermissions?) {
-    if (permissions == null) {
-        Text("NovaOS permissions unavailable")
-        return
-    }
-    Text("NovaOS permission grants", style = MaterialTheme.typography.labelMedium)
-    Text("Camera · ${if (permissions.camera) "Allowed" else "Denied"}")
-    Text("Microphone · ${if (permissions.microphone) "Allowed" else "Denied"}")
-    Text("Location · ${permissions.location}")
 }
 
 @Composable
@@ -633,9 +653,10 @@ private fun ControlAppPicker(apps: List<LauncherApp>, placement: ControlPlacemen
     Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
         matching.forEach { app ->
             val pinned = app.component in placement.pinnedApps
-            TextButton(enabled = !saving && (pinned || placement.pinnedApps.size < ControlPlacement.PIN_LIMIT),
-                onClick = { onToggle(app) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (pinned) "Unpin ${app.controlName()}" else "Pin ${app.controlName()}")
+            ControlActionCard(app.controlName(), if (pinned) Icons.Default.CheckCircle else Icons.Default.Add,
+                !saving && (pinned || placement.pinnedApps.size < ControlPlacement.PIN_LIMIT),
+                subtitle = if (pinned) "Pinned · tap to remove" else "Pin to Quick Launch") {
+                onToggle(app)
             }
         }
     }
@@ -647,23 +668,35 @@ private fun ControlPlaybackControls(
     playback: ControlPlayback?,
     onPlay: (MediaSession.Token, ControlTransport) -> Unit,
 ) {
-    if (playback == null) {
-        Text("No controllable media session.")
-        return
-    }
-    Text(if (playback.playing) "Media playing" else "Media paused")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        IconButton(enabled = ControlTransport.PREVIOUS in playback.actions,
-            onClick = { onPlay(playback.session, ControlTransport.PREVIOUS) }) {
-            Icon(Icons.Default.SkipPrevious, "Previous")
+    Column(Modifier.fillMaxWidth().novaPanel(shape = RoundedCornerShape(18.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ControlMediaArtwork(playback)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(playback?.title ?: if (playback == null) "No active media" else "Current media",
+                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val detail = playback?.artist ?: when {
+                    playback == null -> "Start playback in an audio app."
+                    playback.playing -> "Playing"
+                    else -> "Paused"
+                }
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        IconButton(enabled = ControlTransport.PLAY_PAUSE in playback.actions,
-            onClick = { onPlay(playback.session, ControlTransport.PLAY_PAUSE) }) {
-            Icon(if (playback.playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playback.playing) "Pause" else "Play")
-        }
-        IconButton(enabled = ControlTransport.NEXT in playback.actions,
-            onClick = { onPlay(playback.session, ControlTransport.NEXT) }) {
-            Icon(Icons.Default.SkipNext, "Next")
+        if (playback != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(enabled = ControlTransport.PREVIOUS in playback.actions,
+                    onClick = { onPlay(playback.session, ControlTransport.PREVIOUS) }) { Icon(Icons.Default.SkipPrevious, "Previous") }
+                FilledIconButton(enabled = ControlTransport.PLAY_PAUSE in playback.actions,
+                    onClick = { onPlay(playback.session, ControlTransport.PLAY_PAUSE) }) {
+                    Icon(if (playback.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playback.playing) "Pause" else "Play")
+                }
+                IconButton(enabled = ControlTransport.NEXT in playback.actions,
+                    onClick = { onPlay(playback.session, ControlTransport.NEXT) }) { Icon(Icons.Default.SkipNext, "Next") }
+            }
         }
     }
 }
@@ -671,17 +704,35 @@ private fun ControlPlaybackControls(
 @Composable
 internal fun ControlNoticeCards(summary: IntelligenceGuardian) {
     val categories = listOf(
-        Triple("Low concern", summary.safe, "Guardian assessed these alerts as low concern."),
-        Triple("Held", summary.held, "Guardian keeps held notifications in protected review."),
-        Triple("Awaiting assessment", summary.pending, "These alerts have yet to receive a local assessment."),
+        Triple("Low concern", summary.safe, Icons.Default.CheckCircle),
+        Triple("Held", summary.held, Icons.Default.Lock),
+        Triple("Pending", summary.pending, Icons.Default.Schedule),
     )
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    categories.forEach { (label, count, explanation) ->
-        TextButton(onClick = { expanded = if (expanded == label) null else label },
-            modifier = Modifier.semantics { stateDescription = if (expanded == label) "Expanded" else "Collapsed" },
-        ) { Text("$label · $count") }
-        if (expanded == label) Text(explanation, style = MaterialTheme.typography.bodySmall)
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        categories.forEach { (label, count, icon) ->
+            val shape = RoundedCornerShape(16.dp)
+            Surface(onClick = { selected = if (selected == label) null else label },
+                modifier = Modifier.weight(1f).testTag("guardian-counter-$label").semantics {
+                    contentDescription = "$label · $count"
+                    stateDescription = if (selected == label) "Expanded" else "Collapsed"
+                }, shape = shape) {
+                Column(Modifier.novaPanel(emphasis = selected == label, shape = shape).heightIn(min = 85.dp).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Icon(icon, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(count.toString(), style = MaterialTheme.typography.titleLarge)
+                    Text(label, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
+    val explanation = when (selected) {
+        "Low concern" -> "Guardian assessed these alerts as low concern."
+        "Held" -> "Guardian keeps held notifications in protected review."
+        "Pending" -> "These alerts have yet to receive a local assessment."
+        else -> null
+    }
+    explanation?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }
 
 private fun LauncherApp.controlName(): String = profileLabel?.let { "$label · $it" } ?: label

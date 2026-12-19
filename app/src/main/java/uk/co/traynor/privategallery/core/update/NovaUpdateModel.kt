@@ -43,6 +43,7 @@ class NovaUpdateModel internal constructor(app: Application, private val release
         val target=preferences.getLong("update-install-target",0)
         val actual=installed()
         if(UpdateInstallPolicy.confirmedInstalled(target,actual.longVersionCode)) {
+            NovaUpdateWelcomeStore(context).recordConfirmed(target, actual.longVersionCode)
             apk = null
             state = NovaUpdateState(UpdatePhase.UP_TO_DATE, "${actual.versionName} · Up to date")
             if (preferences.getString("update-install-archive", null) == null) {
@@ -134,7 +135,6 @@ class NovaUpdateModel internal constructor(app: Application, private val release
                 if(ticket!=generation){file.delete();return@launch}
                 apk=file
                 state=state.copy(phase=UpdatePhase.READY,message="Ready to install")
-                onReady()
             } catch(failure:CancellationException) { throw failure }
             catch(failure:Exception) {
                 if(generation==ticket)state=state.copy(phase=UpdatePhase.FAILED,message=if(failure.message?.contains("storage",true)==true)"Insufficient storage. Free space and retry." else "Download or verification failed. Retry safely.")

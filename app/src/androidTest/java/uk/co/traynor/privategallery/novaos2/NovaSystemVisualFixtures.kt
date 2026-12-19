@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.novaos2
 
+import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.WindowManager
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,7 +29,12 @@ internal fun captureNovaSystem(
         reader.readLines().map { it.trim() }.singleOrNull { it.startsWith("mCurrentFocus=") } ?: "unknown"
     }
     fun captureFocusedDisplay(): Pair<Bitmap, String> {
-        val before = focusedWindow()
+        val focusDeadline = SystemClock.elapsedRealtime() + 2_000L
+        var before = focusedWindow()
+        while (!targetWindow.matches(before) && SystemClock.elapsedRealtime() < focusDeadline) {
+            SystemClock.sleep(50)
+            before = focusedWindow()
+        }
         check(targetWindow.matches(before)) { "Cannot capture $name with $before" }
         val image = checkNotNull(automation.takeScreenshot())
         try {
@@ -43,7 +51,7 @@ internal fun captureNovaSystem(
         // SystemUI and view-owned surfaces can appear after the Compose frame settles.
         val deadline = SystemClock.elapsedRealtime() + 3_000
         var contrast = gestureContrast?.invoke(screenshot)
-        var compositorReady = compositorCheck?.invoke(screenshot) ?: true
+        var compositorReady = visibleFixtureContent(screenshot) && (compositorCheck?.invoke(screenshot) ?: true)
         while ((!compositorReady || (contrast != null && contrast < 3.0)) &&
             SystemClock.elapsedRealtime() < deadline) {
             SystemClock.sleep(50)
@@ -52,15 +60,65 @@ internal fun captureNovaSystem(
             screenshot = next
             focus = nextFocus
             contrast = gestureContrast?.invoke(screenshot)
-            compositorReady = compositorCheck?.invoke(screenshot) ?: true
+            compositorReady = visibleFixtureContent(screenshot) && (compositorCheck?.invoke(screenshot) ?: true)
         }
+        check(contrast == null || contrast >= 3.0) { "Gesture handle contrast for $name was $contrast, expected at least 3:1" }
+        check(compositorReady) { "Expected rendered fixture content is absent from $name" }
         File(directory, "$name.png").outputStream().use {
             check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
         }
-        check(contrast == null || contrast >= 3.0) { "Gesture handle contrast for $name was $contrast, expected at least 3:1" }
-        check(compositorReady) { "Expected native surface is absent from $name" }
         File(instrumentation.targetContext.cacheDir, "novaos2-capture-focus.tsv")
             .appendText("$name.png\t$focus\n")
         if (contrast != null) println("NovaOS gesture handle contrast $name=$contrast")
     } finally { screenshot.recycle() }
+}
+
+private fun visibleFixtureContent(bitmap: Bitmap): Boolean {
+    val sampled = HashMap<Int, Int>()
+    for (row in 3..35) for (column in 3..35) {
+        val pixel = bitmap.getPixel(bitmap.width * column / 40, bitmap.height * row / 40) and 0x00ffffff
+        sampled[pixel] = (sampled[pixel] ?: 0) + 1
+    }
+    // Exclude the system bars so a clock or gesture handle cannot validate a blank app.
+    return (sampled.values.maxOrNull() ?: 0) < 1_075
+}
+
+internal fun ownerInterfaceReviewEnabled(): Boolean =
+    InstrumentationRegistry.getArguments().getString("novaos106OwnerInterfaceReview") == "true"
+
+/** Draws only this process's synthetic view hierarchy, leaving protected windows secure. */
+internal fun captureNovaOwnerView(activity: Activity, name: String, secure: Boolean = true) {
+    if (!ownerInterfaceReviewEnabled()) return
+    require(Regex("[a-z0-9-]{1,70}").matches(name))
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    check(activity.packageName.endsWith(".hiddenprototype"))
+    ParcelFileDescriptor.AutoCloseInputStream(
+        instrumentation.uiAutomation.executeShellCommand("getprop ro.kernel.qemu")
+    ).bufferedReader().use { check(it.readText().trim() == "1") }
+    instrumentation.waitForIdleSync()
+    lateinit var image: Bitmap
+    instrumentation.runOnMainSync {
+        val view = activity.window.decorView
+        check(view.hasWindowFocus())
+        if (secure) check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+    }
+    try {
+        check(visibleFixtureContent(image)) { "Protected fixture $name has no rendered content" }
+        val directory = File(activity.cacheDir, "novaos106-owner-review").apply { mkdirs() }
+        File(directory, "$name.png").outputStream().use {
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    } finally { image.recycle() }
+}
+
+@androidx.compose.runtime.Composable
+internal fun Build106ReviewTheme(premium: Boolean, dark: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
+    val style = if (premium) uk.co.traynor.privategallery.ui.NovaAppearanceStyle.PREMIUM
+        else uk.co.traynor.privategallery.ui.NovaAppearanceStyle.CLASSIC
+    androidx.compose.material3.MaterialTheme(colorScheme = uk.co.traynor.privategallery.ui.novaColorScheme(style, dark)) {
+        androidx.compose.runtime.CompositionLocalProvider(uk.co.traynor.privategallery.ui.LocalNovaPremium provides premium,
+            content = content)
+    }
 }

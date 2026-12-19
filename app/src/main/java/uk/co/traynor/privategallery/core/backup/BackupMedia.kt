@@ -25,6 +25,21 @@ internal object BackupMedia {
   return VaultPresentationMetadata.apply(item,if(json.has("dates"))json.getJSONObject("dates")else JSONObject())
  }
  fun verify(expected:VaultItem,size:Long,hash:ByteArray){require(size==expected.plaintextSize&&MessageDigest.isEqual(hash,expected.plaintextSha256)){"Restored media differs from authenticated manifest"}}
+ fun drainRecoveryOriginal(input: InputStream) {
+  val buffer = ByteArray(64 * 1024)
+  try {
+   while (input.read(buffer) >= 0) { /* The authenticated stream verifies its digest at EOF. */ }
+  } finally {
+   buffer.fill(0)
+  }
+ }
+ fun verifyRecoveryIdentity(expected: VaultItem, present: VaultItem) {
+  require(expected.id == present.id && present.state == VaultItemState.COMPLETE &&
+   expected.mimeType == present.mimeType && expected.vaultOnly == present.vaultOnly) {
+   "An existing original has a different identity, state or protection policy"
+  }
+  verify(expected, present.plaintextSize, present.plaintextSha256)
+ }
  private fun crop(c:NormalizedCrop)=JSONArray(listOf(c.left,c.top,c.right,c.bottom))
  private fun crop(a:JSONArray):NormalizedCrop {require(a.length()==4);val v=List(4){n->val value=a.get(n);require(value is Number&&value.toDouble().isFinite());value.toFloat()};return NormalizedCrop(v[0],v[1],v[2],v[3])}
  fun collections(snapshot:VaultIndexSnapshot):ByteArray {

@@ -8,7 +8,7 @@ import javax.net.ssl.SSLException
 import org.json.JSONObject
 
 internal enum class CloudFailure(val userMessage: String, val mayHaveCharged: Boolean) {
-    AUTHENTICATION("Authentication rejected · check the saved Nova Brain connection", false),
+    AUTHENTICATION("Authentication rejected · check the saved AI provider connection", false),
     DISABLED("Cloud analysis is disabled · local Guardian remains available", false),
     BUDGET("The server budget or approved request limit does not permit another request", false),
     MONTHLY_LIMIT("The server monthly spending limit has been reached · local protection continues", false),
@@ -20,6 +20,7 @@ internal enum class CloudFailure(val userMessage: String, val mayHaveCharged: Bo
     UNKNOWN_OUTCOME("The paid outcome is uncertain. Its reservation remains held; retrying the same request cannot charge again", true),
     INVALID_RESPONSE("The backend response could not be verified. Local protection continues; the request may have been charged", true),
     INVALID_STATUS("Authenticated backend status could not be verified · no analysis request was sent", false),
+    GATEWAY_IDENTITY("This endpoint did not identify itself as the independent Nova OpenAI Worker. Check its HTTPS address.", false),
     PRICING_REVIEW("Paid requests are halted pending server budget or pricing review", true),
     SECURE_CONNECTION("Secure connection failed · certificate validation was not bypassed", true),
     SECURE_STATUS("Secure status connection failed · certificate validation was not bypassed; no analysis was sent", false),

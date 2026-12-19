@@ -192,7 +192,10 @@ private fun NovaProviderConnectionCard(
                     val result = withContext(Dispatchers.IO) {
                         try {
                             val saved = store.read() ?: return@withContext "No backend is configured."
-                            val checked = assistant.status(saved)
+                            val checked = assistant.status(saved, provider) {
+                                ensureActive()
+                                if (selection.choice() != choice) throw CancellationException()
+                            }
                             checked.unavailableFor(provider) ?: buildString {
                                 append("Assistant authenticated and ready")
                                 checked.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }

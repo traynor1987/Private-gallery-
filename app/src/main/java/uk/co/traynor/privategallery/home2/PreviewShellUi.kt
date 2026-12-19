@@ -75,7 +75,7 @@ import java.util.Date
   }
   if(apps.isNotEmpty()||internal.isNotEmpty())TextButton(onClick={closeAll=true},modifier=Modifier.align(Alignment.CenterHorizontally).padding(12.dp).testTag("recents-close-all")){Text("Close all apps")}
  }
- if(closeAll)PanicHomeAlertDialog(onDismissRequest={closeAll=false},title={Text("Close this profile’s web apps?")},text={Text("Playback stops and live pages close. Installed apps, layout and browser cookies remain.")},confirmButton={TextButton(onClick={pool.tabs.filter{it.profile==data.state.current}.toList().forEach{pool.close(it)};internal.toList().forEach(onCloseInternal);closeAll=false},modifier=Modifier.testTag("confirm-close-all")){Text("Close all")}},dismissButton={TextButton(onClick={closeAll=false}){Text("Cancel")}})
+ if(closeAll)PanicHomeAlertDialog(onDismissRequest={closeAll=false},title={Text("Close this space’s open apps?")},text={Text("Playback stops and live pages close. Saved records, installed apps and layouts are kept.")},confirmButton={TextButton(onClick={pool.tabs.filter{it.profile==data.state.current}.toList().forEach{pool.close(it)};internal.toList().forEach(onCloseInternal);closeAll=false},modifier=Modifier.testTag("confirm-close-all")){Text("Close all")}},dismissButton={TextButton(onClick={closeAll=false}){Text("Cancel")}})
 }
 
 @Composable internal fun NovaMiniPlayer(pool:PreviewBrowserModel,profile:String,onResume:(PreviewTab)->Unit){

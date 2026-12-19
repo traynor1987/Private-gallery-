@@ -12,9 +12,12 @@ import uk.co.traynor.privategallery.core.home2.NativeAppsBridge
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
 /** Existing preview components, backed exclusively by a captured real Space authority. */
-@Composable internal fun IntegratedHome(access:EvidenceAccess,visible:Boolean,onLaunch:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,onSwitch:(()->Unit)?,apps:NativeAppsBridge?,nativeThemeFallback:String?=null,onThemeCommitted:(String)->Unit={},onThemeConnection:(PreviewData?)->Unit={},wallpaperOwnerFactory:(()->uk.co.traynor.privategallery.core.home2.WallpaperOwner?)?=null,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},activityFilesTicket:NovaFilesPickerTicket?=null,activityFilesLaunch:((android.content.Intent)->Unit)?=null,coreAppRequest:uk.co.traynor.privategallery.core.home2.NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null) {
+@Composable internal fun IntegratedHome(access:EvidenceAccess,visible:Boolean,onLaunch:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,onSwitch:(()->Unit)?,apps:NativeAppsBridge?,nativeThemeFallback:String?=null,onThemeCommitted:(String)->Unit={},onThemeConnection:(PreviewData?)->Unit={},wallpaperOwnerFactory:(()->uk.co.traynor.privategallery.core.home2.WallpaperOwner?)?=null,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},activityFilesTicket:NovaFilesPickerTicket?=null,activityFilesLaunch:((android.content.Intent)->Unit)?=null,coreAppRequest:uk.co.traynor.privategallery.core.home2.NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null,
+ initialWorkspaceTab:WorkspaceTab=WorkspaceTab.SPACE,onWorkspaceChrome:(PrivateWorkspaceAppearance,WorkspaceTab)->Unit={_,_->},
+ customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={}) {
  val base=LocalContext.current
  val context=remember(access){SpaceContext(base,access)}
+ val coreNavigation=remember(access){PrivateCoreNavigation()}
  val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current
  var live by remember(access){mutableStateOf(true)}
  var message by remember(access){mutableStateOf<String?>(null)}
@@ -40,7 +43,7 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
  val video=remember(access){NovaVideoModel(application)}
  val pool=remember(access){PreviewBrowserModel(apps,onLaunch){context.current()}.also{it.currentProfile=context.spaceId}}
  DisposableEffect(access){
-  val retire=access.onRetire{android.os.Handler(android.os.Looper.getMainLooper()).post{live=false;audio.release();video.close();pool.clear();context.close()}}
+  val retire=access.onRetire{android.os.Handler(android.os.Looper.getMainLooper()).post{live=false;coreNavigation.clear();audio.release();video.close();pool.clear();context.close()}}
   onDispose{retire.close();audio.release();video.close();pool.clear();context.close()}
  }
  var backupOwner by remember{mutableStateOf<uk.co.traynor.privategallery.core.home2.WallpaperOwner?>(null)}
@@ -63,7 +66,7 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
    NovaPreview(value.data,pool,value.mind,audio,value.widgets,value.history,video,
    onBackup={if(context.current())backupOwner=if(wallpaperOwnerFactory!=null)wallpaperOwnerFactory.invoke()else uk.co.traynor.privategallery.core.home2.WallpaperOwner(access.owner,{context.current()},{access},false)},
    onPickImage={if(context.current())wallpaperOwner=if(wallpaperOwnerFactory!=null)wallpaperOwnerFactory.invoke()else uk.co.traynor.privategallery.core.home2.WallpaperOwner(access.owner,{context.current()},{access},false)},
-   onOpen={},filesDir=context.filesDir,onNative={id->if(context.current()){value.data.shell.touchInternal(context.spaceId,id);onLaunch(id)}},onLock=onLock,onPanic=onPanic,externalRecentsRequest=externalRecentsRequest,onRecentsConsumed=onRecentsConsumed,workspaceProjection=sharedLayout,filesPicker=filesPicker,coreAppRequest=coreAppRequest,onCoreAppRequestConsumed=onCoreAppRequestConsumed,onImportPrimaryFile=onImportPrimaryFile,verifyNotebookPin=verifyNotebookPin)
+   onOpen={},filesDir=context.filesDir,onNative={id->if(context.current()){if(HiddenFavouritePhotoAction.fromRoute(id)==null)value.data.shell.touchInternal(context.spaceId,id);onLaunch(id)}},onLock=onLock,onPanic=onPanic,externalRecentsRequest=externalRecentsRequest,onRecentsConsumed=onRecentsConsumed,workspaceProjection=sharedLayout,filesPicker=filesPicker,coreAppRequest=coreAppRequest,onCoreAppRequestConsumed=onCoreAppRequestConsumed,onImportPrimaryFile=onImportPrimaryFile,verifyNotebookPin=verifyNotebookPin,onCloseStandaloneCoreApp=onCloseStandaloneCoreApp,workspaceSpace=context,initialWorkspaceTab=initialWorkspaceTab,onWorkspaceChrome=onWorkspaceChrome,customiseHome=customiseHome,onCustomiseHomeConsumed=onCustomiseHomeConsumed,coreNavigation=coreNavigation)
   }
   if(access.owner==uk.co.traynor.privategallery.core.evidence.EvidenceCatalog.Owner.PRIMARY){
    BoxWithConstraints(Modifier.fillMaxSize()) {

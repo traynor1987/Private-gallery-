@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.launcher
 
 internal enum class LauncherWallpaper { OCEAN, MIDNIGHT, PLUM, DEVICE }
 internal enum class LauncherTheme { SYSTEM, LIGHT, DARK }
+internal enum class LauncherChristmasPalette { OFF, MIDNIGHT_BLUE, WINTER_WHITE, GOLD, CRIMSON }
+internal enum class LauncherSnowfall(val flakes: Int) { OFF(0), LIGHT(22), MEDIUM(44), HEAVY(72) }
 internal enum class LauncherAccent { SKY, TEAL, LAVENDER, AMBER }
 internal enum class LauncherIconShape { ROUNDED, CIRCLE, SQUIRCLE }
 internal enum class LauncherIconSize(val previewScale: Float) { SMALL(.82f), MEDIUM(.93f), LARGE(1f) }
@@ -12,6 +14,11 @@ internal enum class LauncherDrawerOrientation { VERTICAL, HORIZONTAL }
 internal enum class LauncherSearchPlacement { HOME, DRAWER, BOTH }
 internal enum class LauncherSort { NAME, FAVOURITES, FREQUENT }
 internal enum class LauncherGesture { NONE, SWIPE_DOWN, DOUBLE_TAP, NOTIFICATIONS }
+
+internal fun LauncherGesture.workspaceShortcutGesture(): LauncherGesture = when (this) {
+    LauncherGesture.SWIPE_DOWN, LauncherGesture.DOUBLE_TAP -> LauncherGesture.DOUBLE_TAP
+    LauncherGesture.NONE, LauncherGesture.NOTIFICATIONS -> LauncherGesture.NONE
+}
 internal enum class LauncherTemplate { MINIMAL, CLASSIC, PRODUCTIVITY, GAMING }
 internal enum class LauncherStartingLayout { COPY_CURRENT, START_FRESH, TEMPLATE }
 
@@ -34,6 +41,8 @@ internal data class LauncherAppearance(
     val dock: LauncherDock = LauncherDock.GLASS,
     val iconStyle: LauncherIconStyle = LauncherIconStyle.FULL_ICONS,
     val studio: LauncherStudioStyle = LauncherStudioStyle(),
+    val christmasPalette: LauncherChristmasPalette = LauncherChristmasPalette.OFF,
+    val snowfall: LauncherSnowfall = LauncherSnowfall.OFF,
 )
 
 internal data class LauncherDrawerOptions(
@@ -101,6 +110,12 @@ internal fun LauncherLayout.withSmartFolderTemplate(
         if (index == page) items + additions else pages.getOrNull(index).orEmpty()
     }
     return withProjectedPages(nextPages)
+}
+
+internal enum class FoldLayoutSetup(val label: String, val description: String) {
+    COPY_COVER("Copy Cover", "Copy cover pages, folders and icon positions."),
+    BLANK("Start blank", "Start with an empty inner Home page."),
+    TABLET("Arrange for inner display", "Fit cover shortcuts to the inner grid in page order."),
 }
 
 internal data class LauncherWidget(
@@ -185,6 +200,26 @@ internal data class NovaLauncherState(
             cover = layout, coverCleanupUndo = coverCleanupUndo.takeIf { cover.sameHomePages(layout) },
             coverCleanupCells = coverCleanupCells.takeIf { cover.sameHomePages(layout) }.orEmpty(),
         )
+
+    fun setupInnerDisplay(setup: FoldLayoutSetup): NovaLauncherState? {
+        if (homeOptions.layoutLocked || widgets.any { it.wide }) return null
+        val layout = when (setup) {
+            FoldLayoutSetup.COPY_COVER -> cover
+            FoldLayoutSetup.BLANK -> LauncherLayout()
+            FoldLayoutSetup.TABLET -> {
+                val grid = appearance.gridFor(true)
+                val capacity = (grid.columns(true) * grid.rows).coerceAtMost(MAX_LAUNCHER_PAGE_ITEMS)
+                val pages = cover.pages.flatMap { it.chunked(capacity).ifEmpty { listOf(emptyList()) } }
+                if (pages.size > MAX_LAUNCHER_PAGES) return null
+                val start = cover.pages.take(cover.startPage).sumOf { page ->
+                    ((page.size + capacity - 1) / capacity).coerceAtLeast(1)
+                }
+                cover.copy(pages = pages, pageCells = emptyMap(), startPage = start)
+            }
+        }
+        val fitted = if (dockOptions.locked) layout.copy(dock = inner.dock) else layout
+        return copy(separateDisplays = true, inner = fitted, innerCleanupUndo = null, innerCleanupCells = emptyMap())
+    }
 
     fun withoutPage(wide: Boolean, page: Int): NovaLauncherState {
         val current = layout(wide)

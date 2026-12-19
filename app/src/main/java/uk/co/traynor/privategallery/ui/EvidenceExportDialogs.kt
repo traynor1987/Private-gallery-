@@ -96,14 +96,16 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun EvidenceArchiveDialog(controller:EvidenceController,source:Uri,destination:Uri?,expectedCipherDigest:String?,
  renderReport:(android.content.Context,ByteArray,Int,()->Boolean)->Pair<Bitmap,Int> = {context,bytes,index,current->VaultPdfPreview.page(context,bytes,index,current)},
- onPlaintextRequest:(String)->Unit,onClose:()->Unit) {
+ onPlaintextRequest:(String)->Unit,onClose:()->Unit,
+ encryptedRecovery:Boolean=false,onRecoveryRequest:((String)->Unit)?=null) {
  val context=LocalContext.current.applicationContext;val scope=rememberCoroutineScope{Dispatchers.Main.immediate}
  val focus=androidx.compose.ui.platform.LocalFocusManager.current
  val alive=remember(controller,source){AtomicBoolean(true)}
  val destinationCompleted=remember(controller,source,destination){AtomicBoolean(false)}
  var password by remember(controller,source){mutableStateOf("")};var opened by remember(controller,source){mutableStateOf<EvidenceOpenedArchive?>(null)}
  var bitmap by remember(controller,source){mutableStateOf<Bitmap?>(null)};var page by remember(controller,source){mutableIntStateOf(0)};var pages by remember(controller,source){mutableIntStateOf(1)}
- var busy by remember(controller,source){mutableStateOf(false)};var message by remember(controller,source){mutableStateOf("")};var confirmPlain by remember(controller,source){mutableStateOf(false)}
+ var busy by remember(controller,source){mutableStateOf(false)};var message by remember(controller,source){mutableStateOf("")};var confirmPlain by remember(controller,source){mutableStateOf(false)};var confirmRecovery by remember(controller,source){mutableStateOf(false)}
+ var confirmCatalogue by remember(controller,source){mutableStateOf(false)}
  var running by remember(controller,source){mutableStateOf<Job?>(null)};val document=remember(controller,source){java.util.concurrent.atomic.AtomicReference<EvidenceDocumentIo?>(null)}
  fun clear(){password="";bitmap?.let(::wipeReportBitmap);bitmap=null;retireEvidenceArchive(opened);opened=null;document.get()?.close();document.set(null)}
  fun dismiss(){alive.set(false);running?.cancel();if(destination!=null&&!destinationCompleted.get())EvidenceDocumentIo.requestPartialCleanup(context,destination,source);clear();onClose()}
@@ -117,7 +119,7 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
  }
  if(!controller.current())return
  EvidencePage(onBack={dismiss()},sensitive=true) {
-  Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background){Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+  Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(),color=MaterialTheme.colorScheme.background){Column(Modifier.fillMaxSize().novaScene().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Row(Modifier.fillMaxWidth()){Text("Open encrypted evidence",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);EvidenceSecurityControls();TextButton(onClick={dismiss()}){Text("Close")}}
    if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
    val archive=opened
@@ -133,7 +135,7 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
         val operation=currentCoroutineContext();val io=EvidenceDocumentIo(context,controller.access){alive.get()&&operation.isActive};document.set(io)
         try{io.read(source){input->EvidenceArchive.open(context,controller.access.owner,input,chars){alive.get()&&controller.current()}.also{pending=it}};expectedCipherDigest?.let{check(pending!!.ciphertextSha256==it){"Archive changed since confirmation"}}}finally{io.close();document.set(null)}
        }
-       if(!alive.get()||!controller.access.publishIfCurrent{opened=pending;pending=null;page=0;message=opened!!.integritySummary;if(destination!=null)confirmPlain=true})throw CancellationException("Archive authority retired")
+       if(!alive.get()||!controller.access.publishIfCurrent{opened=pending;pending=null;page=0;message=opened!!.integritySummary;if(destination!=null){if(encryptedRecovery)confirmRecovery=true else confirmPlain=true}})throw CancellationException("Archive authority retired")
       }catch(cancelled:CancellationException){throw cancelled}catch(_:Throwable){controller.access.publishIfCurrent{message="Could not authenticate or open this archive. Check the password, originating vault and complete file. No report was published."}}
       finally{chars.fill('\u0000');retireEvidenceArchive(pending);busy=false}
      }
@@ -141,13 +143,85 @@ private fun retireEvidenceArchive(archive:EvidenceOpenedArchive?){if(archive!=nu
     }
    }else {
     if(message.isNotEmpty()&&message!=archive.integritySummary)Text(message)
-    Text(archive.integritySummary,style=MaterialTheme.typography.bodySmall)
+    NovaFeaturePanel { Text(archive.integritySummary,style=MaterialTheme.typography.bodySmall) }
     bitmap?.let{Image(it.asImageBitmap(),"Authenticated evidence PDF report",Modifier.weight(1f).fillMaxWidth(),contentScale=ContentScale.Fit)}?:Text("Rendering protected report…",Modifier.weight(1f))
     FlowRow {TextButton(enabled=page>0&&!busy,onClick={page--}){Text("Previous page")};Text("${page+1} / $pages");TextButton(enabled=page+1<pages&&!busy,onClick={page++}){Text("Next page")}}
-    TextButton(enabled=!busy,onClick={confirmPlain=true}){Text("Export readable plaintext ZIP…")}
+    if(destination==null) {
+     TextButton(enabled=!busy,onClick={confirmCatalogue=true}){Text("Restore to Evidence Locker…")}
+    }
+    if(destination==null || !encryptedRecovery) {
+     TextButton(enabled=!busy,onClick={confirmPlain=true}){Text("Export readable plaintext ZIP…")}
+    }
+    if(destination==null && onRecoveryRequest!=null || encryptedRecovery && !destinationCompleted.get()) {
+     TextButton(enabled=!busy,onClick={confirmRecovery=true}){Text("Save encrypted recovery copy…")}
+    }
    }
   }}
  }
+ if(confirmCatalogue)GalleryAlertDialog(
+  onDismissRequest={confirmCatalogue=false},
+  title={EvidenceDialogTitle("Restore archive records?")},
+  text={Text("Restore originals and their catalogue records to this unlocked vault. Existing records are preserved. A conflicting identity stops recovery. Archive hashes verify integrity and do not establish authenticity.")},
+  confirmButton={TextButton(onClick={
+   confirmCatalogue=false
+   val archive=opened?:return@TextButton
+   busy=true
+   running=scope.launch(start=CoroutineStart.UNDISPATCHED){
+    try {
+     withContext(Dispatchers.IO){
+      val operation=currentCoroutineContext()
+      archive.recoverCatalogue(controller.access){alive.get()&&operation.isActive}
+     }
+     if(controller.access.publishIfCurrent{message="Archive records are available in Evidence Locker."})controller.refresh()
+    }catch(cancelled:CancellationException){throw cancelled}
+    catch(_:Exception){
+     controller.access.publishIfCurrent{message="Recovery could not finish. Check for conflicts in this vault before retrying with the same archive."}
+    }finally{busy=false}
+   }
+  }){Text("Restore to this vault")}},
+  dismissButton={TextButton(onClick={confirmCatalogue=false}){Text("Cancel")}},
+  properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
+ )
+ if(confirmRecovery)GalleryAlertDialog(
+  onDismissRequest={confirmRecovery=false},
+  title={EvidenceDialogTitle("Save encrypted recovery copy?")},
+  text={Text("Copy the authenticated archive to a different document. The original archived records and their hashes stay intact. The recovery copy uses the same archive password.")},
+  confirmButton={TextButton(onClick={
+   confirmRecovery=false
+   val sourceArchive=opened?:return@TextButton
+   if(destination==null){
+    val digest=sourceArchive.ciphertextSha256
+    clear()
+    onRecoveryRequest?.invoke(digest)
+   }else{
+    busy=true
+    running=scope.launch(start=CoroutineStart.UNDISPATCHED){
+     try{
+      withContext(Dispatchers.IO){
+       val operation=currentCoroutineContext()
+       val io=EvidenceDocumentIo(context,controller.access){alive.get()&&operation.isActive}
+       document.set(io)
+       try{
+        val current={alive.get()&&controller.current()&&operation.isActive&&io.current()}
+        val receipt=io.write(destination,protectedSource=source){sourceArchive.writeEncryptedRecovery(it,current)}
+        io.read(destination){sourceArchive.verifyRecoveryCopy(it,receipt,current)}
+       }finally{io.close();document.set(null)}
+      }
+      if(!controller.access.publishIfCurrent{destinationCompleted.set(true);message="Encrypted recovery copy verified."}){
+       EvidenceDocumentIo.requestPartialCleanup(context,destination,source)
+       throw CancellationException("Destination authority retired")
+      }
+     }catch(cancelled:CancellationException){throw cancelled}
+     catch(_:Throwable){
+      EvidenceDocumentIo.requestPartialCleanup(context,destination,source)
+      controller.access.publishIfCurrent{message="The recovery copy could not be verified. Keep the original encrypted archive."}
+     }finally{busy=false}
+    }
+   }
+  }){Text(if(destination==null)"Choose destination" else "Save and verify")}},
+  dismissButton={TextButton(onClick={confirmRecovery=false}){Text("Cancel")}},
+  properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
+ )
  if(confirmPlain)GalleryAlertDialog(onDismissRequest={confirmPlain=false},title={EvidenceDialogTitle("Confirm plaintext re-export")},text={Text("This exports the authenticated archive's readable PDF, structured metadata and originals outside the vault. It does not read or alter live vault originals. Partial provider copies cannot be securely erased. Explicitly continue?")},confirmButton={TextButton(onClick={confirmPlain=false;val archive=opened?:return@TextButton
   if(destination==null){val digest=archive.ciphertextSha256;clear();onPlaintextRequest(digest)}else {
    busy=true;running=scope.launch(start=CoroutineStart.UNDISPATCHED){try{withContext(Dispatchers.IO){val operation=currentCoroutineContext();val io=EvidenceDocumentIo(context,controller.access){alive.get()&&operation.isActive};document.set(io);try{io.write(destination,protectedSource=source){output->archive.writePlaintext(output,true){alive.get()&&controller.current()&&operation.isActive&&io.current()}}}finally{io.close();document.set(null)}};if(!controller.access.publishIfCurrent{destinationCompleted.set(true);message="Explicitly confirmed plaintext archive ZIP saved."}){EvidenceDocumentIo.requestPartialCleanup(context,destination,source);throw CancellationException("Destination authority retired")}}catch(cancelled:CancellationException){throw cancelled}catch(_:Throwable){controller.access.publishIfCurrent{message="Plaintext copy failed. Partial destination cleanup was requested; deletion cannot be guaranteed."}}finally{busy=false}}

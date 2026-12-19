@@ -12,6 +12,16 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.HiddenSession
 import uk.co.traynor.privategallery.core.vault.*
+import uk.co.traynor.privategallery.launcher.*
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceAppearance
+import uk.co.traynor.privategallery.home2.PrivateWorkspacePreference
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceLayout
+import uk.co.traynor.privategallery.home2.PrivateWorkspaceTone
+import uk.co.traynor.privategallery.home2.NovaClipboardLibrary
+import uk.co.traynor.privategallery.home2.NovaSnippet
+import uk.co.traynor.privategallery.home2.SnippetRetention
 
 /** API37 synthetic fixtures only; never touches the owner's vault or credentials. */
 class BackupRuntimeTest {
@@ -39,6 +49,139 @@ class BackupRuntimeTest {
   fun addCollection(id:String){if(isHidden){val c=hidden.createCollection("Backed up collection");hidden.addItemsToCollection(c.id,listOf(id))}else{val c=primary.createCollection("Backed up collection");primary.addItemsToCollection(c.id,listOf(id))}}
   fun metadataFile()=if(isHidden)File(context.noBackupFilesDir,"hidden-media-v1/metadata-00000000-0000-0000-0000-000000000000.enc")else File(context.filesDir,"vault/vault-index.enc")
   override fun close(){backup.close();session.lock();key.fill(0)}
+ }
+ @Test fun readerFiveRestoresDesktopOnlyToAuthenticatedPrimary() {
+  val root=File(base.cacheDir,"backup-desktop-${UUID.randomUUID()}").apply{mkdirs()}
+  val before=DesktopSettings()
+  val after=before.update(before.current.copy(splitPercent=64,pins=listOf("example.tools/.Main"),
+   coverCells=mapOf("example.tools/.Main" to 9),expandedCells=mapOf("example.tools/.Main" to 32)))
+  val key="synthetic desktop backup test phrase".toCharArray()
+  try {
+   Fixture(scoped(File(root,"source")),false,ByteArray(32){31}).use{source->
+    Fixture(scoped(File(root,"target")),false,ByteArray(32){32}).use{target->
+     val provider=LocalFile(File(root,"desktop.enc"))
+     val destination=NovaSystemConfig(target.context,"desktop-mode")
+     NovaSystemConfig(source.context,"desktop-mode").write(after.encode())
+     destination.write(before.encode())
+     source.backup.export(provider,key.copyOf())
+     Fixture(scoped(File(root,"hidden")),true,ByteArray(32){33}).use{hidden->
+      assertThrows(Exception::class.java){hidden.backup.preview(provider,key.copyOf())}
+     }
+     target.backup.preview(provider,key.copyOf()).use{plan->
+      assertTrue(plan.includesDesktop)
+      assertEquals(before,DesktopSettings.decode(destination.read()))
+      target.backup.restoreDesktop(plan)
+      assertEquals(after,DesktopSettings.decode(destination.read()))
+     }
+     assertTrue(target.backup.historySnapshot().events.any{it.operation=="Desktop restore"&&it.status=="Verified"})
+    }
+   }
+  }finally{
+   key.fill('\u0000')
+   root.deleteRecursively()
+  }
+ }
+ @Test fun readerFourRestoresFoldLayoutsAndWorkspaceModeWithoutTransferringWidgetBindings(){
+  val root=File(base.cacheDir,"backup-fold-${UUID.randomUUID()}").apply{mkdirs()}
+  val sourcePrefs="test-source-${UUID.randomUUID()}"
+  val targetPrefs="test-target-${UUID.randomUUID()}"
+  fun isolated(location:String, name:String):Context=object:ContextWrapper(scoped(File(root,location))){
+   override fun getApplicationContext():Context=this
+   override fun getSharedPreferences(key:String,mode:Int)=base.getSharedPreferences(if(key==LAUNCHER_LAYOUT_PREFS)name else key,mode)
+  }
+  val key="synthetic Build 106 recovery phrase".toCharArray()
+  try {
+   Fixture(isolated("source",sourcePrefs),false,ByteArray(32){65}).use{source->
+    Fixture(isolated("target",targetPrefs),false,ByteArray(32){19}).use{destination->
+     val cover=LauncherLayout(pages=listOf(listOf(LauncherItem.App("example.cover/.Main"))))
+     val inner=LauncherLayout(pages=listOf(listOf(LauncherItem.Folder("Work",listOf("example.inner/.Main","example.notes/.Main")))))
+     val widget=LauncherWidget(999,"example.widget/.Provider",true,0,LauncherCellRect(1,0,LauncherCellSpan(2,1)))
+     val appearance=LauncherAppearance(christmasPalette=LauncherChristmasPalette.GOLD)
+     assertTrue(NovaLauncherStore(source.context).save(NovaLauncherState(configured=true,separateDisplays=true,
+      cover=cover,inner=inner,appearance=appearance,widgets=listOf(widget))))
+     assertEquals(inner.pages,NovaLauncherStore(source.context).read().inner.pages)
+     val legacy=PrivateWorkspaceAppearance(PrivateWorkspaceLayout.LEGACY,PrivateWorkspaceTone.DARK)
+     assertTrue(PrivateWorkspacePreference(source.backup.space).save(legacy))
+     source.insert("synthetic replacement media".encodeToByteArray())
+     val file=File(root,"build106.enc")
+     val provider=LocalFile(file)
+     source.backup.export(provider,key.copyOf())
+     assertFalse(file.readBytes().decodeToString().contains("example.cover"))
+     assertThrows(Exception::class.java){destination.backup.preview(provider,"incorrect synthetic passphrase".toCharArray())}
+     val corrupt=File(root,"corrupt.enc").apply{
+      writeBytes(file.readBytes().also { bytes -> bytes[bytes.lastIndex]=(bytes.last().toInt() xor 1).toByte() })
+     }
+     assertThrows(Exception::class.java){destination.backup.preview(LocalFile(corrupt),key.copyOf())}
+     Fixture(scoped(File(root,"other-scope")),true,ByteArray(32){27}).use{other->
+      assertThrows(Exception::class.java){other.backup.preview(provider,key.copyOf())}
+     }
+     val before=NovaLauncherStore(destination.context).read()
+     destination.backup.preview(provider,key.copyOf()).use{damaged->
+      java.io.RandomAccessFile(damaged.archive,"rw").use{copy->
+       val last=copy.length()-1
+       copy.seek(last)
+       val original=copy.readUnsignedByte()
+       copy.seek(last)
+       copy.writeByte(original xor 1)
+      }
+      assertThrows(Exception::class.java){destination.backup.restoreLauncher(damaged)}
+      assertEquals(before,NovaLauncherStore(destination.context).read())
+      assertEquals("Failed",destination.backup.historySnapshot().events.first{it.operation=="Launcher restore"}.status)
+     }
+     destination.backup.preview(provider,key.copyOf()).use{plan->
+      assertTrue(plan.includesLauncher)
+      assertEquals(1,plan.launcherWidgets.size)
+      assertTrue(plan.launcherWidgets.single().inner)
+      assertEquals("example.widget/.Provider",plan.launcherWidgets.single().provider)
+      val restored=destination.backup.restoreAll(plan)
+      assertEquals(1,restored.mediaCopies)
+      assertTrue(restored.settingsRestored)
+      assertTrue(restored.launcherRestored)
+     }
+     val launcherReceipts=destination.backup.historySnapshot().events.filter{it.operation=="Launcher restore"}
+     assertEquals(listOf("Verified","Failed"),launcherReceipts.map{it.status})
+     val restored=NovaLauncherStore(destination.context).read()
+     assertTrue(restored.configured)
+     assertTrue(restored.separateDisplays)
+     assertEquals(cover.pages,restored.cover.pages)
+     assertEquals(inner.pages,restored.inner.pages)
+     assertEquals(appearance.christmasPalette,restored.appearance.christmasPalette)
+     assertTrue(restored.widgets.isEmpty())
+     assertEquals(legacy,PrivateWorkspacePreference(destination.backup.space).read())
+     assertEquals("synthetic replacement media",destination.read(destination.items().single().id).decodeToString())
+    }
+   }
+  }finally{
+   key.fill('\u0000')
+   base.deleteSharedPreferences(sourcePrefs);base.deleteSharedPreferences(targetPrefs)
+   root.deleteRecursively()
+  }
+ }
+ @Test fun scopedRestoreRetainsEligibleClipboardAndExcludesSensitiveSnippets(){
+  val root=File(base.cacheDir,"backup-clipboard-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic clipboard recovery phrase".toCharArray()
+  try {
+   Fixture(scoped(File(root,"source")),true,ByteArray(32){51}).use{source->
+    Fixture(scoped(File(root,"target")),true,ByteArray(32){69}).use{destination->
+     val at=java.time.Instant.now()
+     val original=NovaClipboardLibrary(source.backup.space)
+     val ordinary=NovaSnippet(UUID.randomUUID().toString(),"Normal","Fictional delivery address","Work",false,false,at)
+     val sensitive=NovaSnippet(UUID.randomUUID().toString(),"Sensitive","Fixture secret marker","",true,true,at)
+     assertNotNull(original.save(original.read(at),SnippetRetention.MANUAL,listOf(ordinary,sensitive),at))
+     val provider=LocalFile(File(root,"clipboard.enc"))
+     source.backup.export(provider,secret.copyOf())
+     Fixture(scoped(File(root,"different-space")),false,ByteArray(32){72}).use{primary->
+      assertThrows(Exception::class.java){primary.backup.preview(provider,secret.copyOf())}
+     }
+     destination.backup.preview(provider,secret.copyOf()).use{plan->
+      assertFalse(plan.includesLauncher)
+      destination.backup.restoreSettings(plan)
+     }
+     assertEquals(listOf(ordinary.id),NovaClipboardLibrary(destination.backup.space).read(at).snippets.map{it.id})
+     assertEquals(2,original.read(at).snippets.size)
+    }
+   }
+  }finally{secret.fill('\u0000');root.deleteRecursively()}
  }
  @Test fun bothSpacesReencryptMediaCollectionsNotesAndPreferencesOnReplacementDevice(){
   for(hidden in listOf(false,true)){

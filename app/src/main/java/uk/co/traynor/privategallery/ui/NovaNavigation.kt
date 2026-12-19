@@ -86,6 +86,7 @@ private fun navigationPreferences(context: Context) =
 /** Uses the same authenticated Home owner and the same Back dispatcher as system Back. */
 @Composable
 internal fun NovaNativeNavigation(onBack:(()->Unit)?=null) {
+ if (uk.co.traynor.privategallery.home2.LocalWorkspaceNavigation.current) return
  val activity=androidx.activity.compose.LocalActivity.current as? uk.co.traynor.privategallery.MainActivity
  val security=novaSecurityActions() ?: return
  NovaNavigationRow(onRecents={activity?.openNovaRecents() ?: security.home()},onHome=security.home,

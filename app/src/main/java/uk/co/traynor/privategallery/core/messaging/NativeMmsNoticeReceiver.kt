@@ -26,8 +26,7 @@ internal fun mmsNoticeSubscription(platformValue: Any?, legacyValue: Any?): Int 
     nativeSmsDeliveredSubscription(platformValue, legacyValue) ?: UNKNOWN_MMS_SUBSCRIPTION
 
 /**
- * Stages only MMS notifications from the Android carrier broadcast. Product registration remains
- * absent until every mandatory default-role receiver and provider round trip is ready.
+ * Stages only MMS notifications from the protected Android carrier broadcast.
  */
 class NativeMmsNoticeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -44,6 +43,7 @@ class NativeMmsNoticeReceiver : BroadcastReceiver() {
                 try {
                     val result = NativeMmsNoticeJournal(app).capture(subscription, bytes, received) { protectedAndCurrent(app) }
                     if (result != NativeMmsNoticeCapture.DIFFERENT_PDU) pending.resultCode = Activity.RESULT_OK
+                    if (result == NativeMmsNoticeCapture.RETAINED) notifyNativeMessage(app)
                 } catch (_: Exception) {
                     // The carrier broadcast remains unsuccessful if protected storage cannot commit it.
                 } finally {

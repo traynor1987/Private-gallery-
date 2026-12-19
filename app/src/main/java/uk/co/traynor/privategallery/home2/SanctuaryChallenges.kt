@@ -32,9 +32,9 @@ internal fun sanctuaryChallenges(context: Context, mode: SanctuaryMode): Sanctua
     return SanctuaryChallenges(
         SanctuarySudoku.entries.firstOrNull { it.name == prefs.getString("${mode.name}_sudoku", null) }
             ?: SanctuarySudoku.OFF,
-        prefs.getBoolean("${mode.name}_pin", false),
-        prefs.getBoolean("${mode.name}_hold", false),
-        prefs.getString("${mode.name}_extra_phrase", "").orEmpty().take(96),
+        pin = true,
+        hold = true,
+        extraPhrase = prefs.getString("${mode.name}_extra_phrase", "").orEmpty().take(96),
     )
 }
 
@@ -44,12 +44,11 @@ internal fun SanctuaryChallengeSettings(context: Context) {
     var rules by remember(mode) { mutableStateOf(sanctuaryChallenges(context, mode)) }
     fun save(value: SanctuaryChallenges) {
         challengePreferences(context).edit().putString("${mode.name}_sudoku", value.sudoku.name)
-            .putBoolean("${mode.name}_pin", value.pin).putBoolean("${mode.name}_hold", value.hold)
             .putString("${mode.name}_extra_phrase", value.extraPhrase).apply()
         rules = value
     }
     Text("Early exit challenges", style = MaterialTheme.typography.titleMedium)
-    Text("The confirmation passphrase remains required. Select any additional steps for each mode.")
+    Text("Ending a session early requires the Primary Vault PIN, confirmation phrase and a five-second hold. Add optional steps for each mode.")
     SanctuaryMode.entries.forEach { option ->
         FilterChip(mode == option, { mode = option }, { Text(option.label) })
     }
@@ -63,14 +62,8 @@ internal fun SanctuaryChallengeSettings(context: Context) {
     TextButton(enabled = phrase.trim() != rules.extraPhrase, onClick = {
         save(rules.copy(extraPhrase = phrase.trim()))
     }) { Text("Save extra phrase") }
-    val pinConfigured = PinVaultKeyStore(context).isConfigured
-    Row {
-        Checkbox(rules.pin, { save(rules.copy(pin = it)) }, enabled = pinConfigured || rules.pin)
-        Text(if (pinConfigured) "Require Primary Vault PIN" else "Primary Vault PIN unavailable")
-    }
-    Row {
-        Checkbox(rules.hold, { save(rules.copy(hold = it)) })
-        Text("Require five-second hold")
+    if (!PinVaultKeyStore(context).isConfigured) {
+        Text("Set up a Primary Vault PIN for normal early exit. Android screen-lock recovery is available on devices with a secure screen lock.")
     }
 }
 

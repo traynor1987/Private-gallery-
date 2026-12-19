@@ -13,6 +13,7 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 
 @Composable internal fun AutomaticBackupHost(access:EvidenceAccess,visible:Boolean){
+ if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return
  if(access.owner!=EvidenceCatalog.Owner.PRIMARY)return
  val context=LocalContext.current;val lifecycle=LocalLifecycleOwner.current.lifecycle
  val controller=remember(access){AutomaticBackupController(context,access)}

@@ -63,16 +63,18 @@ class NovaWaveAIntegrationTest {
         val launcher = mutableStateOf(initial.copy(appearance = initial.appearance.copy(theme = LauncherTheme.LIGHT)))
         show(mutableStateOf(375), launcher, protected)
         assertEquals(
-            setOf(NovaSystemId.THEMES, NovaSystemId.WORKING, NovaSystemId.CONTROL, NovaSystemId.DESKTOP),
+            NovaSystemId.entries.toSet(),
             novaSystemFeatures.map { it.id }.toSet(),
         )
 
         val inputStart = SystemClock.elapsedRealtime()
-        compose.onNodeWithTag("launcher-control-gesture").performTouchInput {
+        compose.onNodeWithTag("launcher-notification-gesture").performTouchInput {
             swipe(Offset(width * .37f, height * .2f), Offset(width * .37f, height + 110f), durationMillis = 260)
         }
+        compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+        sample("cover_swipe_to_notification_ms", SystemClock.elapsedRealtime() - inputStart)
+        compose.onNodeWithText("Control Centre").performClick()
         awaitControl(wide = false)
-        sample("cover_swipe_to_control_ms", SystemClock.elapsedRealtime() - inputStart)
         sample("cover_control_debug_proportional_kib", Debug.getPss())
         assertBarIcons(darkIcons = true)
         captureControlGesture("wave-a-control-cover-swiped")

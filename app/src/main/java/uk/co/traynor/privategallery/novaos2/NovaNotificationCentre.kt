@@ -1,0 +1,206 @@
+package uk.co.traynor.privategallery.novaos2
+
+import android.app.Notification
+import android.content.Context
+import android.provider.Settings
+import android.provider.Telephony
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.AppSettingsAlt
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER
+import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
+import uk.co.traynor.privategallery.core.guardian.GuardianNotificationListener
+import uk.co.traynor.privategallery.intelligence.IntelligenceGuardian
+import uk.co.traynor.privategallery.intelligence.intelligenceGuardian
+import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
+import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
+import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
+import uk.co.traynor.privategallery.launcher.forLauncherApp
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal data class CentreAndroidNotice(val app: String, val title: String?, val body: String?)
+
+private data class NotificationCentreState(
+    val access: Boolean,
+    val connected: Boolean,
+    val android: List<CentreAndroidNotice>,
+    val previews: List<String>,
+    val guardian: IntelligenceGuardian?,
+)
+
+private val publicStatusCategories = setOf(
+    Notification.CATEGORY_STATUS, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_TRANSPORT,
+)
+
+private fun CharSequence.sanitized(limit: Int): String =
+    take(limit).filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+        .toString().trim().trimEnd(Char::isHighSurrogate)
+
+/** Only explicitly public status content reaches the launcher. Android owns actions and dismissal. */
+internal fun centreAndroidNotice(
+    notification: Notification, sourcePackage: String, localPackage: String, smsPackage: String?, appLabel: () -> String,
+): CentreAndroidNotice? {
+    if (sourcePackage in setOf(localPackage, smsPackage, GUARDIAN_WHATSAPP, GUARDIAN_MESSENGER) ||
+        notification.visibility == Notification.VISIBILITY_SECRET ||
+        notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
+        notification.category in setOf(Notification.CATEGORY_MESSAGE, Notification.CATEGORY_EMAIL,
+            Notification.CATEGORY_CALL, Notification.CATEGORY_SOCIAL) ||
+        notification.extras.containsKey(Notification.EXTRA_MESSAGES) ||
+        notification.extras.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name
+    ) return null
+    val public = notification.takeIf { it.category in publicStatusCategories }?.let {
+        it.publicVersion ?: it.takeIf { version -> version.visibility == Notification.VISIBILITY_PUBLIC }
+    }
+    fun field(key: String, limit: Int) = public?.extras?.getCharSequence(key)?.sanitized(limit)?.takeIf(String::isNotBlank)
+    val label = appLabel().sanitized(72).ifBlank { "Android app" }
+    return CentreAndroidNotice(label, field(Notification.EXTRA_TITLE, 100), field(Notification.EXTRA_TEXT, 180))
+}
+
+private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, previous: IntelligenceGuardian?): NotificationCentreState {
+    val access = GuardianNotificationListener.hasAccess(context)
+    val active = if (access) GuardianNotificationListener.centreNotifications(context) else null
+    val sms = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+    val packages = context.packageManager
+    val android = active.orEmpty().asSequence().sortedByDescending { it.postTime }.mapNotNull { notice ->
+        runCatching {
+            centreAndroidNotice(notice.notification, notice.packageName, context.packageName, sms) {
+                runCatching { packages.getApplicationLabel(packages.getApplicationInfo(notice.packageName, 0)).toString() }
+                    .getOrDefault("Android app")
+            }
+        }.getOrNull()
+    }.take(32).toList()
+    val previews = if (active == null) emptyList() else runCatching {
+        GuardianSafeNotifications.centreWhatsUpPreviews(context)
+    }.getOrDefault(emptyList())
+    val guardian = if (!refreshGuardian) previous else runCatching {
+        val zone = ZoneId.systemDefault()
+        intelligenceGuardian(context, LocalDate.now(zone), zone)
+    }.getOrNull()
+    return NotificationCentreState(access, active != null, android, previews, guardian)
+}
+
+@Composable
+internal fun NovaNotificationCentre(host: NovaSystemHost) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val resumed by lifecycle.currentStateFlow.collectAsState()
+    val active = resumed.isAtLeast(Lifecycle.State.RESUMED) && host.foregroundAllowed()
+    val window = LocalActivity.current?.window
+    var feed by remember(active) { mutableStateOf<NotificationCentreState?>(null) }
+    DisposableEffect(window) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val alreadySecure = (window?.attributes?.flags ?: 0) and flag != 0
+        window?.addFlags(flag)
+        onDispose { if (!alreadySecure) window?.clearFlags(flag) }
+    }
+    LaunchedEffect(active, context, lifecycle) {
+        if (!active) return@LaunchedEffect
+        try {
+            var poll = 0
+            while (isActive && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
+                val refreshGuardian = poll++ % 6 == 0
+                val previous = feed?.guardian
+                val next = withContext(Dispatchers.IO) {
+                    if (intelligencePrivateAllowed(context)) loadNotificationCentre(context, refreshGuardian, previous) else null
+                }
+                feed = next.takeIf { host.foregroundAllowed() && intelligencePrivateAllowed(context) }
+                delay(2_500)
+            }
+        } finally { feed = null }
+    }
+
+    fun openBuiltIn(destination: LauncherBuiltIn) {
+        if (!active || !host.foregroundAllowed() || !intelligencePrivateAllowed(context)) return
+        val app = host.apps.firstOrNull { it.component == destination.app(context.packageName).component }
+        if (app != null && host.decisions.forLauncherApp(app)?.canLaunch == true) host.launch(app)
+    }
+    Column(
+        Modifier.fillMaxWidth().testTag(if (host.wide) "notification-centre-inner" else "notification-centre-cover")
+            .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ControlActionCard("Control Centre", Icons.Default.Tune, active && NovaSystemId.CONTROL in host.available,
+            subtitle = "Device controls and Quick Launch", onClick = { host.open(NovaSystemId.CONTROL) })
+        Text("Swipe from the very top edge for Android’s notification shade.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val current = feed
+        val android: @Composable () -> Unit = {
+            NovaSystemSection("Android notifications") {
+                when {
+                    !active -> Text("Notifications are paused while Nova Home is out of focus.")
+                    BuildConfig.NOVAOS_TEST_EDITION -> Text("Android notification access is available in Production.")
+                    current == null -> Text("Checking notifications…")
+                    !current.access -> ControlActionCard("Allow notification access", Icons.Default.AppSettingsAlt, active,
+                        subtitle = "Manage access in Android", onClick = {
+                            host.openSystemSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        })
+                    !current.connected -> Text("Waiting for Android notification access.")
+                    current.android.isEmpty() -> Text("You’re all caught up.")
+                    else -> current.android.forEach { notice ->
+                        ControlInformationCard(notice.app, Icons.Default.Notifications,
+                            notice.title ?: "Active notification", notice.body)
+                    }
+                }
+            }
+        }
+        val protection: @Composable () -> Unit = {
+            NovaSystemSection("What’s Up") {
+                if (current?.previews.isNullOrEmpty()) Text("No safe previews to show.")
+                current?.previews?.forEach { ControlInformationCard("Safe preview", Icons.Default.Sms, it) }
+                if (!BuildConfig.NOVAOS_TEST_EDITION) {
+                    ControlActionCard("Open What’s Up", Icons.Default.Sms, active) { openBuiltIn(LauncherBuiltIn.WHATS_UP) }
+                }
+            }
+            NovaSystemSection("Guardian protection") {
+                current?.guardian?.let { ControlNoticeCards(it) } ?: Text("Guardian summary is unavailable.")
+                if (!BuildConfig.NOVAOS_TEST_EDITION) {
+                    ControlActionCard("Safe Notifications history", Icons.Default.Security, active) {
+                        openBuiltIn(LauncherBuiltIn.SAFE_NOTIFICATIONS)
+                    }
+                }
+            }
+        }
+        if (host.wide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { android() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { protection() }
+            }
+        } else {
+            android()
+            protection()
+        }
+    }
+}

@@ -4,8 +4,8 @@ plugins {
 }
 
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
-val novaosVersionCode = 105
-val novaosVersionName = "2.4.0"
+val novaosVersionCode = 106
+val novaosVersionName = "2.5.0"
 
 android {
   namespace = "uk.co.traynor.privategallery"
@@ -17,11 +17,27 @@ android {
     versionCode = novaosVersionCode
     versionName = novaosVersionName
     resValue("string", "app_name", "NovaOS")
+    // Source version, distinct from the historical unsigned debug upgrade fixture identity.
+    buildConfigField("int", "NOVAOS_SOURCE_BUILD", novaosVersionCode.toString())
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
+    buildConfigField("boolean", "NOVAOS_TEST_EDITION", "false")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
+  if (providers.gradleProperty("novaosTestEditionJourney").orNull == "true") {
+    testBuildType = providers.gradleProperty("novaosJourneyVariant").orElse("rehearsalEdition").get()
+    check(testBuildType in setOf("rehearsalEdition", "release"))
+    sourceSets.named("androidTest") {
+      setRoot("src/rehearsalJourney")
+      assets.srcDir("src/androidTest/assets/browser-media")
+    }
+  }
+  if (providers.gradleProperty("novaos106OwnerInterfaceReview").orNull == "true") {
+    sourceSets.named("androidTest") {
+      kotlin.directories += "src/ownerReviewAndroidTest/java"
+    }
+  }
   if (novaosBuild102Preview.get()) {
     sourceSets.named("androidTest") {
       kotlin.directories += "src/build102PreviewAndroidTest/java"
@@ -42,6 +58,17 @@ android {
     }
   }
   buildTypes {
+    create("rehearsalEdition") {
+      applicationIdSuffix = ".testedition"
+      versionNameSuffix = "-Test-Edition"
+      resValue("string", "app_name", "NovaOS Test Edition")
+      buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
+      buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
+      isDebuggable = false
+      // CI signs this unsigned build with a separate, replaceable test key.
+      signingConfig = null
+      matchingFallbacks += listOf("release")
+    }
     getByName("release") {
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", acceptanceDiagnostics.toString())
       signingConfigs.findByName("release")?.let { signingConfig = it }

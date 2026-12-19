@@ -35,6 +35,14 @@ class LauncherLayoutStore70Test {
         }
     }
 
+    @Test fun christmasPresetRoundTripsWithExistingAppearanceAndDefaultsOffForOlderPresets() {
+        val original = LauncherAppearance(wallpaper = LauncherWallpaper.PLUM, dock = LauncherDock.TRANSPARENT)
+        val seasonal = original.copy(christmasPalette = LauncherChristmasPalette.GOLD, snowfall = LauncherSnowfall.HEAVY)
+        assertEquals(seasonal, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(seasonal)))
+        assertEquals(original, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(original)))
+        assertEquals(LauncherWallpaper.PLUM, seasonal.copy(christmasPalette = LauncherChristmasPalette.OFF).wallpaper)
+    }
+
     @Test fun legacySingletonsReopenInPlaceOnBothDisplaysAndDock() {
         val store = NovaLauncherStore(context)
         val before = store.read()

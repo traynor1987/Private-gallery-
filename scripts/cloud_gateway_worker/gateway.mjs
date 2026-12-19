@@ -175,7 +175,12 @@ async function answer(env, message) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== "/assistant/ask" || url.search) return fail(404, "not_found");
+    if (url.search) return fail(404, "not_found");
+    if (url.pathname === "/health") {
+      if (request.method !== "GET") return fail(405, "method_not_allowed");
+      return json({ status: "ok", service: "nova-openai-gateway" });
+    }
+    if (url.pathname !== "/assistant/ask") return fail(404, "not_found");
     if (!["GET", "POST"].includes(request.method)) return fail(405, "method_not_allowed");
     if (!await authenticated(request, env.OWNER_TOKEN)) return fail(401, "authentication_required");
     try {

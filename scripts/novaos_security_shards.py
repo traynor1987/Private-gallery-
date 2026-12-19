@@ -9,6 +9,7 @@ import re
 
 from build99_broad_batches import FRESH, batches
 from build99_tor_origin import PATHS as TOR_ORIGINS, REFUSALS
+from novaos_security_sms_role import SMS_CASES
 from verify_novaos99_full_evidence import (
     BACKUP, GUARDIAN_REPORTS, LAUNCHER, TOR_CLASS, VPN_CLASSES,
     discovered_cases, exact_cases, fixture_selectors, manifest_cases,
@@ -18,6 +19,7 @@ from verify_novaos99_full_evidence import (
 REPO = Path(__file__).resolve().parents[1]
 BASELINE = REPO / "docs/novaos2/review/build100-security-inventory.tsv"
 REGRESSIONS = REPO / "docs/novaos2/review/build101-security-regressions.json"
+ANDROID_TIMINGS = REPO / "docs/novaos2/review/build105-security-android-timings.tsv"
 SHARDS = 8
 FIXTURES = ("native-routes", "evidence-locker", "process-restarts", "guardian")
 # Use XML duration to distribute work. These fixed estimates account for operations
@@ -25,6 +27,7 @@ FIXTURES = ("native-routes", "evidence-locker", "process-restarts", "guardian")
 BATCH_OVERHEAD_MS = 12_000
 NEW_CASE_MS = 12_000
 FIXTURE_OVERHEAD_MS = dict(zip(FIXTURES, (120_000, 120_000, 180_000, 50_000)))
+FIXTURE_OVERHEAD_MS["sms-role"] = 90_000
 NATIVE_FRESH = set(TOR_ORIGINS) | REFUSALS
 
 
@@ -52,7 +55,22 @@ def expand(selection, classes):
     return cases
 
 
-def plan(android, jvm, history):
+def measured_android_timings(path=ANDROID_TIMINGS):
+    """Load estimates separately from the baseline inventory that enforces coverage."""
+    timings = {}
+    for row in path.read_text().splitlines():
+        if row.startswith("#"):
+            continue
+        milliseconds, identity = row.split("\t")
+        require(identity.count("#") == 1 and identity not in timings and milliseconds.isascii()
+                and milliseconds.isdecimal() and int(milliseconds) <= 600_000,
+                f"Invalid Android timing sample: {identity}")
+        timings[identity] = int(milliseconds)
+    require(timings, "Empty Android timing sample")
+    return timings
+
+
+def plan(android, jvm, history, *, android_timings=None):
     for platform, cases in (("android", android), ("jvm", jvm)):
         require(history[platform].keys() <= cases, f"Missing Build 100 {platform} coverage: "
                 f"{sorted(history[platform].keys() - cases)}")
@@ -63,12 +81,18 @@ def plan(android, jvm, history):
     process = classes[LAUNCHER] | classes[BACKUP]
     guardian = set().union(*(classes[name] for name in GUARDIAN_REPORTS))
     dedicated = dict(zip(FIXTURES, (routes, manifest_cases(), process, guardian)))
+    sms = android.intersection(SMS_CASES)
+    if sms:
+        require(sms == SMS_CASES, "Incomplete Android SMS role discovery")
+        dedicated["sms-role"] = sms
+
+    timings = history["android"] if android_timings is None else history["android"] | android_timings
 
     def duration(cases):
-        return sum(history["android"].get(case, NEW_CASE_MS) for case in cases)
+        return sum(timings.get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
-    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"], FRESH, limit=65))
+    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, FRESH, limit=65))
     native_batches = [selection for selection in selections if selection in NATIVE_FRESH]
     require(set(native_batches) == NATIVE_FRESH, "Missing native Tor fresh batches")
     work = []
@@ -89,8 +113,8 @@ def plan(android, jvm, history):
     # Dedicated fixture sequences get different disposable runners even if the
     # timings suggest combining them. Balance broad batches across all runners
     # after reserving those separate environments.
-    fixture_work = sorted(work[:len(FIXTURES)], key=lambda item: (-item["weight_ms"], item["fixture"]))
-    other_work = sorted(work[len(FIXTURES):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
+    fixture_work = sorted(work[:len(dedicated)], key=lambda item: (-item["weight_ms"], item["fixture"]))
+    other_work = sorted(work[len(dedicated):], key=lambda item: (-item["weight_ms"], item["cases"][0]))
     for shard, item in zip(shards, fixture_work):
         shard["work"].append(item)
         shard["estimated_ms"] += item["weight_ms"]
@@ -143,7 +167,7 @@ def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tre
         "baseline_sha256": sha256_file(BASELINE), "discovery_sha256": sha256_file(discovery),
         "app_sha256": sha256_file(app_apk), "instrumentation_sha256": sha256_file(test_apk),
         "toolchain_sha256": sha256_file(toolchain),
-        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history),
+        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history, android_timings=measured_android_timings()),
     }
 
 
@@ -168,3 +192,4 @@ def cli():
 
 if __name__ == "__main__":
     cli()
+

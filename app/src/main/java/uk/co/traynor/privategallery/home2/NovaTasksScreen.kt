@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,12 +31,20 @@ private data class TaskEditor(
 private data class ProjectEditor(val original: String, val name: String)
 private enum class TaskConfirmation { DELETE, DISCARD }
 
+internal class NovaTaskNavigation {
+    var projectFilter by mutableStateOf<String?>(null)
+    var view by mutableStateOf(NovaTaskView.ALL)
+    var query by mutableStateOf("")
+    val listScroll = LazyListState()
+}
+
 @Composable
 internal fun NovaTasksScreen(
     space: SpaceContext,
     onBack: () -> Unit,
     openTaskId: String? = null,
     onOpenLink: ((NovaCoreLink) -> Unit)? = null,
+    navigation: NovaTaskNavigation = remember(space) { NovaTaskNavigation() },
 ) {
     val scope = rememberCoroutineScope()
     val hidden = space.spaceId == "hidden"
@@ -43,11 +52,11 @@ internal fun NovaTasksScreen(
     var snapshot by remember(space) { mutableStateOf<NovaTaskLibrary.Snapshot?>(null) }
     var editor by remember(space) { mutableStateOf<TaskEditor?>(null) }
     var pickNote by remember(space) { mutableStateOf(false) }
-    var projectFilter by remember(space) { mutableStateOf<String?>(null) }
+    var projectFilter by navigation::projectFilter
     var projectEditor by remember(space) { mutableStateOf<ProjectEditor?>(null) }
     var removeProject by remember(space) { mutableStateOf<String?>(null) }
-    var view by remember(space) { mutableStateOf(NovaTaskView.ALL) }
-    var query by remember(space) { mutableStateOf("") }
+    var view by navigation::view
+    var query by navigation::query
     var status by remember(space) { mutableStateOf<String?>(null) }
     var loading by remember(space) { mutableStateOf(true) }
     var reload by remember(space) { mutableIntStateOf(0) }
@@ -102,7 +111,8 @@ internal fun NovaTasksScreen(
     fun closeEditor() {
         val current = editor ?: return
         val saved = snapshot?.tasks?.find { it.id == current.task.id } ?: NovaTask(current.task.id, "")
-        if (current.task != saved || current.dueText != saved.due?.toString().orEmpty() || current.newSubtask.isNotBlank()) {
+        if (current.task != saved || current.dueText != saved.due?.toString().orEmpty() ||
+            current.reminderText != saved.remindAt?.toString().orEmpty() || current.newSubtask.isNotBlank()) {
             confirmation = TaskConfirmation.DISCARD
         } else editor = null
     }
@@ -164,8 +174,9 @@ internal fun NovaTasksScreen(
             } else matches.sortedWith(compareBy<NovaTask> { it.completed }.thenBy { it.due ?: LocalDate.MAX }
                 .thenByDescending { it.priority.ordinal })
             if (!loading && snapshot != null && ordered.isEmpty()) Text("No tasks in this view")
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (view == NovaTaskView.TODAY && snapshot != null) {
+            if (snapshot != null) LazyColumn(Modifier.weight(1f), state = navigation.listScroll,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (view == NovaTaskView.TODAY) {
                     val due = savedTasks.filter { it.due == today || (!it.completed && it.due?.isBefore(today) == true) }
                     val completed = due.count { it.completed }
                     item {
@@ -236,9 +247,8 @@ internal fun NovaTasksScreen(
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = !loading)
                 OutlinedTextField(task.project, { editor = current.copy(task = task.copy(project = it.take(120))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Project") }, singleLine = true, enabled = !loading)
-                OutlinedTextField(current.dueText, { editor = current.copy(dueText = it.take(10)) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Due date (YYYY-MM-DD)") },
-                    isError = invalidDate, singleLine = true, enabled = !loading)
+                CoreWorkspaceDateField(current.dueText, "Due date", !loading,
+                    onChange = { editor = current.copy(dueText = it) }, invalid = invalidDate)
                 OutlinedTextField(current.reminderText, { editor = current.copy(reminderText = it.take(8)) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Reminder time (HH:MM, optional)") },
                     supportingText = { if (invalidReminder) Text("Enter a valid time and set a due date.") },

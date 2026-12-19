@@ -123,20 +123,56 @@ class AndroidVaultRepository @JvmOverloads constructor(
     }
 
     /** Additive import: encrypted payloads are invisible until one atomic merged index commit. */
-    internal fun restorePortable(producer:uk.co.traynor.privategallery.core.backup.BackupMediaProducer,restoreFavourite:Boolean=false):Int = synchronized(METADATA_LOCK) {
-        val before=snapshot();val added=mutableListOf<VaultItem>();val files=mutableListOf<File>();val ids=linkedMapOf<String,String>()
+    internal fun restorePortable(producer:uk.co.traynor.privategallery.core.backup.BackupMediaProducer,restoreFavourite:Boolean=false):Int =
+        restoreMedia(producer, restoreFavourite, recoveringEvidence = false)
+
+    internal fun recoverEvidenceOriginals(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
+        current: () -> Boolean): Int = restoreMedia(producer, restoreFavourite = false, recoveringEvidence = true, current = current)
+
+    private fun restoreMedia(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer,
+        restoreFavourite: Boolean, recoveringEvidence: Boolean, current: () -> Boolean = { true }): Int = synchronized(METADATA_LOCK) {
+        check(current())
+        val before=snapshot()
+        if (recoveringEvidence && !File(root, "vault-index.enc").exists()) {
+            // Commit a known empty index first, so interrupted media promotion remains recoverable.
+            publish { check(authorized() && current()); index.saveSnapshot(before, vaultKey) }
+        }
+        val added=mutableListOf<VaultItem>();val files=mutableListOf<File>();val ids=linkedMapOf<String,String>()
         var published=false
         try {
             val collections=producer.produce { source,input ->
-                check(authorized());require(!ids.containsKey(source.id));require(before.items.size+added.size<100000)
-                val id=UUID.randomUUID().toString();val payload=payloads.writeAndVerify(id,input,vaultKey,source.mimeType.startsWith("video/")){!authorized()};files+=payload.file
+                check(authorized())
+                check(current())
+                require(!ids.containsKey(source.id))
+                val id = if (recoveringEvidence) source.id else UUID.randomUUID().toString()
+                val existing = if (recoveringEvidence) before.items.firstOrNull { it.id == id } else null
+                if (existing != null) {
+                    uk.co.traynor.privategallery.core.backup.BackupMedia.verifyRecoveryIdentity(source, existing)
+                    withHiddenCopySource(id, { !authorized() || !current() }) { _, input ->
+                        uk.co.traynor.privategallery.core.backup.BackupMedia.drainRecoveryOriginal(input)
+                    }
+                    ids[source.id] = id
+                    return@produce
+                }
+                require(before.items.size + added.size < 100000)
+                val cancelled = { !authorized() || !current() }
+                val payload = if (recoveringEvidence) {
+                    payloads.recoverUnindexedEvidence(id, input, vaultKey, cancelled)
+                } else {
+                    payloads.writeAndVerify(id, input, vaultKey, source.mimeType.startsWith("video/"), cancelled)
+                }
+                files += payload.file
                 uk.co.traynor.privategallery.core.backup.BackupMedia.verify(source,payload.plaintextSize,payload.plaintextSha256)
                 ids[source.id]=id;added+=source.copy(id=id,payloadNonce=payload.nonce)
+            }
+            if (recoveringEvidence) {
+                require(collections == null)
+                if (added.isEmpty()) return@synchronized 0
             }
             val merged=try{uk.co.traynor.privategallery.core.backup.BackupMedia.merge(before,added,ids,collections,restoreFavourite)}finally{collections?.fill(0)}
             check(authorized())
             // Once promotion is attempted, preserve ciphertext even if durability becomes uncertain.
-            publish {check(authorized());published=true;index.saveSnapshot(merged,vaultKey)}
+            publish {check(authorized() && current());published=true;index.saveSnapshot(merged,vaultKey)}
             check(authorized());added.size
         }finally {if(!published)files.forEach{it.delete()}}
     }

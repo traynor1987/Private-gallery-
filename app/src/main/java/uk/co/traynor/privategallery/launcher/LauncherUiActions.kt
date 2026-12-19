@@ -32,4 +32,5 @@ internal data class LauncherUiActions(
     val setSmartFolderPresentation: ((LauncherSmartFolderPresentation) -> Unit)? = null,
     val addWidgetAt: ((Boolean, Int) -> Unit)? = null,
     val widgetSizes: ((LauncherWidget) -> List<LauncherCellSpan>)? = null,
+    val openAppLockSettings: (() -> Unit)? = null,
 )

@@ -79,25 +79,27 @@ internal class NovaLauncherStore(context: Context) {
 
     fun exportLayout(): ByteArray = LauncherLayoutCodec.encode(read(), portable = true).encodeToByteArray()
 
-    fun restoreLayout(bytes: ByteArray): Boolean = synchronized(lock) {
-        if (bytes.size !in 1..MAX_LAUNCHER_BACKUP_BYTES) return@synchronized false
-        val decoded = runCatching {
-            val text = Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-            LauncherLayoutCodec.decode(text.toString(), portable = true)
-        }.getOrNull() ?: return@synchronized false
+    fun restoreLayout(bytes: ByteArray, useRestoredWorkspace: Boolean = false): Boolean = synchronized(lock) {
+        val decoded = runCatching { decodePortableLayout(bytes) }.getOrNull() ?: return@synchronized false
 
         val current = read()
         val widgets = current.widgets.map { widget ->
             val layout = if (widget.wide) decoded.inner else decoded.cover
             widget.copy(page = widget.page.coerceIn(layout.pages.indices))
         }
-        save(decoded.copy(configured = current.configured, widgets = widgets, launchCounts = current.launchCounts))
+        save(decoded.copy(configured = current.configured || useRestoredWorkspace, widgets = widgets, launchCounts = current.launchCounts))
     }
 
     internal companion object {
+        fun decodePortableLayout(bytes: ByteArray): NovaLauncherState {
+            require(bytes.size in 1..MAX_LAUNCHER_BACKUP_BYTES)
+            val text = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+            return LauncherLayoutCodec.decode(text.toString(), portable = true)
+        }
+
         val lock = Any()
         private const val NEW_APPS_OBSERVED_AT = "new_apps_observed_at"
     }
@@ -270,6 +272,8 @@ internal object LauncherLayoutCodec {
         .put("grid", appearance.grid.name)
         .put("dock", appearance.dock.name)
         .apply {
+            if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
+            if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)
@@ -288,7 +292,7 @@ internal object LauncherLayoutCodec {
 
     internal fun readAppearance(appearance: JSONObject, recoverOptional: Boolean = false): LauncherAppearance {
         val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
-        appearance.requireKeys(required + setOf("iconStyle", "studio").filter(appearance::has))
+        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has))
         return LauncherAppearance(
             wallpaper = LauncherWallpaper.valueOf(appearance.string("wallpaper")),
             theme = LauncherTheme.valueOf(appearance.string("theme")),
@@ -306,7 +310,17 @@ internal object LauncherLayoutCodec {
                     .getOrDefault(LauncherStudioStyle())
                 else -> readStudioStyle(appearance.getJSONObject("studio"))
             },
+            christmasPalette = readSeasonalValue(appearance, "christmasPalette", LauncherChristmasPalette.OFF, recoverOptional),
+            snowfall = readSeasonalValue(appearance, "snowfall", LauncherSnowfall.OFF, recoverOptional),
         )
+    }
+
+    private inline fun <reified T : Enum<T>> readSeasonalValue(
+        appearance: JSONObject, key: String, default: T, recoverOptional: Boolean,
+    ): T {
+        if (!appearance.has(key)) return default
+        return if (recoverOptional) runCatching { enumValueOf<T>(appearance.string(key)) }.getOrDefault(default)
+        else enumValueOf<T>(appearance.string(key))
     }
 
     private fun readStudioStyle(style: JSONObject): LauncherStudioStyle {

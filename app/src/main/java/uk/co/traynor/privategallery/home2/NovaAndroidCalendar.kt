@@ -12,12 +12,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import java.time.Instant
@@ -94,17 +96,23 @@ internal fun androidCalendarRows(
 internal fun NovaAndroidCalendarDay(space: SpaceContext, day: LocalDate, zone: ZoneId) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
-    var requested by remember(space, day) { mutableStateOf(false) }
-    var report by remember(space, day) { mutableStateOf<DeviceDay?>(null) }
-    var message by remember(space, day) { mutableStateOf<String?>(null) }
+    var requested by remember(space) { mutableStateOf(false) }
+    var report by remember(space, day, zone) { mutableStateOf<DeviceDay?>(null) }
+    var message by remember(space, day, zone) { mutableStateOf<String?>(null) }
+    DisposableEffect(lifecycle, space) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) requested = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) message = "Calendar access was declined. Local events are still available."
         else requested = true
     }
-    LaunchedEffect(day, resumed, requested) {
+    LaunchedEffect(space, day, zone, resumed, requested) {
         report = null
-        if (!resumed) { requested = false; return@LaunchedEffect }
-        if (!requested) return@LaunchedEffect
+        if (!resumed || !requested) return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { runCatching { readAndroidCalendarDay(space, day, zone) } }
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !space.current()) return@LaunchedEffect
         report = loaded.getOrNull()?.takeIf { space.calendarPermitted() }

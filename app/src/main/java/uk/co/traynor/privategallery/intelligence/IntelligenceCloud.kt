@@ -20,11 +20,12 @@ internal const val ASSISTANT_CONTEXT_LIMIT = 4096
 
 internal class IntelligenceRouteUnavailable : IOException("The assistant route is unavailable on the configured Nova Brain server.")
 
- /** Manual Ask Nova uses the same authenticated status, consent format and server ledger as Nova Brain. */
+/** Manual cloud requests use the selected provider's authenticated status and ledger. */
 internal class IntelligenceCloud(
     private val get: (NovaBrainConfiguration) -> BrainResponse = { requestIntelligence(it) },
     private val post: (NovaBrainConfiguration, ByteArray, () -> Unit) -> BrainResponse = ::requestIntelligence,
     private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
+    private val gatewayHealth: (String) -> BrainResponse = { requestGatewayHealth(it) },
 ) {
     data class Status(
         val assistantAvailable: Boolean,
@@ -32,6 +33,7 @@ internal class IntelligenceCloud(
         private val budgetAllows: (CloudTeacherStatus) -> Boolean = CloudTeacherStatus::canAnalyze,
         val contextLimit: Int = ASSISTANT_QUESTION_LIMIT,
         val manualOnly: Boolean = false,
+        val provider: AssistantProvider? = null,
     ) {
         val unavailableMessage: String?
             get() = when {
@@ -61,14 +63,30 @@ internal class IntelligenceCloud(
                 budget.copy(model = "gpt-5-mini-2025-08-07").canAnalyze
     }
 
-    fun status(configuration: NovaBrainConfiguration): Status = withResponse(paid = false, { get(configuration) }) {
-        val limit = (it.opt("assistant_context_max_chars") as? Int)
-            ?.takeIf { value -> value in ASSISTANT_QUESTION_LIMIT..ASSISTANT_CONTEXT_LIMIT }
-            ?: ASSISTANT_QUESTION_LIMIT
-        val policy = it.optJSONObject("cloud_teacher")
-        val manualOnly = policy?.opt("manual_only") == true && policy.opt("automatic_uploads") == false &&
-            policy.opt("automatic_analysis_enabled") == false
-        Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly)
+    fun status(
+        configuration: NovaBrainConfiguration,
+        provider: AssistantProvider? = null,
+        assertCurrent: () -> Unit = {},
+    ): Status {
+        assertCurrent()
+        if (provider == AssistantProvider.OPENAI_GATEWAY) {
+            val identified = try {
+                withResponse(paid = false, { gatewayHealth(configuration.origin) }) {
+                    it.opt("status") == "ok" && it.opt("service") == "nova-openai-gateway"
+                }
+            } catch (_: IntelligenceRouteUnavailable) { false }
+            if (!identified) throw CloudTeacherException(CloudFailure.GATEWAY_IDENTITY)
+            assertCurrent()
+        }
+        return withResponse(paid = false, { get(configuration) }) {
+            val limit = (it.opt("assistant_context_max_chars") as? Int)
+                ?.takeIf { value -> value in ASSISTANT_QUESTION_LIMIT..ASSISTANT_CONTEXT_LIMIT }
+                ?: ASSISTANT_QUESTION_LIMIT
+            val policy = it.optJSONObject("cloud_teacher")
+            val manualOnly = policy?.opt("manual_only") == true && policy.opt("automatic_uploads") == false &&
+                policy.opt("automatic_analysis_enabled") == false
+            Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly, provider)
+        }
     }
 
     fun ask(
@@ -80,7 +98,7 @@ internal class IntelligenceCloud(
         maySend: () -> Boolean,
     ): String {
         require(question.length in 1..status.contextLimit)
-        if (status.unavailableMessage != null || !maySend()) {
+        if (status.unavailableFor(status.provider) != null || !maySend()) {
             throw CloudTeacherException(CloudFailure.DISABLED)
         }
         val payload = approvedCloudPayload(question, approved, requestId)
@@ -146,15 +164,28 @@ internal fun requestTrackedIntelligence(
     payload: ByteArray? = null,
     assertMaySend: () -> Unit = {},
     track: (HttpsURLConnection?) -> Unit,
+): BrainResponse = requestAssistantEndpoint(
+    URI(configuration.origin).resolve("/assistant/ask"), configuration.token, payload, assertMaySend, track,
+)
+
+internal fun requestGatewayHealth(origin: String, track: (HttpsURLConnection?) -> Unit = {}): BrainResponse =
+    requestAssistantEndpoint(URI(origin).resolve("/health"), null, null, {}, track)
+
+private fun requestAssistantEndpoint(
+    endpoint: URI,
+    token: String?,
+    payload: ByteArray?,
+    assertMaySend: () -> Unit,
+    track: (HttpsURLConnection?) -> Unit,
 ): BrainResponse {
-    val connection = URI(configuration.origin).resolve("/assistant/ask").toURL().openConnection() as HttpsURLConnection
+    val connection = endpoint.toURL().openConnection() as HttpsURLConnection
     try {
         track(connection)
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 8000
         connection.readTimeout = 20000
         connection.useCaches = false
-        connection.setRequestProperty("Authorization", "Bearer ${configuration.token}")
+        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("Cache-Control", "no-store")
         if (payload != null) {

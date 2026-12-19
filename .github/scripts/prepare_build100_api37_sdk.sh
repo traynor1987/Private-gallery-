@@ -10,9 +10,11 @@ runner_temp=$(realpath -e -- "$RUNNER_TEMP")
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 
 preview=false
+release_preview=false
 case "${1:-}" in
     '') [[ "$#" == 0 ]] ;;
     --focused-preview) [[ "$#" == 1 ]]; preview=true ;;
+    --release-preview) [[ "$#" == 1 ]]; release_preview=true ;;
     *) exit 2 ;;
 esac
 
@@ -55,7 +57,9 @@ if ! [[ "$latest" -ef "$pinned" ]]; then
     ln -s -- "$pinned" "$latest"
 fi
 
-if [[ "$preview" == true ]]; then
+if [[ "$release_preview" == true ]]; then
+    install_packages "$pinned/bin/sdkmanager" 3m 'platforms;android-37.1' 'build-tools;36.0.0'
+elif [[ "$preview" == true ]]; then
     install_packages "$pinned/bin/sdkmanager" 3m 'platforms;android-37.1' 'build-tools;36.0.0'
     install_packages "$pinned/bin/sdkmanager" 8m emulator
 else
@@ -65,5 +69,7 @@ test -s "$sdk/platforms/android-37.1/android.jar"
 test -s "$sdk/platforms/android-37.1/package.xml"
 test -x "$sdk/build-tools/36.0.0/aapt2"
 test -s "$sdk/build-tools/36.0.0/package.xml"
-test -x "$sdk/emulator/emulator"
-test -s "$sdk/emulator/package.xml"
+if [[ "$release_preview" != true ]]; then
+    test -x "$sdk/emulator/emulator"
+    test -s "$sdk/emulator/package.xml"
+fi

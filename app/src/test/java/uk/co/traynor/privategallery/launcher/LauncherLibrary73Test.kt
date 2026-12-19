@@ -71,6 +71,19 @@ class LauncherLibrary73Test {
         assertEquals(emptyList<LauncherApp>(), launcherLibraryMatches(listOf(partial), "Twitter"))
     }
 
+    @Test fun searchFindsYouTubeAndMusicBeforeUnrelatedSubstringMatches() {
+        val youtube = app("com.google.android.youtube", "YouTube")
+        val music = app("com.google.android.apps.youtube.music", "YT Music")
+        val unrelated = app("example.chat", "Rosytalk")
+        val apps = listOf(unrelated, music, youtube)
+
+        assertEquals(listOf(youtube, music), launcherLibraryMatches(apps, "you"))
+        assertEquals(listOf(music, youtube, unrelated),
+            launcherLibraryMatches(apps, "yt", mapOf(unrelated.component to 100)))
+        assertEquals(listOf(music), launcherLibraryMatches(apps, "YouTube Music"))
+        assertEquals(listOf(youtube), launcherLibraryMatches(listOf(youtube), "yt"))
+    }
+
     @Test fun searchUsesFrequencyWithinARankAndEnterSkipsBlockedIdentities() {
         val first = app("example.alpha", "Alpha Chat")
         val frequent = app("example.beta", "Beta Chat")

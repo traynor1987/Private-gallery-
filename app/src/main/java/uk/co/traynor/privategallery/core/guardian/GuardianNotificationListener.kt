@@ -161,7 +161,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     val messagingSource = (it.packageName == GUARDIAN_WHATSAPP ||
                         it.packageName == GUARDIAN_MESSENGER) &&
                         (category == null || category == Notification.CATEGORY_MESSAGE) ||
-                        it.packageName == sms && category == Notification.CATEGORY_MESSAGE
+                        guardianIsPhoneMessageNotification(it.notification, it.packageName, sms)
                     messagingSource && !isSummary(it) && it.postTime >= cutoff
                 }.take(8).forEach { onNotificationPosted(it, ranking) }
             }.onFailure { reportMainDismissal("Android could not recover recent active notifications") }
@@ -272,9 +272,9 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             notification.visibility != Notification.VISIBILITY_SECRET &&
             (notification.category == Notification.CATEGORY_MESSAGE || notification.category == null) &&
             (captureEnabled || discovering)
-        val isSms = !isWhatsApp && !isMessenger && notification.category == Notification.CATEGORY_MESSAGE &&
-            (captureEnabled || discovering) && notification.visibility != Notification.VISIBILITY_SECRET &&
-            runCatching { Telephony.Sms.getDefaultSmsPackage(this) == sbn.packageName }.getOrDefault(false)
+        val isSms = !isWhatsApp && !isMessenger && (captureEnabled || discovering) &&
+            guardianIsPhoneMessageNotification(notification, sbn.packageName,
+                runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull())
         if (!isWhatsApp && !isMessenger && !isSms && !call) return
         val keyguard = getSystemService(KeyguardManager::class.java)
         val locked = keyguard?.let { it.isDeviceLocked || it.isKeyguardLocked } ?: true
@@ -331,7 +331,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         }.getOrNull() else null
         val trustedPersonalMessage = personalUid != null && sbn.uid == personalUid && sbn.opPkg == sbn.packageName &&
             !summary && (notification.category == Notification.CATEGORY_MESSAGE ||
-                (isWhatsApp || isMessenger) && notification.category == null)
+                (isWhatsApp || isMessenger || isSms) && notification.category == null)
         if (isWhatsApp) {
             val observed = when {
                 account == ProbeAccount.MAIN && trustedPersonalMessage -> ProbeAccount.MAIN
@@ -680,7 +680,15 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         }
         private var synthetic: SyntheticTest? = null
         private var externalAttempt: ExternalAttempt? = null
-        private var connectedListener: GuardianNotificationListener? = null
+        @Volatile private var connectedListener: GuardianNotificationListener? = null
+
+        /** Read-only active view for the foreground notification centre. */
+        internal fun centreNotifications(context: Context): List<StatusBarNotification>? {
+            val listener = connectedListener?.takeIf { hasAccess(context) } ?: return null
+            return runCatching {
+                listener.activeNotifications.filter { it.user == Process.myUserHandle() }
+            }.getOrNull()?.takeIf { connectedListener === listener && hasAccess(context) }
+        }
 
         internal fun recheckMainNotifications(context: Context, reconcile: Boolean = false): String {
             val listener = connectedListener?.takeIf { hasAccess(context) }
@@ -1081,6 +1089,22 @@ internal fun guardianMainNotificationEvent(
     if (!canCaptureGuardianNotification(uidMatches, packageName, account, summary)) return null
     return guardianWhatsAppNotificationEvent(notification, profileSerial, now, alternateShortcut, notificationKey,
         friends = false)
+}
+
+internal fun guardianIsPhoneMessageNotification(
+    notification: Notification,
+    sourcePackage: String,
+    defaultSmsPackage: String?,
+): Boolean {
+    if (sourcePackage != defaultSmsPackage || notification.visibility == Notification.VISIBILITY_SECRET) return false
+    return when (notification.category) {
+        Notification.CATEGORY_MESSAGE -> true
+        null -> runCatching {
+            notification.extras.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name &&
+                !notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java).isNullOrEmpty()
+        }.getOrDefault(false)
+        else -> false
+    }
 }
 
 internal fun guardianFriendsNotificationEvent(

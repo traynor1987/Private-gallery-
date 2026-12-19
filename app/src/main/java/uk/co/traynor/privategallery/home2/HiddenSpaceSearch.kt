@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.home2
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,10 +20,28 @@ private data class HiddenSearchResult(
     val destination: NovaCoreLink.Record,
 )
 
+internal class SpaceSearchNavigation {
+    var query by mutableStateOf("")
+    val resultsScroll = LazyListState()
+}
+
 @Composable
-internal fun HiddenSpaceSearch(space: SpaceContext, onBack: () -> Unit, onOpen: (NovaCoreLink) -> Unit) {
+internal fun HiddenSpaceSearch(space: SpaceContext, onBack: () -> Unit, onOpen: (NovaCoreLink) -> Unit,
+    navigation: SpaceSearchNavigation = remember(space) { SpaceSearchNavigation() },
+) {
     check(space.spaceId == "hidden")
-    var query by remember(space) { mutableStateOf("") }
+    AuthenticatedSpaceSearch(space, onBack, onOpen, title = "Search Hidden Space", navigation = navigation)
+}
+
+@Composable
+internal fun AuthenticatedSpaceSearch(
+    space: SpaceContext,
+    onBack: () -> Unit,
+    onOpen: (NovaCoreLink) -> Unit,
+    title: String = "Search this space",
+    navigation: SpaceSearchNavigation = remember(space) { SpaceSearchNavigation() },
+) {
+    val query = navigation.query
     var results by remember(space) { mutableStateOf<List<HiddenSearchResult>?>(null) }
     var failed by remember(space) { mutableStateOf(false) }
     LaunchedEffect(space, query) {
@@ -61,21 +80,23 @@ internal fun HiddenSpaceSearch(space: SpaceContext, onBack: () -> Unit, onOpen: 
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoreWorkspaceHeader("Search Hidden Space", enabled = true, onBack = onBack)
-        WorkspaceSearch(query, { query = it.take(120) }, "Search private records", Modifier.fillMaxWidth())
+        CoreWorkspaceHeader(title, enabled = true, onBack = onBack)
+        WorkspaceSearch(query, { navigation.query = it.take(120) }, "Search private records", Modifier.fillMaxWidth())
         when {
             failed -> Text("Private records could not be opened.")
             query.isBlank() -> Unit
             results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             results?.isEmpty() == true -> Text("No matching records.")
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(results.orEmpty(), key = { it.destination.app.storageId + ":" + it.destination.id }) { hit ->
-                CoreWorkspaceCard(onClick = { if (space.current()) onOpen(hit.destination) },
-                    enabled = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(hit.label, style = MaterialTheme.typography.titleSmall)
-                        Text(hit.details, style = MaterialTheme.typography.bodySmall)
+        results?.let { matches ->
+            LazyColumn(state = navigation.resultsScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(matches, key = { it.destination.app.storageId + ":" + it.destination.id }) { hit ->
+                    CoreWorkspaceCard(onClick = { if (space.current()) onOpen(hit.destination) },
+                        enabled = true, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(hit.label, style = MaterialTheme.typography.titleSmall)
+                            Text(hit.details, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

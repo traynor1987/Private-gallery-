@@ -73,6 +73,32 @@ class RealUpdateActions(unittest.TestCase):
             call.tap(driver.recovery_continue(ready)),
         ])
 
+    def test_new_recovery_setup_copies_and_pastes_through_the_app(self):
+        first = ET.fromstring('<hierarchy><node text="Copy Recovery Key"/></hierarchy>')
+        confirmation = ET.fromstring('<hierarchy><node text="Paste Recovery Key"/>'
+                                     '<node checkable="true" checked="false"/></hierarchy>')
+        ready = ET.fromstring('<hierarchy><node text="Continue"/></hierarchy>')
+        workspace = ET.fromstring('<hierarchy><node text="Primary Space"/></hierarchy>')
+
+        def observe(predicate, label):
+            self.assertEqual('completed recovery confirmation', label)
+            self.assertTrue(predicate(workspace))
+            return workspace
+
+        with patch.object(driver, 'tree', return_value=confirmation), \
+             patch.object(driver, 'reveal_action', side_effect=[confirmation, ready]), \
+             patch.object(driver, 'wait_for', side_effect=observe), \
+             patch.object(driver, 'click') as click, patch.object(driver, 'tap') as tap, \
+             patch.object(driver, 'enter_recovery_key') as type_key:
+            driver.complete_recovery_setup(first)
+        self.assertEqual(click.call_args_list, [
+            call(first, 'Copy Recovery Key'),
+            call(confirmation, 'Paste Recovery Key'),
+            call(ready, 'Continue'),
+        ])
+        tap.assert_called_once_with(driver.recovery_checkbox(confirmation))
+        type_key.assert_not_called()
+
     def test_recovery_key_uses_ordered_key_events_on_the_focused_field(self):
         field = ET.fromstring('<node class="android.widget.EditText" focused="true" />')
         page = ET.fromstring('<hierarchy><node class="android.widget.EditText" focused="true" /></hierarchy>')

@@ -23,6 +23,8 @@ internal interface EvidenceSources {
  fun list():List<EvidenceOriginal>
  fun inspect(sourceId:String):EvidenceOriginal
  fun <T> readVerified(sourceId:String,cancelled:()->Boolean,consume:(EvidenceOriginal,InputStream)->T):T
+ fun recoverOriginals(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer, current: () -> Boolean): Int =
+  error("Archive recovery requires authenticated vault storage")
  fun importGenerated(source:VaultImportSource):EvidenceOriginal = error("Generated imports require Primary Vault authority")
  fun import(uri:Uri):EvidenceOriginal
  fun imageCrop(sourceId:String):NormalizedCrop?=null
@@ -168,6 +170,8 @@ internal class EvidenceAccess private constructor(
   }
  }
  private class PrimarySources(private val context:Context,private val access:EvidenceAccess):EvidenceSources {
+  override fun recoverOriginals(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer, current: () -> Boolean) =
+   repository { repo, _ -> repo.recoverEvidenceOriginals(producer, current) }
   override fun collections() = repository { repo, _ -> repo.collections() }
   override fun collectionSnapshot(ids:Set<String>) = repository { repo, _ ->
    evidenceCollections(repo.backupSnapshot(), ids) { primaryPayload(context, it).isFile }
@@ -218,6 +222,10 @@ internal class EvidenceAccess private constructor(
   private val context=context
   private val repo=HiddenRepository(context,session,publishIfAllowed={publish->synchronized(session){access.checkCurrent();publish();access.checkCurrent()}})
 
+  override fun recoverOriginals(producer: uk.co.traynor.privategallery.core.backup.BackupMediaProducer, current: () -> Boolean): Int {
+   access.checkCurrent()
+   return repo.recoverEvidenceOriginals(producer, current).also { access.checkCurrent() }
+  }
   override fun collections():List<VaultCollection> {
    access.checkCurrent()
    return repo.collections().also { access.checkCurrent() }
