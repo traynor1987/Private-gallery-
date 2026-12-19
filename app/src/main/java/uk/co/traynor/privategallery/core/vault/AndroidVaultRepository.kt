@@ -310,6 +310,16 @@ class AndroidVaultRepository @JvmOverloads constructor(
     internal fun <T> withHiddenCopySource(id:String,cancelled:()->Boolean,consume:(VaultItem,java.io.InputStream)->T):T =
         withOriginalSource(items().single {it.id==id && it.state==VaultItemState.COMPLETE},cancelled,consume)
 
+    /** Bounded authenticated original for read-only foreground photo review. */
+    internal fun <T> withPhotoReviewOriginal(id:String,maxBytes:Int,cancelled:()->Boolean,
+        consume:(VaultItem,java.io.InputStream)->T):T {
+        require(maxBytes in 1..16*1024*1024)
+        check(!cancelled())
+        val item=items().single {it.id==id && it.state==VaultItemState.COMPLETE}
+        require(item.mimeType.startsWith("image/")&&item.plaintextSize in 1..maxBytes.toLong())
+        return withOriginalSource(item,cancelled,consume)
+    }
+
     internal fun <T> withBackupSource(id:String,cancelled:()->Boolean,consume:(VaultItem,java.io.InputStream)->T):T =
         withOriginalSource(backupSnapshot().items.single {it.id==id && it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)},cancelled,consume)
 

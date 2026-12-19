@@ -34,6 +34,7 @@ public final class PhotoReviewLifecyclePolicy {
             Set<PhotoReviewPolicy.Item> current,PhotoReviewPolicy.Destination destination,boolean primaryCurrent){
         if(!canSelect()||expected==null||current==null||destination==null||
            expected.isEmpty()||!expected.equals(current)||expected.size()>10_000)return false;
+        if(expected.stream().anyMatch(i->i.source()==PhotoReviewPolicy.Source.HIDDEN))return false;
         if(destination==PhotoReviewPolicy.Destination.PRIMARY)
             return primaryCurrent&&expected.stream().noneMatch(i->i.source()==PhotoReviewPolicy.Source.PRIMARY);
         return true;

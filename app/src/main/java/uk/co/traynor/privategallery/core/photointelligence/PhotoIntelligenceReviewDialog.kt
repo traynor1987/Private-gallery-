@@ -78,7 +78,7 @@ internal fun PhotoIntelligenceReviewDialog(
     }
     val selected=state.selected
     val count=selected.size
-    val canMove=!transferBusy&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
+    val canMove=!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
     val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
     val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
         state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
@@ -131,8 +131,8 @@ internal fun PhotoIntelligenceReviewDialog(
                     "Ranked by search similarity, not identity or certainty.",
                     style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.isNotEmpty(),
-                        onClick={onSelection(visible.map{it.item()},true)}){Text("Select shown")}
+                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.any{it.item().source()!=PhotoReviewPolicy.Source.HIDDEN},
+                        onClick={onSelection(visible.map{it.item()}.filter{it.source()!=PhotoReviewPolicy.Source.HIDDEN},true)}){Text("Select shown")}
                     TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
                         onClick={onSelection(selected.toList(),false)}){Text("Clear selection")}
                 }
@@ -143,10 +143,14 @@ internal fun PhotoIntelligenceReviewDialog(
                         val item=match.item()
                         Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
                             Row(modifier=Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                Checkbox(checked=item in selected,enabled=!transferBusy&&state.scanEnded&&confirmation==null,
+                                Checkbox(checked=item in selected,enabled=item.source()!=PhotoReviewPolicy.Source.HIDDEN&&!transferBusy&&state.scanEnded&&confirmation==null,
                                     onCheckedChange={onSelection(listOf(item),it)})
                                 Column(modifier=Modifier.weight(1f)){
-                                    Text(if(item.source()==PhotoReviewPolicy.Source.DEVICE)"Device photo" else "Primary Vault photo")
+                                    Text(when(item.source()){
+                                        PhotoReviewPolicy.Source.DEVICE->"Device photo"
+                                        PhotoReviewPolicy.Source.PRIMARY->"Primary Vault photo"
+                                        PhotoReviewPolicy.Source.HIDDEN->"Hidden Vault photo (read-only)"
+                                    })
                                     Text(String.format(Locale.ROOT,"Sensitive %.2f · Match %.2f",
                                         match.sensitiveScore(),match.semanticScore()),style=MaterialTheme.typography.bodySmall)
                                 }
