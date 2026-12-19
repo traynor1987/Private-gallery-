@@ -195,9 +195,10 @@ internal class LauncherAppDirectory(private val context: Context) {
 
     fun start(app: LauncherApp): Boolean = runCatching {
         val (component, profileUser) = target(app)
-        check(!uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.blocksNovaLaunch(
-            context, component.packageName, app.profile == null && profileUser == user))
-        launcherApps.startMainActivity(component, profileUser, null, null)
+        uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.withNovaLaunchPolicy(
+            context, component.packageName, app.profile == null && profileUser == user) {
+            launcherApps.startMainActivity(component, profileUser, null, null)
+        }
     }.isSuccess
 
     fun openAppInfo(app: LauncherApp): Boolean = runCatching {
@@ -217,9 +218,10 @@ internal class LauncherAppDirectory(private val context: Context) {
     fun start(shortcut: LauncherShortcut): Boolean = runCatching {
         check(shortcut.packageName != context.packageName && launcherApps.hasShortcutHostPermission())
         // Shortcuts here are discovered and dispatched only for Process.myUserHandle().
-        check(!uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.blocksNovaLaunch(
-            context, shortcut.packageName, true))
-        launcherApps.startShortcut(shortcut.packageName, shortcut.id, null, null, user)
+        uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.withNovaLaunchPolicy(
+            context, shortcut.packageName, true) {
+            launcherApps.startShortcut(shortcut.packageName, shortcut.id, null, null, user)
+        }
     }.isSuccess
 
     private fun mainIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -372,3 +374,4 @@ internal fun LauncherAppIcon(app: LauncherApp, modifier: Modifier = Modifier) {
         }
     }
 }
+

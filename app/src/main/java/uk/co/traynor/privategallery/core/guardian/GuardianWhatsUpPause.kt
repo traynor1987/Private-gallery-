@@ -101,9 +101,14 @@ internal object GuardianWhatsUpPause {
             GuardianAdaptiveSettings.read(context) == settings }.getOrDefault(false)
         fun input() = row.adaptiveInput(settings.copy(maximumMinutes = settings.maximumMinutes.coerceAtMost(60)),
             true, snapshot.profile, System.currentTimeMillis())
-        val accepted = AdaptiveGuardianAutomationConsent.claim(permit, input(), SystemClock.elapsedRealtime(),
-            authorized(), true, true)
-        if (!accepted) return false
+        val claimAuthorized = authorized()
+        val claimTime = SystemClock.elapsedRealtime()
+        val accepted = AdaptiveGuardianAutomationConsent.claim(permit, input(), claimTime,
+            claimAuthorized, true, true)
+        if (!accepted) {
+            if (!claimAuthorized || claimTime >= snapshot.expires || !authorized() || current(context) == null) revoke()
+            return false
+        }
         try {
             val result = AdaptiveGuardianPolicy.recommend(input()) ?: return false
             if (!AdaptiveGuardianAutomationConsent.validAtCommit(permit, input(), SystemClock.elapsedRealtime(),
@@ -140,9 +145,24 @@ internal object GuardianWhatsUpPause {
     @Synchronized fun <T> withNovaNoticePolicy(context: Context, row: GuardianInboxRow, post: (Boolean) -> T): T =
         post(quietNovaNotice(context, row))
 
+    /**
+     * Commit boundary for a resolved Nova Launcher target. A capture worker cannot activate
+     * a new pause between the permission check and the Android launch request. Friends and
+     * unrelated packages never take this lock. The callback must not re-enter capture storage.
+     */
+    fun <T> withNovaLaunchPolicy(context: Context, packageName: String, resolvedPersonalTarget: Boolean,
+        launch: () -> T): T {
+        if (!resolvedPersonalTarget || packageName != GUARDIAN_WHATSAPP) return launch()
+        return synchronized(this) {
+            check(!blocksNovaLaunch(context, packageName, true)) { "Guardian Main launch paused" }
+            launch()
+        }
+    }
+
     /** Use only after validating a concrete personal component or personal shortcut target. */
     fun blocksNovaLaunch(context: Context, packageName: String, resolvedPersonalTarget: Boolean): Boolean {
         if (!resolvedPersonalTarget || packageName != GUARDIAN_WHATSAPP) return false
         return current(context)?.blocksNovaLaunch(adaptiveGuardianMainProfile(context), packageName, true) == true
     }
 }
+

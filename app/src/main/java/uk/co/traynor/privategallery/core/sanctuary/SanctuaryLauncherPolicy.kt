@@ -124,8 +124,9 @@ internal object SanctuaryLauncherPolicy {
 
     fun openEmergencyPhone(context: Context): Boolean = SanctuaryGuardian.openPhone(context)
 
-    @Suppress("UNUSED_PARAMETER")
     fun launcherResumed(context: Context) {
+        // Elapsed time continues during deep sleep, but Handler scheduling uses uptime.
+        GuardianWhatsUpPause.current(context)
         visible = true
         SanctuaryAccessibility.signalPolicyChange()
     }
@@ -230,3 +231,4 @@ internal fun isSanctuaryFriendsWhatsApp(component: String): Boolean =
     LauncherAppIdentity.parse(component)?.let {
         it.profileSerial != null && it.flattenedComponent.substringBefore('/') == SANCTUARY_NATIVE_WHATSAPP
     } == true
+

@@ -1,0 +1,156 @@
+package uk.co.traynor.privategallery.core.guardian
+
+import android.app.UiAutomation
+import android.content.ComponentName
+import android.content.SharedPreferences
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/** Controller-level tests on a disposable API 37 debug emulator only. No archive, cloud,
+ * real incoming messages, actual app launches, DND changes or manual Sanctuary modifications. */
+@RunWith(AndroidJUnit4::class)
+class GuardianWhatsUpPauseController107Test {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val pause = GuardianWhatsUpPause
+
+    @Test fun exactOwnerConsentAndLaunchBoundaryKeepFriendsAndPhoneAvailable() = withFixture {
+        assertFalse(pause.arm(context, false, restrictNovaLaunch = true, quietNovaNotices = true))
+        assertTrue(pause.arm(context, true, restrictNovaLaunch = true, quietNovaNotices = true))
+        val armed = checkNotNull(pause.current(context))
+        val row = assessed(armed.profile)
+        assertFalse(pause.activate(context, row.copy(time = armed.armedWall - 1)) { true })
+        assertFalse(pause.activate(context, row.copy(captureAccount = "FRIENDS_WHATSAPP")) { true })
+        assertFalse(pause.activate(context, row.copy(conversation = row.conversation?.copy(profile = armed.profile + 1))) { true })
+        assertFalse(pause.activate(context, row.copy(partialCapture = true)) { true })
+        assertFalse(pause.activate(context, row.copy(reviewed = true)) { true })
+        assertTrue(pause.activate(context, row) { true })
+        assertTrue(checkNotNull(pause.current(context)).active)
+        assertTrue(pause.blocks(context, row))
+        assertTrue(pause.quietNovaNotice(context, row))
+        assertFalse(pause.quietNovaNotice(context, row.copy(captureAccount = "FRIENDS_WHATSAPP")))
+
+        var starts = 0
+        fun simulatedStart() { starts++ }
+        assertTrue(runCatching { pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, true, ::simulatedStart) }.isFailure)
+        assertEquals(0, starts)
+        pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, false, ::simulatedStart)
+        pause.withNovaLaunchPolicy(context, "com.android.dialer", true, ::simulatedStart)
+        assertEquals(2, starts)
+        assertFalse(pause.activate(context, row) { true })
+        assertNull(SanctuaryStore.get(context).current.value)
+
+        pause.revoke()
+        assertFalse(pause.blocks(context, row))
+        pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, true, ::simulatedStart)
+        assertEquals(3, starts)
+    }
+
+    @Test fun captureAuthorizationLossRetiresArmedConsent() = withFixture {
+        assertTrue(pause.arm(context, true))
+        val row = assessed(checkNotNull(pause.current(context)).profile)
+        assertFalse(pause.activate(context, row) { false })
+        assertNull(pause.current(context))
+        assertFalse(pause.activate(context, row) { true })
+    }
+
+    @Test fun launchAlreadyAdmittedCompletesBeforeConcurrentActivation() = withFixture {
+        assertTrue(pause.arm(context, true, restrictNovaLaunch = true))
+        val row = assessed(checkNotNull(pause.current(context)).profile)
+        val workers = Executors.newFixedThreadPool(2)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val activating = CountDownLatch(1)
+        try {
+            val launch = workers.submit<Boolean> {
+                pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, true) {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val activation = workers.submit<Boolean> {
+                activating.countDown()
+                pause.activate(context, row) { true }
+            }
+            assertTrue(activating.await(5, TimeUnit.SECONDS))
+            // An activation cannot finish while an admitted handoff holds the policy boundary.
+            assertTrue(runCatching { activation.get(200, TimeUnit.MILLISECONDS) }.exceptionOrNull() is TimeoutException)
+            release.countDown()
+            assertTrue(launch.get(5, TimeUnit.SECONDS))
+            assertTrue(activation.get(5, TimeUnit.SECONDS))
+            var launched = false
+            assertTrue(runCatching { pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, true) { launched = true } }.isFailure)
+            assertFalse(launched)
+            assertEquals("Friends", pause.withNovaLaunchPolicy(context, GUARDIAN_WHATSAPP, false) { "Friends" })
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    private fun assessed(profile: Long): GuardianInboxRow {
+        val now = System.currentTimeMillis()
+        return GuardianInboxRow("a".repeat(64), now, GuardianInboxSection.COOLING, 60_000L,
+            assessment = GuardianAssessment.UPSETTING,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, profile, "shortcut:synthetic"),
+            patterns = setOf(NovaBrainPattern.THREAT), captureAccount = "MAIN_WHATSAPP",
+            partialCapture = false, localModelVersion = 2)
+    }
+
+    private inline fun withFixture(test: () -> Unit) {
+        check(Build.VERSION.SDK_INT == 37 && BuildConfig.DEBUG && !BuildConfig.NOVAOS_TEST_EDITION &&
+            context.packageName.endsWith(".hiddenprototype") && shell("getprop ro.kernel.qemu").trim() == "1")
+        check(SanctuaryStore.get(context).refresh() == null && pause.current(context) == null)
+        val capture = context.getSharedPreferences("nova_guardian_capture", 0)
+        val adaptive = GuardianAdaptiveSettings.preferences(context)
+        val keys = listOf(capture to listOf("enabled", "include_main_whatsapp"),
+            adaptive to listOf("enabled", "maximum_minutes"))
+        val settings = keys.map { (prefs, names) -> prefs to names.associateWith { prefs.all[it] } }
+        val hadAccess = GuardianNotificationListener.hasAccess(context)
+        val listener = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        try {
+            if (!hadAccess) shell("cmd notification allow_listener $listener")
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (!GuardianNotificationListener.hasAccess(context) && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+            assertTrue(GuardianNotificationListener.hasAccess(context))
+            assertTrue(capture.edit().putBoolean("enabled", true).putBoolean("include_main_whatsapp", true).commit())
+            assertTrue(GuardianAdaptiveSettings.save(context, GuardianAdaptiveSettings(true, 15)))
+            test()
+        } finally {
+            pause.revoke()
+            settings.forEach { (prefs, snapshot) ->
+                val editor = prefs.edit()
+                snapshot.forEach { (key, value) -> restore(editor, key, value) }
+                assertTrue(editor.commit())
+            }
+            if (!hadAccess) shell("cmd notification disallow_listener $listener")
+        }
+    }
+
+    private fun restore(editor: SharedPreferences.Editor, key: String, value: Any?) {
+        when (value) {
+            null -> editor.remove(key)
+            is Boolean -> editor.putBoolean(key, value)
+            is Int -> editor.putInt(key, value)
+            else -> error("Unexpected fixture preference type")
+        }
+    }
+
+    private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+        instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).executeShellCommand(command)
+    ).use { it.readBytes().decodeToString() }
+}
