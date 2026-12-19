@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -29,6 +30,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
@@ -91,47 +93,102 @@ internal fun androidCalendarRows(
     return DeviceDay(events, truncated = false)
 }
 
-/** Explicit foreground read. Provider records and the opt-in are never persisted or uploaded. */
+/** Device-local encrypted opt-in only; provider events are never stored or uploaded. */
+internal object AndroidCalendarVisibility {
+    private const val namespace = "nova_android_calendar_visibility_v1"
+    private const val key = "show_visible_calendar"
+    fun read(space: SpaceContext): Boolean {
+        if (space.spaceId != "primary" || !space.current()) return false
+        return runCatching { space.getSharedPreferences(namespace, 0).getBoolean(key, false) }.getOrDefault(false)
+    }
+    fun write(space: SpaceContext, show: Boolean): Boolean {
+        if (space.spaceId != "primary" || !space.current()) return false
+        return runCatching { space.getSharedPreferences(namespace, 0).edit().putBoolean(key, show).commit() }.getOrDefault(false)
+    }
+}
+
+/** Only a preference is persisted; provider rows require current foreground authority on every read. */
 @Composable
 internal fun NovaAndroidCalendarDay(space: SpaceContext, day: LocalDate, zone: ZoneId) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
-    var requested by remember(space) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var requested by remember(space) { mutableStateOf<Boolean?>(null) }
     var report by remember(space, day, zone) { mutableStateOf<DeviceDay?>(null) }
     var message by remember(space, day, zone) { mutableStateOf<String?>(null) }
-    DisposableEffect(lifecycle, space) {
+    var saving by remember(space) { mutableStateOf(false) }
+    var hideFailed by remember(space) { mutableStateOf(false) }
+    var refresh by remember(space) { mutableStateOf(0) }
+    fun setVisible(show: Boolean) {
+        if (saving || !space.current() || space.spaceId != "primary") return
+        if (show && !space.calendarPermitted()) return
+        saving = true
+        report = null
+        message = null
+        scope.launch {
+            val persisted = withContext(Dispatchers.IO) { AndroidCalendarVisibility.write(space, show) }
+            if (space.current()) {
+                if (persisted) {
+                    requested = show
+                    hideFailed = false
+                    refresh++
+                } else {
+                    if (show) requested = false else hideFailed = true
+                    message = "Calendar visibility could not be saved. Try again."
+                }
+                saving = false
+            }
+        }
+    }
+    LaunchedEffect(space) {
+        requested = withContext(Dispatchers.IO) { AndroidCalendarVisibility.read(space) }
+    }
+    DisposableEffect(lifecycle, space, day, zone) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) requested = false
+            if (event == Lifecycle.Event.ON_PAUSE) report = null
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) message = "Calendar access was declined. Local events are still available."
-        else requested = true
+        else setVisible(true)
     }
-    LaunchedEffect(space, day, zone, resumed, requested) {
+    val permitted = space.calendarPermitted()
+    LaunchedEffect(space, day, zone, resumed, requested, permitted, refresh, saving, hideFailed) {
         report = null
-        if (!resumed || !requested) return@LaunchedEffect
+        if (!resumed || requested != true || !permitted || saving || hideFailed) return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { runCatching { readAndroidCalendarDay(space, day, zone) } }
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !space.current()) return@LaunchedEffect
         report = loaded.getOrNull()?.takeIf { space.calendarPermitted() }
-        if (report == null) { message = "Android Calendar could not be read."; requested = false }
+        if (report == null) message = "Android Calendar could not be read."
     }
     if (space.spaceId == "primary" && resumed && space.current() && intelligencePrivateAllowed(space.baseContext.applicationContext)) {
         Column {
-            if (!requested) OutlinedButton(onClick = {
-                message = null
-                if (space.calendarPermitted()) requested = true
-                else grant.launch(Manifest.permission.READ_CALENDAR)
-            }) { Text("Show Android Calendar for selected day") }
-            else {
-                TextButton(onClick = { requested = false; report = null; message = null }) { Text("Hide Android Calendar") }
-                if (report == null) Text("Reading visible calendars…")
-                report?.takeIf { space.calendarPermitted() }?.let { value ->
-                    if (value.events.isEmpty()) Text("No visible Android events for this day.")
-                    for (event in value.events) Text("${event.time} · ${event.title}")
-                    if (value.truncated) Text("Showing the first 32 events for this day.")
+            Text("Android Calendar · selected day")
+            when {
+                requested == null -> Text("Loading calendar preference…")
+                saving -> Text("Saving calendar preference…")
+                hideFailed -> TextButton(onClick = { setVisible(false) }) { Text("Retry hiding Android Calendar") }
+                requested != true -> OutlinedButton(onClick = {
+                    message = null
+                    if (space.calendarPermitted()) setVisible(true)
+                    else grant.launch(Manifest.permission.READ_CALENDAR)
+                }) { Text("Show Android Calendar for selected day") }
+                else -> {
+                    TextButton(onClick = { setVisible(false) }) { Text("Hide Android Calendar") }
+                    if (!permitted) {
+                        Text("Calendar permission is required to show Android events.")
+                        TextButton(onClick = { grant.launch(Manifest.permission.READ_CALENDAR) }) { Text("Allow Calendar access") }
+                    } else {
+                        if (report == null && message == null) Text("Reading visible calendars…")
+                        report?.takeIf { space.calendarPermitted() }?.let { value ->
+                            if (value.events.isEmpty()) Text("No visible Android events for this day.")
+                            for (event in value.events) Text("${event.time} · ${event.title}")
+                            if (value.truncated) Text("Showing the first 32 events for this day.")
+                        }
+                        if (report == null && message != null) TextButton(onClick = { message = null; refresh++ }) { Text("Try again") }
+                    }
                 }
             }
             message?.let { Text(it) }
