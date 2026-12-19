@@ -1,3 +1,9 @@
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.HexFormat
+import groovy.json.JsonSlurper
+
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.plugin.compose")
@@ -13,13 +19,13 @@ val novaosVersionName = "2.5.0"
 val approvedPhotoAssets = providers.gradleProperty("novaPhotoModelApprovedAssets").orNull?.let { file(it) }
 fun verifyApprovedPhotoAssets() {
   val root = checkNotNull(approvedPhotoAssets) { "Build 107 requires approved offline photo assets" }
-  check(!java.nio.file.Files.isSymbolicLink(root.toPath()) && root.isDirectory)
+  check(!Files.isSymbolicLink(root.toPath()) && root.isDirectory)
   check(root.list()?.toSet() == setOf("photointelligence"))
   val models = root.resolve("photointelligence")
   val licenses = models.resolve("licenses")
-  check(!java.nio.file.Files.isSymbolicLink(models.toPath()) && models.isDirectory)
-  check(!java.nio.file.Files.isSymbolicLink(licenses.toPath()) && licenses.isDirectory)
-  val admission = groovy.json.JsonSlurper().parse(rootProject.file("docs/novaos107/photo-model-release-admission.json")) as Map<*, *>
+  check(!Files.isSymbolicLink(models.toPath()) && models.isDirectory)
+  check(!Files.isSymbolicLink(licenses.toPath()) && licenses.isDirectory)
+  val admission = JsonSlurper().parse(rootProject.file("docs/novaos107/photo-model-release-admission.json")) as Map<*, *>
   check(admission["schema"] == 1 && admission["status"] == "approved") { "Model redistribution review is still pending" }
   val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
   check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
@@ -29,10 +35,10 @@ fun verifyApprovedPhotoAssets() {
   val notices = admission["required_notices"] as? Map<*, *> ?: error("Missing exact notice digests")
   check(notices.keys == noticeNames && licenses.list()?.toSet() == noticeNames)
   check(models.list()?.toSet() == setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json","licenses"))
-  fun verify(file: java.io.File, minimum: Long, maximum: Long, expected: String) {
-    check(expected.matches(Regex("[0-9a-f]{64}")) && file.isFile && !java.nio.file.Files.isSymbolicLink(file.toPath()))
+  fun verify(file: File, minimum: Long, maximum: Long, expected: String) {
+    check(expected.matches(Regex("[0-9a-f]{64}")) && file.isFile && !Files.isSymbolicLink(file.toPath()))
     check(file.length() in minimum..maximum)
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
       val buffer = ByteArray(65536)
       var n = input.read(buffer)
@@ -41,7 +47,7 @@ fun verifyApprovedPhotoAssets() {
         n = input.read(buffer)
       }
     }
-    check(java.util.HexFormat.of().formatHex(digest.digest()) == expected) { "Photo asset digest mismatch" }
+    check(HexFormat.of().formatHex(digest.digest()) == expected) { "Photo asset digest mismatch" }
   }
   verify(models.resolve("semantic-uint8.onnx"),24281512,24281512,"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a")
   verify(models.resolve("sensitive.onnx"),6661897,6661897,"20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d")
@@ -68,13 +74,13 @@ val verifyReleasePhotoModelAdmission = tasks.register("verifyReleasePhotoModelAd
         id.group == "com.microsoft.onnxruntime" && id.name == "onnxruntime-android" &&
           id.version == "1.22.0" && it.extension == "aar"
       }.file
-      val digest = java.security.MessageDigest.getInstance("SHA-256")
+      val digest = MessageDigest.getInstance("SHA-256")
       archive.inputStream().use { input ->
         val buffer = ByteArray(65536)
         var n=input.read(buffer)
         while(n>=0) { digest.update(buffer,0,n); n=input.read(buffer) }
       }
-      check(java.util.HexFormat.of().formatHex(digest.digest()) ==
+      check(HexFormat.of().formatHex(digest.digest()) ==
         "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2") {
           "Resolved ONNX Runtime AAR differs from Android diagnostic"
       }
