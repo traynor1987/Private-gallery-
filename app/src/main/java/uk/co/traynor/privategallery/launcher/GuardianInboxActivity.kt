@@ -72,6 +72,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
+import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
@@ -1453,6 +1455,19 @@ class GuardianInboxActivity : ComponentActivity() {
                                             "Approval expired. Review again."
                                         } else dispatchWhatsUpAdaptiveAction(thread, permit, action, stillEnabled)
                                     },
+                                    canReviewReminderSuggestion = { row, source ->
+                                        thread?.let { canReviewCompanionWhatsUp(it, row, source) } == true
+                                    },
+                                    prepareReminderSuggestion = { row, source ->
+                                        thread?.let { currentCompanionSuggestion(row, source, it.stableId) {
+                                            canReviewCompanionWhatsUp(it, row, source)
+                                        } }
+                                    },
+                                    openReminderSuggestion = { row, source, excerpt ->
+                                        thread?.let { openCompanionSuggestion(row, source, excerpt, it.stableId) {
+                                            canReviewCompanionWhatsUp(it, row, source)
+                                        } } == true
+                                    },
                                     onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
                                     prepareNovaExcerpts = { ids -> thread?.let { prepareWhatsUpNova(it, ids) }.orEmpty() },
                                     sendToNova = { request, consent ->
@@ -1536,6 +1551,50 @@ class GuardianInboxActivity : ComponentActivity() {
             }
             GuardianAdaptiveActionResult.REJECTED -> "The evidence, permission or protection state changed. Nothing was applied."
         }
+    }
+
+    private fun companionReminderAuthority(): Boolean = canReview() && !busy && !diagnostic &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() &&
+        whatsUpSanctuary.current.value == null && intelligencePrivateAllowed(this) &&
+        LauncherEnvironment.current(this) == LauncherEnvironment.NORMAL && runCatching {
+            val state = NovaSystemConfig(applicationContext, "working-mode").read()
+            WorkingState.decode(state?.let { org.json.JSONObject(it) }).active?.driving != true
+        }.getOrDefault(false)
+
+    private fun canReviewCompanionWhatsUp(thread: WhatsUpConversationEntry, row: GuardianInboxRow, source: String): Boolean =
+        companionReminderAuthority() && canUseWhatsUpNova(thread, withExcerpts = true) &&
+            row.id in whatsUpVisible && rows.any { it.id == row.id && it.companionReminderEligible() } &&
+            (whatsUpReveal?.takeIf { it.first == row.id }?.second ?: whatsUpBodies[row.id]) == source
+
+    private fun canReviewCompanionGuardian(row: GuardianInboxRow, source: String): Boolean =
+        companionReminderAuthority() && canAnalyseGuardianMessage(row, source) &&
+            rows.any { it.id == row.id && it.companionReminderEligible() }
+
+    private suspend fun currentCompanionSuggestion(
+        row: GuardianInboxRow, source: String, threadStableId: String?, allowed: () -> Boolean,
+    ): CompanionMessageReminderPolicy.Suggestion? {
+        if (!allowed()) return null
+        val result = withContext(Dispatchers.IO) {
+            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+            runCatching {
+                GuardianCaptureStore(applicationContext).companionReminderSuggestion(
+                    row.id, source, threadStableId, GuardianCapture.retention(applicationContext),
+                    guardianInboxClock(applicationContext), allowed = { job?.isActive == true && allowed() },
+                )
+            }.getOrNull()
+        }
+        return result.takeIf { allowed() }
+    }
+
+    private suspend fun openCompanionSuggestion(
+        row: GuardianInboxRow, source: String, approvedExcerpt: String, threadStableId: String?,
+        allowed: () -> Boolean,
+    ): Boolean {
+        // Re-read after the explicit owner review. A stale or changed source never authorizes navigation.
+        if (currentCompanionSuggestion(row, source, threadStableId, allowed)?.excerpt() != approvedExcerpt || !allowed())
+            return false
+        // Deliberately retain the blank, authenticated route. No source/message ID/title crosses the intent.
+        return runCatching { startActivity(privateTaskReminderDraftIntent(this)) }.isSuccess
     }
 
     private fun adaptivePauseBlocks(thread: WhatsUpConversationEntry): Boolean {
@@ -1949,6 +2008,13 @@ class GuardianInboxActivity : ComponentActivity() {
                 rows.any { it.id == row.id && it.section != GuardianInboxSection.COOLING }
         }
         GuardianNovaMessage(row, preview)
+        if (row.companionReminderEligible()) key(row.id, preview) {
+            CompanionReminderReview(
+                canReview = { canReviewCompanionGuardian(row, preview) },
+                prepare = { currentCompanionSuggestion(row, preview, null) { canReviewCompanionGuardian(row, preview) } },
+                openBlank = { excerpt -> openCompanionSuggestion(row, preview, excerpt, null) { canReviewCompanionGuardian(row, preview) } },
+            )
+        }
         val cloudKey = row.conversation
         val cloudAllowed = cloudKey != null && cloudKey in cloudConversations
         if (cloudKey != null && cloudAllowed) {

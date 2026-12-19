@@ -1,0 +1,60 @@
+package uk.co.traynor.privategallery.core.guardian
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CompanionReminderSource107Test {
+    @Test fun exactLowRiskSourceRetiresOnConcealmentOwnerWarningOrHold() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = GuardianCaptureStore(context)
+        val now = guardianInboxClock(context)
+        val message = "Can you collect my parcel tomorrow?"
+        val thread = "companion-source-fixture"
+        store.clear()
+        store.resetLearning()
+        try {
+            assertTrue(store.teach(message, GuardianAssessment.LOW_RISK))
+            assertTrue(store.append(GuardianCaptureEvent(0, "shortcut:companion-source-fixture", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "synthetic", message)), captureAccount = "MAIN_WHATSAPP"),
+                7, now.wall, clock = now).allDurable)
+            val row = store.whatsUpRows(7, now).single()
+            assertTrue(row.companionReminderEligible())
+            fun suggest(body: String = message, allowed: Boolean = true) =
+                store.companionReminderSuggestion(row.id, body, thread, 7, now) { allowed }
+            assertNull(suggest(allowed = false))
+            assertNull(suggest(body = "Can you collect my parcel?"))
+            assertEquals("collect my parcel tomorrow", suggest()?.excerpt())
+            store.setWhatsUpConversationConcealed(thread, setOf(row.id), true)
+            assertNull(suggest())
+            store.setWhatsUpConversationConcealed(thread, setOf(row.id), false)
+            assertNotNull(suggest())
+            assertTrue(store.prepareInboxReview(row.id, 7, now) != null)
+            assertTrue(store.labelConversationMessage(row.id, GuardianAssessment.UPSETTING, 7, now))
+            assertNull(suggest())
+            assertTrue(store.labelConversationMessage(row.id, null, 7, now))
+            assertTrue(store.reviewInboxMessage(row.id, GuardianInboxAction.HOLD, 7, now))
+            assertNull(suggest())
+        } finally {
+            val ids = store.whatsUpConcealedConversations()[thread].orEmpty()
+            if (ids.isNotEmpty()) store.setWhatsUpConversationConcealed(thread, ids, false)
+            store.clear()
+            store.resetLearning()
+        }
+    }
+
+    @Test fun metadataGateRejectsUnknownPartialPreviouslyProtectedAndHistory() {
+        val row = GuardianInboxRow("synthetic", 0, GuardianInboxSection.READY, 0,
+            GuardianAssessment.LOW_RISK, originalAssessment = GuardianAssessment.LOW_RISK)
+        assertTrue(row.companionReminderEligible())
+        assertFalse(row.copy(assessment = GuardianAssessment.UNCERTAIN).companionReminderEligible())
+        assertFalse(row.copy(originalAssessment = GuardianAssessment.UPSETTING).companionReminderEligible())
+        assertFalse(row.copy(ownerLabel = GuardianAssessment.UNCERTAIN).companionReminderEligible())
+        assertFalse(row.copy(partialCapture = true).companionReminderEligible())
+        assertFalse(row.copy(whatsUpHeld = true).companionReminderEligible())
+        assertFalse(row.copy(section = GuardianInboxSection.HISTORY).companionReminderEligible())
+    }
+}
