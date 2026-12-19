@@ -86,20 +86,8 @@ jobs:
           disk-size: 8G
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: |
-            set -euo pipefail
-            root="$RUNNER_TEMP/nova106-ai-intake"
-            adb shell cmd connectivity airplane-mode enable
-            adb shell svc wifi disable
-            adb shell svc data disable
-            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
-            adb install "$root/diagnostic.apk"
-            adb shell dumpsys package uk.co.traynor.privategallery | grep -E 'versionCode=106( |$)'
-            adb shell am start -W -n uk.co.traynor.privategallery/.MainActivity
-            adb shell pm path uk.co.traynor.privategallery | grep -q '^package:'
-            adb shell am force-stop uk.co.traynor.privategallery
-            adb uninstall uk.co.traynor.privategallery
-            echo "PASS: pinned payload installed in disposable offline emulator; no AI requests made"
+          script: >-
+            bash -euo pipefail -c 'root="$RUNNER_TEMP/nova106-ai-intake"; adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; test "$(adb shell settings get global airplane_mode_on | tr -d '\''\r'\'')" = 1; adb install "$root/diagnostic.apk"; adb shell dumpsys package uk.co.traynor.privategallery | grep -E '\''versionCode=106( |$)'\''; adb shell am start -W -n uk.co.traynor.privategallery/.MainActivity; adb shell pm path uk.co.traynor.privategallery | grep -q '\''^package:'\''; adb shell am force-stop uk.co.traynor.privategallery; adb uninstall uk.co.traynor.privategallery; echo "PASS: pinned payload installed in disposable offline emulator; no AI requests made"'
       - name: Remove all disposable APK, key, and emulator files
         if: always()
         run: |
