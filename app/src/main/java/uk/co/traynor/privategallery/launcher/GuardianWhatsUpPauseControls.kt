@@ -39,11 +39,15 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
             delay(minOf(1_000L, remainingMillis))
         }
     }
-    GuardianWhatsUpPauseConsent(snapshot, showArm, settings.enabled, settings.maximumMinutes.coerceAtMost(60),
-        canArm = { canReview() && GuardianWhatsUpPause.canArm(context) },
-        armOnce = { restrictLaunch, quietNotices -> canReview() && GuardianWhatsUpPause.arm(context, true, restrictLaunch, quietNotices) },
-        revoke = { if (canReview()) GuardianWhatsUpPause.revoke() },
-        remainingMillis = snapshot?.let { remainingMillis })
+    key(settings) {
+        GuardianWhatsUpPauseConsent(snapshot, showArm, settings.enabled, settings.maximumMinutes.coerceAtMost(60),
+            canArm = { canReview() && GuardianWhatsUpPause.canArm(context) },
+            armOnce = { restrictLaunch, quietNotices ->
+                GuardianWhatsUpPause.armReviewed(context, settings, restrictLaunch, quietNotices, canReview)
+            },
+            revoke = { if (snapshot != null) GuardianWhatsUpPause.revokeReviewed(context, snapshot, canReview) },
+            remainingMillis = snapshot?.let { remainingMillis })
+    }
 }
 
 @Composable

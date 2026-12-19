@@ -60,6 +60,37 @@ class GuardianWhatsUpPauseController107Test {
         assertEquals(3, starts)
     }
 
+    @Test fun confirmedSettingsAndCurrentOwnerAreRequiredAtCommit() = withFixture {
+        val displayed = GuardianAdaptiveSettings.read(context)
+        assertTrue(GuardianAdaptiveSettings.save(context, displayed.copy(maximumMinutes = 30)))
+        assertFalse(pause.armReviewed(context, displayed, true, true) { true })
+        assertNull(pause.current(context))
+        val current = GuardianAdaptiveSettings.read(context)
+        var checks = 0
+        assertFalse(pause.armReviewed(context, current, true, true) { ++checks == 1 })
+        assertNull(pause.current(context))
+        assertTrue(pause.armReviewed(context, current, false, false) { true })
+        assertFalse(checkNotNull(pause.current(context)).restrictNovaLaunch)
+    }
+
+    @Test fun staleCancelCannotRevokeNewPermissionButCanCancelSameActivatedGrant() = withFixture {
+        val settings = GuardianAdaptiveSettings.read(context)
+        assertTrue(pause.armReviewed(context, settings, true, false) { true })
+        val old = checkNotNull(pause.current(context))
+        assertFalse(pause.revokeReviewed(context, old) { false })
+        assertEquals(old, pause.current(context))
+        assertTrue(pause.revokeReviewed(context, old) { true })
+        assertTrue(pause.armReviewed(context, settings, false, false) { true })
+        val current = checkNotNull(pause.current(context))
+        assertNotEquals(old.consentId, current.consentId)
+        assertFalse(pause.revokeReviewed(context, old) { true })
+        assertEquals(current, pause.current(context))
+        assertTrue(pause.activate(context, assessed(current.profile)) { true })
+        assertTrue(checkNotNull(pause.current(context)).active)
+        assertTrue(pause.revokeReviewed(context, current) { true })
+        assertNull(pause.current(context))
+    }
+
     @Test fun captureAuthorizationLossRetiresArmedConsent() = withFixture {
         assertTrue(pause.arm(context, true))
         val row = assessed(checkNotNull(pause.current(context)).profile)

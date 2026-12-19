@@ -13,7 +13,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
  * Never starts a broad Sanctuary session, alters an archive hold, changes DND or affects another profile. */
 internal object GuardianWhatsUpPause {
     private const val ARM_MILLIS = 4L * 60 * 60 * 1000
-    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false, val quietNovaNotices: Boolean = false) {
+    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false, val quietNovaNotices: Boolean = false, val consentId: Long = 0L) {
         fun blocks(row: GuardianInboxRow, now: Long = SystemClock.elapsedRealtime()): Boolean =
             active && now < expires && AdaptiveGuardianAutomationConsent.isVerifiedMainRow(
                 profile, row.conversation?.app, row.captureAccount, row.conversation?.profile ?: -1L)
@@ -28,6 +28,7 @@ internal object GuardianWhatsUpPause {
     }
     private val mutable = MutableStateFlow<Snapshot?>(null)
     val state = mutable.asStateFlow()
+    private var lastConsentId = 0L
     private var grant: AdaptiveGuardianAutomationConsent.Grant? = null
     private var approvedSettings: GuardianAdaptiveSettings? = null
     private val expiryHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -55,10 +56,18 @@ internal object GuardianWhatsUpPause {
 
     @Synchronized fun canArm(context: Context): Boolean = hasAccess(context) && adaptiveGuardianMainProfile(context) >= 0L
 
+    /** The authenticated UI must bind the explicit choice to the settings it displayed. */
+    @Synchronized fun armReviewed(context: Context, expectedSettings: GuardianAdaptiveSettings,
+        restrictNovaLaunch: Boolean, quietNovaNotices: Boolean, mayReview: () -> Boolean): Boolean =
+        arm(context, true, restrictNovaLaunch, quietNovaNotices, expectedSettings, mayReview)
+
     @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false,
-        quietNovaNotices: Boolean = false): Boolean {
-        if (!ownerConfirmed || !canArm(context) || current(context) != null) return false
+        quietNovaNotices: Boolean = false, expectedSettings: GuardianAdaptiveSettings? = null,
+        mayReview: () -> Boolean = { true }): Boolean {
+        fun reviewCurrent() = runCatching { mayReview() }.getOrDefault(false)
+        if (!ownerConfirmed || !reviewCurrent() || !canArm(context) || current(context) != null) return false
         val settings = GuardianAdaptiveSettings.read(context)
+        if (expectedSettings != null && expectedSettings != settings) return false
         val profile = adaptiveGuardianMainProfile(context)
         val now = SystemClock.elapsedRealtime()
         val armed = AdaptiveGuardianAutomationConsent.arm(
@@ -71,9 +80,16 @@ internal object GuardianWhatsUpPause {
             profile, settings.maximumMinutes.coerceAtMost(60), now, ARM_MILLIS,
             ownerConfirmed, hasAccess(context), true,
         ) ?: return false
+        // Recheck the live owner and exact preference before publishing any grant.
+        if (!reviewCurrent() || !hasAccess(context) || GuardianAdaptiveSettings.read(context) != settings ||
+            adaptiveGuardianMainProfile(context) != profile || lastConsentId == Long.MAX_VALUE) {
+            AdaptiveGuardianAutomationConsent.revoke(armed)
+            return false
+        }
         approvedSettings = settings
         grant = armed
-        val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(), restrictNovaLaunch, quietNovaNotices)
+        val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(),
+            restrictNovaLaunch, quietNovaNotices, ++lastConsentId)
         mutable.value = snapshot
         scheduleExpiry(context, snapshot)
         return true
@@ -114,7 +130,7 @@ internal object GuardianWhatsUpPause {
             if (!AdaptiveGuardianAutomationConsent.validAtCommit(permit, input(), SystemClock.elapsedRealtime(),
                     authorized(), true, true) || !authorized()) return false
             val active = Snapshot(snapshot.profile, SystemClock.elapsedRealtime() + result.minutes() * 60_000L,
-                true, snapshot.armedWall, snapshot.restrictNovaLaunch, snapshot.quietNovaNotices)
+                true, snapshot.armedWall, snapshot.restrictNovaLaunch, snapshot.quietNovaNotices, snapshot.consentId)
             mutable.value = active
             scheduleExpiry(context, active)
             if (snapshot.restrictNovaLaunch) SanctuaryLauncherPolicy.signalPolicyChange()
@@ -133,6 +149,16 @@ internal object GuardianWhatsUpPause {
         val started = start()
         if (started) revoke()
         return started
+    }
+
+    /** A stale UI action may cancel its original grant after activation, never a later grant. */
+    @Synchronized fun revokeReviewed(context: Context, displayed: Snapshot, mayReview: () -> Boolean): Boolean {
+        if (!runCatching { mayReview() }.getOrDefault(false)) return false
+        val live = current(context) ?: return false
+        if (displayed.consentId <= 0L || live.consentId != displayed.consentId ||
+            !runCatching { mayReview() }.getOrDefault(false)) return false
+        revoke()
+        return true
     }
 
     @Synchronized fun revoke() {
