@@ -355,7 +355,7 @@ class MainActivity : FragmentActivity() {
     }
     private fun recoverExternalReceipt() = recoverExternalReceiptFor(null)
 
-    /** A scoped gallery menu may recover an acknowledged editing handoff, never an implicit prompt. */
+    /** A scoped gallery menu may recover a retained editing handoff, never an implicit prompt. */
     internal fun canOpenExternalEditRecovery(hiddenVault:Boolean):Boolean {
         if(hideContent||!activityResumed||!externalEditingContext()||retained.hidden.selected!=hiddenVault)return false
         return if(hiddenVault)retained.hidden.session.isUnlocked else session.isUnlocked&&sessionKey!=null
@@ -1281,14 +1281,33 @@ class MainActivity : FragmentActivity() {
     private var pendingSourceDeletion: List<Uri> = emptyList()
     private var phoneMoveBusy = false
     private var phoneMoveStatus by mutableStateOf("")
+    private var phoneMoveStatusGeneration by mutableStateOf(-1L)
+    private var phoneMoveStatusHidden by mutableStateOf(false)
 
+    private fun phoneTransferStatusCurrent(generation:Long,hidden:Boolean):Boolean {
+        val activeHidden=retained.hidden.selected
+        val authenticated=if(activeHidden)retained.hidden.authenticated&&retained.hidden.session.isUnlocked
+            else session.isUnlocked&&sessionKey!=null
+        return uk.co.traynor.privategallery.core.vault.PhoneTransferStatusPolicy.current(
+            generation,phoneTransferGeneration,hidden,activeHidden,authenticated,
+            route==Route.GALLERY,retained.hidden.visible,activeHidden&&retained.primaryGallery)
+    }
+    private fun publishPhoneMoveStatus(generation:Long,hidden:Boolean,message:String) {
+        if(!phoneTransferStatusCurrent(generation,hidden))return
+        phoneMoveStatusGeneration=generation;phoneMoveStatusHidden=hidden;phoneMoveStatus=message
+    }
+    private fun currentPhoneMoveStatus():String =
+        if(!hideContent&&phoneTransferStatusCurrent(phoneMoveStatusGeneration,phoneMoveStatusHidden))phoneMoveStatus else ""
     internal fun phoneGalleryTransferFeedback(message: String) {
-        if (activityResumed && route == Route.GALLERY && !hideContent) phoneMoveStatus = message
+        if(activityResumed&&!hideContent)publishPhoneMoveStatus(phoneTransferGeneration,retained.hidden.selected,message)
     }
     private var pendingVerifiedPhoneCopies=0
     private val phoneTransferGate=Any()
     @Volatile private var phoneTransferGeneration=0L
-    private fun revokePhoneTransfers() {synchronized(phoneTransferGate) {phoneTransferGeneration++}}
+    private fun revokePhoneTransfers() {
+        synchronized(phoneTransferGate) {phoneTransferGeneration++}
+        phoneMoveStatus="";phoneMoveStatusGeneration=-1L
+    }
     /** Completion is retained only for the platform deletion confirmation round-trip. */
     private var pendingSourceDeletionCompletion: ((String) -> Unit)? = null
     private val wireGuardEngine by lazy { WireGuardVpnEngine(OfficialWireGuardBackend(applicationContext)) }
@@ -1384,15 +1403,12 @@ class MainActivity : FragmentActivity() {
         pendingSourceDeletion = emptyList()
         pendingSourceDeletionCompletion = null
         phoneMoveBusy = false
-        if(pending.isEmpty()) {
-            phoneMoveStatus="Deletion confirmation ended after interruption. Counts are unavailable; check Gallery and Vault. No further deletion was requested."
-            return
-        }
+        // No surviving presentation token: never reveal an interrupted selection's status in another space.
+        if(pending.isEmpty())return
         lifecycleScope.launch(Dispatchers.IO) {
             val removed = pending.count { resultCode == RESULT_OK && sourceNoLongerExists(it.toString()) }
             withContext(Dispatchers.Main) {
-                phoneMoveStatus="$verified verified copies; $removed originals removed. Remaining originals were retained."
-                completion?.invoke(phoneMoveStatus)
+                completion?.invoke("$verified verified copies; $removed originals removed. Remaining originals were retained.")
             }
         }
     }
@@ -1628,7 +1644,7 @@ class MainActivity : FragmentActivity() {
                 if(!displayPrivateHome() || browserUnderHome) WorkspaceNativeSurface(!browserUnderHome &&
                     route in setOf(Route.GALLERY, Route.VAULT, Route.FAVOURITE, Route.BROWSER, Route.SETTINGS) &&
                     evidenceOwner == null && vaultCamera == null) {
-                    Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = phoneMoveStatus, onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
+                    Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = currentPhoneMoveStatus(), onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
                 }
                 privateAppAuthentication?.let { uk.co.traynor.privategallery.ui.PrivateAppAuthentication(it) }
                 HomePresentation()
@@ -4120,7 +4136,11 @@ class MainActivity : FragmentActivity() {
                             check(current())
                             pendingSourceDeletion=sources.toList()
                             pendingVerifiedPhoneCopies=verified
-                            pendingSourceDeletionCompletion={ message -> if(phoneTransferGeneration==generation && sessionKey === owner && retained.hidden.selected==hiddenSelected) onComplete(message) }
+                            pendingSourceDeletionCompletion={ message ->
+                                if(sessionKey===owner&&phoneTransferStatusCurrent(generation,hiddenSelected)) {
+                                    publishPhoneMoveStatus(generation,hiddenSelected,message);onComplete(message)
+                                }
+                            }
                             sourceDeletionLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
                         } catch (_: Exception) {
                             pendingSourceDeletion=emptyList();pendingSourceDeletionCompletion=null;phoneMoveBusy=false
@@ -4133,8 +4153,10 @@ class MainActivity : FragmentActivity() {
                 }
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
-                    phoneMoveStatus="$verified verified copies. Move interrupted; originals retained."
-                    if(current()) onComplete(phoneMoveStatus)
+                    if(current()) {
+                        val message="$verified verified copies. Move interrupted; originals retained."
+                        publishPhoneMoveStatus(generation,hiddenSelected,message);onComplete(message)
+                    }
                 }
             } finally { key?.fill(0);operation?.close();if(pendingSourceDeletion.isEmpty())phoneMoveBusy=false }
         }
@@ -4862,7 +4884,7 @@ private fun PrivateGalleryApp(
                     onMove,
                     onOpenViewer = { entries, index -> viewerRequest = ViewerRequest.Gallery(entries, index) },
                     modifier = Modifier.weight(1f), hiddenDestination = hiddenState.selected, allowMove = true,
-                    onTransfer = if (LocalWorkspaceNavigation.current) metadataActivity?.let { it::transferDeviceMedia } else null)
+                    onTransfer = metadataActivity?.let { it::transferDeviceMedia })
             }
             Route.VAULT -> VaultHome(onLock, onImport, onLoadItems, onLoadCollections, onCreateCollection, onAddItemsToCollection, onRemoveItemsFromCollection, onRenameCollection, onDeleteCollection, onLoadCollectionItems, onLoadPreview, cropRevision, biometricEnabled, onEnrollBiometrics, onSetFavouriteCollection, onFavouriteStateChanged = { onLoadFavouriteCollection { favouriteLabel = it?.name } }, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding), onGenerateImage = onGenerateImage, onLoadRecentlyDeleted = onLoadRecentlyDeleted, onMoveItemsToRecentlyDeleted = onMoveItemsToRecentlyDeleted, onChangeRecentlyDeleted = onChangeRecentlyDeleted, onRestoreSelectedVaultCopies = onRestoreSelectedVaultCopies, onLoadFavouriteIds = { done -> onLoadFavouriteCollection { collection -> if(collection == null) done(emptySet()) else onLoadCollectionItems(collection.id) { items -> done(items.mapTo(mutableSetOf()) { it.id }) } } })
             Route.FAVOURITE -> FavouriteHome(onLoadFavouriteCollection, onLoadItems, onLoadCollectionItems, onAddItemsToCollection, onRemoveItemsFromCollection, onLoadPreview, cropRevision, onOpenVault, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding))
@@ -5143,14 +5165,16 @@ internal fun GalleryHome(
     val sortPreferences=remember {sortContext.getSharedPreferences("private-gallery-media-ui",android.content.Context.MODE_PRIVATE)}
     var gallerySort by remember {mutableStateOf(MediaSort.decode(sortPreferences.getString("phone-sort",null)))}
 
-    var status by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Map<Long, android.net.Uri>>(emptyMap()) }
-    var galleryOverflowExpanded by remember { mutableStateOf(false) }
-    var selectionMode by remember { mutableStateOf(false) }
+    // A Device Gallery selection is an intent for exactly one current destination.
+    var status by remember(hiddenDestination) { mutableStateOf("") }
+    var selected by remember(hiddenDestination) { mutableStateOf<Map<Long, android.net.Uri>>(emptyMap()) }
+    var galleryOverflowExpanded by remember(hiddenDestination) { mutableStateOf(false) }
+    var selectionMode by remember(hiddenDestination) { mutableStateOf(false) }
     var density by rememberSaveable { mutableStateOf(ThumbnailDensity.COMPACT) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var albums by remember { mutableStateOf<List<DeviceAlbum>>(emptyList()) }
-    var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var progress by remember(hiddenDestination) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var pickerDestination by remember(hiddenDestination) { mutableStateOf<Boolean?>(null) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -5184,10 +5208,17 @@ internal fun GalleryHome(
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA),
     ) { uris ->
-        if (uris.isNotEmpty()) {
+        val target=pickerDestination;pickerDestination=null
+        // A result after destination disposal/switch is stale, not permission for a new vault.
+        if (target==hiddenDestination && uris.isNotEmpty()) {
             status = "Encrypting selected media…"
             transfer(uris, false) { status = it }
         }
+    }
+    fun chooseDeviceMedia() {
+        pickerDestination=hiddenDestination
+        try {picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))}
+        catch(_:Exception){pickerDestination=null;status="Unable to open Photo Picker. Originals retained."}
     }
     Column(
         modifier = modifier
@@ -5225,7 +5256,7 @@ internal fun GalleryHome(
             SheetAction("Refresh", Icons.Default.Refresh) { deviceMedia.refresh(); albumRefresh++; galleryOverflowExpanded = false }
             SheetAction("Add with Photo Picker", Icons.Default.AddPhotoAlternate) {
                 galleryOverflowExpanded = false
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                chooseDeviceMedia()
             }
             SheetSection("View")
             ThumbnailSizeChoices(density) { density = it }
@@ -5236,7 +5267,7 @@ internal fun GalleryHome(
                 Text("Allow NovaOS to show your device photos and videos. This does not let the app silently delete originals.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = onRequestDeviceMediaAccess, modifier = Modifier.fillMaxWidth()) { Text("Allow Gallery access") }
                 androidx.compose.material3.OutlinedButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                    onClick = ::chooseDeviceMedia,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Select with Android Photo Picker") }
             }

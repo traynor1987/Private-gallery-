@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
+import uk.co.traynor.privategallery.core.camera.PhotoCrop
 import org.junit.Rule
 import org.junit.Test
 
@@ -25,6 +26,18 @@ class CameraWaveE107UiTest {
         compose.runOnIdle {enabled=false}
         compose.onNodeWithContentDescription("Increase exposure").assertIsNotEnabled()
         compose.runOnIdle {assertEquals(-1,index)}
+    }
+    @Test fun savedPhotoCropChoiceIsExplicitAndCannotChangeDuringCapture() {
+        var crop by mutableStateOf(PhotoCrop.ORIGINAL)
+        var enabled by mutableStateOf(true)
+        compose.setContent {PrivateGalleryTheme {CameraPhotoCropButton(crop,false,enabled){crop=it}}}
+        compose.onNodeWithContentDescription("Saved photo crop").performClick()
+        compose.onNodeWithText("Crop 1:1").assertExists()
+        compose.onNodeWithContentDescription("Saved photo crop").performClick()
+        compose.onNodeWithText("Crop 3:4").assertExists()
+        compose.runOnIdle {enabled=false}
+        compose.onNodeWithContentDescription("Saved photo crop").assertIsNotEnabled()
+        compose.runOnIdle {assertEquals(PhotoCrop.STANDARD,crop)}
     }
     @Test fun modeStripSwipesWithoutCaptureAndDisablesChangesWhileBusy() {
         var video by mutableStateOf(false)

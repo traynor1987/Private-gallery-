@@ -65,6 +65,8 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
     var captureAudio by remember {mutableStateOf(false)}
     var grid by remember {mutableStateOf(false)}
     var fillPreview by remember {mutableStateOf(true)}
+    var photoCrop by remember {mutableStateOf(PhotoCrop.ORIGINAL)}
+    val landscape=androidx.compose.ui.platform.LocalConfiguration.current.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var timerSeconds by remember {mutableIntStateOf(0)}
     var countdown by remember {mutableIntStateOf(0)}
     var photoQuality by remember {mutableIntStateOf(95)}
@@ -106,9 +108,15 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
         update();manager.registerDisplayListener(listener,android.os.Handler(android.os.Looper.getMainLooper()))
         onDispose {manager.unregisterDisplayListener(listener)}
     }
-    val input by rememberUpdatedState<()->Unit>({controller.input(video,captureAudio)})
+    val input by rememberUpdatedState<()->Unit>({
+        if(video||black||reading)controller.input(video,captureAudio)
+        else controller.photoInput(photoCrop,landscape,captureAudio)
+    })
     DisposableEffect(active,black,reading){if(active&&(black||reading))activity?.cameraVolumeAction={input()};onDispose {activity?.cameraVolumeAction=null}}
-    LaunchedEffect(active,front,video,quality,black,reading){if(active)controller.bind(owner,if(black||reading)null else preview,video,front,quality)}
+    val requestedPhotoCrop=if(video||black||reading)PhotoCrop.ORIGINAL else photoCrop
+    LaunchedEffect(active,front,video,quality,black,reading,requestedPhotoCrop){
+        if(active)controller.bind(owner,if(black||reading)null else preview,video,front,quality,requestedPhotoCrop)
+    }
     LaunchedEffect(active,controller.completedRevision) {
         if(active) {
             var owned:android.graphics.Bitmap?=null
@@ -177,11 +185,15 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                         TextButton(onClick={fillPreview=!fillPreview;preview.scaleType=if(fillPreview)PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER},enabled=!controller.busy) {
                             Text(if(fillPreview)"Fill" else "Fit")
                         }
+                        if(!video)CameraPhotoCropButton(photoCrop,landscape,controller.bound&&!controller.busy&&countdown==0){photoCrop=it}
                         IconButton(onClick={if(controller.pauseForSettings())active=false},enabled=!controller.busy&&countdown==0) {
                             Icon(Icons.Default.Tune,"Camera modes and settings")
                         }
                     }
                 }
+                if(!video&&photoCrop!=PhotoCrop.ORIGINAL)Text("Saved photo crop: "+photoCrop.label(landscape)+" · Preview framing unchanged",
+                    Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
+                    style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Concealed capture keeps its minimal exit/status strip and never exposes a preview.
             if(active && black && !reading) Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -277,7 +289,8 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                 else {
                     val controls: @Composable () -> Unit = {
                             CameraCaptureControls(
-                                video=video,front=front,audio=captureAudio,bound=controller.bound,busy=controller.busy||countdown>0,
+                                video=video,front=front,audio=captureAudio,
+                                bound=controller.bound&&(video||controller.boundPhotoCrop==photoCrop),busy=controller.busy||countdown>0,
                                 saving=controller.saving,recording=controller.recordingNow,flash=controller.flash,
                                 hasFlash=false,zoom=controller.zoom,status=if(countdown>0)"Capture in $countdown" else controller.status,elapsed=controller.elapsed,
                                 onVideoChange={video=it},onSwitchCamera={front=!front},onCapture={
@@ -408,6 +421,16 @@ internal fun CameraCaptureControls(
 
         }
     }
+}
+
+/** Crops the actual saved JPEG using CameraX; this is not a video mode or a sensor claim. */
+@Composable
+internal fun CameraPhotoCropButton(crop:PhotoCrop,landscape:Boolean,enabled:Boolean,onChange:(PhotoCrop)->Unit) {
+    TextButton(onClick={onChange(crop.next())},enabled=enabled,
+        modifier=Modifier.heightIn(min=48.dp).semantics {
+            contentDescription="Saved photo crop"
+            stateDescription=crop.label(landscape)
+        }) {Text("Crop "+crop.label(landscape))}
 }
 
 /** Horizontal swipes are confined to the visible mode strip; tapping chips remains supported. */
