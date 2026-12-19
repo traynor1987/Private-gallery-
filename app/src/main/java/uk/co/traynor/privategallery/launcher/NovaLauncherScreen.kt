@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
 import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
+import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.intelligence.IntelligenceTab
+import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
@@ -214,6 +217,21 @@ private fun LauncherRuntime(
         onDispose { lifecycle.removeObserver(observer); intelligenceConversation.clear() }
     }
     val guardianContext = LocalContext.current
+    val companionPreferences = remember(guardianContext) {
+        guardianContext.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE)
+    }
+    var companionEnabled by remember(companionPreferences) {
+        mutableStateOf(runCatching { companionPreferences.getBoolean("enabled", false) }.getOrDefault(false))
+    }
+    var companionPagerGate by remember(homeGeneration) { mutableStateOf<(() -> Boolean)?>(null) }
+    var companionResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            companionResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var guardianOptions by remember(guardianContext) { mutableStateOf(GuardianHomeOptions.read(guardianContext)) }
     var coverGuardian by rememberSaveable(homeGeneration) { mutableStateOf(false) }
     var innerGuardian by rememberSaveable(homeGeneration) { mutableStateOf(false) }
@@ -531,6 +549,28 @@ private fun LauncherRuntime(
                 item.visibleOnHome({ canDisplay(it) }, smartState?.showHomeRecents != false, smartState?.showSuggestions != false)
             }
         val activeDrag = gestures.drag
+        fun companionUnlocked() = runCatching {
+            val keyguard = guardianContext.getSystemService(android.app.KeyguardManager::class.java)
+            keyguard != null && !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked
+        }.getOrDefault(false)
+        fun companionForegroundAllowed() = runCatching {
+            companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                companionUnlocked() && intelligencePrivateAllowed(guardianContext) &&
+                novaSystems?.foregroundAllowed() == true
+        }.getOrDefault(false)
+        fun companionState() = CompanionPolicy.State(
+            companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            companionUnlocked(),
+            runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
+            surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
+                !(if (isInner) innerGuardian else coverGuardian) &&
+                (if (isInner) innerLibrary else coverLibrary) == null &&
+                companionPagerGate?.invoke() == true,
+            !launcherProtected && sanctuaryStatus == null,
+            folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
+                editingFolder == null && categoryEditor == null && !lensArmed && updateWelcome == null,
+            intelligence != null && companionForegroundAllowed(),
+        )
         LauncherDefaultHomePrompt(
             defaultHomeUi,
             safeSurface = surface == LauncherSurface.HOME && !librarySelected && !guardianSelected && folder == null && editingFolder == null &&
@@ -641,6 +681,7 @@ private fun LauncherRuntime(
                         animateDockEntrance = animateDockOnReturn,
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
+                        onCompanionPagerGate = { companionPagerGate = it },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
                                 // The adjacent page has no shortcuts, launch authority or private data to load.
@@ -800,6 +841,14 @@ private fun LauncherRuntime(
                             lensPreferences.edit().putFloat("zoom", it).apply()
                         },
                         armLens = if (canArmLens) ::armLens else null,
+                        companionEnabled = companionEnabled.takeIf { intelligence != null && novaSystems != null },
+                        companionAvailable = !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed(),
+                        onCompanionEnabled = { enabled ->
+                            if (!launcherProtected && sanctuaryStatus == null && companionForegroundAllowed() &&
+                                runCatching { companionPreferences.edit().putBoolean("enabled", enabled).commit() }.getOrDefault(false)) {
+                                companionEnabled = enabled
+                            }
+                        },
                         wide = wide,
                     )
                 }
@@ -913,6 +962,28 @@ private fun LauncherRuntime(
                     }
                 }, onDismiss = { categoryEditor = null })
             }
+            val companionBridge = intelligence
+            if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
+                key(homeGeneration, isInner, wide) {
+                NovaCompanion(
+                    canNavigate = { destination ->
+                        CompanionPolicy.canNavigate(companionState(), destination) &&
+                            (destination != CompanionPolicy.Destination.ASK_NOVA || companionBridge.openPrivateAt != null)
+                    },
+                    onDestination = { destination ->
+                        if (CompanionPolicy.canNavigate(companionState(), destination)) {
+                            when (destination) {
+                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.invoke(IntelligenceTab.ASK_NOVA)
+                                CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
+                                CompanionPolicy.Destination.NOTES -> companionBridge.openDestination(IntelligenceDestination.NOTES)
+                                CompanionPolicy.Destination.TASKS -> companionBridge.openDestination(IntelligenceDestination.TASKS)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 104.dp),
+                )
+                }
+            }
             if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {
                 NovaLensOverlay(lensZoom, onDismiss = { lensArmed = false })
             }
@@ -967,6 +1038,7 @@ internal fun LauncherHome(
     onIntelligenceSelected: (Boolean) -> Unit = {},
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
     onControlCentre: (() -> Unit)? = null,
+    onCompanionPagerGate: ((() -> Boolean)?) -> Unit = {},
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -981,6 +1053,13 @@ internal fun LauncherHome(
         else -> firstHome + currentPage.coerceIn(0, pages.lastIndex)
     }
     val pager = rememberPagerState(initialPage = initialPage) { libraryIndex + if (libraryPage == null) 0 else 1 }
+    DisposableEffect(pager, firstHome, libraryIndex) {
+        onCompanionPagerGate {
+            !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                pager.currentPage in firstHome until libraryIndex
+        }
+        onDispose { onCompanionPagerGate(null) }
+    }
     val scope = rememberCoroutineScope()
     val motion = state.appearance.studio.motion
     val footerEntrance = remember { Animatable(if (animateDockEntrance && motion != LauncherMotion.REDUCED) 0f else 1f) }

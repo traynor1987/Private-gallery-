@@ -148,6 +148,31 @@ class WorkingModeUiTest {
         } finally { persisted.clear() }
     }
 
+    @Test fun coverDrivingCategoriesAndExplicitParkedHandoffWithoutGps() {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        val courier = LauncherApp("com.ubercab.driver/.Main", "com.ubercab.driver", "Test Gig App")
+        val launches = mutableListOf<LauncherApp>()
+        persisted.clear()
+        try {
+            persisted.write(WorkingState(
+                active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true),
+            ).encode().toString())
+            show(apps = listOf(courier), standaloneDriving = true, launch = { launches += it; true })
+            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            for (section in listOf("general", "dominos", "gig")) {
+                compose.onNodeWithTag("driving-category-$section").assertIsDisplayed()
+            }
+            // Keep the existing fail-closed motion boundary. Missing GPS does not unlock in-mode use.
+            compose.onNodeWithTag("driving-shortcut-uber").assertIsNotEnabled()
+            compose.onNodeWithText("Leave Driving Mode").performClick()
+            compose.onNodeWithText("Leave and open Test Gig App").assertIsDisplayed().performClick()
+            compose.waitUntil(10_000) { launches == listOf(courier) }
+            val after = WorkingState.decode(persisted.read()?.let(::JSONObject))
+            assertNotNull(after.active)
+            assertFalse(checkNotNull(after.active).driving)
+        } finally { persisted.clear() }
+    }
+
     @Test fun compactCoverDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = false, "working-compact-cover-driving")
 
     @Test fun innerDrivingFitsEveryShortcut() = assertSingleScreenDriving(wide = true, "working-inner-driving")
