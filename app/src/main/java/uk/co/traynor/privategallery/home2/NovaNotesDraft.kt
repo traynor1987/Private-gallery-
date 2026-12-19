@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.home2.NovaNoteAttachment
+import uk.co.traynor.privategallery.core.home2.NovaNoteColor
 
 private enum class NotesConfirmation { DELETE, DISCARD }
 
@@ -62,6 +65,8 @@ internal fun NovaNotesDraft(
     var draft by remember(space) { mutableStateOf<NovaNotesLibrary.Draft?>(null) }
     var notebook by remember(space) { mutableStateOf<String?>(null) }
     var sortByTitle by remember(space) { mutableStateOf(false) }
+    // Presentation only: never retain this across a replacement authentication.
+    var gridView by remember(space) { mutableStateOf(true) }
     val undo = remember(space) { mutableStateListOf<NovaNote>() }
     val redo = remember(space) { mutableStateListOf<NovaNote>() }
     var query by remember(space) { mutableStateOf("") }
@@ -290,7 +295,11 @@ internal fun NovaNotesDraft(
                     }) { Text(if (protectedTab) "Remove notebook protection" else "Protect notebook") }
                 }
             }
-            FilterChip(sortByTitle, { sortByTitle = !sortByTitle }, { Text("Sort by title") })
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(!gridView, { gridView = false }, { Text("List") }, modifier = Modifier.testTag("notes-list-view"))
+                FilterChip(gridView, { gridView = true }, { Text("Grid") }, modifier = Modifier.testTag("notes-grid-view"))
+                FilterChip(sortByTitle, { sortByTitle = !sortByTitle }, { Text("Sort by title") })
+            }
             val search = query.trim()
             val matching = saved.filter {
                 canSee(it) && (activeNotebook == null || notebookKey(it.notebook) == activeNotebook) &&
@@ -307,11 +316,15 @@ internal fun NovaNotesDraft(
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val columns = when {
+                    !gridView -> 1
                     maxWidth >= 650.dp -> 3
                     maxWidth >= 310.dp -> 2
                     else -> 1
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    Modifier.testTag(if (gridView) "notes-library-grid" else "notes-library-list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     val groups = listOf("Pinned" to filtered.filter { it.pinned },
                         (notebook ?: "Library") to filtered.filterNot { it.pinned })
                     for ((title, notes) in groups) {
@@ -320,12 +333,11 @@ internal fun NovaNotesDraft(
                         items(notes.chunked(columns), key = { it.first().id }) { group ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 group.forEach { item ->
-                                    val colors = MaterialTheme.colorScheme
+                                    val (background, foreground) = noteCardColors(item)
                                     WorkspaceNoteCard(
                                         item.title, item.body, item.notebook, item.tags,
                                         item.body.lineSequence().any { it.startsWith("- [") },
-                                        if (item.pinned) colors.primaryContainer else colors.secondaryContainer,
-                                        if (item.pinned) colors.onPrimaryContainer else colors.onSecondaryContainer,
+                                        background, foreground,
                                         Modifier.weight(1f), enabled = canEdit && pending?.note == null,
                                         onClick = {
                                             status = null
@@ -363,6 +375,13 @@ internal fun NovaNotesDraft(
                     label = { Text("Tags") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 NotesBodyEditor(note, canEdit, undo.isNotEmpty(), redo.isNotEmpty(),
                     onBody = { edit(note.copy(body = it)) }, onUndo = { undoOrRedo(false) }, onRedo = { undoOrRedo(true) })
+                Text("Note colour", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NovaNoteColor.entries.forEach { color ->
+                        FilterChip(note.color == color, { edit(note.copy(color = color)) }, { Text(color.label) },
+                            enabled = canEdit, modifier = Modifier.testTag("note-color-${color.storageId}"))
+                    }
+                }
                 TextButton(enabled = canEdit, onClick = { showSnippets = true }) { Text("Insert saved snippet") }
                 Text("Attachments", style = MaterialTheme.typography.titleSmall)
                 note.attachments.forEach { attachment ->
@@ -510,6 +529,22 @@ internal fun NovaNotesDraft(
             },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun noteCardColors(note: NovaNote): Pair<Color, Color> {
+    val theme = MaterialTheme.colorScheme
+    val dark = theme.surface.luminance() < 0.5f
+    return when (note.color) {
+        NovaNoteColor.DEFAULT -> if (note.pinned) theme.primaryContainer to theme.onPrimaryContainer
+            else theme.secondaryContainer to theme.onSecondaryContainer
+        NovaNoteColor.BLUE -> if (dark) Color(0xFF123B54) to Color(0xFFE1F3FF)
+            else Color(0xFFD6EDFF) to Color(0xFF102C42)
+        NovaNoteColor.GREEN -> if (dark) Color(0xFF203F32) to Color(0xFFDBF7E4)
+            else Color(0xFFDCEFD9) to Color(0xFF163828)
+        NovaNoteColor.AMBER -> if (dark) Color(0xFF513811) to Color(0xFFFFEECD)
+            else Color(0xFFFFE8BE) to Color(0xFF482B08)
     }
 }
 

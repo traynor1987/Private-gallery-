@@ -1,0 +1,115 @@
+package uk.co.traynor.privategallery.core.home2
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import java.io.File
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.home2.NovaNote
+import uk.co.traynor.privategallery.home2.NovaNotesDraft
+import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+
+class NovaNotesPresentation107Test {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private class SpaceFixture(base: Context) : AutoCloseable {
+        private val root = File(base.cacheDir, "notes-107-${UUID.randomUUID()}")
+        val context = object : ContextWrapper(base) {
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "no-backup").apply { mkdirs() }
+            override fun getCacheDir() = File(root, "cache").apply { mkdirs() }
+        }
+        private val key = ByteArray(32) { 27 }
+        private val identity = Any()
+        private val gate = Any()
+        val access = EvidenceAccess.primary(context, identity, { identity }, { true }, { key.copyOf() }, gate)
+        override fun close() { access.close(); key.fill(0); root.deleteRecursively() }
+    }
+
+    @Test fun notesPalettePersistsEncryptedDraftAndRejectsStaleColourRevision() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val library = NovaNotesLibrary(space)
+                val original = NovaNote("legacy-note", "Legacy note", "Private synthetic body")
+                val saved = checkNotNull(library.save(library.read(), listOf(original)))
+                assertEquals(NovaNoteColor.DEFAULT, library.read().notes.single().color)
+                val draft = checkNotNull(library.writeDraft(library.readDraft(), original,
+                    original.copy(color = NovaNoteColor.GREEN)))
+                assertNotNull(library.save(saved, listOf(original.copy(color = NovaNoteColor.BLUE))))
+                assertNull(library.finishDraft(draft, false))
+                assertEquals(NovaNoteColor.BLUE, library.read().notes.single().color)
+                assertEquals(NovaNoteColor.GREEN, library.readDraft().note?.color)
+            }
+            SpaceContext(f.context, f.access).use { space ->
+                val library = NovaNotesLibrary(space)
+                val recovered = library.readDraft()
+                assertEquals(NovaNoteColor.GREEN, recovered.note?.color)
+                val result = checkNotNull(library.finishDraft(recovered, delete = false, copyId = "colour-copy"))
+                assertEquals(setOf(NovaNoteColor.BLUE, NovaNoteColor.GREEN), result.notes.map { it.color }.toSet())
+                assertNull(library.readDraft().note)
+                assertEquals(result.notes, library.read().notes)
+            }
+        }
+    }
+
+    @Test fun noteColourBackupSchemaAcceptsOnlyKnownIdsAndLegacyOmission() {
+        fun portable(color: String?): Map<String, Any> {
+            val note = JSONObject().put("id", "synthetic-note").put("title", "Synthetic")
+                .put("body", "Test").put("pinned", false)
+            if (color != null) note.put("color", color)
+            val payload = JSONObject().put("notes", JSONArray().put(note)).toString()
+            return mapOf("library" to JSONObject().put("revision", 1).put("json", payload).toString())
+        }
+        for (color in NovaNoteColor.entries.map { it.storageId } + listOf(null)) {
+            NovaCoreAppBackup.validate(NovaCoreApp.NOTES.namespace, portable(color), "primary")
+            NovaCoreAppBackup.validate(NovaCoreApp.NOTES.namespace, portable(color), "hidden")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NovaCoreAppBackup.validate(NovaCoreApp.NOTES.namespace, portable("arbitrary-color"), "primary")
+        }
+    }
+
+    @Test fun listGridAndPaletteNeverSurfaceProtectedNotebookContents() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val library = NovaNotesLibrary(space)
+                val visible = NovaNote("visible-note", "Visible synthetic note", "Ordinary", pinned = true)
+                val secret = NovaNote("protected-note", "Protected synthetic title", "Private", notebook = "Locked")
+                val saved = checkNotNull(library.save(library.read(), listOf(visible, secret)))
+                assertNotNull(library.setNotebookProtected(saved, "Locked", true))
+                compose.setContent { MaterialTheme { Box(Modifier.fillMaxSize()) { NovaNotesDraft(space, onBack = {}) } } }
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Visible synthetic note").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("notes-grid-view").assertIsSelected()
+                compose.onNodeWithTag("notes-library-grid").assertExists()
+                compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
+                compose.onNodeWithTag("notes-list-view").performClick().assertIsSelected()
+                compose.onNodeWithTag("notes-library-list").assertExists()
+                compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
+                compose.onNodeWithText("Visible synthetic note").performClick()
+                compose.onNodeWithTag("note-color-blue").performScrollTo().performClick().assertIsSelected()
+                compose.waitUntil(5_000) { library.readDraft().note?.color == NovaNoteColor.BLUE }
+                compose.onNodeWithText("Save note").performScrollTo().performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithText("Visible synthetic note").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("notes-list-view").assertIsSelected()
+                compose.onNodeWithTag("notes-grid-view").performClick().assertIsSelected()
+                compose.onNodeWithTag("notes-library-grid").assertExists()
+                compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
+                assertEquals(NovaNoteColor.BLUE, library.read().notes.find { it.id == visible.id }?.color)
+            }
+        }
+    }
+}

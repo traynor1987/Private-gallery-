@@ -74,6 +74,19 @@ internal class NovaCoreAppDocuments(space: SpaceContext, app: NovaCoreApp) {
     }
 }
 
+/** Stable encrypted-note palette IDs; unknown restored values fail closed. */
+internal enum class NovaNoteColor(val storageId: String, val label: String) {
+    DEFAULT("default", "Theme"),
+    BLUE("blue", "Blue"),
+    GREEN("green", "Green"),
+    AMBER("amber", "Amber");
+
+    companion object {
+        fun fromStorage(value: String): NovaNoteColor =
+            requireNotNull(entries.firstOrNull { it.storageId == value })
+    }
+}
+
 internal data class NovaNoteAttachment(val id: String, val name: String, val mime: String, val content: String) {
     fun readBytes(): ByteArray {
         require(id.isNotBlank() && id.length <= 80 && name.isNotBlank() && name.length <= 160)
@@ -204,13 +217,14 @@ internal object NovaCoreAppBackup {
     }
 
     private fun note(value: JSONObject) {
-        keys(value, "id", "title", "body", "pinned", "notebook", "tags", "attachments")
+        keys(value, "id", "title", "body", "pinned", "notebook", "tags", "attachments", "color")
         id(value)
         text(value, "title", 200)
         text(value, "body", 32_000)
         flag(value, "pinned")
         optional(value, "notebook") { text(value, "notebook", 120) }
         optional(value, "tags") { text(value, "tags", 200) }
+        optional(value, "color") { NovaNoteColor.fromStorage(text(value, "color", 16)) }
         optional(value, "attachments") {
             records(value.getJSONArray("attachments"), NovaNoteAttachment.MAX_COUNT) { NovaNoteAttachment.decode(it) }
         }
