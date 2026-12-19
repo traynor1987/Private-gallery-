@@ -1,0 +1,46 @@
+name: NovaOS 107 public tokenizer BPE lineage evidence
+on:
+  push:
+    branches: [diagnostic/novaos107-photo-tokenizer-lineage-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-photo-tokenizer-lineage-once
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-photo-tokenizer-lineage-once' &&
+          github.run_attempt == '1' && github.event.before == '75e84d0496bd28e7d8d239f827940ec31efdaf5e' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact metadata-only source
+        id: guard
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "75e84d0496bd28e7d8d239f827940ec31efdaf5e"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/novaos107-photo-tokenizer-lineage.yml' 'scripts/photointelligence/compare_tokenizer_lineage.py' | sort)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Compare pinned tokenizer vocabulary and merges without retaining text assets
+        run: |
+          mkdir -p tokenizer-lineage-evidence
+          python3 'scripts/photointelligence/compare_tokenizer_lineage.py' tokenizer-lineage-evidence/comparison.json 'https://raw.githubusercontent.com/openai/CLIP/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6/clip/bpe_simple_vocab_16e6.txt.gz'
+          printf 'source=%s\nrun=%s\nrelease_admitted=false\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > tokenizer-lineage-evidence/provenance.txt
+      - name: Preserve comparison counts and digests only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-photo-tokenizer-lineage-attempt-1
+          path: tokenizer-lineage-evidence/
+          retention-days: 14
+          if-no-files-found: error
