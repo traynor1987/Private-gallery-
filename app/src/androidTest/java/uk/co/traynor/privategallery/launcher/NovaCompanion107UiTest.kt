@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,14 +45,14 @@ class NovaCompanion107UiTest {
         compose.runOnIdle { foreground.value = true }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("Ask Nova").performClick()
+        compose.onNodeWithText("Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("New reminder").performClick()
+        compose.onNodeWithText("New reminder").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("Reminders & today").performClick()
+        compose.onNodeWithText("Reminders & today").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("Held messages").performClick()
+        compose.onNodeWithText("Held messages").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.NEW_REMINDER, CompanionPolicy.Destination.BRIEFING,
                 CompanionPolicy.Destination.HELD), routes)
