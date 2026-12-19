@@ -49,7 +49,8 @@
     "Full candidate notice set and attribution assembled, pending independent native-component and distribution review",
     "Independent distribution review and explicit approved manifest",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
-    "Exact packaged release byte and notice verification"
+    "Exact packaged release byte and notice verification",
+    "Native source candidate inventory and supplemental notices collected; exact per-ABI linkage, historical pthreadpool license, Eigen MPL source availability and release notice-allowlist update remain unresolved"
   ],
   "candidate_notice_digests": {
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
@@ -71,6 +72,29 @@
       "artifact_sha256": "f3e891be2576ffea34173d1efba146382d4c5bd86548a0f64cda76e0184e7495",
       "aar_standalone_license_or_notice_entries": 0,
       "android_media_revision_test": "failed old checked-exception gate; successor independent verification pending"
+    },
+    "native_source_review": {
+      "status": "pending",
+      "inventory": "docs/novaos107/photo-model-attribution-review/native-source-inventory.json",
+      "review_notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
+      "source_build_vcpkg_baseline": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+      "exact_binary_linkage_attested": false,
+      "supplemental_notices_status": "review-only, not included in approved asset allowlist",
+      "corrected_android_transfer_evidence": {
+        "run_id": "50541321911",
+        "source_commit": "78e72fde7648775b3567220d6682452e4052c834",
+        "artifact_id": 17330674984,
+        "artifact_sha256": "59feee4582324136e9ccdc98348b9dea0c3a0f0da961a38c0f415f2619691c0f",
+        "aar_and_apk_library_digests_equal": true,
+        "standalone_aar_license_notice_entries": 0,
+        "arm64_runtime_verified": false,
+        "libraries": {
+          "arm64-v8a/libonnxruntime.so": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e",
+          "arm64-v8a/libonnxruntime4j_jni.so": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758",
+          "x86_64/libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9",
+          "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
+        }
+      }
     }
   },
   "metadata_evidence": {
@@ -121,5 +145,30 @@
     "export_observed_upstream_canonical_tables_equal": true,
     "scope": "BPE tables only; not model checkpoint provenance or release approval"
   },
-  "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/"
+  "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/",
+  "model_checkpoint_pointer_review": {
+    "status": "pending",
+    "notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
+    "tinyclip": {
+      "observed_pytorch_revision": "74d7c575bc5e76cc4c4830bf461518c5c130f474",
+      "observed_pytorch_sha256": "45d832b8c61a631df7b739fecd3fe895a92e57e3a3f318ede459ee0ca6e9c565",
+      "safetensors_pr_revision": "78ba87575a35049b13759cca5756ca2c7683daa9",
+      "safetensors_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "safetensors_merged_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "exact_export_checkpoint_attested": false,
+      "immutable_license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE"
+    },
+    "marqo": {
+      "source_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "source_safetensors_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "previous_source_safetensors_sha256": "97e913495d9ee41d6fe302e97ebdb16ea323d02287f87c97fcfc58f5f1a7b767",
+      "source_revision_declared_by_export": true,
+      "source_weights_independently_verified": false
+    },
+    "timm": {
+      "observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "observed_safetensors_sha256": "71e1fde304f87907d1956f576b6400c182581a7fb76d0ec9349115672212e49b",
+      "exact_finetune_base_attested": false
+    }
+  }
 }
