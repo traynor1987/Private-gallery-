@@ -444,8 +444,8 @@ private fun CalendarEditFields(value: CalendarEdit, enabled: Boolean, onEdit: (C
     CoreWorkspaceDateField(value.date, "Date", enabled, onChange = { onEdit(value.copy(date = it)) })
     FilterChip(value.allDay, { onEdit(value.copy(allDay = !value.allDay)) }, { Text("All day") }, enabled = enabled)
     if (!value.allDay) {
-        OutlinedTextField(value.time, { onEdit(value.copy(time = it.take(5))) },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Start time (HH:MM)") }, singleLine = true, enabled = enabled)
+        CoreWorkspaceTimeField(value.time, "Start time (HH:MM)", enabled,
+            onChange = { onEdit(value.copy(time = it)) }, maxLength = 5)
         OutlinedTextField(value.zone, { onEdit(value.copy(zone = it.take(100))) },
             modifier = Modifier.fillMaxWidth(), label = { Text("Time zone (e.g. Europe/London)") },
             singleLine = true, enabled = enabled)
