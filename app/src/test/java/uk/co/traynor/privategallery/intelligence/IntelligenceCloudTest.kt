@@ -249,4 +249,69 @@ class IntelligenceCloudTest {
         assertTrue(text.length <= ASSISTANT_QUESTION_LIMIT)
     }
 
+    @Test fun oneLedgerIdRejectsChangedApprovedContextButAllowsExactRetry() {
+        val question = IntelligenceQuestion("What happened?")
+        val choice = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection-a", "connection-a")
+        var checks = 0
+        val submitted = mutableListOf<Pair<String, String>>()
+        val client = IntelligenceCloud(get = { checks++; status().http() }, post = { _, bytes, authorise ->
+            authorise()
+            val payload = JSONObject(bytes.decodeToString())
+            submitted += payload.getString("request_id") to payload.getString("message")
+            if (submitted.size == 1) throw IOException("Lost response")
+            BrainResponse(409, byteArrayOf())
+        })
+        val approved = "Fictional quote A\nOwner question: What happened?"
+        fun submit(text: String) = IntelligenceRequest(question, choice.provider, choice)
+            .execute({ configuration }, { true }, client, approvedText = text)
+        assertFalse(submit(approved).cloud)
+        assertFalse(submit(approved.replace("quote A", "quote B")).cloud)
+        assertEquals(1, checks)
+        assertEquals(listOf(question.id to approved), submitted)
+        assertEquals(CloudFailure.ALREADY_RESERVED.userMessage, submit(approved).answer)
+        assertEquals(2, checks)
+        assertEquals(listOf(question.id to approved, question.id to approved), submitted)
+    }
+
+    @Test fun contradictoryProviderChoiceRefusesBeforeCredentialReadOrNetwork() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(IntelligenceQuestion("Fictional"), AssistantProvider.NOVA_BRAIN, choice)
+        var reads = 0
+        var requests = 0
+        val client = IntelligenceCloud(
+            get = { requests++; status().http() },
+            post = { _, _, _ -> requests++; BrainResponse(409, byteArrayOf()) },
+            gatewayHealth = { requests++; JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+        )
+        assertFalse(request.execute({ reads++; configuration }, { true }, client).cloud)
+        assertEquals(0, reads)
+        assertEquals(0, requests)
+    }
+
+    @Test fun choiceLessRetryCannotCrossProviderOnSameOrigin() {
+        val question = IntelligenceQuestion("Fictional")
+        var statusReads = 0
+        var posts = 0
+        var healthReads = 0
+        val client = IntelligenceCloud(
+            get = {
+                statusReads++
+                status().put("cloud_teacher", JSONObject().put("manual_only", true)
+                    .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).http()
+            },
+            post = { _, _, check -> check(); posts++; throw IOException("Lost response") },
+            gatewayHealth = {
+                healthReads++
+                JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http()
+            },
+        )
+        assertFalse(IntelligenceRequest(question).execute({ configuration }, { true }, client).cloud)
+        assertFalse(IntelligenceRequest(question, AssistantProvider.OPENAI_GATEWAY)
+            .execute({ configuration }, { true }, client).cloud)
+        assertEquals(1, statusReads)
+        assertEquals(1, posts)
+        assertEquals(0, healthReads)
+    }
+
 }
+
