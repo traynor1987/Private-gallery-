@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Stage only local, already verified model/notice inputs. Never downloads.
+The canonical admission file is version-controlled; pending status fails closed.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import tempfile
+
+MODEL_PINS = {
+    "semantic-uint8.onnx": (24281512, 24281512, "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a"),
+    "sensitive.onnx": (6661897, 6661897, "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"),
+    "tokenizer.json": (1, 5000000, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
+}
+NOTICE_NAMES = frozenset({"TinyCLIP-MIT.txt", "CLIP-tokenizer-MIT.txt",
+                         "Marqo-Apache-2.0.txt", "Model-Provenance.txt",
+                         "ONNXRuntime-ThirdPartyNotices.txt"})
+
+
+def valid_sha(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def admission_pins(admission):
+    if admission.get("schema") != 1 or admission.get("status") != "approved":
+        raise ValueError("Photo model distribution admission is not approved")
+    approval = admission.get("approval")
+    if not isinstance(approval, dict) or not all(isinstance(approval.get(k), str) and approval[k].strip()
+                                                    for k in ("reviewer", "review_receipt", "source_commit")):
+        raise ValueError("Missing exact distribution review receipt")
+    sources = admission.get("model_sources")
+    if not isinstance(sources, dict) or set(sources) != {"semantic", "sensitive", "tokenizer"}:
+        raise ValueError("Invalid source manifest")
+    if (sources["semantic"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
+        sources["semantic"].get("license")!="MIT" or
+        sources["tokenizer"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
+        sources["sensitive"].get("revision")!="8a2d1b7d93d38688c6f9a38767c16acd7de4280b" or
+        sources["sensitive"].get("upstream_revision")!="0c26ec22111b83f106d72a55f611ec35962bcb65" or
+        sources["sensitive"].get("license")!="Apache-2.0"):
+        raise ValueError("Model revision or redistribution licence mismatch")
+    for source in sources.values():
+        asset = source.get("asset")
+        if asset not in MODEL_PINS or source.get("sha256") != MODEL_PINS[asset][2]:
+            raise ValueError("Model source admission does not match verified bytes")
+    if {s["asset"] for s in sources.values()} != set(MODEL_PINS):
+        raise ValueError("Incomplete model source manifest")
+    notices = admission.get("required_notices")
+    if not isinstance(notices, dict) or set(notices) != NOTICE_NAMES or not all(valid_sha(x) for x in notices.values()):
+        raise ValueError("Every distribution notice needs an approved digest")
+    return {**MODEL_PINS, **{"licenses/" + name: (1, 5_000_000, digest)
+                            for name, digest in notices.items()}}
+
+
+def copy_verified(source, destination, pin):
+    lo, hi, expected = pin
+    # Open the actual file once; no hash/second-open race. Parent paths may not be symlinks.
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(source, flags)
+    with os.fdopen(fd, "rb") as src:
+        meta = os.fstat(src.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not lo <= meta.st_size <= hi:
+            raise ValueError("Invalid input type or size: " + source.name)
+        digest = hashlib.sha256()
+        count = 0
+        with destination.open("xb") as target:
+            while True:
+                data = src.read(65536)
+                if not data:
+                    break
+                count += len(data)
+                if count > hi:
+                    raise ValueError("Input exceeded bound")
+                digest.update(data)
+                target.write(data)
+        if not lo <= count <= hi or digest.hexdigest() != expected:
+            raise ValueError("Input digest/size mismatch: " + source.name)
+
+
+def stage(source, destination, pins):
+    source, destination = Path(source), Path(destination)
+    if source.is_symlink() or not source.is_dir() or destination.exists() or destination.is_symlink():
+        raise ValueError("Use a real input directory and new output directory")
+    model_dir = source / "photointelligence"
+    notice_dir = model_dir / "licenses"
+    if model_dir.is_symlink() or not model_dir.is_dir() or notice_dir.is_symlink() or not notice_dir.is_dir():
+        raise ValueError("Model and notice directories must be real")
+    if not destination.parent.is_dir() or destination.parent.is_symlink():
+        raise ValueError("Output parent must be a real directory")
+    # Destination is unique, caller-controlled, and unpublished until all checks pass.
+    temp = Path(tempfile.mkdtemp(prefix=".nova-photo-stage-", dir=destination.parent))
+    try:
+        out = temp / "photointelligence"
+        (out / "licenses").mkdir(parents=True)
+        for rel, pin in pins.items():
+            copy_verified(model_dir / rel, out / rel, pin)
+        # mkdir is an atomic no-clobber reservation; never replace an existing path.
+        destination.mkdir(mode=0o700)
+        try:
+            os.rename(out, destination/"photointelligence")
+        except BaseException:
+            destination.rmdir()
+            raise
+    finally:
+        if temp.exists():
+            shutil.rmtree(temp)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("local_verified_input", type=Path)
+    parser.add_argument("new_assets_output", type=Path)
+    args = parser.parse_args()
+    manifest = Path(__file__).resolve().parents[2] / "docs/novaos107/photo-model-release-admission.json"
+    pins = admission_pins(json.loads(manifest.read_text(encoding="utf-8")))
+    stage(args.local_verified_input, args.new_assets_output, pins)
+    print("Approved local model assets staged; no signing or publication performed")
+
+
+if __name__ == "__main__":
+    main()

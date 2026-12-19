@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "status": "pending",
+  "model_sources": {
+    "semantic": {
+      "license": "MIT",
+      "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+      "export": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "asset": "semantic-uint8.onnx",
+      "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+      "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE"
+    },
+    "sensitive": {
+      "license": "Apache-2.0",
+      "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+      "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
+      "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+      "asset": "sensitive.onnx",
+      "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"
+    },
+    "tokenizer": {
+      "asset": "tokenizer.json",
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"
+    }
+  },
+  "required_notices": {
+    "TinyCLIP-MIT.txt": null,
+    "CLIP-tokenizer-MIT.txt": null,
+    "Marqo-Apache-2.0.txt": null,
+    "Model-Provenance.txt": null,
+    "ONNXRuntime-ThirdPartyNotices.txt": null
+  },
+  "approval": null,
+  "verified_diagnostics": [
+    "50527603663",
+    "50533760247"
+  ],
+  "pending": [
+    "Exact immutable upstream/exporter file inventory, inherited tokenizer copyright and notices",
+    "Full model and native-runtime license text and attribution/change notices with exact SHA-256",
+    "Independent distribution review and explicit approved manifest",
+    "Physical Fold ARM64 runtime and owner photo review accuracy",
+    "Exact packaged release byte and notice verification"
+  ]
+}
