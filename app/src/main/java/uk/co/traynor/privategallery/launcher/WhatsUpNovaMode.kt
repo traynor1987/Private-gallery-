@@ -470,12 +470,53 @@ private fun NovaCapturedDatePicker(from: LocalDate?, to: LocalDate?,
 private fun Sequence<GuardianInboxRow>.takeLastForAnalysis(): Set<String> =
     toList().takeLast(100).mapTo(linkedSetOf()) { it.id }
 
+/** Only an exact, fresh read of every authorized source can reopen a historical analysis. */
+internal fun novaEvidenceStillAuthorized(
+    expected: Map<String, String>, current: Map<String, String>, allowed: Boolean,
+): Boolean = allowed && expected.isNotEmpty() && expected == current
+
 @Composable
-internal fun WhatsUpNovaReply(turn: NovaPrivateTurn) {
+internal fun WhatsUpNovaReply(
+    turn: NovaPrivateTurn,
+    sourceAccessKey: Any?,
+    prepareSources: suspend (Set<String>) -> Map<String, String>,
+    canUseSources: () -> Boolean,
+) {
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val freshPrepare by rememberUpdatedState(prepareSources)
+    val freshAllowed by rememberUpdatedState(canUseSources)
+    // Changing reader identity, archive metadata or explicit reveal immediately
+    // resets local visibility, before the asynchronous archive read completes.
+    var verified by remember(turn, sourceAccessKey) { mutableStateOf(!turn.analysis) }
+    var showSources by remember(turn, sourceAccessKey) { mutableStateOf(false) }
+
+    suspend fun revalidate(): Boolean {
+        if (!freshAllowed()) return false
+        return try {
+            val current = freshPrepare(turn.evidence.keys)
+            novaEvidenceStillAuthorized(turn.evidence, current, freshAllowed())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    LaunchedEffect(turn, sourceAccessKey) {
+        if (turn.analysis) verified = revalidate()
+    }
+
     Surface(shape = RoundedCornerShape(18.dp), color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-reply")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (turn.analysis && (!verified || !freshAllowed())) {
+                // Even the generated answer can repeat sensitive source phrases.
+                // Hide the entire previous turn, including the question, on denial.
+                Text("Previous analysis is hidden until its sources are available.",
+                    style = MaterialTheme.typography.bodySmall)
+                return@Column
+            }
             Text("You → Nova", style = MaterialTheme.typography.labelMedium)
             Text(turn.question, style = MaterialTheme.typography.bodySmall)
             Text(if (turn.onDevice) "On-device wording review" else turn.providerChoice?.provider?.title ?: "Nova · cloud", style = MaterialTheme.typography.titleSmall)
@@ -495,8 +536,18 @@ internal fun WhatsUpNovaReply(turn: NovaPrivateTurn) {
                 } else Text("Insufficient evidence for a rating.", style = MaterialTheme.typography.bodySmall)
                 Text("Advisory on the quoted messages. This cannot diagnose a person.",
                     style = MaterialTheme.typography.bodySmall)
-                var showSources by remember(turn) { mutableStateOf(false) }
-                TextButton(onClick = { showSources = !showSources }) {
+                TextButton(onClick = {
+                    if (showSources) showSources = false
+                    else {
+                        // Freshly read the source again on every deliberate expansion.
+                        // No cached data is rendered while the read is in progress.
+                        verified = false
+                        scope.launch {
+                            verified = revalidate()
+                            showSources = verified
+                        }
+                    }
+                }) {
                     Text(if (showSources) "Hide reviewed sources" else "Review ${turn.reviewedExcerpts.size} source excerpts")
                 }
                 if (showSources) turn.reviewedExcerpts.values.forEachIndexed { index, excerpt ->

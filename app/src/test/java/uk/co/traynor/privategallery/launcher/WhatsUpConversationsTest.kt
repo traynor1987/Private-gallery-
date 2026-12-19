@@ -51,6 +51,12 @@ class WhatsUpConversationsTest {
         assertTrue(consent.payload.contains("[E1]"))
         assertFalse(novaLocalWordingReview(consent).reply.contains("Threat"))
         assertEquals("A".repeat(480), consent.reviewedExcerpts.getValue(source.id))
+        assertTrue(novaEvidenceStillAuthorized(consent.excerpts, consent.excerpts, true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, consent.excerpts, false))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, emptyMap(), true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, mapOf(source.id to "Changed"), true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts,
+            consent.excerpts + (excluded.id to "Unapproved"), true))
     }
 
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")

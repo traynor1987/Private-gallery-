@@ -853,7 +853,10 @@ private fun WhatsUpThread(
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
                 if (nova.enabled && !concealed) nova.turns.asReversed().forEachIndexed { index, turn ->
-                    item(key = "nova-${nova.turns.size - index}") { WhatsUpNovaReply(turn) }
+                    item(key = "nova-${nova.turns.size - index}") {
+                        WhatsUpNovaReply(turn, sourceAccessKey = thread.messages to revealed?.first,
+                            prepareSources = prepareNovaExcerpts, canUseSources = canUseNova)
+                    }
                 }
                 visible.forEachIndexed { index, row ->
                     item(key = "message-${row.id}") {

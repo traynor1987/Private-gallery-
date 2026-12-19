@@ -1802,7 +1802,14 @@ class GuardianInboxActivity : ComponentActivity() {
             } else state.dismiss()
         }) { Text(if (state.enabled) "Close Nova analysis" else "Analyse with Nova") }
         if (state.enabled) {
-            state.turns.takeLast(3).forEach { WhatsUpNovaReply(it) }
+            state.turns.takeLast(3).forEach { turn ->
+                WhatsUpNovaReply(turn, sourceAccessKey = row to preview,
+                    prepareSources = { ids ->
+                        withContext(Dispatchers.IO) {
+                            currentGuardianNovaExcerpt(row, preview).filterKeys { it in ids }
+                        }
+                    }, canUseSources = { canAnalyseGuardianMessage(row, preview) })
+            }
             WhatsUpNovaComposer(state, listOf(row), concealed = false, explicitlyRevealed = row.id,
                 prepare = { ids ->
                     withContext(Dispatchers.IO) {

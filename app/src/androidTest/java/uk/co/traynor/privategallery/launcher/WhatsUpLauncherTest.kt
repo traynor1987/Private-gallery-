@@ -1119,6 +1119,12 @@ class WhatsUpLauncherTest {
                     review()
                     waitFor("On-device wording review")
                     compose.onNodeWithText("None evident").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("[E1] $body").assertDoesNotExist()
+                    compose.onNodeWithText("Review 1 source excerpts").performScrollTo().performClick()
+                    waitFor("[E1] $body")
+                    compose.onNodeWithText("[E1] $body").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Hide reviewed sources").performScrollTo().performClick()
+                    compose.onNodeWithText("[E1] $body").assertDoesNotExist()
                     if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
                         check(screenshotPreference.setAllowed(true))
                         preview("cover-local-behaviour-insights")
