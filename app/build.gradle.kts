@@ -51,6 +51,14 @@ if (approvedPhotoAssets != null) {
   check(providers.gradleProperty("novaPhotoModelDiagnostic").orNull != "true")
   verifyApprovedPhotoAssets()
 }
+// No outputs: the admission verifier must run even if all packaging tasks are
+// up-to-date or restored from a Gradle build cache.
+val verifyReleasePhotoModelAdmission = tasks.register("verifyReleasePhotoModelAdmission") {
+  group = "verification"
+  description = "Require the exact approved offline photo model and notice bytes before Build 107 packaging"
+  outputs.upToDateWhen { false }
+  doLast { verifyApprovedPhotoAssets() }
+}
 
 android {
   namespace = "uk.co.traynor.privategallery"
@@ -70,7 +78,7 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
-  approvedPhotoAssets?.let { sourceSets.named("main") { assets.srcDir(it) } }
+  approvedPhotoAssets?.let { approvedRoot -> sourceSets.named("main") { assets.srcDir(approvedRoot) } }
   // Opt-in debug-only photo model smoke assets; never fetched by the app or release.
   if (providers.gradleProperty("novaPhotoModelDiagnostic").orNull == "true") {
     check(!providers.gradleProperty("novaosTestEditionJourney").isPresent)
@@ -137,8 +145,11 @@ android {
     }
   }
   tasks.configureEach {
-    if (novaosVersionCode >= 107 && name in setOf("mergeReleaseAssets","packageRelease","bundleRelease",
-        "mergeRehearsalEditionAssets","packageRehearsalEdition")) {
+    if (novaosVersionCode >= 107 && name in setOf(
+        "mergeReleaseAssets","packageRelease","assembleRelease","bundleRelease","packageReleaseBundle","signReleaseBundle",
+        "mergeRehearsalEditionAssets","packageRehearsalEdition","assembleRehearsalEdition","bundleRehearsalEdition",
+        "packageRehearsalEditionBundle","signRehearsalEditionBundle")) {
+      dependsOn(verifyReleasePhotoModelAdmission)
       doFirst { verifyApprovedPhotoAssets() }
     }
     if (name.contains("release", ignoreCase = true)) {
