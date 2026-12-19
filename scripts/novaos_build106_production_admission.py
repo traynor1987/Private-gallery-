@@ -1,6 +1,7 @@
 """Authenticate the exact merged Build 106 and its owner-authorized release."""
 import argparse
 from hashlib import sha256
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -27,6 +28,10 @@ from novaos_build106_release_assets import BASELINE_SOURCE, baseline_state, requ
 
 MARKER = ".novaos-build106-production-approval"
 TEMPLATE = "docs/novaos2/release-controls/build106-production.template.yml"
+OPTION2_PATH = "docs/novaos2/release-controls/build106-ai-option2.json"
+OPTION2_SHA256 = "87f4623b20ae78f02a7e563420b19051583f51a05e6b72ec9b46f9560ab45991"
+OPTION2_SOURCE = "88fd2d80ae1ef844f070fd18cf13e729b21e51f2"
+OPTION2_STATUS = "DEFERRED_OWNER_ACCEPTED_FUNCTIONAL_ACCEPTANCE"
 REHEARSAL_HEAD = "f8ea05fac160e3060f0f09800aae381cb7197c6e"
 REHEARSAL = ArtifactPin(REHEARSAL_RUN, 1, 155646067794, REHEARSAL_ARTIFACT_ID, REHEARSAL_SHA256)
 REHEARSAL_JOB = "Build 106 receipt-only populated rehearsal"
@@ -150,6 +155,37 @@ def verify_ai_evidence(raw, source, before, read_blob):
             evidence["providers"]["openai_worker"]["receipt_blob"], "Provider receipts must be independent")
     return sha256(raw).hexdigest()
 
+def verify_option2(raw, source, before):
+    """Only the exact reviewed Build 106 exception; no generic waiver or synthetic PASS."""
+    require(source == OPTION2_SOURCE and sha256(raw).hexdigest() == OPTION2_SHA256,
+            "Option 2 is restricted to the exact reviewed Build 106 evidence")
+    record = parse(raw)
+    require(type(record["schema"]) is int and record["schema"] == 2
+            and record["source"] == source
+            and timestamp(record["recorded_at"], "Option 2 record") < before,
+            "Option 2 record must predate the independent production audit")
+    return OPTION2_SHA256
+
+
+def production_ai(raw, source, before, read_blob):
+    """Return evidence digest and truthful audit status; keep the full gate intact."""
+    evidence = parse(raw)
+    if type(evidence.get("schema")) is int and evidence["schema"] == 2:
+        return verify_option2(raw, source, before), OPTION2_STATUS
+    return verify_ai_evidence(raw, source, before, read_blob), "PASS"
+
+
+def production_audit_checks(ai_status):
+    checks = dict.fromkeys(AUDIT_CHECKS, "PASS")
+    checks["production_ai_connectivity"] = ai_status
+    return checks
+
+
+def staged_option2(repo, head, source):
+    raw = git(repo, "show", f"{head}:{OPTION2_PATH}")
+    return verify_option2(raw, source, datetime.now(timezone.utc))
+
+
 def verify_current_custody(custody, policy, merged_at, completed):
     from novaos_build104_admission import REPOSITORY_SIGNER_NAMES, object_fields, ruleset_revision
     from novaos_build100_admission import REPO_ID
@@ -178,9 +214,10 @@ def staging(repo, env=os.environ):
     verify_product(api, repo, old, BASELINE_SOURCE)
     baseline_state(api)
     require_unused_tag(api)
+    option2 = staged_option2(repo, "HEAD", old["source"])
     return {"source": old["source"], "tree": old["tree"], "security_evidence_sha256": SECURITY_SHA256,
             "witness": witness, "activation_policy_sha256": digest, "production_authority": False,
-            "merge": "PENDING", "production_ai": "PENDING"}
+            "merge": "PENDING", "production_ai": OPTION2_STATUS, "ai_evidence_sha256": option2}
 
 def approval(repo, head):
     lineage = git(repo, "rev-list", "--parents", "-n", "1", head).decode().split()
@@ -213,14 +250,17 @@ def hosted(repo, env=os.environ, *, publication=False):
     raw = audit_bytes(api, record["review_blob"])
     report = parse(raw)
     ai_raw = audit_bytes(api, report.get("ai_evidence_blob"))
-    intent["ai_evidence_sha256"] = verify_ai_evidence(ai_raw, intent["source"],
+    intent["ai_evidence_sha256"], ai_status = production_ai(ai_raw, intent["source"],
         timestamp(report.get("completed_at"), "production audit"), lambda blob: audit_bytes(api, blob))
+    if ai_status == OPTION2_STATUS:
+        require(git(repo, "show", f"{record['parent']}:{OPTION2_PATH}") == ai_raw,
+                "Owner audit must bind the exact reviewed Option 2 record in activated controls")
     require(report.keys() == {"schema", "verdict", "performed_read_only", "completed_at", "intent",
                              "activation_policy_sha256", "checks", "findings", "ai_evidence_blob", "out_of_band_custody"}
             and type(report["schema"]) is int and report["schema"] == 1 and report["verdict"] == "PASS"
             and report["performed_read_only"] is True and report["intent"] == intent
             and report["activation_policy_sha256"] == policy_digest
-            and report["checks"] == dict.fromkeys(AUDIT_CHECKS, "PASS")
+            and report["checks"] == production_audit_checks(ai_status)
             and isinstance(report["findings"], list) and report["findings"]
             and all(isinstance(x, str) and x.strip() for x in report["findings"])
             and timestamp(report["completed_at"], "production audit") < timestamp(run["created_at"], "owner authorization"),
@@ -256,7 +296,8 @@ def preflight(repo, env=os.environ):
     check_single_push(api, run, run["workflow_id"])
     intent, _, policy_digest = readiness(api, repo, env["GH_TOKEN"], head, head, allow_unmerged=True)
     require_unused_tag(api)
-    return {"intent": intent, "activation_policy_sha256": policy_digest, "production_authority": False, "production_ai": "PENDING"}
+    return {"intent": intent, "activation_policy_sha256": policy_digest, "production_authority": False,
+            "production_ai": OPTION2_STATUS, "ai_evidence_sha256": staged_option2(repo, head, OPTION2_SOURCE)}
 
 
 def main():

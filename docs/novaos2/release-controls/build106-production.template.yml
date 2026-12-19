@@ -1,4 +1,4 @@
-# Inactive until separately authorized activation; requires exact owner merge and independent live AI evidence.
+# Inactive until separately authorized activation; requires exact owner merge and independently reviewed AI evidence or the exact owner-bound Option 2 deferral.
 name: NovaOS Build 106 production release
 on:
   push:

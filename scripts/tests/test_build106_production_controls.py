@@ -13,7 +13,8 @@ from novaos_build106_production_receipt import (
     REHEARSAL_ARTIFACT_ID, REHEARSAL_SHA256, SECURITY_SHA256,
     verify_production_authority, verify_production_receipt,
 )
-from novaos_build106_production_admission import verify_ai_evidence
+from novaos_build106_production_admission import (verify_ai_evidence, production_ai, production_audit_checks,
+    OPTION2_PATH, OPTION2_SHA256, OPTION2_STATUS, AUDIT_CHECKS)
 from novaos_build106_rehearsal_receipt import verify_rehearsal_receipt
 from prepare_novaos_build106_rehearsal_fixture import CANDIDATE, CANDIDATE_TREE
 
@@ -89,6 +90,29 @@ class ProductionControls(unittest.TestCase):
         receipt["signing_inputs"]["unsigned_apk_sha256"] = "d"*64
         with self.assertRaises(ValueError):
             verify_production_receipt(receipt, authority)
+
+    def test_owner_bound_option2_is_exact_and_never_a_pass(self):
+        raw = (Path(__file__).resolve().parents[2] / OPTION2_PATH).read_bytes()
+        before = datetime(2026,12,19,7,0,tzinfo=timezone.utc)
+        self.assertEqual(production_ai(raw, CANDIDATE, before, {}.__getitem__),
+                         (OPTION2_SHA256, OPTION2_STATUS))
+        checks = production_audit_checks(OPTION2_STATUS)
+        self.assertEqual(checks["production_ai_connectivity"], OPTION2_STATUS)
+        self.assertEqual({k for k,v in checks.items() if v == "PASS"},
+                         AUDIT_CHECKS - {"production_ai_connectivity"})
+        self.assertEqual(production_audit_checks("PASS"), dict.fromkeys(AUDIT_CHECKS, "PASS"))
+        for bad, source, time in [(raw+b" ", CANDIDATE, before), (raw, "a"*40, before),
+            (raw, CANDIDATE, datetime(2026,12,19,6,0,tzinfo=timezone.utc))]:
+            with self.assertRaises(ValueError):
+                production_ai(bad, source, time, {}.__getitem__)
+        record = json.loads(raw)
+        for field in record:
+            changed = copy.deepcopy(record)
+            changed[field] = None
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                production_ai(json.dumps(changed).encode(), CANDIDATE, before, {}.__getitem__)
+        ev, blobs = ai()
+        self.assertEqual(production_ai(json.dumps(ev).encode(), CANDIDATE, before, blobs.__getitem__)[1], "PASS")
 
     def test_ai_full_gate_and_rejections(self):
         before = datetime(2026,12,19,5,0,tzinfo=timezone.utc)
