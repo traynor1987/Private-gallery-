@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -42,32 +41,50 @@ class NovaCompanion107UiTest {
         }
         val bubble = compose.onNodeWithTag("nova-companion-bubble")
         bubble.performTouchInput {
-            swipe(Offset(width * .05f, height * .5f), Offset(width * .95f, height * .5f), durationMillis = 250)
+            down(Offset(width * .05f, height * .5f))
+            repeat(5) { moveBy(Offset(width * .18f, 0f)) }
+            up()
         }
         compose.runOnIdle { assertEquals(emptyList<Boolean>(), swaps) }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         bubble.performTouchInput {
-            swipe(Offset(width * .95f, height * .5f), Offset(width * .05f, height * .5f), durationMillis = 250)
+            down(Offset(width * .95f, height * .5f))
+            repeat(5) { moveBy(Offset(-width * .18f, 0f)) }
+            up()
         }
         compose.runOnIdle { assertEquals(listOf(true), swaps) }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
-        bubble.performClick()
+        bubble.performTouchInput {
+            down(Offset(width * .5f, height * .5f))
+            up()
+        }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
         bubble.performTouchInput {
-            swipe(Offset(width * .05f, height * .5f), Offset(width * .95f, height * .5f), durationMillis = 250)
+            down(Offset(width * .05f, height * .5f))
+            repeat(5) { moveBy(Offset(width * .18f, 0f)) }
+            up()
         }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(listOf(true, false), swaps)
             assertEquals(emptyList<CompanionPolicy.Destination>(), routes)
         }
-        bubble.performClick()
+        bubble.performTouchInput {
+            down(Offset(width * .5f, height * .5f))
+            up()
+        }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+        compose.onNodeWithText("Move to other side").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(true, false, true), swaps)
+            assertEquals(emptyList<CompanionPolicy.Destination>(), routes)
+        }
     }
 
     @Test fun defaultsOffAndPermissionLossDestroysExpandedState() {
         val optedIn = mutableStateOf(false)
         val foreground = mutableStateOf(true)
+        val startSide = mutableStateOf(false)
         val routes = mutableListOf<CompanionPolicy.Destination>()
         fun gate() = CompanionPolicy.State(optedIn.value, true, true, true, true,
             true, true, foreground.value)
@@ -78,6 +95,10 @@ class NovaCompanion107UiTest {
                     NovaCompanion(
                         canNavigate = { CompanionPolicy.canNavigate(gate(), it) },
                         onDestination = { routes.add(it) },
+                        onStartSide = startSide.value,
+                        onMoveSide = {
+                            if (CompanionPolicy.canShow(gate())) startSide.value = !startSide.value
+                        },
                     )
                 }
             }
@@ -85,7 +106,10 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-bubble").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-setting").performClick()
         compose.onNodeWithTag("nova-companion-character", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithTag("nova-companion-bubble").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("nova-companion-bubble").assertIsDisplayed().performTouchInput {
+            down(Offset(width * .5f, height * .5f))
+            up()
+        }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
         compose.runOnIdle { foreground.value = false }
         compose.onNodeWithTag("nova-companion-bubble").assertDoesNotExist()
@@ -102,6 +126,7 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("Held messages").performScrollTo().performClick()
         compose.runOnIdle {
+            assertEquals(false, startSide.value)
             assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.NEW_REMINDER, CompanionPolicy.Destination.BRIEFING,
                 CompanionPolicy.Destination.HELD), routes)
         }
