@@ -15,3 +15,8 @@ Required: frozen upstream/export file inventories, full MIT and Apache licence n
 4. Inspect the resulting unsigned APK for all model bytes and licence notices, CPU ABI, absence of debug-only parity files and 16KB native alignment. Physical Fold ARM64 smoke and user-reviewed accuracy still mandatory before certification and owner approval.
 
 Host staging fixtures (3 tests): pending refusal, verified copy and no overwrite, wrong digest and symlink refusal. All passed locally. No actual model distribution or release packaging executed.
+
+## Additional exact receipt recovery
+Android artifact 17328433411 contains native-static.json; resolved ONNX Runtime 1.22.0 AAR SHA-256 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2, tokenizer exact length 3,642,073. The separate runtime MIT licence and third-party notices are now mandatory; candidate digests from immutable upstream text reads are recorded but not admitted. The candidate Marqo upstream chain also includes the Apache-2.0 timm ViT model fine-tuned by Marqo, originating from Google ViT and Ross Wightman's PyTorch port. Exact HF metadata inventory is still being recovered.
+
+Metadata-only run 50537692356 PASS, artifact 17330210075 ZIP digest d474159881b916c47b5f07c0d281cb780b05cdf2b38e5dd360ded34d85219ce4. The five exact HF inventories and cards confirm MIT/Apache-2.0 labels with no separate LICENSE/NOTICE files. Exact card digests are recorded in the pending admission. TinyCLIP export identifies wkcn but not an immutable upstream weights revision, so observed upstream commit is not claimed as conversion proof. Final independent review remains necessary. The release verifier also checks resolved ORT AAR digest against the Android diagnostic.
