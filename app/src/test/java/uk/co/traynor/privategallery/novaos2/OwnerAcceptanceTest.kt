@@ -6,15 +6,56 @@ import org.junit.Test
 
 class OwnerAcceptanceTest {
     @Test fun originalIndicesStayBoundToExactOwnerChecks() {
-        assertEquals(listOf("Main WhatsApp capture" ,"Notification fingerprint unlock" ,"AI provider selector" ,"Nova Brain production connectivity" ,"Behaviour Insights" ,"Nova Lens" ,"Health Connect" ,"Storage Intelligence" ,"Swipe-down destination" ,"Home icon placement" ,"YouTube Music widget" ,"Sanctuary early exit" ,"Sanctuary restricted-app blocking" ,"Sanctuary automatic expiry" ,"Desktop activation and cover/inner insets" ,"Desktop icon movement" ,"Desktop exit and Home restoration" ,"Launcher app search" ,"Trusted-contact history" ,"Duplicate conversations" ,"Notification routing and trusted previews" ,"Default Conversations view" ,"What’s Up Nova Mode" ,"Individual message selection" ,"Screenshot protection" ,"App Usage" ,"Fold layout transition" ,"Shared Fold layout movement" ,"Driving Mode landscape" ,"Working Mode dashboard" ,"Daily briefing" ,"Intelligence Insights" ,"Private briefing tab restoration" ,"Nova Calendar" ,"Visible Android Calendar events" ,"Nova Tasks" ,"Nova Notes" ,"Nova Files" ,"Contacts" ,"Clipboard" ,"Share Hub" ,"Health & Mind" ,"Health feature inventory" ,"Themes Studio" ,"Utility resume from Recents" ,"Explicit Home launch and app reopen" ,"Android back from Calendar" ,"Internal back and scroll restoration" ,"Launcher settings appearance" ,"Independent Fold layouts"), ownerAcceptanceChecks.take(50).map { it.title })
+        assertEquals(listOf("Main WhatsApp capture" ,"Notification fingerprint unlock" ,"AI provider selector" ,"Nova Brain production connectivity" ,"Behaviour Insights" ,"Nova Lens" ,"Health Connect" ,"Storage Intelligence" ,"Swipe-down destination" ,"Home icon placement" ,"YouTube Music widget" ,"Sanctuary early exit" ,"Sanctuary restricted-app blocking" ,"Sanctuary automatic expiry" ,"Desktop activation and cover/inner insets" ,"Desktop icon movement" ,"Desktop exit and Home restoration" ,"Launcher app search" ,"Trusted-contact history" ,"Duplicate conversations" ,"Notification routing and trusted previews" ,"Default Conversations view" ,"What’s Up Nova Mode" ,"Individual message selection" ,"Screenshot protection" ,"App Usage" ,"Fold layout transition" ,"Shared Fold layout movement" ,"Driving Mode landscape" ,"Working Mode dashboard" ,"Daily briefing" ,"Intelligence Insights" ,"Private briefing tab restoration" ,"Nova Calendar" ,"Visible Android Calendar events" ,"Nova Tasks" ,"Nova Notes" ,"Nova Files" ,"Contacts" ,"Clipboard" ,"Share Hub" ,"Health & Mind" ,"Health feature inventory" ,"Themes Studio" ,"Utility resume from Recents" ,"Explicit Home launch and app reopen" ,"Android back from Calendar" ,"Internal back and scroll restoration" ,"Launcher settings appearance" ,"Independent Fold layouts" ,"Encrypted backup progress and verified receipt" ,"In-app updater download, verification and Android handover"), ownerAcceptanceChecks.take(52).map { it.title })
         assertEquals(ownerAcceptanceChecks.indices.toList(), ownerAcceptanceChecks.map { it.index })
         assertEquals(OwnerTestCategory.entries.toSet(), ownerAcceptanceChecks.map { it.category }.toSet())
     }
 
     @Test fun filteredViewNeverChangesPersistedIndices() {
-        val messaging = ownerAcceptanceChecks.filter { it.category == OwnerTestCategory.MESSAGING }
+        val messaging = ownerAcceptanceChecks.take(52).filter { it.category == OwnerTestCategory.MESSAGING }
         assertEquals(listOf(0, 18, 19, 20, 21, 22, 23), messaging.map { it.index })
         assertEquals("Main WhatsApp capture", ownerAcceptanceChecks[messaging.first().index].title)
+    }
+
+    @Test fun build107ChecksAppendStableIdsAndDefaultToUntested() {
+        val additions = listOf(
+            "Wave E offline model loading and sensitive photo detection",
+            "Wave E semantic photo search and result relevance",
+            "Wave E bulk selection, review and false-positive correction",
+            "Device Gallery to Primary Vault encrypted transfer and verified original removal",
+            "Device Gallery to Hidden Vault encrypted transfer with independent authentication",
+            "Primary to Hidden Vault encrypted transfer and source/destination integrity",
+            "Interrupted transfer, rollback and original recovery without data loss",
+            "Encrypted photo index and offline-only operation; no hidden-space disclosure",
+            "Companion floating assistant visibility and explicit enable/disable",
+            "Companion opt-in overlay and permission revocation",
+            "Companion reminder creation, persistent notification and completion",
+            "Guardian incoming-message local assessment and Nova-only summary/tag visibility",
+            "Guardian adaptive cooldown recommendation, approval and expiration",
+            "Sanctuary selective app/notification controls and explicit owner override",
+            "AI provider choice, consent scope and no unapproved cloud request",
+            "What’s Up direct message selection, date-range picker and omitted-source handling",
+            "What’s Up exact approved excerpts, follow-up and stale-source denial",
+            "What’s Up bottom provider navigation and account separation",
+            "Nova Lens hold gesture, always-on controls and overlay permission revocation",
+            "Launcher cached icons and responsive Home/app return",
+            "Driving Mode direct app launch and no false lock while stationary",
+            "Driving Mode category navigation and Fold landscape layout",
+            "Nova Notification Centre screenshot policy and private preview protection",
+            "Nova Notification Centre unread badges, acknowledgement and provider routing",
+        )
+        val newChecks = ownerAcceptanceChecks.drop(52)
+        assertEquals(additions, newChecks.map { it.title })
+        assertEquals((52 until 52 + additions.size).toList(), newChecks.map { it.index })
+        val report = JSONObject(ownerReportJson(107, emptyMap())).getJSONArray("checks")
+        newChecks.forEach { check ->
+            val row = report.getJSONObject(check.index)
+            assertEquals("owner-${check.index + 1}", row.getString("id"))
+            assertEquals("UNTESTED", row.getString("result"))
+            assertEquals(check.category.name, row.getString("category"))
+        }
+        assertEquals(mapOf(51 to OwnerResult.PASS, 52 to OwnerResult.FAIL),
+            ownerResultUpdate(mapOf(51 to OwnerResult.PASS), 52, OwnerResult.FAIL))
     }
 
     @Test fun resetUntestedRemovesOnlyTheSelectedSavedOutcome() {
