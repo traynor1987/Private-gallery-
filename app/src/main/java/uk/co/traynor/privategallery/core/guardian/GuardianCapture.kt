@@ -77,7 +77,10 @@ internal object GuardianCapture {
         if (isDiscoveringContacts()) found.update { (listOf(contact) + it.filterNot { row -> row.key == contact.key }).take(20) }
     }
 
-    fun invalidatePending() { generation.incrementAndGet() }
+    fun invalidatePending() {
+        generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
+    }
 
     fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
@@ -91,10 +94,11 @@ internal object GuardianCapture {
         prefs(context).edit().putBoolean("hold_uncertain_unlisted", enabled).apply()
     }
 
-    private fun includesMain(context: Context) = prefs(context).getBoolean("include_main_whatsapp", false)
+    internal fun includesMain(context: Context) = prefs(context).getBoolean("include_main_whatsapp", false)
 
     fun setEnabled(context: Context, enabled: Boolean, includeMain: Boolean = false) {
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             check(!enabled || GuardianNotificationListener.hasAccess(app))
             val settings = prefs(app).edit().putBoolean("enabled", enabled)
@@ -113,6 +117,7 @@ internal object GuardianCapture {
     fun setFriendsCapture(context: Context, enabled: Boolean) {
         val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             val settings = prefs(app).edit()
             if (enabled) {
@@ -130,6 +135,7 @@ internal object GuardianCapture {
     ) {
         val phonePackage = if (source == GuardianNotificationSource.PHONE_MESSAGES && enabled) defaultPhonePackage(context) else null
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             check(canChange() && (!enabled || isEnabled(app) && GuardianNotificationListener.hasAccess(app)))
             val settings = prefs(app).edit()
@@ -159,11 +165,13 @@ internal object GuardianCapture {
     fun setRetention(context: Context, days: Int) {
         require(days in GuardianRetention89.choices)
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ -> check(prefs(app).edit().putInt("retention", days).commit()) }
     }
 
     fun clear(context: Context) {
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, store ->
             store.clearInboxPreservingTraining(guardianInboxClock(app))
             uk.co.traynor.privategallery.launcher.GuardianSafeNotifications.cancel(app)
@@ -248,6 +256,12 @@ internal object GuardianCapture {
                 if (captured != null && (captured.added > 0 || captured.allDurable)) {
                     // Classification may fail independently. A durable row remains Awaiting Analysis.
                     runCatching { store.assessCaptured(event, days, now, classifyWithoutExamples = true) }
+                    if (captured.allDurable && !captured.partial && captured.added > 0) {
+                        runCatching { store.considerWhatsUpPause(event, captured.addedIds, days) {
+                            generation.get() == expected && isEnabled(app) &&
+                                GuardianNotificationListener.hasAccess(app) && includesMain(app)
+                        } }
+                    }
                 }
                 if (captured?.allDurable == true && onDurable != null && generation.get() == expected) {
                     val rows = runCatching { store.notificationRows(event, days, now) }.getOrDefault(emptyList())

@@ -4,6 +4,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -86,12 +87,16 @@ class NovaLens107UiTest {
         val tool = compose.onNodeWithTag("launcher-app-${app.component}")
         tool.performClick()
         compose.runOnIdle { assertEquals(1, launches) }
+        val target = tool.fetchSemanticsNode().boundsInRoot
 
         hold(homeHold, 5_001L)
         touch.assertIsDisplayed()
         exitHold.assertIsDisplayed()
-        magnifyOnce(tool)
-        magnifyOnce(tool)
+        tool.assertDoesNotExist()
+        magnifyOnce(target)
+        magnifyOnce(target)
+        tool.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, launches) }
 
         hold(exitHold, 250L)
         touch.assertIsDisplayed()
@@ -165,11 +170,10 @@ class NovaLens107UiTest {
         touch.assertDoesNotExist()
     }
 
-    private fun magnifyOnce(tool: SemanticsNodeInteraction) {
+    private fun magnifyOnce(target: Rect) {
         // A repeat-mode magnification still uses the native platform window and the
         // former ordinary touch/hold threshold. The native view is dismissed on release.
         val area = touch.fetchSemanticsNode().boundsInRoot
-        val target = tool.fetchSemanticsNode().boundsInRoot
         val local = Offset(target.center.x, target.top + target.height * .38f) - area.topLeft
         touch.performTouchInput {
             down(local)

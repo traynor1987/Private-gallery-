@@ -42,6 +42,15 @@ public final class AdaptiveGuardianAutomationConsentTest {
         grant = AdaptiveGuardianAutomationConsent.arm(MAIN, 42, 60, ELAPSED, 2, true, true, true);
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+2, true, true, true));
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED, true, true, true));
+        var inApp = AdaptiveGuardianAutomationConsent.arm(
+            AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_MAIN_ROWS_ONLY, 42, 60, ELAPSED, 3000, true, true, true);
+        require(AdaptiveGuardianAutomationConsent.claim(inApp,
+            row("a", "MAIN_WHATSAPP", 42, threat, false, false, NOW), ELAPSED+1, true, true, true));
+        require(AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", "MAIN_WHATSAPP", 42));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", "DUAL_MESSENGER", 43));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", null, 42));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", "MAIN_WHATSAPP", 43));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.facebook.orca", "MAIN_WHATSAPP", 42));
         grant=arm();
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, false, true, true));
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, true, true, true));

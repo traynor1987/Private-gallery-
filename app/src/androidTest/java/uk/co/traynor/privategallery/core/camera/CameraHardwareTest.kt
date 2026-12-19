@@ -21,7 +21,7 @@ class CameraHardwareTest {
     @get:Rule val compose=createComposeRule()
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val base=instrumentation.targetContext
-    private fun runCapture(hidden:Boolean,video:Boolean,black:Boolean,audio:Boolean,interrupt:Boolean=false,expire:Boolean=false) {
+    private fun runCapture(hidden:Boolean,video:Boolean,black:Boolean,audio:Boolean,interrupt:Boolean=false,expire:Boolean=false,crop:PhotoCrop=PhotoCrop.ORIGINAL) {
         android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("pm grant ${base.packageName} android.permission.CAMERA")).use {it.readBytes()}
         if(audio)android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("pm grant ${base.packageName} android.permission.RECORD_AUDIO")).use {it.readBytes()}
         val root=File(base.cacheDir,"camera-hardware-${UUID.randomUUID()}").apply {mkdirs()}
@@ -38,7 +38,7 @@ class CameraHardwareTest {
             val preview=remember {PreviewView(local)}
             controller=remember {VaultCameraController(context,access)}
             if(!black)AndroidView(factory={preview})
-            LaunchedEffect(Unit){assertTrue(controller.enter());controller.bind(owner,if(black)null else preview,video,false,Quality.HD)}
+            LaunchedEffect(Unit){assertTrue(controller.enter());controller.bind(owner,if(black)null else preview,video,false,Quality.HD,crop)}
         }
         try {
             compose.waitUntil(30_000){controller.bound}
@@ -53,7 +53,11 @@ class CameraHardwareTest {
                 controller.setDisplayRotation(android.view.Surface.ROTATION_0)
                 controller.input(!video,audio)
                 assertTrue("Mismatched capture type must not create a ticket", access.journal.entries().isEmpty())
-                controller.input(video,audio)
+                if(crop!=PhotoCrop.ORIGINAL){
+                    controller.input(false,audio)
+                    assertTrue("Stale original-mode input must be rejected",access.journal.entries().isEmpty())
+                    controller.photoInput(crop,false,audio)
+                }else controller.input(video,audio)
             }
             if(video) {
                 compose.waitUntil(15_000){controller.recordingNow}
@@ -77,6 +81,17 @@ class CameraHardwareTest {
                 val preview=access.recentPreview()
                 assertNotNull("Authenticated capture should have a recent preview",preview)
                 preview?.recycle()
+                if(crop!=PhotoCrop.ORIGINAL) {
+                    val bytes=if(hidden)uk.co.traynor.privategallery.core.hidden.HiddenRepository(context,session).read(item.id)
+                        else uk.co.traynor.privategallery.core.vault.AndroidVaultRepository(context,ByteArray(32){2}).readForViewing(item)
+                    try {
+                        val bounds=android.graphics.BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                        assertTrue(bounds.outWidth>0&&bounds.outHeight>0)
+                        val actual=maxOf(bounds.outWidth,bounds.outHeight).toDouble()/minOf(bounds.outWidth,bounds.outHeight)
+                        assertEquals(crop.width(true).toDouble()/crop.height(true),actual,0.02)
+                    } finally {bytes.fill(0)}
+                }
                 if(video) {
                     val bytes=if(hidden)uk.co.traynor.privategallery.core.hidden.HiddenRepository(context,session).read(item.id)
                         else uk.co.traynor.privategallery.core.vault.AndroidVaultRepository(context,ByteArray(32){2}).readForViewing(item)
@@ -94,6 +109,8 @@ class CameraHardwareTest {
     @Test fun primaryBlackSilentVideo()=runCapture(false,true,true,false)
     @Test fun hiddenAuthorityExpiryStopsRecording()=runCapture(true,true,true,false,true,true)
     @Test fun primaryNormalPhoto()=runCapture(false,false,false,false)
+    @Test fun primarySquareJpeg()=runCapture(false,false,false,false,crop=PhotoCrop.SQUARE)
+    @Test fun hiddenWideJpeg()=runCapture(true,false,false,false,crop=PhotoCrop.WIDE)
     @Test fun hiddenBlackPhoto()=runCapture(true,false,true,false)
     @Test fun primaryNormalVideoWithAudio()=runCapture(false,true,false,true)
     @Test fun hiddenBlackSilentVideoBeyondTenSeconds()=runCapture(true,true,true,false)

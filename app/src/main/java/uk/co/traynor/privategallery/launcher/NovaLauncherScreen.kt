@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -676,14 +677,14 @@ private fun LauncherRuntime(
                 LauncherSurface.HOME -> key(isInner, homeGeneration, guardianOptions.showPage, intelligence != null) {
                     LauncherHome(
                         state, layout, wide, currentPage, appsByComponent, decisions, actions, launcherProtected,
-                        onPage = updatePage, onDrawer = ::openDrawer,
-                        onSettings = { surface = LauncherSurface.SETTINGS },
+                        onPage = updatePage, onDrawer = { search -> if (!lensRepeat) openDrawer(search) },
+                        onSettings = { if (!lensRepeat) surface = LauncherSurface.SETTINGS },
                         onControlCentre = if (showSystems && NovaSystemId.CONTROL in availableSystems) {
-                            { openSystems(NovaSystemId.CONTROL); Unit }
+                            { if (!lensRepeat) openSystems(NovaSystemId.CONTROL); Unit }
                         } else null,
-                        onEdit = ::openHomeEditor,
-                        onItem = { open(it) },
-                        onFolder = { item, slot -> open(item, slot, isInner) },
+                        onEdit = { if (!lensRepeat) openHomeEditor() },
+                        onItem = { if (!lensRepeat) open(it) },
+                        onFolder = { item, slot -> if (!lensRepeat) open(item, slot, isInner) },
                         gestures = gestures,
                         dragPageRequest = dragPageRequest.takeIf { activeDrag != null },
                         librarySelected = librarySelected,
@@ -718,6 +719,7 @@ private fun LauncherRuntime(
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
                         onCompanionPagerGate = { companionPagerGate = it },
+                        normalControlsPaused = lensRepeat && lensArmed,
                         showLensHold = repeatLensAllowed && !lensArmed,
                         onLensHold = {
                             if (!lensArmed && repeatLensLiveEligible()) {
@@ -1109,6 +1111,7 @@ internal fun LauncherHome(
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
     onControlCentre: (() -> Unit)? = null,
     onCompanionPagerGate: ((() -> Boolean)?) -> Unit = {},
+    normalControlsPaused: Boolean = false,
     showLensHold: Boolean = false,
     onLensHold: () -> Unit = {},
     lensHoldAllowed: () -> Boolean = { false },
@@ -1178,7 +1181,10 @@ internal fun LauncherHome(
     val editLayout by rememberUpdatedState(onEdit)
     fun visible(item: LauncherItem) = item.visibleOnHome(isAppVisible, showHomeRecents, showSuggestions)
 
-    BoxWithConstraints(Modifier.fillMaxSize().testTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")
+        .then(if (normalControlsPaused) Modifier.clearAndSetSemantics {
+            contentDescription = "Home controls paused while Nova Lens is active"
+        } else Modifier)) {
         val compact = maxHeight < 530.dp
         val homeWidth = maxWidth.value
         val homeHeight = maxHeight.value
@@ -1210,7 +1216,7 @@ internal fun LauncherHome(
                             else -> "home-${it - firstHome}"
                         }
                     },
-                    userScrollEnabled = gestures.drag == null,
+                    userScrollEnabled = gestures.drag == null && !normalControlsPaused,
                 ) { page ->
                     if (page == intelligenceIndex) {
                         intelligencePage?.invoke(atIntelligence)

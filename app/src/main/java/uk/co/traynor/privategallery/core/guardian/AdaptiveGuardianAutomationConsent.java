@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class AdaptiveGuardianAutomationConsent {
     private AdaptiveGuardianAutomationConsent() {}
     private static final long MAX_ARM_WINDOW = 4L * 60L * 60L * 1000L;
-    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY }
+    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY, WHATS_UP_MAIN_ROWS_ONLY }
     private enum State { ARMED, CLAIMED, RETIRED }
 
     public static final class Grant {
@@ -39,7 +39,7 @@ public final class AdaptiveGuardianAutomationConsent {
      */
     public static Grant arm(Scope scope, long verifiedProfile, int maxMinutes, long now, long windowMillis,
             boolean explicitlyConfirmed, boolean authorized, boolean exactScopeSupported) {
-        int ceiling = scope == Scope.MAIN_WHATSAPP_ONLY ? 60 : 120;
+        int ceiling = scope == Scope.ADAPTIVE_SANCTUARY ? 120 : 60;
         if (scope == null || verifiedProfile < 0 || maxMinutes < 1 || maxMinutes > ceiling ||
                 now < 0 || windowMillis < 1 || windowMillis > MAX_ARM_WINDOW ||
                 now > Long.MAX_VALUE - windowMillis || !explicitlyConfirmed || !authorized || !exactScopeSupported)
@@ -91,6 +91,12 @@ public final class AdaptiveGuardianAutomationConsent {
         }
     }
 
+    /** A pause on the verified personal Main account never projects onto Friends/Dual profiles. */
+    public static boolean isVerifiedMainRow(long profile, String app, String account, long rowProfile) {
+        return profile >= 0 && profile == rowProfile && "com.whatsapp".equals(app) &&
+                "MAIN_WHATSAPP".equals(account);
+    }
+
     private static boolean fresh(Grant grant, long now) {
         return now >= grant.armedAt && now < grant.expiresAt;
     }
@@ -101,6 +107,8 @@ public final class AdaptiveGuardianAutomationConsent {
         return switch (grant.scope) {
             case MAIN_WHATSAPP_ONLY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP;
+            case WHATS_UP_MAIN_ROWS_ONLY -> recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP ||
+                    recommendation.scope() == AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;
             case ADAPTIVE_SANCTUARY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;
         };

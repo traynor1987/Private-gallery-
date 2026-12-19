@@ -25,6 +25,7 @@ internal data class GuardianAdaptiveSettings(val enabled: Boolean = false, val m
 
         fun save(context: Context, value: GuardianAdaptiveSettings): Boolean = runCatching {
             if (value.maximumMinutes !in allowedMaximums) return false
+            if (read(context) != value) GuardianWhatsUpPause.revoke()
             preferences(context).edit().putBoolean(ENABLED, value.enabled)
                 .putInt(MAXIMUM, value.maximumMinutes).commit()
         }.getOrDefault(false)
@@ -34,7 +35,13 @@ internal data class GuardianAdaptiveSettings(val enabled: Boolean = false, val m
 /** Existing durable encrypted local assessment is the only evidence; no message body is requested. */
 internal fun GuardianInboxRow.adaptiveRecommendation(
     settings: GuardianAdaptiveSettings, novaEnabled: Boolean, verifiedMainProfile: Long, now: Long,
-): AdaptiveGuardianPolicy.Recommendation? {
+): AdaptiveGuardianPolicy.Recommendation? =
+    AdaptiveGuardianPolicy.recommend(adaptiveInput(settings, novaEnabled, verifiedMainProfile, now))
+
+/** Return typed metadata only, never the incoming message body. */
+internal fun GuardianInboxRow.adaptiveInput(
+    settings: GuardianAdaptiveSettings, novaEnabled: Boolean, verifiedMainProfile: Long, now: Long,
+): AdaptiveGuardianPolicy.Input? {
     val key = conversation ?: return null
     val account = captureAccount ?: return null
     // Only assessed, exact local history version. Older or uncertain assessments never escalate.
@@ -49,13 +56,13 @@ internal fun GuardianInboxRow.adaptiveRecommendation(
         assessment == GuardianAssessment.UPSETTING -> AdaptiveGuardianPolicy.Assessment.CAUTION
         else -> AdaptiveGuardianPolicy.Assessment.LOW_CONCERN
     }
-    return AdaptiveGuardianPolicy.recommend(AdaptiveGuardianPolicy.Input(
+    return AdaptiveGuardianPolicy.Input(
         AdaptiveGuardianPolicy.Source(id, key.app, account, key.profile, key.conversation),
         current, novaEnabled, settings.enabled, partialCapture != false,
         // What's Up read marks only clear local unread badges; they are not Guardian review.
         reviewed || ownerLabel != null,
         time, arrivedAt, now, verifiedMainProfile, settings.maximumMinutes,
-    ))
+    )
 }
 
 internal fun adaptiveGuardianMainProfile(context: Context): Long = runCatching {

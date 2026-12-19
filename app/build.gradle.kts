@@ -7,6 +7,59 @@ val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").ma
 val novaosVersionCode = 106
 val novaosVersionName = "2.5.0"
 
+// Build-supplied, independently admitted assets only. Never fetch model bytes in
+// Gradle or on a device, and never allow the debug-only diagnostic route into a
+// release asset source set.
+val approvedPhotoAssets = providers.gradleProperty("novaPhotoModelApprovedAssets").orNull?.let { file(it) }
+fun verifyApprovedPhotoAssets() {
+  val root = checkNotNull(approvedPhotoAssets) { "Build 107 requires approved offline photo assets" }
+  check(!java.nio.file.Files.isSymbolicLink(root.toPath()) && root.isDirectory)
+  check(root.list()?.toSet() == setOf("photointelligence"))
+  val models = root.resolve("photointelligence")
+  val licenses = models.resolve("licenses")
+  check(!java.nio.file.Files.isSymbolicLink(models.toPath()) && models.isDirectory)
+  check(!java.nio.file.Files.isSymbolicLink(licenses.toPath()) && licenses.isDirectory)
+  val admission = groovy.json.JsonSlurper().parse(rootProject.file("docs/novaos107/photo-model-release-admission.json")) as Map<*, *>
+  check(admission["schema"] == 1 && admission["status"] == "approved") { "Model redistribution review is still pending" }
+  val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
+  check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
+  val noticeNames = setOf("TinyCLIP-MIT.txt", "CLIP-tokenizer-MIT.txt", "Marqo-Apache-2.0.txt",
+      "Model-Provenance.txt", "ONNXRuntime-ThirdPartyNotices.txt")
+  val notices = admission["required_notices"] as? Map<*, *> ?: error("Missing exact notice digests")
+  check(notices.keys == noticeNames && licenses.list()?.toSet() == noticeNames)
+  check(models.list()?.toSet() == setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json","licenses"))
+  fun verify(file: java.io.File, minimum: Long, maximum: Long, expected: String) {
+    check(expected.matches(Regex("[0-9a-f]{64}")) && file.isFile && !java.nio.file.Files.isSymbolicLink(file.toPath()))
+    check(file.length() in minimum..maximum)
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+      val buffer = ByteArray(65536)
+      var n = input.read(buffer)
+      while (n >= 0) {
+        digest.update(buffer, 0, n)
+        n = input.read(buffer)
+      }
+    }
+    check(java.util.HexFormat.of().formatHex(digest.digest()) == expected) { "Photo asset digest mismatch" }
+  }
+  verify(models.resolve("semantic-uint8.onnx"),24281512,24281512,"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a")
+  verify(models.resolve("sensitive.onnx"),6661897,6661897,"20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d")
+  verify(models.resolve("tokenizer.json"),1,5000000,"6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35")
+  for (name in noticeNames) verify(licenses.resolve(name),1,5000000,notices[name] as? String ?: error("Unapproved notice"))
+}
+if (approvedPhotoAssets != null) {
+  check(providers.gradleProperty("novaPhotoModelDiagnostic").orNull != "true")
+  verifyApprovedPhotoAssets()
+}
+// No outputs: the admission verifier must run even if all packaging tasks are
+// up-to-date or restored from a Gradle build cache.
+val verifyReleasePhotoModelAdmission = tasks.register("verifyReleasePhotoModelAdmission") {
+  group = "verification"
+  description = "Require the exact approved offline photo model and notice bytes before Build 107 packaging"
+  outputs.upToDateWhen { false }
+  doLast { verifyApprovedPhotoAssets() }
+}
+
 android {
   namespace = "uk.co.traynor.privategallery"
   compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -25,6 +78,7 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
+  approvedPhotoAssets?.let { approvedRoot -> sourceSets.named("main") { assets.srcDir(approvedRoot) } }
   // Opt-in debug-only photo model smoke assets; never fetched by the app or release.
   if (providers.gradleProperty("novaPhotoModelDiagnostic").orNull == "true") {
     check(!providers.gradleProperty("novaosTestEditionJourney").isPresent)
@@ -91,6 +145,13 @@ android {
     }
   }
   tasks.configureEach {
+    if (novaosVersionCode >= 107 && name in setOf(
+        "mergeReleaseAssets","packageRelease","assembleRelease","bundleRelease","packageReleaseBundle","signReleaseBundle",
+        "mergeRehearsalEditionAssets","packageRehearsalEdition","assembleRehearsalEdition","bundleRehearsalEdition",
+        "packageRehearsalEditionBundle","signRehearsalEditionBundle")) {
+      dependsOn(verifyReleasePhotoModelAdmission)
+      doFirst { verifyApprovedPhotoAssets() }
+    }
     if (name.contains("release", ignoreCase = true)) {
       doFirst {
         check(releaseSigningConfigured) {

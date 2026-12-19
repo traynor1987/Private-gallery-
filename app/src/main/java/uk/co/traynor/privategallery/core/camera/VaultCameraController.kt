@@ -35,6 +35,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     private var exposureGeneration=0L
     private var startedAt=0L
     private var boundVideo=false
+    var boundPhotoCrop by mutableStateOf(PhotoCrop.ORIGINAL);private set
     private var authorityMonitor: Job?=null
     var entered by mutableStateOf(false);private set
     fun enter():Boolean {
@@ -117,7 +118,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     var jpegQuality=95
     var haptics=false
     val busy get()=recordingNow||saving
-    fun bind(owner:LifecycleOwner,preview:PreviewView?,isVideo:Boolean,front:Boolean,quality:Quality) {
+    fun bind(owner:LifecycleOwner,preview:PreviewView?,isVideo:Boolean,front:Boolean,quality:Quality,crop:PhotoCrop=PhotoCrop.ORIGINAL) {
         if(revoked||busy||!entered||!access.allowed())return
         bound=false;clearExposure()
         val generation=++bindingGeneration
@@ -138,7 +139,9 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                 camera!!.cameraInfo.zoomState.value?.let {minZoomRatio=it.minZoomRatio;maxZoomRatio=it.maxZoomRatio}
                 supportedVideoQualities=QualitySelector.getSupportedQualities(camera!!.cameraInfo)
                 readExposure(camera!!,preview!=null)
-                hasFlash=camera!!.cameraInfo.hasFlashUnit();flash=false;zoom=0f;boundVideo=isVideo;bound=true;status="Ready"
+                hasFlash=camera!!.cameraInfo.hasFlashUnit();flash=false;zoom=0f;boundVideo=isVideo
+                boundPhotoCrop=if(!isVideo&&preview!=null)crop else PhotoCrop.ORIGINAL
+                bound=true;status="Ready"
             }.onFailure {bound=false;clearExposure();status="Camera unavailable. Check permission or choose the other camera."}
         },executor)
     }
@@ -179,7 +182,26 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     }
     fun changeZoom(value:Float){if(!revoked&&bound&&access.allowed()){zoom=value.coerceIn(0f,1f);camera?.cameraControl?.setLinearZoom(zoom)}}
     fun toggleFlash(){if(!busy&&!revoked&&hasFlash&&access.allowed()){flash=!flash;photo?.flashMode=if(flash)ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF; if(video!=null)camera?.cameraControl?.enableTorch(flash)}}
+    /** Selected crop is applied only to the ordinary visible photo output, never video or preview-free capture. */
+    fun photoInput(crop:PhotoCrop,landscape:Boolean,audio:Boolean) {
+        if(revoked||busy||!bound||!entered||!access.allowed()||boundVideo||previewUseCase==null||crop!=boundPhotoCrop)return
+        if(ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return
+        if(crop!=PhotoCrop.ORIGINAL) {
+            val capture=photo ?: return
+            // CameraX expresses its JPEG crop in the target-rotation coordinate frame.
+            setDisplayRotation(displayRotation)
+            if(runCatching {capture.setCropAspectRatio(android.util.Rational(crop.width(landscape),crop.height(landscape)))}.isFailure) {
+                status="Photo crop unavailable. Original was not captured."
+                return
+            }
+        }
+        captureInput(false,audio)
+    }
     fun input(isVideo:Boolean,audio:Boolean) {
+        if(!isVideo&&boundPhotoCrop!=PhotoCrop.ORIGINAL)return
+        captureInput(isVideo,audio)
+    }
+    private fun captureInput(isVideo:Boolean,audio:Boolean) {
         if(revoked||!bound||!access.allowed()||isVideo!=boundVideo)return
         if(isVideo&&recordingNow) {
             if(SystemClock.elapsedRealtime()-startedAt>=500){recordingNow=false;saving=true;status="Finalising";recording?.stop()}

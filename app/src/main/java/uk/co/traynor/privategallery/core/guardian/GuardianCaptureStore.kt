@@ -753,6 +753,19 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .map { inboxRow(it, now, days) }
         }
 
+    /** Automation is only a What's Up display pause, after an exact newly durable local capture.
+     * No archive mutation or existing Guardian hold change. */
+    internal fun considerWhatsUpPause(event: GuardianCaptureEvent, addedIds: Set<String>, days: Int,
+        mayCommit: () -> Boolean) = synchronized(lock) {
+        if (addedIds.isEmpty() || event.app != GUARDIAN_WHATSAPP || event.captureAccount != "MAIN_WHATSAPP" ||
+            event.requiresContactConsent || GuardianWhatsUpPause.current(context)?.active != false || !mayCommit()) return@synchronized
+        val now = guardianInboxClock(context)
+        val fresh = notificationRows(event, days, now).filter { it.id in addedIds }
+        for (row in fresh) {
+            if (GuardianWhatsUpPause.activate(context, row, mayCommit)) break
+        }
+    }
+
     fun captureDiagnostics(now: GuardianInboxClock): GuardianCaptureDiagnostics = synchronized(lock) {
         val rows = read().filterNot { it.optBoolean("deleted") }
         val latest = rows.maxByOrNull { it.getLong("capturedAt") }
