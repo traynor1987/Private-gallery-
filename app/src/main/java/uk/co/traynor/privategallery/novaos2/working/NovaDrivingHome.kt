@@ -49,6 +49,14 @@ import uk.co.traynor.privategallery.novaos2.working.*
 
 private enum class ParkedAction { EXIT, LOCATION, OPEN_APP, WHATS_UP }
 
+private data class DrivingCategory(val title: String, val id: String, val slots: List<WorkingShortcut>)
+
+private val drivingCategories = listOf(
+    DrivingCategory("General", "general", listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION)),
+    DrivingCategory("Domino’s", "dominos", listOf(WorkingShortcut.DOMINOS, WorkingShortcut.SHIFT_TRACKER)),
+    DrivingCategory("Gig Work", "gig", listOf(WorkingShortcut.GIG_TRACKER, WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT)),
+)
+
 private data class DisplayRoadLimit(val mph: Int, val source: String)
 
 private data class RoadExtract(val centre: WorkingRoadPoint, val until: Long, val roads: List<WorkingRoad>)
@@ -207,8 +215,9 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
     }
     fun leave(openAfterParking: LauncherApp? = null) {
         val motion = location.speed?.isMoving(SystemClock.elapsedRealtime())
-        if (saving || !host.foregroundAllowed() || motion == true ||
-            (openAfterParking != null && motion != false)) return
+        // This is the explicit exit path, never an in-mode shortcut. Unknown GPS must not
+        // strand a safely parked user in Driving Mode; known motion still rejects exit.
+        if (saving || !host.foregroundAllowed() || motion == true) return
         saving = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -221,7 +230,7 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             if (result.isFailure) message = "Could not close the shift’s driving session."
             else if (host.foregroundAllowed()) {
                 val latestMotion = location.speed?.isMoving(SystemClock.elapsedRealtime())
-                if (latestMotion != true && (openAfterParking == null || latestMotion == false)) {
+                if (latestMotion != true) {
                     onExit()
                     openAfterParking?.let(::open)
                 }
@@ -244,15 +253,19 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             app?.takeIf { !slot.isDrivingShortcut || slot.allowedInDriving(it.packageName) }
         }
     }
-    val slots = (listOf(WorkingShortcut.NAVIGATION, WorkingShortcut.AUDIO, WorkingShortcut.ROAD_INFORMATION,
-        WorkingShortcut.DOMINOS, WorkingShortcut.SHIFT_TRACKER, WorkingShortcut.GIG_TRACKER) +
-        listOf(WorkingShortcut.UBER, WorkingShortcut.DELIVEROO, WorkingShortcut.JUST_EAT))
-        .filter { !it.isDrivingShortcut || state?.shortcuts?.get(it) == null || targets[it] != null }
+    val visibleCategories = drivingCategories.map { category ->
+        category.copy(slots = category.slots.filter { !it.isDrivingShortcut || state?.shortcuts?.get(it) == null || targets[it] != null })
+    }.filter { it.slots.isNotEmpty() }
 
     val samsungInternet = host.apps.firstOrNull {
         it.profile == null && it.packageName in setOf("com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta")
     }
     val chatGpt = host.apps.firstOrNull { it.profile == null && it.packageName == "com.openai.chatgpt" }
+    val whatsUp = host.apps.firstOrNull { it.component == LauncherBuiltIn.WHATS_UP.app(context.packageName).component }
+    val parkedTargets = (drivingCategories.flatMap { it.slots }
+        .filterNot { it.isDrivingShortcut }.mapNotNull { targets[it] } +
+        listOfNotNull(whatsUp, samsungInternet, chatGpt)).distinctBy { it.component }
+
 
     NovaSurfaceBarAppearance()
     LaunchedEffect(message) {
@@ -275,7 +288,11 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             val locationActionLabel = if (requestedLocation) "Open precise location settings" else "Allow precise GPS while parked"
             val instruments: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Driving", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.DirectionsCar, null, Modifier.size(26.dp))
+                        Text("Driving", style = MaterialTheme.typography.headlineSmall)
+                    }
                     OutlinedButton({ parked(ParkedAction.EXIT) }, enabled = !moving && !saving && foreground,
                         modifier = Modifier.heightIn(min = 48.dp)) { Text("Leave Driving Mode") }
                 }
@@ -365,23 +382,25 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                     }
                 }
             }
-            val shortcuts: @Composable () -> Unit = {
-                val columns = if (landscape) 3 else if (host.wide) 6 else 3
-                slots.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { slot ->
-                            val app = targets[slot]
-                            val allowedWhileMoving = app != null &&
-                                slot.allowedInDriving(app.packageName)
-                            val available = app != null && foreground && (allowedWhileMoving || stopped)
-                            DrivingTile(slot, app, available, locked = app != null && !allowedWhileMoving && !stopped,
-                                modifier = Modifier.weight(1f), compact = compact) {
-                                if (app != null) {
-                                    if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
+            val shortcuts: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier, verticalArrangement = spacing) {
+                    visibleCategories.forEach { category ->
+                        Text(category.title, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.testTag("driving-category-${category.id}"))
+                        Row(Modifier.fillMaxWidth().then(if (overflows) Modifier else Modifier.weight(1f)),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            category.slots.forEach { slot ->
+                                val app = targets[slot]
+                                val allowedWhileMoving = app != null && slot.allowedInDriving(app.packageName)
+                                val available = app != null && foreground && (allowedWhileMoving || stopped)
+                                DrivingTile(slot, app, available, parkedOnly = app != null && !allowedWhileMoving && !stopped,
+                                    modifier = Modifier.weight(1f), compact = compact, fillHeight = !overflows) {
+                                    if (app != null) {
+                                        if (allowedWhileMoving) open(app) else parked(ParkedAction.OPEN_APP, app)
+                                    }
                                 }
                             }
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -401,15 +420,15 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     communication.forEach { (label, icon, action) ->
-                        val locked = label != "Phone" && !stopped
+                        val parkedOnly = label != "Phone" && !stopped
                         FilledTonalButton(onClick = { action?.invoke() }, enabled = action != null,
                             modifier = Modifier.weight(1f).heightIn(min = if (compact) 54.dp else 62.dp).semantics {
                                 if (label == "Phone") contentDescription = "Emergency phone"
-                                if (locked) stateDescription = "Parked only"
+                                if (parkedOnly) stateDescription = "Parked only"
                             }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Icon(if (locked) Icons.Default.Lock else icon, null, Modifier.size(16.dp))
+                                Icon(icon, null, Modifier.size(16.dp))
                                 Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium)
                             }
@@ -423,12 +442,12 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
                 if (landscape) {
                     Row(body, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(.9f), verticalArrangement = spacing) { instruments() }
-                        Column(Modifier.weight(1.25f), verticalArrangement = spacing) { shortcuts() }
+                        shortcuts(Modifier.weight(1.25f).then(if (overflows) Modifier else Modifier.fillMaxHeight()))
                     }
                 } else {
                     Column(body, verticalArrangement = spacing) {
                         instruments()
-                        shortcuts()
+                        shortcuts(Modifier.fillMaxWidth().then(if (overflows) Modifier else Modifier.weight(1f)))
                     }
                 }
                 // Measure the communication bar before the dashboard so emergency access
@@ -475,6 +494,20 @@ internal fun NovaDrivingHome(host: NovaSystemHost, onExit: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Continue only after parking safely.")
+                    if (action == ParkedAction.EXIT && parkedTargets.isNotEmpty()) {
+                        Text("Leave now and open an app. Your active shift stays saved.")
+                        Column(Modifier.heightIn(max = 210.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            parkedTargets.forEach { app ->
+                                OutlinedButton(enabled = !saving, onClick = {
+                                    parkedAction = null
+                                    leave(app)
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Text("Leave and open ${app.label}")
+                                }
+                            }
+                        }
+                    }
                     if (courier != null && stopped) {
                         Text("Leave Driving Mode to use your work apps during this stop. Your shift stays active.")
                         OutlinedButton(enabled = !saving, onClick = {
@@ -513,9 +546,10 @@ private fun DrivingTile(
     slot: WorkingShortcut,
     app: LauncherApp?,
     enabled: Boolean,
-    locked: Boolean,
+    parkedOnly: Boolean,
     modifier: Modifier,
     compact: Boolean,
+    fillHeight: Boolean,
     open: () -> Unit,
 ) {
     val label = when (slot) {
@@ -537,10 +571,11 @@ private fun DrivingTile(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.testTag("driving-shortcut-${slot.name.lowercase()}").semantics {
-            if (locked) stateDescription = "Parked only"
+            if (parkedOnly) stateDescription = "Parked only"
             else if (app == null) stateDescription = "Unavailable"
         }) {
-        Box(Modifier.heightIn(min = if (compact) 60.dp else 80.dp).padding(4.dp)) {
+        Box(Modifier.then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+            .heightIn(min = if (compact) 60.dp else 80.dp).padding(4.dp)) {
             Column(Modifier.fillMaxWidth().align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (app != null) LauncherAppIcon(app, Modifier.size(if (compact) 24.dp else 34.dp))
@@ -548,7 +583,6 @@ private fun DrivingTile(
                 Text(label, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium)
             }
-            if (locked) Icon(Icons.Default.Lock, null, Modifier.align(Alignment.TopEnd).size(14.dp))
         }
     }
 }
