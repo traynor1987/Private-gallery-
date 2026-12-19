@@ -1,0 +1,50 @@
+{
+  "scripts/archive_evidence179_routes.py": {
+    "adapted": "81abff2bd25bc53699b342a4168b1f0f2061adcefadb20b7b8c6997e5cd2fc35",
+    "original": "499fc418cfdd9c2e1baeedd9ae41ca35fcc41570667ef1295f7f0dfd405641b0"
+  },
+  "scripts/ci_emulator_storage.py": {
+    "adapted": "35b95496765918374208ae74784a5ab5c6497f5245a4de2f43b3c601c8707fb2",
+    "original": "0b3bebdf97696caa88be3f4a691b95200e9f81217d33cec5f00e47a84ee993a0"
+  },
+  "scripts/ci_onion_probe.py": {
+    "adapted": "937ddf3cee48e2bad88a711f4840d7af81d96851072f92931869df7e84e118a4",
+    "original": "8e95f2d52d14c68c95de4af5a7f417fedcae00d6c6b43e7644de9646252c06ee"
+  },
+  "scripts/cleanup_evidence179_routes.sh": {
+    "adapted": "5b3a6de266b59ef19d4a9dc59000dd886aef81ad3cfdb76acdde0cda2d688cbd",
+    "original": "e474f541f90fb36dfb72a63b011de7c430d0d85365ea0ca8afdd7ca3fe76ef24"
+  },
+  "scripts/cleanup_hidden_vpn_fixture1762.sh": {
+    "adapted": "54e17c6c70e592562f704319323e15d852c1a07e60031df72e2f51835f5f3e7d",
+    "original": "f91f70a1d3742c7abcc6b1d98fe3580bfdee4d977adb26a24e36d0dfe5360237"
+  },
+  "scripts/drain_evidence179_vpn.py": {
+    "adapted": "9ebdf564663628a8eaf90e218b3cb9be267c977eb3ec742ab33c290409e02bf2",
+    "original": "f613a6b18375b11f15817afebcdbfe56ecef89f5fbb929f9670abbb97798fd5f"
+  },
+  "scripts/novaos_security_shard_runtime.py": {
+    "adapted": "6d114bc3c4bb808e6e8ecf7f8d908ed7b46084acf3337a17380ec0051dbee83f",
+    "original": "a35aaf51334b5cbda9e3a1f0d442119c00cb17a353600d5f3d910c5b76476558"
+  },
+  "scripts/run_evidence179.sh": {
+    "adapted": "a1d6ecd6cbb226f3c4aa818cdc2993de6f0be679f91bfcb3b274c45f0287bd0e",
+    "original": "d940792826d123bab25248983fb825945a43c3fab0c0c5c8a73a4dee0a065f3c"
+  },
+  "scripts/run_hidden_space_routes.sh": {
+    "adapted": "a6a62ac2666d5c960c2b2760433674c7fc82f8b8ac5fd3068a01ed9c4aa84f3b",
+    "original": "2475dd40b65b0390488a4b16bffab46f5812f5d4f6b070b52c9ac68e92223567"
+  },
+  "scripts/run_novaos_security_connected.sh": {
+    "adapted": "b8be7abd55950114b602fb7e0e9f307dbd719575cb1a6c719a16a803a9aedce8",
+    "original": "02fe0ce96096f30ca040063b0885676ecb03dfb7253832e4e523bb958f517d4e"
+  },
+  "scripts/run_novaos_security_shard.sh": {
+    "adapted": "6c169216374e1ee2b7c8106c03302a03b6ec371a74068e20de6ae6efb9957202",
+    "original": "93041e8fa959d54b58fba3275ff331b1312fdf251ddf275e24eab903eb6c28cc"
+  },
+  "scripts/setup_hidden_vpn_fixture1762.sh": {
+    "adapted": "df9711549de75f5882996caafd623e262e16ae303a64770254ca6022c8b5ddb8",
+    "original": "aaf1b80fe744ee7a4eaf6ba5fbed7d8f2c0485075a955f1d37723131eb99a052"
+  }
+}

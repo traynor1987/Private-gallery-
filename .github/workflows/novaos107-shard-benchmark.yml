@@ -1,0 +1,180 @@
+name: NovaOS 107 isolated 16-shard benchmark
+on:
+  push:
+    branches: [diagnostic/novaos107-shard-benchmark-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-benchmark-once
+  cancel-in-progress: false
+env:
+  NOVAOS_BENCHMARK_TESTED_SOURCE: 1f9d67a69c69d468a8b7a75c2c384749bcd08113
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  preflight:
+    name: Benchmark preflight
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-shard-benchmark-once' &&
+          github.run_attempt == '1' && github.event.before == '4698c1e3075af917953f58403c8a95b851b815f8' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout historical source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1f9d67a69c69d468a8b7a75c2c384749bcd08113
+          persist-credentials: false
+      - name: Checkout diagnostic controls
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: .diagnostic
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify and materialize diagnostic harness
+        run: |
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh bootstrap
+          python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_overlay.py . apply
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh "$GITHUB_JOB"
+      - name: Download pinned historical artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py fetch "$RUNNER_TEMP/novaos107-inputs"
+      - name: Materialize exact historical APKs and diagnostic layout
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py materialize "$RUNNER_TEMP/novaos107-inputs"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-Linux-X64-36db9a8a2c37af4a5bea39a361400eb62669701e5f9aabce7af8a1e07b1af07b
+      - name: Prepare historical Android 17 toolchain
+        timeout-minutes: 38
+        run: |
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh "$GITHUB_JOB"
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Verify historical toolchain
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py toolchain "$RUNNER_TEMP/novaos107-inputs"
+
+  shard:
+    name: Benchmark shard ${{ matrix.shard }}
+    needs: preflight
+    if: ${{ needs.preflight.result == 'success' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    env:
+      NOVAOS_SECURITY_SHARD: ${{ matrix.shard }}
+      NOVAOS99_ORIGIN_RECEIPTS: 'true'
+    steps:
+      - name: Checkout historical source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1f9d67a69c69d468a8b7a75c2c384749bcd08113
+          persist-credentials: false
+      - name: Checkout diagnostic controls
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: .diagnostic
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify and materialize diagnostic harness
+        run: |
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh bootstrap
+          python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_overlay.py . apply
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh "$GITHUB_JOB"
+      - name: Download pinned historical artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py fetch "$RUNNER_TEMP/novaos107-inputs"
+      - name: Materialize exact historical APKs and diagnostic layout
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py materialize "$RUNNER_TEMP/novaos107-inputs"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-Linux-X64-36db9a8a2c37af4a5bea39a361400eb62669701e5f9aabce7af8a1e07b1af07b
+      - name: Prepare historical Android 17 toolchain
+        timeout-minutes: 38
+        run: |
+          bash .diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh "$GITHUB_JOB"
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Verify historical toolchain
+        run: python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_prepare.py toolchain "$RUNNER_TEMP/novaos107-inputs"
+      - name: Start disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run Android benchmark shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_shard.sh run_shard
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify benchmark shard results
+        run: python3 -B scripts/novaos_security_shard_runtime.py retain-shard
+      - name: Retain benchmark evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-benchmark-shard-${{ matrix.shard }}-attempt-1
+          path: benchmark-shard-evidence
+          retention-days: 14
+          if-no-files-found: error
+
+  aggregate:
+    name: Benchmark aggregate
+    needs: [preflight, shard]
+    if: ${{ needs.preflight.result == 'success' && needs.shard.result == 'success' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, ref: '${{ github.sha }}' }
+      - name: Authenticate and aggregate diagnostic receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/benchmarks/novaos107/diagnostic_collect.py
+      - name: Retain benchmark-only aggregate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-benchmark-aggregate-attempt-1
+          path: benchmark-aggregate.json
+          if-no-files-found: error
+          retention-days: 14
