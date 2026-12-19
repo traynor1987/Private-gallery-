@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -89,8 +90,8 @@ internal class PhotoDeviceScanSource(
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"${MediaStore.MediaColumns._ID} ASC")
             putInt(ContentResolver.QUERY_ARG_LIMIT,64)
         }
-        val rows=resolver.query(collection(volume),projection,args,null)?.use{c->
-            buildList {
+        val rows: List<ImageRow> = resolver.query(collection(volume),projection,args,null)?.use{c->
+            buildList<ImageRow> {
                 var last=afterId
                 while(c.moveToNext()){
                     requireAuthority()
