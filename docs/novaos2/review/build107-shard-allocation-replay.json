@@ -1,0 +1,310 @@
+{
+  "android_cases": 1452,
+  "eight": {
+    "assignments": [
+      {
+        "cases": 212,
+        "estimated_ms": 1289811,
+        "fixtures": [
+          "evidence-locker"
+        ],
+        "shard": 1,
+        "work_unit_sha256": [
+          "e3564ee7f17814c20ef2c9983f67936a8b4f354821b0d5b0d1ce36007fc70fc9",
+          "cfbb2bb05471e62809ea47c7dd85c7479b5011b0ed2d76c4751763c9ec885bee"
+        ]
+      },
+      {
+        "cases": 131,
+        "estimated_ms": 1309144,
+        "fixtures": [
+          "native-routes"
+        ],
+        "shard": 2,
+        "work_unit_sha256": [
+          "e1f304a116279729c4bc7429c9db17b86aad3b9710e0f0b9a1a32b0a24ee89bb",
+          "a1f33c82b41a795916c50c36489d9eced856408933436e3d93e0e37f6b240e1f",
+          "5ece39b1fa7b72b26b9b09d1009afd8679e59e148a2ccbe7684d40591af25920"
+        ]
+      },
+      {
+        "cases": 243,
+        "estimated_ms": 1264975,
+        "fixtures": [
+          "process-restarts"
+        ],
+        "shard": 3,
+        "work_unit_sha256": [
+          "2d05a885bdbe935520391eab894e430659cfc19e12b6e2d76feeb98b61843656",
+          "9c3690d704a3a10985acf5a6fca2528b7ffc6b3d687a9c0cc28fd0e89a5e8dee",
+          "b75f12d1aca6b7d036182be1d4e2fb9305b66de3bd716509d3e2f7b332551876",
+          "b6045b9a96303644a17d8fe4d7b4f01e6fa0853349776d4842b7727ecbb4dec6",
+          "fd3d39840108962b341840a5714da07b1604f2101072c94e193cf2ea8acace97",
+          "ab754fc99e5f7e72c25979e758b9d48f4d0a5f73e5f3b1ce51ac379e15f9d15d"
+        ]
+      },
+      {
+        "cases": 190,
+        "estimated_ms": 1371377,
+        "fixtures": [
+          "sms-role"
+        ],
+        "shard": 4,
+        "work_unit_sha256": [
+          "cf1d22600df2d4774e109279b98a63e7b8a1af2b9cc1795a17bef51cce11b046",
+          "43697cf64d00162a4ba1f648a86f4e37c3087827e9294d261939d5d7074d3442",
+          "78f66992f93191d469cc42bd9e3c6a48c32703df187abd1dda46899df9b78e35",
+          "0c48259e102bc85a1b81ef47216a32ca3943dfaa48516153788ff4f241859be7"
+        ]
+      },
+      {
+        "cases": 170,
+        "estimated_ms": 1257694,
+        "fixtures": [
+          "guardian"
+        ],
+        "shard": 5,
+        "work_unit_sha256": [
+          "a49e55e338c9abb1589580f8377cea1458be5b9fcf3e7bc857b4a4cd5d803777",
+          "fb018c5241ea716c9432492a00aabcb95fe5c9450d16e6c4941f1e1028650242",
+          "2510f503b9ee9aacbc4c85d0a3bffb7ffc18eb09ab8fd2197751f5144ecac84b",
+          "52843f7505661fdaad44880da7c3e28955174b29a6021891ad706ed9e5c51dd7",
+          "eb1a6b2070e2ad36598f308b0b7d7924a96c1d65685c664d315aa2cc329ad060",
+          "2ff21bb3efbc6188e0e15b31c8f7db32a5d18c61750770c80ce21b3826f4713b"
+        ]
+      },
+      {
+        "cases": 126,
+        "estimated_ms": 1265282,
+        "fixtures": [],
+        "shard": 6,
+        "work_unit_sha256": [
+          "f518599168baa646ad08f0492233141a605cb02b20a33d061f3095d570f47c58",
+          "db8b3caa5a9eb83b96f70ad80460a6f5e65171d3965a879cbdaac4fa1f173a79",
+          "cc2a8950db047c404fa5a8169a1b869b6f09a0ed46bd744fe1568f5ceccbb9b7",
+          "91c1c80bd59dc48de77e4969f564c7ddc9b7a9574e2b76a0065304415ffee05b",
+          "121e8478c2a9ef528da8ddb4ff2370b38a3d1466120a9fe57dc190d3cf331f56",
+          "a47b74d469b3fb071077c60267e58a583b0c5b8502c5c0387fecbd4b27251c88"
+        ]
+      },
+      {
+        "cases": 188,
+        "estimated_ms": 1260730,
+        "fixtures": [],
+        "shard": 7,
+        "work_unit_sha256": [
+          "0660fcf0ced51fe2b95fdfdb048626e0b6b5617634293b4bf484a7d2120aef0e",
+          "94275b615f55ecc4e74a8e35dedd446b22803641fa95a2b4bcaed477f28335d6",
+          "8ec1774a2788848e2d155c687782c1e659ea7c062ef1b11e4e3df9a7cbc58b35"
+        ]
+      },
+      {
+        "cases": 192,
+        "estimated_ms": 1354450,
+        "fixtures": [],
+        "shard": 8,
+        "work_unit_sha256": [
+          "83f7534c6fd49bc618d8bf358f9a7893f84eefd16d9995605835b9cdbbf5fbec",
+          "57ab49dedf2035f52239438dcac04c0d35c7e370aba754fcf0d217e72d82b0a6",
+          "8afbb03fd428b14d951496bcfd3685dda7fedc44170fe7342bad1259893d2938"
+        ]
+      }
+    ],
+    "max_estimated_ms": 1371377,
+    "total_estimated_ms": 10373463
+  },
+  "historical_plan_sha256": "f06e8f1b9441557d14393cb8823c8e6fc8cdc8ea46a98a8441ba432b4db9f93b",
+  "historical_prepare_seconds": 1011.0,
+  "historical_run": 50358989826,
+  "historical_successful_shard_job_seconds": [
+    2145.0,
+    1661.0,
+    1484.0,
+    1734.0,
+    1880.0,
+    1846.0,
+    2159.0,
+    1826.0
+  ],
+  "historical_wall_seconds_including_retry": 6798.770414,
+  "jvm_cases": 928,
+  "mode": "planning-only-not-certification",
+  "sixteen": {
+    "assignments": [
+      {
+        "cases": 153,
+        "estimated_ms": 934340,
+        "fixtures": [
+          "evidence-locker"
+        ],
+        "shard": 1,
+        "work_unit_sha256": [
+          "e3564ee7f17814c20ef2c9983f67936a8b4f354821b0d5b0d1ce36007fc70fc9"
+        ]
+      },
+      {
+        "cases": 9,
+        "estimated_ms": 609378,
+        "fixtures": [
+          "native-routes"
+        ],
+        "shard": 2,
+        "work_unit_sha256": [
+          "e1f304a116279729c4bc7429c9db17b86aad3b9710e0f0b9a1a32b0a24ee89bb"
+        ]
+      },
+      {
+        "cases": 63,
+        "estimated_ms": 583471,
+        "fixtures": [
+          "process-restarts"
+        ],
+        "shard": 3,
+        "work_unit_sha256": [
+          "2d05a885bdbe935520391eab894e430659cfc19e12b6e2d76feeb98b61843656",
+          "cfbb2bb05471e62809ea47c7dd85c7479b5011b0ed2d76c4751763c9ec885bee"
+        ]
+      },
+      {
+        "cases": 123,
+        "estimated_ms": 561457,
+        "fixtures": [
+          "sms-role"
+        ],
+        "shard": 4,
+        "work_unit_sha256": [
+          "cf1d22600df2d4774e109279b98a63e7b8a1af2b9cc1795a17bef51cce11b046",
+          "db8b3caa5a9eb83b96f70ad80460a6f5e65171d3965a879cbdaac4fa1f173a79",
+          "fd3d39840108962b341840a5714da07b1604f2101072c94e193cf2ea8acace97",
+          "ab754fc99e5f7e72c25979e758b9d48f4d0a5f73e5f3b1ce51ac379e15f9d15d"
+        ]
+      },
+      {
+        "cases": 112,
+        "estimated_ms": 691969,
+        "fixtures": [
+          "guardian"
+        ],
+        "shard": 5,
+        "work_unit_sha256": [
+          "a49e55e338c9abb1589580f8377cea1458be5b9fcf3e7bc857b4a4cd5d803777",
+          "b75f12d1aca6b7d036182be1d4e2fb9305b66de3bd716509d3e2f7b332551876",
+          "5ece39b1fa7b72b26b9b09d1009afd8679e59e148a2ccbe7684d40591af25920"
+        ]
+      },
+      {
+        "cases": 65,
+        "estimated_ms": 797547,
+        "fixtures": [],
+        "shard": 6,
+        "work_unit_sha256": [
+          "f518599168baa646ad08f0492233141a605cb02b20a33d061f3095d570f47c58"
+        ]
+      },
+      {
+        "cases": 62,
+        "estimated_ms": 634614,
+        "fixtures": [],
+        "shard": 7,
+        "work_unit_sha256": [
+          "0660fcf0ced51fe2b95fdfdb048626e0b6b5617634293b4bf484a7d2120aef0e"
+        ]
+      },
+      {
+        "cases": 63,
+        "estimated_ms": 567647,
+        "fixtures": [],
+        "shard": 8,
+        "work_unit_sha256": [
+          "83f7534c6fd49bc618d8bf358f9a7893f84eefd16d9995605835b9cdbbf5fbec",
+          "a47b74d469b3fb071077c60267e58a583b0c5b8502c5c0387fecbd4b27251c88"
+        ]
+      },
+      {
+        "cases": 66,
+        "estimated_ms": 562010,
+        "fixtures": [],
+        "shard": 9,
+        "work_unit_sha256": [
+          "fb018c5241ea716c9432492a00aabcb95fe5c9450d16e6c4941f1e1028650242",
+          "2ff21bb3efbc6188e0e15b31c8f7db32a5d18c61750770c80ce21b3826f4713b"
+        ]
+      },
+      {
+        "cases": 65,
+        "estimated_ms": 563066,
+        "fixtures": [],
+        "shard": 10,
+        "work_unit_sha256": [
+          "43697cf64d00162a4ba1f648a86f4e37c3087827e9294d261939d5d7074d3442",
+          "eb1a6b2070e2ad36598f308b0b7d7924a96c1d65685c664d315aa2cc329ad060",
+          "121e8478c2a9ef528da8ddb4ff2370b38a3d1466120a9fe57dc190d3cf331f56"
+        ]
+      },
+      {
+        "cases": 67,
+        "estimated_ms": 555698,
+        "fixtures": [],
+        "shard": 11,
+        "work_unit_sha256": [
+          "9c3690d704a3a10985acf5a6fca2528b7ffc6b3d687a9c0cc28fd0e89a5e8dee",
+          "cc2a8950db047c404fa5a8169a1b869b6f09a0ed46bd744fe1568f5ceccbb9b7",
+          "91c1c80bd59dc48de77e4969f564c7ddc9b7a9574e2b76a0065304415ffee05b"
+        ]
+      },
+      {
+        "cases": 114,
+        "estimated_ms": 606554,
+        "fixtures": [],
+        "shard": 12,
+        "work_unit_sha256": [
+          "57ab49dedf2035f52239438dcac04c0d35c7e370aba754fcf0d217e72d82b0a6",
+          "52843f7505661fdaad44880da7c3e28955174b29a6021891ad706ed9e5c51dd7"
+        ]
+      },
+      {
+        "cases": 113,
+        "estimated_ms": 603105,
+        "fixtures": [],
+        "shard": 13,
+        "work_unit_sha256": [
+          "2510f503b9ee9aacbc4c85d0a3bffb7ffc18eb09ab8fd2197751f5144ecac84b",
+          "b6045b9a96303644a17d8fe4d7b4f01e6fa0853349776d4842b7727ecbb4dec6"
+        ]
+      },
+      {
+        "cases": 128,
+        "estimated_ms": 636618,
+        "fixtures": [],
+        "shard": 14,
+        "work_unit_sha256": [
+          "a1f33c82b41a795916c50c36489d9eced856408933436e3d93e0e37f6b240e1f",
+          "8ec1774a2788848e2d155c687782c1e659ea7c062ef1b11e4e3df9a7cbc58b35"
+        ]
+      },
+      {
+        "cases": 126,
+        "estimated_ms": 752483,
+        "fixtures": [],
+        "shard": 15,
+        "work_unit_sha256": [
+          "94275b615f55ecc4e74a8e35dedd446b22803641fa95a2b4bcaed477f28335d6",
+          "8afbb03fd428b14d951496bcfd3685dda7fedc44170fe7342bad1259893d2938"
+        ]
+      },
+      {
+        "cases": 123,
+        "estimated_ms": 713506,
+        "fixtures": [],
+        "shard": 16,
+        "work_unit_sha256": [
+          "78f66992f93191d469cc42bd9e3c6a48c32703df187abd1dda46899df9b78e35",
+          "0c48259e102bc85a1b81ef47216a32ca3943dfaa48516153788ff4f241859be7"
+        ]
+      }
+    ],
+    "max_estimated_ms": 934340,
+    "total_estimated_ms": 10373463
+  },
+  "work_units": 33
+}
