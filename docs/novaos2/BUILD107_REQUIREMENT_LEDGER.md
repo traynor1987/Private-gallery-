@@ -7,7 +7,7 @@ Owner review draft. Source: 19 December project conversation, physical reports a
 | A01 | CI baseline, 8/16 benchmark, concurrency/budget, timing | New | Exact inventory equality, cold/warm wall and runner time; choose only after owner review |
 | A02 | Parallel DAG, artifact provenance, safe retry, early lint/cache | Carry | Tampered/wrong SHA/variant/attempt and missing/duplicate jobs rejected; measured critical path |
 | A03 | 106 receipts and original-key 107 release sequence | Gate | Recover final successful 106 receipt; populated 106→107 rehearsal and final owner approval |
-| B01 | Refresh/loading bar/Intelligence swipe and navigation | Fail observed | Repeated route/switch/Recents/fold; no full reload, scroll/tab retained, auth retired correctly |
+| B01 | Refresh/loading bar/Intelligence swipe and navigation; intermittent ~3s launcher icon reload on return Home | Fail observed (owner, 19 Dec) | Repeated route/switch/Recents/fold; warm Home retains authorized icon snapshot and responsive controls; coalesce refreshes; no full reload, scroll/tab retained, auth retired correctly |
 | B02 | Universal Design/background, toned-down palette, Christmas | Fail/partial | Cover/inner visual inventory; wallpaper persists across routes; snow opt-in; no rat |
 | B03 | Primary/Hidden workspace transfer parity, unsolicited edit outside | Fail/partial | Both authenticated spaces; no stale dialog, transfer failure retains source, Hidden not discoverable |
 | B04 | Unified settings, space cards, favourite photo, legacy/app libraries | Carry | All 106 modern workspace routes and independent layout/auth retained |
