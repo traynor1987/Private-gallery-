@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.photointelligence
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
 import java.io.IOException
@@ -90,6 +91,18 @@ internal class PhotoDeviceReviewSession private constructor(
         val uri=source.transferUri(row)
         dispatched.add(row.item)
         return uri
+    }
+    @Synchronized fun protectedPreview(item:PhotoReviewPolicy.Item):Bitmap{
+        requireWorker();requireActive()
+        val row=rows[item]?:error("Photo selection unavailable")
+        return source.decodePreview(row)
+    }
+    /** Repeat exact staged URI and revision checks at copy/publish/delete admission. */
+    @Synchronized fun transferCurrent(staged:StagedDeviceTransfer,row:PhotoDeviceScanSource.ImageRow,uri:Uri):Boolean{
+        requireWorker();requireActive()
+        if(staged.destination==PhotoReviewPolicy.Destination.PRIMARY&&!primaryCurrent())return false
+        return staged===activeStage && row in staged.items && rows[row.item]==row &&
+            row.item in dispatched && source.transferUri(row)==uri
     }
     @Synchronized override fun close(){
         if(closed)return

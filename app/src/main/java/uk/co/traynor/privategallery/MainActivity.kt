@@ -4052,12 +4052,57 @@ class MainActivity : FragmentActivity() {
     private fun moveSelected(uris: List<Uri>, onComplete: (String) -> Unit) =
         transferDeviceMedia(uris, true, { _, _ -> }, onComplete)
 
+    @Composable internal fun PhotoIntelligenceEntry(){
+        if(!retained.hidden.selected || retained.primaryGallery || !retained.hidden.authenticated ||
+            !retained.hidden.session.isUnlocked || hideContent || !activityResumed || route!=Route.GALLERY)return
+        // Only expose when the explicit model packaging stage supplied the files.
+        // Exact bytes and hashes are checked again before opening native inference.
+        val provisioned=remember {
+            runCatching { assets.list("photointelligence")?.toSet()?.containsAll(
+                setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json"))==true }.getOrDefault(false)
+        }
+        if(!provisioned)return
+        var review by remember { mutableStateOf<(() -> Boolean)?>(null) }
+        TextButton(onClick={
+            val hidden=retained.hidden.session
+            val auth=hidden.authentication()
+            val generation=phoneTransferGeneration
+            val captured={
+                phoneTransferGeneration==generation && route==Route.GALLERY && activityResumed &&
+                    !hideGate && retained.hidden.selected && !retained.primaryGallery &&
+                    !retained.hidden.visible && retained.hidden.authenticated &&
+                    retained.hidden.session===hidden && hidden.isAuthenticationCurrent(auth)
+            }
+            if(captured())review=captured
+        }){Text("Offline Photo Intelligence")}
+        review?.let { current->
+            uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceReviewHost(
+                authorityCurrent=current,
+                onTransfer={uris,revision,progress,done->
+                    if(!current())done("Photo review expired. Originals retained.")
+                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision)
+                },onClose={review=null})
+        }
+    }
     internal fun transferDeviceMedia(
         uris: List<Uri>,
         move: Boolean,
         onProgress: (Int, Int) -> Unit,
         onComplete: (String) -> Unit,
+    ) = transferDeviceMediaChecked(uris,move,onProgress,onComplete,null,null)
+
+    private fun transferDeviceMediaChecked(
+        uris: List<Uri>,
+        move: Boolean,
+        onProgress: (Int, Int) -> Unit,
+        onComplete: (String) -> Unit,
+        reviewAuthority: (() -> Boolean)?,
+        sourceCurrent: ((Uri) -> Boolean)?,
     ) {
+        if(sourceCurrent!=null && (reviewAuthority?.invoke()!=true || !retained.hidden.selected ||
+            !retained.hidden.authenticated || retained.primaryGallery || !move)){
+            onComplete("Photo review unavailable. Originals retained.");return
+        }
         if (hideContent || phoneMoveBusy || route != Route.GALLERY ||
             (retained.hidden.selected && (!retained.hidden.authenticated || retained.primaryGallery))) {
             onComplete("Gallery transfer unavailable or already in progress.")
@@ -4071,24 +4116,38 @@ class MainActivity : FragmentActivity() {
         val operation = if (hiddenSelected) runCatching { hidden.beginOperation() }.getOrNull() else null
         if (hiddenSelected && operation == null) { onComplete("Unlock Hidden first. Originals retained."); return }
         val key = if(hiddenSelected)null else checkNotNull(owner).copyOf()
-        val current = { phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
+        val current = { (reviewAuthority?.invoke()!=false) && phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
             route==Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery) && !retained.hidden.visible && retained.hidden.selected == hiddenSelected && (!hiddenSelected || hidden.isCurrent(operation)) }
         phoneMoveBusy = true
         lifecycleScope.launch(Dispatchers.IO) {
             val sources = mutableListOf<Uri>()
             var verified = 0
             try {
-                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {check(current());commit()}}, authorized=current)
+                var guardedUri:Uri?=null
+                fun sourceApproved(uri:Uri)=sourceCurrent?.invoke(uri)!=false
+                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {
+                    check(current())
+                    guardedUri?.let {check(sourceApproved(it))}
+                    commit()
+                }}, authorized=current)
                 val selected = uris.distinct()
                 for ((index, uri) in selected.withIndex()) {
                     if (!current()) break
                     try {
+                        guardedUri=if(sourceCurrent!=null)uri else null
+                        check(sourceApproved(uri))
                         val item=transfer.copy(uri)
                         verified++
-                        if (move) transfer.deletionSource(uri,item)?.let { sources += it }
+                        if (move && sourceApproved(uri)) transfer.deletionSource(uri,item)?.let { deletion->
+                            if(sourceApproved(deletion))sources+=deletion
+                        }
                     } catch (_: Exception) { /* A failed item never authorizes source deletion. */ }
+                    finally{guardedUri=null}
                     runOnUiThread { if (current()) onProgress(index + 1, selected.size) }
                 }
+                // The same reviewed revision must still exist immediately before Android's
+                // native delete request. A changed item stays copy-only.
+                if(sourceCurrent!=null)sources.removeAll { !runCatching{sourceApproved(it)}.getOrDefault(false) }
                 withContext(Dispatchers.Main) {
                     if (current() && sources.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         try {
@@ -4825,6 +4884,7 @@ private fun PrivateGalleryApp(
         } else when (route) {
             Route.GALLERY -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 if((!hiddenState.selected || !primaryGallerySelected) && phoneMoveStatus.isNotBlank()) Text(phoneMoveStatus,Modifier.padding(12.dp))
+                if(hiddenState.selected&&!primaryGallerySelected)metadataActivity?.PhotoIntelligenceEntry()
                 if (hiddenState.selected && !LocalWorkspaceNavigation.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     FilterChip(selected = !primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(false) }, label = { Text("Phone Gallery") })
                     FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Primary Space") })

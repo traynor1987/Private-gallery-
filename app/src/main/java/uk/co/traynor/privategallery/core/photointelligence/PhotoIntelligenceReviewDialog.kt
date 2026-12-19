@@ -63,6 +63,8 @@ internal fun PhotoIntelligenceReviewDialog(
     onStopScan: () -> Unit,
     onConfirmMove: (PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>) -> Unit,
     onClose: () -> Unit,
+    transferBusy:Boolean=false,
+    transferStatus:String="",
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
@@ -76,7 +78,7 @@ internal fun PhotoIntelligenceReviewDialog(
     }
     val selected=state.selected
     val count=selected.size
-    val canMove=PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
+    val canMove=!transferBusy&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
     val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
     val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
         state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
@@ -87,6 +89,7 @@ internal fun PhotoIntelligenceReviewDialog(
     }
     Dialog(onDismissRequest=onClose,
         properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+        BindPhotoPanicWindow()
         Surface(modifier=Modifier.fillMaxWidth().padding(14.dp),
             shape=MaterialTheme.shapes.large,tonalElevation=4.dp){
             Column(modifier=Modifier.verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -95,6 +98,7 @@ internal fun PhotoIntelligenceReviewDialog(
                     TextButton(onClick=onClose){Text("Close")}
                 }
                 Text("Offline review · your photos stay on this device")
+                if(transferStatus.isNotBlank())Text(transferStatus)
                 Text("Scanned ${state.scanned} · skipped ${state.skipped} · selected $count",
                     style=MaterialTheme.typography.bodyMedium)
                 when(status){
@@ -127,9 +131,9 @@ internal fun PhotoIntelligenceReviewDialog(
                     "Ranked by search similarity, not identity or certainty.",
                     style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    TextButton(enabled=state.scanEnded&&confirmation==null&&visible.isNotEmpty(),
+                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.isNotEmpty(),
                         onClick={onSelection(visible.map{it.item()},true)}){Text("Select shown")}
-                    TextButton(enabled=state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
+                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
                         onClick={onSelection(selected.toList(),false)}){Text("Clear selection")}
                 }
                 LazyColumn(modifier=Modifier.fillMaxWidth().heightIn(max=300.dp),
@@ -139,14 +143,14 @@ internal fun PhotoIntelligenceReviewDialog(
                         val item=match.item()
                         Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
                             Row(modifier=Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                Checkbox(checked=item in selected,enabled=state.scanEnded&&confirmation==null,
+                                Checkbox(checked=item in selected,enabled=!transferBusy&&state.scanEnded&&confirmation==null,
                                     onCheckedChange={onSelection(listOf(item),it)})
                                 Column(modifier=Modifier.weight(1f)){
                                     Text(if(item.source()==PhotoReviewPolicy.Source.DEVICE)"Device photo" else "Primary Vault photo")
                                     Text(String.format(Locale.ROOT,"Sensitive %.2f · Match %.2f",
                                         match.sensitiveScore(),match.semanticScore()),style=MaterialTheme.typography.bodySmall)
                                 }
-                                TextButton(onClick={onProtectedPreview(item)},enabled=state.scanEnded&&confirmation==null){Text("Preview")}
+                                TextButton(onClick={onProtectedPreview(item)},enabled=!transferBusy&&state.scanEnded&&confirmation==null){Text("Preview")}
                             }
                         }
                     }

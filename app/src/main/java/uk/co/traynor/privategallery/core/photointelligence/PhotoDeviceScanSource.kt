@@ -43,6 +43,7 @@ internal class PhotoDeviceScanSource(
             PhotoReviewPolicy.Source.DEVICE, "${volume.name}:$id",
             "${volume.version}:$generationAdded:$generationModified:$size")
     }
+    class StalePhotoException : IOException("Photo changed; rescan required")
     class Pixels(val semantic: IntArray, val sensitive: IntArray) : AutoCloseable {
         override fun close() { semantic.fill(0); sensitive.fill(0) }
     }
@@ -88,8 +89,8 @@ internal class PhotoDeviceScanSource(
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER,"${MediaStore.MediaColumns._ID} ASC")
             putInt(ContentResolver.QUERY_ARG_LIMIT,64)
         }
-        val rows: List<ImageRow> = resolver.query(collection(volume),projection,args,null)?.use{c->
-            buildList<ImageRow> {
+        val rows=resolver.query(collection(volume),projection,args,null)?.use{c->
+            buildList {
                 var last=afterId
                 while(c.moveToNext()){
                     requireAuthority()
@@ -119,14 +120,32 @@ internal class PhotoDeviceScanSource(
         return same
     }
     fun pixels(row: ImageRow): Pixels {
-        check(isCurrent(row)){"Photo changed; rescan required"}
+        if(!isCurrent(row))throw StalePhotoException()
         var original: Bitmap?=null
         var semantic: IntArray?=null
         var sensitive: IntArray?=null
         try {
-            original=ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver,uri(row))){decoder,info,_->
+            original=decodePreview(row)
+            requireAuthority()
+            semantic=scaledPixels(original,224,true)
+            sensitive=scaledPixels(original,384,false)
+            if(!isCurrent(row))throw StalePhotoException()
+            val result=Pixels(semantic,sensitive)
+            semantic=null;sensitive=null
+            return result
+        }finally {
+            semantic?.fill(0);sensitive?.fill(0)
+            original?.let { if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle() }
+        }
+    }
+    /** Private, memory-only preview. Ownership passes to caller, which must clear on disposal. */
+    fun decodePreview(row:ImageRow):Bitmap {
+        if(!isCurrent(row))throw StalePhotoException()
+        var bitmap:Bitmap?=null
+        try {
+            bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver,uri(row))){decoder,info,_->
                 requireAuthority()
-                val w=info.size.width; val h=info.size.height
+                val w=info.size.width;val h=info.size.height
                 require(w>0 && h>0 && max(w,h).toLong()<=16L*min(w,h)){"Unsupported photo geometry"}
                 val ratio=min(1.0,1024.0/max(w,h))
                 decoder.setTargetSize(max(1,(w*ratio).roundToInt()),max(1,(h*ratio).roundToInt()))
@@ -135,15 +154,10 @@ internal class PhotoDeviceScanSource(
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             }
             requireAuthority()
-            semantic=scaledPixels(original,224,true)
-            sensitive=scaledPixels(original,384,false)
-            check(isCurrent(row)){"Photo changed; rescan required"}
-            val result=Pixels(semantic,sensitive)
-            semantic=null;sensitive=null
-            return result
-        }finally {
-            semantic?.fill(0);sensitive?.fill(0)
-            original?.let { if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle() }
+            if(!isCurrent(row))throw StalePhotoException()
+            return checkNotNull(bitmap).also { bitmap=null }
+        } finally {
+            bitmap?.let { if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle() }
         }
     }
     private fun scaledPixels(source: Bitmap, side: Int, centerCrop: Boolean): IntArray {
@@ -160,7 +174,7 @@ internal class PhotoDeviceScanSource(
         }finally {output.eraseColor(Color.BLACK);output.recycle()}
     }
     fun transferUri(row:ImageRow):Uri {
-        check(isCurrent(row)){"Photo changed; rescan required"}
+        if(!isCurrent(row))throw StalePhotoException()
         // Caller must route to existing verified copy-before-delete pipeline.
         return uri(row)
     }

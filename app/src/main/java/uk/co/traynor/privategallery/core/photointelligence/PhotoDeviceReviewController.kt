@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.photointelligence
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -168,6 +169,26 @@ internal class PhotoDeviceReviewController(
                                     row:PhotoDeviceScanSource.ImageRow):Uri=withContext(Dispatchers.IO){
         requireActive();checkNotNull(session).verifiedTransferUri(staged,row)
     }
+    suspend fun protectedPreview(item:PhotoReviewPolicy.Item):Bitmap {
+        // Do not return a bitmap through a cancellable withContext boundary:
+        // cancellation after decode would drop the result without wiping pixels.
+        val result=java.util.concurrent.atomic.AtomicReference<Bitmap?>()
+        try {
+            withContext(Dispatchers.IO){
+                requireActive()
+                result.set(checkNotNull(session).protectedPreview(item))
+                requireActive()
+            }
+            requireActive()
+            return checkNotNull(result.getAndSet(null))
+        } finally {
+            result.getAndSet(null)?.let { if(it.isMutable)it.eraseColor(android.graphics.Color.BLACK);it.recycle() }
+        }
+    }
+    /** Called only on IO by the encryption pipeline. Never allows an expired review. */
+    fun transferCurrent(staged:PhotoDeviceReviewSession.StagedDeviceTransfer,
+                        row:PhotoDeviceScanSource.ImageRow,uri:Uri):Boolean =
+        PhotoTransferRevisionGate.current({active()},{session?.transferCurrent(staged,row,uri)==true})
     override fun close(){
         activeQuery=null
         if(lifecycle.close { mutableState.value=State.Closed }){
