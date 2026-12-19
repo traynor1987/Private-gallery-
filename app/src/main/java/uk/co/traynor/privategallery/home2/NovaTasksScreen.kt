@@ -223,6 +223,28 @@ internal fun NovaTasksScreen(
                                 )
                                 if (details.isNotEmpty()) Text(details.joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium)
+                                val reminderSchedule = taskReminderSchedule(task)
+                                val dueReminder = reminderSchedule?.takeIf { it.persistentUntilDone }?.let {
+                                    it.date.atTime(it.time).atZone(it.zone ?: ZoneId.systemDefault()).toInstant() <= Instant.now()
+                                } == true
+                                if (!hidden && dueReminder) {
+                                    TextButton(enabled = !loading, onClick = {
+                                        if (!space.current() || loading) return@TextButton
+                                        loading = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching { NovaReminders.snoozeTask(space, task, 15) }
+                                            }
+                                            if (!space.current()) return@launch
+                                            status = when {
+                                                result.isFailure -> "Reminder could not be snoozed. Reopen Tasks to refresh."
+                                                result.getOrNull() == true -> "Reminder snoozed for 15 minutes"
+                                                else -> "No current outstanding reminder to snooze."
+                                            }
+                                            loading = false
+                                        }
+                                    }, modifier = Modifier.testTag("task-reminder-snooze")) { Text("Snooze reminder 15 min") }
+                                }
                                 if (onOpenLink != null) {
                                     task.noteId?.let { id ->
                                         TextButton(enabled = !loading, onClick = {

@@ -50,12 +50,20 @@ internal data class NovaReminderSchedule(
 /** Delivery metadata only. No task text, action authority or authentication bypass. */
 internal data class NovaReminderEntry(
     val schedule: NovaReminderSchedule, val cursor: Instant, val pending: Boolean = false,
+    val snoozedUntil: Instant? = null,
 ) {
-    fun next(zone: ZoneId): Instant? = if (outstanding) null else schedule.nextAfter(cursor, zone)
+    init { require(snoozedUntil == null || (schedule.persistentUntilDone && !pending)) }
+    fun next(zone: ZoneId): Instant? = if (outstanding) null else snoozedUntil ?: schedule.nextAfter(cursor, zone)
     fun isDue(now: Instant, zone: ZoneId): Boolean = next(zone)?.let { it <= now } == true
     fun afterDispatch(now: Instant, zone: ZoneId): NovaReminderEntry =
-        if (isDue(now, zone)) copy(cursor = now, pending = schedule.persistentUntilDone) else this
+        if (isDue(now, zone)) copy(cursor = now, pending = schedule.persistentUntilDone, snoozedUntil = null) else this
     val outstanding: Boolean get() = schedule.persistentUntilDone && pending
+
+    /** Delivery delay only: does not change the original task, due date or recurrence. */
+    fun snooze(now: Instant, minutes: Int): NovaReminderEntry? =
+        if (outstanding && minutes == 15)
+            copy(pending = false, snoozedUntil = now.plusSeconds(minutes * 60L))
+        else null
 
     companion object {
         // Recover delivered/overdue persistent tasks after a portable restore or reopen.

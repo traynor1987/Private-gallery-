@@ -53,6 +53,26 @@ class NovaReminderScheduleTest {
         assertNull(taskReminderSchedule(task.copy(remindAt = null)))
     }
 
+    @Test fun snoozeKeepsOriginalDueDateAndReturnsOnlyWhenDelayExpires() {
+        val due = Instant.parse("2026-12-20T12:00:00Z")
+        val schedule = NovaReminderSchedule(LocalDate.parse("2026-12-20"), LocalTime.NOON,
+            utc, persistentUntilDone = true)
+        val initial = NovaReminderEntry.initial(schedule, due.minusSeconds(60), utc)
+        assertNull(initial.snooze(due, 15))
+        val delivered = initial.afterDispatch(due, utc)
+        assertNull(delivered.snooze(due, 120))
+        val snoozed = requireNotNull(delivered.snooze(due, 15))
+        assertEquals(schedule, snoozed.schedule)
+        assertFalse(snoozed.outstanding)
+        assertEquals(due.plusSeconds(900), snoozed.next(london))
+        assertEquals(snoozed, snoozed.afterDispatch(due.plusSeconds(899), utc))
+        assertNull(snoozed.snooze(due.plusSeconds(10), 15))
+        val redelivered = snoozed.afterDispatch(due.plusSeconds(900), utc)
+        assertTrue(redelivered.outstanding)
+        assertNull(redelivered.snoozedUntil)
+        assertEquals(schedule, redelivered.schedule)
+    }
+
     @Test fun existingOneShotAndCalendarDoNotBecomePersistent() {
         val date = LocalDate.parse("2026-12-20")
         val task = NovaTask("synthetic", "Synthetic", due = date, remindAt = LocalTime.NOON)

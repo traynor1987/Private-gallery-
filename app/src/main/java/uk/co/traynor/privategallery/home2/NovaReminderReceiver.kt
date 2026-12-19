@@ -93,6 +93,27 @@ internal object NovaReminders {
         if (shouldNotify && recent && canNotify(context)) post(context)
     }
 
+    /** Explicit authenticated task action; no private contents or task ID in the notification. */
+    fun snoozeTask(space: SpaceContext, displayed: NovaTask, minutes: Int): Boolean = synchronized(lock) {
+        if (space.spaceId != "primary" || !space.current() || !displayed.persistentReminder ||
+            displayed.completed || minutes != 15) return@synchronized false
+        val current = NovaTaskLibrary(space).read().tasks.singleOrNull { it.id == displayed.id }
+        if (current != displayed) return@synchronized false
+        val schedule = taskReminderSchedule(displayed) ?: return@synchronized false
+        val context = space.baseContext.applicationContext
+        val records = read(context)
+        val id = "${NovaCoreApp.TASKS.storageId}:${displayed.id}"
+        val entry = records[id]?.takeIf { it.schedule == schedule } ?: return@synchronized false
+        val snoozed = entry.snooze(Instant.now(), minutes) ?: return@synchronized false
+        val updated = records + (id to snoozed)
+        space.commitAuthorizedWrite {
+            write(context, updated)
+            arm(context, updated)
+            reconcilePersistent(context, updated)
+        }
+        true
+    }
+
     /** Permission changes refresh the existing generic notification only, never advance schedules. */
     fun refreshNotificationPermission(space: SpaceContext) = synchronized(lock) {
         check(space.spaceId == "primary" && space.current())
@@ -207,7 +228,8 @@ internal object NovaReminders {
                     (0 until skips.length()).map { LocalDate.parse(skips.getString(it)) }.toSet(),
                     entry.getInt("lead"),
                     entry.optBoolean("persistent", false) && id.startsWith("${NovaCoreApp.TASKS.storageId}:"),
-                ), Instant.parse(entry.getString("cursor")), entry.optBoolean("pending", false))
+                ), Instant.parse(entry.getString("cursor")), entry.optBoolean("pending", false),
+                    entry.optString("snoozedUntil").takeIf(String::isNotEmpty)?.let(Instant::parse))
             }
         } finally {
             plaintext.fill(0)
@@ -224,6 +246,7 @@ internal object NovaReminders {
                 .apply {
                     if (schedule.persistentUntilDone) put("persistent", true)
                     if (entry.outstanding) put("pending", true)
+                    entry.snoozedUntil?.let { put("snoozedUntil", it.toString()) }
                 })
         }
         val plaintext = snapshot.toString().encodeToByteArray()
