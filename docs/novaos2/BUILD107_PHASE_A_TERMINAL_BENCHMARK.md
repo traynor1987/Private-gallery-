@@ -7,7 +7,7 @@ All 13 archives match the GitHub artifact catalog, upload witness and pinned
 run/head/source/tree/APK/instrumentation/toolchain/workflow/plan hashes. The
 original historical shard report verifier passed against each archived proof.
 Historical 1,452 Android and 928 JVM evidence retained. Per-job receipts,
-artifact digests and observed timing spans: terminal_benchmark_audit.json.
+artifact digests and observed timing spans: BUILD107_PHASE_A_TERMINAL_BENCHMARK_AUDIT.json.
 
 16-shard observed longest 29m00.64s; matrix 29m01.64s; total shard log spans
 352.49 min; preflight 1m56.92s; end-to-end observed logs 31m02.52s. Historical
