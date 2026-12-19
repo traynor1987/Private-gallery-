@@ -265,10 +265,11 @@ internal fun NovaTasksScreen(
                     modifier = Modifier.fillMaxWidth(), label = { Text("Project") }, singleLine = true, enabled = !loading)
                 CoreWorkspaceDateField(current.dueText, "Due date", !loading,
                     onChange = { editor = current.copy(dueText = it) }, invalid = invalidDate)
-                OutlinedTextField(current.reminderText, { editor = current.copy(reminderText = it.take(8)) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text(if (current.reminderOnly) "Reminder time (HH:MM)" else "Reminder time (HH:MM, optional)") },
-                    supportingText = { if (invalidReminder) Text(if (current.reminderOnly) "Choose an unambiguous future date and time." else "Enter a valid time and set a due date.") },
-                    isError = invalidReminder, singleLine = true, enabled = !loading)
+                CoreWorkspaceTimeField(current.reminderText,
+                    if (current.reminderOnly) "Reminder time (HH:MM)" else "Reminder time (HH:MM, optional)",
+                    !loading, onChange = { editor = current.copy(reminderText = it) },
+                    invalid = invalidReminder, errorText = if (current.reminderOnly) "Choose an unambiguous future date and time." else "Enter a valid time and set a due date.",
+                    maxLength = 8)
                 if (reminder != null) {
                     if (hidden) Text("Due reminders appear in Hidden Space.")
                     else {
