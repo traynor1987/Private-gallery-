@@ -605,7 +605,7 @@ class WhatsUpLauncherTest {
 
     @Test fun novaModeRequiresExplicitConsentAndRetainsReader() = fixture {
         val now = System.currentTimeMillis()
-        val body = "Hello from the fictional contact."
+        val body = "Good morning."
         val captured = seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
         ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
             waitForLockScreen()
@@ -616,6 +616,14 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).performClick().assertIsSelected()
+            compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Custom date range").performClick()
+            compose.onNodeWithTag("whats-up-nova-date-range").performClick()
+            compose.onNodeWithTag("whats-up-nova-date-picker").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
+            compose.onNodeWithText("Analyse captured messages").performClick()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
             compose.onNodeWithTag("whats-up-nova-review").performClick()
@@ -1111,6 +1119,12 @@ class WhatsUpLauncherTest {
                     review()
                     waitFor("On-device wording review")
                     compose.onNodeWithText("None evident").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("[E1] $body").assertDoesNotExist()
+                    compose.onNodeWithText("Review 1 source excerpts").performScrollTo().performClick()
+                    waitFor("[E1] $body")
+                    compose.onNodeWithText("[E1] $body").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Hide reviewed sources").performScrollTo().performClick()
+                    compose.onNodeWithText("[E1] $body").assertDoesNotExist()
                     if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
                         check(screenshotPreference.setAllowed(true))
                         preview("cover-local-behaviour-insights")

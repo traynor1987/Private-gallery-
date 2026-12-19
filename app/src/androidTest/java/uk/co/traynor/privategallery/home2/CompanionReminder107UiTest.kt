@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -61,10 +62,8 @@ class CompanionReminder107UiTest {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 41 } }, gate).use { lease ->
                 SpaceContext(isolated, lease).use { space ->
                     val navigation = NovaTaskNavigation()
-                    val now = LocalTime.now()
-                    // Avoid midnight crossing; the existing editor date starts at today.
-                    assumeTrue(now.isBefore(LocalTime.of(23, 50)))
-                    val time = now.plusMinutes(5).withSecond(0).withNano(0)
+                    val date = LocalDate.now().plusDays(1)
+                    val time = LocalTime.NOON
                     compose.setContent {
                         NovaTasksScreen(space, onBack = {}, navigation = navigation, initialReminderDraft = true)
                     }
@@ -75,6 +74,8 @@ class CompanionReminder107UiTest {
                     compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                     compose.onNodeWithText("Title").performScrollTo().performTextInput("Synthetic reminder test")
+                    compose.onNodeWithText("Due date (YYYY-MM-DD)").performScrollTo().performTextClearance()
+                    compose.onNodeWithText("Due date (YYYY-MM-DD)").performTextInput(date.toString())
                     compose.onNodeWithText("Reminder time (HH:MM)").performScrollTo().performTextInput(time.toString())
                     closeSoftKeyboard()
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
@@ -82,7 +83,7 @@ class CompanionReminder107UiTest {
                     compose.waitUntil(10_000) { NovaTaskLibrary(space).read().tasks.size == 1 }
                     val saved = NovaTaskLibrary(space).read().tasks.single()
                     assertEquals("Synthetic reminder test", saved.title)
-                    assertEquals(LocalDate.now(), saved.due)
+                    assertEquals(date, saved.due)
                     assertEquals(time, saved.remindAt)
                     val expected = saved.due?.atTime(time)?.atZone(ZoneId.systemDefault())?.toInstant()
                     compose.waitUntil(10_000) { NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == expected }
