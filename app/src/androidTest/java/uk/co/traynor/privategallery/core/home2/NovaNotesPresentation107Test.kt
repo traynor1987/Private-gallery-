@@ -100,11 +100,20 @@ class NovaNotesPresentation107Test {
                 compose.onNodeWithText("Visible synthetic note").performClick()
                 compose.onNodeWithTag("note-color-blue").performScrollTo().performClick().assertIsSelected()
                 compose.waitUntil(5_000) { library.readDraft().note?.color == NovaNoteColor.BLUE }
-                compose.onNodeWithText("Save note").performScrollTo().performClick()
+                compose.onNodeWithText("Save note").performScrollTo().assertIsEnabled().performClick()
+                // The editor's title input contains the same text as its library card.
+                // Wait for the successful encrypted save to retire the editor and restore
+                // the selected library presentation, not merely for that shared text.
                 compose.waitUntil(10_000) {
-                    compose.onAllNodesWithText("Visible synthetic note").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("notes-library-list").fetchSemanticsNodes().size == 1 &&
+                        compose.onAllNodesWithTag("nova-note-title").fetchSemanticsNodes().isEmpty() &&
+                        compose.onAllNodesWithText("Note saved").fetchSemanticsNodes().size == 1
                 }
                 compose.onNodeWithTag("notes-list-view").assertIsSelected()
+                compose.onNodeWithText("Visible synthetic note").assertExists()
+                compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
+                assertNull(library.readDraft().note)
+                assertEquals(NovaNoteColor.BLUE, library.read().notes.find { it.id == visible.id }?.color)
                 compose.onNodeWithTag("notes-grid-view").performClick().assertIsSelected()
                 compose.onNodeWithTag("notes-library-grid").assertExists()
                 compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
