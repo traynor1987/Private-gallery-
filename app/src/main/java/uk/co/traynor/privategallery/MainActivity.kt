@@ -4124,6 +4124,62 @@ class MainActivity : FragmentActivity() {
                 },onClose={review=null})
         }
     }
+    private data class VaultPhotoEntry(
+        val source:uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource,
+        val hiddenCurrent:()->Boolean,
+        val primaryCurrent:()->Boolean,
+        val close:()->Unit,
+    )
+
+    /** Vault review is read-only and available solely inside the already authenticated
+     * Hidden workspace. Primary entry additionally requires its exact independent
+     * current key identity; no fallback from Hidden auth to Primary. */
+    @Composable internal fun VaultPhotoIntelligenceEntry(primary:Boolean){
+        if(!retained.hidden.selected || retained.primaryGallery!=primary || !retained.hidden.authenticated ||
+            retained.hidden.visible || !retained.hidden.session.isUnlocked || hideContent || !activityResumed ||
+            route!=Route.GALLERY || (primary && (!session.isUnlocked || sessionKey==null)))return
+        val provisioned=remember {
+            runCatching { assets.list("photointelligence")?.toSet()?.containsAll(
+                setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json"))==true }.getOrDefault(false)
+        }
+        if(!provisioned)return
+        var entry by remember { mutableStateOf<VaultPhotoEntry?>(null) }
+        TextButton(onClick={
+            if(entry==null)runCatching {
+                val hidden=retained.hidden.session
+                val auth=hidden.authority()
+                val generation=phoneTransferGeneration
+                val hiddenCurrent={
+                    route==Route.GALLERY && phoneTransferGeneration==generation && activityResumed && !hideGate &&
+                        retained.hidden.selected && retained.primaryGallery==primary && !retained.hidden.visible &&
+                        retained.hidden.authenticated && retained.hidden.session===hidden && hidden.isAuthorityCurrent(auth)
+                }
+                check(hiddenCurrent())
+                if(primary){
+                    val owner=checkNotNull(sessionKey)
+                    val primaryCurrent={hiddenCurrent()&&sessionKey===owner&&session.isUnlocked}
+                    check(primaryCurrent())
+                    val access=uk.co.traynor.privategallery.core.hidden.PrimaryCopyAccess(applicationContext,hidden)
+                    try{
+                        access.authorize(owner)
+                        check(primaryCurrent()&&access.isPhotoReviewAuthorized())
+                        val source=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource.primary(access,hiddenCurrent,primaryCurrent)
+                        entry=VaultPhotoEntry(source,hiddenCurrent,primaryCurrent,access::close)
+                    }catch(failure:Throwable){access.close();throw failure}
+                }else{
+                    val repository=uk.co.traynor.privategallery.core.hidden.HiddenRepository(applicationContext,hidden)
+                    val source=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource.hidden(repository,hiddenCurrent)
+                    entry=VaultPhotoEntry(source,hiddenCurrent,{false},{})
+                }
+            }
+        }){Text(if(primary)"Review Primary Vault photos" else "Review Hidden Vault photos")}
+        entry?.let{current->
+            DisposableEffect(current){onDispose{current.close()}}
+            uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReviewHost(
+                current.source,current.hiddenCurrent,current.primaryCurrent,onClose={entry=null;current.close()})
+        }
+    }
+
     internal fun transferDeviceMedia(
         uris: List<Uri>,
         move: Boolean,
@@ -4930,7 +4986,12 @@ private fun PrivateGalleryApp(
         } else when (route) {
             Route.GALLERY -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 if((!hiddenState.selected || !primaryGallerySelected) && phoneMoveStatus.isNotBlank()) Text(phoneMoveStatus,Modifier.padding(12.dp))
-                if(hiddenState.selected&&!primaryGallerySelected)metadataActivity?.PhotoIntelligenceEntry()
+                if(hiddenState.selected&&!primaryGallerySelected){
+                    metadataActivity?.PhotoIntelligenceEntry()
+                    metadataActivity?.VaultPhotoIntelligenceEntry(false)
+                }
+                if(hiddenState.selected&&primaryGallerySelected&&primaryPresentation)
+                    metadataActivity?.VaultPhotoIntelligenceEntry(true)
                 if (hiddenState.selected && !LocalWorkspaceNavigation.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     FilterChip(selected = !primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(false) }, label = { Text("Phone Gallery") })
                     FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Primary Space") })

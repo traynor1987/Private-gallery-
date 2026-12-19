@@ -61,6 +61,22 @@ internal class PrimaryCopyAccess(private val context: Context, private val hidde
         checkActive(); items
     }
 
+    /** Read-only status, not a key or authorization grant. Both Hidden and
+     * separate Primary authorities must remain current throughout review. */
+    internal fun isPhotoReviewAuthorized():Boolean = synchronized(monitor) {
+        !closed && key!=null && hidden.isCurrent(hiddenOperation)
+    }
+    internal fun <T> withPhotoReviewOriginal(id:String,maxBytes:Int,cancelled:()->Boolean,
+        consume:(VaultItem,java.io.InputStream)->T):T = withPrimary { repository ->
+        require(maxBytes in 1..16*1024*1024)
+        check(isPhotoReviewAuthorized()&&!cancelled())
+        repository.withPhotoReviewOriginal(id,maxBytes,{cancelled()||!isPhotoReviewAuthorized()}) { item,input->
+            require(item.mimeType.startsWith("image/")&&item.plaintextSize in 1..maxBytes.toLong())
+            check(isPhotoReviewAuthorized()&&!cancelled())
+            consume(item,input).also {check(isPhotoReviewAuthorized()&&!cancelled())}
+        }
+    }
+
     /** Source thumbnails are local to this picker, never inserted into either vault's cache. */
     fun preview(id: String): Bitmap = withPrimary { repository ->
         val (item, bytes) = repository.readForHiddenCopy(id, HiddenRecordStore.MAX_MEDIA_BYTES) { !isActive() }

@@ -1,0 +1,121 @@
+package uk.co.traynor.privategallery.core.photointelligence
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import uk.co.traynor.privategallery.core.hidden.HiddenRepository
+import uk.co.traynor.privategallery.core.hidden.HiddenSession
+import uk.co.traynor.privategallery.core.hidden.PrimaryCopyAccess
+import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
+import uk.co.traynor.privategallery.core.vault.AndroidVaultRepository
+import uk.co.traynor.privategallery.core.vault.ImportResult
+import uk.co.traynor.privategallery.core.vault.VaultImportSource
+
+/** Exact synthetic encrypted originals; no user data, no source transfer. */
+@RunWith(AndroidJUnit4::class)
+class PhotoVaultScanSourceTest {
+    private fun fixture(block:(Context,File,HiddenSession,HiddenSession.Authority,ByteArray)->Unit){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id=UUID.randomUUID().toString()
+        val root=File(base.noBackupFilesDir,"photo-vault-synthetic-$id").apply{mkdirs()}
+        val preferences=mutableSetOf<String>()
+        val context=object:ContextWrapper(base){
+            override fun getFilesDir()=File(root,"primary").apply{mkdirs()}
+            override fun getNoBackupFilesDir()=File(root,"hidden").apply{mkdirs()}
+            override fun getPackageName()="${base.packageName}.photo.vault.$id"
+            override fun getSharedPreferences(name:String,mode:Int):android.content.SharedPreferences{
+                val scoped="photo-vault-$id-$name";preferences+=scoped
+                return base.getSharedPreferences(scoped,mode)
+            }
+        }
+        val session=HiddenSession(android.os.SystemClock::elapsedRealtime)
+        assertTrue(session.complete(session.beginAuthentication(),ByteArray(32){7}))
+        val auth=session.authority()
+        val bitmap=Bitmap.createBitmap(96,64,Bitmap.Config.ARGB_8888)
+        val bytes=try{
+            bitmap.eraseColor(Color.BLUE)
+            ByteArrayOutputStream().use{out->assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out));out.toByteArray()}
+        }finally{bitmap.eraseColor(Color.BLACK);bitmap.recycle()}
+        try{block(context,root,session,auth,bytes)}
+        finally{
+            bytes.fill(0);session.lock()
+            preferences.forEach{base.getSharedPreferences(it,Context.MODE_PRIVATE).edit().clear().commit()}
+            root.deleteRecursively()
+        }
+    }
+    private fun hashes(root:File)=root.walkTopDown().filter{it.isFile}.associate{
+        it.relativeTo(root).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+    }
+
+    @Test fun hiddenOriginalIsReadOnlyAndOldEpochCannotReviewAfterUnlock()=fixture{context,root,hidden,auth,bytes->
+        val repository=HiddenRepository(context,hidden)
+        val item=bytes.inputStream().use{repository.importMedia("synthetic.png","image/png",it)}
+        val authority={hidden.isAuthorityCurrent(auth)}
+        val source=PhotoVaultScanSource.hidden(repository,authority)
+        val before=hashes(root)
+        val row=source.snapshot().rows.single()
+        assertEquals(PhotoReviewPolicy.Source.HIDDEN,row.item.source())
+        assertEquals(item.id,row.item.id())
+        assertEquals(bytes.size.toLong(),row.bytes)
+        assertTrue(source.isCurrent(row))
+        PhotoVaultReviewSession.open(context,authority,{false},{true},"a photo of a blue square").use{review->
+            assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,review.scan(source,row))
+            assertEquals(row.item,review.results().single().item())
+            val preview=review.protectedPreview(source,row)
+            try{assertEquals(96,preview.width);assertEquals(Color.BLUE,preview.getPixel(30,30))}
+            finally{preview.eraseColor(Color.BLACK);preview.recycle()}
+            assertEquals(before,hashes(root))
+            hidden.lock()
+            assertTrue(hidden.complete(hidden.beginAuthentication(),ByteArray(32){7}))
+            assertFalse(source.isAuthorized())
+            assertTrue(runCatching{review.results()}.isFailure)
+            assertTrue(runCatching{source.protectedPreview(row)}.isFailure)
+        }
+        val reopened=HiddenRepository(context,hidden)
+        reopened.verify(item.id)
+        assertEquals(item.id,reopened.items().single().id)
+    }
+
+    @Test fun primaryReviewRequiresSeparateCurrentAuthentication()=fixture{context,root,hidden,auth,bytes->
+        val key=PinVaultKeyStore(context).create("123456".toCharArray())
+        try{
+            val primary=AndroidVaultRepository(context,key)
+            val item=(primary.importVerified(VaultImportSource("primary.png","image/png",{bytes.inputStream()})) as ImportResult.Imported).item
+            PrimaryCopyAccess(context,hidden).use{access->
+                val hiddenCurrent={hidden.isAuthorityCurrent(auth)}
+                val primaryCurrent=AtomicBoolean(false)
+                val source=PhotoVaultScanSource.primary(access,hiddenCurrent,primaryCurrent::get)
+                assertFalse(source.isAuthorized())
+                assertTrue(runCatching{source.snapshot()}.isFailure)
+                access.authenticate("123456".toCharArray())
+                assertFalse(source.isAuthorized())
+                primaryCurrent.set(true)
+                assertTrue(source.isAuthorized())
+                val before=hashes(root)
+                val row=source.snapshot().rows.single()
+                assertEquals(item.id,row.item.id())
+                PhotoVaultReviewSession.open(context,hiddenCurrent,primaryCurrent::get,{true},"a photo").use{review->
+                    assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,review.scan(source,row))
+                    assertEquals(PhotoReviewPolicy.Source.PRIMARY,review.results().single().item().source())
+                    assertEquals(before,hashes(root))
+                    primaryCurrent.set(false)
+                    assertFalse(source.isAuthorized())
+                    assertTrue(runCatching{review.results()}.isFailure)
+                    assertTrue(runCatching{source.protectedPreview(row)}.isFailure)
+                }
+            }
+            assertEquals(item.id,primary.items().single().id)
+        }finally{key.fill(0)}
+    }
+}
