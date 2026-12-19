@@ -9,7 +9,8 @@
       "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
       "asset": "semantic-uint8.onnx",
       "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
-      "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE"
+      "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE",
+      "upstream_observed_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c"
     },
     "sensitive": {
       "license": "Apache-2.0",
@@ -18,12 +19,16 @@
       "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
       "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
       "asset": "sensitive.onnx",
-      "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"
+      "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+      "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce"
     },
     "tokenizer": {
       "asset": "tokenizer.json",
       "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
-      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+      "size_bytes": 3642073,
+      "original_clip_vocab_blob": "7b5088a527f720063f044eb928eee315f63b2fc0"
     }
   },
   "required_notices": {
@@ -31,7 +36,8 @@
     "CLIP-tokenizer-MIT.txt": null,
     "Marqo-Apache-2.0.txt": null,
     "Model-Provenance.txt": null,
-    "ONNXRuntime-ThirdPartyNotices.txt": null
+    "ONNXRuntime-ThirdPartyNotices.txt": null,
+    "ONNXRuntime-LICENSE.txt": null
   },
   "approval": null,
   "verified_diagnostics": [
@@ -39,10 +45,61 @@
     "50533760247"
   ],
   "pending": [
-    "Exact immutable upstream/exporter file inventory, inherited tokenizer copyright and notices",
+    "Exact immutable HF source/export inventories recovered; complete attribution and BPE lineage review still pending",
     "Full model and native-runtime license text and attribution/change notices with exact SHA-256",
     "Independent distribution review and explicit approved manifest",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
     "Exact packaged release byte and notice verification"
-  ]
+  ],
+  "candidate_notice_digests": {
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+    "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
+  },
+  "runtime": {
+    "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+    "license": "MIT",
+    "upstream_commit": "f217402897f40ebba457e2421bc0a4702771968e",
+    "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+    "evidence_artifact_id": 17328433411
+  },
+  "metadata_evidence": {
+    "run_id": "50537692356",
+    "source_commit": "e6f3195e9cf2bf7eeb61e2e332e6f81d443d7eb3",
+    "artifact_id": 17330210075,
+    "artifact_sha256": "d474159881b916c47b5f07c0d281cb780b05cdf2b38e5dd360ded34d85219ce4"
+  },
+  "exact_source_card_digests": {
+    "tinyclip-export": {
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "license": "mit",
+      "readme_sha256": "b5a6cc513ffe2190354ff91a21f474eb6d24893c698527ba6b841c86c1b51933",
+      "separate_license_or_notice_file": false
+    },
+    "tinyclip-upstream-observed": {
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "license": "mit",
+      "readme_sha256": "f0358aa986c559a7d80a147b65c1c40892f14ba02920fa2a01903a2347b36f7f",
+      "separate_license_or_notice_file": false
+    },
+    "marqo-export": {
+      "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+      "license": "apache-2.0",
+      "readme_sha256": "0378193c923ce90668d7bccb885781bd281e389764d66fd650c861be3cf63229",
+      "separate_license_or_notice_file": false
+    },
+    "marqo-upstream": {
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "license": "apache-2.0",
+      "readme_sha256": "619f379b00af55e69da0ebaf1ba3f9dda1980e20433a391815e85aa24e475c90",
+      "separate_license_or_notice_file": false
+    },
+    "timm-upstream-observed": {
+      "revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "license": "apache-2.0",
+      "readme_sha256": "28d089502fa780be9e45a977e0ca15c91c92e204f345bf95e23efe2aecd71895",
+      "separate_license_or_notice_file": false
+    }
+  }
 }

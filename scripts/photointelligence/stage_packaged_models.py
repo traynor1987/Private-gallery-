@@ -14,11 +14,11 @@ import tempfile
 MODEL_PINS = {
     "semantic-uint8.onnx": (24281512, 24281512, "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a"),
     "sensitive.onnx": (6661897, 6661897, "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"),
-    "tokenizer.json": (1, 5000000, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
+    "tokenizer.json": (3642073, 3642073, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
 }
 NOTICE_NAMES = frozenset({"TinyCLIP-MIT.txt", "CLIP-tokenizer-MIT.txt",
                          "Marqo-Apache-2.0.txt", "Model-Provenance.txt",
-                         "ONNXRuntime-ThirdPartyNotices.txt"})
+                         "ONNXRuntime-LICENSE.txt", "ONNXRuntime-ThirdPartyNotices.txt"})
 
 
 def valid_sha(value):
@@ -32,6 +32,8 @@ def admission_pins(admission):
     if not isinstance(approval, dict) or not all(isinstance(approval.get(k), str) and approval[k].strip()
                                                     for k in ("reviewer", "review_receipt", "source_commit")):
         raise ValueError("Missing exact distribution review receipt")
+    if len(approval["source_commit"])!=40 or any(c not in "0123456789abcdef" for c in approval["source_commit"]):
+        raise ValueError("Invalid reviewed source commit")
     sources = admission.get("model_sources")
     if not isinstance(sources, dict) or set(sources) != {"semantic", "sensitive", "tokenizer"}:
         raise ValueError("Invalid source manifest")
