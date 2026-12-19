@@ -605,7 +605,7 @@ class WhatsUpLauncherTest {
 
     @Test fun novaModeRequiresExplicitConsentAndRetainsReader() = fixture {
         val now = System.currentTimeMillis()
-        val body = "Hello from the fictional contact."
+        val body = "Good morning."
         val captured = seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
         ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
             waitForLockScreen()
@@ -616,6 +616,14 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).performClick().assertIsSelected()
+            compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Custom date range").performClick()
+            compose.onNodeWithTag("whats-up-nova-date-range").performClick()
+            compose.onNodeWithTag("whats-up-nova-date-picker").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
+            compose.onNodeWithText("Analyse captured messages").performClick()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
             compose.onNodeWithTag("whats-up-nova-review").performClick()

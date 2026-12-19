@@ -34,6 +34,23 @@ class WhatsUpConversationsTest {
         val ordinary = novaLocalWordingReview(NovaConsent("Follow-up", "", mapOf("three" to "See you soon.")))
         assertTrue(ordinary.reply.startsWith("Behaviour signal: none"))
         assertFalse(ordinary.reply.contains("Safety:"))
+
+        // The bytes approved by the owner, not unshown suffixes from the archive,
+        // are the only evidence that Nova may interpret.
+        val archived = "A".repeat(520) + " I will hurt you."
+        val source = row("source", 1L, GuardianInboxSection.READY, main)
+        val excluded = row("excluded", 2L, GuardianInboxSection.COOLING, main)
+        val selected = NovaAnalysisRange.SELECTED.rows(listOf(source, excluded), setOf("source"),
+            java.time.LocalDate.of(2026, 12, 19), java.time.ZoneOffset.UTC, null, null)
+        val consent = checkNotNull(novaAnalysisConsent("Review this selection", selected,
+            mapOf(source.id to archived, excluded.id to "Excluded"), java.time.ZoneOffset.UTC))
+        assertEquals(setOf(source.id), consent.excerpts.keys)
+        assertEquals(archived, consent.excerpts.getValue(source.id)) // fresh archive read must still match
+        assertFalse(consent.payload.contains("I will hurt you."))
+        assertFalse(consent.payload.contains("Excluded"))
+        assertTrue(consent.payload.contains("[E1]"))
+        assertFalse(novaLocalWordingReview(consent).reply.contains("Threat"))
+        assertEquals("A".repeat(480), consent.reviewedExcerpts.getValue(source.id))
     }
 
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
