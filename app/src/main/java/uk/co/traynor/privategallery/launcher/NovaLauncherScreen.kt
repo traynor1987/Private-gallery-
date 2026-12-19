@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.R
@@ -1630,11 +1631,13 @@ internal fun LauncherTile(
             }
             val size = if (fullTileIcon) minOf(maxWidth, maxHeight)
                 else minOf(if (compact) target * .85f else target, (maxWidth - 6.dp).coerceAtLeast(28.dp))
-            val shape = if (fullTileIcon) RoundedCornerShape(size * .23f) else when (appearance.iconShape) {
-                LauncherIconShape.ROUNDED -> RoundedCornerShape(size * .30f)
-                LauncherIconShape.CIRCLE -> CircleShape
-                LauncherIconShape.SQUIRCLE -> RoundedCornerShape(size * .41f)
+            val cornerFraction = if (fullTileIcon) .23f else when (appearance.iconShape) {
+                LauncherIconShape.ROUNDED -> .30f
+                LauncherIconShape.CIRCLE -> .50f
+                LauncherIconShape.SQUIRCLE -> .41f
             }
+            val shape = if (!fullTileIcon && appearance.iconShape == LauncherIconShape.CIRCLE) CircleShape
+                else RoundedCornerShape(size * cornerFraction)
             val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
             val frostedFolder = !blocked && item !is LauncherItem.App &&
                 appearance.christmasPalette != LauncherChristmasPalette.OFF
@@ -1656,7 +1659,17 @@ internal fun LauncherTile(
                             appearance.studio.look == LauncherLook.FLOATING
                         if (members.isEmpty() || !showMembers) {
                             Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = Color.White)
-                        } else LauncherFolderPreview(members, Modifier.size(size * .88f), decisions, appearance = appearance)
+                        } else {
+                            val requestedPreviewSize = size * .88f
+                            // Keep the centred preview square inside the rounded outer mask, with
+                            // one dp on either side for layout rounding. Compact/full-tile previews
+                            // retain their existing sizing until their geometry is tested separately.
+                            val previewSize = if (!compact && !fullTileIcon) minOf(
+                                requestedPreviewSize,
+                                (size * (1f - cornerFraction * (2f - sqrt(2f))) - 2.dp).coerceAtLeast(0.dp),
+                            ) else requestedPreviewSize
+                            LauncherFolderPreview(members, Modifier.size(previewSize), decisions, appearance = appearance)
+                        }
                     }
                     is LauncherItem.SmartFolder -> LauncherFolderPreview(
                         smartMembers(item), Modifier.size(size * .8f), decisions, appearance,

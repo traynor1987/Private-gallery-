@@ -148,7 +148,6 @@ internal fun IntelligenceScreen(
                     IntelligenceHeader()
                     IntelligenceGreeting(ZonedDateTime.now(), Modifier.testTag("intelligence-incoming-briefing"))
                     Text("Daily briefing", style = MaterialTheme.typography.titleMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
         }
