@@ -1,0 +1,90 @@
+name: NovaOS 107 CPU compatible model candidates
+on:
+  push:
+    branches: [diagnostic/novaos107-photo-model-cpu-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-photo-model-cpu-once
+  cancel-in-progress: false
+jobs:
+  model-smoke:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-photo-model-cpu-once' &&
+          github.run_attempt == '1' && github.event.before == '9c3ace652c8254e55b920e0ae1a3b2192dbe7db2' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify diagnostic-only source
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = 9c3ace652c8254e55b920e0ae1a3b2192dbe7db2
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/novaos107-photo-model-cpu.yml docs/novaos107/wave-e-model-candidates-cpu-fp32.json docs/novaos107/wave-e-model-candidates-cpu-uint8.json)"
+          test -z "$(git status --porcelain)"
+          mkdir -p model-smoke-evidence
+          printf 'source=%s\nrun=%s\nattempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > model-smoke-evidence/provenance.txt
+      - name: Verify model byte-check fixture tests
+        run: python3 scripts/photointelligence/model_qualification_test.py
+      - name: Install diagnostic-only CPU runtime
+        run: |
+          python3 -m venv "$RUNNER_TEMP/photo-model-venv"
+          "$RUNNER_TEMP/photo-model-venv/bin/pip" install --only-binary=:all: numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.1 tokenizers==0.21.2
+          "$RUNNER_TEMP/photo-model-venv/bin/pip" freeze > model-smoke-evidence/python-dependencies.txt
+      - name: Retrieve only public model candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/photo-models"
+          cd "$RUNNER_TEMP/photo-models"
+          base=https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 150 --max-filesize 24281512 "$base/onnx/model_uint8.onnx" -o semantic-uint8.onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 150 --max-filesize 94071688 "$base/onnx/model.onnx" -o semantic-fp32.onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 5000000 "$base/tokenizer.json" -o tokenizer.json
+          # Original diagnostic artifact 17325095199 independently verified digest and revision.
+          repo=https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx
+          revision=8a2d1b7d93d38688c6f9a38767c16acd7de4280b
+          printf '%s\n' "$revision" > "$GITHUB_WORKSPACE/model-smoke-evidence/sensitive-export-revision.txt"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 150 --max-filesize 6661897 "$repo/resolve/$revision/nsfw_vit_tiny_384_int8.onnx" -o sensitive.onnx
+      - name: Verify exact bytes of both variants and retained sensitive model
+        run: |
+          set -euo pipefail
+          for variant in uint8 fp32; do
+            python3 scripts/photointelligence/model_qualification.py "docs/novaos107/wave-e-model-candidates-cpu-${variant}.json" --semantic "$RUNNER_TEMP/photo-models/semantic-${variant}.onnx" --sensitive "$RUNNER_TEMP/photo-models/sensitive.onnx" > "model-smoke-evidence/byte-match-${variant}.json"
+          done
+      - name: Qualify unsigned quantized CPU candidate
+        id: uint8
+        continue-on-error: true
+        run: |
+          "$RUNNER_TEMP/photo-model-venv/bin/python" scripts/photointelligence/model_smoke.py docs/novaos107/wave-e-model-candidates-cpu-uint8.json "$RUNNER_TEMP/photo-models/semantic-uint8.onnx" "$RUNNER_TEMP/photo-models/sensitive.onnx" "$RUNNER_TEMP/photo-models/tokenizer.json" > model-smoke-evidence/smoke-uint8.json
+      - name: Qualify floating point CPU fallback
+        id: fp32
+        continue-on-error: true
+        run: |
+          "$RUNNER_TEMP/photo-model-venv/bin/python" scripts/photointelligence/model_smoke.py docs/novaos107/wave-e-model-candidates-cpu-fp32.json "$RUNNER_TEMP/photo-models/semantic-fp32.onnx" "$RUNNER_TEMP/photo-models/sensitive.onnx" "$RUNNER_TEMP/photo-models/tokenizer.json" > model-smoke-evidence/smoke-fp32.json
+      - name: Require at least one fully verified CPU candidate pair
+        env:
+          UINT8: ${{ steps.uint8.outcome }}
+          FP32: ${{ steps.fp32.outcome }}
+        run: |
+          printf 'uint8=%s\nfp32=%s\nrelease_admitted=false\n' "$UINT8" "$FP32" > model-smoke-evidence/candidate-results.txt
+          cat model-smoke-evidence/candidate-results.txt
+          test "$UINT8" = success || test "$FP32" = success
+      - name: Retain synthetic metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-photo-model-cpu-attempt-1
+          path: model-smoke-evidence/
+          if-no-files-found: error
+          retention-days: 14

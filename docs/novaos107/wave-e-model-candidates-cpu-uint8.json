@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "status": "qualification-required",
+  "models": [
+    {
+      "purpose": "semantic-review",
+      "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+      "upstream_license": "MIT",
+      "license_url": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE",
+      "export": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
+      "export_revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "artifact": "onnx/model_uint8.onnx",
+      "size_bytes": 24281512,
+      "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+      "evidence": "Publisher MIT-listed immutable LFS pointer; replacement candidate for failed int8 ConvInteger CPU run 50525314376. Not production admitted.",
+      "pending": [
+        "tokenizer/config exact hashes and notices",
+        "graph shape and op audit",
+        "Android runtime",
+        "accuracy and latency",
+        "distribution notices"
+      ]
+    },
+    {
+      "purpose": "sensitive-review",
+      "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+      "upstream_license": "Apache-2.0",
+      "upstream_revision_reported_by_exporter": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
+      "export_revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+      "artifact": "nsfw_vit_tiny_384_int8.onnx",
+      "size_bytes": 6661897,
+      "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+      "evidence": "Exact prior run 50525314376 byte check and retained artifact 17325095199 verified; inference not yet completed.",
+      "pending": [
+        "immutable export revision and pointer",
+        "export provenance and notices",
+        "graph shape and op audit",
+        "Android runtime",
+        "accuracy and latency",
+        "distribution notices"
+      ]
+    }
+  ]
+}
