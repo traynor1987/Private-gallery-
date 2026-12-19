@@ -957,11 +957,14 @@ private fun LauncherRuntime(
             val companionBridge = intelligence
             if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
                 NovaCompanion(
-                    canNavigate = { destination -> CompanionPolicy.canNavigate(companionState(), destination) },
+                    canNavigate = { destination ->
+                        CompanionPolicy.canNavigate(companionState(), destination) &&
+                            (destination != CompanionPolicy.Destination.ASK_NOVA || companionBridge.openPrivateAt != null)
+                    },
                     onDestination = { destination ->
                         if (CompanionPolicy.canNavigate(companionState(), destination)) {
                             when (destination) {
-                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt(IntelligenceTab.ASK_NOVA)
+                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.invoke(IntelligenceTab.ASK_NOVA)
                                 CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
                                 CompanionPolicy.Destination.NOTES -> companionBridge.openDestination(IntelligenceDestination.NOTES)
                                 CompanionPolicy.Destination.TASKS -> companionBridge.openDestination(IntelligenceDestination.TASKS)
