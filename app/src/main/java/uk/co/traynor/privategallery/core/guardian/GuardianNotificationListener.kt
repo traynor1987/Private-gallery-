@@ -1014,6 +1014,10 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         fun hasAccess(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
             ?.isNotificationListenerAccessGranted(ComponentName(context, GuardianNotificationListener::class.java)) == true
 
+        /** A transient listener disconnect must not silently carry automatic consent into a new binding. */
+        internal fun hasConnectedAccess(context: Context): Boolean =
+            connectedListener != null && status.value.connected && hasAccess(context)
+
         internal fun configuredFriendsSerial(context: Context): Long? =
             SanctuaryStore.get(context).launcherSettings().friendsWhatsApp
                 ?.let(LauncherAppIdentity::parse)
@@ -1049,6 +1053,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     listener.mainAttempts.clear()
                 }
                 connectedListener = null
+                GuardianWhatsUpPause.revoke()
                 mainTest = null
                 mainTestRemoved = false
             }
@@ -1261,3 +1266,4 @@ internal fun guardianOriginalIneligibility(notification: Notification, clearable
     notification.visibility == Notification.VISIBILITY_SECRET -> "Secret original excluded"
     else -> null
 }
+

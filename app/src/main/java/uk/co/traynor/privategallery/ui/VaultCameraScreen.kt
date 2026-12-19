@@ -398,12 +398,18 @@ internal fun CameraCaptureControls(
         if(actualZoomRatio!=null)Text("Zoom "+String.format(java.util.Locale.getDefault(),"%.1f×",actualZoomRatio),
             modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-        if(zoomEnabled)FlowRow(Modifier.fillMaxWidth().semantics {
-            contentDescription="Zoom"
-            progressBarRangeInfo=ProgressBarRangeInfo(zoom,0f..1f)
-            setProgress {if(bound&&!busy){onZoom(it);true}else false}
-        },horizontalArrangement=Arrangement.Center) {
-            zoomPresets.forEach {ratio->TextButton(onClick={onZoomRatio?.invoke(ratio)},enabled=bound&&!busy&&onZoomRatio!=null,colors=ButtonDefaults.textButtonColors(contentColor=Color.White,disabledContentColor=Color.White.copy(alpha=0.45f))) {Text("${ratio}×")}}
+        if(zoomEnabled&&zoom.isFinite()&&zoom in 0f..1f) {
+            // CameraX linearZoom is a normalized field-of-view control, not a fabricated lens ratio.
+            Slider(value=zoom,onValueChange=onZoom,enabled=bound&&!busy,
+                modifier=Modifier.fillMaxWidth().semantics {contentDescription="Zoom"},
+                colors=SliderDefaults.colors(thumbColor=Color.White,activeTrackColor=Color.White,
+                    inactiveTrackColor=Color.White.copy(alpha=0.24f),
+                    disabledThumbColor=Color.White.copy(alpha=0.38f),
+                    disabledActiveTrackColor=Color.White.copy(alpha=0.28f),
+                    disabledInactiveTrackColor=Color.White.copy(alpha=0.14f)))
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
+                zoomPresets.forEach {ratio->TextButton(onClick={onZoomRatio?.invoke(ratio)},enabled=bound&&!busy&&onZoomRatio!=null,colors=ButtonDefaults.textButtonColors(contentColor=Color.White,disabledContentColor=Color.White.copy(alpha=0.45f))) {Text("${ratio}×")}}
+            }
         }
 
         if(exposureRange!=null) CameraExposureControls(exposureRange,exposureIndex,exposureStep,bound&&!busy,onExposureIndex)

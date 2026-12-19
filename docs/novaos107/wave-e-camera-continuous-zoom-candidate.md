@@ -1,0 +1,5 @@
+# Wave E F04 — continuous visible camera zoom candidate
+
+The normal viewfinder dock now has an actual continuous slider for CameraX-reported normalized zoom, in addition to supported presets. The displayed ratio and slider position remain based on the current CameraX observation, not a fabricated requested ratio. Finite range checks remain at the controller boundary and reject out-of-range requests. The control is omitted when zoom is unavailable/fixed and disabled while the camera is unbound, saving, recording, or counting down. There is no change to concealed capture, permissions, capture format, encryption, or external sharing.
+
+Three Java methods (35 assertions total, 15 new) passed with local Java compiler and lightweight JUnit stubs. The new synthetic Android Compose case verifies setting intermediate progress sends a request without asserting a changed camera state, actual observed position updates independently, and busy/unavailable control denial. Earlier zoom/presentation tests retained. Android compile and instrumentation, physical Fold touch precision and supported lens/hardware behavior remain pending. No extra CI workflow launched.

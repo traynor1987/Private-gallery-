@@ -64,7 +64,7 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
             Text("On a new high-concern Main WhatsApp message, hide verified Main rows in What’s Up once, for up to " +
                 maximumMinutes + " minutes. Friends messages, original WhatsApp, " +
                 "Android notifications, DND and existing Guardian holds are unchanged. " +
-                "Permission ends after 4 hours, cancellation or process restart.",
+                "Permission ends after 4 hours, cancellation, a manual Sanctuary start, notification listener disconnection or process restart.",
                 style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Checkbox(checked = restrictLaunch, onCheckedChange = { restrictLaunch = it },
@@ -91,3 +91,4 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         if (failed) Text("Could not arm. Verify current Guardian permission.", color = MaterialTheme.colorScheme.error)
     }
 }
+

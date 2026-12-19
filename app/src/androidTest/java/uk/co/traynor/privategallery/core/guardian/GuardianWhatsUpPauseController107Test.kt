@@ -13,13 +13,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /** Controller-level tests on a disposable API 37 debug emulator only. No archive, cloud,
- * real incoming messages, actual app launches, DND changes or manual Sanctuary modifications. */
+ * real incoming messages, actual app launches or DND changes. One method exercises a
+ * disposable manual fold-test session without altering preset settings. */
 @RunWith(AndroidJUnit4::class)
 class GuardianWhatsUpPauseController107Test {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -64,6 +66,28 @@ class GuardianWhatsUpPauseController107Test {
         assertFalse(pause.activate(context, row) { false })
         assertNull(pause.current(context))
         assertFalse(pause.activate(context, row) { true })
+    }
+
+    @Test fun successfulManualSanctuarySupersedesConsentEvenWhenEndedBeforeNextPolicyRead() = withFixture {
+        val store = SanctuaryStore.get(context)
+        assertTrue(pause.arm(context, true, restrictNovaLaunch = true))
+        val row = assessed(checkNotNull(pause.current(context)).profile)
+        assertFalse(pause.withManualSanctuaryStart { false })
+        assertNotNull(pause.current(context))
+        // A fold-test session deliberately does not enable DND or pinning. This disposable
+        // emulator case uses the real store start/end path, and never changes presets.
+        try {
+            assertTrue(store.startFoldTest(SanctuaryMode.SELF_CARE))
+            val manual = checkNotNull(store.current.value)
+            assertFalse(manual.enableDnd)
+            assertFalse(manual.offerPinning)
+            assertTrue(store.end(SanctuaryStore.END_PHRASE, manual.id))
+            assertNull(pause.current(context))
+            assertFalse(pause.activate(context, row) { true })
+            assertTrue(pause.arm(context, true))
+        } finally {
+            store.current.value?.let { store.end(SanctuaryStore.END_PHRASE, it.id) }
+        }
     }
 
     @Test fun launchAlreadyAdmittedCompletesBeforeConcurrentActivation() = withFixture {
@@ -125,8 +149,8 @@ class GuardianWhatsUpPauseController107Test {
         try {
             if (!hadAccess) shell("cmd notification allow_listener $listener")
             val deadline = SystemClock.elapsedRealtime() + 5000
-            while (!GuardianNotificationListener.hasAccess(context) && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
-            assertTrue(GuardianNotificationListener.hasAccess(context))
+            while (!GuardianNotificationListener.hasConnectedAccess(context) && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+            assertTrue(GuardianNotificationListener.hasConnectedAccess(context))
             assertTrue(capture.edit().putBoolean("enabled", true).putBoolean("include_main_whatsapp", true).commit())
             assertTrue(GuardianAdaptiveSettings.save(context, GuardianAdaptiveSettings(true, 15)))
             test()
@@ -154,3 +178,4 @@ class GuardianWhatsUpPauseController107Test {
         instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).executeShellCommand(command)
     ).use { it.readBytes().decodeToString() }
 }
+

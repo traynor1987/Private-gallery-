@@ -48,7 +48,7 @@ internal object GuardianWhatsUpPause {
 
     private fun hasAccess(context: Context): Boolean = runCatching {
         !BuildConfig.NOVAOS_TEST_EDITION && GuardianCapture.isEnabled(context) &&
-            GuardianNotificationListener.hasAccess(context) && GuardianCapture.includesMain(context) &&
+            GuardianNotificationListener.hasConnectedAccess(context) && GuardianCapture.includesMain(context) &&
             GuardianAdaptiveSettings.read(context).enabled &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).current.value == null
     }.getOrDefault(false)
@@ -126,6 +126,15 @@ internal object GuardianWhatsUpPause {
         }
     }
 
+    /** A successful explicit manual session always supersedes automatic consent.
+     * The manual store acquires its own lock inside this boundary, never the reverse.
+     * A failed manual start must not consume a valid one-shot permission. */
+    @Synchronized internal fun withManualSanctuaryStart(start: () -> Boolean): Boolean {
+        val started = start()
+        if (started) revoke()
+        return started
+    }
+
     @Synchronized fun revoke() {
         expiryTask?.let(expiryHandler::removeCallbacks)
         expiryTask = null
@@ -165,4 +174,5 @@ internal object GuardianWhatsUpPause {
         return current(context)?.blocksNovaLaunch(adaptiveGuardianMainProfile(context), packageName, true) == true
     }
 }
+
 

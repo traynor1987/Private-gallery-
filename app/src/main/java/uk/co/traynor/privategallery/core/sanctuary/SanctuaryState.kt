@@ -211,12 +211,19 @@ class SanctuaryStore internal constructor(
         return (removed + added + state.approvals).take(APPROVAL_HISTORY_LIMIT)
     }
 
-    @Synchronized
-    fun start(mode: SanctuaryMode): Boolean = start(mode, foldTest = false)
+    fun start(mode: SanctuaryMode): Boolean = startWithGuardianConsent(mode, foldTest = false)
+
+    fun startFoldTest(mode: SanctuaryMode): Boolean = startWithGuardianConsent(mode, foldTest = true)
+
+    private fun startWithGuardianConsent(mode: SanctuaryMode, foldTest: Boolean): Boolean {
+        // Only the production controller, not standalone in-memory test stores, owns live consent.
+        val commit = { start(mode, foldTest) }
+        return if (this === instance)
+            uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.withManualSanctuaryStart(commit)
+        else commit()
+    }
 
     @Synchronized
-    fun startFoldTest(mode: SanctuaryMode): Boolean = start(mode, foldTest = true)
-
     private fun start(mode: SanctuaryMode, foldTest: Boolean): Boolean {
         if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return false
         if (refresh() != null) return false
@@ -563,3 +570,4 @@ internal fun sanctuaryAllowsInternalApp(
     return (parent == null || parent !in blocked) &&
         (!route.startsWith("store:") || route.removePrefix("store:") !in blocked)
 }
+

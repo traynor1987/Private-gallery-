@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,5 +46,34 @@ class CameraCapability107UiTest {
         compose.runOnIdle { available.value=false;actual.value=null }
         compose.onNodeWithText("2.0×").assertDoesNotExist()
         compose.onNodeWithContentDescription("Zoom").assertDoesNotExist()
+    }
+    @Test fun visibleContinuousZoomReportsActualPositionAndDisablesDuringCapture() {
+        val actualLinear=mutableStateOf(.25f)
+        val actualRatio=mutableStateOf(1f)
+        val requested=mutableStateOf<Float?>(null)
+        val busy=mutableStateOf(false)
+        val available=mutableStateOf(true)
+        compose.setContent {
+            Column(Modifier.width(240.dp)) {
+                CameraCaptureControls(video=false,front=false,audio=false,bound=true,busy=busy.value,
+                    saving=busy.value,recording=false,flash=false,hasFlash=false,zoom=actualLinear.value,
+                    status="Ready",elapsed=0,onVideoChange={},onSwitchCamera={},onCapture={},onFlash={},
+                    onZoom={requested.value=it},zoomPresets=emptyList(),actualZoomRatio=actualRatio.value,
+                    zoomEnabled=available.value)
+            }
+        }
+        val slider=compose.onNodeWithContentDescription("Zoom")
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(.8f) }
+        compose.runOnIdle {
+            assertEquals(.8f,requested.value ?: -1f,.001f)
+            assertEquals(.25f,actualLinear.value,.001f)
+        }
+        assertEquals(.25f,slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current,.001f)
+        compose.runOnIdle { actualLinear.value=.8f;actualRatio.value=2f }
+        assertEquals(.8f,slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current,.001f)
+        compose.runOnIdle { busy.value=true }
+        slider.assertIsNotEnabled()
+        compose.runOnIdle { available.value=false }
+        slider.assertDoesNotExist()
     }
 }
