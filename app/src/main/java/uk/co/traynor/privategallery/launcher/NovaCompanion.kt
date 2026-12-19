@@ -42,7 +42,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -117,7 +119,15 @@ internal fun NovaCompanion(
             },
         )
     } else Modifier
-    DisposableEffect(Unit) { onDispose { onBubblePositioned(null) } }
+    // Accessibility services may hold an old action when Home is removed.
+    var attached by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) {
+        attached = true
+        onDispose {
+            attached = false
+            onBubblePositioned(null)
+        }
+    }
     Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
@@ -165,7 +175,20 @@ internal fun NovaCompanion(
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
-                .semantics { contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion" }) {
+                .semantics {
+                    contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion"
+                    if (onMoveSide != null) customActions = listOf(
+                        CustomAccessibilityAction("Move Companion to other side") {
+                            val move = latestMoveSide
+                            if (!attached || move == null) false
+                            else {
+                                collapse()
+                                move()
+                                true
+                            }
+                        }
+                    )
+                }) {
             NovaCompanionCharacter(Modifier.size(48.dp))
         }
     }
@@ -176,7 +199,7 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
-            Text("Floating shortcut on Nova Home only. No other-app access or automatic actions.",
+            Text("Floating shortcut on Nova Home only. Tap to open or swipe inward to move sides. No other-app access or automatic actions.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
