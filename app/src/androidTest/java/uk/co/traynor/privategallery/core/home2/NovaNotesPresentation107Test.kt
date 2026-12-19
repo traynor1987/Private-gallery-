@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import java.io.File
 import java.util.UUID
@@ -100,7 +101,36 @@ class NovaNotesPresentation107Test {
                 compose.onNodeWithText("Visible synthetic note").performClick()
                 compose.onNodeWithTag("note-color-blue").performScrollTo().performClick().assertIsSelected()
                 compose.waitUntil(5_000) { library.readDraft().note?.color == NovaNoteColor.BLUE }
-                compose.onNodeWithText("Save note").performScrollTo().assertIsEnabled().performClick()
+                // Isolate action delivery from the nested horizontal/vertical scroll coordinates.
+                // The real Save button still invokes the existing credential-bound encrypted writer.
+                assertTrue("Fixture authority must be current before Save", space.current())
+                assertEquals(NovaNoteColor.DEFAULT, library.read().notes.find { it.id == visible.id }?.color)
+                val save = compose.onNodeWithText("Save note").performScrollTo().assertIsEnabled()
+                save.performSemanticsAction(SemanticsActions.OnClick) { click ->
+                    assertTrue("Enabled Note Save action must be handled", click())
+                }
+                val failures = listOf("Draft was not saved. Keep Notes open and retry.",
+                    "The saved note changed. Save your draft as a new note to keep both versions.",
+                    "Could not save the note. The recovery draft is still available.")
+                fun visibleFailure() = failures.firstOrNull {
+                    compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()
+                }
+                try {
+                    compose.waitUntil(10_000) {
+                        !space.current() || visibleFailure() != null ||
+                            (library.read().notes.find { it.id == visible.id }?.color == NovaNoteColor.BLUE &&
+                                library.readDraft().note == null)
+                    }
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    throw AssertionError("Note Save handled but durable colour/draft transition absent; " +
+                        "authority=" + space.current() + "; editor=" +
+                        compose.onAllNodesWithTag("nova-note-title").fetchSemanticsNodes().isNotEmpty() +
+                        "; savedStatus=" + compose.onAllNodesWithText("Note saved").fetchSemanticsNodes().isNotEmpty(), timeout)
+                }
+                assertTrue("Fixture authority must remain current after Save", space.current())
+                assertNull("Note Save rejected", visibleFailure())
+                assertEquals(NovaNoteColor.BLUE, library.read().notes.find { it.id == visible.id }?.color)
+                assertNull(library.readDraft().note)
                 // The editor's title input contains the same text as its library card.
                 // Wait for the successful encrypted save to retire the editor and restore
                 // the selected library presentation, not merely for that shared text.
