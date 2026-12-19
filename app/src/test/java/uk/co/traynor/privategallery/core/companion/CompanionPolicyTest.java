@@ -1,0 +1,24 @@
+package uk.co.traynor.privategallery.core.companion;
+
+public final class CompanionPolicyTest {
+    @org.junit.Test public void requiresEveryCapabilityAndRechecksRoutes() { verify(); }
+    public static void verify() {
+        var allowed = new CompanionPolicy.State(true,true,true,true,true,true,true,true);
+        require(CompanionPolicy.canShow(allowed));
+        for (var destination : CompanionPolicy.Destination.values())
+            require(CompanionPolicy.canNavigate(allowed, destination));
+        require(!CompanionPolicy.canShow(null));
+        require(!CompanionPolicy.canNavigate(allowed, null));
+        for (int missing = 0; missing < 8; missing++) {
+            var denied = new CompanionPolicy.State(missing!=0,missing!=1,missing!=2,missing!=3,
+                    missing!=4,missing!=5,missing!=6,missing!=7);
+            require(!CompanionPolicy.canShow(denied));
+            for (var destination : CompanionPolicy.Destination.values())
+                require(!CompanionPolicy.canNavigate(denied, destination));
+        }
+    }
+    private static void require(boolean condition) {
+        if (!condition) throw new AssertionError("Companion capability gate failed");
+    }
+    public static void main(String[] args) { verify(); }
+}

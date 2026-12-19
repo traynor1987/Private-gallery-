@@ -91,6 +91,9 @@ internal fun LauncherSettings(
     lensZoom: Float = 2f,
     onLensZoom: ((Float) -> Unit)? = null,
     armLens: (() -> Unit)? = null,
+    companionEnabled: Boolean? = null,
+    companionAvailable: Boolean = false,
+    onCompanionEnabled: (Boolean) -> Unit = {},
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
@@ -261,6 +264,10 @@ internal fun LauncherSettings(
                                 Text("Available on unprotected Home when screen capture is allowed.",
                                     style = MaterialTheme.typography.bodySmall)
                             } else OutlinedButton(onClick = armLens) { Text("Magnify Home") }
+                        }
+                        companionEnabled?.let { enabled ->
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                            NovaCompanionSetting(enabled, companionAvailable, onCompanionEnabled)
                         }
                     }
 
