@@ -37,3 +37,11 @@ Development checkpoint, not release acceptance. The normative master ledger rema
 - Prior owner ledger items (all E/B/C/D/F IDs), live providers, backup and restore, SMS, notification and Fold acceptance, full eight-shard certification, populated original-key upgrade rehearsal, and separate final owner approval remain requirements. The incomplete 16-shard benchmark is not an approved certification replacement.
 
 Do not infer completion from a branch commit, host-only fixture, or earlier Build 106 evidence. Preserve all prior receipts and failures. Continue exact-source unsigned verification and reconcile the master ledger before seeking release approval.
+
+## Follow-up exact evidence
+
+- V2 artifact 17329348939 (SHA-256 0b445ad825ddb74231950a817539f2b194c3146a7d7ddf1988ab661cc7d6d4a5) downloaded and independently parsed: 135 unique JVM tests passed, 23 of 24 Android fixtures passed; one Test Edition-only reminder fixture skipped. Strict inventory correctly rejected the run; no omitted mandatory check treated as pass.
+- V4 run 50537670929 failed before product compilation because Gradle Kotlin DSL Java package names were shadowed by the java extension. Exact import correction 4e0de7f4 integrated in V5. V3 Dns interface repair integrated c360edf7; photo checked-exception guard 75e84d04 (9 host assertions passed) integrated after V4.
+- V5 ordinary-debug test run 50538116674 admitted exact source 0b36c8914aa7b6acec7f8c254f117a29d516d0ad, with 55 Android tests and JVM/host checks. Reminder case requiring a separate Test Edition debug identity remains mandatory and pending; no test skip is counted as pass.
+- Immutable model metadata-only run 50537692356 passed; licences and model inventories were independently examined. Distribution status remains pending: exact inherited notice/attribution and exporter checkpoint or serialization provenance gaps. No live owner samples or upload.
+
