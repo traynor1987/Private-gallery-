@@ -2,24 +2,47 @@ package uk.co.traynor.privategallery.core.guardian
 
 import android.content.Context
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
 
-/** One-shot in-process, display-only What's Up pause; never starts Sanctuary, alters an archive
- * hold, silences notifications, changes Android app access or affects another profile. */
+/** One-shot in-process What's Up pause with optional exact Nova Launcher personal launch gate.
+ * Never starts a broad Sanctuary session, alters an archive hold, changes DND or affects another profile. */
 internal object GuardianWhatsUpPause {
     private const val ARM_MILLIS = 4L * 60 * 60 * 1000
-    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long) {
+    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false) {
         fun blocks(row: GuardianInboxRow, now: Long = SystemClock.elapsedRealtime()): Boolean =
             active && now < expires && AdaptiveGuardianAutomationConsent.isVerifiedMainRow(
                 profile, row.conversation?.app, row.captureAccount, row.conversation?.profile ?: -1L)
+        fun blocksNovaLaunch(currentProfile: Long, packageName: String, resolvedPersonalTarget: Boolean,
+            now: Long = SystemClock.elapsedRealtime()): Boolean =
+            active && restrictNovaLaunch && now < expires &&
+                AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(
+                    profile, currentProfile, packageName, resolvedPersonalTarget)
         override fun toString() = "GuardianWhatsUpPause(redacted)"
     }
     private val mutable = MutableStateFlow<Snapshot?>(null)
     val state = mutable.asStateFlow()
     private var grant: AdaptiveGuardianAutomationConsent.Grant? = null
     private var approvedSettings: GuardianAdaptiveSettings? = null
+    private val expiryHandler by lazy { Handler(Looper.getMainLooper()) }
+    private var expiryTask: Runnable? = null
+
+    /** Signal a live launcher when a process-local pause expires, even off the What's Up screen. */
+    @Synchronized private fun scheduleExpiry(context: Context, state: Snapshot) {
+        expiryTask?.let(expiryHandler::removeCallbacks)
+        val app = context.applicationContext
+        val task = Runnable {
+            synchronized(this) {
+                if (mutable.value == state) current(app)?.let { scheduleExpiry(app, it) }
+            }
+        }
+        expiryTask = task
+        expiryHandler.postDelayed(task, (state.expires - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
+    }
 
     private fun hasAccess(context: Context): Boolean = runCatching {
         !BuildConfig.NOVAOS_TEST_EDITION && GuardianCapture.isEnabled(context) &&
@@ -30,19 +53,22 @@ internal object GuardianWhatsUpPause {
 
     @Synchronized fun canArm(context: Context): Boolean = hasAccess(context) && adaptiveGuardianMainProfile(context) >= 0L
 
-    @Synchronized fun arm(context: Context, ownerConfirmed: Boolean): Boolean {
+    @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false): Boolean {
         if (!ownerConfirmed || !canArm(context) || current(context) != null) return false
         val settings = GuardianAdaptiveSettings.read(context)
         val profile = adaptiveGuardianMainProfile(context)
         val now = SystemClock.elapsedRealtime()
         val armed = AdaptiveGuardianAutomationConsent.arm(
-            AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_MAIN_ROWS_ONLY,
+            if (restrictNovaLaunch) AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH
+            else AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_MAIN_ROWS_ONLY,
             profile, settings.maximumMinutes.coerceAtMost(60), now, ARM_MILLIS,
             ownerConfirmed, hasAccess(context), true,
         ) ?: return false
         approvedSettings = settings
         grant = armed
-        mutable.value = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis())
+        val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(), restrictNovaLaunch)
+        mutable.value = snapshot
+        scheduleExpiry(context, snapshot)
         return true
     }
 
@@ -75,7 +101,11 @@ internal object GuardianWhatsUpPause {
             val result = AdaptiveGuardianPolicy.recommend(input()) ?: return false
             if (!AdaptiveGuardianAutomationConsent.validAtCommit(permit, input(), SystemClock.elapsedRealtime(),
                     authorized(), true, true) || !authorized()) return false
-            mutable.value = Snapshot(snapshot.profile, SystemClock.elapsedRealtime() + result.minutes() * 60_000L, true, snapshot.armedWall)
+            val active = Snapshot(snapshot.profile, SystemClock.elapsedRealtime() + result.minutes() * 60_000L,
+                true, snapshot.armedWall, snapshot.restrictNovaLaunch)
+            mutable.value = active
+            scheduleExpiry(context, active)
+            if (snapshot.restrictNovaLaunch) SanctuaryLauncherPolicy.signalPolicyChange()
             return true
         } finally {
             AdaptiveGuardianAutomationConsent.revoke(permit)
@@ -85,11 +115,21 @@ internal object GuardianWhatsUpPause {
     }
 
     @Synchronized fun revoke() {
+        expiryTask?.let(expiryHandler::removeCallbacks)
+        expiryTask = null
         AdaptiveGuardianAutomationConsent.revoke(grant)
         grant = null
         approvedSettings = null
+        val changedLauncherPolicy = mutable.value?.let { it.active && it.restrictNovaLaunch } == true
         mutable.value = null
+        if (changedLauncherPolicy) SanctuaryLauncherPolicy.signalPolicyChange()
     }
 
     fun blocks(context: Context, row: GuardianInboxRow): Boolean = current(context)?.blocks(row) == true
+
+    /** Use only after validating a concrete personal component or personal shortcut target. */
+    fun blocksNovaLaunch(context: Context, packageName: String, resolvedPersonalTarget: Boolean): Boolean {
+        if (!resolvedPersonalTarget || packageName != GUARDIAN_WHATSAPP) return false
+        return current(context)?.blocksNovaLaunch(adaptiveGuardianMainProfile(context), packageName, true) == true
+    }
 }

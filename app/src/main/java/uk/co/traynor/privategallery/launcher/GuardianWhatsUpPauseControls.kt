@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,14 +24,15 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
     val settings = rememberGuardianAdaptiveSettings()
     GuardianWhatsUpPauseConsent(snapshot, showArm, settings.enabled, settings.maximumMinutes.coerceAtMost(60),
         canArm = { canReview() && GuardianWhatsUpPause.canArm(context) },
-        armOnce = { canReview() && GuardianWhatsUpPause.arm(context, true) },
+        armOnce = { restrictLaunch -> canReview() && GuardianWhatsUpPause.arm(context, true, restrictLaunch) },
         revoke = { if (canReview()) GuardianWhatsUpPause.revoke() })
 }
 
 @Composable
 internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot?, showArm: Boolean,
-    enabled: Boolean, maximumMinutes: Int, canArm: () -> Boolean, armOnce: () -> Boolean, revoke: () -> Unit) {
+    enabled: Boolean, maximumMinutes: Int, canArm: () -> Boolean, armOnce: (Boolean) -> Boolean, revoke: () -> Unit) {
     var confirming by remember(snapshot, showArm, enabled, maximumMinutes) { mutableStateOf(false) }
+    var restrictLaunch by remember(snapshot, confirming) { mutableStateOf(false) }
     var failed by remember(snapshot) { mutableStateOf(false) }
     if (snapshot == null && (!showArm || !enabled)) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -40,6 +42,11 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
                 else "One automatic What’s Up pause armed for up to 4 hours",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("guardian-whats-up-pause-status"))
+            if (snapshot.restrictNovaLaunch) Text(
+                if (snapshot.active) "Personal Main WhatsApp launch paused in Nova Launcher"
+                else "Includes the optional Nova Launcher Main WhatsApp launch pause",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("guardian-nova-main-launch-pause-status"))
             TextButton(onClick = revoke,
                 modifier = Modifier.testTag("guardian-whats-up-pause-cancel")) { Text("Cancel pause / disarm") }
         } else if (!confirming) {
@@ -50,13 +57,21 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         } else {
             Text("On a new high-concern Main WhatsApp message, hide verified Main rows in What’s Up once, for up to " +
                 maximumMinutes + " minutes. Friends messages, original WhatsApp, " +
-                "notifications, DND and existing Guardian holds are unchanged. Permission ends after 4 hours, cancellation or process restart.",
+                "notifications, DND and existing Guardian holds are unchanged. " +
+                "Permission ends after 4 hours, cancellation or process restart.",
                 style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Checkbox(checked = restrictLaunch, onCheckedChange = { restrictLaunch = it },
+                    modifier = Modifier.testTag("guardian-nova-main-launch-opt-in"))
+                Text("Also pause opening personal Main WhatsApp from Nova Launcher only; Android's other app-launch routes remain available.",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { confirming = false }) { Text("Cancel") }
                 TextButton(onClick = {
+                    val approvedLaunch = restrictLaunch
                     confirming = false
-                    failed = !canArm() || !armOnce()
+                    failed = !canArm() || !armOnce(approvedLaunch)
                 }, modifier = Modifier.testTag("guardian-whats-up-pause-confirm")) { Text("Arm once") }
             }
         }

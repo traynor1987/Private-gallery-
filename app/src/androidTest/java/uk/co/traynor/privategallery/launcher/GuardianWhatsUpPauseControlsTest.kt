@@ -42,4 +42,20 @@ class GuardianWhatsUpPauseControlsTest {
         compose.onNodeWithTag("guardian-whats-up-pause-cancel").performClick()
         compose.onNodeWithTag("guardian-whats-up-pause-arm").assertExists()
     }
+
+    @Test fun launcherRestrictionNeverImplicitAndHasSeparateConsent() {
+        val selected = mutableListOf<Boolean>()
+        compose.setContent { MaterialTheme {
+            GuardianWhatsUpPauseConsent(null, true, true, 30, { true },
+                { choice -> selected.add(choice); true }, {})
+        } }
+        compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
+        compose.onNodeWithTag("guardian-nova-main-launch-opt-in").assertIsOff()
+        compose.onNodeWithTag("guardian-whats-up-pause-confirm").performClick()
+        compose.runOnIdle { assertEquals(listOf(false), selected) }
+        compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
+        compose.onNodeWithTag("guardian-nova-main-launch-opt-in").performClick().assertIsOn()
+        compose.onNodeWithTag("guardian-whats-up-pause-confirm").performClick()
+        compose.runOnIdle { assertEquals(listOf(false, true), selected) }
+    }
 }

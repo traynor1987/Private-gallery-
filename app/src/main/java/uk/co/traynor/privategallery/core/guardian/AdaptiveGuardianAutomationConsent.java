@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class AdaptiveGuardianAutomationConsent {
     private AdaptiveGuardianAutomationConsent() {}
     private static final long MAX_ARM_WINDOW = 4L * 60L * 60L * 1000L;
-    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY, WHATS_UP_MAIN_ROWS_ONLY }
+    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY, WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH }
     private enum State { ARMED, CLAIMED, RETIRED }
 
     public static final class Grant {
@@ -97,6 +97,14 @@ public final class AdaptiveGuardianAutomationConsent {
                 "MAIN_WHATSAPP".equals(account);
     }
 
+    /** Nova Launcher must first resolve a valid personal component or personal shortcut.
+     * A profile-qualified (including cloned) activity can never match this scope. */
+    public static boolean isVerifiedPersonalNovaTarget(long approvedProfile, long currentProfile,
+            String packageName, boolean resolvedPersonalTarget) {
+        return approvedProfile >= 0 && approvedProfile == currentProfile &&
+                resolvedPersonalTarget && "com.whatsapp".equals(packageName);
+    }
+
     private static boolean fresh(Grant grant, long now) {
         return now >= grant.armedAt && now < grant.expiresAt;
     }
@@ -107,7 +115,7 @@ public final class AdaptiveGuardianAutomationConsent {
         return switch (grant.scope) {
             case MAIN_WHATSAPP_ONLY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP;
-            case WHATS_UP_MAIN_ROWS_ONLY -> recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP ||
+            case WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH -> recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP ||
                     recommendation.scope() == AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;
             case ADAPTIVE_SANCTUARY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;

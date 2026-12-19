@@ -18,4 +18,17 @@ class GuardianWhatsUpPauseScopeTest {
         assertFalse(state.blocks(row(42, "MAIN_WHATSAPP", "com.facebook.orca"), 999))
         assertFalse(state.copy(active = false).blocks(row(42, "MAIN_WHATSAPP"), 999))
     }
+
+    @Test fun launcherGateRequiresSeparateOptInAndVerifiedPersonalTarget() {
+        val displayOnly = GuardianWhatsUpPause.Snapshot(42, 1000, true, 0)
+        assertFalse(displayOnly.blocksNovaLaunch(42, "com.whatsapp", true, now = 999))
+        val launch = displayOnly.copy(restrictNovaLaunch = true)
+        assertTrue(launch.blocksNovaLaunch(42, "com.whatsapp", true, now = 999))
+        assertFalse(launch.blocksNovaLaunch(42, "com.whatsapp", false, now = 999))
+        assertFalse(launch.blocksNovaLaunch(43, "com.whatsapp", true, now = 999))
+        assertFalse(launch.blocksNovaLaunch(42, "com.whatsapp.w4b", true, now = 999))
+        assertFalse(launch.blocksNovaLaunch(42, "com.android.dialer", true, now = 999))
+        assertFalse(launch.blocksNovaLaunch(42, "com.whatsapp", true, now = 1000))
+        assertFalse(launch.copy(active = false).blocksNovaLaunch(42, "com.whatsapp", true, now = 999))
+    }
 }

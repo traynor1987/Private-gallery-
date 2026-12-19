@@ -51,6 +51,15 @@ public final class AdaptiveGuardianAutomationConsentTest {
         require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", null, 42));
         require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.whatsapp", "MAIN_WHATSAPP", 43));
         require(!AdaptiveGuardianAutomationConsent.isVerifiedMainRow(42, "com.facebook.orca", "MAIN_WHATSAPP", 42));
+        var launch = AdaptiveGuardianAutomationConsent.arm(
+            AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH,
+            42, 60, ELAPSED, 3000, true, true, true);
+        require(AdaptiveGuardianAutomationConsent.claim(launch, valid, ELAPSED+1, true, true, true));
+        require(AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.whatsapp", true));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.whatsapp", false));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 43, "com.whatsapp", true));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.whatsapp.w4b", true));
+        require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.android.dialer", true));
         grant=arm();
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, false, true, true));
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, true, true, true));
