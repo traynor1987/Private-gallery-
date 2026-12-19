@@ -10,6 +10,17 @@ plugins {
 }
 
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
+// Separate disposable debug identity for the encrypted reminder fixture; never a release input.
+val companionReminderDiagnostic = providers.gradleProperty("novaosCompanionReminderDiagnostic").orNull == "true"
+if (companionReminderDiagnostic) {
+  val excludedProperties = listOf("novaosBuild102Preview", "novaosTestEditionJourney", "novaosJourneyVariant",
+      "novaPhotoModelDiagnostic", "novaPhotoModelDiagnosticAssets", "novaPhotoModelApprovedAssets",
+      "novaGuardianProbe", "novaos106OwnerInterfaceReview", "PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS",
+      "PRIVATE_GALLERY_STORE_FILE", "PRIVATE_GALLERY_STORE_PASSWORD", "PRIVATE_GALLERY_KEY_ALIAS", "PRIVATE_GALLERY_KEY_PASSWORD")
+  check(excludedProperties.none { providers.gradleProperty(it).isPresent }) {
+    "Companion diagnostic must use only the isolated debug identity and no release credentials"
+  }
+}
 val novaosVersionCode = 106
 val novaosVersionName = "2.5.0"
 
@@ -165,14 +176,29 @@ android {
     }
     getByName("debug") {
       val guardianProbe = providers.gradleProperty("novaGuardianProbe").orNull == "true"
-      applicationIdSuffix = if (guardianProbe) ".capture77.guardianprobe" else ".hiddenprototype"
+      applicationIdSuffix = when {
+        companionReminderDiagnostic -> ".companionreminderdiagnostic"
+        guardianProbe -> ".capture77.guardianprobe"
+        else -> ".hiddenprototype"
+      }
       versionNameSuffix = "-TEST-ONLY"
-      resValue("string", "app_name", if (guardianProbe) "NovaOS Capture Recovery TEST ONLY" else "NovaOS TEST ONLY")
+      resValue("string", "app_name", when {
+        companionReminderDiagnostic -> "NovaOS Companion Reminder Diagnostic"
+        guardianProbe -> "NovaOS Capture Recovery TEST ONLY"
+        else -> "NovaOS TEST ONLY"
+      })
+      // Exercise the exact existing Test Edition guard: no actual Android reminder alarms.
+      if (companionReminderDiagnostic) buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
       buildConfigField("boolean", "HIDDEN_PROTOTYPE", "true")
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
     }
   }
   tasks.configureEach {
+    if (companionReminderDiagnostic &&
+        (name.contains("release", ignoreCase = true) || name.contains("rehearsalEdition", ignoreCase = true) ||
+            name.startsWith("publish", ignoreCase = true) || name == "verifyReleasePhotoModelAdmission")) {
+      doFirst { error("Companion reminder diagnostic must not execute release or rehearsal tasks") }
+    }
     if (novaosVersionCode >= 107 && name in setOf(
         "mergeReleaseAssets","packageRelease","assembleRelease","bundleRelease","packageReleaseBundle","signReleaseBundle",
         "mergeRehearsalEditionAssets","packageRehearsalEdition","assembleRehearsalEdition","bundleRehearsalEdition",
@@ -200,7 +226,8 @@ androidComponents {
     variant.outputs.forEach { output ->
       output.versionCode.set(novaosBuild102Preview.map { if (it) novaosVersionCode else 71 })
       output.versionName.set(novaosBuild102Preview.map {
-        if (it) "$novaosVersionName-TEST-ONLY" else "1.7.38.7-TEST-ONLY"
+        if (companionReminderDiagnostic) "$novaosVersionName-COMPANION-REMINDER-DIAGNOSTIC"
+        else if (it) "$novaosVersionName-TEST-ONLY" else "1.7.38.7-TEST-ONLY"
       })
     }
   }
