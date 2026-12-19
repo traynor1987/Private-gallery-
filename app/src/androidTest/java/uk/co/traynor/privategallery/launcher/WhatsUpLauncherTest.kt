@@ -99,6 +99,13 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertIsDisplayed()
+            compose.onNodeWithText("Nova · Warning").assertIsDisplayed()
+            compose.onNodeWithText(heldBody).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertDoesNotExist()
             assertLosesReaderWhenSystemShadeTakesFocus()
         }
     }
@@ -172,7 +179,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
 
                 backToConversations()
-                compose.onNodeWithText("Main").performClick().assertIsSelected()
+                compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
                 selectConversation(name)
                 waitFor(normalBody)
                 compose.onNodeWithText("Trust contact").performClick()
@@ -183,11 +190,11 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText("Conceal all").performClick()
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
                 backToConversations()
-                compose.onNodeWithText("Dual Messenger").performClick()
+                compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick()
                 selectConversation(name)
                 waitFor("Good evening!")
                 backToConversations()
-                compose.onNodeWithText("Main").performClick().assertIsSelected()
+                compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
                 selectConversation(name)
                 compose.onNodeWithText(normalBody).assertDoesNotExist()
                 compose.onNodeWithTag("whats-up-visibility").performClick()
@@ -202,7 +209,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-overview-total").assertTextEquals("2")
                 compose.onNodeWithTag("whats-up-overview-protected").assertIsDisplayed()
                 compose.onNodeWithText(heldBody, substring = true).assertDoesNotExist()
-                compose.onNodeWithText("Dual Messenger").performClick()
+                compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick()
                 compose.onNodeWithText("Open a verified one-to-one conversation to add a trusted contact.").assertIsDisplayed()
                 compose.onNodeWithText("Conversations").performClick()
                 selectConversation(name)
@@ -599,13 +606,15 @@ class WhatsUpLauncherTest {
     @Test fun novaModeRequiresExplicitConsentAndRetainsReader() = fixture {
         val now = System.currentTimeMillis()
         val body = "Hello from the fictional contact."
-        seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
+        val captured = seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
         ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
             waitForLockScreen()
             compose.onNodeWithTag("whats-up-nova-mode").assertDoesNotExist()
             unlock()
             selectConversation("Nova mode fixture")
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
@@ -630,6 +639,7 @@ class WhatsUpLauncherTest {
             }
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertDoesNotExist()
             compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
         }
     }
@@ -717,7 +727,7 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithTag("whats-up-hidden-${remainsHidden.id}").assertIsDisplayed()
                 preview("cover-revealed")
                 backToConversations()
-                compose.onNodeWithText("Dual Messenger").performClick()
+                compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick()
                 waitFor("Good evening!")
                 compose.onNodeWithText("Morgan Tate").assertDoesNotExist()
             }
@@ -771,6 +781,19 @@ class WhatsUpLauncherTest {
             unlock()
             waitFor("Avery West")
             compose.onNodeWithText("Running club").assertIsDisplayed()
+            val providers = listOf("all_messages", "MAIN_WHATSAPP", "DUAL_MESSENGER",
+                GUARDIAN_MESSENGER_ACCOUNT, GUARDIAN_PHONE_MESSAGES_ACCOUNT)
+            providers.forEach { account ->
+                compose.onNodeWithTag("whats-up-provider-$account").assertIsDisplayed()
+            }
+            val conversations = compose.onNodeWithTag("whats-up-conversations").fetchSemanticsNode().boundsInRoot
+            val bottomProviders = compose.onNodeWithTag("whats-up-provider-bar").fetchSemanticsNode().boundsInRoot
+            assertTrue(bottomProviders.top >= conversations.bottom - 1)
+            compose.onNodeWithTag("whats-up-provider-all_messages").performClick().assertIsSelected()
+            waitFor("Other identity")
+            compose.onNodeWithText("Avery West").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
+            compose.onNodeWithText("Other identity").assertDoesNotExist()
             compose.onNodeWithContentDescription("Search conversations").performClick()
             compose.onNodeWithTag("whats-up-search").performTextInput("aVeRy")
             compose.onNodeWithText("Running club").assertDoesNotExist()
@@ -780,10 +803,10 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-filter-GROUPS").performClick()
             compose.onNodeWithText("Running club").assertIsDisplayed()
             compose.onNodeWithText("Avery West").assertDoesNotExist()
-            compose.onNodeWithText("Dual Messenger").performClick()
+            compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick()
             waitFor("Other identity")
             compose.onNodeWithText("Running club").assertDoesNotExist()
-            compose.onNodeWithText("Main").performClick()
+            compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick()
             waitFor("Avery West")
             compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(2)
             assertSecureInbox()
