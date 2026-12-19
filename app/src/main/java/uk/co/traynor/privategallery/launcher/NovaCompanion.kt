@@ -18,6 +18,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,15 +70,20 @@ internal fun NovaCompanion(
     modifier: Modifier = Modifier,
     onStartSide: Boolean = false,
     onMoveSide: (() -> Unit)? = null,
+    onBubblePositioned: (LayoutCoordinates?) -> Unit = {},
+    onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
     fun collapse() { expanded = false; unavailable = false }
     BackHandler(expanded) { collapse() }
+    DisposableEffect(Unit) { onDispose { onBubblePositioned(null) } }
     Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
-            Card(Modifier.widthIn(max = 320.dp).testTag("nova-companion-panel")) {
+            DisposableEffect(Unit) { onDispose { onPanelPositioned(null) } }
+            Card(Modifier.widthIn(max = 320.dp).testTag("nova-companion-panel")
+                .onGloballyPositioned { onPanelPositioned(it) }) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NovaCompanionCharacter(Modifier.size(44.dp))
@@ -114,6 +122,7 @@ internal fun NovaCompanion(
         }
         FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
+                .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics { contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion" }) {
             NovaCompanionCharacter(Modifier.size(48.dp))
         }

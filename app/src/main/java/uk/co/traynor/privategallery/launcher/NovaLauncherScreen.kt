@@ -525,7 +525,13 @@ private fun LauncherRuntime(
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         var companionOnStart by remember(homeGeneration, isInner, wide) { mutableStateOf(false) }
-        var companionBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
+        var companionBubbleBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
+        var companionPanelBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
+        fun companionBounds(child: LayoutCoordinates?): Rect? = runCatching {
+            rootCoordinates?.takeIf { it.isAttached && child?.isAttached == true }?.let { root ->
+                child?.let { root.localBoundingBoxOf(it, clipBounds = true) }
+            }
+        }.getOrNull()
         val gestures = remember(screenWidth, isInner, homeGeneration, rightToLeft) {
             LauncherIconGestures(rightToLeft) { rootCoordinates }
         }
@@ -603,7 +609,10 @@ private fun LauncherRuntime(
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
-                val companionOwnsPointer = companionBounds?.let { bounds ->
+                // Do not synchronously query authority during unrelated Home touch events.
+                val hitCompanion = companionBubbleBounds?.takeIf { it.contains(position) }
+                    ?: companionPanelBounds?.takeIf { it.contains(position) }
+                val companionOwnsPointer = hitCompanion?.let { bounds ->
                     CompanionPolicy.ownsPointer(companionState(), bounds.left, bounds.top, bounds.right, bounds.bottom,
                         position.x, position.y)
                 } == true
@@ -971,7 +980,6 @@ private fun LauncherRuntime(
             val companionBridge = intelligence
             if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
                 key(homeGeneration, isInner, wide) {
-                    DisposableEffect(Unit) { onDispose { companionBounds = null } }
                     NovaCompanion(
                         canNavigate = { destination ->
                             CompanionPolicy.canNavigate(companionState(), destination) &&
@@ -993,12 +1001,9 @@ private fun LauncherRuntime(
                         },
                         modifier = Modifier.align(if (companionOnStart) Alignment.BottomStart else Alignment.BottomEnd)
                             .padding(start = if (companionOnStart) 16.dp else 0.dp,
-                                end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp)
-                            .onGloballyPositioned { child ->
-                                companionBounds = runCatching {
-                                    rootCoordinates?.takeIf { it.isAttached && child.isAttached }?.localBoundingBoxOf(child, clipBounds = true)
-                                }.getOrNull()
-                            },
+                                end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp),
+                        onBubblePositioned = { child -> companionBubbleBounds = companionBounds(child) },
+                        onPanelPositioned = { child -> companionPanelBounds = companionBounds(child) },
                         onStartSide = companionOnStart,
                         onMoveSide = { if (CompanionPolicy.canShow(companionState())) companionOnStart = !companionOnStart },
                     )
