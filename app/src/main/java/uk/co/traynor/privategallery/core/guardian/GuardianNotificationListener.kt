@@ -145,7 +145,10 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         sanctuaryNotices?.cancel()
         sanctuaryNotices = CoroutineScope(Dispatchers.Main.immediate).launch {
             SanctuaryStore.get(applicationContext).current.collect { session ->
-                if (session != null) GuardianSafeNotifications.cancelWhatsUp(applicationContext)
+                if (session != null) {
+                    GuardianSafeNotifications.cancelWhatsUp(applicationContext)
+                    GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext)
+                }
             }
         }
         if (SystemClock.elapsedRealtime() >= deadline && probe != null) stopProbe()
@@ -239,11 +242,13 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         sanctuaryNotices?.cancel()
+        runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
     }
 
     override fun onDestroy() {
         sanctuaryNotices?.cancel()
+        runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
         callWorker.shutdownNow()
         super.onDestroy()
@@ -409,6 +414,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     }
                     val onDurable: ((GuardianDurableNotification) -> Unit)? = if (isWhatsApp && account == ProbeAccount.MAIN) {
                         { outcome -> dismissStoredWhatsApp(sbn, received, armed, outcome, trace = trace) }
+                    } else if (isMessenger && GuardianSafeNotifications.messengerDuplicateEnabled(this)) {
+                        { outcome -> deliverMessengerDuplicate(sbn, received, outcome) }
                     } else null
                     GuardianCapture.record(this, received, GuardianConversationKey(received.app, serial, received.conversation), trace, onDurable)
                 } else if (isWhatsApp) {
@@ -579,6 +586,39 @@ internal class GuardianNotificationListener : NotificationListenerService() {
             }
         }
         handler.postDelayed({ verify() }, 150)
+    }
+
+    // Duplicate-only: no call to the WhatsApp replacement/cancellation path, even when
+    // Messenger is upsetting or held. Revalidate the active original after durable capture.
+    private fun deliverMessengerDuplicate(original: StatusBarNotification, captured: GuardianCaptureEvent,
+        outcome: GuardianDurableNotification) {
+        val selected = outcome.messengerDuplicate ?: return
+        if (outcome.quietCollection || connectedListener !== this ||
+            !GuardianCapture.messengerCaptureEnabled(this) || !hasAccess(this) ||
+            !GuardianSafeNotifications.messengerDuplicateEnabled(this)) return
+        runCatching {
+            val current = getActiveNotifications(arrayOf(original.key)).singleOrNull() ?: return
+            val personal = Process.myUserHandle()
+            val users = getSystemService(UserManager::class.java) ?: return
+            val personalSerial = users.getSerialNumberForUser(personal)
+            val currentSerial = users.getSerialNumberForUser(current.user)
+            val uid = packageManager.getApplicationInfo(GUARDIAN_MESSENGER, 0).uid
+            val originalVerified = current.key == original.key && current.postTime == original.postTime &&
+                current.packageName == GUARDIAN_MESSENGER && current.opPkg == GUARDIAN_MESSENGER &&
+                current.user == personal && current.uid == uid && currentSerial == personalSerial &&
+                !isSummary(current) && guardianMessengerNotificationEvent(current.notification, currentSerial,
+                    captured.observedAt, conversationShortcut(current, currentRanking)) == captured
+            if (!originalVerified) return
+            val currentRow = GuardianCaptureStore(this).notificationRows(captured, GuardianCapture.retention(this),
+                guardianInboxClock(this)).singleOrNull { it.id == selected.id } ?: return
+            val identity = currentRow.conversation ?: return
+            if (!GuardianMessengerDuplicatePolicy.permits(GuardianCapture.messengerCaptureEnabled(this),
+                GuardianSafeNotifications.messengerDuplicateEnabled(this), hasAccess(this), originalVerified,
+                outcome.quietCollection, !currentRow.reviewed && currentRow.partialCapture != true &&
+                    currentRow.assessment != null && currentRow.section != GuardianInboxSection.HISTORY, personalSerial, captured.profileSerial, identity.profile,
+                captured.conversation, identity.conversation, identity.app, currentRow.captureAccount)) return
+            GuardianSafeNotifications.postMessengerDuplicate(this, currentRow)
+        }
     }
 
     private fun deliverReplacement(row: GuardianInboxRow, allowPreview: Boolean, mode: GuardianPresentationMode, trace: Long?): String {
