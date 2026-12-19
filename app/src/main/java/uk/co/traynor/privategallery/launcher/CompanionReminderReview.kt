@@ -1,0 +1,91 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+
+/** Inline (not a new window), ephemeral and owner requested. A suggestion confers no authority. */
+@Composable
+internal fun CompanionReminderReview(
+    canReview: () -> Boolean,
+    prepare: suspend () -> CompanionMessageReminderPolicy.Suggestion?,
+    openBlank: suspend (String) -> Boolean,
+) {
+    val currentAllowed by rememberUpdatedState(canReview)
+    val currentPrepare by rememberUpdatedState(prepare)
+    val currentOpen by rememberUpdatedState(openBlank)
+    val scope = rememberCoroutineScope()
+    var suggestion by remember { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var request by remember { mutableStateOf<Job?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    // Retire a displayed excerpt as soon as live authority or visibility is withdrawn.
+    LaunchedEffect(suggestion, busy) {
+        while (suggestion != null || busy) {
+            if (!currentAllowed()) {
+                request?.cancel()
+                suggestion = null
+                status = null
+                break
+            }
+            delay(750)
+        }
+    }
+    val allowedNow = canReview()
+    LaunchedEffect(allowedNow) {
+        if (!allowedNow) {
+            request?.cancel()
+            suggestion = null
+            status = null
+        }
+    }
+    if (!allowedNow) return
+    val shown = suggestion
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (shown == null) {
+            TextButton(enabled = !busy, onClick = {
+                if (!currentAllowed() || busy) return@TextButton
+                busy = true
+                status = null
+                request = scope.launch {
+                    try {
+                        val result = currentPrepare()
+                        if (currentAllowed()) {
+                            suggestion = result
+                            status = if (result == null) "No clear reminder suggestion from this message." else null
+                        }
+                    } finally { busy = false }
+                }
+            }, modifier = Modifier.testTag("companion-review-reminder")) { Text("Suggest reminder") }
+        } else {
+            Text("Possible reminder", style = MaterialTheme.typography.labelLarge)
+            Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
+            Text("Nothing has been saved. Open a blank private reminder, then choose its title and time.",
+                style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled = !busy, onClick = {
+                if (!currentAllowed() || busy || suggestion !== shown) return@OutlinedButton
+                busy = true
+                scope.launch {
+                    try {
+                        val opened = currentOpen(shown.excerpt())
+                        suggestion = null
+                        if (!opened && currentAllowed()) status = "The source or access changed. Review again."
+                    } finally { busy = false }
+                }
+            }, modifier = Modifier.testTag("companion-open-blank-reminder")) { Text("Open blank reminder") }
+            TextButton(enabled = !busy, onClick = { suggestion = null; status = null }) { Text("Dismiss suggestion") }
+        }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}

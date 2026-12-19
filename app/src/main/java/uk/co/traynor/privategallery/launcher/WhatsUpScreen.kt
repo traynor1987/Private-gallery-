@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +107,9 @@ internal fun WhatsUpScreen(
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)? = null,
+    canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)? = null,
+    prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
@@ -218,6 +223,9 @@ internal fun WhatsUpScreen(
                     onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
                     prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
                     onAdaptiveAction = onAdaptiveAction,
+                    canReviewReminderSuggestion = canReviewReminderSuggestion,
+                    prepareReminderSuggestion = prepareReminderSuggestion,
+                    openReminderSuggestion = openReminderSuggestion,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -753,6 +761,9 @@ private fun WhatsUpThread(
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUseNova: () -> Boolean,
     onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)?,
+    canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)?,
+    prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
+    openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -761,6 +772,9 @@ private fun WhatsUpThread(
     val latestConcealed by rememberUpdatedState(concealed)
     val latestNovaAccess by rememberUpdatedState(canUseNova)
     val latestAction by rememberUpdatedState(onAdaptiveAction)
+    val latestCanReviewReminder by rememberUpdatedState(canReviewReminderSuggestion)
+    val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
+    val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
     fun adaptiveStillAllowed() = nova.enabled && !latestConcealed && latestNovaAccess()
     var adaptiveNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val adaptiveAuthorized = nova.enabled && !concealed && adaptiveSettings.enabled && canUseNova()
@@ -892,6 +906,16 @@ private fun WhatsUpThread(
                                 row.mayOpenInWhatsUpThread() && !row.mayShowWhatsUpBody() && !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
+                            reminderReview = if (!concealed && row.companionReminderEligible() &&
+                                prepareReminderSuggestion != null && openReminderSuggestion != null) ({ source ->
+                                key(row.id, source) {
+                                    CompanionReminderReview(
+                                        canReview = { !latestConcealed && latestNovaAccess() && latestCanReviewReminder?.invoke(row, source) == true },
+                                        prepare = { latestPrepareReminder?.invoke(row, source) },
+                                        openBlank = { excerpt -> latestOpenReminder?.invoke(row, source, excerpt) == true },
+                                    )
+                                }
+                            }) else null,
                             onOpenLink = if (!concealed && canUseNova()) ({ source, url ->
                                 selectedLink = WhatsUpLinkSelection(row.id, source, url)
                             }) else null,
@@ -954,6 +978,7 @@ private fun MessageBubble(
     adaptiveAllowed: () -> Boolean = { false },
     adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
     onOpenLink: ((String, String) -> Unit)? = null,
+    reminderReview: (@Composable (String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
@@ -994,6 +1019,7 @@ private fun MessageBubble(
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                reminderReview?.invoke(content)
             }
             if (hidden && expanded) {
                 val warning = when {
