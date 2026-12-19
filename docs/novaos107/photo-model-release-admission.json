@@ -45,24 +45,33 @@
     "50533760247"
   ],
   "pending": [
-    "Exact immutable HF source/export inventories recovered; complete attribution and BPE lineage review still pending",
-    "Full model and native-runtime license text and attribution/change notices with exact SHA-256",
+    "Exact model inventories and BPE lineage verified; TinyCLIP exporter original checkpoint identity remains unproven",
+    "Full candidate notice set and attribution assembled, pending independent native-component and distribution review",
     "Independent distribution review and explicit approved manifest",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
     "Exact packaged release byte and notice verification"
   ],
   "candidate_notice_digests": {
-    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+    "Model-Provenance.txt": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059",
     "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
-    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6"
   },
   "runtime": {
     "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
     "license": "MIT",
     "upstream_commit": "f217402897f40ebba457e2421bc0a4702771968e",
     "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
-    "evidence_artifact_id": 17328433411
+    "evidence_artifact_id": 17328433411,
+    "notice_inventory_evidence": {
+      "run_id": "50537989757",
+      "artifact_id": 17330485697,
+      "artifact_sha256": "f3e891be2576ffea34173d1efba146382d4c5bd86548a0f64cda76e0184e7495",
+      "aar_standalone_license_or_notice_entries": 0,
+      "android_media_revision_test": "failed old checked-exception gate; successor independent verification pending"
+    }
   },
   "metadata_evidence": {
     "run_id": "50537692356",
@@ -101,5 +110,16 @@
       "readme_sha256": "28d089502fa780be9e45a977e0ca15c91c92e204f345bf95e23efe2aecd71895",
       "separate_license_or_notice_file": false
     }
-  }
+  },
+  "tokenizer_lineage_evidence": {
+    "run_id": "50541560172",
+    "source_commit": "61f359970df8b30deea6d927b344bf358346862b",
+    "artifact_id": 17331366989,
+    "artifact_sha256": "839ab53d494ff816249c0886be636e74f9a241429e93c82d7cdc562c35b79491",
+    "vocabulary_ids": 49408,
+    "ordered_merge_pairs": 48894,
+    "export_observed_upstream_canonical_tables_equal": true,
+    "scope": "BPE tables only; not model checkpoint provenance or release approval"
+  },
+  "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/"
 }
