@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.intelligence
 
 import java.util.UUID
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -13,9 +15,38 @@ import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 
 /** Never retain credentials, the transcript or private tool results in a retry. */
 internal class IntelligenceQuestion(val text: String, val id: String = UUID.randomUUID().toString()) {
-    private val endpoint = AtomicReference<Pair<String, AssistantProviderChoice?>?>()
-    fun bind(origin: String, choice: AssistantProviderChoice? = null): Boolean {
-        val route = origin to choice
+    private data class Binding(
+        val origin: String,
+        val choice: AssistantProviderChoice?,
+        val provider: AssistantProvider,
+        val fingerprint: String,
+    ) {
+        override fun toString() = "AssistantRequestBinding(redacted)"
+    }
+
+    private val endpoint = AtomicReference<Binding?>()
+    private val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+
+    private fun fingerprint(approvedText: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(salt)
+        // Bind the exact UTF-16 code units, including distinct unpaired surrogates.
+        // A text encoding could replace two different malformed strings identically.
+        for (codeUnit in approvedText) {
+            digest.update((codeUnit.code ushr 8).toByte())
+            digest.update(codeUnit.code.toByte())
+        }
+        return digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    }
+
+    fun bind(
+        origin: String,
+        choice: AssistantProviderChoice? = null,
+        approvedText: String = text,
+        provider: AssistantProvider = choice?.provider ?: AssistantProvider.NOVA_BRAIN,
+    ): Boolean {
+        if (choice != null && choice.provider != provider) return false
+        val route = Binding(origin, choice, provider, fingerprint(approvedText))
         return endpoint.compareAndSet(null, route) || endpoint.get() == route
     }
 }
@@ -54,10 +85,16 @@ internal class IntelligenceRequest(
     ): IntelligenceExchange {
         fun failure(reason: String) = IntelligenceExchange(question.text, reason)
         if (!active || !allowed()) throw CancellationException()
+        val effectiveProvider = provider ?: AssistantProvider.NOVA_BRAIN
+        if (choice != null && choice.provider != effectiveProvider) {
+            return failure("The AI provider or connection changed. Review the question again.")
+        }
         if (provider == AssistantProvider.LOCAL_ONLY) return failure("Local-only is active.")
-        val title = provider?.title ?: AssistantProvider.NOVA_BRAIN.title
+        val title = effectiveProvider.title
         val configuration = read() ?: return failure("$title is disconnected. Configure it in Settings. Local commands are available.")
-        if (!question.bind(configuration.origin, choice)) return failure("The AI connection changed. Start a new question to use this connection.")
+        if (!question.bind(configuration.origin, choice, approvedText, effectiveProvider)) {
+            return failure("The approved question or AI connection changed. Start a new question.")
+        }
         fun permitted() = active && read() == configuration && allowed() && active
         return try {
             val status = client.status(configuration, provider) {

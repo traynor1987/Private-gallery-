@@ -313,5 +313,16 @@ class IntelligenceCloudTest {
         assertEquals(0, healthReads)
     }
 
+    @Test fun retryBindingDistinguishesExactUnicodeCodeUnitsWithoutNormalisation() {
+        val question = IntelligenceQuestion("Fictional")
+        val choice = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection-a", "connection-a")
+        val approved = "Caf\u00e9\uD800"
+        assertTrue(question.bind(configuration.origin, choice, approved))
+        assertFalse(question.bind(configuration.origin, choice, "Cafe\u0301\uD800"))
+        assertFalse(question.bind(configuration.origin, choice, "Caf\u00e9\uD801"))
+        assertFalse(question.bind(configuration.origin, choice, "Caf\u00e9?"))
+        assertTrue(question.bind(configuration.origin, choice, approved))
+    }
+
 }
 
