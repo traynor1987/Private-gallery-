@@ -6,7 +6,7 @@ import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -28,8 +28,6 @@ private enum class DiscoverPage(val label: String) {
     TESTS("Test Centre"), ISSUES("Known issues"),
 }
 
-private enum class OwnerResult(val label: String) { PASS("Pass"), FAIL("Fail"), SKIP("Skip") }
-
 private data class NovaGuide(val title: String, val steps: String, val destination: NovaSystemId)
 
 private val novaGuides = listOf(
@@ -50,65 +48,12 @@ private val novaGuides = listOf(
         NovaSystemId.UTILITIES),
 )
 
-private val physicalChecks = listOf(
-    "Main WhatsApp capture",
-    "Notification fingerprint unlock",
-    "AI provider selector",
-    "Nova Brain production connectivity",
-    "Behaviour Insights",
-    "Nova Lens",
-    "Health Connect",
-    "Storage Intelligence",
-    "Swipe-down destination",
-    "Home icon placement",
-    "YouTube Music widget",
-    "Sanctuary early exit",
-    "Sanctuary restricted-app blocking",
-    "Sanctuary automatic expiry",
-    "Desktop activation and cover/inner insets",
-    "Desktop icon movement",
-    "Desktop exit and Home restoration",
-    "Launcher app search",
-    "Trusted-contact history",
-    "Duplicate conversations",
-    "Notification routing and trusted previews",
-    "Default Conversations view",
-    "What’s Up Nova Mode",
-    "Individual message selection",
-    "Screenshot protection",
-    "App Usage",
-    "Fold layout transition",
-    "Shared Fold layout movement",
-    "Driving Mode landscape",
-    "Working Mode dashboard",
-    "Daily briefing",
-    "Intelligence Insights",
-    "Private briefing tab restoration",
-    "Nova Calendar",
-    "Visible Android Calendar events",
-    "Nova Tasks",
-    "Nova Notes",
-    "Nova Files",
-    "Contacts",
-    "Clipboard",
-    "Share Hub",
-    "Health & Mind",
-    "Health feature inventory",
-    "Themes Studio",
-    "Utility resume from Recents",
-    "Explicit Home launch and app reopen",
-    "Android back from Calendar",
-    "Internal back and scroll restoration",
-    "Launcher settings appearance",
-    "Independent Fold layouts",
-)
-
 private fun readOwnerResults(text: String?): Map<Int, OwnerResult> {
     if (text == null) return emptyMap()
     val json = JSONObject(text)
-    return physicalChecks.indices.mapNotNull { index ->
+    return ownerAcceptanceChecks.indices.mapNotNull { index ->
         val result = OwnerResult.entries.firstOrNull { it.name == json.optString(index.toString()) }
-        result?.let { index to it }
+        result?.takeUnless { it == OwnerResult.UNTESTED }?.let { index to it }
     }.toMap()
 }
 
@@ -204,8 +149,9 @@ internal fun NovaDiscover(host: NovaSystemHost) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
+internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     val context = LocalContext.current.applicationContext
     val config = remember(context) { NovaSystemConfig(context, "test-centre-${BuildConfig.VERSION_CODE}") }
     val scope = rememberCoroutineScope()
@@ -213,6 +159,8 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     var loaded by remember(config) { mutableStateOf(false) }
     var saving by remember(config) { mutableStateOf(false) }
     var report by remember { mutableStateOf<String?>(null) }
+    var category by rememberSaveable { mutableStateOf<OwnerTestCategory?>(null) }
+    var statusFilter by rememberSaveable { mutableStateOf<OwnerResult?>(null) }
     var message by remember(config) { mutableStateOf<String?>(null) }
     LaunchedEffect(config) {
         try {
@@ -226,7 +174,7 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     }
     fun record(index: Int, result: OwnerResult) {
         if (!loaded || saving || !foregroundAllowed()) return
-        val updated = results + (index to result)
+        val updated = ownerResultUpdate(results, index, result)
         saving = true
         scope.launch {
             try {
@@ -246,49 +194,94 @@ private fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
             }
         }
     }
+    fun copyReport(text: String) {
+        if (!loaded || saving || !foregroundAllowed()) return
+        val copied = runCatching {
+            val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
+            val clip = ClipData.newPlainText("NovaOS test results", text)
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+            clipboard.setPrimaryClip(clip)
+        }.isSuccess
+        message = if (copied) "Test results copied." else "Clipboard unavailable."
+        report = null
+    }
+    val canAct = loaded && !saving && foregroundAllowed()
+    LaunchedEffect(canAct) { if (!canAct) report = null }
+    val matching = ownerAcceptanceChecks.filter { check ->
+        (category == null || check.category == category) &&
+            (statusFilter == null || (results[check.index] ?: OwnerResult.UNTESTED) == statusFilter)
+    }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Build ${BuildConfig.VERSION_CODE} · ${results.size} of ${physicalChecks.size} recorded")
-            message?.let { Text(it) }
-            if (results.isNotEmpty()) TextButton(onClick = {
-                report = buildString {
-                    appendLine("NovaOS Build ${BuildConfig.VERSION_CODE} · owner test results")
-                    results.toSortedMap().forEach { (index, result) ->
-                        appendLine("${index + 1}. ${physicalChecks[index]} · ${result.label}")
+            NovaSystemSection("Owner acceptance · Build ${BuildConfig.VERSION_CODE}") {
+                if (loaded) {
+                    Text("${results.size} of ${ownerAcceptanceChecks.size} recorded")
+                    Text(OwnerResult.entries.joinToString(" · ") { result ->
+                        val count = if (result == OwnerResult.UNTESTED) ownerAcceptanceChecks.size - results.size
+                            else results.values.count { it == result }
+                        "${result.label} $count"
+                    })
+                } else if (message == null) Text("Opening saved results…")
+                message?.let { Text(it) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { copyReport(ownerReportPlain(BuildConfig.VERSION_CODE, results)) },
+                        enabled = canAct) { Text("Copy all results") }
+                    OutlinedButton(onClick = { copyReport(ownerReportJson(BuildConfig.VERSION_CODE, results)) },
+                        enabled = canAct) { Text("Copy JSON") }
+                    TextButton(onClick = {
+                        if (canAct && foregroundAllowed()) report = ownerReportPlain(BuildConfig.VERSION_CODE, results)
+                    }, enabled = canAct) { Text("Preview diagnostic report") }
+                }
+            }
+        }
+        item {
+            NovaSystemSection("Categories") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(category == null, { category = null }, label = { Text("All") })
+                    OwnerTestCategory.entries.forEach { candidate ->
+                        FilterChip(category == candidate, { category = candidate },
+                            label = { Text(candidate.label) })
                     }
                 }
-            }, enabled = foregroundAllowed()) { Text("Preview diagnostic report") }
+                Text("Result filter", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(statusFilter == null, { statusFilter = null }, label = { Text("Any result") })
+                    OwnerResult.entries.forEach { candidate ->
+                        FilterChip(statusFilter == candidate, { statusFilter = candidate },
+                            label = { Text(candidate.label) })
+                    }
+                }
+                Text("${matching.size} checks shown")
+            }
         }
-        itemsIndexed(physicalChecks, key = { index, _ -> index }) { index, title ->
-            NovaSystemSection(title) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OwnerResult.entries.forEach { result ->
-                        FilterChip(selected = results[index] == result, onClick = { record(index, result) },
-                            enabled = loaded && !saving && foregroundAllowed(), label = { Text(result.label) })
+        if (matching.isEmpty()) item { Text("No matching checks") }
+        OwnerTestCategory.entries.forEach { group ->
+            val checks = matching.filter { it.category == group }
+            if (checks.isNotEmpty()) {
+                item(key = "group-${group.name}") { Text(group.label, style = MaterialTheme.typography.titleMedium) }
+                items(checks, key = { it.index }) { check ->
+                    NovaSystemSection(check.title) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OwnerResult.entries.forEach { result ->
+                                FilterChip(selected = (results[check.index] ?: OwnerResult.UNTESTED) == result,
+                                    onClick = { record(check.index, result) },
+                                    enabled = canAct, label = { Text(result.label) })
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    report?.let { text ->
+    report?.takeIf { canAct }?.let { text ->
         AlertDialog(onDismissRequest = { report = null },
             title = { Text("Share your test results") },
             text = { Text(text, Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) },
             confirmButton = {
-                TextButton(enabled = foregroundAllowed(), onClick = {
-                    if (!foregroundAllowed()) return@TextButton
-                    val copied = runCatching {
-                        val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
-                        val clip = ClipData.newPlainText("NovaOS test results", text)
-                        clip.description.extras = PersistableBundle().apply {
-                            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                        }
-                        clipboard.setPrimaryClip(clip)
-                    }.isSuccess
-                    message = if (copied) "Test results copied." else "Clipboard unavailable."
-                    report = null
-                }) { Text("Copy report") }
+                TextButton(enabled = canAct, onClick = { copyReport(text) }) { Text("Copy report") }
             },
             dismissButton = { TextButton(onClick = { report = null }) { Text("Cancel") } },
         )

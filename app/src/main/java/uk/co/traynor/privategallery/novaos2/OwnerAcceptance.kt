@@ -1,0 +1,99 @@
+package uk.co.traynor.privategallery.novaos2
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal enum class OwnerResult(val label: String) {
+    PASS("Pass"), FAIL("Fail"), PARTIAL("Partial"), BLOCKED("Blocked"), SKIP("Skip"), UNTESTED("Untested"),
+}
+
+internal enum class OwnerTestCategory(val label: String) {
+    LAUNCHER("Launcher"), AI("AI"), MESSAGING("Messaging"), PRIVACY("Privacy & Sanctuary"),
+    GALLERY("Gallery & Vault"), DRIVING("Driving & Work"), DESKTOP("Desktop"),
+    UTILITIES("Utilities"), BACKUP_UPDATES("Backup & Updates"), HEALTH("Health"),
+}
+
+internal data class OwnerAcceptanceCheck(val index: Int, val title: String, val category: OwnerTestCategory)
+
+/** These indices are persisted. Never reorder or remove old rows; append new explicit checks. */
+internal val ownerAcceptanceChecks = listOf(
+    "Main WhatsApp capture" to OwnerTestCategory.MESSAGING,
+    "Notification fingerprint unlock" to OwnerTestCategory.PRIVACY,
+    "AI provider selector" to OwnerTestCategory.AI,
+    "Nova Brain production connectivity" to OwnerTestCategory.AI,
+    "Behaviour Insights" to OwnerTestCategory.AI,
+    "Nova Lens" to OwnerTestCategory.LAUNCHER,
+    "Health Connect" to OwnerTestCategory.HEALTH,
+    "Storage Intelligence" to OwnerTestCategory.GALLERY,
+    "Swipe-down destination" to OwnerTestCategory.LAUNCHER,
+    "Home icon placement" to OwnerTestCategory.LAUNCHER,
+    "YouTube Music widget" to OwnerTestCategory.LAUNCHER,
+    "Sanctuary early exit" to OwnerTestCategory.PRIVACY,
+    "Sanctuary restricted-app blocking" to OwnerTestCategory.PRIVACY,
+    "Sanctuary automatic expiry" to OwnerTestCategory.PRIVACY,
+    "Desktop activation and cover/inner insets" to OwnerTestCategory.DESKTOP,
+    "Desktop icon movement" to OwnerTestCategory.DESKTOP,
+    "Desktop exit and Home restoration" to OwnerTestCategory.DESKTOP,
+    "Launcher app search" to OwnerTestCategory.LAUNCHER,
+    "Trusted-contact history" to OwnerTestCategory.MESSAGING,
+    "Duplicate conversations" to OwnerTestCategory.MESSAGING,
+    "Notification routing and trusted previews" to OwnerTestCategory.MESSAGING,
+    "Default Conversations view" to OwnerTestCategory.MESSAGING,
+    "What’s Up Nova Mode" to OwnerTestCategory.MESSAGING,
+    "Individual message selection" to OwnerTestCategory.MESSAGING,
+    "Screenshot protection" to OwnerTestCategory.PRIVACY,
+    "App Usage" to OwnerTestCategory.PRIVACY,
+    "Fold layout transition" to OwnerTestCategory.LAUNCHER,
+    "Shared Fold layout movement" to OwnerTestCategory.LAUNCHER,
+    "Driving Mode landscape" to OwnerTestCategory.DRIVING,
+    "Working Mode dashboard" to OwnerTestCategory.DRIVING,
+    "Daily briefing" to OwnerTestCategory.AI,
+    "Intelligence Insights" to OwnerTestCategory.AI,
+    "Private briefing tab restoration" to OwnerTestCategory.AI,
+    "Nova Calendar" to OwnerTestCategory.UTILITIES,
+    "Visible Android Calendar events" to OwnerTestCategory.UTILITIES,
+    "Nova Tasks" to OwnerTestCategory.UTILITIES,
+    "Nova Notes" to OwnerTestCategory.UTILITIES,
+    "Nova Files" to OwnerTestCategory.UTILITIES,
+    "Contacts" to OwnerTestCategory.UTILITIES,
+    "Clipboard" to OwnerTestCategory.UTILITIES,
+    "Share Hub" to OwnerTestCategory.UTILITIES,
+    "Health & Mind" to OwnerTestCategory.HEALTH,
+    "Health feature inventory" to OwnerTestCategory.HEALTH,
+    "Themes Studio" to OwnerTestCategory.LAUNCHER,
+    "Utility resume from Recents" to OwnerTestCategory.UTILITIES,
+    "Explicit Home launch and app reopen" to OwnerTestCategory.LAUNCHER,
+    "Android back from Calendar" to OwnerTestCategory.UTILITIES,
+    "Internal back and scroll restoration" to OwnerTestCategory.UTILITIES,
+    "Launcher settings appearance" to OwnerTestCategory.LAUNCHER,
+    "Independent Fold layouts" to OwnerTestCategory.LAUNCHER,
+    "Encrypted backup progress and verified receipt" to OwnerTestCategory.BACKUP_UPDATES,
+    "In-app updater download, verification and Android handover" to OwnerTestCategory.BACKUP_UPDATES,
+).mapIndexed { index, (title, category) -> OwnerAcceptanceCheck(index, title, category) }
+
+internal fun ownerResultUpdate(previous: Map<Int, OwnerResult>, index: Int, result: OwnerResult): Map<Int, OwnerResult> {
+    require(index in ownerAcceptanceChecks.indices)
+    return if (result == OwnerResult.UNTESTED) previous - index else previous + (index to result)
+}
+
+internal fun ownerReportPlain(build: Int, results: Map<Int, OwnerResult>): String = buildString {
+    appendLine("NovaOS Build $build · owner test results")
+    appendLine("Owner-recorded outcomes only. Untested is not a pass.")
+    OwnerTestCategory.entries.forEach { category ->
+        appendLine()
+        appendLine("## ${category.label}")
+        ownerAcceptanceChecks.filter { it.category == category }.forEach { check ->
+            appendLine("${check.index + 1}. ${check.title} · ${(results[check.index] ?: OwnerResult.UNTESTED).label}")
+        }
+    }
+}
+
+internal fun ownerReportJson(build: Int, results: Map<Int, OwnerResult>): String =
+    JSONObject().put("schema", 1).put("build", build).put("kind", "owner_acceptance")
+        .put("checks", JSONArray().apply {
+            ownerAcceptanceChecks.forEach { check ->
+                put(JSONObject().put("index", check.index).put("id", "owner-${check.index + 1}")
+                    .put("category", check.category.name).put("title", check.title)
+                    .put("result", (results[check.index] ?: OwnerResult.UNTESTED).name))
+            }
+        }).toString(2)
