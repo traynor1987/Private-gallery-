@@ -1,0 +1,45 @@
+name: NovaOS 107 model distribution metadata evidence
+on:
+  push:
+    branches: [diagnostic/novaos107-photo-metadata-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-photo-metadata-once
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-photo-metadata-once' &&
+          github.run_attempt == '1' && github.event.before == 'c9a5d18dc5480921ec6aa0400a81918ccb194a41' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact metadata-only source
+        id: guard
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "c9a5d18dc5480921ec6aa0400a81918ccb194a41"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/workflows/novaos107-photo-metadata.yml' 'scripts/photointelligence/collect_model_metadata.py' | sort)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Collect immutable public model cards and licence inventory only
+        run: |
+          python3 'scripts/photointelligence/collect_model_metadata.py' model-metadata-evidence
+          printf 'source=%s\nrun=%s\nrelease_admitted=false\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > model-metadata-evidence/provenance.txt
+      - name: Preserve text evidence only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-photo-metadata-attempt-1
+          path: model-metadata-evidence/
+          retention-days: 14
+          if-no-files-found: error
