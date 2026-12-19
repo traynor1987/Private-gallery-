@@ -27,6 +27,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
+import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.intelligence.IntelligenceBriefings
@@ -92,6 +93,16 @@ internal object NovaReminders {
         if (shouldNotify && recent && canNotify(context)) post(context)
     }
 
+    /** Permission changes refresh the existing generic notification only, never advance schedules. */
+    fun refreshNotificationPermission(space: SpaceContext) = synchronized(lock) {
+        check(space.spaceId == "primary" && space.current())
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return@synchronized
+        val context = space.baseContext.applicationContext
+        space.commitAuthorizedWrite {
+            reconcilePersistent(context, read(context))
+        }
+    }
+
     internal fun nextScheduledAt(context: Context, zone: ZoneId): Instant? = synchronized(lock) {
         nextAt(read(context), zone)
     }
@@ -139,11 +150,14 @@ internal object NovaReminders {
         val pending = records.any { (id, entry) ->
             id.startsWith("${NovaCoreApp.TASKS.storageId}:") && entry.outstanding
         }
-        if (!pending || !canNotify(context)) {
-            manager.cancel(PERSISTENT_NOTIFICATION_ID)
-            return
+        when (CompanionReminderPolicy.notificationAction(pending, pending && canNotify(context), allowPost)) {
+            CompanionReminderPolicy.NotificationAction.CANCEL -> {
+                manager.cancel(PERSISTENT_NOTIFICATION_ID)
+                return
+            }
+            CompanionReminderPolicy.NotificationAction.NONE -> return
+            CompanionReminderPolicy.NotificationAction.POST -> Unit
         }
-        if (!allowPost) return
         manager.createNotificationChannel(NotificationChannel(PERSISTENT_CHANNEL, "Nova persistent task reminders",
             NotificationManager.IMPORTANCE_DEFAULT))
         val builder = Notification.Builder(context, PERSISTENT_CHANNEL)

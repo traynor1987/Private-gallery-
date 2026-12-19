@@ -7,6 +7,24 @@ import java.time.ZoneId;
 
 public final class CompanionReminderPolicyTest {
     @org.junit.Test public void draftGateAndExplicitFutureTime() { verify(); }
+    @org.junit.Test public void notificationReconcileDoesNotGrantPermission() {
+        verifyNotifications();
+    }
+
+    private static void verifyNotifications() {
+        for (boolean outstanding : new boolean[] {false, true}) {
+            for (boolean permitted : new boolean[] {false, true}) {
+                for (boolean allowPost : new boolean[] {false, true}) {
+                    CompanionReminderPolicy.NotificationAction expected =
+                        !outstanding || !permitted ? CompanionReminderPolicy.NotificationAction.CANCEL :
+                            allowPost ? CompanionReminderPolicy.NotificationAction.POST :
+                                CompanionReminderPolicy.NotificationAction.NONE;
+                    require(CompanionReminderPolicy.notificationAction(outstanding, permitted, allowPost) == expected);
+                }
+            }
+        }
+    }
+
     public static void verify() {
         require(CompanionReminderPolicy.mayOpenDraft(true,true,true,true,false,false));
         for (int missing = 0; missing < 4; missing++)
@@ -28,5 +46,5 @@ public final class CompanionReminderPolicyTest {
         require(!CompanionReminderPolicy.futureTime(LocalDate.of(2027,10,31), LocalTime.of(1,30), london, now));
     }
     private static void require(boolean condition) { if (!condition) throw new AssertionError("Reminder owner gate failed"); }
-    public static void main(String[] args) { verify(); }
+    public static void main(String[] args) { verify(); verifyNotifications(); }
 }
