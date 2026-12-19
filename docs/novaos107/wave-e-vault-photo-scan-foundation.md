@@ -1,24 +1,25 @@
-# Wave E — vault photo read-only foundation
+# Wave E — read-only vault photo review candidate
 
-Not a completed product route. This separate development candidate adds bounded
-foreground-worker adapters for authenticated Hidden and independently authenticated
-Primary Vault photos. Existing source APIs authenticate original length/digest at
-EOF before returning decoded bytes to inference. Hidden legacy originals are
-bounded before decryption. Primary streams stay bound to live Hidden and Primary
-authority. Rows carry exact source/id/digest/length revisions, with current identity
-rechecks at scan, preview and publication boundaries.
+This candidate wires each source into authenticated Hidden-workspace Gallery,
+only when pinned model assets are provisioned. Hidden is separately labelled
+from Device Gallery; Primary source appears only on the selected Primary Gallery
+with both authorities current. Its dedicated ephemeral Primary access borrows
+the already independently authenticated exact Primary key identity, never Hidden
+credentials, and closes on exit, navigation, activity loss or authority expiry.
+Each source requires explicit foreground scan consent. No transfer, selection,
+egress, or deletion actions exist for vault results.
 
-The adapter retains no plaintext file, shared cache, thumbnail cache, or persisted
-scores. Its owned compressed bytes, bitmaps and pixel arrays are cleared on exit.
-Decoded previews are caller-owned and must be wiped on lock/navigation/panic.
-Image cap: 16 MiB compressed and 1,024 pixels on longest edge, 10,000 eligible
-rows; unsupported and truncated counts need to be shown to users. Query and results
-exist only during one consented session. Exact session/epoch authority closures,
-off-main-thread execution, secure rendering, and lifecycle closure must be
-supplied by the future foreground host. Hidden source review cannot authorize
-transfer; existing Device review/transfer remains independent.
+Source adapters authenticate original length/digest at EOF before decode, enforce
+16 MiB compressed and 1,024px longest edge limits, retain exact source ID/digest/
+length revisions (rechecked before preview), and wipe owned decoded buffers.
+No plaintext disk/cache or persisted query/scores. Ten-thousand row cap, skipped/
+truncated/early stop counts presented as partial review. Secure and panic-bound
+dialogs; scope must revoke immediately. Existing Device verified transfer remains
+separate.
 
-Local pure JVM evidence: 11 new read-only policy assertions, 25 existing review
-policy assertions and 21 lifecycle assertions passed. Android compilation,
-encrypted source/decoder instrumentation, host wiring and real-device memory/
-panic/relock tests remain outstanding. Model asset admission is still pending.
+Local Java policy evidence: 11 read-only, 25 review, 21 lifecycle assertions
+passed. Android synthetic tests for actual encrypted vault originals and auth
+revocation are in run 50541480312. That run predates the UI host wiring; host compile
+and UI verification still required. Physical Fold, performance on large vaults,
+accuracy, production packaging and distribution approval are unverified. No model
+bytes or production artifact admitted by this candidate.

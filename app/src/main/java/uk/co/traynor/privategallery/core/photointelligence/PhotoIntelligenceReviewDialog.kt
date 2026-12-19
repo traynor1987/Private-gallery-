@@ -65,6 +65,7 @@ internal fun PhotoIntelligenceReviewDialog(
     onClose: () -> Unit,
     transferBusy:Boolean=false,
     transferStatus:String="",
+    readOnly:Boolean=false,
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
@@ -78,7 +79,7 @@ internal fun PhotoIntelligenceReviewDialog(
     }
     val selected=state.selected
     val count=selected.size
-    val canMove=!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
+    val canMove=!readOnly&&!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
     val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
     val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
         state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
@@ -99,7 +100,7 @@ internal fun PhotoIntelligenceReviewDialog(
                 }
                 Text("Offline review · your photos stay on this device")
                 if(transferStatus.isNotBlank())Text(transferStatus)
-                Text("Scanned ${state.scanned} · skipped ${state.skipped} · selected $count",
+                Text("Scanned ${state.scanned} · skipped ${state.skipped}"+(if(readOnly)"" else " · selected $count"),
                     style=MaterialTheme.typography.bodyMedium)
                 when(status){
                     PhotoReviewDisplayPolicy.ScanStatus.SCANNING->{
@@ -110,7 +111,7 @@ internal fun PhotoIntelligenceReviewDialog(
                         "Partial review. Some photos were not scanned.",color=MaterialTheme.colorScheme.error)
                     PhotoReviewDisplayPolicy.ScanStatus.COMPLETE->Text("Available photos scanned")
                 }
-                Text("Suggestions may be wrong. Preview and select photos before moving.",
+                Text(if(readOnly)"Read-only suggestions may be wrong; preview to verify." else "Suggestions may be wrong. Preview and select photos before moving.",
                     style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     FilterChip(selected=category==PhotoReviewDisplayPolicy.Category.SENSITIVE,
@@ -130,7 +131,7 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)Text(
                     "Ranked by search similarity, not identity or certainty.",
                     style=MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                if(!readOnly)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.any{it.item().source()!=PhotoReviewPolicy.Source.HIDDEN},
                         onClick={onSelection(visible.map{it.item()}.filter{it.source()!=PhotoReviewPolicy.Source.HIDDEN},true)}){Text("Select shown")}
                     TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
@@ -143,7 +144,7 @@ internal fun PhotoIntelligenceReviewDialog(
                         val item=match.item()
                         Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
                             Row(modifier=Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                                Checkbox(checked=item in selected,enabled=item.source()!=PhotoReviewPolicy.Source.HIDDEN&&!transferBusy&&state.scanEnded&&confirmation==null,
+                                if(!readOnly)Checkbox(checked=item in selected,enabled=item.source()!=PhotoReviewPolicy.Source.HIDDEN&&!transferBusy&&state.scanEnded&&confirmation==null,
                                     onCheckedChange={onSelection(listOf(item),it)})
                                 Column(modifier=Modifier.weight(1f)){
                                     Text(when(item.source()){
@@ -159,12 +160,12 @@ internal fun PhotoIntelligenceReviewDialog(
                         }
                     }
                 }
-                if(confirmation==null){
+                if(!readOnly && confirmation==null){
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove,
                         onClick={confirmation=PhotoReviewPolicy.Destination.HIDDEN to selected.toSet()}){Text("Review move to Hidden Vault")}
                     OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=canMove&&canChoosePrimary,
                         onClick={confirmation=PhotoReviewPolicy.Destination.PRIMARY to selected.toSet()}){Text("Review move to Primary Vault")}
-                }else{
+                }else if(!readOnly){
                     val pending=confirmation!!
                     val destination=pending.first
                     Text("Move $count selected photos to " +
