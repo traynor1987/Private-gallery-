@@ -9,6 +9,7 @@ import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.NovaCoreAppDocuments
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.home2.NovaNoteAttachment
+import uk.co.traynor.privategallery.core.home2.NovaNoteColor
 
 internal data class NovaNote(
     val id: String,
@@ -18,6 +19,7 @@ internal data class NovaNote(
     val notebook: String = "",
     val tags: String = "",
     val attachments: List<NovaNoteAttachment> = emptyList(),
+    val color: NovaNoteColor = NovaNoteColor.DEFAULT,
 )
 
 internal fun notebookKey(name: String) = name.trim().lowercase(Locale.ROOT)
@@ -142,6 +144,8 @@ internal class NovaNotesLibrary(space: SpaceContext) {
         val fields = JSONArray(listOf(note.id, note.title, note.body, note.pinned))
         if (note.notebook.isNotEmpty() || note.tags.isNotEmpty()) fields.put(note.notebook).put(note.tags)
         if (note.attachments.isNotEmpty()) fields.put(JSONArray(note.attachments.map { it.encode() }))
+        // Legacy/default notes retain their exact fingerprint for recovered 106 drafts.
+        if (note.color != NovaNoteColor.DEFAULT) fields.put(JSONObject().put("color", note.color.storageId))
         val digest = MessageDigest.getInstance("SHA-256")
         for (unit in fields.toString()) {
             digest.update((unit.code ushr 8).toByte())
@@ -155,6 +159,7 @@ internal class NovaNotesLibrary(space: SpaceContext) {
             .apply {
                 if (note.notebook.isNotEmpty()) put("notebook", note.notebook)
                 if (note.tags.isNotEmpty()) put("tags", note.tags)
+                if (note.color != NovaNoteColor.DEFAULT) put("color", note.color.storageId)
                 if (note.attachments.isNotEmpty()) {
                     require(note.attachments.size <= NovaNoteAttachment.MAX_COUNT)
                     put("attachments", JSONArray(note.attachments.map { it.encode() }))
@@ -169,6 +174,7 @@ internal class NovaNotesLibrary(space: SpaceContext) {
             List(attachments.length()) { NovaNoteAttachment.decode(attachments.getJSONObject(it)) }
                 .also { require(it.map(NovaNoteAttachment::id).toSet().size == it.size) }
         }.orEmpty(),
+        if (entry.has("color")) NovaNoteColor.fromStorage(entry.getString("color")) else NovaNoteColor.DEFAULT,
     )
 
     private companion object {
