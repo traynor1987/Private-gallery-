@@ -44,7 +44,7 @@
     "original": "02fe0ce96096f30ca040063b0885676ecb03dfb7253832e4e523bb958f517d4e"
   },
   "scripts/run_novaos_security_shard.sh": {
-    "adapted": "6c169216374e1ee2b7c8106c03302a03b6ec371a74068e20de6ae6efb9957202",
+    "adapted": "2f89d9755a75fdbcbb9c6385e8f965dbff745aa5e2c4bd26c7d013014537895a",
     "original": "93041e8fa959d54b58fba3275ff331b1312fdf251ddf275e24eab903eb6c28cc"
   },
   "scripts/setup_hidden_vpn_fixture1762.sh": {

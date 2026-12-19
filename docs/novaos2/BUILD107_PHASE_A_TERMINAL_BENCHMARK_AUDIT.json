@@ -1,0 +1,359 @@
+{
+  "active_diagnostic_head": "4feff89101d94aca031202fdd900a8f5bbad8d36",
+  "aggregate": "SKIPPED",
+  "failed_shards": {
+    "11": 67,
+    "14": 128,
+    "2": 9
+  },
+  "historical_comparison": {
+    "all_9_execution_log_span_min": 272.48,
+    "first_attempt_matrix_log_span_seconds": 2157.06,
+    "longest_successful_runner_min": 35.98,
+    "original_run_minutes_including_retry_and_other_jobs": 113.31,
+    "prepare_min": 16.85,
+    "successful_runner_min_total": 245.58
+  },
+  "historical_jvm_cases_retained": 928,
+  "mode": "partial-diagnostic-audit-not-certification",
+  "observed_timings_ms": {
+    "all": 21266611,
+    "longest": 1740636,
+    "matrix": 1741635,
+    "rows": [
+      {
+        "elapsed_ms": 116919,
+        "end": "2026-12-19T17:05:13.5843191Z",
+        "id": 155866597123,
+        "name": "Benchmark preflight",
+        "start": "2026-12-19T17:03:16.6652904Z",
+        "test_step_log_span_ms": null
+      },
+      {
+        "elapsed_ms": 1533458,
+        "end": "2026-12-19T17:30:51.1606714Z",
+        "id": 155867269326,
+        "name": "Benchmark shard 5",
+        "start": "2026-12-19T17:05:17.7024694Z",
+        "test_step_log_span_ms": 1255243
+      },
+      {
+        "elapsed_ms": 1634624,
+        "end": "2026-12-19T17:32:33.2079672Z",
+        "id": 155867269330,
+        "name": "Benchmark shard 1",
+        "start": "2026-12-19T17:05:18.5832138Z",
+        "test_step_log_span_ms": 1434612
+      },
+      {
+        "elapsed_ms": 1060362,
+        "end": "2026-12-19T17:22:57.9147606Z",
+        "id": 155867269338,
+        "name": "Benchmark shard 6",
+        "start": "2026-12-19T17:05:17.5524714Z",
+        "test_step_log_span_ms": 888088
+      },
+      {
+        "elapsed_ms": 1495590,
+        "end": "2026-12-19T17:30:13.2233877Z",
+        "id": 155867269343,
+        "name": "Benchmark shard 7",
+        "start": "2026-12-19T17:05:17.6333216Z",
+        "test_step_log_span_ms": 1324997
+      },
+      {
+        "elapsed_ms": 158242,
+        "end": "2026-12-19T17:07:57.0111006Z",
+        "id": 155867269349,
+        "name": "Benchmark shard 2",
+        "start": "2026-12-19T17:05:18.7699542Z",
+        "test_step_log_span_ms": null
+      },
+      {
+        "elapsed_ms": 1415549,
+        "end": "2026-12-19T17:28:53.5073410Z",
+        "id": 155867269362,
+        "name": "Benchmark shard 8",
+        "start": "2026-12-19T17:05:17.9584601Z",
+        "test_step_log_span_ms": 1132502
+      },
+      {
+        "elapsed_ms": 1239528,
+        "end": "2026-12-19T17:25:57.3971812Z",
+        "id": 155867269369,
+        "name": "Benchmark shard 4",
+        "start": "2026-12-19T17:05:17.8694277Z",
+        "test_step_log_span_ms": 1065324
+      },
+      {
+        "elapsed_ms": 1036673,
+        "end": "2026-12-19T17:22:35.2842939Z",
+        "id": 155867269376,
+        "name": "Benchmark shard 11",
+        "start": "2026-12-19T17:05:18.6110188Z",
+        "test_step_log_span_ms": 834744
+      },
+      {
+        "elapsed_ms": 1063668,
+        "end": "2026-12-19T17:23:01.7871640Z",
+        "id": 155867269383,
+        "name": "Benchmark shard 10",
+        "start": "2026-12-19T17:05:18.1197088Z",
+        "test_step_log_span_ms": 868566
+      },
+      {
+        "elapsed_ms": 1637772,
+        "end": "2026-12-19T17:32:35.4034799Z",
+        "id": 155867269386,
+        "name": "Benchmark shard 15",
+        "start": "2026-12-19T17:05:17.6315892Z",
+        "test_step_log_span_ms": 1466250
+      },
+      {
+        "elapsed_ms": 1587601,
+        "end": "2026-12-19T17:31:46.2056427Z",
+        "id": 155867269415,
+        "name": "Benchmark shard 3",
+        "start": "2026-12-19T17:05:18.6048469Z",
+        "test_step_log_span_ms": 1285231
+      },
+      {
+        "elapsed_ms": 1375449,
+        "end": "2026-12-19T17:28:13.0415922Z",
+        "id": 155867269418,
+        "name": "Benchmark shard 13",
+        "start": "2026-12-19T17:05:17.5928668Z",
+        "test_step_log_span_ms": 1092810
+      },
+      {
+        "elapsed_ms": 1289140,
+        "end": "2026-12-19T17:26:47.1709614Z",
+        "id": 155867269419,
+        "name": "Benchmark shard 12",
+        "start": "2026-12-19T17:05:18.0304856Z",
+        "test_step_log_span_ms": 981055
+      },
+      {
+        "elapsed_ms": 1395687,
+        "end": "2026-12-19T17:28:33.6585865Z",
+        "id": 155867269439,
+        "name": "Benchmark shard 9",
+        "start": "2026-12-19T17:05:17.9712172Z",
+        "test_step_log_span_ms": 1110523
+      },
+      {
+        "elapsed_ms": 1740636,
+        "end": "2026-12-19T17:34:19.1875894Z",
+        "id": 155867269491,
+        "name": "Benchmark shard 16",
+        "start": "2026-12-19T17:05:18.5513936Z",
+        "test_step_log_span_ms": 1508793
+      },
+      {
+        "elapsed_ms": 1485713,
+        "end": "2026-12-19T17:30:04.4144759Z",
+        "id": 155867269557,
+        "name": "Benchmark shard 14",
+        "start": "2026-12-19T17:05:18.7014963Z",
+        "test_step_log_span_ms": 1284659
+      }
+    ],
+    "total": 21149692,
+    "wall": 1862522
+  },
+  "partial_receipts": {
+    "binding": {
+      "app_sha256": "73f099c49b1dfa00c7371248af70046d04e389837e53909bf9e799badcc943d5",
+      "arm": 16,
+      "attempt": 1,
+      "head_sha": "4feff89101d94aca031202fdd900a8f5bbad8d36",
+      "historical_plan_sha256": "f06e8f1b9441557d14393cb8823c8e6fc8cdc8ea46a98a8441ba432b4db9f93b",
+      "instrumentation_sha256": "08ee428098ed20770210c68c98b0b7c15b3a80b7d264325eb00937fb19df7249",
+      "mode": "benchmark-only",
+      "plan_sha256": "cba85061cec32b62d083f1ee9ccb25360f6d279f7e08baadf10c8e9b480f1758",
+      "run_id": 50514740598,
+      "source": "1f9d67a69c69d468a8b7a75c2c384749bcd08113",
+      "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+      "tree": "e845310dd643eb05b8a1f10762f30ff1b8bb8e4f",
+      "workflow_sha256": "105a5ae103c7614b1440788366fd7aee7ccaa8155c1f4ea8d160a38eb64b233b"
+    },
+    "passed_cases": 1248,
+    "shards": [
+      {
+        "artifact_expires_at": "2027-01-02T17:32:29Z",
+        "artifact_id": 17321219790,
+        "artifact_sha256": "sha256:e686b20f12a6f405212d13624114f11bf23c464a6a39b05e58ce045df5419699",
+        "artifact_size_bytes": 3569633,
+        "cases": 154,
+        "files": 2812,
+        "fixtures": [
+          "evidence-locker"
+        ],
+        "job_id": 155867269330,
+        "shard": 1,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:31:43Z",
+        "artifact_id": 17320759474,
+        "artifact_sha256": "sha256:66353768bde5d78cf66efc8ce3753b7a7b0c6b8dcfde331400ea47bf0c65c23f",
+        "artifact_size_bytes": 1912428,
+        "cases": 63,
+        "files": 129,
+        "fixtures": [
+          "process-restarts"
+        ],
+        "job_id": 155867269415,
+        "shard": 3,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:25:55Z",
+        "artifact_id": 17321008867,
+        "artifact_sha256": "sha256:071555f548ca20a87b741d915b02fa4d50460c4725e2dbbf007ddae3a733ca01",
+        "artifact_size_bytes": 1098181,
+        "cases": 123,
+        "files": 192,
+        "fixtures": [
+          "sms-role"
+        ],
+        "job_id": 155867269369,
+        "shard": 4,
+        "work_units": 4
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:30:49Z",
+        "artifact_id": 17321825645,
+        "artifact_sha256": "sha256:626b489b791ae7893782777ece33d28490e9f433c21b9956b9805a9c18b21169",
+        "artifact_size_bytes": 1994007,
+        "cases": 112,
+        "files": 195,
+        "fixtures": [
+          "guardian"
+        ],
+        "job_id": 155867269326,
+        "shard": 5,
+        "work_units": 3
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:22:56Z",
+        "artifact_id": 17321003394,
+        "artifact_sha256": "sha256:d81e833cc7b492d334e43899b605c7a431965637a327d44ce32b4674fb8ac0a8",
+        "artifact_size_bytes": 1362289,
+        "cases": 65,
+        "files": 109,
+        "fixtures": [],
+        "job_id": 155867269338,
+        "shard": 6,
+        "work_units": 1
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:30:11Z",
+        "artifact_id": 17322160010,
+        "artifact_sha256": "sha256:a73e1aed7a57c93af666a64e8df6bd6c829c98d25bf2e1aed77916cd457fde7b",
+        "artifact_size_bytes": 2326996,
+        "cases": 62,
+        "files": 106,
+        "fixtures": [],
+        "job_id": 155867269343,
+        "shard": 7,
+        "work_units": 1
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:28:51Z",
+        "artifact_id": 17321252914,
+        "artifact_sha256": "sha256:df26ba1e4aaebd26f63fc664e8323242cdb9bd6007ba5649e8d8b66d3ea98d9f",
+        "artifact_size_bytes": 1123197,
+        "cases": 62,
+        "files": 107,
+        "fixtures": [],
+        "job_id": 155867269362,
+        "shard": 8,
+        "work_units": 1
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:28:31Z",
+        "artifact_id": 17321362725,
+        "artifact_sha256": "sha256:5b49735fac294ae12f92d102785590e0c63f4f36635277f27b7faf25abb110ea",
+        "artifact_size_bytes": 1565902,
+        "cases": 66,
+        "files": 122,
+        "fixtures": [],
+        "job_id": 155867269439,
+        "shard": 9,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:22:59Z",
+        "artifact_id": 17320538948,
+        "artifact_sha256": "sha256:a295c9c711ca5e96a23e8980eb7c8fbc3517c331ce293d4b030a66970030cd6b",
+        "artifact_size_bytes": 924125,
+        "cases": 65,
+        "files": 133,
+        "fixtures": [],
+        "job_id": 155867269383,
+        "shard": 10,
+        "work_units": 3
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:26:45Z",
+        "artifact_id": 17320758836,
+        "artifact_sha256": "sha256:c80b4fa37bbd147edeb7c36b7dfc12fad66e7c47e253de86e9adaad3671019da",
+        "artifact_size_bytes": 2135938,
+        "cases": 114,
+        "files": 170,
+        "fixtures": [],
+        "job_id": 155867269419,
+        "shard": 12,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:28:11Z",
+        "artifact_id": 17321342403,
+        "artifact_sha256": "sha256:951a7a457da0e8323838c2550052b0d1799dbb2ec42c8323ae2ad78af343395c",
+        "artifact_size_bytes": 2366832,
+        "cases": 113,
+        "files": 169,
+        "fixtures": [],
+        "job_id": 155867269418,
+        "shard": 13,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:32:33Z",
+        "artifact_id": 17320869436,
+        "artifact_sha256": "sha256:5b39c055fd17123e33bb12a73e776157502f0f13bd88e2cba769b3fd37951b31",
+        "artifact_size_bytes": 2536695,
+        "cases": 126,
+        "files": 182,
+        "fixtures": [],
+        "job_id": 155867269386,
+        "shard": 15,
+        "work_units": 2
+      },
+      {
+        "artifact_expires_at": "2027-01-02T17:34:16Z",
+        "artifact_id": 17321318877,
+        "artifact_sha256": "sha256:aaddabf6becfaf3645922c2f7ca87531adb6c92fee4c24b7dcc910e6986aa914",
+        "artifact_size_bytes": 3196461,
+        "cases": 123,
+        "files": 180,
+        "fixtures": [],
+        "job_id": 155867269491,
+        "shard": 16,
+        "work_units": 2
+      }
+    ]
+  },
+  "production_baseline": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "run_result": "FAIL",
+  "timing_basis": "first-to-last job log timestamp spans; not REST runner timestamps/billing or queue inclusive",
+  "total_android_cases": 1452,
+  "total_dedicated_fixtures": 5,
+  "total_work_units": 33,
+  "verification": "archive and indexed digests, upload witness, exact plan and historical shard report verifier on 13 archives",
+  "verified_dedicated_fixtures": 4,
+  "verified_indexed_files": 4606,
+  "verified_receipt_count": 13,
+  "verified_work_units": 27
+}

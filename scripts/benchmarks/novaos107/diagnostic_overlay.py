@@ -19,8 +19,15 @@ def block(text, start, end, replacement):
 
 def transform(name,text):
     if name=="run_novaos_security_shard.sh":
-        return block(text,'case "${1:-}" in\n    build|host_checks|discover)', '    *) exit 2 ;;\nesac',
+        result=block(text,'case "${1:-}" in\n    build|host_checks|discover)', '    *) exit 2 ;;\nesac',
                      'case "${1:-}" in\n    fixture_tools|run_shard|remove_fixtures) '+GUARD+' ;;\n    *) exit 2 ;;\nesac')
+        # Failure-only observations from AGP's retained per-case files.
+        # Preserve original status, and never emit raw reports or change test inputs.
+        return one(result, '        if ((status != 0)); then broad_status=1; fi',
+                   '''        if ((status != 0)); then
+            broad_status=1
+            python3 -B .diagnostic/scripts/benchmarks/novaos107/diagnostic_failure_summary.py "$dest" || echo "Failure observations unavailable"
+        fi''')
     if name=="run_novaos_security_connected.sh":
         return block(text,'case "${GITHUB_JOB:-}" in','esac',GUARD)
     if name in ("setup_hidden_vpn_fixture1762.sh","cleanup_hidden_vpn_fixture1762.sh","cleanup_evidence179_routes.sh"):
