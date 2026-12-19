@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -291,6 +292,8 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                                 onFlash=controller::toggleFlash,onZoom=controller::changeZoom,
                                 zoomPresets=controller.zoomPresets(),onZoomRatio=controller::changeZoomRatio,
                                 recentPreview=recent?.takeIf {controller.access.allowed()},
+                                exposureRange=controller.exposureRange,exposureIndex=controller.exposureIndex,
+                                exposureStep=controller.exposureStep,onExposureIndex=controller::changeExposure,
                             )
                         }
                     CameraViewfinderLayout(Modifier.weight(1f).fillMaxWidth(),
@@ -356,6 +359,8 @@ internal fun CameraCaptureControls(
     onFlash:()->Unit,onZoom:(Float)->Unit,
     zoomPresets:List<Float> = listOf(1f),onZoomRatio:((Float)->Unit)? = null,
     recentPreview:android.graphics.Bitmap? = null,
+    exposureRange:IntRange? = null,exposureIndex:Int = 0,exposureStep:Float = 0f,
+    onExposureIndex:(Int)->Unit = {},
 ) {
     val modeColors=FilterChipDefaults.filterChipColors(
         containerColor=Color.Black.copy(alpha=0.15f),labelColor=Color.White,
@@ -363,10 +368,7 @@ internal fun CameraCaptureControls(
         disabledLabelColor=Color.White.copy(alpha=0.65f),
     )
     Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
-            FilterChip(selected=!video,colors=modeColors,onClick={onVideoChange(false)},enabled=!busy,modifier=Modifier.heightIn(min=48.dp),label={Text("Photo")})
-            FilterChip(selected=video,colors=modeColors,onClick={onVideoChange(true)},enabled=!busy,modifier=Modifier.heightIn(min=48.dp),label={Text("Video")})
-        }
+        CameraModeSelector(video,busy,onVideoChange,modeColors)
         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterHorizontally)) {
             Text(if(front)"Front camera" else "Rear camera",style=MaterialTheme.typography.labelMedium,color=Color.White.copy(alpha=0.85f))
             if(video)Text(if(audio)"Audio On" else "Audio Off",style=MaterialTheme.typography.labelMedium,color=Color.White.copy(alpha=0.85f))
@@ -385,6 +387,7 @@ internal fun CameraCaptureControls(
             zoomPresets.forEach {ratio->TextButton(onClick={onZoomRatio?.invoke(ratio)},enabled=bound,colors=ButtonDefaults.textButtonColors(contentColor=Color.White,disabledContentColor=Color.White.copy(alpha=0.45f))) {Text("${ratio}×")}}
         }
 
+        if(exposureRange!=null) CameraExposureControls(exposureRange,exposureIndex,exposureStep,bound&&!busy,onExposureIndex)
         if(hasFlash)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
             OutlinedIconButton(onClick=onFlash,enabled=!busy,modifier=Modifier.size(48.dp).semantics {stateDescription=if(flash)"On" else "Off"}) {Icon(if(flash)Icons.Default.FlashOn else Icons.Default.FlashOff,"Flash")}
         }
@@ -404,6 +407,55 @@ internal fun CameraCaptureControls(
             }
 
         }
+    }
+}
+
+/** Horizontal swipes are confined to the visible mode strip; tapping chips remains supported. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CameraModeSelector(video:Boolean,busy:Boolean,onVideoChange:(Boolean)->Unit,modeColors:SelectableChipColors) {
+    val selected by rememberUpdatedState(video)
+    val onChange by rememberUpdatedState(onVideoChange)
+    val gestures=if(busy)Modifier else Modifier.pointerInput(Unit) {
+        var distance=0f
+        detectHorizontalDragGestures(
+            onDragStart={distance=0f},
+            onDragCancel={distance=0f},
+            onDragEnd={
+                if(kotlin.math.abs(distance)>=48.dp.toPx()){
+                    val next=distance<0f
+                    if(next!=selected)onChange(next)
+                }
+            },
+            onHorizontalDrag={change,amount->change.consume();distance+=amount}
+        )
+    }
+    FlowRow(Modifier.fillMaxWidth().testTag("camera-mode-strip").then(gestures),
+        horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
+        FilterChip(selected=!video,colors=modeColors,onClick={onVideoChange(false)},enabled=!busy,
+            modifier=Modifier.heightIn(min=48.dp),label={Text("Photo")})
+        FilterChip(selected=video,colors=modeColors,onClick={onVideoChange(true)},enabled=!busy,
+            modifier=Modifier.heightIn(min=48.dp),label={Text("Video")})
+    }
+}
+
+/** Discrete compensation uses the camera's actual EV step, not a fabricated brightness slider. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CameraExposureControls(range:IntRange,index:Int,step:Float,enabled:Boolean,onChange:(Int)->Unit) {
+    if(!CameraExposurePolicy.supported(true,range.first,range.last,step))return
+    val actual=index.coerceIn(range)
+    FlowRow(Modifier.fillMaxWidth().testTag("camera-exposure-controls"),
+        horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally),
+        verticalArrangement=Arrangement.Center) {
+        OutlinedIconButton(onClick={onChange(actual-1)},enabled=enabled&&actual>range.first,
+            modifier=Modifier.size(48.dp)){Icon(Icons.Default.Remove,"Decrease exposure")}
+        Box(Modifier.heightIn(min=48.dp),contentAlignment=Alignment.Center) {
+            Text("Exposure "+String.format(java.util.Locale.UK,"%+.2f EV",actual*step),
+                color=Color.White,style=MaterialTheme.typography.labelMedium)
+        }
+        OutlinedIconButton(onClick={onChange(actual+1)},enabled=enabled&&actual<range.last,
+            modifier=Modifier.size(48.dp)){Icon(Icons.Default.Add,"Increase exposure")}
     }
 }
 
