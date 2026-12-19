@@ -11,90 +11,39 @@ concurrency:
   cancel-in-progress: false
 jobs:
   intake:
+    name: Reuse authenticated successful Build 106 isolated intake
     if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-ai-diagnostic' && github.event_name == 'push' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
-          persist-credentials: false
-      - name: Confirm exact product checkout and prepare API 37 tooling
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
-          test "$(git rev-parse 'HEAD^{tree}')" = d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e
-          test -z "$(git status --porcelain)"
-          bash .github/scripts/prepare_build100_api37_sdk.sh
-      - name: Authenticate retained unsigned artifact and prepare disposable install copy
+      - name: Authenticate prior successful offline APK intake and original artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
-          root="$RUNNER_TEMP/nova106-ai-intake"
-          mkdir -m 700 "$root"
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          gh api repos/traynor1987/Private-gallery-/actions/runs/50451940274 > "$root/run.json"
+          gh api repos/traynor1987/Private-gallery-/actions/jobs/155671826008 > "$root/job.json"
           gh api repos/traynor1987/Private-gallery-/actions/artifacts/17232900843 > "$root/artifact.json"
-          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17232900843/zip > "$root/preview.zip"
           python3 - "$root" <<'PY'
-          import hashlib,json,sys,zipfile
+          import json,sys
           from pathlib import Path
-          root=Path(sys.argv[1])
-          artifact=json.loads((root/'artifact.json').read_text())
-          archive=root/'preview.zip'
-          assert artifact['id']==17232900843 and artifact['name']=='novaos-build106-unsigned-developer-preview'
-          assert artifact['expired'] is False and artifact['workflow_run']['id']==50308301793
-          assert hashlib.sha256(archive.read_bytes()).hexdigest()=='1c6ff7dd9a185bd4d624086e6a526c75be01ad9e0e3605c851ae1f5dcbde0acc'
-          with zipfile.ZipFile(archive) as z:
-              assert len(z.namelist())==len(set(z.namelist()))
-              assert z.read('git-source.txt').decode().splitlines()==['88fd2d80ae1ef844f070fd18cf13e729b21e51f2','d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e']
-              data=z.read('app-release-unsigned.apk')
-              assert hashlib.sha256(data).hexdigest()=='5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94'
-              (root/'unsigned.apk').write_bytes(data)
+          p=Path(sys.argv[1])
+          run=json.loads((p/'run.json').read_text())
+          job=json.loads((p/'job.json').read_text())
+          artifact=json.loads((p/'artifact.json').read_text())
+          assert run['id']==50451940274 and run['head_sha']=='84b0e9246a0caf44bef380a5bccb5745dfa6c7aa'
+          assert run['head_branch']=='review/novaos-build106-ai-diagnostic' and run['run_attempt']==1
+          assert job['id']==155671826008 and job['run_id']==run['id']
+          assert job['conclusion']=='success' and job['name']=='intake'
+          required={'Confirm exact product checkout and prepare API 37 tooling','Authenticate retained unsigned artifact and prepare disposable install copy','Verify installed exact payload offline (no paid request)','Remove all disposable APK, key, and emulator files'}
+          assert required <= {s['name'] for s in job['steps'] if s['conclusion']=='success'}
+          assert artifact['id']==17232900843 and artifact['workflow_run']['id']==50308301793 and artifact['expired'] is False
+          assert artifact['digest']=='sha256:1c6ff7dd9a185bd4d624086e6a526c75be01ad9e0e3605c851ae1f5dcbde0acc'
+          print('PASS: successful authenticated exact APK intake retained; no APK or emulator rerun')
           PY
-          unset GH_TOKEN
-          chmod 400 "$root/unsigned.apk"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/aapt" dump badging "$root/unsigned.apk" > "$root/badging"
-          grep -F "package: name='uk.co.traynor.privategallery' versionCode='106' versionName='2.5.0'" "$root/badging"
-          grep -Fx "targetSdkVersion:'37'" "$root/badging"
-          ! grep -q '^application-debuggable' "$root/badging"
-          "$tools/zipalign" -c -P 16 4 "$root/unsigned.apk"
-          pass="$(openssl rand -hex 32)"
-          export DISPOSABLE_PASS="$pass"
-          trap 'rm -f "$root/disposable.jks"; unset DISPOSABLE_PASS pass' EXIT
-          keytool -genkeypair -keystore "$root/disposable.jks" -storepass:env DISPOSABLE_PASS -keypass:env DISPOSABLE_PASS -alias diagnostic -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=NovaOS isolated diagnostic only' >/dev/null 2>&1
-          "$tools/apksigner" sign --ks "$root/disposable.jks" --ks-pass env:DISPOSABLE_PASS --ks-key-alias diagnostic --key-pass env:DISPOSABLE_PASS --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$root/diagnostic.apk" "$root/unsigned.apk"
-          "$tools/apksigner" verify --min-sdk-version 24 --verbose --print-certs "$root/diagnostic.apk" > "$root/cert.txt"
-          ! grep -qi 94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17 "$root/cert.txt"
-          python3 -B scripts/verify_signed_upgrade1711.py "$root/unsigned.apk" "$root/diagnostic.apk"
-          printf '%s  %s\n' 5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94 "$root/unsigned.apk" | sha256sum -c
-      - name: Enable disposable emulator acceleration
-        run: sudo chmod 666 /dev/kvm
-      - name: Verify installed exact payload offline (no paid request)
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: '37.0'
-          target: google_apis
-          arch: x86_64
-          avd-name: novaos106-ai-intake
-          force-avd-creation: true
-          profile: pixel_2
-          cores: 4
-          ram-size: 4096M
-          heap-size: 512M
-          disk-size: 8G
-          disable-animations: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
-          script: >-
-            env -u BASH_ENV bash --noprofile --norc -euo pipefail -c 'root="$RUNNER_TEMP/nova106-ai-intake"; adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; test "$(adb shell settings get global airplane_mode_on | tr -d '\''\r'\'')" = 1; adb install "$root/diagnostic.apk"; adb shell dumpsys package uk.co.traynor.privategallery | grep -E '\''versionCode=106( |$)'\''; adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n uk.co.traynor.privategallery/.launcher.NovaLauncherActivity; adb shell dumpsys activity activities | grep -F uk.co.traynor.privategallery/.launcher.NovaLauncherActivity; adb shell pm path uk.co.traynor.privategallery | grep -q '\''^package:'\''; adb shell am force-stop uk.co.traynor.privategallery; adb uninstall uk.co.traynor.privategallery; echo "PASS: pinned payload installed in disposable offline emulator; no AI requests made"'
-      - name: Remove all disposable APK, key, and emulator files
-        if: always()
-        run: |
-          rm -rf -- "$RUNNER_TEMP/nova106-ai-intake"
-          test ! -e "$RUNNER_TEMP/nova106-ai-intake"
-          rm -rf -- "$ANDROID_AVD_HOME/novaos106-ai-intake.avd" "$ANDROID_AVD_HOME/novaos106-ai-intake.ini"
-
   backend:
     name: Verify independent production backends using exact certified source verifier
     needs: intake
@@ -161,7 +110,29 @@ jobs:
                   result=verifier.verify(origin,token,require_gateway=gateway,live=False)
                   b=budget(name)
               except Exception as e:
-                  fail(f'{name}: credential-free-of-spend readiness failed ({type(e).__name__}); zero paid requests made.')
+                  # Exact certified verifier uses fixed public diagnostics; only these
+                  # allowlisted strings or fixed numeric-status patterns may be emitted.
+                  safe='unclassified '+type(e).__name__
+                  if type(e) is ValueError:
+                      msg=str(e)
+                      fixed={
+                          "Use the HTTPS Nova Brain origin or its local 127.0.0.1 staging port.",
+                          "Use the backend owner-token file.",
+                          "Assistant status omitted the analysis mode.",
+                          "Gateway must have manually approved analysis and automatic uploads disabled.",
+                          "Gateway must have approved paid analysis before the readiness check.",
+                          "Gateway requires an active, unhalted budget ledger.",
+                          "Gateway budget cannot reserve an approved request.",
+                      }
+                      patterns=[
+                          r'Independent gateway health check returned HTTP [0-9]{3} or an unexpected service\.',
+                          r"Assistant GET authentication check returned HTTP [0-9]{3}\. Expected the backend's 401\.",
+                          r'Authenticated assistant GET returned HTTP [0-9]{3} without the chat capability\.',
+                          r"Consent-denied assistant POST returned HTTP [0-9]{3}\. Expected the backend's 400\.",
+                      ]
+                      if msg in fixed or any(re.fullmatch(p,msg) for p in patterns): safe=msg
+                  record(name+'-readiness-failure',{**base,'provider':name,'endpoint':origin,'observed_at':now(),'decision':'FAIL','diagnostic':safe,'paid_requests_dispatched':0})
+                  fail(f'{name}: no-spend readiness failed: {safe} Zero paid requests made.')
               reserve=b['request_reservation_micro_usd']
               if result.get('staging') is not False or result.get('analysis_enabled') is not True or b['expired'] is not False or b['paid_requests_halted'] is not False or type(reserve) is not int or reserve<1 or type(b['approved_requests_remaining']) is not int or b['approved_requests_remaining']<4 or type(b['remaining_micro_usd']) is not int or b['remaining_micro_usd']<4*reserve or (b['monthly_remaining_micro_usd'] is not None and (type(b['monthly_remaining_micro_usd']) is not int or b['monthly_remaining_micro_usd']<4*reserve)):
                   fail(f'{name}: existing allowance cannot cover the four required scenarios; zero paid requests made.')
