@@ -833,9 +833,11 @@ class MainActivity : FragmentActivity() {
     internal fun sensitivePlaybackAllowed(): Boolean = activityResumed && !privacyCoverVisible() && window.decorView.hasWindowFocus()
     internal fun privacyCoverVisible(): Boolean = privacyCover?.visibility == android.view.View.VISIBLE
     internal val previewConcealmentEpoch: Int get() = retained.previewConcealmentEpoch
+    internal var deviceThumbnailRevision by mutableIntStateOf(0); private set
+    private fun retireDeviceThumbnails() { deviceGallery.clearThumbnailCache(); deviceThumbnailRevision++ }
     private fun coverSensitiveContent() {
         dismissNovaBlackScreen()
-        if (!privacyCoverVisible()) retained.previewConcealmentEpoch++
+        if (!privacyCoverVisible()) { retained.previewConcealmentEpoch++; retireDeviceThumbnails() }
         if(!privacyWindows.protect()) lock()
         privacyWindows.coverSecondaryWindows()
         if(previousAccessibility==null)previousAccessibility=window.decorView.importantForAccessibility
@@ -857,6 +859,7 @@ class MainActivity : FragmentActivity() {
         previousAccessibility?.let {window.decorView.importantForAccessibility=it};previousAccessibility=null
         privacyWindows.uncoverSecondaryWindows()
         privacyCover?.visibility = android.view.View.GONE
+        retireDeviceThumbnails()
         applyScreenPrivacy()
     }
     /** A dialog taking focus is still our foreground UI; Recents is not an owned window. */
@@ -885,6 +888,7 @@ class MainActivity : FragmentActivity() {
         if(!BuildConfig.NOVAOS_TEST_EDITION)novaUpdater.refreshInstalled()
         if (!BuildConfig.NOVAOS_TEST_EDITION && installAfterUpdatePermission) requestUpdateInstall()
         activityResumed = true
+        retireDeviceThumbnails()
         if (route == Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery)) {
             mediaAccessAvailable = hasDeviceMediaAccess()
         }
@@ -980,6 +984,7 @@ class MainActivity : FragmentActivity() {
         recoveryClipboard.clear()
         dismissNovaBlackScreen()
         activityResumed = false
+        retireDeviceThumbnails()
         browserV2Session.pauseForBackground()
         // Secure even during pause-only Recents/permission transitions; keep owned UI visible.
         if(!privacyWindows.protect()) lock()
@@ -1306,6 +1311,7 @@ class MainActivity : FragmentActivity() {
     @Volatile private var phoneTransferGeneration=0L
     private fun revokePhoneTransfers() {
         synchronized(phoneTransferGate) {phoneTransferGeneration++}
+        retireDeviceThumbnails()
         phoneMoveStatus="";phoneMoveStatusGeneration=-1L
     }
     /** Completion is retained only for the platform deletion confirmation round-trip. */
@@ -1904,6 +1910,7 @@ class MainActivity : FragmentActivity() {
         pendingHiddenDownloads=null
         hiddenReturnDeadline?.let(hiddenReturnHandler::removeCallbacks);hiddenReturnDeadline=null
         mediaPermissionContract.close()
+        retireDeviceThumbnails()
         privacyWindows.close()
         biometricAttempts.lock();activeBiometricPrompt?.cancelAuthentication();activeBiometricPrompt=null
         closeVaultCamera()
@@ -3724,11 +3731,36 @@ class MainActivity : FragmentActivity() {
     private fun deviceMediaPages(albumId: String?): Flow<PagingData<DeviceMediaItem>> =
         if (hideContent) kotlinx.coroutines.flow.flowOf(PagingData.empty()) else deviceGallery.pagedItems(albumId,MediaSort.decode(getSharedPreferences("private-gallery-media-ui",MODE_PRIVATE).getString("phone-sort",null)))
 
+    private fun hasDeviceThumbnailAccess(kind: DeviceMediaKind):Boolean {
+        val permission=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU) {
+            if(kind==DeviceMediaKind.VIDEO) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_IMAGES
+        } else Manifest.permission.READ_EXTERNAL_STORAGE
+        return ContextCompat.checkSelfPermission(this,permission)==PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT>=Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+             ContextCompat.checkSelfPermission(this,Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)==PackageManager.PERMISSION_GRANTED)
+    }
+
     private fun loadDeviceThumbnail(item: DeviceMediaItem, onLoaded: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) {
-        if (hideContent) { onLoaded(null); return }
+        val selectedHidden=retained.hidden.selected
+        val hidden=retained.hidden.session
+        val hiddenAuth=if(selectedHidden)runCatching {hidden.authentication()}.getOrNull() else null
+        val primaryOwner=sessionKey
+        val generation=phoneTransferGeneration
+        val concealment=previewConcealmentEpoch
+        val cacheEpoch=deviceGallery.captureThumbnailEpoch()
+        fun current():Boolean {
+            if(hideContent||!activityResumed||privacyCoverVisible()||route!=Route.GALLERY||retained.primaryGallery||
+                retained.hidden.visible||retained.hidden.selected!=selectedHidden||
+                phoneTransferGeneration!=generation||previewConcealmentEpoch!=concealment||
+                !deviceGallery.isThumbnailEpochCurrent(cacheEpoch)||!hasDeviceThumbnailAccess(item.kind))return false
+            return if(selectedHidden)hiddenAuth!=null&&retained.hidden.authenticated&&
+                retained.hidden.session===hidden&&hidden.isAuthenticationCurrent(hiddenAuth)
+            else primaryOwner!=null&&sessionKey===primaryOwner&&session.isUnlocked
+        }
+        if(!current()){onLoaded(null);return}
         lifecycleScope.launch(Dispatchers.IO) {
-            val thumbnail = deviceGallery.thumbnail(item, 360)?.asImageBitmap()
-            runOnUiThread { onLoaded(if (hideContent) null else thumbnail) }
+            val thumbnail = deviceGallery.thumbnail(item,360,cacheEpoch)?.asImageBitmap()
+            runOnUiThread { onLoaded(if(current())thumbnail else null) }
         }
     }
 
@@ -3742,6 +3774,7 @@ class MainActivity : FragmentActivity() {
         if (!hidden) { hideContent = false; hideGate = false }
         browserPresentationGeneration++
         if (hidden) {
+            retireDeviceThumbnails()
             clearExternalEdit()
             generationJobs.toList().forEach { it.cancel() }
             clearBrowserUploadCopies()
@@ -5425,15 +5458,22 @@ private fun Map<Long, android.net.Uri>.toggle(item: DeviceMediaItem): Map<Long, 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceMediaTile(
+internal fun DeviceMediaTile(
     item: DeviceMediaItem,
     selected: Boolean,
     onLoadThumbnail: (DeviceMediaItem, (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    var thumbnail by remember(item.id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(item.id) { onLoadThumbnail(item) { thumbnail = it } }
+    val thumbnailRevision=(androidx.activity.compose.LocalActivity.current as? MainActivity)?.deviceThumbnailRevision ?: 0
+    var thumbnail by remember(item.uri,item.takenAtMillis,item.sizeBytes,thumbnailRevision) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    DisposableEffect(item.uri,item.takenAtMillis,item.sizeBytes,thumbnailRevision) {
+        var alive=true
+        onLoadThumbnail(item) { if(alive)thumbnail=it }
+        onDispose { alive=false;thumbnail=null }
+    }
     Card(
         modifier = Modifier.semantics { contentDescription = item.displayName; this.selected = selected }.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select media"),
         shape = GalleryTokens.ThumbnailShape,
