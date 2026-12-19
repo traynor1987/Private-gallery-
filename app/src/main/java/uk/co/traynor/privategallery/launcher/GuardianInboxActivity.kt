@@ -1749,7 +1749,8 @@ class GuardianInboxActivity : ComponentActivity() {
             val current = whatsUpConversationEntries(store.whatsUpRows(days, now), showSenders = false)
                 .firstOrNull { thread.newestId in it.sourceIds && it.key == thread.key }
                 ?: return@loadArchive null
-            val trustedIds = current.openedIds(store.whatsUpTrustedContacts(), emptySet())
+            val trustedIds = current.localReassessmentIds(store.whatsUpTrustedContacts())
+            if (adaptivePauseBlocks(current)) return@loadArchive null
             store.reassessWhatsUpHistory(trustedIds, days, now)
         }) { updated ->
             if (updated == null) failure = "This conversation’s identity could not be verified."

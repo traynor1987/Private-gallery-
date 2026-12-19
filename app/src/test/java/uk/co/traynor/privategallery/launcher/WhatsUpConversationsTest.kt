@@ -366,6 +366,40 @@ class WhatsUpConversationsTest {
         assertTrue(conversations.single { dualCapture.id in it.sourceIds }.openedIds(trusted, emptySet()).isEmpty())
     }
 
+    @Test fun explicitLocalReassessmentAdmitsExactLegacyPersonButNeverInheritsTrust() {
+        val person = main.copy(conversation = "person-key:fixture")
+        val verified = row("verified", 9, GuardianInboxSection.READY, person).copy(
+            captureAccount = "MAIN_WHATSAPP",
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)),
+        )
+        val old = row("old", 1, GuardianInboxSection.HISTORY, person)
+        val wrongAccount = old.copy(id = "dual", captureAccount = "DUAL_MESSENGER", conversation = person.copy(profile = 2))
+        val wrongPerson = old.copy(id = "stranger", conversation = person.copy(conversation = "person-key:stranger"))
+        val hold = old.copy(id = "held", whatsUpHeld = true)
+        val threat = old.copy(id = "threat", patterns = setOf(NovaBrainPattern.THREAT))
+        val protected = old.copy(id = "protected", section = GuardianInboxSection.PROTECTED)
+        val reviewed = old.copy(id = "reviewed", ownerLabel = GuardianAssessment.LOW_RISK)
+        val group = old.copy(id = "group", whatsUpIdentity = GuardianWhatsUpIdentity(true))
+        val concerning = old.copy(id = "concerning", assessmentReason = GuardianAssessmentReason.CONCERNING_CUE)
+        val partial = old.copy(id = "partial", partialCapture = true)
+        val mismatch = old.copy(id = "mismatch", whatsUpIdentity = GuardianWhatsUpIdentity(false,
+            setOf("person-key:someone-else")))
+        val rows = listOf(old, verified, wrongAccount, wrongPerson, hold, threat, protected, reviewed, group, concerning, partial, mismatch)
+        val entries = whatsUpConversationEntries(rows, true)
+        val trusted = setOf(GuardianTrustedContactKey(person, "MAIN_WHATSAPP"))
+        val exact = entries.single { verified.id in it.sourceIds }
+        assertEquals(setOf("verified"), exact.openedIds(trusted, emptySet()))
+        assertEquals(setOf("verified", "old"), exact.localReassessmentIds(trusted))
+        assertTrue(exact.localReassessmentIds(emptySet()).isEmpty())
+        for (other in entries.filterNot { it == exact }) {
+            assertTrue(other.localReassessmentIds(trusted).isEmpty())
+        }
+        // A conflicting account on the same profile prevents attribution of legacy rows.
+        val contradictory = verified.copy(id = "conflict", captureAccount = "DUAL_MESSENGER")
+        val conflictEntries = whatsUpConversationEntries(rows + contradictory, true)
+        assertFalse(conflictEntries.any { old.id in it.localReassessmentIds(trusted) })
+    }
+
     @Test fun cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold() {
         val ready = row("ready", 1, GuardianInboxSection.READY, main).copy(assessment = GuardianAssessment.LOW_RISK)
         assertTrue(ready.mayShowWhatsUpBody())
