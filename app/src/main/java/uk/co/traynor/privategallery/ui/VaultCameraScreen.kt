@@ -174,10 +174,9 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal=8.dp),
                         horizontalArrangement=Arrangement.SpaceBetween,
                         verticalArrangement=Arrangement.Center) {
-                        if(controller.hasFlash)IconButton(onClick=controller::toggleFlash,enabled=!controller.busy&&countdown==0,
-                            modifier=Modifier.semantics {stateDescription=if(controller.flash)"On" else "Off"}) {
-                            Icon(if(controller.flash)Icons.Default.FlashOn else Icons.Default.FlashOff,"Flash")
-                        }
+                        if(controller.hasFlash)CameraVisibleFlashButton(video=video,flash=controller.flash,
+                            known=controller.flashKnown,pending=controller.flashPending,
+                            enabled=controller.bound&&!controller.busy&&countdown==0,onToggle=controller::toggleFlash)
                         TextButton(onClick={timerSeconds=when(timerSeconds){0->3;3->10;else->0}},enabled=!controller.busy&&countdown==0) {
                             Icon(Icons.Default.Timer,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp))
                             Text(if(timerSeconds==0)"Timer off" else "${timerSeconds}s")
@@ -290,7 +289,7 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                     val controls: @Composable () -> Unit = {
                             CameraCaptureControls(
                                 video=video,front=front,audio=captureAudio,
-                                bound=controller.bound&&(video||controller.boundPhotoCrop==photoCrop),busy=controller.busy||countdown>0,
+                                bound=controller.bound&&(video||controller.boundPhotoCrop==photoCrop),busy=controller.busy||countdown>0||controller.flashPending,
                                 saving=controller.saving,recording=controller.recordingNow,flash=controller.flash,
                                 hasFlash=false,zoom=controller.zoom,status=if(countdown>0)"Capture in $countdown" else controller.status,elapsed=controller.elapsed,
                                 onVideoChange={if(it!=video&&controller.prepareVisibleRebind())video=it},onSwitchCamera={if(controller.canSwitchCamera(front)&&controller.prepareVisibleRebind())front=!front},onCapture={
@@ -432,6 +431,22 @@ internal fun CameraCaptureControls(
             }
 
         }
+    }
+}
+
+/** The visible photo setting and the live video torch are distinct, not optimistic states. */
+@Composable
+internal fun CameraVisibleFlashButton(video:Boolean,flash:Boolean,known:Boolean,pending:Boolean,enabled:Boolean,onToggle:()->Unit) {
+    val reported=if(!known)"Unavailable" else if(flash)"On" else "Off"
+    TextButton(onClick=onToggle,enabled=enabled&&known&&!pending,
+        modifier=Modifier.heightIn(min=48.dp).semantics {
+            contentDescription=if(video)"Video torch" else "Photo flash"
+            stateDescription=if(pending)"Changing · reported $reported"
+                else if(video)reported else "Flash setting: $reported"
+        }) {
+        Icon(if(flash)Icons.Default.FlashOn else Icons.Default.FlashOff,null,Modifier.size(20.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(if(video)"Torch" else "Flash")
     }
 }
 

@@ -51,8 +51,9 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     fun pauseForSettings(): Boolean {
         if(revoked||busy||!access.allowed())return false
         authorityMonitor?.cancel();authorityMonitor=null
-        entered=false;bindingGeneration++;bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
-        camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
+        entered=false;bindingGeneration++;bound=false;clearExposure();clearZoom();clearFlash()
+        runCatching {camera?.cameraControl?.enableTorch(false)}
+        runCatching {provider?.unbindAll()}
         previewUseCase=null;photo=null;video=null;camera=null
         return true
     }
@@ -77,7 +78,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     /** Invalidate capture synchronously before a visible lens/mode/crop change is composed. */
     fun prepareVisibleRebind():Boolean {
         if(revoked||busy||!entered||!access.allowed())return false
-        bound=false;bindingGeneration++;clearExposure();clearZoom();hasFlash=false;flash=false
+        bound=false;bindingGeneration++;clearExposure();clearZoom();clearFlash()
         runCatching {camera?.cameraControl?.enableTorch(false)}
         runCatching {provider?.unbindAll()}
         previewUseCase=null;camera=null;photo=null;video=null
@@ -164,6 +165,43 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     }
     var flash by mutableStateOf(false);private set
     var hasFlash by mutableStateOf(false);private set
+    var flashKnown by mutableStateOf(false);private set
+    var flashPending by mutableStateOf(false);private set
+    private var torchSource:LiveData<Int>?=null
+    private var torchObserver:Observer<Int>?=null
+    private var flashGeneration=0L
+    private fun clearFlash() {
+        flashGeneration++
+        torchObserver?.let {torchSource?.removeObserver(it)}
+        torchSource=null;torchObserver=null
+        hasFlash=false;flash=false;flashKnown=false;flashPending=false
+    }
+    private fun flashBindingCurrent(target:Camera,generation:Int)=CameraZoomPolicy.current(generation,bindingGeneration,
+        camera===target,bound,entered,access.allowed(),revoked,previewUseCase!=null,
+        ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
+    private fun readTorchState(state:Int?) {
+        flashKnown=state==TorchState.ON||state==TorchState.OFF
+        flash=state==TorchState.ON
+    }
+    private fun readPhotoFlash(target:ImageCapture) {
+        flashKnown=target.flashMode==ImageCapture.FLASH_MODE_ON||target.flashMode==ImageCapture.FLASH_MODE_OFF
+        flash=target.flashMode==ImageCapture.FLASH_MODE_ON
+    }
+    private fun observeFlash(target:Camera,owner:LifecycleOwner,generation:Int) {
+        hasFlash=target.cameraInfo.hasFlashUnit()
+        if(!hasFlash)return
+        if(!boundVideo) {
+            photo?.let(::readPhotoFlash)
+            return
+        }
+        val source=target.cameraInfo.torchState
+        val observer=Observer<Int> {state ->
+            if(flashBindingCurrent(target,generation))readTorchState(state)
+        }
+        torchSource=source;torchObserver=observer
+        readTorchState(source.value)
+        source.observe(owner,observer)
+    }
     var elapsed by mutableLongStateOf(0L);private set
     var completedRevision by mutableIntStateOf(0);private set
     var jpegQuality=95
@@ -171,7 +209,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     val busy get()=recordingNow||saving
     fun bind(owner:LifecycleOwner,preview:PreviewView?,isVideo:Boolean,front:Boolean,quality:Quality,crop:PhotoCrop=PhotoCrop.ORIGINAL) {
         if(revoked||busy||!entered||!access.allowed())return
-        bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
+        bound=false;clearExposure();clearZoom();clearFlash()
         val generation=++bindingGeneration
         val future=ProcessCameraProvider.getInstance(app)
         future.addListener({
@@ -192,11 +230,14 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                 camera=provider!!.bindToLifecycle(owner,selector,*uses.toTypedArray())
                 supportedVideoQualities=QualitySelector.getSupportedQualities(camera!!.cameraInfo);discoveredFront=front
                 readExposure(camera!!,preview!=null)
-                hasFlash=camera!!.cameraInfo.hasFlashUnit();flash=false;zoom=0f;boundVideo=isVideo
+                zoom=0f;boundVideo=isVideo
                 boundPhotoCrop=if(!isVideo&&preview!=null)crop else PhotoCrop.ORIGINAL
                 bound=true;status="Ready"
-                if(preview!=null)observeZoom(camera!!,owner,generation)
-            }.onFailure {bound=false;clearExposure();clearZoom();hasFlash=false;flash=false;runCatching {provider?.unbindAll()};previewUseCase=null;camera=null;photo=null;video=null;status="Camera unavailable. Check permission or choose the other camera."}
+                if(preview!=null){
+                    observeZoom(camera!!,owner,generation)
+                    runCatching {observeFlash(camera!!,owner,generation)}.onFailure {clearFlash()}
+                }
+            }.onFailure {bound=false;clearExposure();clearZoom();clearFlash();runCatching {provider?.unbindAll()};previewUseCase=null;camera=null;photo=null;video=null;status="Camera unavailable. Check permission or choose the other camera."}
         },executor)
     }
     /** Rotation changes do not rebind or interrupt a live recording; apply to the next capture. */
@@ -235,7 +276,36 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         } catch(_:Exception) {if(current())onFeedback("Focus unavailable")}
     }
     fun changeZoom(value:Float)=requestZoom(linear=value)
-    fun toggleFlash(){if(!busy&&!revoked&&hasFlash&&access.allowed()){flash=!flash;photo?.flashMode=if(flash)ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF; if(video!=null)camera?.cameraControl?.enableTorch(flash)}}
+    /** Photo flash is a configured setting; video torch is CameraX-reported state only. */
+    fun toggleFlash() {
+        val target=camera ?: return
+        val generation=bindingGeneration
+        if(!CameraFlashPolicy.mayRequest(flashBindingCurrent(target,generation),hasFlash,flashKnown,busy,flashPending))return
+        val requested=!flash
+        if(!boundVideo) {
+            val capture=photo ?: return
+            runCatching { capture.flashMode=if(requested)ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF }
+                .onSuccess { readPhotoFlash(capture);status="Ready" }
+                .onFailure { status="Photo flash setting unavailable" }
+            return
+        }
+        val request=++flashGeneration
+        fun current()=CameraFlashPolicy.mayComplete(request,flashGeneration,flashBindingCurrent(target,generation))
+        flashPending=true
+        val future=runCatching {target.cameraControl.enableTorch(requested)}.getOrElse {
+            if(current()){flashPending=false;readTorchState(target.cameraInfo.torchState.value);status="Video torch adjustment unavailable"}
+            return
+        }
+        future.addListener({
+            if(current()) {
+                flashPending=false
+                readTorchState(target.cameraInfo.torchState.value)
+                runCatching {future.get()}.onSuccess {
+                    status=if(flashKnown&&flash==requested)"Ready" else "Video torch change not confirmed"
+                }.onFailure {status="Video torch adjustment unavailable"}
+            }
+        },executor)
+    }
     /** Selected crop is applied only to the ordinary visible photo output, never video or preview-free capture. */
     fun photoInput(crop:PhotoCrop,landscape:Boolean,audio:Boolean) {
         if(revoked||busy||!bound||!entered||!access.allowed()||boundVideo||previewUseCase==null||crop!=boundPhotoCrop)return
@@ -257,7 +327,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     }
     private fun captureInput(isVideo:Boolean,audio:Boolean) {
         if(revoked||!bound||!access.allowed()||isVideo!=boundVideo)return
-        if(!recordingNow&&ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return
+        if(!recordingNow&&(flashPending||ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED))return
         if(isVideo&&recordingNow) {
             if(SystemClock.elapsedRealtime()-startedAt>=500){recordingNow=false;saving=true;status="Finalising";recording?.stop()}
             return
@@ -314,9 +384,10 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     /** Inputs close synchronously; CameraX callback seals using only the capture-only key. */
     fun revoke() {
         if(revoked)return
-        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
+        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure();clearZoom();clearFlash()
         recording?.stop();recordingNow=false
-        camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
+        runCatching {camera?.cameraControl?.enableTorch(false)}
+        runCatching {provider?.unbindAll()}
         if(ticket==null)scope.cancel()
     }
     private fun vibrate(){if(haptics&&!revoked){(app.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(android.os.VibrationEffect.createOneShot(30,android.os.VibrationEffect.DEFAULT_AMPLITUDE))}}
