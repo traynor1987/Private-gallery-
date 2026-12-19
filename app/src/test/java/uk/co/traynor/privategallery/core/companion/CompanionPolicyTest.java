@@ -8,6 +8,7 @@ public final class CompanionPolicyTest {
         for (var destination : CompanionPolicy.Destination.values())
             require(CompanionPolicy.canNavigate(allowed, destination));
         require(!CompanionPolicy.canShow(null));
+        require(CompanionPolicy.canNavigate(allowed, CompanionPolicy.Destination.NEW_REMINDER));
         require(CompanionPolicy.canNavigate(allowed, CompanionPolicy.Destination.BRIEFING));
         require(CompanionPolicy.canNavigate(allowed, CompanionPolicy.Destination.CALENDAR));
         require(CompanionPolicy.canNavigate(allowed, CompanionPolicy.Destination.NOTIFICATIONS));

@@ -522,6 +522,7 @@ private fun LauncherRuntime(
             if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
         }
 
+        val companionPanelMaxHeight = (maxHeight - 176.dp).coerceIn(120.dp, 440.dp)
         val screenWidth = constraints.maxWidth
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -985,11 +986,13 @@ private fun LauncherRuntime(
                         canNavigate = { destination ->
                             CompanionPolicy.canNavigate(companionState(), destination) &&
                                 (destination !in setOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING) ||
-                                    companionBridge.openPrivateAt != null)
+                                    companionBridge.openPrivateAt != null) &&
+                                (destination != CompanionPolicy.Destination.NEW_REMINDER || companionBridge.openReminderDraft != null)
                         },
                         onDestination = { destination ->
                             if (!CompanionPolicy.canNavigate(companionState(), destination)) false
                             else when (destination) {
+                                CompanionPolicy.Destination.NEW_REMINDER -> companionBridge.openReminderDraft?.invoke() == true
                                 CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.ASK_NOVA); true } ?: false
                                 CompanionPolicy.Destination.BRIEFING -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.BRIEFING); true } ?: false
                                 CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
@@ -1005,6 +1008,7 @@ private fun LauncherRuntime(
                                 end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp),
                         onBubblePositioned = { child -> companionBubbleBounds = companionBounds(child) },
                         onPanelPositioned = { child -> companionPanelBounds = companionBounds(child) },
+                        panelMaxHeight = companionPanelMaxHeight,
                         onStartSide = companionOnStart,
                         onMoveSide = { if (CompanionPolicy.canShow(companionState())) companionOnStart = !companionOnStart },
                     )

@@ -282,12 +282,17 @@ private const val ACTION_OPEN_NOVA_UPDATES = "uk.co.traynor.privategallery.actio
 private const val STATE_LAUNCHER_ENTRY = "launcher.workspace.entry"
 private const val STATE_CORE_APP_ENTRY = "launcher.workspace.coreApp"
 private const val ACTION_CORE_APP_PREFIX = "uk.co.traynor.privategallery.action.CORE_APP."
+internal const val ACTION_OPEN_TASK_REMINDER_DRAFT = "uk.co.traynor.privategallery.action.OPEN_TASK_REMINDER_DRAFT"
 
 private fun coreAppForAction(action: String?): NovaCoreApp? =
-    NovaCoreApp.entries.firstOrNull { action == ACTION_CORE_APP_PREFIX + it.name }
+    if (action == ACTION_OPEN_TASK_REMINDER_DRAFT) NovaCoreApp.TASKS
+    else NovaCoreApp.entries.firstOrNull { action == ACTION_CORE_APP_PREFIX + it.name }
 
 internal fun privateCoreAppEntryIntent(context: android.content.Context, app: NovaCoreApp): Intent =
     privateWorkspaceEntryIntent(context).setAction(ACTION_CORE_APP_PREFIX + app.name)
+/** Only a route marker. No title, message content, date, time, or authority crosses the entry. */
+internal fun privateTaskReminderDraftIntent(context: android.content.Context): Intent =
+    privateWorkspaceEntryIntent(context).setAction(ACTION_OPEN_TASK_REMINDER_DRAFT)
 internal fun privateIntelligenceEntryIntent(
     context: android.content.Context,
     tab: IntelligenceTab = IntelligenceTab.BRIEFING,
@@ -2845,6 +2850,7 @@ class MainActivity : FragmentActivity() {
             externalRecentsRequest=novaRecentsRequested,onRecentsConsumed={novaRecentsRequested=0},
             activityFilesTicket=if(hidden)null else novaFilesPickerTicket,
             coreAppRequest=if(hidden)null else standaloneCoreApp ?: pendingCoreApp,
+            initialReminderDraft=!hidden && launcherEntry == ACTION_OPEN_TASK_REMINDER_DRAFT,
             onCoreAppRequestConsumed={pendingCoreApp=null},
             onCloseStandaloneCoreApp=if(standaloneCoreApp==null)null else ({
                 launcherEntry = null

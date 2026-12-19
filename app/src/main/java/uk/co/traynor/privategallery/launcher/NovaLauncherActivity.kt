@@ -81,6 +81,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuarySession
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.panicSanctuaryPersonalApps
 import uk.co.traynor.privategallery.privateCoreAppEntryIntent
+import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 import uk.co.traynor.privategallery.privateNovaUpdatesIntent
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
@@ -344,6 +345,9 @@ class NovaLauncherActivity : ComponentActivity() {
             openPrivateAt = ::openPrivateIntelligence,
             openDestination = ::openIntelligenceDestination,
             openEvidence = { id -> openIntelligenceEvidence(id) },
+            openReminderDraft = {
+                novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.TASKS.app(packageName).component, reminderDraft = true)
+            },
         )
         val systems = LauncherNovaSystemsActions(
             foregroundAllowed = ::novaSystemForegroundAllowed,
@@ -729,9 +733,11 @@ class NovaLauncherActivity : ComponentActivity() {
         component: String,
         placement: DesktopPlacement? = null,
         authenticated: LauncherAppLockKey? = null,
+        reminderDraft: Boolean = false,
     ): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
+        if (reminderDraft && (builtIn != LauncherBuiltIn.TASKS || placement != null || !novaSystemForegroundAllowed())) return false
         if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
             message("Device-wide controls are disabled in Test Edition.")
             return false
@@ -765,7 +771,7 @@ class NovaLauncherActivity : ComponentActivity() {
                 LauncherBuiltIn.PRIMARY_GALLERY -> startActivity(privateWorkspaceEntryIntent(this, primaryGallery = true))
                 else -> {
                     val coreApp = builtIn.coreApp
-                    if (coreApp != null) startActivity(privateCoreAppEntryIntent(this, coreApp))
+                    if (coreApp != null) startActivity(if (reminderDraft) privateTaskReminderDraftIntent(this) else privateCoreAppEntryIntent(this, coreApp))
                     else activeUtility = builtIn
                 }
             }
