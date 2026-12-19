@@ -1,0 +1,9 @@
+# Companion message suggestion policy
+
+This independent lane implements conservative literal, offline suggestions for single explicit errands (e.g. “Can you pick up bread tomorrow?” → exact phrase “pick up bread tomorrow”). It is not a general AI summary, intent detector, due-date parser, task writer, or background listener. No customer content or credentials were used.
+
+A caller must require all of: current authenticated foreground authority, an already-revealed and visible message, and an explicit owner request to review this particular message. Held, potentially upsetting or unknown-safety messages and protected mode (including lock, driving and Sanctuary) must deny the call. ReviewState is a data gate, not proof of authority by itself. The content supplier is not invoked when the gate denies; the result is never logged and must be discarded when authorization or visibility changes. Supplier failure is treated as unavailable.
+
+Any future integration must show the literal phrase and let the owner decide whether it is a useful reminder. It must independently recheck current authority before dispatching the existing data-free New Reminder route; no phrase/message/ID/URI is to be passed through that intent, persisted in a cross-session cache, copied automatically or sent to AI. The owner chooses the title, date, time and Save reminder in authenticated Nova Tasks. This policy does not read messages on its own or create persistent notifications. A missing suggestion is not a judgment about message safety.
+
+Synthetic host JVM verification on the available Java 21 compiler with Java 17 source/target passed both test methods (standalone direct test invocation, no JUnit runner). Guard-denial supplier assertions, accepted literal phrases, multi-action/negated/quoted/forwarded/control character/oversized/unsupported inputs, failure and private-object logging checks are covered. Android UI binding and genuine device acceptance remain unverified.
