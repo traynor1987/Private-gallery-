@@ -17,6 +17,23 @@ public class CameraZoomPolicyTest {
         assertFalse(CameraZoomPolicy.adjustable(1f, 1f));
         assertFalse(CameraZoomPolicy.adjustable(Float.NaN, 3f));
     }
+    @Test public void continuousRequestsRequireFiniteActualBounds() {
+        assertTrue(CameraZoomPolicy.validLinearRequest(0f));
+        assertTrue(CameraZoomPolicy.validLinearRequest(.37f));
+        assertTrue(CameraZoomPolicy.validLinearRequest(1f));
+        assertFalse(CameraZoomPolicy.validLinearRequest(-.1f));
+        assertFalse(CameraZoomPolicy.validLinearRequest(1.01f));
+        assertFalse(CameraZoomPolicy.validLinearRequest(Float.NaN));
+        assertFalse(CameraZoomPolicy.validLinearRequest(Float.POSITIVE_INFINITY));
+        assertTrue(CameraZoomPolicy.validRatioRequest(.6f,2.5f,.6f));
+        assertTrue(CameraZoomPolicy.validRatioRequest(.6f,2.5f,1.75f));
+        assertTrue(CameraZoomPolicy.validRatioRequest(.6f,2.5f,2.5f));
+        assertFalse(CameraZoomPolicy.validRatioRequest(.6f,2.5f,.5f));
+        assertFalse(CameraZoomPolicy.validRatioRequest(.6f,2.5f,2.6f));
+        assertFalse(CameraZoomPolicy.validRatioRequest(1f,1f,1f));
+        assertFalse(CameraZoomPolicy.validRatioRequest(.6f,Float.POSITIVE_INFINITY,1f));
+        assertFalse(CameraZoomPolicy.validRatioRequest(.6f,2.5f,Float.NaN));
+    }
     @Test public void staleOrUnauthorizedObserverCannotUpdateZoom() {
         assertTrue(CameraZoomPolicy.current(3,3,true,true,true,true,false,true,true));
         assertFalse(CameraZoomPolicy.current(2,3,true,true,true,true,false,true,true));

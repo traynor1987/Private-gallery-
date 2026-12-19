@@ -110,8 +110,8 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         val target=camera ?: return
         val generation=bindingGeneration
         if(!zoomCurrent(target,generation)||busy||!zoomAdjustable)return
-        if(linear!=null&&(!linear.isFinite()||linear !in 0f..1f))return
-        if(ratio!=null&&(!ratio.isFinite()||ratio !in minZoomRatio..maxZoomRatio))return
+        if(linear!=null&&!CameraZoomPolicy.validLinearRequest(linear))return
+        if(ratio!=null&&!CameraZoomPolicy.validRatioRequest(minZoomRatio,maxZoomRatio,ratio))return
         val request=++zoomRequestGeneration
         fun current()=request==zoomRequestGeneration&&zoomCurrent(target,generation)
         val future=runCatching {

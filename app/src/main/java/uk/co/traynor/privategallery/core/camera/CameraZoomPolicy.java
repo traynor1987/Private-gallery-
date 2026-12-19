@@ -11,6 +11,12 @@ final class CameraZoomPolicy {
     static boolean adjustable(float min, float max) {
         return Float.isFinite(min) && Float.isFinite(max) && min > 0f && max > min;
     }
+    static boolean validLinearRequest(float linear) {
+        return Float.isFinite(linear) && linear >= 0f && linear <= 1f;
+    }
+    static boolean validRatioRequest(float min, float max, float ratio) {
+        return adjustable(min,max) && Float.isFinite(ratio) && ratio >= min && ratio <= max;
+    }
     static boolean current(int generation, int activeGeneration, boolean sameCamera,
         boolean bound, boolean entered, boolean allowed, boolean revoked, boolean visible, boolean permission) {
         return generation == activeGeneration && sameCamera && bound && entered && allowed
