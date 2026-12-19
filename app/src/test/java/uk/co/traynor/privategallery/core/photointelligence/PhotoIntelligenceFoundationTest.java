@@ -1,0 +1,9 @@
+package uk.co.traynor.privategallery.core.photointelligence;
+
+import org.junit.Test;
+
+/** Run the same model-independent assertions in normal Gradle JVM verification. */
+public final class PhotoIntelligenceFoundationTest {
+    @Test public void authenticatedReviewSelection() { PhotoReviewPolicyTest.main(new String[0]); }
+    @Test public void candidateScoringAndPreprocessing() { PhotoModelMathTest.main(new String[0]); }
+}
