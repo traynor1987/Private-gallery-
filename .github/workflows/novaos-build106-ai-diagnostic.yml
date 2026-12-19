@@ -1,4 +1,4 @@
-name: NovaOS Build 106 isolated AI diagnostic intake (no spend)
+name: NovaOS Build 106 isolated AI verification (owner gated)
 on:
   push:
     branches: [review/novaos-build106-ai-diagnostic]
@@ -87,10 +87,117 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
           script: >-
-            bash -euo pipefail -c 'root="$RUNNER_TEMP/nova106-ai-intake"; adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; test "$(adb shell settings get global airplane_mode_on | tr -d '\''\r'\'')" = 1; adb install "$root/diagnostic.apk"; adb shell dumpsys package uk.co.traynor.privategallery | grep -E '\''versionCode=106( |$)'\''; adb shell am start -W -n uk.co.traynor.privategallery/.MainActivity; adb shell pm path uk.co.traynor.privategallery | grep -q '\''^package:'\''; adb shell am force-stop uk.co.traynor.privategallery; adb uninstall uk.co.traynor.privategallery; echo "PASS: pinned payload installed in disposable offline emulator; no AI requests made"'
+            env -u BASH_ENV bash --noprofile --norc -euo pipefail -c 'root="$RUNNER_TEMP/nova106-ai-intake"; adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; test "$(adb shell settings get global airplane_mode_on | tr -d '\''\r'\'')" = 1; adb install "$root/diagnostic.apk"; adb shell dumpsys package uk.co.traynor.privategallery | grep -E '\''versionCode=106( |$)'\''; adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n uk.co.traynor.privategallery/.launcher.NovaLauncherActivity; adb shell dumpsys activity activities | grep -F uk.co.traynor.privategallery/.launcher.NovaLauncherActivity; adb shell pm path uk.co.traynor.privategallery | grep -q '\''^package:'\''; adb shell am force-stop uk.co.traynor.privategallery; adb uninstall uk.co.traynor.privategallery; echo "PASS: pinned payload installed in disposable offline emulator; no AI requests made"'
       - name: Remove all disposable APK, key, and emulator files
         if: always()
         run: |
           rm -rf -- "$RUNNER_TEMP/nova106-ai-intake"
           test ! -e "$RUNNER_TEMP/nova106-ai-intake"
           rm -rf -- "$ANDROID_AVD_HOME/novaos106-ai-intake.avd" "$ANDROID_AVD_HOME/novaos106-ai-intake.ini"
+
+  backend:
+    name: Verify independent production backends using exact certified source verifier
+    needs: intake
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-ai-diagnostic' && github.event_name == 'push' && github.run_attempt == 1
+    environment: novaos-build106-ai-diagnostic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
+          persist-credentials: false
+      - name: Validate exact verifier and run minimum bounded synthetic backend scenarios
+        env:
+          NOVA_BRAIN_OWNER_TOKEN: ${{ secrets.NOVA_BRAIN_OWNER_TOKEN }}
+          NOVA_OPENAI_GATEWAY_OWNER_TOKEN: ${{ secrets.NOVA_OPENAI_GATEWAY_OWNER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 88fd2d80ae1ef844f070fd18cf13e729b21e51f2
+          test "$(git rev-parse 'HEAD^{tree}')" = d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e
+          mkdir -m 700 "$RUNNER_TEMP/nova106-ai-receipts"
+          python3 -B - <<'PY'
+          import datetime, importlib.util, json, os, pathlib, re, sys
+          from urllib.request import ProxyHandler, Request, build_opener
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'nova106-ai-receipts'
+          source='88fd2d80ae1ef844f070fd18cf13e729b21e51f2'
+          tree='d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e'
+          path=pathlib.Path('scripts/cloud_teacher').resolve()
+          sys.path.insert(0,str(path))
+          spec=importlib.util.spec_from_file_location('nova_verify',path/'verify-assistant.py')
+          verifier=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(verifier)
+          providers={
+              'nova_brain':('https://brain.jamestraynor.co.uk',os.environ.pop('NOVA_BRAIN_OWNER_TOKEN',''),False),
+              'openai_worker':('https://novaos-openai-meadow-4da0.jtraynor1987.workers.dev',os.environ.pop('NOVA_OPENAI_GATEWAY_OWNER_TOKEN',''),True),
+          }
+          def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+          def fail(reason): raise SystemExit(reason)
+          if any(not re.fullmatch(r'[A-Za-z0-9_.-]{32,256}',t) or t.startswith('sk-') for _,t,_ in providers.values()):
+              fail('Missing or malformed backend owner credential. Zero paid requests made.')
+          if providers['nova_brain'][1]==providers['openai_worker'][1]:
+              fail('Owner tokens must be separate. Zero paid requests made.')
+          opener=build_opener(ProxyHandler({}),verifier.NoRedirect())
+          def budget(name):
+              origin,token,_=providers[name]
+              req=Request(origin+'/assistant/ask',headers={'Authorization':'Bearer '+token,'Accept':'application/json','Cache-Control':'no-store'})
+              with opener.open(req,timeout=15) as reply:
+                  raw=reply.read(32769)
+                  if reply.code!=200 or len(raw)>32768: fail('Invalid authenticated status')
+                  data=json.loads(raw)
+              b=data.get('budget')
+              if not isinstance(b,dict) or data.get('status')!='authenticated' or data.get('assistant_available') is not True:
+                  fail('Missing authenticated budget')
+              return {k:b.get(k) for k in ('approved_requests_remaining','request_reservation_micro_usd','remaining_micro_usd','monthly_remaining_micro_usd','expired','paid_requests_halted')}
+          def record(name,value):
+              (root/(name+'.json')).write_text(json.dumps(value,sort_keys=True,indent=2)+'\n')
+          base={'source':source,'tree':tree,'unsigned_apk_sha256':'5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94','run_id':int(os.environ['GITHUB_RUN_ID']),'scope':'backend only; not Android UI acceptance','synthetic_only':True}
+          before={}
+          for name,(origin,token,gateway) in providers.items():
+              try:
+                  result=verifier.verify(origin,token,require_gateway=gateway,live=False)
+                  b=budget(name)
+              except Exception as e:
+                  fail(f'{name}: credential-free-of-spend readiness failed ({type(e).__name__}); zero paid requests made.')
+              reserve=b['request_reservation_micro_usd']
+              if result.get('staging') is not False or result.get('analysis_enabled') is not True or b['expired'] is not False or b['paid_requests_halted'] is not False or type(reserve) is not int or reserve<1 or type(b['approved_requests_remaining']) is not int or b['approved_requests_remaining']<4 or type(b['remaining_micro_usd']) is not int or b['remaining_micro_usd']<4*reserve or (b['monthly_remaining_micro_usd'] is not None and (type(b['monthly_remaining_micro_usd']) is not int or b['monthly_remaining_micro_usd']<4*reserve)):
+                  fail(f'{name}: existing allowance cannot cover the four required scenarios; zero paid requests made.')
+              before[name]=b
+              record(name+'-readiness',{**base,'provider':name,'endpoint':origin,'observed_at':now(),'readiness':result,'budget':b})
+              print(name+': authenticated no-spend consent rejection and budget checks PASS',flush=True)
+          for name,(origin,token,gateway) in providers.items():
+              other=next(n for n in providers if n!=name)
+              current=budget(name)
+              other_before=budget(other)
+              if current!=before[name]:
+                  fail(f'{name}: ledger changed before test; refuse dispatch.')
+              try:
+                  result=verifier.verify(origin,token,require_gateway=gateway,live=True)
+              except Exception as e:
+                  record(name+'-incomplete',{**base,'provider':name,'endpoint':origin,'observed_at':now(),'decision':'INCOMPLETE possible reservation; no retry'})
+                  fail(f'{name}: live verification incomplete ({type(e).__name__}); inspect ledger, never retry automatically.')
+              after=budget(name)
+              other_after=budget(other)
+              checks=result.get('live_synthetic_checks',[])
+              if len(checks)!=4 or len({x.get('request_id') for x in checks})!=4:
+                  fail(f'{name}: missing four distinct verified request receipts; no retry.')
+              passed=after['approved_requests_remaining']==current['approved_requests_remaining']-4 and other_after==other_before
+              record(name+'-backend',{**base,'provider':name,'endpoint':origin,'observed_at':now(),'checks':checks,'before':current,'after':after,'other_provider_unchanged':other_after==other_before,'decision':'PASS' if passed else 'INCOMPLETE accounting mismatch; no retry'})
+              if not passed: fail(f'{name}: allowance accounting diverged; stop without retry.')
+              print(name+': four synthetic backend checks and isolated allowance accounting PASS',flush=True)
+          PY
+      - name: Retain sanitized backend receipts only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos106-ai-backend-receipts
+          path: ${{ runner.temp }}/nova106-ai-receipts/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove temporary receipt files
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/nova106-ai-receipts"
