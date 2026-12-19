@@ -864,8 +864,9 @@ private fun WhatsUpThread(
                                 row.mayOpenInWhatsUpThread() && !row.mayShowWhatsUpBody() && !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
-                            onSelectForNova = if (nova.enabled && nova.options && !concealed &&
+                            onSelectForNova = if (nova.enabled && !nova.busy && nova.consent == null && !nova.datePickerOpen && !concealed &&
                                 ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || explicit != null)) ({
+                                nova.options = true
                                 nova.range = NovaAnalysisRange.SELECTED
                                 nova.selected = if (row.id in nova.selected) nova.selected - row.id else nova.selected + row.id
                             }) else null, selectedForNova = row.id in nova.selected,
@@ -936,7 +937,8 @@ private fun MessageBubble(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (sender != null) Text(sender, color = colors.primary, style = MaterialTheme.typography.labelMedium)
             if (onSelectForNova != null) FilterChip(selected = selectedForNova, onClick = onSelectForNova,
-                label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") })
+                label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") },
+                modifier = Modifier.testTag("whats-up-nova-select-${row.id}"))
 
             if (hidden || revealed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
