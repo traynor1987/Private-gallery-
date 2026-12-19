@@ -40,6 +40,9 @@ jobs:
           test -s scripts/novaos_build104_receipts.py
           test -s scripts/novaos_build106_rehearsal_runtime.py
           test -s docs/novaos2/release-controls/build106-security-evidence-pin.json
+      - name: Host checks of the runtime-proven focus and welcome adaptation
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_protected_*.py'
       - name: Determine whether the exact Git tree contains an owner marker
         id: route
         run: |

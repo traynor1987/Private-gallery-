@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import time
 
 from novaos_build99_rehearsal import verify_tor_package
 from novaos_build100_baseline import APK, digest_file
@@ -198,6 +199,106 @@ def disposable_device():
         require(not failures, "Rehearsal cleanup could not restore the disposable Android device")
 
 
+def original_home_focus_evidence(home, windows, power):
+    """Classify a bounded snapshot without printing raw window titles or dumps."""
+    component_pattern = r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"
+    def normalize(component):
+        package, activity = component.split("/", 1)
+        return package + "/" + (package + activity if activity.startswith(".") else activity)
+
+    # PowerManagerService prints the global wakefulness in the top-level state
+    # section; later notifier/group telemetry is not the authoritative field.
+    lines = power.splitlines()
+    starts = [i for i, line in enumerate(lines) if line == "Power Manager State:"]
+    ends = [i for i, line in enumerate(lines) if line == "Settings and Configuration:"]
+    scoped = len(starts) == len(ends) == 1 and starts[0] < ends[0]
+    def fields(values):
+        return [line.strip().removeprefix("mWakefulness=") for line in values
+                if line.strip().startswith("mWakefulness=")]
+    awake = fields(lines[starts[0] + 1:ends[0]]) if scoped else []
+    evidence = {"power": awake[0] if len(awake) == 1 and awake[0] in
+                ("Awake", "Asleep", "Dreaming", "Dozing") else "UNKNOWN_OR_AMBIGUOUS",
+                "power_state_section": "UNIQUE" if scoped else "MISSING_OR_AMBIGUOUS",
+                "wakefulness_field_count": len(fields(lines)),
+                "global_wakefulness_field_count": len(awake)}
+    def result(reason):
+        return {"reason": reason, **evidence}
+
+    if not re.fullmatch(component_pattern, home):
+        return result("HOME_COMPONENT_INVALID")
+    evidence["expected_home"] = home
+    if "Application Not Responding" in windows:
+        return result("ANR_MARKER")
+    # DisplayContent.dump emits one mCurrentFocus per display, not per device.
+    displays = {}
+    current = None
+    for raw in windows.splitlines():
+        line = raw.strip()
+        if line.startswith("Display: mDisplayId="):
+            match = re.fullmatch(r"Display: mDisplayId=([0-9]+)(?: \(organized\))?", line)
+            if not match or int(match[1]) in displays:
+                return result("DISPLAY_HEADER_INVALID_OR_DUPLICATE")
+            current = int(match[1])
+            displays[current] = []
+        elif line.startswith("mCurrentFocus="):
+            if current is None:
+                return result("UNSCOPED_FOCUS")
+            displays[current].append(line.removeprefix("mCurrentFocus="))
+    evidence["display_count"] = len(displays)
+    evidence["focus_field_counts"] = [len(displays[key]) for key in sorted(displays)]
+    if 0 not in displays:
+        return result("DEFAULT_DISPLAY_MISSING")
+    if any(len(values) != 1 for values in displays.values()):
+        return result("FOCUS_FIELD_MISSING_OR_DUPLICATE")
+    if any(values != ["null"] for key, values in displays.items() if key != 0):
+        return result("SECONDARY_DISPLAY_FOCUSED")
+    focus = displays[0][0]
+    if focus == "null":
+        return result("DEFAULT_FOCUS_NULL")
+    match = re.fullmatch(r"Window\{[a-fA-F0-9]+ u([0-9]+) (.+)\}", focus)
+    if not match:
+        return result("FOCUS_WINDOW_FORMAT_UNKNOWN")
+    if match[1] != "0":
+        return result("FOCUS_WRONG_USER")
+    if not re.fullmatch(component_pattern, match[2]):
+        return result("FOCUS_TITLE_NOT_COMPONENT")
+    evidence["focused_component"] = match[2]
+    if normalize(match[2]) != normalize(home):
+        return result("FOCUS_OTHER_COMPONENT")
+    if awake != ["Awake"]:
+        return result("POWER_NOT_UNIQUELY_AWAKE")
+    return result("CONFIRMED")
+
+
+def focused_original_home(home, windows, power):
+    """Require exact user-0 Home on display 0, no other focus, and awake power."""
+    return original_home_focus_evidence(home, windows, power)["reason"] == "CONFIRMED"
+
+
+def prepare_original_home_focus(home):
+    """Only the isolated protected rehearsal: start the exact fixture from a settled original Home."""
+    require(home_activity() == home, "Original Home role differs before focus preflight")
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+    shell("input", "keyevent", "KEYCODE_HOME")
+    consecutive = 0
+    for observation in range(30):
+        require(home_activity() == home, "Original Home role changed during focus preflight")
+        windows = shell("dumpsys", "window", "displays")
+        power = shell("dumpsys", "power")
+        evidence = original_home_focus_evidence(home, windows, power)
+        print("DIAGNOSTIC: ORIGINAL_HOME_FOCUS_OBSERVATION " +
+              json.dumps({"poll": observation + 1, **evidence}, sort_keys=True), flush=True)
+        consecutive = consecutive + 1 if evidence["reason"] == "CONFIRMED" else 0
+        if consecutive == 2:
+            require(home_activity() == home, "Original Home role changed at focus admission")
+            print("DIAGNOSTIC: ORIGINAL_HOME_FOCUS_CONFIRMED", flush=True)
+            return
+        if observation != 29:
+            time.sleep(1)
+    raise ValueError("Original Home never acquired stable window focus")
+
+
 def run(root, tools):
     intake = root / "intake.json"
     regular_inputs((intake,))
@@ -226,8 +327,10 @@ def run(root, tools):
         phases["default_restart"] = phase("default_restart", apk, fixture)
         shell("cmd", "package", "set-home-activity", "--user", "0", home)
         require(home_activity() == home, "Previous Home activity was not restored")
+        prepare_original_home_focus(home)
         phases["verify"] = phase("verify", apk, fixture)
         shell("am", "force-stop", PACKAGE)
+        prepare_original_home_focus(home)
         phases["after_restart"] = phase("after_restart", apk, fixture)
         require(home_activity() == home, "Restored Home changed after candidate restart")
         attempt = subprocess.run(["adb", "install", "--no-streaming", "-r", baseline_file],
