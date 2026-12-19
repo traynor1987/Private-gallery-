@@ -6,4 +6,7 @@ import org.junit.Test;
 public final class PhotoIntelligenceFoundationTest {
     @Test public void authenticatedReviewSelection() { PhotoReviewPolicyTest.main(new String[0]); }
     @Test public void candidateScoringAndPreprocessing() { PhotoModelMathTest.main(new String[0]); }
+    @Test public void authorityBoundInferenceBoundary() { PhotoInferenceSessionTest.main(new String[0]); }
+    @Test public void immutableModelAssetPins() throws Exception { PhotoModelAssetsTest.main(new String[0]); }
+    @Test public void boundedAsciiTokenization() { TinyClipAsciiTokenizerTest.main(new String[0]); }
 }

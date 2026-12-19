@@ -1,0 +1,23 @@
+package uk.co.traynor.privategallery.core.photointelligence;
+import java.io.*;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HexFormat;
+public final class PhotoModelAssetsTest {
+  static int passed;
+  static void check(boolean b){if(!b)throw new AssertionError();passed++;}
+  static void rejects(Runnable r){try{r.run();}catch(IllegalArgumentException|IllegalStateException expected){passed++;return;}throw new AssertionError("Accepted invalid asset");}
+  public static void main(String[] a)throws Exception{
+    byte[] data={1,2,3};
+    String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+    check(Arrays.equals(PhotoModelAssets.readVerified(new ByteArrayInputStream(data),3,3,hash),data));
+    check(Arrays.equals(PhotoModelAssets.readVerified(new ByteArrayInputStream(data),4,-1,hash),data));
+    rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(data),2,-1,hash));
+    rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(data),4,4,hash));
+    rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(new byte[]{1,2,4}),3,3,hash));
+    rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(data),3,3,"invalid"));
+    rejects(()->PhotoModelAssets.readVerified(new ByteArrayInputStream(new byte[0]),3,-1,hash));
+    rejects(()->PhotoModelAssets.readVerified(new InputStream(){public int read()throws IOException{throw new IOException("fixture");}},3,3,hash));
+    System.out.println(passed+" assertions passed");
+  }
+}

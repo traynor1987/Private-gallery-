@@ -39,10 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianPolicy
+import uk.co.traynor.privategallery.core.guardian.adaptiveGuardianMainProfile
+import uk.co.traynor.privategallery.core.guardian.adaptiveRecommendation
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_PHONE_MESSAGES_ACCOUNT
 import uk.co.traynor.privategallery.core.guardian.guardianCaptureSourceLabel
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
@@ -748,6 +752,20 @@ private fun WhatsUpThread(
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
+    val adaptiveContext = LocalContext.current
+    val adaptiveSettings = rememberGuardianAdaptiveSettings()
+    var adaptiveNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val adaptiveAuthorized = nova.enabled && !concealed && adaptiveSettings.enabled && canUseNova()
+    val adaptiveProfile = if (adaptiveAuthorized) adaptiveGuardianMainProfile(adaptiveContext) else -1L
+    val recommendationNow = adaptiveNow
+    LaunchedEffect(adaptiveAuthorized) {
+        if (adaptiveAuthorized) {
+            do {
+                adaptiveNow = System.currentTimeMillis()
+                delay(15_000L)
+            } while (true)
+        }
+    }
     LaunchedEffect(nova.turns.size, nova.enabled) {
         if (nova.enabled && nova.turns.isNotEmpty()) list.scrollToItem(0)
     }
@@ -851,7 +869,10 @@ private fun WhatsUpThread(
                                 nova.range = NovaAnalysisRange.SELECTED
                                 nova.selected = if (row.id in nova.selected) nova.selected - row.id else nova.selected + row.id
                             }) else null, selectedForNova = row.id in nova.selected,
-                            showNovaTag = nova.enabled && !concealed)
+                            showNovaTag = nova.enabled && !concealed,
+                            recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
+                                row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
+                            } else null)
                     }
                     val date = dateOf(row.time)
                     if (descending.getOrNull(index + 1)?.let { dateOf(it.time) } != date) {
@@ -893,6 +914,7 @@ private fun MessageBubble(
     onSelectForNova: (() -> Unit)? = null,
     selectedForNova: Boolean = false,
     showNovaTag: Boolean = false,
+    recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
@@ -966,6 +988,16 @@ private fun MessageBubble(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
                     Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
+                }
+                recommendation?.let { proposed ->
+                    val scope = when (proposed.scope()) {
+                        AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY -> "message cooldown"
+                        AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP -> "message cooldown and Main WhatsApp restriction"
+                        AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW -> "Adaptive Sanctuary review"
+                    }
+                    Text("Nova suggestion · Consider $scope for up to ${proposed.minutes()} min. No changes applied.",
+                        modifier = Modifier.testTag("whats-up-nova-recommendation-${row.id}"),
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }
             if (revealed != null) {
