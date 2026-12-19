@@ -53,7 +53,8 @@ class WhatsUpLauncherTest {
             method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader" ||
             method == "webLinkConsentNeverOpensHiddenOrCoolingMessage" ||
-            method == "novaTextGesturesSelectOnlyReadableMessages") 398 to 880 else null
+            method == "novaTextGesturesSelectOnlyReadableMessages" ||
+            method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -670,6 +671,41 @@ class WhatsUpLauncherTest {
             gesture(first.id).assertDoesNotExist()
             gesture(second.id).assertDoesNotExist()
             gesture(cooldown.id).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            assertSecureInbox()
+        }
+    }
+
+    @Test fun novaDateRangeDraftUsesUkDatesAndCanBeCancelled() = fixture {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now()
+        val body = "Good morning. Date fixture."
+        seed("shortcut:date-fixture", "Date range fixture", now, body, now)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            unlock()
+            selectConversation("Date range fixture")
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithText("Analyse captured messages").performClick()
+            compose.onNodeWithText("Custom date range").performClick()
+            val open = compose.onNodeWithTag("whats-up-nova-date-range")
+            open.performClick()
+            compose.onNodeWithTag("whats-up-nova-date-apply").assertIsNotEnabled()
+            compose.onNodeWithTag("whats-up-nova-date-yesterday").performScrollTo().performClick()
+            compose.onNodeWithTag("whats-up-nova-date-apply").assertIsEnabled()
+            compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
+            open.assertTextContains("Choose dates")
+            open.performClick()
+            compose.onNodeWithTag("whats-up-nova-date-day-$today").performScrollTo().performClick()
+            compose.onNodeWithTag("whats-up-nova-date-apply").assertIsNotEnabled()
+            compose.onNodeWithTag("whats-up-nova-date-day-$today").performScrollTo().performClick()
+            compose.onNodeWithTag("whats-up-nova-date-apply").assertIsEnabled().performClick()
+            val label = NovaCapturedDateRangePolicy.label(today)
+            open.assertTextContains("$label – $label")
+            open.performClick()
+            compose.onNodeWithTag("whats-up-nova-date-week").performScrollTo().performClick()
+            compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
+            open.assertTextContains("$label – $label")
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
             assertSecureInbox()
         }
