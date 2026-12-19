@@ -47,11 +47,13 @@ class NovaCompanion107UiTest {
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("New reminder").performClick()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("Reminders & today").performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("Held messages").performClick()
         compose.runOnIdle {
-            assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING,
+            assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.NEW_REMINDER, CompanionPolicy.Destination.BRIEFING,
                 CompanionPolicy.Destination.HELD), routes)
         }
     }

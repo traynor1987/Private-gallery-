@@ -1,0 +1,94 @@
+package uk.co.traynor.privategallery.home2
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.ACTION_OPEN_TASK_REMINDER_DRAFT
+import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
+
+class CompanionReminder107UiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun routeCarriesNoPrivatePayload() {
+        val request = privateTaskReminderDraftIntent(compose.activity)
+        assertEquals(ACTION_OPEN_TASK_REMINDER_DRAFT, request.action)
+        assertNull(request.extras)
+        assertNull(request.data)
+        assertNull(request.clipData)
+        assertNull(request.selector)
+        assertTrue(request.categories.isNullOrEmpty())
+        assertEquals(compose.activity.packageName, request.component?.packageName)
+    }
+
+    @Test fun authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore() {
+        // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
+        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "companion-reminder-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        val gate = Any()
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 41 } }, gate).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    val navigation = NovaTaskNavigation()
+                    val now = LocalTime.now()
+                    // Avoid midnight crossing; the existing editor date starts at today.
+                    assumeTrue(now.isBefore(LocalTime.of(23, 50)))
+                    val time = now.plusMinutes(5).withSecond(0).withNano(0)
+                    compose.setContent {
+                        NovaTasksScreen(space, onBack = {}, navigation = navigation, initialReminderDraft = true)
+                    }
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithTag("companion-reminder-draft").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithTag("companion-reminder-draft").assertIsDisplayed()
+                    compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
+                    assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    compose.onNodeWithText("Title").performScrollTo().performTextInput("Synthetic reminder test")
+                    compose.onNodeWithText("Reminder time (HH:MM)").performScrollTo().performTextInput(time.toString())
+                    closeSoftKeyboard()
+                    assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    compose.onNodeWithText("Save reminder").performScrollTo().performClick()
+                    compose.waitUntil(10_000) { NovaTaskLibrary(space).read().tasks.size == 1 }
+                    val saved = NovaTaskLibrary(space).read().tasks.single()
+                    assertEquals("Synthetic reminder test", saved.title)
+                    assertEquals(LocalDate.now(), saved.due)
+                    assertEquals(time, saved.remindAt)
+                    val expected = saved.due?.atTime(time)?.atZone(ZoneId.systemDefault())?.toInstant()
+                    compose.waitUntil(10_000) { NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == expected }
+                    assertEquals(expected, NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+}

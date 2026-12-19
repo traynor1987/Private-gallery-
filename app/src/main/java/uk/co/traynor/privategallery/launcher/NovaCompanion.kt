@@ -2,6 +2,9 @@ package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
@@ -72,6 +76,7 @@ internal fun NovaCompanion(
     onMoveSide: (() -> Unit)? = null,
     onBubblePositioned: (LayoutCoordinates?) -> Unit = {},
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
+    panelMaxHeight: Dp = 440.dp,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
@@ -82,9 +87,9 @@ internal fun NovaCompanion(
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
             DisposableEffect(Unit) { onDispose { onPanelPositioned(null) } }
-            Card(Modifier.widthIn(max = 320.dp).testTag("nova-companion-panel")
+            Card(Modifier.widthIn(max = 320.dp).heightIn(max = panelMaxHeight).testTag("nova-companion-panel")
                 .onGloballyPositioned { onPanelPositioned(it) }) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NovaCompanionCharacter(Modifier.size(44.dp))
                         Spacer(Modifier.size(8.dp))
@@ -93,6 +98,7 @@ internal fun NovaCompanion(
                     }
                     val destinations = listOf(
                         "Ask Nova" to CompanionPolicy.Destination.ASK_NOVA,
+                        "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
                         "Guardian" to CompanionPolicy.Destination.GUARDIAN,
                         "Held messages" to CompanionPolicy.Destination.HELD,
