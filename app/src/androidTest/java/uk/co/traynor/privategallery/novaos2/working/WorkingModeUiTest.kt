@@ -28,6 +28,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -45,6 +49,7 @@ import org.junit.rules.RuleChain
 import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherUiActions
 import uk.co.traynor.privategallery.launcher.NovaLauncherState
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.NovaDrivingHome
@@ -72,7 +77,7 @@ class WorkingModeUiTest {
         val persisted = NovaSystemConfig(compose.activity, "working-mode")
         persisted.clear()
         try {
-            show()
+            show(routeDrivingEnvironment = true)
             val start = compose.onNodeWithTag("start-working-shift")
             compose.waitUntil(10_000) { start.isDisplayed() }
             start.performClick()
@@ -83,6 +88,9 @@ class WorkingModeUiTest {
             val speed = compose.onNodeWithTag("driving-speed")
             compose.waitUntil(10_000) { speed.isDisplayed() }
             speed.assertIsDisplayed()
+            val dashboard = compose.onNodeWithTag("driving-home")
+            compose.waitUntil(10_000) { dashboard.isDisplayed() }
+            dashboard.assertIsDisplayed()
             compose.onNodeWithText("Record shift totals").assertDoesNotExist()
             compose.onNodeWithText("Work apps").assertDoesNotExist()
             compose.onNodeWithText("Shift Tracker summary").assertDoesNotExist()
@@ -316,15 +324,22 @@ class WorkingModeUiTest {
         standaloneDriving: Boolean = false,
         fontScale: Float? = null,
         emergencyPhone: () -> Unit = {},
+        routeDrivingEnvironment: Boolean = false,
     ) {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
                 PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
-                    val host = drivingHost(wide, apps, launch, emergencyPhone)
-                    if (standaloneDriving) NovaDrivingHome(host, onExit = {})
-                    else NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, host)
+                    // Mirror the production launcher route without writing global environment preferences.
+                    var environment by remember { mutableStateOf(LauncherEnvironment.NORMAL) }
+                    val route: ((LauncherEnvironment) -> Unit)? = if (routeDrivingEnvironment) {
+                        { selected -> environment = selected }
+                    } else null
+                    val host = drivingHost(wide, apps, launch, emergencyPhone, route)
+                    if (standaloneDriving || environment == LauncherEnvironment.DRIVING) {
+                        NovaDrivingHome(host, onExit = { if (routeDrivingEnvironment) environment = LauncherEnvironment.NORMAL })
+                    } else NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, host)
                 }
             }
         }
@@ -332,6 +347,7 @@ class WorkingModeUiTest {
 
     private fun drivingHost(
         wide: Boolean, apps: List<LauncherApp>, launch: (LauncherApp) -> Boolean, emergencyPhone: () -> Unit,
+        enterEnvironment: ((LauncherEnvironment) -> Unit)?,
     ) =
         NovaSystemHost(NovaLauncherState(), apps, emptyMap(),
         LauncherUiActions(save = { true }, launchApp = {}, launchShortcut = {}, openWorkspace = {},
@@ -340,5 +356,6 @@ class WorkingModeUiTest {
             exportLayout = {}, importLayout = {}, renderWidget = { _, _ -> }),
         wide = wide, available = setOf(NovaSystemId.WORKING), onBack = {}, open = { false },
         platform = LauncherNovaSystemsActions({ true }, launch, { false }, { false }, { false }),
+        enterEnvironment = enterEnvironment,
     )
 }
