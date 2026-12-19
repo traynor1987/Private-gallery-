@@ -27,17 +27,19 @@ import org.json.JSONObject;
 final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
     private final OrtEnvironment env;
     private final OrtSession semantic,sensitive;
+    private final OrtSession.SessionOptions options;
     private final TinyClipAsciiTokenizer tokenizer;
     private final FloatBuffer semanticBuffer=floats(3*224*224), sensitiveBuffer=floats(3*384*384);
     private final LongBuffer tokenBuffer=longs(2*77), maskBuffer=longs(2*77);
     private boolean closed;
 
     private AndroidPhotoOnnxEngine(OrtEnvironment env, OrtSession semantic,
-                                   OrtSession sensitive,TinyClipAsciiTokenizer tokenizer){
-        this.env=env;this.semantic=semantic;this.sensitive=sensitive;this.tokenizer=tokenizer;
+                                   OrtSession sensitive,OrtSession.SessionOptions options,TinyClipAsciiTokenizer tokenizer){
+        this.env=env;this.semantic=semantic;this.sensitive=sensitive;this.options=options;this.tokenizer=tokenizer;
     }
     public static AndroidPhotoOnnxEngine open(AssetManager assets) {
         OrtSession sem=null,sens=null;
+        OrtSession.SessionOptions opts=null;
         byte[] semBytes=null,sensBytes=null,tokBytes=null;
         try {
             semBytes=PhotoModelAssets.semantic(assets.open(PhotoModelAssets.SEMANTIC_ASSET));
@@ -45,12 +47,11 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
             tokBytes=PhotoModelAssets.tokenizer(assets.open(PhotoModelAssets.TOKENIZER_ASSET));
             TinyClipAsciiTokenizer tok=loadTokenizer(tokBytes);
             OrtEnvironment env=OrtEnvironment.getEnvironment();
-            try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
-                opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
-                opts.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
-                sem=env.createSession(semBytes,opts);
-                sens=env.createSession(sensBytes,opts);
-            }
+            opts=new OrtSession.SessionOptions();
+            opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
+            opts.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL);
+            sem=env.createSession(semBytes,opts);
+            sens=env.createSession(sensBytes,opts);
             Set<String> names=sem.getInputNames();
             if(!(names.equals(Set.of("pixel_values","input_ids")) ||
                  names.equals(Set.of("pixel_values","input_ids","attention_mask"))) ||
@@ -58,13 +59,14 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
                 !sens.getInputNames().equals(Set.of("pixel_values")) ||
                 !sens.getOutputNames().equals(Set.of("logits")))
                 throw new IllegalStateException("Unsupported offline model signature");
-            AndroidPhotoOnnxEngine result=new AndroidPhotoOnnxEngine(env,sem,sens,tok);
-            sem=null;sens=null;return result;
+            AndroidPhotoOnnxEngine result=new AndroidPhotoOnnxEngine(env,sem,sens,opts,tok);
+            sem=null;sens=null;opts=null;return result;
         }catch(IOException|JSONException|OrtException|LinkageError e){
             // Do not disclose local paths or private model inputs through exceptions or logs.
             throw new IllegalStateException("Offline photo models unavailable");
         }finally{
             closeQuietly(sem);closeQuietly(sens);
+            if(opts!=null)opts.close();
             wipe(semBytes);wipe(sensBytes);wipe(tokBytes);
         }
     }
@@ -146,6 +148,6 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
     @Override public synchronized void close(){
         if(closed)return;closed=true;
         wipe(semanticBuffer);wipe(sensitiveBuffer);wipe(tokenBuffer);wipe(maskBuffer);
-        closeQuietly(semantic);closeQuietly(sensitive);
+        closeQuietly(semantic);closeQuietly(sensitive);options.close();
     }
 }
