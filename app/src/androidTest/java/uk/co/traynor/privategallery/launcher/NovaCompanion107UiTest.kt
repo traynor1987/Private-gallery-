@@ -35,6 +35,7 @@ class NovaCompanion107UiTest {
         }
         compose.onNodeWithTag("nova-companion-bubble").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-setting").performClick()
+        compose.onNodeWithTag("nova-companion-character", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("nova-companion-bubble").assertIsDisplayed().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
         compose.runOnIdle { foreground.value = false }
@@ -45,6 +46,13 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("Ask Nova").performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA), routes) }
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("Reminders & today").performClick()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("Held messages").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING,
+                CompanionPolicy.Destination.HELD), routes)
+        }
     }
 }

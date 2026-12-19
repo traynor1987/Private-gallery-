@@ -15,6 +15,11 @@ import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
 import uk.co.traynor.privategallery.core.vault.*
 
+/** Reports actual phase entry only; never expresses a percentage or a successful outcome. */
+internal enum class BackupExportStage {
+ PREPARING, ENCRYPTING, HASHING, WRITING, VERIFYING, RECORDING
+}
+
 internal class BackupCoordinator(private val context:Context,val access:EvidenceAccess,private val ownsAccess:Boolean=true):AutoCloseable {
  private val closed=AtomicBoolean()
  val space=SpaceContext(context,access)
@@ -49,12 +54,14 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
  }
  private val plans=java.util.concurrent.ConcurrentHashMap.newKeySet<RestorePlan>()
  private val retirement=access.onRetire{close()}
- fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false):Receipt=credential(secret){key->
+ fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onStage:(BackupExportStage)->Unit={}):Receipt=credential(secret){key->
+  fun stage(value:BackupExportStage){checkCurrent();onStage(value);checkCurrent()}
   checkCurrent();record("Unverified","Backup started",0)
   val archive=File(stageRoot,"backup-${UUID.randomUUID()}.enc")
   var values:Map<String,ByteArray> = emptyMap()
   val metadata=mutableListOf<ByteArray>()
   try {
+   stage(BackupExportStage.PREPARING)
    values=space.backupValues(includeHealth);space.validateBackupValues(values)
    val state=snapshot();require(state.items.all{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)}){"Finish pending media operations before backup"};val items=state.items.filter{it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)};require(items.size<=10000)
    val launcher=if(owner=="primary")NovaLauncherStore(context).read().takeIf { it.configured }?.let(PortableLauncherWorkspace::encode) else null
@@ -75,13 +82,18 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    launcher?.let{entries+=entry(BackupPolicy.LAUNCHER_LAYOUT_ENTRY,it)}
    desktop?.let{entries+=entry(BackupPolicy.DESKTOP_LAYOUT_ENTRY,it)}
    val catalogue=BackupApps(context,access).snapshot();metadata+=catalogue;entries+=entry("apps",catalogue)
+   stage(BackupExportStage.ENCRYPTING)
    FileOutputStream(archive).use{out->PortableArchive.write(out,key.copyOf(),entries,::current);out.fd.sync()}
+   stage(BackupExportStage.HASHING)
    checkCurrent();val expected=hash(archive)
+   stage(BackupExportStage.WRITING)
    provider.write().use{out->FileInputStream(archive).use{input->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024)}}
    // The actual provider bytes must authenticate AND match the complete local artifact.
+   stage(BackupExportStage.VERIFYING)
    val digest=MessageDigest.getInstance("SHA-256")
    provider.read().use {raw->java.security.DigestInputStream(raw,digest).use{input->PortableArchive.read(input,key.copyOf(),::current){_,_->}}}
    require(MessageDigest.isEqual(expected,digest.digest())){"Destination differs from verified archive"};checkCurrent()
+   stage(BackupExportStage.RECORDING)
    val receipt=Receipt(archive.length(),expected.joinToString(""){"%02x".format(it)},items.size)
    record("Verified",provider.label,receipt.bytes);if(owner=="primary")BackupSchedule.completed(context);receipt
   }catch(failure:Throwable){if(current())runCatching{record("Failed","Destination not verified; keep your originals",0)};throw failure}

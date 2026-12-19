@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.core.backup.*
 import uk.co.traynor.privategallery.core.crypto.RecoveryKey
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
@@ -50,6 +52,8 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
+ var exportProgress by remember(owner){mutableStateOf<MutableStateFlow<BackupExportStage?>?>(null)}
+ var exportStage by remember(owner){mutableStateOf<BackupExportStage?>(null)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
  var history by remember(owner){mutableStateOf<BackupCoordinator.HistorySnapshot?>(null)}
  var storage by remember(owner){mutableStateOf<Long?>(null)}
@@ -58,10 +62,11 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var wifi by remember(owner){mutableStateOf(true)}
  var schedule by remember(owner){mutableStateOf("")}
  val closeCallback by rememberUpdatedState(onClose)
- fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
+ fun clearProgress(){exportProgress=null;exportStage=null}
+ fun retire(){clearProgress();job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
- fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,block:suspend (BackupCoordinator)->String){
-  val captured=active?:return;if(busy)return;busy=true;notice=null
+ fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,progress:MutableStateFlow<BackupExportStage?>?=null,block:suspend (BackupCoordinator)->String){
+  val captured=active?:return;if(busy)return;busy=true;notice=null;clearProgress();exportProgress=progress
   job=scope.launch {
    try{
     val (message,snapshot,updatedStorage)=withContext(Dispatchers.IO){
@@ -70,7 +75,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
     ensureActive()
     var completed=false
-    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false;completed=true}}
+    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;clearProgress();busy=false;completed=true}}
     if(completed)afterSuccess?.invoke()
    }
    catch(cancelled:CancellationException){throw cancelled}
@@ -78,11 +83,21 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     val failedHistory=withContext(Dispatchers.IO){runCatching{captured.historySnapshot()}.getOrNull()}
     if(active===captured&&captured.current())captured.access.publishIfCurrent{
      notice=BackupNotice("The operation failed or was interrupted. Existing media is preserved. The destination document may be incomplete.",failed=true)
-     history=failedHistory;busy=false
+     history=failedHistory;clearProgress();busy=false
     }
    }
   }
   job?.invokeOnCompletion{secret?.fill('\u0000')}
+ }
+ // Only the currently active operation and its coordinator may publish progress.
+ LaunchedEffect(active,exportProgress){
+  val captured=active?:return@LaunchedEffect
+  val progress=exportProgress?:return@LaunchedEffect
+  progress.collect{stage->
+   if(active===captured&&exportProgress===progress&&busy)captured.access.publishIfCurrent{
+    if(active===captured&&exportProgress===progress&&busy)exportStage=stage
+   }
+  }
  }
  val create=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->pending?.takeIf{!it.delivered&&!it.restore&&!it.tree}?.let{it.delivered=true;it.uri=uri;delivered=it}}
  val open=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->pending?.takeIf{!it.delivered&&it.restore&&!it.tree}?.let{it.delivered=true;it.uri=uri;delivered=it}}
@@ -145,7 +160,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     BackupTopBar(busy,onClose={dismiss()})
     if(busy){
      LinearProgressIndicator(Modifier.fillMaxWidth().testTag("backup-progress"))
-     Text("Working securely…",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium)
+     val stage=exportStage
+     Text(if(stage==null)"Working securely…" else "Step ${stage.ordinal+1} of ${BackupExportStage.entries.size} · ${backupStageLabel(stage)}",
+      Modifier.padding(6.dp).testTag("backup-progress-stage"),style=MaterialTheme.typography.labelMedium)
     }
     Column(
      Modifier.widthIn(max=840.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(top=8.dp,bottom=20.dp),
@@ -187,8 +204,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
          val withHealth = coordinator.owner == "primary" && includeHealth
          includeHealth = false
-         operation(secret){captured->
-          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth)
+         val progress=MutableStateFlow<BackupExportStage?>(null)
+         operation(secret,progress=progress){captured->
+          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,
+           onStage={progress.value=it})
           "Destination verified · ${receipt.items} media items · ${backupSizeDisplay(receipt.bytes)}\nSHA-256 ${receipt.sha256}"
          }
         }){Text("Encrypt and verify destination")}
@@ -378,4 +397,13 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
   )
   }
  }
+}
+
+private fun backupStageLabel(stage:BackupExportStage)=when(stage){
+ BackupExportStage.PREPARING->"Preparing backup"
+ BackupExportStage.ENCRYPTING->"Encrypting archive"
+ BackupExportStage.HASHING->"Checking encrypted archive"
+ BackupExportStage.WRITING->"Writing encrypted destination"
+ BackupExportStage.VERIFYING->"Authenticating destination"
+ BackupExportStage.RECORDING->"Saving verification receipt"
 }
