@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+red=e9fc84bd0153ade0cc0ceefb73d19f01112f4d03
+baseline=c043f704f42d86ba4993eef914b2c333ad1533ac
+branch=refs/heads/diagnostic/novaos107-home-warm-red-once
+workflow=.github/workflows/novaos107-home-warm-red.yml
+helper=.github/scripts/novaos107_home_warm_red.sh
+classifier=.github/scripts/novaos107_home_warm_classify.py
+evidence=home-warm-evidence
+app=app/build/outputs/apk/debug/app-debug.apk
+testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+guard() {
+  [[ "${GITHUB_REPOSITORY:?}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:?}" == 1374324372 ]]
+  [[ "${GITHUB_ACTOR_ID:?}" == 16270479 && "${GITHUB_EVENT_NAME:?}" == push && "${GITHUB_REF:?}" == "$branch" ]]
+  [[ "${GITHUB_RUN_ATTEMPT:?}" == 1 && "${GITHUB_JOB:?}" == focused && "${RUNNER_ENVIRONMENT:?}" == github-hosted ]]
+  [[ "${GITHUB_WORKFLOW_REF:?}" == "$GITHUB_REPOSITORY/$workflow@$branch" ]]
+  [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && "$(git rev-parse HEAD^)" == "$red" && "$(git rev-parse "$red^")" == "$baseline" ]]
+  [[ "$(git show -s --format=%P HEAD)" == "$red" && "$(git show -s --format=%P "$red")" == "$baseline" ]]
+  [[ "$(git diff --name-only "$red" HEAD)" == "$(printf '%s\n' "$classifier" "$helper" "$workflow" | sort)" ]]
+  [[ "$(git diff --name-only "$baseline" "$red")" == "$(printf '%s\n'     app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherWarmArtworkTest.kt app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherAppDirectory.kt docs/novaos2/BUILD107_HOME_RETURN_DIAGNOSIS.md | sort)" ]]
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]]
+  python3 - "$red" "$branch" <<'PY'
+import json,os,sys
+with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+    e=json.load(f)
+assert e["before"]==sys.argv[1] and e["ref"]==sys.argv[2] and e["after"]==os.environ["GITHUB_SHA"]
+assert e["created"] is False and e["deleted"] is False and e["forced"] is False
+assert str(e["repository"]["id"])=="1374324372" and str(e["sender"]["id"])=="16270479"
+PY
+}
+guard
+mkdir -p "$evidence"
+gradle_args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain)
+android_class=uk.co.traynor.privategallery.launcher.LauncherWarmArtworkTest
+case "${1:?}" in
+  guard)
+    printf 'run=%s\nattempt=%s\nsource=%s\nred=%s\nproduction=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$red" "$baseline" > "$evidence/provenance.txt"
+    git rev-parse HEAD^{tree} "$red^{tree}" "$baseline^{tree}" >> "$evidence/provenance.txt"
+    sha256sum "$classifier" "$helper" "$workflow" >> "$evidence/provenance.txt"
+    ;;
+  prepare)
+    bash scripts/prime_gradle95_ci.sh
+    bash .github/scripts/prepare_build100_api37_sdk.sh
+    PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+    bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+    sudo chmod 666 /dev/kvm
+    "$ANDROID_HOME/emulator/emulator" -accel-check
+    bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+    python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$evidence/android17-sdk.json"
+    PYTHONPATH=scripts python3 -B -c 'import json; from novaos_security_shard_runtime import toolchain; print(json.dumps(toolchain(),sort_keys=True))' > "$evidence/toolchain.json"
+    ;;
+  build)
+    ./gradlew assembleDebug assembleDebugAndroidTest "${gradle_args[@]}"
+    sha256sum "$app" "$testapk" > "$evidence/debug-apks.sha256"
+    ;;
+  android)
+    bash scripts/verify_android17_device.sh "$evidence"
+    sha256sum --check "$evidence/debug-apks.sha256"
+    cases="$android_class#exactWarmPersonalArtworkStartsWithCachedBitmap,$android_class#changedRevisionOrDensityStartsWithoutStaleArtwork,$android_class#profileKeysAndMalformedPersonalCollisionNeverSeedPersonalArtwork,$android_class#zeroRevisionNeverSeedsEvenIfThatKeyHasCachedArtwork"
+    status=0
+    ./gradlew connectedDebugAndroidTest "${gradle_args[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$cases" || status=$?
+    printf '%s\n' "$status" > "$evidence/android-exit.txt"
+    sha256sum --check "$evidence/debug-apks.sha256"
+    python3 "$classifier" "$status" app/build/outputs/androidTest-results/connected/debug "$evidence/diagnostic-receipt.json"
+    ;;
+  *) exit 2 ;;
+esac
