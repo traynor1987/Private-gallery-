@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 mode=${1:?}
-[[ "$mode" == preflight || "$mode" == exercise ]]
+[[ "$mode" == preflight || "$mode" == exercise || "$mode" == focus ]]
 avd=novaos106-disposable-offline
 sdk=${ANDROID_HOME:?}
 export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
@@ -43,6 +43,8 @@ guest_report(shell)
 witness()
 print("OFFLINE PREFLIGHT PASS; no APK or signer used.", flush=True)
 PY
+    elif [[ "$mode" == focus ]]; then
+        python3 -B scripts/novaos_build106_unsigned_focus_probe.py
     else
         python3 -B scripts/novaos_build106_disposable_rehearsal.py exercise
     fi

@@ -1,0 +1,31 @@
+name: Build 106 unsigned emulator focus investigation
+on:
+  push:
+    branches: [diagnostic/build106-unsigned-focus-v4]
+permissions:
+  contents: read
+jobs:
+  focus_probe:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-unsigned-focus-v4' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 1, persist-credentials: false}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Verify approved V4 host focus tests
+        run: |
+          set -euo pipefail
+          test ! -e .novaos-build106-rehearsal-approval
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_focus_preflight.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_offline.py'
+      - name: Install emulator only
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install --channel=0 'cmdline-tools;22.0'
+          "$ANDROID_HOME/cmdline-tools/22.0/bin/sdkmanager" --install --channel=0 'platform-tools' 'emulator' 'system-images;android-37.0;google_apis;x86_64'
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Single offline unsigned focus probe
+        run: bash scripts/novaos_build106_offline_emulator.sh focus

@@ -201,19 +201,68 @@ def build(root, tools):
         (root / "disposable.p12").unlink(missing_ok=True)
         (root / "aligned.apk").unlink(missing_ok=True)
 
-def focused_original_home(home, windows, power):
-    """Match only a unique exact focused user-0 component and awake power state."""
+def original_home_focus_evidence(home, windows, power):
+    """Classify a bounded snapshot without printing raw window titles or dumps."""
+    component_pattern = r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+"
     def normalize(component):
         package, activity = component.split("/", 1)
         return package + "/" + (package + activity if activity.startswith(".") else activity)
-    if not re.fullmatch(r"[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+", home):
-        return False
-    focus = re.findall(r"(?m)^\s*mCurrentFocus=([^\r\n]+)$", windows)
-    if len(focus) != 1 or "Application Not Responding" in windows:
-        return False
-    match = re.fullmatch(r"Window\{[a-fA-F0-9]+ u0 ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)\}", focus[0])
-    awake = re.findall(r"(?m)^\s*mWakefulness=([^\r\n]+)$", power)
-    return bool(match and normalize(match[1]) == normalize(home) and awake == ["Awake"])
+
+    awake = re.findall(r"(?m)^[ \t]*mWakefulness=([^\r\n]*)$", power)
+    evidence = {"power": awake[0] if len(awake) == 1 and awake[0] in
+                ("Awake", "Asleep", "Dreaming", "Dozing") else "UNKNOWN_OR_AMBIGUOUS"}
+    def result(reason):
+        return {"reason": reason, **evidence}
+
+    if not re.fullmatch(component_pattern, home):
+        return result("HOME_COMPONENT_INVALID")
+    evidence["expected_home"] = home
+    if "Application Not Responding" in windows:
+        return result("ANR_MARKER")
+    # DisplayContent.dump emits one mCurrentFocus per display, not per device.
+    displays = {}
+    current = None
+    for raw in windows.splitlines():
+        line = raw.strip()
+        if line.startswith("Display: mDisplayId="):
+            match = re.fullmatch(r"Display: mDisplayId=([0-9]+)(?: \(organized\))?", line)
+            if not match or int(match[1]) in displays:
+                return result("DISPLAY_HEADER_INVALID_OR_DUPLICATE")
+            current = int(match[1])
+            displays[current] = []
+        elif line.startswith("mCurrentFocus="):
+            if current is None:
+                return result("UNSCOPED_FOCUS")
+            displays[current].append(line.removeprefix("mCurrentFocus="))
+    evidence["display_count"] = len(displays)
+    evidence["focus_field_counts"] = [len(displays[key]) for key in sorted(displays)]
+    if 0 not in displays:
+        return result("DEFAULT_DISPLAY_MISSING")
+    if any(len(values) != 1 for values in displays.values()):
+        return result("FOCUS_FIELD_MISSING_OR_DUPLICATE")
+    if any(values != ["null"] for key, values in displays.items() if key != 0):
+        return result("SECONDARY_DISPLAY_FOCUSED")
+    focus = displays[0][0]
+    if focus == "null":
+        return result("DEFAULT_FOCUS_NULL")
+    match = re.fullmatch(r"Window\{[a-fA-F0-9]+ u([0-9]+) (.+)\}", focus)
+    if not match:
+        return result("FOCUS_WINDOW_FORMAT_UNKNOWN")
+    if match[1] != "0":
+        return result("FOCUS_WRONG_USER")
+    if not re.fullmatch(component_pattern, match[2]):
+        return result("FOCUS_TITLE_NOT_COMPONENT")
+    evidence["focused_component"] = match[2]
+    if normalize(match[2]) != normalize(home):
+        return result("FOCUS_OTHER_COMPONENT")
+    if awake != ["Awake"]:
+        return result("POWER_NOT_UNIQUELY_AWAKE")
+    return result("CONFIRMED")
+
+
+def focused_original_home(home, windows, power):
+    """Require exact user-0 Home on display 0, no other focus, and awake power."""
+    return original_home_focus_evidence(home, windows, power)["reason"] == "CONFIRMED"
 
 
 def prepare_original_home_focus(home):
@@ -227,7 +276,10 @@ def prepare_original_home_focus(home):
         require(home_activity() == home, "Original Home role changed during focus preflight")
         windows = shell("dumpsys", "window", "displays")
         power = shell("dumpsys", "power")
-        consecutive = consecutive + 1 if focused_original_home(home, windows, power) else 0
+        evidence = original_home_focus_evidence(home, windows, power)
+        print("DIAGNOSTIC: ORIGINAL_HOME_FOCUS_OBSERVATION " +
+              json.dumps({"poll": observation + 1, **evidence}, sort_keys=True), flush=True)
+        consecutive = consecutive + 1 if evidence["reason"] == "CONFIRMED" else 0
         if consecutive == 2:
             require(home_activity() == home, "Original Home role changed at focus admission")
             print("DIAGNOSTIC: ORIGINAL_HOME_FOCUS_CONFIRMED", flush=True)
