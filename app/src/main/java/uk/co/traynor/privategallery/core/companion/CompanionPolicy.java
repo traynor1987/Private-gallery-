@@ -7,7 +7,7 @@ public final class CompanionPolicy {
     public record State(boolean optedIn, boolean resumed, boolean unlocked, boolean normalMode,
             boolean homeSurface, boolean unprotected, boolean unobstructed, boolean foregroundAuthorized) {}
 
-    public enum Destination { ASK_NOVA, NEW_REMINDER, BRIEFING, GUARDIAN, HELD, NOTES, TASKS, CALENDAR, NOTIFICATIONS }
+    public enum Destination { ASK_NOVA, NEW_REMINDER, BRIEFING, GUARDIAN, HELD, MESSAGES, NOTES, TASKS, CALENDAR, NOTIFICATIONS }
 
     public static boolean canShow(State state) {
         return state != null && state.optedIn() && state.resumed() && state.unlocked() &&

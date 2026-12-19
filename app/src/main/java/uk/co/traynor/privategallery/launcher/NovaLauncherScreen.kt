@@ -1026,7 +1026,8 @@ private fun LauncherRuntime(
                             CompanionPolicy.canNavigate(companionState(), destination) &&
                                 (destination !in setOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING) ||
                                     companionBridge.openPrivateAt != null) &&
-                                (destination != CompanionPolicy.Destination.NEW_REMINDER || companionBridge.openReminderDraft != null)
+                                (destination != CompanionPolicy.Destination.NEW_REMINDER || companionBridge.openReminderDraft != null) &&
+                                (destination != CompanionPolicy.Destination.MESSAGES || companionBridge.openMessages != null)
                         },
                         onDestination = { destination ->
                             if (!CompanionPolicy.canNavigate(companionState(), destination)) false
@@ -1036,6 +1037,7 @@ private fun LauncherRuntime(
                                 CompanionPolicy.Destination.BRIEFING -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.BRIEFING); true } ?: false
                                 CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
                                 CompanionPolicy.Destination.HELD -> companionBridge.openDestination(IntelligenceDestination.HELD)
+                                CompanionPolicy.Destination.MESSAGES -> companionBridge.openMessages?.invoke() == true
                                 CompanionPolicy.Destination.NOTES -> companionBridge.openDestination(IntelligenceDestination.NOTES)
                                 CompanionPolicy.Destination.TASKS -> companionBridge.openDestination(IntelligenceDestination.TASKS)
                                 CompanionPolicy.Destination.CALENDAR -> companionBridge.openDestination(IntelligenceDestination.CALENDAR)

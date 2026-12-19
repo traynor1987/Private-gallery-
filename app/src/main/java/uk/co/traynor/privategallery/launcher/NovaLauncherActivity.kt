@@ -345,6 +345,10 @@ class NovaLauncherActivity : ComponentActivity() {
             openPrivateAt = ::openPrivateIntelligence,
             openDestination = ::openIntelligenceDestination,
             openEvidence = { id -> openIntelligenceEvidence(id) },
+            openMessages = {
+                novaSystemForegroundAllowed() && intelligenceResumed() && intelligencePrivateAllowed(this) &&
+                    launchApp(LauncherBuiltIn.WHATS_UP.app(packageName).component)
+            },
             openReminderDraft = {
                 novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.TASKS.app(packageName).component, reminderDraft = true)
             },

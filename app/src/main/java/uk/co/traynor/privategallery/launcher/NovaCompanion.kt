@@ -147,6 +147,7 @@ internal fun NovaCompanion(
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
                         "Guardian" to CompanionPolicy.Destination.GUARDIAN,
                         "Held messages" to CompanionPolicy.Destination.HELD,
+                        "Review messages" to CompanionPolicy.Destination.MESSAGES,
                         "Notes" to CompanionPolicy.Destination.NOTES,
                         "Tasks" to CompanionPolicy.Destination.TASKS,
                         "Calendar" to CompanionPolicy.Destination.CALENDAR,
