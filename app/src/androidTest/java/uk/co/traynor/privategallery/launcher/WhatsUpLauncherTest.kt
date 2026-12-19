@@ -99,13 +99,13 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertIsDisplayed()
-            compose.onNodeWithText("Nova · Warning").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Nova · Warning", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithTag("whats-up-nova-tag-${held.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertDoesNotExist()
             assertLosesReaderWhenSystemShadeTakesFocus()
         }
     }
@@ -612,9 +612,9 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-nova-mode").assertDoesNotExist()
             unlock()
             selectConversation("Nova mode fixture")
-            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
@@ -639,7 +639,7 @@ class WhatsUpLauncherTest {
             }
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
         }
     }
