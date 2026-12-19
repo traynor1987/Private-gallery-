@@ -9,4 +9,5 @@ public final class PhotoIntelligenceFoundationTest {
     @Test public void authorityBoundInferenceBoundary() { PhotoInferenceSessionTest.main(new String[0]); }
     @Test public void immutableModelAssetPins() throws Exception { PhotoModelAssetsTest.main(new String[0]); }
     @Test public void boundedAsciiTokenization() { TinyClipAsciiTokenizerTest.main(new String[0]); }
+    @Test public void reviewPresentationDoesNotAuthorizeTransfers() { PhotoReviewDisplayPolicyTest.main(new String[0]); }
 }
