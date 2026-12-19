@@ -8,7 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,7 +66,10 @@ internal class PhotoVaultReviewController(
                 if((scanned+skipped)%8==0)publish(false)
             }
             gate.scanEnded();publish(true)
-            awaitCancellation()
+            // Keep retired review state from surviving an authority change that
+            // arrives without a Compose/lifecycle callback. No repository/model
+            // calls here: only check the already bound live authority.
+            while(!gate.retireIfRevoked { mutableState.value=State.Closed })delay(100L)
         }catch(cancelled:CancellationException){
             gate.close{mutableState.value=State.Closed};throw cancelled
         }catch(_:Exception){
