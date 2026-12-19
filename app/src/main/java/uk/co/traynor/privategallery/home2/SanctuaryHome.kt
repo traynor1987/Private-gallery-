@@ -198,6 +198,9 @@ internal fun SanctuaryHome(
         SanctuaryHero(current, remaining, protectionStatus, selected, presets.getValue(selected), premium)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sanctuary-feedback")) }
         if (current == null) {
+            if (activity != null) SanctuaryAutomaticGuardianEntry {
+                if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
+            }
             SanctuaryTitle("Choose your mode")
             val onSelect: (SanctuaryMode) -> Unit = { selected = it; message = null }
             if (wide) {
@@ -407,7 +410,12 @@ internal fun SanctuarySettings(
                 if (pauseUnavailable) Text("Could not start authentication. Check your Android screen lock.", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (!exitOnly && activeSession == null) SanctuaryChallengeSettings(context)
+        if (!exitOnly && activeSession == null) {
+            if (activity != null) SanctuaryAutomaticGuardianEntry {
+                if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
+            }
+            SanctuaryChallengeSettings(context)
+        }
         if (activeSession != null && activity != null && !rules.passed(false, false, false)) {
             SanctuaryChallengeRecovery(activity, store, activeSession.id, onEnded)
         }
@@ -943,6 +951,18 @@ private fun SanctuaryHistory(store: SanctuaryStore, onBack: () -> Unit) {
     }
 }
 
+/** A neutral route only: availability/activation status stays behind What’s Up authentication.
+ * No permission grant, cancellation, message metadata or automatic manual-session entry here. */
+@Composable
+internal fun SanctuaryAutomaticGuardianEntry(onReview: () -> Unit) {
+    SanctuaryMenuRow(
+        "Automatic Guardian pause",
+        "Review or change one-time Main WhatsApp permission in authenticated What’s Up. Separate from manual Sanctuary modes.",
+        onReview,
+        "sanctuary-review-automatic-guardian",
+    )
+}
+
 @Composable
 private fun SanctuaryMenuRow(title: String, subtitle: String, onClick: () -> Unit, tag: String) {
     Surface(
@@ -971,3 +991,4 @@ private fun SanctuaryRecoveryNote() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+

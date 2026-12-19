@@ -1,5 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,15 +24,32 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
     canReview: () -> Boolean) {
     val context = LocalContext.current
     val settings = rememberGuardianAdaptiveSettings()
+    var remainingMillis by remember(snapshot) {
+        mutableLongStateOf(snapshot?.let { (it.expires - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } ?: 0L)
+    }
+    LaunchedEffect(snapshot) {
+        val current = snapshot ?: return@LaunchedEffect
+        while (true) {
+            remainingMillis = (current.expires - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            if (remainingMillis == 0L) {
+                // Reconcile elapsed expiry after deep sleep; never renew from the UI.
+                GuardianWhatsUpPause.current(context)
+                break
+            }
+            delay(minOf(1_000L, remainingMillis))
+        }
+    }
     GuardianWhatsUpPauseConsent(snapshot, showArm, settings.enabled, settings.maximumMinutes.coerceAtMost(60),
         canArm = { canReview() && GuardianWhatsUpPause.canArm(context) },
         armOnce = { restrictLaunch, quietNotices -> canReview() && GuardianWhatsUpPause.arm(context, true, restrictLaunch, quietNotices) },
-        revoke = { if (canReview()) GuardianWhatsUpPause.revoke() })
+        revoke = { if (canReview()) GuardianWhatsUpPause.revoke() },
+        remainingMillis = snapshot?.let { remainingMillis })
 }
 
 @Composable
 internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot?, showArm: Boolean,
-    enabled: Boolean, maximumMinutes: Int, canArm: () -> Boolean, armOnce: (Boolean, Boolean) -> Boolean, revoke: () -> Unit) {
+    enabled: Boolean, maximumMinutes: Int, canArm: () -> Boolean, armOnce: (Boolean, Boolean) -> Boolean,
+    revoke: () -> Unit, remainingMillis: Long? = null) {
     var confirming by remember(snapshot, showArm, enabled, maximumMinutes) { mutableStateOf(false) }
     var restrictLaunch by remember(snapshot, confirming) { mutableStateOf(false) }
     var quietNotices by remember(snapshot, confirming) { mutableStateOf(false) }
@@ -43,6 +62,16 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
                 else "One automatic What’s Up pause armed for up to 4 hours",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("guardian-whats-up-pause-status"))
+            remainingMillis?.let { millis ->
+                // Round up so the status does not claim expiry prior to the actual deadline.
+                val remaining = millis.coerceAtLeast(0L)
+                val minutes = remaining / 60_000L + if (remaining % 60_000L == 0L) 0 else 1
+                Text(if (minutes == 0L) "Expired — checking permission"
+                    else if (snapshot.active) "Pause remaining · $minutes min"
+                    else "Permission remaining · $minutes min",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("guardian-whats-up-pause-remaining"))
+            }
             if (snapshot.restrictNovaLaunch) Text(
                 if (snapshot.active) "Personal Main WhatsApp launch paused in Nova Launcher"
                 else "Includes the optional Nova Launcher Main WhatsApp launch pause",
@@ -91,4 +120,5 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         if (failed) Text("Could not arm. Verify current Guardian permission.", color = MaterialTheme.colorScheme.error)
     }
 }
+
 

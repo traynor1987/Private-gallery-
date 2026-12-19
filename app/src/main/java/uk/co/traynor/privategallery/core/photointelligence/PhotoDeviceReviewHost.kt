@@ -49,6 +49,7 @@ internal fun PhotoDeviceReviewHost(
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scope=rememberCoroutineScope()
     val consent=remember{AtomicBoolean(false)}
+    val closeStarted=remember{AtomicBoolean(false)}
     var controller by remember{mutableStateOf<PhotoDeviceReviewController?>(null)}
     var query by remember{mutableStateOf("")}
     var preview by remember{mutableStateOf<Bitmap?>(null)}
@@ -61,8 +62,9 @@ internal fun PhotoDeviceReviewHost(
         old?.let{if(it.isMutable)it.eraseColor(Color.BLACK)}
     }
     fun close(){
+        if(!closeStarted.compareAndSet(false,true))return
         consent.set(false);controller?.close();controller=null
-        query="";clearPreview();onClose()
+        query="";status="";busy=false;clearPreview();onClose()
     }
     DisposableEffect(lifecycle){
         val protection=owner?.beginProtectedPage()
@@ -72,14 +74,12 @@ internal fun PhotoDeviceReviewHost(
         lifecycle.addObserver(observer)
         onDispose{
             lifecycle.removeObserver(observer)
-            consent.set(false);controller?.close();query="";clearPreview()
+            closeStarted.set(true);consent.set(false);controller?.close();query="";clearPreview()
             if(protection!=null)owner?.endProtectedPage(protection)
         }
     }
-    if(!authorityCurrent()){
-        LaunchedEffect(Unit){close()}
-        return
-    }
+    PhotoReviewHostAuthorityEffect(Unit,authorityCurrent,{close()})
+    if(closeStarted.get()||!authorityCurrent())return
     val active=controller
     if(active==null){
         PhotoProtectedDialog(onClose={close()}){
@@ -128,7 +128,7 @@ internal fun PhotoDeviceReviewHost(
                                     clearPreview();preview=bitmap;bitmap=null
                                 }
                             } catch(cancelled:CancellationException){throw cancelled}
-                            catch(_:Exception){status="Photo preview unavailable. Rescan if the photo changed."}
+                            catch(_:Exception){if(authorityCurrent()&&consent.get()&&controller===active&&previewRequest==request)status="Photo preview unavailable. Rescan if the photo changed."}
                             finally{bitmap?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
                         }
                     }
@@ -143,10 +143,10 @@ internal fun PhotoDeviceReviewHost(
                                 val rows=stage.items.associateBy {active.verifiedTransferUri(stage,it)}
                                 check(rows.size==stage.items.size && authorityCurrent()&&consent.get())
                                 onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},
-                                    {done,total->status="Processing $done of $total"},
-                                    {message->busy=false;status=message})
+                                    {done,total->if(authorityCurrent()&&consent.get()&&controller===active)status="Processing $done of $total"},
+                                    {message->if(authorityCurrent()&&consent.get()&&controller===active){busy=false;status=message}})
                             }catch(cancelled:CancellationException){throw cancelled}
-                            catch(_:Exception){busy=false;status="Selection changed or unavailable. Originals retained."}
+                            catch(_:Exception){if(authorityCurrent()&&consent.get()&&controller===active){busy=false;status="Selection changed or unavailable. Originals retained."}}
                         }
                     }
                 },

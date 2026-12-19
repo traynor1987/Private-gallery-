@@ -37,13 +37,14 @@ import uk.co.traynor.privategallery.MainActivity
     val owner=LocalActivity.current as? MainActivity
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scope=rememberCoroutineScope()
-    val consent=remember{AtomicBoolean(false)}
+    val consent=remember(source){AtomicBoolean(false)}
+    val closeStarted=remember(source){AtomicBoolean(false)}
     val current={hiddenCurrent()&&source.isAuthorized()}
-    var controller by remember{mutableStateOf<PhotoVaultReviewController?>(null)}
-    var query by remember{mutableStateOf("")}
-    var preview by remember{mutableStateOf<Bitmap?>(null)}
-    var previewRevision by remember{mutableStateOf(0L)}
-    var status by remember{mutableStateOf("")}
+    var controller by remember(source){mutableStateOf<PhotoVaultReviewController?>(null)}
+    var query by remember(source){mutableStateOf("")}
+    var preview by remember(source){mutableStateOf<Bitmap?>(null)}
+    var previewRevision by remember(source){mutableStateOf(0L)}
+    var status by remember(source){mutableStateOf("")}
     fun clearPreview(){
         previewRevision++
         val old=preview;preview=null
@@ -51,17 +52,21 @@ import uk.co.traynor.privategallery.MainActivity
         // frame disposal, so do not recycle a published bitmap synchronously.
         old?.let{if(it.isMutable)it.eraseColor(Color.BLACK)}
     }
-    fun close(){consent.set(false);controller?.close();controller=null;query="";status="";clearPreview();onClose()}
+    fun close(){
+        if(!closeStarted.compareAndSet(false,true))return
+        consent.set(false);controller?.close();controller=null;query="";status="";clearPreview();onClose()
+    }
     DisposableEffect(lifecycle,source){
         val protection=owner?.beginProtectedPage()
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)close()}
         lifecycle.addObserver(observer)
         onDispose{
-            lifecycle.removeObserver(observer);consent.set(false);controller?.close();query="";status="";clearPreview()
+            lifecycle.removeObserver(observer);closeStarted.set(true);consent.set(false);controller?.close();query="";status="";clearPreview()
             if(protection!=null)owner?.endProtectedPage(protection)
         }
     }
-    if(!current()){LaunchedEffect(Unit){close()};return}
+    PhotoReviewHostAuthorityEffect(source,current,{close()})
+    if(closeStarted.get()||!current())return
     val active=controller
     if(active==null){
         PhotoProtectedDialog(onClose={close()}){
@@ -96,7 +101,7 @@ import uk.co.traynor.privategallery.MainActivity
                             bitmap=active.protectedPreview(item)
                             if(current()&&consent.get()&&controller===active&&request==previewRevision){preview=bitmap;bitmap=null}
                         }catch(cancelled:CancellationException){throw cancelled}
-                        catch(_:Exception){if(current()&&consent.get())status="Unavailable. Rescan if the photo changed."}
+                        catch(_:Exception){if(current()&&consent.get()&&controller===active&&request==previewRevision)status="Unavailable. Rescan if the photo changed."}
                         finally{bitmap?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
                     }
                 },onClose={close()},transferStatus=status,readOnly=true)

@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
+import uk.co.traynor.privategallery.home2.SanctuaryAutomaticGuardianEntry
 
 class GuardianWhatsUpPauseControlsTest {
     @get:Rule val compose = createComposeRule()
@@ -72,4 +73,29 @@ class GuardianWhatsUpPauseControlsTest {
         compose.onNodeWithTag("guardian-whats-up-pause-confirm").performClick()
         compose.runOnIdle { assertEquals(listOf(false to true), selected) }
     }
+
+    @Test fun remainingTimeDistinguishesArmedConsentAndActivePauseWithoutExtendingEither() {
+        val state = mutableStateOf(GuardianWhatsUpPause.Snapshot(42, Long.MAX_VALUE, false, 0))
+        val remaining = mutableStateOf(60_001L)
+        compose.setContent { MaterialTheme {
+            GuardianWhatsUpPauseConsent(state.value, true, true, 30, { true },
+                { _, _ -> error("Timer cannot arm") }, {}, remainingMillis = remaining.value)
+        } }
+        compose.onNodeWithTag("guardian-whats-up-pause-remaining").assertTextEquals("Permission remaining · 2 min")
+        compose.runOnIdle { state.value = state.value.copy(active = true); remaining.value = 1L }
+        compose.onNodeWithTag("guardian-whats-up-pause-remaining").assertTextEquals("Pause remaining · 1 min")
+        compose.runOnIdle { remaining.value = 0L }
+        compose.onNodeWithTag("guardian-whats-up-pause-remaining").assertTextEquals("Expired — checking permission")
+    }
+
+    @Test fun sanctuaryEntryIsNeutralAndOnlyOpensAuthenticatedReview() {
+        var opens = 0
+        compose.setContent { MaterialTheme { SanctuaryAutomaticGuardianEntry { opens++ } } }
+        compose.onNodeWithTag("sanctuary-review-automatic-guardian").assertExists().performClick()
+        compose.runOnIdle { assertEquals(1, opens) }
+        compose.onNodeWithTag("guardian-whats-up-pause-status").assertDoesNotExist()
+        compose.onNodeWithTag("guardian-whats-up-pause-cancel").assertDoesNotExist()
+        compose.onNodeWithTag("guardian-whats-up-pause-arm").assertDoesNotExist()
+    }
 }
+
