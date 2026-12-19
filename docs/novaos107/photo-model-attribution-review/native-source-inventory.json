@@ -1,0 +1,715 @@
+{
+  "schema": 1,
+  "status": "pending-review-only",
+  "scope": "Pinned upstream release source build descriptions, not an attested binary SBOM, nor a legal/distribution approval",
+  "runtime": {
+    "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+    "source_repository": "https://github.com/microsoft/onnxruntime",
+    "commit": "f217402897f40ebba457e2421bc0a4702771968e",
+    "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+    "source_files": [
+      {
+        "path": "cmake/deps.txt",
+        "git_blob": "71218fd049afb0ad9d32d3bb4a4c0359b1b488d4"
+      },
+      {
+        "path": "tools/ci_build/github/android/default_full_aar_build_settings.json",
+        "git_blob": "1c7769c623d413e29e8f5e5b840cd3db8d8cd7ad"
+      },
+      {
+        "path": "tools/ci_build/github/android/build_aar_package.py",
+        "git_blob": "24eac06e95e5d396d4855469eb645ef4eeadb882"
+      },
+      {
+        "path": "cmake/vcpkg.json",
+        "git_blob": "f46abddfa028f1ee27b423b4916ae4d6832c343e"
+      },
+      {
+        "path": "cmake/vcpkg-configuration.json",
+        "git_blob": "8d819f1c98b1f280e060d1d5769d1102c6d0ca3f"
+      },
+      {
+        "path": "cmake/vcpkg-ports/onnx/portfile.cmake",
+        "git_blob": "16c5715483025315cb69d68cb36cdecd203cd5c4"
+      },
+      {
+        "path": "cmake/external/onnxruntime_external_deps.cmake",
+        "git_blob": "0e0083af9ed54d5d4aa4b8ea6f4ba1aa20849c46"
+      },
+      {
+        "path": "java/build-android.gradle",
+        "git_blob": "610625cf02e5415614ab8d8bb5d9cf82d8c99ccc"
+      },
+      {
+        "path": "tools/ci_build/github/azure-pipelines/templates/c-api-cpu.yml",
+        "git_blob": "9f65fc8891e946c79461b4a8f5975ea48ca8c962"
+      },
+      {
+        "path": "tools/ci_build/github/azure-pipelines/templates/android-java-api-aar.yml",
+        "git_blob": "4474a6b45ef581b26a2ee1e698f00c9f1ac4194e"
+      }
+    ],
+    "source_full_android_flags": [
+      "--enable_lto",
+      "--android",
+      "--build_java",
+      "--build_shared_lib",
+      "--use_nnapi",
+      "--use_xnnpack",
+      "--skip_tests"
+    ],
+    "source_build_script_uses_vcpkg": true,
+    "vcpkg_baseline": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+    "vcpkg_registry": "https://github.com/microsoft/vcpkg",
+    "flatbuffers_override": {
+      "blob": "b2e5e3a8844577da2193c35bf25b9101f47c696f",
+      "entries": [
+        {
+          "git-tree": "2f827d9a5f37614af7cdb44c15075dbaac88d740",
+          "version": "23.5.26",
+          "port-version": 1
+        },
+        {
+          "git-tree": "5146d5516c8570263780a1cdf73df98d70936e07",
+          "version": "23.5.26",
+          "port-version": 0
+        }
+      ]
+    },
+    "observed_binary_receipt": {
+      "run_id": "50541321911",
+      "source_commit": "78e72fde7648775b3567220d6682452e4052c834",
+      "artifact_id": 17330674984,
+      "artifact_sha256": "59feee4582324136e9ccdc98348b9dea0c3a0f0da961a38c0f415f2619691c0f",
+      "aar_and_apk_library_digests_equal": true,
+      "standalone_aar_license_notice_entries": 0,
+      "arm64_runtime_verified": false,
+      "libraries": {
+        "arm64-v8a/libonnxruntime.so": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e",
+        "arm64-v8a/libonnxruntime4j_jni.so": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758",
+        "x86_64/libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9",
+        "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
+      }
+    }
+  },
+  "candidate_dependency_inventory": [
+    {
+      "name": "abseil",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/abseil/vcpkg.json",
+      "baseline_metadata_blob": "02c27c6aaf4d918e0417abd3fd212a2a9122a024",
+      "baseline_version": "20250127.0",
+      "overlay_metadata_path": "cmake/vcpkg-ports/abseil/vcpkg.json",
+      "overlay_metadata_blob": "1b8bccfbae03b4042aa3f8e09166e5023cf13116",
+      "overlay_version": "20240722.0",
+      "manifest_license": "Apache-2.0",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "16a9bd86b06a53ac391b28e27dc5dc44df6cb1f0",
+      "portfile_source_path": "cmake/vcpkg-ports/abseil/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO abseil/abseil-cpp",
+        "REF \"${VERSION}\"",
+        "SHA512 bd2cca8f007f2eee66f51c95a979371622b850ceb2ce3608d00ba826f7c494a1da0fba3c1427728f2c173fe50d59b701da35c2c9fdad2752a5a49746b1c8ef31"
+      ]
+    },
+    {
+      "name": "boost-config",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/boost-config/vcpkg.json",
+      "baseline_metadata_blob": "4dc1a95a9b2873294ed6c6aa630bc1d42874bfbf",
+      "baseline_version": "1.86.0",
+      "manifest_license": "BSL-1.0",
+      "manifest_dependencies": [
+        {
+          "name": "boost-cmake",
+          "version>=": "1.86.0"
+        },
+        {
+          "name": "boost-headers",
+          "version>=": "1.86.0"
+        }
+      ]
+    },
+    {
+      "name": "boost-mp11",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/boost-mp11/vcpkg.json",
+      "baseline_metadata_blob": "fa86de33cecb896a7df071e31ccac875f14ab11d",
+      "baseline_version": "1.86.0",
+      "manifest_license": "BSL-1.0",
+      "manifest_dependencies": [
+        {
+          "name": "boost-cmake",
+          "version>=": "1.86.0"
+        },
+        {
+          "name": "boost-config",
+          "version>=": "1.86.0"
+        },
+        {
+          "name": "boost-headers",
+          "version>=": "1.86.0"
+        }
+      ]
+    },
+    {
+      "name": "cpuinfo",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/cpuinfo/vcpkg.json",
+      "baseline_metadata_blob": "f546ba01191e6ddc6588eaadbc7d22018d7d2fb0",
+      "baseline_version": "2022-07-19",
+      "overlay_metadata_path": "cmake/vcpkg-ports/cpuinfo/vcpkg.json",
+      "overlay_metadata_blob": "ce93591dba5ac095a02069c0c84483d6a6e6ea70",
+      "overlay_version": "2024-12-09",
+      "manifest_license": "BSD-2-Clause",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "e61308bf643b4523e96020fdbdd9bf3fd8cb8876",
+      "portfile_source_path": "cmake/vcpkg-ports/cpuinfo/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO pytorch/cpuinfo",
+        "REF 8a1772a0c5c447df2d18edf33ec4603a8c9c04a6",
+        "SHA512 b94ccbfa886221d6bb16513d074675af0a72928a9dd9485dcacdc1124a8a60aacbbe91913a1579e766dfb024f0be1d52eeead40342004ff0238a8b94a095ed08"
+      ]
+    },
+    {
+      "name": "cxxopts",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/cxxopts/vcpkg.json",
+      "baseline_metadata_blob": "85fe9490909361f5994dde7ef2821ff87f81a862",
+      "baseline_version": "3.2.1",
+      "manifest_license": "MIT",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "date",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/date/vcpkg.json",
+      "baseline_metadata_blob": "7c5cab7f6836c84cc2489d66ddc33e3b01a4d950",
+      "baseline_version": "3.0.3",
+      "manifest_license": "MIT",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "91857548f060eee9a810fa49291d82399bd638d8",
+      "portfile_source_path": "ports/date/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO HowardHinnant/date",
+        "REF \"v${VERSION}\"",
+        "SHA512 e11d7f230ecc431d94c4b58fe7394dd57a9ec0baa9de52496578479b51bbf885566d6666882916d84d388060fa36065b3fa8dd3a8bc14f720b38d1c943f06700"
+      ]
+    },
+    {
+      "name": "dlpack",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/dlpack/vcpkg.json",
+      "baseline_metadata_blob": "75df75fd1b3bcc04bc6799fabe34f746e0587029",
+      "baseline_version": "1.0",
+      "manifest_license": "Apache-2.0",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "eigen3",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/eigen3/vcpkg.json",
+      "baseline_metadata_blob": "86fef988ab3e9775fcd3b3af8353aea45f5d4245",
+      "baseline_version": "3.4.0",
+      "overlay_metadata_path": "cmake/vcpkg-ports/eigen3/vcpkg.json",
+      "overlay_metadata_blob": "86fef988ab3e9775fcd3b3af8353aea45f5d4245",
+      "overlay_version": "3.4.0",
+      "manifest_license": "MPL-2.0",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "75e9611cfcf113eac8b86582a303f5e34aa6e0e5",
+      "portfile_source_path": "cmake/vcpkg-ports/eigen3/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO libeigen/eigen",
+        "REF 1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+        "SHA512 26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d"
+      ]
+    },
+    {
+      "name": "flatbuffers",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/flatbuffers/vcpkg.json",
+      "baseline_metadata_blob": "f8d2e1cbaba032190b9db9f08d3cd48000f1dfd2",
+      "baseline_version": "25.1.21",
+      "manifest_license": "Apache-2.0",
+      "manifest_dependencies": [
+        {
+          "name": "flatbuffers",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "0ff59bb6b6df639aed679dbaa837794bee754be7",
+      "portfile_source_path": "ports/flatbuffers/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO google/flatbuffers",
+        "REF \"v${VERSION}\"",
+        "SHA512 809366e176f4459ee3010b7c3e2c7e6f800fdf0c5cc2d39846885e793fd933602176aeecbfbdc92aec7dadbcd54fc8ba0d57741c034251078136262bdac10ce8"
+      ]
+    },
+    {
+      "name": "ms-gsl",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/ms-gsl/vcpkg.json",
+      "baseline_metadata_blob": "a6e4571c5657994d38f3eefe41f97e7c55aab4d0",
+      "baseline_version": "4.1.0",
+      "manifest_license": "MIT",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "nlohmann-json",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/nlohmann-json/vcpkg.json",
+      "baseline_metadata_blob": "2329c5b6666ecc49aef8289b48ec1f4425fa35d2",
+      "baseline_version": "3.11.3",
+      "manifest_license": "MIT",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "onnx",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/onnx/vcpkg.json",
+      "baseline_metadata_blob": "8c3cd291e80b1cf4a61f599509e09517d3cb839e",
+      "baseline_version": "1.17.0",
+      "overlay_metadata_path": "cmake/vcpkg-ports/onnx/vcpkg.json",
+      "overlay_metadata_blob": "8c3cd291e80b1cf4a61f599509e09517d3cb839e",
+      "overlay_version": "1.17.0",
+      "manifest_license": "Apache-2.0",
+      "manifest_dependencies": [
+        "protobuf",
+        {
+          "name": "protobuf",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "16c5715483025315cb69d68cb36cdecd203cd5c4",
+      "portfile_source_path": "cmake/vcpkg-ports/onnx/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO onnx/onnx",
+        "REF \"v${VERSION}\"",
+        "SHA512 5a18e2b19ec9c18c8b115fb7e12ed98eddaa581c95f15c4dd420cd6c86e7caa04f9a393da589e76b89cf9b3544abd3749a8c77c2446782f37502eb74e9b1f661"
+      ]
+    },
+    {
+      "name": "optional-lite",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/optional-lite/vcpkg.json",
+      "baseline_metadata_blob": "fe692d6927c1b0df95794173b1f1ab6cb5df4edb",
+      "baseline_version": "3.6.0",
+      "manifest_license": null,
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "9d7d2a5ed6eb6bc9125e8c189a9c54101e574f31",
+      "portfile_source_path": "ports/optional-lite/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO martinmoene/optional-lite",
+        "REF \"v${VERSION}\"",
+        "SHA512 6ec7dbd11947376cc46502cdab866e171fca7123b317887889022d22b003e4fd96d26816046e8e24b1b83fb5190ae6232cbbacfcb20fcb78200878bd73d7adc4"
+      ]
+    },
+    {
+      "name": "protobuf",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/protobuf/vcpkg.json",
+      "baseline_metadata_blob": "fa8d039a2f83cee3fb90604d4e5086a9b9704f91",
+      "baseline_version": "5.29.3",
+      "overlay_metadata_path": "cmake/vcpkg-ports/protobuf/vcpkg.json",
+      "overlay_metadata_blob": "d922e4bb03b42ab9e3ca9bd0c6d15c4c8b8e7b3d",
+      "overlay_version": "3.21.12",
+      "manifest_license": "BSD-3-Clause",
+      "manifest_dependencies": [
+        {
+          "name": "protobuf",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "66ea966abd7625b19860769bd8c3f23badf5a3dd",
+      "portfile_source_path": "cmake/vcpkg-ports/protobuf/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO protocolbuffers/protobuf",
+        "REF v3.21.12",
+        "SHA512 152f8441c325e808b942153c15e82fdb533d5273b50c25c28916ec568ada880f79242bb61ee332ac5fb0d20f21239ed6f8de02ef6256cc574b1fc354d002c6b0"
+      ]
+    },
+    {
+      "name": "pybind11",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/pybind11/vcpkg.json",
+      "baseline_metadata_blob": "1ac3e4685dd8e6d05ca2f68eceba22467671b21f",
+      "baseline_version": "2.13.6",
+      "overlay_metadata_path": "cmake/vcpkg-ports/pybind11/vcpkg.json",
+      "overlay_metadata_blob": "a730d3201788583bf96a65712016900c0a22572e",
+      "overlay_version": "2.13.6",
+      "manifest_license": "BSD-3-Clause",
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "re2",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/re2/vcpkg.json",
+      "baseline_metadata_blob": "256c6e1e5d1ef170e566f7594ef5d401e8cd9de5",
+      "baseline_version": "2024-07-02",
+      "manifest_license": "BSD-3-Clause",
+      "manifest_dependencies": [
+        "abseil",
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ]
+    },
+    {
+      "name": "safeint",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/safeint/vcpkg.json",
+      "baseline_metadata_blob": "84714015f9fbc1b32e70b09af63acb36b2594461",
+      "baseline_version": "3.0.28",
+      "manifest_license": null,
+      "manifest_dependencies": [],
+      "portfile_source_blob": "4e65bcaa258b03786162705fd0d17eaa86a3fe05",
+      "portfile_source_path": "ports/safeint/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO dcleblanc/SafeInt",
+        "REF \"${VERSION}\"",
+        "SHA512 9f0be3f42b05ce3ea0b8208d5d5277167b129e77dc7e15174d0e3e038cb886b16a3cb63918b4f2e21ba79021f45ee6486ff9aa61d9f856828b291699c1355f61"
+      ]
+    },
+    {
+      "name": "utf8-range",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/utf8-range/vcpkg.json",
+      "baseline_metadata_blob": "d51abdb8f673e4c56485431ee32f817565f44f4b",
+      "baseline_version": "5.29.3",
+      "manifest_license": "MIT",
+      "manifest_dependencies": [
+        "abseil",
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "a2bdc332846ae09ffeac7bca7a213393ab2b0645",
+      "portfile_source_path": "ports/utf8-range/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO protocolbuffers/protobuf",
+        "REF \"v${VERSION}\"",
+        "SHA512 32a9ae3de113b8c94e2aed21ad8f58e5ed4419a6d4078e51f614f0fabbf3bfe6c4affc62c2c1326e030a54df0fdcc47bb715b45022191a363f17680ec651b68e"
+      ]
+    },
+    {
+      "name": "xnnpack",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/xnnpack/vcpkg.json",
+      "baseline_metadata_blob": "19831ed7baf2878c62b7864933d7f82292d2628b",
+      "baseline_version": "2022-12-22",
+      "overlay_metadata_path": "cmake/vcpkg-ports/xnnpack/vcpkg.json",
+      "overlay_metadata_blob": "e0d0600902f3619fa2a110f4ad691e0a1d50c757",
+      "overlay_version": "2025-01-23",
+      "manifest_license": "BSD-3-Clause",
+      "manifest_dependencies": [
+        "cpuinfo",
+        "fxdiv",
+        "pthreadpool",
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "d63ad0fbd0cce3a277b5be7ea2c2201203e8792a",
+      "portfile_source_path": "cmake/vcpkg-ports/xnnpack/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO google/XNNPACK",
+        "REF 953dcb96cc1b21b4b966952f8ee67a9e1f0d3e71",
+        "SHA512 8c12930ef3b2f832962682d73c362518c014bb4e56d0c5cad2b8b63a03c91dccf6e6a3fd0eb91931fc5872c7df9773e76bf08553fc9c3cc22c94636c74815e94"
+      ]
+    },
+    {
+      "name": "pthreadpool",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/pthreadpool/vcpkg.json",
+      "baseline_metadata_blob": "81b4166071b2848ceccbb1151c58ed9659760396",
+      "baseline_version": "2020-04-10",
+      "overlay_metadata_path": "cmake/vcpkg-ports/pthreadpool/vcpkg.json",
+      "overlay_metadata_blob": "16c0bea5b712cdbd3752f335d1517d1f7bce2c9a",
+      "overlay_version": "2024-12-17",
+      "manifest_license": null,
+      "manifest_dependencies": [
+        "fxdiv",
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        },
+        {
+          "name": "vcpkg-cmake-config",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "9400e5e886639c8934a0e36efae76e9adc2af810",
+      "portfile_source_path": "cmake/vcpkg-ports/pthreadpool/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO google/pthreadpool",
+        "REF 4e80ca24521aa0fb3a746f9ea9c3eaa20e9afbb0",
+        "SHA512 776017cc5d2aa94337292f2f4fbd54d099ef29abf736ab8147f07f98f12b7654cbd2fe38d34646a479a519c261ac253bbaf19c6dcbb0ec4cc0859de70f7e6472"
+      ]
+    },
+    {
+      "name": "fxdiv",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/fxdiv/vcpkg.json",
+      "baseline_metadata_blob": "444f5243edc1a5381e2d294e01731147195850c5",
+      "baseline_version": "2021-02-21",
+      "manifest_license": null,
+      "manifest_dependencies": [
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "06eaa4b7ec84c3a57894edf98dbbb1ea8a3db02f",
+      "portfile_source_path": "ports/fxdiv/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO Maratyszcza/fxdiv",
+        "REF 63058eff77e11aa15bf531df5dd34395ec3017c8",
+        "SHA512 da33eab4d006645f383a1f24fc3e747db3aeb0613219297ec0ae69aa2617f07ba050ebd6a64a8cbde6d25481f176d0ec3b9753a95d1fbcead2136595f3e50e97"
+      ]
+    },
+    {
+      "name": "fp16",
+      "status": "source candidate only",
+      "baseline_metadata_path": "ports/fp16/vcpkg.json",
+      "baseline_metadata_blob": "4e5bc35af6466c2203cf8f55620d321e19ac17b2",
+      "baseline_version": "2021-02-21",
+      "manifest_license": null,
+      "manifest_dependencies": [
+        "psimd",
+        {
+          "name": "vcpkg-cmake",
+          "host": true
+        }
+      ],
+      "portfile_source_blob": "d292128e7841f69abe2958b4e3dc87b59f219462",
+      "portfile_source_path": "ports/fp16/portfile.cmake",
+      "portfile_selected_refs": [
+        "REPO Maratyszcza/fp16",
+        "REF 4dfe081cf6bcd15db339cf2680b9281b8451eeb3",
+        "SHA512 e79a1f6f8d4aeca85982158d5b070923d31d4f2062ed84cfa6f26c47a34f2e8ac49e0f330b7d49f5732d5e1eec6e7afccdac43645070060fb7827e2ce261dd3e"
+      ]
+    }
+  ],
+  "supplemental_license_candidates": [
+    {
+      "name": "fxdiv",
+      "path": "additional-component-notices/fxdiv-LICENSE.txt",
+      "upstream_repository": "https://github.com/Maratyszcza/FXdiv",
+      "upstream_commit": "63058eff77e11aa15bf531df5dd34395ec3017c8",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "f25bb419286df488daf0b7a5dc0bdb804d42afc4",
+      "sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "utf8-range",
+      "path": "additional-component-notices/utf8-range-LICENSE.txt",
+      "upstream_repository": "https://github.com/protocolbuffers/protobuf",
+      "upstream_commit": "b407e8416e3893036aee5af9a12bd9b6a0e2b2e6",
+      "upstream_path": "third_party/utf8_range/LICENSE",
+      "upstream_blob": "e59f14fa55de789cc2aa634e9788e0514be74611",
+      "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "cxxopts",
+      "path": "additional-component-notices/cxxopts-LICENSE.txt",
+      "upstream_repository": "https://github.com/jarro2783/cxxopts",
+      "upstream_commit": "4bf61f08697b110d9e3991864650a405b3dd515d",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "324a203585bf5dd897e28dd999ccf9dfcdcaed3b",
+      "sha256": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "ms-gsl",
+      "path": "additional-component-notices/ms-gsl-LICENSE.txt",
+      "upstream_repository": "https://github.com/microsoft/GSL",
+      "upstream_commit": "87f9d768866548b5b86e72be66c60c5abd4d9b37",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "aa58667a3fd3784b0dfa11bf17f05f5e8dbd7d02",
+      "sha256": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "fp16",
+      "path": "additional-component-notices/fp16-LICENSE.txt",
+      "upstream_repository": "https://github.com/Maratyszcza/FP16",
+      "upstream_commit": "4dfe081cf6bcd15db339cf2680b9281b8451eeb3",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "eabec6c86a3c7117090954b3756012b37b7c3786",
+      "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "psimd",
+      "path": "additional-component-notices/psimd-LICENSE.txt",
+      "upstream_repository": "https://github.com/Maratyszcza/psimd",
+      "upstream_commit": "072586a71b55b7f8c584153d223e95687148a900",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "0a117cb6df979fa54425efac9e4e90e171fb5639",
+      "sha256": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "optional-lite",
+      "path": "additional-component-notices/optional-lite-LICENSE.txt",
+      "upstream_repository": "https://github.com/nonstd-lite/optional-lite",
+      "upstream_commit": "2605a4b13094b0bf7a8ecdcde6d644370105bce5",
+      "upstream_path": "LICENSE.txt",
+      "upstream_blob": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "review_status": "exact source file candidate; actual linked inclusion not attested"
+    },
+    {
+      "name": "pthreadpool-observed-later",
+      "path": "additional-component-notices/pthreadpool-observed-later-LICENSE.txt",
+      "upstream_repository": "https://github.com/google/pthreadpool",
+      "upstream_commit": "3008616a630b12f96bd7b1f1785748f322bfaf45",
+      "upstream_path": "LICENSE",
+      "upstream_blob": "27aa856e421b97959e3454523ce7108601f31677",
+      "sha256": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+      "review_status": "later source observed, historical exact LICENSE unresolved; exact compiled candidate header has same named copyrights"
+    }
+  ],
+  "eigen_review": {
+    "source_ref": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+    "source_archive": "https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip",
+    "source_archive_sha1": "5ea4d05e62d7f954a46b3213f9b2535bdd866803",
+    "source_portfile_sha512": "26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d",
+    "source_manifest_license": "MPL-2.0",
+    "review": "Confirm actual compiled modules and provide verifiable source availability notice before distribution; do not infer coverage of LGPL or other components merely from full upstream notices."
+  },
+  "remaining": [
+    "Exact published binary per-ABI SBOM/link map or equivalent publisher attestation",
+    "Exact historical pthreadpool LICENSE/source permissions",
+    "Eigen MPL source availability and any other linked component redistribution duties",
+    "Review all source and transitive notices against actual binaries; current six-file release gate not sufficient to represent any future approved supplemental set",
+    "No distributing until independent review and exact approved manifest"
+  ]
+}
