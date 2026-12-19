@@ -25,6 +25,18 @@ class SanctuaryChallengeRulesTest {
         assertTrue(rules.passed(true, false, false, "I am ready"))
     }
 
+    @Test fun manualExitProofRequiresAllStepsExactAttemptAndLiveSession() {
+        val proof = SanctuaryManualExitProof("session-a", 7, true, true, true)
+        assertTrue(proof.permits("session-a", 7, true))
+        assertFalse(proof.copy(pinVerified = false).permits("session-a", 7, true))
+        assertFalse(proof.copy(holdVerified = false).permits("session-a", 7, true))
+        assertFalse(proof.copy(optionalChallengesPassed = false).permits("session-a", 7, true))
+        assertFalse(proof.permits("session-a", 7, false))
+        assertFalse(proof.permits("session-a", 8, true))
+        assertFalse(proof.permits("session-b", 7, true))
+        assertFalse(proof.permits(null, 7, true))
+    }
+
     @Test fun everyOfferedDifficultyHasAUniqueSolution() {
         for (difficulty in 0..2) {
             val puzzle = SudokuGame.create(difficulty, 42)
