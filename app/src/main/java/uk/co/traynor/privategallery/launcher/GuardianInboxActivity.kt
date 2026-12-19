@@ -1021,6 +1021,12 @@ class GuardianInboxActivity : ComponentActivity() {
                                         revision++
                                     }
                                 }
+                            LauncherToggle("Messenger · additional Nova alert (keeps original)",
+                                GuardianSafeNotifications.messengerDuplicateEnabled(this@GuardianInboxActivity)) { enabled ->
+                                GuardianSafeNotifications.setMessengerDuplicateEnabled(this@GuardianInboxActivity, enabled)
+                                revision++
+                            }
+                            Text("Requires Messenger capture and Nova Guardian alerts. The additional alert never removes the original or displays conversation details.")
                             LauncherToggle("Quiet hours", preferences.getBoolean("quiet", false)) { enabled ->
                                 preferences.edit().putBoolean("quiet", enabled).apply()
                                 revision++

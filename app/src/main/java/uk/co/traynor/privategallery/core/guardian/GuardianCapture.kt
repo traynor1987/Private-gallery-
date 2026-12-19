@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 
 internal data class GuardianCaptureHealth(
     val enabled: Boolean = false,
@@ -33,6 +34,7 @@ internal data class GuardianDurableNotification(
     val safe: GuardianInboxRow?,
     val replacement: GuardianInboxRow?,
     val latestAssessment: GuardianAssessment?,
+    val messengerDuplicate: GuardianInboxRow? = null,
 )
 
 /** Serialises settings, archive writes and deletion without blocking Android's listener callbacks. */
@@ -84,6 +86,9 @@ internal object GuardianCapture {
 
     fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
+    internal fun messengerCaptureEnabled(context: Context) =
+        isEnabled(context) && prefs(context).getBoolean(MESSENGER_CAPTURE, false)
+
     fun refresh(context: Context) = manage(context) { app, _ ->
         runCatching { GuardianCloudJob.cancel(app) }
     }
@@ -105,7 +110,10 @@ internal object GuardianCapture {
                 .putBoolean("include_main_whatsapp", enabled && includeMain)
             if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE).remove(MESSENGER_CAPTURE).remove(PHONE_CAPTURE_PACKAGE)
             check(settings.commit())
-            if (!enabled) GuardianNotificationListener.setAutomaticDismissal(app, false)
+            if (!enabled) {
+                GuardianNotificationListener.setAutomaticDismissal(app, false)
+                runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
+            }
         }
     }
 
@@ -147,6 +155,8 @@ internal object GuardianCapture {
                 } else settings.remove(PHONE_CAPTURE_PACKAGE)
             }
             check(settings.commit())
+            if (!enabled && source == GuardianNotificationSource.MESSENGER)
+                runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
         }
     }
 
@@ -285,7 +295,14 @@ internal object GuardianCapture {
                         it.copy(assessed = assessed, held = rows.count { row -> row.section == GuardianInboxSection.COOLING },
                             latest = latest?.assessment)
                     }
-                    val outcome = GuardianDurableNotification(quietCollection, held, safe, replacement, latest?.assessment)
+                    // The additional Messenger notice is eligible only for a newly stored, fully assessed
+                    // exact event row. Reprocessing an already archived notification cannot alert again.
+                    val messengerDuplicate = if (complete && !captured.partial && event.captureAccount == GUARDIAN_MESSENGER_ACCOUNT)
+                        rows.filter { it.id in captured.addedIds && it.partialCapture != true && !it.reviewed &&
+                            it.section != GuardianInboxSection.HISTORY }
+                            .maxByOrNull { it.time } else null
+                    val outcome = GuardianDurableNotification(quietCollection, held, safe, replacement,
+                        latest?.assessment, messengerDuplicate)
                     Handler(Looper.getMainLooper()).post {
                         if (generation.get() == expected && isEnabled(app)) onDurable(outcome)
                     }

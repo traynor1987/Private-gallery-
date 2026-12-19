@@ -38,6 +38,8 @@ internal object GuardianSafeNotifications {
     private const val WHATS_UP_SILENT_CHANNEL = "whats-up-messages-silent"
     private const val TAG = "guardian-safe"
     private const val ROW_TAG = "$TAG:"
+    private const val MESSENGER_DUPLICATE_TAG = "${ROW_TAG}messenger-duplicate:"
+    private const val MESSENGER_DUPLICATE = "messenger_duplicate"
     private const val ID = 1
     private const val DISMISS = "uk.co.traynor.privategallery.GUARDIAN_REVIEW_LATER"
 
@@ -76,7 +78,10 @@ internal object GuardianSafeNotifications {
     @Synchronized
     fun cancelForRows(context: Context, ids: Set<String>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        ids.forEach { manager.cancel(ROW_TAG + it, ID) }
+        ids.forEach {
+            manager.cancel(ROW_TAG + it, ID)
+            manager.cancel(MESSENGER_DUPLICATE_TAG + it, ID)
+        }
     }
 
     fun alertRouting(context: Context) = GuardianAlertRouting.read(prefs(context).getString("alert_routing", null))
@@ -162,7 +167,24 @@ internal object GuardianSafeNotifications {
 
     @Synchronized
     fun reviewed(context: Context, rowId: String) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(ROW_TAG + rowId, ID)
+        cancelForRows(context, setOf(rowId))
+    }
+
+    fun messengerDuplicateEnabled(context: Context) = prefs(context).getBoolean(MESSENGER_DUPLICATE, false)
+
+    @Synchronized
+    fun setMessengerDuplicateEnabled(context: Context, enabled: Boolean) {
+        if (enabled && !GuardianCapture.messengerCaptureEnabled(context)) return
+        prefs(context).edit().putBoolean(MESSENGER_DUPLICATE, enabled).apply()
+        if (!enabled) cancelMessengerDuplicates(context)
+    }
+
+    @Synchronized
+    fun cancelMessengerDuplicates(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.filter {
+            it.id == ID && it.tag?.startsWith(MESSENGER_DUPLICATE_TAG) == true
+        }.forEach { manager.cancel(it.tag, ID) }
     }
 
     fun replacementAvailability(context: Context, row: GuardianInboxRow): GuardianAlertDelivery {
@@ -179,6 +201,7 @@ internal object GuardianSafeNotifications {
 
     private fun deliveryChannel(context: Context, row: GuardianInboxRow,
         quietMain: Boolean = GuardianWhatsUpPause.quietNovaNotice(context, row),
+        messengerDuplicate: Boolean = false,
     ): Pair<GuardianAlertDelivery, String?> {
         val settings = prefs(context)
         if (!settings.getBoolean("enabled", false)) return GuardianAlertDelivery.ALERTS_OFF to null
@@ -188,6 +211,8 @@ internal object GuardianSafeNotifications {
             "Main WhatsApp" -> "main"
             "Friends WhatsApp" -> "friends"
             "Phone Messages" -> "sms"
+            "Facebook Messenger" -> if (messengerDuplicate) MESSENGER_DUPLICATE
+                else return GuardianAlertDelivery.PROFILE_OFF to null
             else -> return GuardianAlertDelivery.PROFILE_OFF to null
         }
         if (!settings.getBoolean(key, false)) return GuardianAlertDelivery.PROFILE_OFF to null
@@ -296,6 +321,39 @@ internal object GuardianSafeNotifications {
             }
             true
         }
+
+    /** Separate generic-only route. Never reaches the ordinary replacement builder. */
+    @Synchronized
+    fun postMessengerDuplicate(context: Context, row: GuardianInboxRow): Boolean {
+        val identity = row.conversation ?: return false
+        val personal = context.getSystemService(android.os.UserManager::class.java)
+            ?.getSerialNumberForUser(android.os.Process.myUserHandle()) ?: return false
+        if (identity.app != GUARDIAN_MESSENGER || row.captureAccount != GUARDIAN_MESSENGER_ACCOUNT ||
+            personal < 0 || identity.profile != personal || !GuardianCapture.messengerCaptureEnabled(context) ||
+            row.reviewed || row.partialCapture == true || row.assessment == null ||
+            row.section == GuardianInboxSection.HISTORY || SanctuaryStore.get(context).refresh() != null) return false
+        val store = GuardianCaptureStore(context)
+        val entry = whatsUpConversationEntries(
+            store.whatsUpRows(GuardianCapture.retention(context), guardianInboxClock(context)), showSenders = false)
+            .singleOrNull { row.id in it.sourceIds } ?: return false
+        if (entry.isConcealed(store.whatsUpConcealedConversations())) return false
+        val channel = deliveryChannel(context, row, quietMain = false, messengerDuplicate = true).second ?: return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        val tag = MESSENGER_DUPLICATE_TAG + row.id
+        if (manager.activeNotifications.any { it.id == ID && it.tag == tag }) return true
+        val target = alertTarget(context, row)
+        val destination = when (target) {
+            GuardianAlertTarget.WHATS_UP_CONVERSATION, GuardianAlertTarget.WHATS_UP ->
+                GuardianInboxActivity.whatsUpIntent(context, row.id)
+            GuardianAlertTarget.GUARDIAN_INBOX -> GuardianInboxActivity.notificationInboxIntent(context, row.id)
+        }.setIdentifier("guardian:messenger-duplicate:${target.name}:${row.id}")
+        val route = PendingIntent.getActivity(context, 0, destination,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notice = guardianMessengerDuplicateNotice(context, channel, route, retention(context), lockScreen(context))
+        // A separate Nova-owned tag; no original removal, replacement, or reply action.
+        manager.notify(tag, ID, notice)
+        return true
+    }
 
     @Synchronized
     fun post(
@@ -410,6 +468,18 @@ internal object GuardianSafeNotifications {
     }
 }
 
+
+/** Fixed copy for both private and public versions. Never accepts captured message data. */
+internal fun guardianMessengerDuplicateNotice(context: Context, channel: String, route: PendingIntent,
+    retention: GuardianAlertRetention, lockScreen: GuardianAlertLockScreen): Notification {
+    fun generic() = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.ic_lock_lock)
+        .setContentTitle("Nova Guardian")
+        .setContentText("New captured message")
+        .setLocalOnly(true)
+    return generic().applyGuardianAlertPolicy(retention, lockScreen, generic().build())
+        .setOnlyAlertOnce(true).setContentIntent(route).build()
+}
 
 /** No sender or body enters this constructor, including the Android public version. */
 internal fun guardianQuietMainNotice(context: Context, channel: String, route: PendingIntent,
