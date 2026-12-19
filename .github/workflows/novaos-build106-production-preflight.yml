@@ -1,0 +1,36 @@
+name: NovaOS Build 106 production controls credential-free review
+on:
+  push:
+    branches: [review/novaos-build106-production-controls]
+    paths:
+      - .github/workflows/novaos-build106-production-preflight.yml
+      - scripts/novaos_build106_production_*.py
+      - scripts/prepare_novaos_build106_production_inputs.sh
+      - scripts/tests/test_build106_production_controls.py
+      - docs/novaos2/release-controls/build106-production.template.yml
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  verify:
+    name: Verify staged production controls and authenticated historical evidence
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-production-controls' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false}
+      - name: Verify production template remains inactive
+        run: |
+          git diff --exit-code f8ea05fac160e3060f0f09800aae381cb7197c6e HEAD -- .github/workflows/novaos-release-approval.yml .novaos-build106-rehearsal-approval app docs/novaos2/release-controls/build106-security-evidence-pin.json
+          test ! -e .novaos-build106-production-approval
+          bash -n scripts/prepare_novaos_build106_production_inputs.sh
+      - name: Run V6 host checks and production gate rejection tests
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_protected_*.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build106_production_controls.py'
+      - name: Authenticate archived rehearsal and unmerged certified source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build106_production_admission.py . --staging
