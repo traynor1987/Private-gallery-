@@ -1,0 +1,72 @@
+name: NovaOS 107 Driving Mode corrected fixture diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos107-driving-fixture-check-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-driving-fixture-check-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  focused:
+    name: Driving Mode exact fixture check
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-driving-fixture-check-once' &&
+          github.run_attempt == '1' && github.event.before == '583fd10b532051acb31a33826b2732a6eee09b8d' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Admit exact fixture-only correction
+        id: guard
+        run: bash .github/scripts/novaos107_driving_fixture_check.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned debug toolchain
+        run: bash .github/scripts/novaos107_driving_fixture_check.sh prepare
+      - name: Compile debug variants once
+        id: compile
+        run: bash .github/scripts/novaos107_driving_fixture_check.sh build
+      - name: Exact failing Android test after fixture correction
+        id: android
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash .github/scripts/novaos107_driving_fixture_check.sh android
+      - name: Retain synthetic test results and provenance only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-driving-fixture-check-attempt-1
+          path: |
+            focused-evidence/
+            app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
+          retention-days: 14
+          if-no-files-found: error
