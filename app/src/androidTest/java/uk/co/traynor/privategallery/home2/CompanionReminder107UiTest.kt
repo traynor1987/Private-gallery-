@@ -4,14 +4,16 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -73,14 +75,31 @@ class CompanionReminder107UiTest {
                     compose.onNodeWithTag("companion-reminder-draft").assertIsDisplayed()
                     compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
-                    compose.onNodeWithText("Title").performScrollTo().performTextInput("Synthetic reminder test")
-                    compose.onNodeWithText("Due date (YYYY-MM-DD)").performScrollTo().performTextClearance()
-                    compose.onNodeWithText("Due date (YYYY-MM-DD)").performTextInput(date.toString())
-                    compose.onNodeWithText("Reminder time (HH:MM)").performScrollTo().performTextInput(time.toString())
+                    // Replace each value atomically; assert the editable value before proceeding.
+                    compose.onNodeWithText("Title").performScrollTo().performTextReplacement("Synthetic reminder test")
+                        .assertTextContains("Synthetic reminder test", substring = false)
+                    compose.onNodeWithText("Due date (YYYY-MM-DD)").performScrollTo().performTextReplacement(date.toString())
+                        .assertTextContains(date.toString(), substring = false)
+                    compose.onNodeWithText("Reminder time (HH:MM)").performScrollTo().performTextReplacement(time.toString())
+                        .assertTextContains(time.toString(), substring = false)
                     closeSoftKeyboard()
+                    assertTrue(space.current())
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
-                    compose.onNodeWithText("Save reminder").performScrollTo().performClick()
-                    compose.waitUntil(10_000) { NovaTaskLibrary(space).read().tasks.size == 1 }
+                    compose.onNodeWithText("Save reminder").performScrollTo().assertIsEnabled().performClick()
+                    val failureMessages = listOf(
+                        "Tasks changed elsewhere. Return to the list and reload.",
+                        "Tasks could not be saved. Encrypted storage may be full or unavailable.",
+                        "Choose an unambiguous future reminder time while Primary Space is unlocked.",
+                    )
+                    fun visibleFailure(): String? = failureMessages.firstOrNull { message ->
+                        compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.waitUntil(10_000) {
+                        !space.current() || NovaTaskLibrary(space).read().tasks.isNotEmpty() || visibleFailure() != null
+                    }
+                    assertTrue("Primary fixture authority must remain current after Save", space.current())
+                    assertNull("The real task editor rejected Save", visibleFailure())
+                    assertEquals(1, NovaTaskLibrary(space).read().tasks.size)
                     val saved = NovaTaskLibrary(space).read().tasks.single()
                     assertEquals("Synthetic reminder test", saved.title)
                     assertEquals(date, saved.due)
