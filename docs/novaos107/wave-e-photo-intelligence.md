@@ -37,3 +37,5 @@ Sensitive detection is independent from semantic query ranking. Text searches an
 
 ## Current evidence
 Host RED->GREEN tests against Java 17 source/target with local Java 21 compiler module: review selection (25 assertions), candidate math (21 assertions). The compiler emits a system-modules-path warning because the host has JRE without Java 17 ct.sym. Neither Android compilation nor inference proved. No downloaded weights, no model licenses bundled, no actual scan, no vault transfer performed. Functional release gate remains open. No production candidate promotion.
+
+Model-binary diagnostic helper (host): verifies supplied files against both published candidate SHA-256 pins and lengths, rejects symlinks, truncation and changed bytes, emits byte-match-only, never a release receipt. Four synthetic tests pass; no actual weights present. The next diagnostic must obtain model assets only (no owner images), pin the remaining source revisions, inspect ONNX graph and benchmark real CPU inference before adding native runtime/dependencies.
