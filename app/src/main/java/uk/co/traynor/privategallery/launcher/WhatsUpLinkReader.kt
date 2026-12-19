@@ -44,11 +44,12 @@ private const val LINK_TEXT_LIMIT = 20_000
 private val whatsUpLinkClient by lazy {
     OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)
-        .dns(Dns { hostname ->
-            Dns.SYSTEM.lookup(hostname).also { addresses ->
-                if (addresses.isEmpty() || addresses.any { !WhatsUpLinkPolicy.publicAddress(it) })
-                    throw UnknownHostException("Restricted destination")
-            }
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> =
+                Dns.SYSTEM.lookup(hostname).also { addresses ->
+                    if (addresses.isEmpty() || addresses.any { !WhatsUpLinkPolicy.publicAddress(it) })
+                        throw UnknownHostException("Restricted destination")
+                }
         })
         .followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false)
