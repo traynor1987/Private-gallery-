@@ -1,0 +1,36 @@
+{
+  "schema": 2,
+  "decision": "OWNER_ACCEPTED_DEFERRED_POST_INSTALL",
+  "recorded_at": "2026-12-19T06:26:40Z",
+  "source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+  "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+  "unsigned_apk_sha256": "5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94",
+  "security_evidence_sha256": "1d2d58206686df661d46032330b15bcbad4a9f525b02ad4f69fb85f020804728",
+  "rehearsal_run": 50442263401,
+  "rehearsal_archive_sha256": "40f5a1a89f8b982e7bdaea8f85a0a85a91cfb2f413fbfd98f93b19f61f67fae0",
+  "owner_decision": "James selected Option 2 and explicitly requested deferral of remaining live AI functional acceptance until after installation. Final authenticated production authorization must bind these exact bytes and remains separate. This record is not itself a signing or publication authorization.",
+  "observations": {
+    "installed_build_105": {
+      "nova_brain": "Prior owner live synthetic conversation evidence including follow-up; not Build 106 Android acceptance.",
+      "openai_worker": "Owner screenshot at 05:39 showed cloud answer 105 to 15 multiplied by 7. Prior read-only Cloudflare ledger observation correlated a completed request; not Build 106 Android acceptance."
+    },
+    "build_106": {
+      "offline_apk_intake": {"run": 50451940274, "job": 155671826008, "result": "PASS"},
+      "reused_intake": {"run": 50452919187, "job": 155674934674, "result": "PASS"},
+      "backend_run_1": {"run": 50451940274, "job": 155672599613, "artifact": 17295800243, "archive_sha256": "6c0ace87721b245eb073fa865093f37c15f4ff1bbd56ff6e6a5d0c39bb203180", "result": "FAIL"},
+      "backend_run_2": {"run": 50452919187, "job": 155674973772, "artifact": 17296155446, "archive_sha256": "304b2b47bee126ba42182373ba2305e65e025538817b48c8f7d4b667a4a36879", "result": "FAIL"},
+      "nova_brain": "Authenticated readiness, consent rejection and allowance checks observed in isolated verifier; full exact-source live Android matrix not completed.",
+      "openai_worker": "GitHub runner HTTPS health blocked by Cloudflare HTTP 403 before paid invocation; not a passed exact-source provider check.",
+      "public_health_diagnosis": {"run": 50453766567, "job": 155677618943, "http_status": 403, "paid_requests": 0, "result": "Cloudflare denial observed; no bypass attempted"}
+    },
+    "github_evidence_comments": [7861164897, 7861772395, 7862018041, 7862281146]
+  },
+  "deferred_scope": {
+    "providers": ["nova_brain", "openai_worker"],
+    "remaining_exact_source_live_scenarios": ["authentication", "consent_rejection", "two_turn_conversation", "selected_message_analysis", "reply_draft", "allowance_accounting", "android_ask_nova", "android_whats_up", "android_guardian", "local_only", "provider_switch_isolation"],
+    "status": "DEFERRED_POST_INSTALL_NOT_PASS",
+    "follow_up": "Verify remaining scenarios on installed production Build 106, recording actual provider attribution, consent and accounting without repeating already-valid evidence; use synthetic inputs and separately authorized minimum paid requests. Record defects for Build 107; never silently switch providers."
+  },
+  "unchanged": ["exact certified product and unsigned APK", "all eight security shards", "protected original-key rehearsal", "original signing certificate", "production owner marker and independent audit", "release and updater verification", "existing ledger and spending limits", "consent and privacy protections"],
+  "extra_paid_requests_authorized": 0
+}
