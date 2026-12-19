@@ -222,6 +222,7 @@ private fun LauncherRuntime(
     var companionEnabled by remember(companionPreferences) {
         mutableStateOf(runCatching { companionPreferences.getBoolean("enabled", false) }.getOrDefault(false))
     }
+    var companionPagerGate by remember(homeGeneration) { mutableStateOf<(() -> Boolean)?>(null) }
     var companionResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ ->
@@ -558,7 +559,12 @@ private fun LauncherRuntime(
         }.getOrDefault(false)
         fun companionState() = CompanionPolicy.State(
             companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-            companionUnlocked(), environment == LauncherEnvironment.NORMAL, homeVisible,
+            companionUnlocked(),
+            runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
+            surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
+                !(if (isInner) innerGuardian else coverGuardian) &&
+                (if (isInner) innerLibrary else coverLibrary) == null &&
+                companionPagerGate?.invoke() == true,
             !launcherProtected && sanctuaryStatus == null,
             folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
                 editingFolder == null && categoryEditor == null && !lensArmed && updateWelcome == null,
@@ -674,6 +680,7 @@ private fun LauncherRuntime(
                         animateDockEntrance = animateDockOnReturn,
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
+                        onCompanionPagerGate = { companionPagerGate = it },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
                                 // The adjacent page has no shortcuts, launch authority or private data to load.
@@ -956,6 +963,7 @@ private fun LauncherRuntime(
             }
             val companionBridge = intelligence
             if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
+                key(homeGeneration, isInner, wide) {
                 NovaCompanion(
                     canNavigate = { destination ->
                         CompanionPolicy.canNavigate(companionState(), destination) &&
@@ -973,6 +981,7 @@ private fun LauncherRuntime(
                     },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 104.dp),
                 )
+                }
             }
             if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {
                 NovaLensOverlay(lensZoom, onDismiss = { lensArmed = false })
@@ -1028,6 +1037,7 @@ internal fun LauncherHome(
     onIntelligenceSelected: (Boolean) -> Unit = {},
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
     onControlCentre: (() -> Unit)? = null,
+    onCompanionPagerGate: ((() -> Boolean)?) -> Unit = {},
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -1042,6 +1052,13 @@ internal fun LauncherHome(
         else -> firstHome + currentPage.coerceIn(0, pages.lastIndex)
     }
     val pager = rememberPagerState(initialPage = initialPage) { libraryIndex + if (libraryPage == null) 0 else 1 }
+    DisposableEffect(pager, firstHome, libraryIndex) {
+        onCompanionPagerGate {
+            !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                pager.currentPage in firstHome until libraryIndex
+        }
+        onDispose { onCompanionPagerGate(null) }
+    }
     val scope = rememberCoroutineScope()
     val motion = state.appearance.studio.motion
     val footerEntrance = remember { Animatable(if (animateDockEntrance && motion != LauncherMotion.REDUCED) 0f else 1f) }
