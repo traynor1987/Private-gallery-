@@ -34,6 +34,19 @@ def transform(name,text):
     if name=="ci_emulator_storage.py":
         require(text.count("'GITHUB_SHA'")==2,"Historical storage source drift")
         return text.replace("'GITHUB_SHA'","'NOVAOS_BENCHMARK_TESTED_SOURCE'")
+    if name=="evidence179_processes.py":
+        # Only registration may wait for a transient procfs access denial.
+        # Discard the whole scan; never accept a partially observed process set.
+        return one(text,
+                   '        matches=[v for pid in descendants(parent) if matching(v:=inventory(pid),executable,arguments,outputs)]',
+                   """        try:
+            matches=[v for pid in descendants(parent) if matching(v:=inventory(pid),executable,arguments,outputs)]
+        except PermissionError as error:
+            previous=None
+            if time.monotonic()>=deadline:
+                raise RuntimeError('Cannot establish fixture ownership: procfs access denied') from error
+            time.sleep(min(.05, max(0, deadline-time.monotonic())))
+            continue""")
     if name=="ci_onion_probe.py":
         return block(text,'    if os.environ.get("GITHUB_ACTIONS")','        subprocess.run(["bash", "scripts/verify_novaos_fixture_context.sh", "onion"], check=True)',
                      '    subprocess.run(["bash", ".diagnostic/scripts/benchmarks/novaos107/diagnostic_guard.sh", "shard"], check=True)')
@@ -66,7 +79,7 @@ def transform(name,text):
 NAMES=("run_novaos_security_shard.sh","run_novaos_security_connected.sh",
        "setup_hidden_vpn_fixture1762.sh","cleanup_hidden_vpn_fixture1762.sh",
        "cleanup_evidence179_routes.sh","run_hidden_space_routes.sh","run_evidence179.sh",
-       "ci_emulator_storage.py","ci_onion_probe.py","archive_evidence179_routes.py","drain_evidence179_vpn.py","novaos_security_shard_runtime.py")
+       "ci_emulator_storage.py","evidence179_processes.py","ci_onion_probe.py","archive_evidence179_routes.py","drain_evidence179_vpn.py","novaos_security_shard_runtime.py")
 
 def digest(data):return hashlib.sha256(data).hexdigest()
 
