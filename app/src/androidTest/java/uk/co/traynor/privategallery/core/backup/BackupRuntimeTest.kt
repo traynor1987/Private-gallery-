@@ -261,6 +261,52 @@ class BackupRuntimeTest {
    }}finally{root.deleteRecursively()}
   }
  }
+ @Test fun exportReportsStagesInOrderAndDoesNotPublishSuccessUntilVerified(){
+  val root=File(base.cacheDir,"backup-progress-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic stage recovery key".toCharArray()
+  try{Fixture(scoped(root),false,ByteArray(32){19}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val receipt=source.backup.export(LocalFile(File(root,"archive")),secret,onStage={stage->
+    assertFalse(source.backup.history().contains("Last successful backup"))
+    stages+=stage
+   })
+   assertEquals(BackupExportStage.entries,stages)
+   assertTrue(source.backup.history().contains("Last successful backup"));assertTrue(receipt.bytes>0)
+   assertTrue(secret.all{it=='\u0000'})
+  }}finally{secret.fill('\u0000');root.deleteRecursively()}
+ }
+ @Test fun exportStageVerificationFailureNeverReachesRecording(){
+  val root=File(base.cacheDir,"backup-progress-failure-${UUID.randomUUID()}").apply{mkdirs()}
+  try{Fixture(scoped(root),false,ByteArray(32){20}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val file=File(root,"archive")
+   val provider=object:BackupProvider{
+    override val label="Untrusted provider"
+    override fun write()=FileOutputStream(file)
+    override fun read():InputStream=throw IOException("Synthetic destination read failure")
+   }
+   assertThrows(IOException::class.java){source.backup.export(provider,"synthetic failure key".toCharArray(),onStage={stages+=it})}
+   assertEquals(BackupExportStage.entries.dropLast(1),stages)
+   assertFalse(source.backup.history().contains("Last successful backup"))
+   assertEquals(1,source.items().size)
+  }}finally{root.deleteRecursively()}
+ }
+ @Test fun exportRetiredAccessStopsBeforeDestinationWrite(){
+  val root=File(base.cacheDir,"backup-progress-retired-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic retired recovery key".toCharArray()
+  try{Fixture(scoped(root),false,ByteArray(32){22}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val file=File(root,"archive")
+   assertThrows(Exception::class.java){source.backup.export(LocalFile(file),secret,onStage={stage->
+    stages+=stage
+    if(stage==BackupExportStage.WRITING)source.live.set(false)
+   })}
+   assertEquals(BackupExportStage.entries.take(4),stages)
+   assertFalse(file.exists())
+   assertTrue(secret.all{it=='\u0000'})
+   assertEquals(1,source.items().size)
+  }}finally{secret.fill('\u0000');root.deleteRecursively()}
+ }
  @Test fun providerTamperingNeverRecordsVerifiedDestination(){
   val root=File(base.cacheDir,"backup-provider-${UUID.randomUUID()}").apply{mkdirs()}
   try{Fixture(scoped(root),false,ByteArray(32){6}).use{source->
