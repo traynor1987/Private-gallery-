@@ -38,8 +38,8 @@ internal object NovaReminders {
     private const val KEY = "novaos-core-reminder-local-v1"
     private val lateWindow = Duration.ofHours(12)
     private val lock = Any()
-
-    private data class Entry(val schedule: NovaReminderSchedule, val cursor: Instant)
+    private const val PERSISTENT_CHANNEL = "nova-core-persistent-reminders"
+    private const val PERSISTENT_NOTIFICATION_ID = 81002
 
     fun canNotify(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
@@ -61,11 +61,12 @@ internal object NovaReminders {
             val now = Instant.now()
             for ((id, schedule) in schedules) {
                 val key = prefix + id
-                merged[key] = records[key]?.takeIf { it.schedule == schedule } ?: Entry(schedule, now)
+                merged[key] = records[key]?.takeIf { it.schedule == schedule } ?: NovaReminderEntry(schedule, now)
             }
             space.commitAuthorizedWrite {
                 if (records != merged) write(context, merged)
                 arm(context, merged)
+                reconcilePersistent(context, merged)
             }
         }
 
@@ -73,15 +74,17 @@ internal object NovaReminders {
         val records = read(context)
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
-        val due = records.filterValues { it.schedule.nextAfter(it.cursor, zone)?.let { next -> next <= now } == true }
+        val due = records.filterValues { it.isDue(now, zone) }
         if (due.isEmpty()) {
             arm(context, records)
+            reconcilePersistent(context, records, shouldNotify)
             return@synchronized
         }
-        val updated = records.mapValues { (id, entry) -> if (id in due) entry.copy(cursor = now) else entry }
+        val updated = records.mapValues { (_, entry) -> entry.afterDispatch(now, zone) }
         write(context, updated)
         arm(context, updated)
-        val recent = due.values.any { entry ->
+        reconcilePersistent(context, updated, shouldNotify)
+        val recent = due.values.filterNot { it.schedule.persistentUntilDone }.any { entry ->
             val start = maxOf(entry.cursor, now.minus(lateWindow))
             entry.schedule.nextAfter(start, zone)?.let { it <= now } == true
         }
@@ -92,10 +95,10 @@ internal object NovaReminders {
         nextAt(read(context), zone)
     }
 
-    private fun nextAt(records: Map<String, Entry>, zone: ZoneId): Instant? =
-        records.values.mapNotNull { it.schedule.nextAfter(it.cursor, zone) }.minOrNull()
+    private fun nextAt(records: Map<String, NovaReminderEntry>, zone: ZoneId): Instant? =
+        records.values.mapNotNull { it.next(zone) }.minOrNull()
 
-    private fun arm(context: Context, records: Map<String, Entry>) {
+    private fun arm(context: Context, records: Map<String, NovaReminderEntry>) {
         if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION)return
         val manager = context.getSystemService(AlarmManager::class.java)
         val next = nextAt(records, ZoneId.systemDefault())
@@ -125,6 +128,37 @@ internal object NovaReminders {
         manager.notify(NOTIFICATION_ID, builder.build())
     }
 
+    // This notification has no task ID, title, contents, deep link or completion action.
+    // The actual task remains in authenticated storage; Android may still permit dismissing
+    // ongoing notifications. Reconcile it on task sync and reminder/boot/time events.
+    @SuppressLint("MissingPermission")
+    private fun reconcilePersistent(context: Context, records: Map<String, NovaReminderEntry>, allowPost: Boolean = true) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val pending = records.any { (id, entry) ->
+            id.startsWith("${NovaCoreApp.TASKS.storageId}:") && entry.outstanding
+        }
+        if (!pending || !canNotify(context)) {
+            manager.cancel(PERSISTENT_NOTIFICATION_ID)
+            return
+        }
+        if (!allowPost) return
+        manager.createNotificationChannel(NotificationChannel(PERSISTENT_CHANNEL, "Nova persistent task reminders",
+            NotificationManager.IMPORTANCE_DEFAULT))
+        val builder = Notification.Builder(context, PERSISTENT_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("NovaOS reminder")
+            .setContentText("Open NovaOS to review an unfinished reminder.")
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            builder.setContentIntent(PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE))
+        }
+        manager.notify(PERSISTENT_NOTIFICATION_ID, builder.build())
+    }
+
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "nova-core-reminders"))
 
     private fun key(): SecretKey {
@@ -139,7 +173,7 @@ internal object NovaReminders {
         }
     }
 
-    private fun read(context: Context): Map<String, Entry> {
+    private fun read(context: Context): Map<String, NovaReminderEntry> {
         val index = file(context)
         val bytes = try { index.readFully() } catch (_: java.io.FileNotFoundException) { return emptyMap() }
         require(bytes.size > 28)
@@ -151,26 +185,31 @@ internal object NovaReminders {
             return records.keys().asSequence().associateWith { id ->
                 val entry = records.getJSONObject(id)
                 val skips = entry.getJSONArray("skip")
-                Entry(NovaReminderSchedule(
+                NovaReminderEntry(NovaReminderSchedule(
                     LocalDate.parse(entry.getString("date")), LocalTime.parse(entry.getString("time")),
                     entry.optString("zone").takeIf(String::isNotEmpty)?.let(ZoneId::of),
                     NovaEventRepeat.valueOf(entry.getString("repeat")),
                     (0 until skips.length()).map { LocalDate.parse(skips.getString(it)) }.toSet(),
                     entry.getInt("lead"),
-                ), Instant.parse(entry.getString("cursor")))
+                    entry.optBoolean("persistent", false) && id.startsWith("${NovaCoreApp.TASKS.storageId}:"),
+                ), Instant.parse(entry.getString("cursor")), entry.optBoolean("pending", false))
             }
         } finally {
             plaintext.fill(0)
         }
     }
 
-    private fun write(context: Context, records: Map<String, Entry>) {
+    private fun write(context: Context, records: Map<String, NovaReminderEntry>) {
         val snapshot = JSONObject()
         for ((id, entry) in records) {
             val schedule = entry.schedule
             snapshot.put(id, JSONObject().put("date", schedule.date.toString()).put("time", schedule.time.toString())
                 .put("zone", schedule.zone?.id).put("repeat", schedule.repeat.name).put("lead", schedule.minutesBefore)
-                .put("skip", JSONArray(schedule.skippedDates.map(LocalDate::toString))).put("cursor", entry.cursor.toString()))
+                .put("skip", JSONArray(schedule.skippedDates.map(LocalDate::toString))).put("cursor", entry.cursor.toString())
+                .apply {
+                    if (schedule.persistentUntilDone) put("persistent", true)
+                    if (entry.outstanding) put("pending", true)
+                })
         }
         val plaintext = snapshot.toString().encodeToByteArray()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

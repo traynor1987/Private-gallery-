@@ -85,9 +85,17 @@ class CompanionReminder107UiTest {
                     assertEquals("Synthetic reminder test", saved.title)
                     assertEquals(date, saved.due)
                     assertEquals(time, saved.remindAt)
+                    assertTrue(saved.persistentReminder)
                     val expected = saved.due?.atTime(time)?.atZone(ZoneId.systemDefault())?.toInstant()
                     compose.waitUntil(10_000) { NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == expected }
                     assertEquals(expected, NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
+                    val library = NovaTaskLibrary(space)
+                    val beforeCompletion = library.read()
+                    val completed = requireNotNull(library.save(beforeCompletion,
+                        completeNovaTask(beforeCompletion.tasks, saved.id, true)))
+                    NovaReminders.syncTasks(space, completed.tasks)
+                    assertTrue(library.read().tasks.single().completed)
+                    assertNull(NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
                 }
             }
         } finally { root.deleteRecursively() }
