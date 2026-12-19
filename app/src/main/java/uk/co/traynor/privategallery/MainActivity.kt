@@ -5299,6 +5299,7 @@ internal fun ProtectedAppShell(
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun GalleryHome(
     deviceMediaAccessAvailable: Boolean,
@@ -5321,35 +5322,52 @@ internal fun GalleryHome(
 
     // A Device Gallery selection is an intent for exactly one current destination.
     var status by remember(hiddenDestination) { mutableStateOf("") }
-    var selected by remember(hiddenDestination) { mutableStateOf<Map<Long, android.net.Uri>>(emptyMap()) }
+    var selected by remember(hiddenDestination) { mutableStateOf<Set<Uri>>(emptySet()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val transferLease=remember(hiddenDestination,lifecycle) { uk.co.traynor.privategallery.core.gallery.GalleryTransferUiLease() }
+    var transferBusy by remember(hiddenDestination,lifecycle) { mutableStateOf(false) }
     var galleryOverflowExpanded by remember(hiddenDestination) { mutableStateOf(false) }
     var selectionMode by remember(hiddenDestination) { mutableStateOf(false) }
     var density by rememberSaveable { mutableStateOf(ThumbnailDensity.COMPACT) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var albums by remember { mutableStateOf<List<DeviceAlbum>>(emptyList()) }
-    var progress by remember(hiddenDestination) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var progress by remember(hiddenDestination,lifecycle) { mutableStateOf<Pair<Int, Int>?>(null) }
     var pickerDestination by remember(hiddenDestination) { mutableStateOf<Boolean?>(null) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle,transferLease) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) progress = null
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                transferLease.retire()
+                if(transferBusy)status="Transfer status may have changed while Gallery was away. Check the vault and originals before retrying."
+                transferBusy=false;progress=null;selected=emptySet();selectionMode=false
+            }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { transferLease.close(); lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(deviceMediaAccessAvailable) {
+        if(!deviceMediaAccessAvailable){selected=emptySet();selectionMode=false}
     }
     fun transfer(uris: List<Uri>, move: Boolean, done: (String) -> Unit) {
-        if (onTransfer == null) {
-            if (move) onMove(uris, done) else onImport(uris, done)
-            return
+        val exact = uris.distinct()
+        if(exact.isEmpty())return
+        val token=transferLease.begin()
+        if(token==0L)return
+        transferBusy=true;progress=null
+        val finish:(String)->Unit={ result ->
+            if(transferLease.complete(token)){transferBusy=false;progress=null;done(result)}
         }
-        progress = 0 to uris.size
-        onTransfer(uris, move, { completed, total -> progress = completed to total }) {
-            progress = null
-            done(it)
-        }
+        try {
+            if (onTransfer == null) {
+                if (move) onMove(exact, finish) else onImport(exact, finish)
+            } else {
+                onTransfer(exact, move, { completed,total ->
+                    if(transferLease.current(token)&&total==exact.size&&completed in 0..total)progress=completed to total
+                }, finish)
+            }
+        } catch(_:Exception) {finish("Unable to finish the transfer request. Check the vault and originals before retrying.")}
     }
-    androidx.activity.compose.BackHandler(selectionMode || albumId!=null) {
-        if(selectionMode){selectionMode=false;selected=emptyMap()}else albumId=null
+    androidx.activity.compose.BackHandler((selectionMode || albumId!=null)&&!transferBusy) {
+        if(selectionMode){selectionMode=false;selected=emptySet()}else albumId=null
     }
     var albumRefresh by remember { mutableStateOf(0) }
     LaunchedEffect(deviceMediaAccessAvailable, albumRefresh) {
@@ -5364,12 +5382,13 @@ internal fun GalleryHome(
     ) { uris ->
         val target=pickerDestination;pickerDestination=null
         // A result after destination disposal/switch is stale, not permission for a new vault.
-        if (target==hiddenDestination && uris.isNotEmpty()) {
+        if (target==hiddenDestination && uris.isNotEmpty() && !transferBusy) {
             status = "Encrypting selected media…"
             transfer(uris, false) { status = it }
         }
     }
     fun chooseDeviceMedia() {
+        if(transferBusy||pickerDestination!=null)return
         pickerDestination=hiddenDestination
         try {picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))}
         catch(_:Exception){pickerDestination=null;status="Unable to open Photo Picker. Originals retained."}
@@ -5386,6 +5405,7 @@ internal fun GalleryHome(
             sort=gallerySort,onSort={gallerySort=it;sortPreferences.edit().putString("phone-sort",it.name).apply()},
             showTitle=sortContext !is MainActivity,
         )
+        if(transferBusy&&progress==null)LinearProgressIndicator(Modifier.fillMaxWidth().testTag("device-gallery-transfer-progress"))
         progress?.let { (completed, total) ->
             Text("$completed of $total items processed", style = MaterialTheme.typography.labelMedium)
             LinearProgressIndicator(progress = { completed.toFloat() / total.coerceAtLeast(1) },
@@ -5398,17 +5418,17 @@ internal fun GalleryHome(
             }
         }
         if (deviceMediaAccessAvailable && albums.isNotEmpty()) {
-            DeviceAlbumSelector(albums,albumId) { chosen ->
-                albumId=chosen;selected=emptyMap();selectionMode=false
+            DeviceAlbumSelector(albums,albumId,enabled=!transferBusy) { chosen ->
+                albumId=chosen;selected=emptySet();selectionMode=false
             }
         }
         if (galleryOverflowExpanded) GalleryMenuSheet("Gallery", onDismiss = { galleryOverflowExpanded = false }) {
             SheetSection("Media")
-            SheetAction("Select items", Icons.Default.CheckCircle, enabled = deviceMedia.itemCount > 0) {
+            SheetAction("Select items", Icons.Default.CheckCircle, enabled = deviceMedia.itemCount > 0 && !transferBusy) {
                 selectionMode = true; galleryOverflowExpanded = false
             }
-            SheetAction("Refresh", Icons.Default.Refresh) { deviceMedia.refresh(); albumRefresh++; galleryOverflowExpanded = false }
-            SheetAction("Add with Photo Picker", Icons.Default.AddPhotoAlternate) {
+            SheetAction("Refresh", Icons.Default.Refresh, enabled=!transferBusy) { selected=emptySet();selectionMode=false;deviceMedia.refresh(); albumRefresh++; galleryOverflowExpanded = false }
+            SheetAction("Add with Photo Picker", Icons.Default.AddPhotoAlternate, enabled=!transferBusy&&pickerDestination==null) {
                 galleryOverflowExpanded = false
                 chooseDeviceMedia()
             }
@@ -5421,7 +5441,7 @@ internal fun GalleryHome(
                 Text("Allow NovaOS to show your device photos and videos. This does not let the app silently delete originals.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = onRequestDeviceMediaAccess, modifier = Modifier.fillMaxWidth()) { Text("Allow Gallery access") }
                 androidx.compose.material3.OutlinedButton(
-                    onClick = ::chooseDeviceMedia,
+                    onClick = ::chooseDeviceMedia, enabled=!transferBusy&&pickerDestination==null,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Select with Android Photo Picker") }
             }
@@ -5429,32 +5449,32 @@ internal fun GalleryHome(
             if (selectionMode || selected.isNotEmpty()) {
                 Surface(shape = GalleryTokens.RowShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(GalleryTokens.RowPaddingHorizontal, GalleryTokens.RowPaddingVertical), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text("${selected.size} selected", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = { selected = (0 until deviceMedia.itemCount).mapNotNull { deviceMedia.peek(it) }.associate { it.id to it.uri } }) { Text("Select loaded") }
-                            TextButton(onClick = { selected = emptyMap() }) { Text("Deselect all") }
-                            TextButton(onClick = { selected = emptyMap(); selectionMode = false }) { Text("Cancel") }
+                        Text("${selected.size} selected",style = MaterialTheme.typography.titleMedium)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            TextButton(enabled=!transferBusy,onClick = { selected = (0 until deviceMedia.itemCount).mapNotNull { deviceMedia.peek(it)?.uri }.toSet() }) { Text("Select loaded") }
+                            TextButton(enabled=!transferBusy,onClick = { selected = emptySet() }) { Text("Deselect all") }
+                            TextButton(enabled=!transferBusy,onClick = { selected = emptySet(); selectionMode = false }) { Text("Cancel") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                enabled = selected.isNotEmpty() && progress == null,
+                                enabled = selected.isNotEmpty() && !transferBusy,
                                 onClick = {
                                     status = "Encrypting selected media…"
-                                    transfer(selected.values.toList(), false) { result ->
+                                    transfer(selected.toList(), false) { result ->
                                         status = result
-                                        selected = emptyMap(); selectionMode = false
+                                        selected = emptySet(); selectionMode = false
                                         deviceMedia.refresh()
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
                             ) { Text(if(hiddenDestination) "Copy to Hidden" else "Copy to Vault") }
                             if (allowMove) androidx.compose.material3.OutlinedButton(
-                                enabled = selected.isNotEmpty() && progress == null,
+                                enabled = selected.isNotEmpty() && !transferBusy,
                                 onClick = {
                                     status = "Encrypting and verifying…"
-                                    transfer(selected.values.toList(), true) { result ->
+                                    transfer(selected.toList(), true) { result ->
                                         status = result
-                                        selected = emptyMap(); selectionMode = false
+                                        selected = emptySet(); selectionMode = false
                                         deviceMedia.refresh()
                                     }
                                 },
@@ -5486,36 +5506,34 @@ internal fun GalleryHome(
                         deviceMedia[index]?.let { item ->
                             DeviceMediaTile(
                                 item = item,
-                                selected = item.id in selected,
+                                selected = item.uri in selected,
+                                enabled = !transferBusy,
                                 onLoadThumbnail = onLoadDeviceThumbnail,
                                 onClick = {
                                 if (!selectionMode && selected.isEmpty()) {
                                     val entries = deviceMedia.itemSnapshotList.items.map { loaded ->
                                         ViewerMediaEntry(loaded.id.toString(), loaded.mimeType, loaded.uri)
                                     }
-                                    val index = entries.indexOfFirst { it.id == item.id.toString() }
+                                    val index = entries.indexOfFirst { it.uri == item.uri }
                                     if (index >= 0) onOpenViewer(entries, index)
                                 }
-                                else selected = selected.toggle(item)
+                                else selected = if(item.uri in selected)selected-item.uri else selected+item.uri
                                 },
-                                onLongClick = { selectionMode = true; selected = selected.toggle(item) },
+                                onLongClick = { selectionMode = true; selected = if(item.uri in selected)selected-item.uri else selected+item.uri },
                             )
                         }
                     }
                 }
             }
-            if (status.isNotBlank()) Text(
-                status,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        if (status.isNotBlank()) Text(
+            status,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
-
-private fun Map<Long, android.net.Uri>.toggle(item: DeviceMediaItem): Map<Long, android.net.Uri> =
-    if (item.id in this) this - item.id else this + (item.id to item.uri)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -5525,6 +5543,7 @@ internal fun DeviceMediaTile(
     onLoadThumbnail: (DeviceMediaItem, (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    enabled:Boolean=true,
 ) {
     val thumbnailRevision=(androidx.activity.compose.LocalActivity.current as? MainActivity)?.deviceThumbnailRevision ?: 0
     var thumbnail by remember(item.uri,item.takenAtMillis,item.sizeBytes,thumbnailRevision) {
@@ -5536,7 +5555,7 @@ internal fun DeviceMediaTile(
         onDispose { alive=false;thumbnail=null }
     }
     Card(
-        modifier = Modifier.semantics { contentDescription = item.displayName; this.selected = selected }.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select media"),
+        modifier = Modifier.semantics { contentDescription = item.displayName; this.selected = selected }.combinedClickable(enabled=enabled,onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select media"),
         shape = GalleryTokens.ThumbnailShape,
         colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
         border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
@@ -7135,14 +7154,14 @@ internal fun HiddenPolicySettings(timeout:AutoLockTimeout,onTimeoutChanged:(Auto
 
 /** Actual application modal components; extracted without moving their storage/auth callbacks. */
 @Composable
-internal fun DeviceAlbumSelector(albums:List<uk.co.traynor.privategallery.core.gallery.DeviceAlbum>,selectedId:String?,onChoose:(String?)->Unit) {
+internal fun DeviceAlbumSelector(albums:List<uk.co.traynor.privategallery.core.gallery.DeviceAlbum>,selectedId:String?,enabled:Boolean=true,onChoose:(String?)->Unit) {
     var open by remember {mutableStateOf(false)}
     Box {
-        TextButton(onClick={open=true}) {
+        TextButton(onClick={open=true},enabled=enabled) {
             Text("Album: ${albums.firstOrNull {it.id==selectedId}?.name ?: "All media"}")
             Icon(Icons.Default.ArrowDropDown,null)
         }
-        androidx.compose.material3.DropdownMenu(expanded=open,onDismissRequest={open=false}) {
+        androidx.compose.material3.DropdownMenu(expanded=open&&enabled,onDismissRequest={open=false}) {
             androidx.compose.material3.DropdownMenuItem(text={Text("All media")},onClick={open=false;onChoose(null)},
                 leadingIcon={androidx.compose.material3.RadioButton(selectedId==null,null)})
             albums.forEach {album ->
