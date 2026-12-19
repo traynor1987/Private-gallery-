@@ -15,6 +15,14 @@ public final class CompanionReminderPolicy {
         return primarySpace && currentAuthority && snapshotReady && explicitlyRequested && !alreadyOpened && !existingLink;
     }
 
+    /** Reconcile one generic persistent notification; a non-notifying dispatch must never post. */
+    public enum NotificationAction { NONE, CANCEL, POST }
+
+    public static NotificationAction notificationAction(boolean outstanding, boolean permitted, boolean allowPost) {
+        if (!outstanding || !permitted) return NotificationAction.CANCEL;
+        return allowPost ? NotificationAction.POST : NotificationAction.NONE;
+    }
+
     public static boolean futureTime(LocalDate date, LocalTime time, ZoneId zone, Instant now) {
         if (date == null || time == null || zone == null || now == null) return false;
         try {
