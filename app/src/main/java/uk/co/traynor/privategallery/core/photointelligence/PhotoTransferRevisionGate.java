@@ -9,7 +9,7 @@ public final class PhotoTransferRevisionGate {
     public static boolean current(BooleanSupplier liveAuthority, BooleanSupplier exactRevision) {
         try {
             return liveAuthority.getAsBoolean() && exactRevision.getAsBoolean() && liveAuthority.getAsBoolean();
-        } catch (RuntimeException unavailable) {
+        } catch (Exception unavailable) {
             // Provider/permission/expired session errors are copy-only, not move admission.
             return false;
         }

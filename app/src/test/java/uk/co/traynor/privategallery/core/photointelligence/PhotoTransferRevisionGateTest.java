@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class PhotoTransferRevisionGateTest {
     private static void verify(boolean condition){if(!condition)throw new AssertionError("Revision gate contract");}
+    @SuppressWarnings("unchecked") private static <E extends Throwable> boolean checked(Throwable t) throws E { throw (E)t; }
     public static void main(String[] args){
         AtomicBoolean live=new AtomicBoolean(true);
         AtomicInteger reads=new AtomicInteger();
@@ -16,8 +17,9 @@ public final class PhotoTransferRevisionGateTest {
         live.set(true);
         verify(!PhotoTransferRevisionGate.current(live::get,()->false));
         verify(!PhotoTransferRevisionGate.current(live::get,()->{throw new IllegalStateException("Changed");}));
+        verify(!PhotoTransferRevisionGate.current(live::get,()->PhotoTransferRevisionGateTest.<RuntimeException>checked(new java.io.IOException("Changed"))));
         verify(!PhotoTransferRevisionGate.current(live::get,()->{live.set(false);return true;}));
         verify(!PhotoTransferRevisionGate.current(live::get,()->true));
-        System.out.println("8 transfer revision gate assertions passed");
+        System.out.println("9 transfer revision gate assertions passed");
     }
 }
