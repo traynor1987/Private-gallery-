@@ -49,6 +49,18 @@ public final class PhotoReviewLifecyclePolicyTest {
     closer.start();proceed.countDown();worker.join(3000);closer.join(3000);
     check(!worker.isAlive()&&!closer.isAlive()&&visible.get()==0);
     check(!inFlight.publish(()->visible.set(2))&&visible.get()==0);
+    AtomicBoolean idleAuth=new AtomicBoolean(true);
+    AtomicInteger idleClear=new AtomicInteger();
+    var idle=new PhotoReviewLifecyclePolicy(idleAuth::get);
+    idle.scanEnded();
+    check(!idle.retireIfRevoked(idleClear::incrementAndGet)&&idleClear.get()==0);
+    check(idle.active()&&idle.canSelect());
+    idleAuth.set(false);
+    check(idle.retireIfRevoked(idleClear::incrementAndGet)&&idleClear.get()==1);
+    check(!idle.active()&&!idle.canSelect());
+    idleAuth.set(true);
+    check(idle.retireIfRevoked(idleClear::incrementAndGet)&&idleClear.get()==1);
+    check(!idle.publish(()->idleClear.set(9))&&idleClear.get()==1);
     System.out.println(passed+" assertions passed");
   }
 }

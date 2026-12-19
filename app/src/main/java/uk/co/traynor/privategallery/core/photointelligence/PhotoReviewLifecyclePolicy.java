@@ -39,6 +39,14 @@ public final class PhotoReviewLifecyclePolicy {
             return primaryCurrent&&expected.stream().noneMatch(i->i.source()==PhotoReviewPolicy.Source.PRIMARY);
         return true;
     }
+    /** Idle workers periodically check authority only (no private data access).
+     * A revoked session is retired once and never revives with new auth. */
+    public synchronized boolean retireIfRevoked(Runnable clear){
+        if(closed)return true;
+        if(authority.getAsBoolean())return false;
+        close(clear);
+        return true;
+    }
     public synchronized boolean close(Runnable clear){
         boolean first=!closed;closed=true;stop=true;clear.run();return first;
     }
