@@ -14,7 +14,7 @@ import java.util.function.BooleanSupplier;
  * Do not persist this object, scores, or identifiers.
  */
 public final class PhotoReviewPolicy implements AutoCloseable {
-    public enum Source { DEVICE, PRIMARY }
+    public enum Source { DEVICE, PRIMARY, HIDDEN }
     public enum Destination { PRIMARY, HIDDEN }
     public record Item(Source source, String id, String revision) {
         public Item {
@@ -93,6 +93,8 @@ public final class PhotoReviewPolicy implements AutoCloseable {
             throw new IllegalStateException("Primary authentication required");
         List<Item> items = new ArrayList<>(selected.size());
         for (Key key : selected) {
+            if (key.source() == Source.HIDDEN)
+                throw new IllegalArgumentException("Hidden Vault photo review is read-only");
             if (key.source() == Source.PRIMARY && destination == Destination.PRIMARY)
                 throw new IllegalArgumentException("Already in Primary Vault");
             items.add(matches.get(key).item());
