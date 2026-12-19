@@ -5,10 +5,37 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /** Opt-in debug-only synthetic diagnostic. No owner photos or cloud requests. */
 @RunWith(AndroidJUnit4.class)
 public final class AndroidPhotoModelDiagnosticTest {
+    @Test public void exactTokenizerMatchesPinnedReference() throws Exception {
+        var assets=InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets();
+        byte[] verified=PhotoModelAssets.tokenizer(assets.open(PhotoModelAssets.TOKENIZER_ASSET));
+        TinyClipAsciiTokenizer tokenizer;
+        try{tokenizer=AndroidPhotoOnnxEngine.loadTokenizer(verified);}finally{Arrays.fill(verified,(byte)0);}
+        JSONObject reference;
+        try(var input=assets.open("photointelligence/tokenizer-parity.json")){
+            byte[] bytes=input.readNBytes(65537);
+            assertTrue(bytes.length>0&&bytes.length<=65536);
+            reference=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+        }
+        assertEquals(PhotoModelAssets.TOKENIZER_SHA,reference.getString("tokenizer_sha256"));
+        JSONArray cases=reference.getJSONArray("cases");
+        assertEquals(10,cases.length());
+        for(int i=0;i<cases.length();i++){
+            JSONObject row=cases.getJSONObject(i);
+            JSONArray ids=row.getJSONArray("ids"),mask=row.getJSONArray("mask");
+            assertEquals(77,ids.length());assertEquals(77,mask.length());
+            try(var actual=tokenizer.encode(row.getString("query"))){
+                for(int j=0;j<77;j++){assertEquals(ids.getLong(j),actual.ids()[j]);assertEquals(mask.getLong(j),actual.mask()[j]);}
+            }
+        }
+    }
     @Test public void exactAssetCpuInferenceProducesFiniteExpectedOutputs(){
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         try(var engine=AndroidPhotoOnnxEngine.open(context.getAssets())){
