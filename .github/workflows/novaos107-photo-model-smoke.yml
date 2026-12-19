@@ -1,0 +1,72 @@
+name: NovaOS 107 offline model candidate smoke
+on:
+  push:
+    branches: [diagnostic/novaos107-photo-model-smoke-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-photo-model-smoke-once
+  cancel-in-progress: false
+jobs:
+  model-smoke:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-photo-model-smoke-once' &&
+          github.run_attempt == '1' && github.event.before == 'affa81519125fbf4f2b68fc9438485a8c334d311' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify diagnostic-only source
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = affa81519125fbf4f2b68fc9438485a8c334d311
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/novaos107-photo-model-smoke.yml scripts/photointelligence/model_smoke.py)"
+          test -z "$(git status --porcelain)"
+          mkdir -p model-smoke-evidence
+          printf 'source=%s\nrun=%s\nattempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > model-smoke-evidence/provenance.txt
+      - name: Verify model byte-check fixture tests
+        run: python3 scripts/photointelligence/model_qualification_test.py
+      - name: Install diagnostic-only CPU runtime
+        run: |
+          python3 -m venv "$RUNNER_TEMP/photo-model-venv"
+          "$RUNNER_TEMP/photo-model-venv/bin/pip" install --only-binary=:all: numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.1 tokenizers==0.21.2
+          "$RUNNER_TEMP/photo-model-venv/bin/pip" freeze > model-smoke-evidence/python-dependencies.txt
+      - name: Retrieve only public model candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/photo-models"
+          cd "$RUNNER_TEMP/photo-models"
+          base=https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 150 --max-filesize 24281512 "$base/onnx/model_int8.onnx" -o semantic.onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 5000000 "$base/tokenizer.json" -o tokenizer.json
+          # Resolve the exporter revision before fetching; exact binary length/SHA
+          # are independently pinned in the reviewed manifest.
+          repo=https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx
+          revision=$(curl --fail --silent --show-error --proto '=https' --max-time 60 "https://huggingface.co/api/models/kasimtmc/nsfw-image-detection-384-onnx" | python3 -c 'import json,sys,re; s=json.load(sys.stdin)["sha"]; assert re.fullmatch("[a-f0-9]{40}",s); print(s)')
+          printf '%s\n' "$revision" > "$GITHUB_WORKSPACE/model-smoke-evidence/sensitive-export-revision.txt"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 150 --max-filesize 6661897 "$repo/resolve/$revision/nsfw_vit_tiny_384_int8.onnx" -o sensitive.onnx
+      - name: Verify bytes before executing inference
+        run: |
+          python3 scripts/photointelligence/model_qualification.py docs/novaos107/wave-e-model-candidates.json --semantic "$RUNNER_TEMP/photo-models/semantic.onnx" --sensitive "$RUNNER_TEMP/photo-models/sensitive.onnx" > model-smoke-evidence/byte-match.json
+      - name: Inspect and exercise CPU graphs with synthetic tensors
+        run: |
+          "$RUNNER_TEMP/photo-model-venv/bin/python" scripts/photointelligence/model_smoke.py docs/novaos107/wave-e-model-candidates.json "$RUNNER_TEMP/photo-models/semantic.onnx" "$RUNNER_TEMP/photo-models/sensitive.onnx" "$RUNNER_TEMP/photo-models/tokenizer.json" > model-smoke-evidence/smoke.json
+      - name: Retain synthetic metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-photo-model-smoke-attempt-1
+          path: model-smoke-evidence/
+          if-no-files-found: error
+          retention-days: 14
