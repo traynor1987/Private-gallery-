@@ -13,7 +13,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy
  * Never starts a broad Sanctuary session, alters an archive hold, changes DND or affects another profile. */
 internal object GuardianWhatsUpPause {
     private const val ARM_MILLIS = 4L * 60 * 60 * 1000
-    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false) {
+    internal data class Snapshot(val profile: Long, val expires: Long, val active: Boolean, val armedWall: Long, val restrictNovaLaunch: Boolean = false, val quietNovaNotices: Boolean = false) {
         fun blocks(row: GuardianInboxRow, now: Long = SystemClock.elapsedRealtime()): Boolean =
             active && now < expires && AdaptiveGuardianAutomationConsent.isVerifiedMainRow(
                 profile, row.conversation?.app, row.captureAccount, row.conversation?.profile ?: -1L)
@@ -22,6 +22,8 @@ internal object GuardianWhatsUpPause {
             active && restrictNovaLaunch && now < expires &&
                 AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(
                     profile, currentProfile, packageName, resolvedPersonalTarget)
+        fun quietNotice(row: GuardianInboxRow, now: Long = SystemClock.elapsedRealtime()): Boolean =
+            quietNovaNotices && blocks(row, now)
         override fun toString() = "GuardianWhatsUpPause(redacted)"
     }
     private val mutable = MutableStateFlow<Snapshot?>(null)
@@ -53,20 +55,25 @@ internal object GuardianWhatsUpPause {
 
     @Synchronized fun canArm(context: Context): Boolean = hasAccess(context) && adaptiveGuardianMainProfile(context) >= 0L
 
-    @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false): Boolean {
+    @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false,
+        quietNovaNotices: Boolean = false): Boolean {
         if (!ownerConfirmed || !canArm(context) || current(context) != null) return false
         val settings = GuardianAdaptiveSettings.read(context)
         val profile = adaptiveGuardianMainProfile(context)
         val now = SystemClock.elapsedRealtime()
         val armed = AdaptiveGuardianAutomationConsent.arm(
-            if (restrictNovaLaunch) AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH
-            else AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_MAIN_ROWS_ONLY,
+            when {
+                restrictNovaLaunch && quietNovaNotices -> AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_LAUNCH_AND_QUIET_NOVA_NOTICES
+                restrictNovaLaunch -> AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH
+                quietNovaNotices -> AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_QUIET_NOVA_NOTICES
+                else -> AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_MAIN_ROWS_ONLY
+            },
             profile, settings.maximumMinutes.coerceAtMost(60), now, ARM_MILLIS,
             ownerConfirmed, hasAccess(context), true,
         ) ?: return false
         approvedSettings = settings
         grant = armed
-        val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(), restrictNovaLaunch)
+        val snapshot = Snapshot(profile, now + ARM_MILLIS, false, System.currentTimeMillis(), restrictNovaLaunch, quietNovaNotices)
         mutable.value = snapshot
         scheduleExpiry(context, snapshot)
         return true
@@ -102,7 +109,7 @@ internal object GuardianWhatsUpPause {
             if (!AdaptiveGuardianAutomationConsent.validAtCommit(permit, input(), SystemClock.elapsedRealtime(),
                     authorized(), true, true) || !authorized()) return false
             val active = Snapshot(snapshot.profile, SystemClock.elapsedRealtime() + result.minutes() * 60_000L,
-                true, snapshot.armedWall, snapshot.restrictNovaLaunch)
+                true, snapshot.armedWall, snapshot.restrictNovaLaunch, snapshot.quietNovaNotices)
             mutable.value = active
             scheduleExpiry(context, active)
             if (snapshot.restrictNovaLaunch) SanctuaryLauncherPolicy.signalPolicyChange()
@@ -126,6 +133,12 @@ internal object GuardianWhatsUpPause {
     }
 
     fun blocks(context: Context, row: GuardianInboxRow): Boolean = current(context)?.blocks(row) == true
+
+    fun quietNovaNotice(context: Context, row: GuardianInboxRow): Boolean = current(context)?.quietNotice(row) == true
+
+    /** Final Nova-owned notification dispatch boundary. No archive access while this lock is held. */
+    @Synchronized fun <T> withNovaNoticePolicy(context: Context, row: GuardianInboxRow, post: (Boolean) -> T): T =
+        post(quietNovaNotice(context, row))
 
     /** Use only after validating a concrete personal component or personal shortcut target. */
     fun blocksNovaLaunch(context: Context, packageName: String, resolvedPersonalTarget: Boolean): Boolean {

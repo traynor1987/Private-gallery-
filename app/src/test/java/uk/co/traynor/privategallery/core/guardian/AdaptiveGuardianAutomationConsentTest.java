@@ -60,6 +60,16 @@ public final class AdaptiveGuardianAutomationConsentTest {
         require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 43, "com.whatsapp", true));
         require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.whatsapp.w4b", true));
         require(!AdaptiveGuardianAutomationConsent.isVerifiedPersonalNovaTarget(42, 42, "com.android.dialer", true));
+        for (var scope : new AdaptiveGuardianAutomationConsent.Scope[]{
+                AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_AND_QUIET_NOVA_NOTICES,
+                AdaptiveGuardianAutomationConsent.Scope.WHATS_UP_ROWS_LAUNCH_AND_QUIET_NOVA_NOTICES}) {
+            var quiet = AdaptiveGuardianAutomationConsent.arm(scope, 42, 60, ELAPSED, 3000, true, true, true);
+            require(!AdaptiveGuardianAutomationConsent.claim(quiet,
+                row("a", "DUAL_MESSENGER", 43, high, false, false, NOW), ELAPSED+1, true, true, true));
+            require(AdaptiveGuardianAutomationConsent.claim(quiet, valid, ELAPSED+1, true, true, true));
+            AdaptiveGuardianAutomationConsent.revoke(quiet);
+            require(!AdaptiveGuardianAutomationConsent.validAtCommit(quiet, valid, ELAPSED+2, true, true, true));
+        }
         grant=arm();
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, false, true, true));
         require(!AdaptiveGuardianAutomationConsent.claim(grant, valid, ELAPSED+1, true, true, true));

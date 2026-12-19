@@ -31,4 +31,17 @@ class GuardianWhatsUpPauseScopeTest {
         assertFalse(launch.blocksNovaLaunch(42, "com.whatsapp", true, now = 1000))
         assertFalse(launch.copy(active = false).blocksNovaLaunch(42, "com.whatsapp", true, now = 999))
     }
+
+    @Test fun quietNovaNoticeRequiresSeparateOptInAndExactMainRow() {
+        val displayOnly = GuardianWhatsUpPause.Snapshot(42, 1000, true, 0)
+        assertFalse(displayOnly.quietNotice(row(42, "MAIN_WHATSAPP"), 999))
+        val quiet = displayOnly.copy(quietNovaNotices = true)
+        assertTrue(quiet.quietNotice(row(42, "MAIN_WHATSAPP"), 999))
+        assertFalse(quiet.quietNotice(row(43, "DUAL_MESSENGER"), 999))
+        assertFalse(quiet.quietNotice(row(42, null), 999))
+        assertFalse(quiet.quietNotice(row(43, "MAIN_WHATSAPP"), 999))
+        assertFalse(quiet.quietNotice(row(42, "MAIN_WHATSAPP", "com.facebook.orca"), 999))
+        assertFalse(quiet.quietNotice(row(42, "MAIN_WHATSAPP"), 1000))
+        assertFalse(quiet.copy(active = false).quietNotice(row(42, "MAIN_WHATSAPP"), 999))
+    }
 }

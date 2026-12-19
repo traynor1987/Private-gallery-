@@ -165,15 +165,21 @@ internal object GuardianSafeNotifications {
         context.getSystemService(NotificationManager::class.java)?.cancel(ROW_TAG + rowId, ID)
     }
 
-    fun replacementAvailability(context: Context, row: GuardianInboxRow): GuardianAlertDelivery =
-        deliveryChannel(context, row).first
+    fun replacementAvailability(context: Context, row: GuardianInboxRow): GuardianAlertDelivery {
+        // Opting into a quiet channel must never make an originally ineligible replacement admissible.
+        val baseline = deliveryChannel(context, row, quietMain = false).first
+        return if (baseline == GuardianAlertDelivery.READY && GuardianWhatsUpPause.quietNovaNotice(context, row))
+            deliveryChannel(context, row, quietMain = true).first else baseline
+    }
 
     fun replacementActive(context: Context, row: GuardianInboxRow): Boolean =
         context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any {
             it.id == ID && it.tag == ROW_TAG + row.id
         } == true
 
-    private fun deliveryChannel(context: Context, row: GuardianInboxRow): Pair<GuardianAlertDelivery, String?> {
+    private fun deliveryChannel(context: Context, row: GuardianInboxRow,
+        quietMain: Boolean = GuardianWhatsUpPause.quietNovaNotice(context, row),
+    ): Pair<GuardianAlertDelivery, String?> {
         val settings = prefs(context)
         if (!settings.getBoolean("enabled", false)) return GuardianAlertDelivery.ALERTS_OFF to null
         if (!GuardianNotificationListener.hasAccess(context)) return GuardianAlertDelivery.ACCESS_OFF to null
@@ -195,7 +201,7 @@ internal object GuardianSafeNotifications {
             it.name == settings.getString("quiet_rule_${row.noticeKind().name}", null)
         } ?: GuardianQuietRule.HIDE
         if (quiet && quietRule == GuardianQuietRule.HIDE) return GuardianAlertDelivery.QUIET_HOURS to null
-        val silent = !settings.getBoolean("heads_up", true) || quiet && quietRule == GuardianQuietRule.SILENT
+        val silent = quietMain || !settings.getBoolean("heads_up", true) || quiet && quietRule == GuardianQuietRule.SILENT
         val unavailable = GuardianAlertDelivery.CHANNEL_BLOCKED to null
         val manager = context.getSystemService(NotificationManager::class.java) ?: return unavailable
         ensureChannels(manager)
@@ -217,7 +223,7 @@ internal object GuardianSafeNotifications {
         context: Context, store: GuardianCaptureStore, row: GuardianInboxRow, mode: GuardianPresentationMode,
         allowTrustedRoutine: Boolean = false,
     ): String? {
-        if (row.section != GuardianInboxSection.READY || !row.mayShowWhatsUpBody()) return null
+        if (GuardianWhatsUpPause.quietNovaNotice(context, row) || row.section != GuardianInboxSection.READY || !row.mayShowWhatsUpBody()) return null
         val days = GuardianCapture.retention(context)
         val clock = guardianInboxClock(context)
         // Use the same strongest-repost decision and account/profile alias checks as the reader.
@@ -272,11 +278,32 @@ internal object GuardianSafeNotifications {
             whatsUpSupported = service == GuardianAlertService.PHONE_MESSAGES || service == GuardianAlertService.MESSENGER)
     }
 
+    /** Use the existing per-profile authorization and silent channel, not Android device DND.
+     * Final disclosure check and notify occur under the process-only pause lock; no archive reads here. */
+    private fun postWithPauseCheck(context: Context, row: GuardianInboxRow, manager: NotificationManager,
+        tag: String, normal: Notification, route: PendingIntent): Boolean =
+        GuardianWhatsUpPause.withNovaNoticePolicy(context, row) { quiet ->
+            if (quiet) {
+                if (deliveryChannel(context, row, quietMain = false).first != GuardianAlertDelivery.READY)
+                    return@withNovaNoticePolicy false
+                val channel = deliveryChannel(context, row, quietMain = true).second ?: return@withNovaNoticePolicy false
+                val notification = guardianQuietMainNotice(context, channel, route, retention(context), lockScreen(context))
+                // Replace only this row's own Nova notice, never remove another active notification.
+                manager.notify(tag, ID, notification)
+            } else {
+                manager.cancel(TAG, ID)
+                manager.notify(tag, ID, normal)
+            }
+            true
+        }
+
     @Synchronized
     fun post(
         context: Context, row: GuardianInboxRow, allowPreview: Boolean = true,
         mode: GuardianPresentationMode = presentationMode(context),
     ): Boolean {
+        // Retain original admission rules before checking the separately consented quiet channel.
+        if (deliveryChannel(context, row, quietMain = false).first != GuardianAlertDelivery.READY) return false
         val channel = deliveryChannel(context, row).second ?: return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val settings = prefs(context)
@@ -330,9 +357,7 @@ internal object GuardianSafeNotifications {
                 .setColor(0xFF157BD6.toInt())
                 .setContentIntent(route)
                 .build()
-            manager.cancel(TAG, ID)
-            manager.notify(tag, ID, notification)
-            return true
+            return postWithPauseCheck(context, row, manager, tag, notification, route)
         }
         val optedIn = allowPreview && previewsEnabled(context, mode)
         val eligible = source != "Phone Messages" && row.section == GuardianInboxSection.READY &&
@@ -381,12 +406,22 @@ internal object GuardianSafeNotifications {
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_recent_history),
                 "Review later", reviewLater).build())
             .build()
-        manager.cancel(TAG, ID)
-        manager.notify(tag, ID, notification)
-        return true
+        return postWithPauseCheck(context, row, manager, tag, notification, route)
     }
 }
 
+
+/** No sender or body enters this constructor, including the Android public version. */
+internal fun guardianQuietMainNotice(context: Context, channel: String, route: PendingIntent,
+    retention: GuardianAlertRetention, lockScreen: GuardianAlertLockScreen): Notification {
+    fun generic() = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.ic_lock_lock)
+        .setContentTitle("Nova Guardian")
+        .setContentText("Main WhatsApp message captured · review when ready.")
+        .setLocalOnly(true)
+    return generic().applyGuardianAlertPolicy(retention, lockScreen, generic().build())
+        .setOnlyAlertOnce(true).setContentIntent(route).build()
+}
 
 // Android may display the main version of a PRIVATE notification when the owner allows all
 // lock-screen notifications. Sender-only therefore omits the message body at construction.

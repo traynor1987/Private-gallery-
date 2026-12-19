@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class AdaptiveGuardianAutomationConsent {
     private AdaptiveGuardianAutomationConsent() {}
     private static final long MAX_ARM_WINDOW = 4L * 60L * 60L * 1000L;
-    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY, WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH }
+    public enum Scope { MAIN_WHATSAPP_ONLY, ADAPTIVE_SANCTUARY, WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH, WHATS_UP_ROWS_AND_QUIET_NOVA_NOTICES,
+        WHATS_UP_ROWS_LAUNCH_AND_QUIET_NOVA_NOTICES }
     private enum State { ARMED, CLAIMED, RETIRED }
 
     public static final class Grant {
@@ -115,7 +116,8 @@ public final class AdaptiveGuardianAutomationConsent {
         return switch (grant.scope) {
             case MAIN_WHATSAPP_ONLY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP;
-            case WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH -> recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP ||
+            case WHATS_UP_MAIN_ROWS_ONLY, WHATS_UP_ROWS_AND_NOVA_MAIN_LAUNCH,
+                    WHATS_UP_ROWS_AND_QUIET_NOVA_NOTICES, WHATS_UP_ROWS_LAUNCH_AND_QUIET_NOVA_NOTICES -> recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP ||
                     recommendation.scope() == AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;
             case ADAPTIVE_SANCTUARY -> recommendation.scope() ==
                     AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW;

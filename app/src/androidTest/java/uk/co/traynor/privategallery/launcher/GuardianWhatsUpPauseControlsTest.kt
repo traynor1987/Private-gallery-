@@ -17,7 +17,7 @@ class GuardianWhatsUpPauseControlsTest {
         val state = mutableStateOf<GuardianWhatsUpPause.Snapshot?>(null)
         compose.setContent { MaterialTheme {
             GuardianWhatsUpPauseConsent(state.value, true, true, 30, { allowed },
-                { count++; state.value = GuardianWhatsUpPause.Snapshot(42, Long.MAX_VALUE, false, 0); true },
+                { _, _ -> count++; state.value = GuardianWhatsUpPause.Snapshot(42, Long.MAX_VALUE, false, 0); true },
                 { state.value = null })
         } }
         compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
@@ -32,7 +32,7 @@ class GuardianWhatsUpPauseControlsTest {
         val state = mutableStateOf<GuardianWhatsUpPause.Snapshot?>(null)
         compose.setContent { MaterialTheme {
             GuardianWhatsUpPauseConsent(state.value, true, true, 30, { true },
-                { count++; state.value = GuardianWhatsUpPause.Snapshot(42, Long.MAX_VALUE, true, 0); true },
+                { _, _ -> count++; state.value = GuardianWhatsUpPause.Snapshot(42, Long.MAX_VALUE, true, 0); true },
                 { state.value = null })
         } }
         compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
@@ -47,7 +47,7 @@ class GuardianWhatsUpPauseControlsTest {
         val selected = mutableListOf<Boolean>()
         compose.setContent { MaterialTheme {
             GuardianWhatsUpPauseConsent(null, true, true, 30, { true },
-                { choice -> selected.add(choice); true }, {})
+                { choice, quiet -> assertEquals(false, quiet); selected.add(choice); true }, {})
         } }
         compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
         compose.onNodeWithTag("guardian-nova-main-launch-opt-in").assertIsOff()
@@ -57,5 +57,19 @@ class GuardianWhatsUpPauseControlsTest {
         compose.onNodeWithTag("guardian-nova-main-launch-opt-in").performClick().assertIsOn()
         compose.onNodeWithTag("guardian-whats-up-pause-confirm").performClick()
         compose.runOnIdle { assertEquals(listOf(false, true), selected) }
+    }
+
+    @Test fun quietNovaNoticeConsentIsIndependentAndOffByDefault() {
+        val selected = mutableListOf<Pair<Boolean, Boolean>>()
+        compose.setContent { MaterialTheme {
+            GuardianWhatsUpPauseConsent(null, true, true, 30, { true },
+                { launch, quiet -> selected.add(launch to quiet); true }, {})
+        } }
+        compose.onNodeWithTag("guardian-whats-up-pause-arm").performClick()
+        compose.onNodeWithTag("guardian-quiet-nova-notices-opt-in").assertIsOff()
+        compose.onNodeWithTag("guardian-quiet-nova-notices-opt-in").performClick().assertIsOn()
+        compose.onNodeWithTag("guardian-nova-main-launch-opt-in").assertIsOff()
+        compose.onNodeWithTag("guardian-whats-up-pause-confirm").performClick()
+        compose.runOnIdle { assertEquals(listOf(false to true), selected) }
     }
 }
