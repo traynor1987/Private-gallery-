@@ -1,0 +1,3 @@
+app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt
+app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNovaMode.kt
+app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt
