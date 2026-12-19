@@ -1,0 +1,5 @@
+# Wave E F04 — accurate visible camera flash/torch state
+
+Development source only. CameraX reports flash-unit capability for the visible camera. Photo flash is now labeled as a configured ImageCapture setting (not evidence that light fired); video torch follows the current camera's lifecycle-bound TorchState observer, not the requested on/off toggle. Unknown states and outstanding requests disable changes; capture start is guarded while a torch request is pending. The observer and request token are retired on lens/mode/rebind, settings, bind failure and revocation. Torch disable and unbind cleanup are attempted independently. No preview-free flash controls or capture expansion, no change to encrypted storage or audio permission.
+
+Two pure Java tests (10 assertions) passed using local compiler and lightweight JUnit stubs; two synthetic Android Compose fixtures exercise pending/actual/unknown/busy state without hardware. Existing camera authority and capture tests retained. Android compile/instrumentation, hardware torch thermal/availability/flash exposure behavior and Fold layout remain pending. No additional CI or production actions launched.

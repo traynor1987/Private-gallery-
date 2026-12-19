@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -208,23 +209,14 @@ internal fun WhatsUpNativeHistory(
                         }
                     }
                 } else if (detail == null) {
-                    items(smsRows, key = { "sms-${it.id}" }) { text ->
-                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
-                            Text("SMS · ${DateFormat.getDateTimeInstance().format(Date(text.timestampMillis))}")
-                            if (showSenders) text.address?.let { Text(it) }
-                            if (revealedSms == text.id) text.body?.let { Text(it) }
-                            else Text("Hidden message")
-                            TextButton(onClick = {
-                                if (authority()) revealedSms = if (revealedSms == text.id) null else text.id
-                            }) { Text(if (revealedSms == text.id) "Conceal SMS" else "Reveal this SMS") }
-                        }
+                    item {
+                        Text("Latest messages · up to 50 SMS and 50 MMS", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(mmsRows, key = { "mms-${it.key.rowId}" }) { message ->
-                        NovaFeaturePanel(Modifier.fillMaxWidth()) {
-                            Text("MMS · ${DateFormat.getDateTimeInstance().format(Date(message.key.dateSeconds * 1000L))}")
-                            TextButton(onClick = { if (authority()) mmsId = message.key.rowId }) { Text("Review MMS") }
-                        }
-                    }
+                    nativeHistoryTimelineItems(nativeHistoryTimeline(selected, smsRows, mmsRows),
+                        showSenders, revealedSms, authority,
+                        onToggleSms = { id -> revealedSms = if (revealedSms == id) null else id },
+                        onReviewMms = { id -> revealedSms = null; mmsId = id })
                 } else item {
                     val message = mmsDetail
                     NovaFeaturePanel(Modifier.fillMaxWidth()) {
@@ -232,6 +224,77 @@ internal fun WhatsUpNativeHistory(
                         message?.subject?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
                         if (showSenders) message?.participants?.forEach { Text(it) }
                         message?.parts?.forEach { Text(it.text ?: "Attachment · ${it.mimeType}") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Both lists were read with the same selected thread/SIM query scope. No body is fetched
+ * or revealed by sorting; MMS rows continue to open only through the scoped detail adapter. */
+internal sealed interface NativeHistoryTimelineRow {
+    val key: NativeHistoryTimelineKey
+    data class Sms(override val key: NativeHistoryTimelineKey, val record: NativeSmsRecord) : NativeHistoryTimelineRow {
+        override fun toString() = "NativeHistoryTimelineRow.Sms(redacted)"
+    }
+    data class Mms(override val key: NativeHistoryTimelineKey, val record: NativeMmsRecord) : NativeHistoryTimelineRow {
+        override fun toString() = "NativeHistoryTimelineRow.Mms(redacted)"
+    }
+}
+
+internal fun nativeHistoryTimeline(
+    selected: NativeSmsThreadKey,
+    smsRows: List<NativeSmsRecord>,
+    scopedMmsRows: List<NativeMmsRecord>,
+): List<NativeHistoryTimelineRow> {
+    val rows = buildList<NativeHistoryTimelineRow> {
+        smsRows.forEach { row ->
+            if (row.threadId == selected.threadId && row.subscriptionId == selected.subscriptionId) {
+                NativeHistoryTimelineKey.sms(row.id, row.timestampMillis)?.let {
+                    add(NativeHistoryTimelineRow.Sms(it, row))
+                }
+            }
+        }
+        scopedMmsRows.forEach { row ->
+            NativeHistoryTimelineKey.mms(row.key.rowId, row.key.dateSeconds)?.let {
+                add(NativeHistoryTimelineRow.Mms(it, row))
+            }
+        }
+    }
+    // A malformed duplicate provider identity must not be silently substituted for a chosen row.
+    val counts = rows.groupingBy { it.key.stableId }.eachCount()
+    return rows.filter { counts[it.key.stableId] == 1 }.sortedBy { it.key }
+}
+
+internal fun LazyListScope.nativeHistoryTimelineItems(
+    timeline: List<NativeHistoryTimelineRow>,
+    showSenders: Boolean,
+    revealedSms: Long?,
+    canRead: () -> Boolean,
+    onToggleSms: (Long) -> Unit,
+    onReviewMms: (Long) -> Unit,
+) {
+    items(timeline, key = { it.key.stableId }) { row ->
+        NovaFeaturePanel(Modifier.fillMaxWidth().testTag("native-history-${row.key.stableId}")) {
+            val timestamp = DateFormat.getDateTimeInstance().format(Date(row.key.epochMillis))
+            when (row) {
+                is NativeHistoryTimelineRow.Sms -> {
+                    val text = row.record
+                    Text("SMS · $timestamp")
+                    if (canRead() && showSenders) text.address?.let { Text(it) }
+                    if (canRead() && revealedSms == text.id) text.body?.let { Text(it) }
+                    else Text("Hidden message")
+                    TextButton(onClick = { if (canRead()) onToggleSms(text.id) },
+                        enabled = canRead(), modifier = Modifier.testTag("native-history-sms-reveal-${text.id}")) {
+                        Text(if (canRead() && revealedSms == text.id) "Conceal SMS" else "Reveal this SMS")
+                    }
+                }
+                is NativeHistoryTimelineRow.Mms -> {
+                    Text("MMS · $timestamp")
+                    TextButton(onClick = { if (canRead()) onReviewMms(row.record.key.rowId) },
+                        enabled = canRead(), modifier = Modifier.testTag("native-history-mms-review-${row.record.key.rowId}")) {
+                        Text("Review MMS")
                     }
                 }
             }
