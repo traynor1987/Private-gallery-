@@ -56,6 +56,16 @@ internal data class NovaReminderEntry(
     fun afterDispatch(now: Instant, zone: ZoneId): NovaReminderEntry =
         if (isDue(now, zone)) copy(cursor = now, pending = schedule.persistentUntilDone) else this
     val outstanding: Boolean get() = schedule.persistentUntilDone && pending
+
+    companion object {
+        // Recover delivered/overdue persistent tasks after a portable restore or reopen.
+        // Ordinary one-shot reminders retain their previous future-only behavior.
+        fun initial(schedule: NovaReminderSchedule, now: Instant, zone: ZoneId): NovaReminderEntry {
+            val due = schedule.persistentUntilDone &&
+                schedule.date.atTime(schedule.time).atZone(schedule.zone ?: zone).toInstant() <= now
+            return NovaReminderEntry(schedule, now, due)
+        }
+    }
 }
 
 internal fun taskReminderSchedule(task: NovaTask): NovaReminderSchedule? {

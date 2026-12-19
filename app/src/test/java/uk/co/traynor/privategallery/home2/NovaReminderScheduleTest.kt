@@ -42,6 +42,8 @@ class NovaReminderScheduleTest {
             remindAt = LocalTime.NOON, persistentReminder = true)
         val schedule = requireNotNull(taskReminderSchedule(task))
         val initial = NovaReminderEntry(schedule, Instant.parse("2026-12-19T09:00:00Z"))
+        assertFalse(NovaReminderEntry.initial(schedule, Instant.parse("2026-12-19T09:00:00Z"), utc).outstanding)
+        assertTrue(NovaReminderEntry.initial(schedule, Instant.parse("2026-12-21T09:00:00Z"), utc).outstanding)
         assertFalse(initial.afterDispatch(Instant.parse("2026-12-20T11:59:59Z"), utc).outstanding)
         val delivered = initial.afterDispatch(Instant.parse("2026-12-20T12:00:00Z"), utc)
         assertTrue(delivered.outstanding)

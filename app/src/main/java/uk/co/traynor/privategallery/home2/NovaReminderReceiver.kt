@@ -60,8 +60,9 @@ internal object NovaReminders {
             val merged = records.filterKeys { !it.startsWith(prefix) }.toMutableMap()
             val now = Instant.now()
             for ((id, schedule) in schedules) {
+                require(!schedule.persistentUntilDone || app == NovaCoreApp.TASKS)
                 val key = prefix + id
-                merged[key] = records[key]?.takeIf { it.schedule == schedule } ?: NovaReminderEntry(schedule, now)
+                merged[key] = records[key]?.takeIf { it.schedule == schedule } ?: NovaReminderEntry.initial(schedule, now, ZoneId.systemDefault())
             }
             space.commitAuthorizedWrite {
                 if (records != merged) write(context, merged)
