@@ -333,10 +333,11 @@ class MainActivity : FragmentActivity() {
         var status by mutableStateOf("")
         var epoch by mutableStateOf(0)
         var resumePending by mutableStateOf(false)
+        // Explicit user entry/return only; navigating into a gallery cannot surface an old receipt.
+        var presentationRequested by mutableStateOf(false)
         var fallback by mutableStateOf(false)
         var editors by mutableStateOf<List<uk.co.traynor.privategallery.core.media.ExternalEditorIntents.EditorTarget>>(emptyList())
     }
-    private val dismissedExternalReceipts=mutableSetOf<String>()
     private fun externalRecoveryStore(hidden:Boolean)=uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore(noBackupFilesDir,if(hidden)"hidden" else "primary")
     private fun <T> externalRecoveryKey(hidden:uk.co.traynor.privategallery.core.hidden.HiddenSession?, block:(ByteArray)->T):T {
         return if(hidden!=null){check(retained.hidden.selected&&retained.hidden.session===hidden);hidden.beginOperation().use {op ->check(hidden.isCurrent(op));block(op.key()).also {check(hidden.isCurrent(op))}}}
@@ -353,12 +354,27 @@ class MainActivity : FragmentActivity() {
             (!hidden||retained.hidden.visible) && route in setOf(Route.GALLERY,Route.VAULT,Route.FAVOURITE)
     }
     private fun recoverExternalReceipt() = recoverExternalReceiptFor(null)
+
+    /** A scoped gallery menu may recover an acknowledged editing handoff, never an implicit prompt. */
+    internal fun canOpenExternalEditRecovery(hiddenVault:Boolean):Boolean {
+        if(hideContent||!activityResumed||!externalEditingContext()||retained.hidden.selected!=hiddenVault)return false
+        return if(hiddenVault)retained.hidden.session.isUnlocked else session.isUnlocked&&sessionKey!=null
+    }
+    internal fun openExternalEditRecovery(hiddenVault:Boolean):Boolean {
+        if(!canOpenExternalEditRecovery(hiddenVault))return false
+        val old=externalTicket
+        if(old!=null) {
+            if((old.hidden!=null)!=hiddenVault)return false
+            openExternalEdit(old.original,old.hidden)
+        } else recoverExternalReceipt()
+        return externalTicket?.let {externalCurrent(it)&&it.presentationRequested}==true
+    }
     private fun recoverExternalReceiptFor(original:String?) {
         if(externalTicket!=null||hideContent||!activityResumed||!externalEditingContext())return
         val hidden=if(retained.hidden.selected)retained.hidden.session else null
         if(hidden!=null&&!hidden.isUnlocked || hidden==null&&(!session.isUnlocked||sessionKey==null))return
         val store=externalRecoveryStore(hidden!=null)
-        val found=store.ids().asSequence().filter {original!=null || it !in dismissedExternalReceipts}.mapNotNull {id ->
+        val found=store.ids().asSequence().mapNotNull {id ->
             runCatching {externalRecoveryKey(hidden) {store.read(id,it)}}.getOrNull()?.takeIf {original==null||it.original==original}?.let {id to it}
         }.firstOrNull() ?: return
         val (id,r)=found
@@ -381,7 +397,7 @@ class MainActivity : FragmentActivity() {
             ticket.status=if(completion!=null)"Recovered verified encrypted edit. Original ${if(completion.second)"is in Recently Deleted" else "is retained"}. No additional import or replacement was performed. Public copies still need cleanup."
                 else "Recovered editing receipt. Select the edited photo again to import. Public copies may remain, including editor caches and cloud copies."
         }.onFailure {ticket.status="Recovery receipt retained. Encrypted import verification is unavailable; inspect this vault before retrying. Known public copies still need cleanup."}
-        dismissedExternalReceipts.remove(id);externalTicket=ticket
+        ticket.presentationRequested=true;externalTicket=ticket
     }
     private var externalEditorOwner:ExternalTicket?=null
     private var externalPickerOwner:ExternalTicket?=null
@@ -429,7 +445,7 @@ class MainActivity : FragmentActivity() {
         if(old!=null && (old.original!=id||old.hidden!==hidden))clearExternalEdit()
         if(externalTicket==null)recoverExternalReceiptFor(id)
         val ticket=externalTicket ?: ExternalTicket(id,hidden)
-        ticket.epoch=previewConcealmentEpoch
+        ticket.epoch=previewConcealmentEpoch;ticket.presentationRequested=true
         externalTicket=ticket
         if(!externalCurrent(ticket))externalTicket=null
     }
@@ -439,11 +455,10 @@ class MainActivity : FragmentActivity() {
         val originUnlocked=if(ticket.hidden!=null)retained.hidden.selected&&retained.hidden.session===ticket.hidden&&ticket.hidden.isUnlocked
             else !retained.hidden.selected&&session.isUnlocked&&sessionKey!=null
         if(!originUnlocked)return false
-        ticket.epoch=previewConcealmentEpoch;ticket.resumePending=false;runCatching {persistExternalReceipt(ticket)};return true
+        ticket.epoch=previewConcealmentEpoch;ticket.resumePending=false;ticket.presentationRequested=true;runCatching {persistExternalReceipt(ticket)};return true
     }
     private fun clearExternalEdit() {
         val ticket=externalTicket ?: return
-        dismissedExternalReceipts.add(ticket.recoveryId)
         externalTicket=null
         ticket.file?.let {file ->runCatching {val uri=androidx.core.content.FileProvider.getUriForFile(this,"$packageName.fileprovider",file);revokeUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);file.delete()}}
         ticket.file=null
@@ -611,17 +626,20 @@ class MainActivity : FragmentActivity() {
         if(uris.isEmpty())ticket.status="No public URI is known. Check Samsung Gallery for copies it created; caches/cloud copies cannot be inspected here."
     }
     @Composable private fun ExternalEditingHost() {
-        val recoveryUnlocked=if(retained.hidden.selected)retained.hidden.session.isUnlocked else session.isUnlocked&&sessionKey!=null
         val mediaContext=externalEditingContext()
-        LaunchedEffect(activityResumed,hideContent,recoveryUnlocked,retained.hidden.selected,previewConcealmentEpoch,mediaContext) {if(recoveryUnlocked&&mediaContext)recoverExternalReceipt()}
-        if(!mediaContext)return
+        if(!mediaContext) {
+            // Keep the durable receipt and existing handoff lease, but never reopen the dialog merely
+            // because the owner later browses media. An actual external Activity return is distinct.
+            SideEffect {externalTicket?.takeUnless {it.resumePending}?.presentationRequested=false}
+            return
+        }
         val ticket=externalTicket ?: return
         // A fresh authenticated return may reopen the UI, never an old operation or another vault.
         if(ticket.resumePending&&activityResumed&&!hideContent) {
             val unlocked=if(ticket.hidden!=null)retained.hidden.selected&&retained.hidden.session===ticket.hidden&&ticket.hidden.isUnlocked else !retained.hidden.selected&&session.isUnlocked&&sessionKey!=null
             LaunchedEffect(ticket,unlocked,previewConcealmentEpoch){if(unlocked)resumeExternalPresentation(ticket)}
         }
-        if(!externalCurrent(ticket))return
+        if(!ticket.presentationRequested||!externalCurrent(ticket))return
         uk.co.traynor.privategallery.ui.ExternalEditingDialog(if(ticket.hidden==null)"Primary Space" else "Hidden Space",ticket.file!=null,ticket.result,ticket.saved,ticket.status,ticket.exportDestination!=null,
             prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={externalExportOwner=ticket;externalExportPicker.launch("edited-copy.png")},writeExport={writeExternalExport(ticket)},
             pick={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);externalPickerOwner=ticket;ticket.resumePending=true;externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
@@ -4058,12 +4076,57 @@ class MainActivity : FragmentActivity() {
     private fun moveSelected(uris: List<Uri>, onComplete: (String) -> Unit) =
         transferDeviceMedia(uris, true, { _, _ -> }, onComplete)
 
+    @Composable internal fun PhotoIntelligenceEntry(){
+        if(!retained.hidden.selected || retained.primaryGallery || !retained.hidden.authenticated ||
+            !retained.hidden.session.isUnlocked || hideContent || !activityResumed || route!=Route.GALLERY)return
+        // Only expose when the explicit model packaging stage supplied the files.
+        // Exact bytes and hashes are checked again before opening native inference.
+        val provisioned=remember {
+            runCatching { assets.list("photointelligence")?.toSet()?.containsAll(
+                setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json"))==true }.getOrDefault(false)
+        }
+        if(!provisioned)return
+        var review by remember { mutableStateOf<(() -> Boolean)?>(null) }
+        TextButton(onClick={
+            val hidden=retained.hidden.session
+            val auth=hidden.authentication()
+            val generation=phoneTransferGeneration
+            val captured={
+                phoneTransferGeneration==generation && route==Route.GALLERY && activityResumed &&
+                    !hideGate && retained.hidden.selected && !retained.primaryGallery &&
+                    !retained.hidden.visible && retained.hidden.authenticated &&
+                    retained.hidden.session===hidden && hidden.isAuthenticationCurrent(auth)
+            }
+            if(captured())review=captured
+        }){Text("Offline Photo Intelligence")}
+        review?.let { current->
+            uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceReviewHost(
+                authorityCurrent=current,
+                onTransfer={uris,revision,progress,done->
+                    if(!current())done("Photo review expired. Originals retained.")
+                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision)
+                },onClose={review=null})
+        }
+    }
     internal fun transferDeviceMedia(
         uris: List<Uri>,
         move: Boolean,
         onProgress: (Int, Int) -> Unit,
         onComplete: (String) -> Unit,
+    ) = transferDeviceMediaChecked(uris,move,onProgress,onComplete,null,null)
+
+    private fun transferDeviceMediaChecked(
+        uris: List<Uri>,
+        move: Boolean,
+        onProgress: (Int, Int) -> Unit,
+        onComplete: (String) -> Unit,
+        reviewAuthority: (() -> Boolean)?,
+        sourceCurrent: ((Uri) -> Boolean)?,
     ) {
+        if(sourceCurrent!=null && (reviewAuthority?.invoke()!=true || !retained.hidden.selected ||
+            !retained.hidden.authenticated || retained.primaryGallery || !move)){
+            onComplete("Photo review unavailable. Originals retained.");return
+        }
         if (hideContent || phoneMoveBusy || route != Route.GALLERY ||
             (retained.hidden.selected && (!retained.hidden.authenticated || retained.primaryGallery))) {
             onComplete("Gallery transfer unavailable or already in progress.")
@@ -4077,24 +4140,38 @@ class MainActivity : FragmentActivity() {
         val operation = if (hiddenSelected) runCatching { hidden.beginOperation() }.getOrNull() else null
         if (hiddenSelected && operation == null) { onComplete("Unlock Hidden first. Originals retained."); return }
         val key = if(hiddenSelected)null else checkNotNull(owner).copyOf()
-        val current = { phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
+        val current = { (reviewAuthority?.invoke()!=false) && phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
             route==Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery) && !retained.hidden.visible && retained.hidden.selected == hiddenSelected && (!hiddenSelected || hidden.isCurrent(operation)) }
         phoneMoveBusy = true
         lifecycleScope.launch(Dispatchers.IO) {
             val sources = mutableListOf<Uri>()
             var verified = 0
             try {
-                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {check(current());commit()}}, authorized=current)
+                var guardedUri:Uri?=null
+                fun sourceApproved(uri:Uri)=sourceCurrent?.invoke(uri)!=false
+                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {
+                    check(current())
+                    guardedUri?.let {check(sourceApproved(it))}
+                    commit()
+                }}, authorized=current)
                 val selected = uris.distinct()
                 for ((index, uri) in selected.withIndex()) {
                     if (!current()) break
                     try {
+                        guardedUri=if(sourceCurrent!=null)uri else null
+                        check(sourceApproved(uri))
                         val item=transfer.copy(uri)
                         verified++
-                        if (move) transfer.deletionSource(uri,item)?.let { sources += it }
+                        if (move && sourceApproved(uri)) transfer.deletionSource(uri,item)?.let { deletion->
+                            if(sourceApproved(deletion))sources+=deletion
+                        }
                     } catch (_: Exception) { /* A failed item never authorizes source deletion. */ }
+                    finally{guardedUri=null}
                     runOnUiThread { if (current()) onProgress(index + 1, selected.size) }
                 }
+                // The same reviewed revision must still exist immediately before Android's
+                // native delete request. A changed item stays copy-only.
+                if(sourceCurrent!=null)sources.removeAll { !runCatching{sourceApproved(it)}.getOrDefault(false) }
                 withContext(Dispatchers.Main) {
                     if (current() && sources.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         try {
@@ -4831,6 +4908,7 @@ private fun PrivateGalleryApp(
         } else when (route) {
             Route.GALLERY -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 if((!hiddenState.selected || !primaryGallerySelected) && phoneMoveStatus.isNotBlank()) Text(phoneMoveStatus,Modifier.padding(12.dp))
+                if(hiddenState.selected&&!primaryGallerySelected)metadataActivity?.PhotoIntelligenceEntry()
                 if (hiddenState.selected && !LocalWorkspaceNavigation.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     FilterChip(selected = !primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(false) }, label = { Text("Phone Gallery") })
                     FilterChip(selected = primaryGallerySelected, onClick = { viewerRequest = null; onGallerySourceSelected(true) }, label = { Text("Primary Space") })
@@ -6395,6 +6473,13 @@ internal fun VaultHome(
             SheetSection("Add and organise")
             SheetAction("Evidence Locker", Icons.Default.Folder) {menuOpen=false;(onOpenEvidence ?: {cameraActivity?.openEvidenceLocker()}).invoke()}
             SheetAction("Camera", Icons.Default.PhotoCamera) { menuOpen = false; cameraAction() }
+            val hiddenRecovery=editingVaultLabel=="Hidden Space"
+            if(cameraActivity?.canOpenExternalEditRecovery(hiddenRecovery)==true) {
+                SheetAction("Recover external edit",Icons.Default.Restore) {
+                    menuOpen=false
+                    if(!cameraActivity.openExternalEditRecovery(hiddenRecovery))status="No pending external edit in this vault."
+                }
+            }
             onReturnToPrimary?.let { action -> SheetAction("Return to Primary Space", Icons.Default.Lock) { menuOpen = false; action() } }
             onCopyFromPrimary?.let { action -> SheetAction("Copy from Primary Space", Icons.Default.PhotoLibrary) { menuOpen = false; action() } }
             importLabel?.let { label -> SheetAction(label, Icons.Default.AddPhotoAlternate) { menuOpen = false; requestImport() } }

@@ -91,6 +91,8 @@ internal fun LauncherSettings(
     lensZoom: Float = 2f,
     onLensZoom: ((Float) -> Unit)? = null,
     armLens: (() -> Unit)? = null,
+    lensHomeShortcut: Boolean? = null,
+    onLensHomeShortcut: (Boolean) -> Unit = {},
     companionEnabled: Boolean? = null,
     companionAvailable: Boolean = false,
     onCompanionEnabled: (Boolean) -> Unit = {},
@@ -260,6 +262,18 @@ internal fun LauncherSettings(
                             HorizontalDivider(Modifier.padding(vertical = 12.dp))
                             Text("Nova Lens", style = MaterialTheme.typography.titleMedium)
                             NovaLensZoomSetting(lensZoom, onZoom)
+                            lensHomeShortcut?.let { enabled ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("nova-lens-home-available")
+                                    .toggleable(value = enabled, enabled = enabled || armLens != null,
+                                        role = Role.Switch, onValueChange = onLensHomeShortcut),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Keep Lens shortcut on Home", Modifier.weight(1f))
+                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || armLens != null)
+                                }
+                                Text("Hold Lens for five seconds to pause Home controls and magnify repeatedly. Hold Lens off or use Android Back to exit. Not available in other apps or on protected screens.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             if (armLens == null) {
                                 Text("Available on unprotected Home when screen capture is allowed.",
                                     style = MaterialTheme.typography.bodySmall)

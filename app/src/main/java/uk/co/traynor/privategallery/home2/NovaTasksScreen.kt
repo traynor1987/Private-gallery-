@@ -85,7 +85,7 @@ internal fun NovaTasksScreen(
             if (CompanionReminderPolicy.mayOpenDraft(space.spaceId == "primary", space.current(), true,
                     initialReminderDraft, navigation.companionReminderOpened, openTaskId != null || editor != null)) {
                 navigation.companionReminderOpened = true
-                editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), ""), LocalDate.now().toString(), reminderOnly = true)
+                editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), "", persistentReminder = true), LocalDate.now().toString(), reminderOnly = true)
             }
             status = when {
                 openTaskId != null && requested == null -> "The linked task is unavailable."
@@ -271,7 +271,19 @@ internal fun NovaTasksScreen(
                     isError = invalidReminder, singleLine = true, enabled = !loading)
                 if (reminder != null) {
                     if (hidden) Text("Due reminders appear in Hidden Space.")
-                    else NovaReminderPermission(space, !loading)
+                    else {
+                        NovaReminderPermission(space, !loading)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(task.persistentReminder, onCheckedChange = { checked ->
+                                editor = current.copy(task = task.copy(persistentReminder = checked))
+                            }, enabled = !loading)
+                            Column {
+                                Text("Keep reminder until completed")
+                                Text("Notification contains no task details. Android may allow dismissal.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
                 OutlinedTextField(task.tags, { editor = current.copy(task = task.copy(tags = it.take(200))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Tags") }, singleLine = true, enabled = !loading)
@@ -335,6 +347,7 @@ internal fun NovaTasksScreen(
                             return@Button
                         }
                         val updated = task.copy(title = task.title.trim(), project = task.project.trim(), due = due, remindAt = reminder,
+                            persistentReminder = !hidden && due != null && reminder != null && task.persistentReminder,
                             subtasks = task.subtasks.map { it.copy(title = it.title.trim()) },
                             repeatDay = if (due == task.due) task.repeatDay else due?.dayOfMonth)
                         val tasks = if (savedTasks.any { it.id == task.id }) {

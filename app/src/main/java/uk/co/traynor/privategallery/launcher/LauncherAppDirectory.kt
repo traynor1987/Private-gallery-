@@ -219,8 +219,20 @@ internal class LauncherAppDirectory(private val context: Context) {
     private fun mainIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 }
 
-private object LauncherIcons {
+internal object LauncherIcons {
     private val cache = LruCache<Triple<String, Long, Int>, ImageBitmap>(96)
+
+    /** Memory-only seed for already admitted personal artwork with a known revision.
+     * The exact existing cache key is reused; no system/profile lookup or launch authority.
+     */
+    fun peekPersonal(app: LauncherApp, densityDpi: Int): ImageBitmap? {
+        if (app.profile != null || app.iconRevision <= 0L || densityDpi <= 0 ||
+            '#' in app.component || app.packageName.startsWith("nova:")) return null
+        val identity = LauncherAppIdentity.parse(app.component) ?: return null
+        if (identity.profileSerial != null ||
+            identity.flattenedComponent.substringBefore('/') != app.packageName) return null
+        return cache.get(Triple(app.component, app.iconRevision, densityDpi))
+    }
 
     fun get(context: Context, app: LauncherApp, densityDpi: Int): ImageBitmap? {
         val key = Triple(app.component, app.iconRevision, densityDpi)
@@ -241,6 +253,23 @@ private object LauncherIcons {
             renderLauncherArtwork(icon, size).asImageBitmap().also { cache.put(key, it) }
         }.getOrNull()
     }
+}
+
+/** Artwork state only; the catalogue and launch/visibility checks remain upstream.
+ * The loader seam allows a deterministic first-composition test without racing Android IO.
+ */
+@Composable
+internal fun rememberLauncherAppArtwork(
+    context: Context,
+    app: LauncherApp,
+    densityDpi: Int,
+    load: suspend () -> ImageBitmap? = { LauncherIcons.get(context, app, densityDpi) },
+): ImageBitmap? = key(app.component, app.iconRevision, densityDpi) {
+    val initial = remember { LauncherIcons.peekPersonal(app, densityDpi) }
+    val image by produceState<ImageBitmap?>(initial) {
+        value = withContext(Dispatchers.IO) { load() }
+    }
+    image
 }
 
 /** Adaptive drawables apply Android's mask. Legacy drawables keep their intrinsic proportions. */
@@ -305,11 +334,7 @@ internal fun LauncherAppIcon(app: LauncherApp, modifier: Modifier = Modifier) {
         return
     }
     val densityDpi = LocalConfiguration.current.densityDpi
-    val image by key(app.component, app.iconRevision, densityDpi) {
-        produceState<ImageBitmap?>(null) {
-            value = withContext(Dispatchers.IO) { LauncherIcons.get(context, app, densityDpi) }
-        }
-    }
+    val image = rememberLauncherAppArtwork(context, app, densityDpi)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val artworkSize = minOf(maxWidth, maxHeight)
         val icon = image

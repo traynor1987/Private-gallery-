@@ -241,8 +241,14 @@ private fun LauncherRuntime(
     var systemPage by rememberSaveable(homeGeneration) { mutableStateOf<NovaSystemId?>(null) }
     val lensAllowed = novaLensAllowed()
     var lensArmed by remember(homeGeneration) { mutableStateOf(false) }
+    var lensRepeat by remember(homeGeneration) { mutableStateOf(false) }
+    var lensRepeatWide by remember(homeGeneration) { mutableStateOf<Boolean?>(null) }
+    fun retireLens() { lensArmed = false; lensRepeat = false; lensRepeatWide = null }
     val lensPreferences = remember(guardianContext) {
         guardianContext.getSharedPreferences("nova-lens", android.content.Context.MODE_PRIVATE)
+    }
+    var lensHomeShortcut by remember(lensPreferences) {
+        mutableStateOf(runCatching { lensPreferences.getBoolean("home-shortcut", false) }.getOrDefault(false))
     }
     var lensZoom by remember(lensPreferences) {
         mutableFloatStateOf(lensPreferences.getFloat("zoom", 2f).coerceIn(novaLensZoomRange))
@@ -441,6 +447,7 @@ private fun LauncherRuntime(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= LauncherExpandedWidth.dp
         if (showSystems && novaSystems != null && environment != LauncherEnvironment.NORMAL) {
+            LaunchedEffect(environment) { retireLens() }
             val host = NovaSystemHost(state, apps, decisions, actions, wide, availableSystems,
                 ::closeSystems, ::openSystems, novaSystems)
             fun exitMode() {
@@ -481,10 +488,12 @@ private fun LauncherRuntime(
             if (isInner) innerLibrary = null else coverLibrary = null
             systemPage = null
             showHome()
+            lensRepeat = false
+            lensRepeatWide = null
             lensArmed = true
         }
         LaunchedEffect(canArmLens, homeVisible) {
-            if (!canArmLens || !homeVisible) lensArmed = false
+            if (!canArmLens || !homeVisible) retireLens()
         }
         val reportHomeVisibility by rememberUpdatedState(onHomeSurfaceVisible)
         DisposableEffect(homeVisible) {
@@ -559,6 +568,16 @@ private fun LauncherRuntime(
                 item.visibleOnHome({ canDisplay(it) }, smartState?.showHomeRecents != false, smartState?.showSuggestions != false)
             }
         val activeDrag = gestures.drag
+        fun repeatLensEligible() = lensHomeShortcut && canArmLens && homeVisible && companionResumed &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            companionPagerGate?.invoke() == true && folder == null && homeFolder == null &&
+            gestures.menu == null && gestures.drag == null && editingFolder == null && categoryEditor == null && updateWelcome == null
+        fun repeatLensLiveEligible() = repeatLensEligible() &&
+            runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false)
+        val repeatLensAllowed = repeatLensEligible()
+        LaunchedEffect(repeatLensAllowed, wide) {
+            if (lensRepeat && (!repeatLensAllowed || lensRepeatWide != wide)) retireLens()
+        }
         fun companionUnlocked() = runCatching {
             val keyguard = guardianContext.getSystemService(android.app.KeyguardManager::class.java)
             keyguard != null && !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked
@@ -699,6 +718,15 @@ private fun LauncherRuntime(
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
                         onCompanionPagerGate = { companionPagerGate = it },
+                        showLensHold = repeatLensAllowed && !lensArmed,
+                        onLensHold = {
+                            if (!lensArmed && repeatLensLiveEligible()) {
+                                lensRepeatWide = wide
+                                lensRepeat = true
+                                lensArmed = true
+                            }
+                        },
+                        lensHoldAllowed = { !lensArmed && repeatLensLiveEligible() },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
                                 // The adjacent page has no shortcuts, launch authority or private data to load.
@@ -858,6 +886,15 @@ private fun LauncherRuntime(
                             lensPreferences.edit().putFloat("zoom", it).apply()
                         },
                         armLens = if (canArmLens) ::armLens else null,
+                        lensHomeShortcut = lensHomeShortcut,
+                        onLensHomeShortcut = { selected ->
+                            if ((!selected || canArmLens) && runCatching {
+                                    lensPreferences.edit().putBoolean("home-shortcut", selected).commit()
+                                }.getOrDefault(false)) {
+                                lensHomeShortcut = selected
+                                if (!selected) retireLens()
+                            }
+                        },
                         companionEnabled = companionEnabled.takeIf { intelligence != null && novaSystems != null },
                         companionAvailable = !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed(),
                         onCompanionEnabled = { enabled ->
@@ -1014,8 +1051,11 @@ private fun LauncherRuntime(
                     )
                 }
             }
-            if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {
-                NovaLensOverlay(lensZoom, onDismiss = { lensArmed = false })
+            if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null &&
+                (!lensRepeat || (repeatLensAllowed && lensRepeatWide == wide))) {
+                NovaLensOverlay(lensZoom, onDismiss = ::retireLens, repeatMode = lensRepeat,
+                    stillEligible = { lensArmed && canArmLens && homeVisible &&
+                        (!lensRepeat || (repeatLensLiveEligible() && lensRepeatWide == wide)) })
             }
             if (surface == LauncherSurface.HOME && activeDrag != null &&
                 (activeDrag.origin.item as? LauncherItem.App)?.let { canDisplay(it.component) } != false
@@ -1069,6 +1109,9 @@ internal fun LauncherHome(
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
     onControlCentre: (() -> Unit)? = null,
     onCompanionPagerGate: ((() -> Boolean)?) -> Unit = {},
+    showLensHold: Boolean = false,
+    onLensHold: () -> Unit = {},
+    lensHoldAllowed: () -> Boolean = { false },
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -1417,6 +1460,11 @@ internal fun LauncherHome(
                             Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Apps")
+                        }
+                        if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                            pager.currentPage in firstHome until libraryIndex) {
+                            NovaLensHoldControl(exiting = false, allowed = lensHoldAllowed, onToggle = onLensHold,
+                                modifier = Modifier.align(Alignment.CenterEnd))
                         }
                     }
                 }

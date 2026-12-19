@@ -1,0 +1,179 @@
+package uk.co.traynor.privategallery.core.photointelligence
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import java.util.Locale
+
+/** Snapshot from the authenticated foreground session only, never persisted or saved. */
+internal data class PhotoIntelligenceReviewState(
+    val matches: List<PhotoReviewPolicy.Match>,
+    val selected: Set<PhotoReviewPolicy.Item>,
+    val scanned: Int,
+    val skipped: Int,
+    val scanEnded: Boolean,
+    val allSourcesExhausted: Boolean,
+    val fullPermission: Boolean,
+    val stoppedEarly: Boolean,
+)
+
+/**
+ * Protected review presentation candidate; no entry point until real session wiring
+ * and release acceptance. The host alone owns the selection, preview, generation
+ * authority and verified copy-before-delete dispatcher. Callbacks never authorize
+ * a move on their own. Do not present this in Primary Space.
+ */
+@Composable
+internal fun PhotoIntelligenceReviewDialog(
+    sessionGeneration: Long,
+    authorityCurrent: Boolean,
+    primaryCurrent: Boolean,
+    state: PhotoIntelligenceReviewState,
+    onSelection: (List<PhotoReviewPolicy.Item>, Boolean) -> Unit,
+    onProtectedPreview: (PhotoReviewPolicy.Item) -> Unit,
+    onStopScan: () -> Unit,
+    onConfirmMove: (PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>) -> Unit,
+    onClose: () -> Unit,
+    transferBusy:Boolean=false,
+    transferStatus:String="",
+) {
+    val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
+    if(!authorityCurrent || primaryRequired&&!primaryCurrent){
+        LaunchedEffect(sessionGeneration) { onClose() }
+        return
+    }
+    var category by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
+    var confirmation by remember(sessionGeneration){mutableStateOf<Pair<PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>>?>(null)}
+    val visible=remember(state.matches,category){
+        PhotoReviewDisplayPolicy.visible(state.matches,category,0.65,-1.0)
+    }
+    val selected=state.selected
+    val count=selected.size
+    val canMove=!transferBusy&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
+    val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
+    val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
+        state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
+    // A change in selection or destination authority invalidates pending confirmation.
+    LaunchedEffect(count,selected,canMove,canChoosePrimary){
+        val pending=confirmation
+        if(pending!=null && (!canMove || pending.second!=selected || pending.first==PhotoReviewPolicy.Destination.PRIMARY&&!canChoosePrimary))confirmation=null
+    }
+    Dialog(onDismissRequest=onClose,
+        properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+        BindPhotoPanicWindow()
+        Surface(modifier=Modifier.fillMaxWidth().padding(14.dp),
+            shape=MaterialTheme.shapes.large,tonalElevation=4.dp){
+            Column(modifier=Modifier.verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Photo Intelligence",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+                    TextButton(onClick=onClose){Text("Close")}
+                }
+                Text("Offline review · your photos stay on this device")
+                if(transferStatus.isNotBlank())Text(transferStatus)
+                Text("Scanned ${state.scanned} · skipped ${state.skipped} · selected $count",
+                    style=MaterialTheme.typography.bodyMedium)
+                when(status){
+                    PhotoReviewDisplayPolicy.ScanStatus.SCANNING->{
+                        LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+                        TextButton(onClick=onStopScan){Text("Stop scanning")}
+                    }
+                    PhotoReviewDisplayPolicy.ScanStatus.PARTIAL->Text(
+                        "Partial review. Some photos were not scanned.",color=MaterialTheme.colorScheme.error)
+                    PhotoReviewDisplayPolicy.ScanStatus.COMPLETE->Text("Available photos scanned")
+                }
+                Text("Suggestions may be wrong. Preview and select photos before moving.",
+                    style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    FilterChip(selected=category==PhotoReviewDisplayPolicy.Category.SENSITIVE,
+                        onClick={category=PhotoReviewDisplayPolicy.Category.SENSITIVE},label={Text("Sensitive")})
+                    FilterChip(selected=category==PhotoReviewDisplayPolicy.Category.SEMANTIC,
+                        onClick={category=PhotoReviewDisplayPolicy.Category.SEMANTIC},label={Text("Search matches")})
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    FilterChip(selected=category==PhotoReviewDisplayPolicy.Category.ALL,
+                        onClick={category=PhotoReviewDisplayPolicy.Category.ALL},label={Text("All photos")})
+                    Spacer(Modifier.weight(1f))
+                    Text("${visible.size} shown")
+                }
+                if(category==PhotoReviewDisplayPolicy.Category.SENSITIVE)Text(
+                    "Suggested sensitive score ≥ 0.65. This is not proof of nudity.",
+                    style=MaterialTheme.typography.bodySmall)
+                if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)Text(
+                    "Ranked by search similarity, not identity or certainty.",
+                    style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.isNotEmpty(),
+                        onClick={onSelection(visible.map{it.item()},true)}){Text("Select shown")}
+                    TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&selected.isNotEmpty(),
+                        onClick={onSelection(selected.toList(),false)}){Text("Clear selection")}
+                }
+                LazyColumn(modifier=Modifier.fillMaxWidth().heightIn(max=300.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    if(visible.isEmpty())item { Text(if(state.scanEnded)"No photos in this view." else "Waiting for results…") }
+                    items(visible,key={it.item().let{i->"${i.source()}:${i.id()}:${i.revision()}"}}){match->
+                        val item=match.item()
+                        Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
+                            Row(modifier=Modifier.fillMaxWidth().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+                                Checkbox(checked=item in selected,enabled=!transferBusy&&state.scanEnded&&confirmation==null,
+                                    onCheckedChange={onSelection(listOf(item),it)})
+                                Column(modifier=Modifier.weight(1f)){
+                                    Text(if(item.source()==PhotoReviewPolicy.Source.DEVICE)"Device photo" else "Primary Vault photo")
+                                    Text(String.format(Locale.ROOT,"Sensitive %.2f · Match %.2f",
+                                        match.sensitiveScore(),match.semanticScore()),style=MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick={onProtectedPreview(item)},enabled=!transferBusy&&state.scanEnded&&confirmation==null){Text("Preview")}
+                            }
+                        }
+                    }
+                }
+                if(confirmation==null){
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=canMove,
+                        onClick={confirmation=PhotoReviewPolicy.Destination.HIDDEN to selected.toSet()}){Text("Review move to Hidden Vault")}
+                    OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=canMove&&canChoosePrimary,
+                        onClick={confirmation=PhotoReviewPolicy.Destination.PRIMARY to selected.toSet()}){Text("Review move to Primary Vault")}
+                }else{
+                    val pending=confirmation!!
+                    val destination=pending.first
+                    Text("Move $count selected photos to " +
+                        (if(destination==PhotoReviewPolicy.Destination.HIDDEN)"Hidden Vault?" else "Primary Vault?"))
+                    Text("Existing transfer checks must verify encrypted copies before asking to delete originals. A denied deletion leaves the source intact.",
+                        style=MaterialTheme.typography.bodySmall)
+                    Button(modifier=Modifier.fillMaxWidth(),enabled=canMove&&pending.second==selected&&
+                        (destination!=PhotoReviewPolicy.Destination.PRIMARY||canChoosePrimary),onClick={
+                        if(pending.second==selected && canMove){confirmation=null;onConfirmMove(destination,pending.second)}
+                    }){Text("Confirm selected move")}
+                    TextButton(onClick={confirmation=null}){Text("Go back")}
+                }
+            }
+        }
+    }
+}

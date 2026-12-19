@@ -1,0 +1,48 @@
+package uk.co.traynor.privategallery.core.photointelligence;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+
+/** Model rankings are suggestions only. This display helper never selects
+ * items, grants access, mutates a vault or verifies that a move succeeded. */
+public final class PhotoReviewDisplayPolicy {
+    public enum Category { SENSITIVE, SEMANTIC, ALL }
+    public enum ScanStatus { SCANNING, COMPLETE, PARTIAL }
+    private record Key(PhotoReviewPolicy.Source source,String id){}
+    private PhotoReviewDisplayPolicy(){}
+    public static List<PhotoReviewPolicy.Match> visible(List<PhotoReviewPolicy.Match> matches,
+            Category category,double sensitiveThreshold,double semanticThreshold){
+        Objects.requireNonNull(matches);Objects.requireNonNull(category);
+        if(matches.size()>10_000 || !Double.isFinite(sensitiveThreshold)||sensitiveThreshold<0||sensitiveThreshold>1 ||
+           !Double.isFinite(semanticThreshold)||semanticThreshold< -1||semanticThreshold>1)
+            throw new IllegalArgumentException("Invalid review filter");
+        List<PhotoReviewPolicy.Match> result=new ArrayList<>();
+        var seen=new HashSet<Key>();
+        for(var match:matches){
+            Objects.requireNonNull(match);Objects.requireNonNull(match.item());
+            if(!seen.add(new Key(match.item().source(),match.item().id())) ||
+               !Double.isFinite(match.sensitiveScore()) || match.sensitiveScore()<0 || match.sensitiveScore()>1 ||
+               !Double.isFinite(match.semanticScore()) || match.semanticScore()< -1 || match.semanticScore()>1)
+                throw new IllegalArgumentException("Invalid or duplicate review item");
+            if(category==Category.ALL ||
+               category==Category.SENSITIVE&&match.sensitiveScore()>=sensitiveThreshold ||
+               category==Category.SEMANTIC&&match.semanticScore()>=semanticThreshold)
+                result.add(match);
+        }
+        if(category==Category.SENSITIVE)result.sort(Comparator.comparingDouble(PhotoReviewPolicy.Match::sensitiveScore).reversed());
+        if(category==Category.SEMANTIC)result.sort(Comparator.comparingDouble(PhotoReviewPolicy.Match::semanticScore).reversed());
+        return List.copyOf(result);
+    }
+    public static ScanStatus scanStatus(int scanned,int skipped,boolean exhausted,boolean fullPermission,boolean stopped){
+        if(scanned<0||skipped<0)throw new IllegalArgumentException("Invalid scan counts");
+        if(stopped || exhausted&&(!fullPermission||skipped>0))return ScanStatus.PARTIAL;
+        return exhausted?ScanStatus.COMPLETE:ScanStatus.SCANNING;
+    }
+    public static boolean canReviewTransfer(boolean authorityCurrent,boolean scanStopped,int selected){
+        if(selected<0||selected>10_000)throw new IllegalArgumentException("Invalid selection count");
+        return authorityCurrent&&scanStopped&&selected>0;
+    }
+}

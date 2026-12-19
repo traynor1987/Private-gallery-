@@ -14,9 +14,11 @@ internal data class NovaReminderSchedule(
     val repeat: NovaEventRepeat = NovaEventRepeat.NONE,
     val skippedDates: Set<LocalDate> = emptySet(),
     val minutesBefore: Int = 0,
+    val persistentUntilDone: Boolean = false,
 ) {
     init {
         require(minutesBefore in 0..1440)
+        require(!persistentUntilDone || (repeat == NovaEventRepeat.NONE && skippedDates.isEmpty() && minutesBefore == 0))
     }
 
     fun nextAfter(after: Instant, deviceZone: ZoneId): Instant? {
@@ -45,10 +47,31 @@ internal data class NovaReminderSchedule(
 }
 
 
+/** Delivery metadata only. No task text, action authority or authentication bypass. */
+internal data class NovaReminderEntry(
+    val schedule: NovaReminderSchedule, val cursor: Instant, val pending: Boolean = false,
+) {
+    fun next(zone: ZoneId): Instant? = if (outstanding) null else schedule.nextAfter(cursor, zone)
+    fun isDue(now: Instant, zone: ZoneId): Boolean = next(zone)?.let { it <= now } == true
+    fun afterDispatch(now: Instant, zone: ZoneId): NovaReminderEntry =
+        if (isDue(now, zone)) copy(cursor = now, pending = schedule.persistentUntilDone) else this
+    val outstanding: Boolean get() = schedule.persistentUntilDone && pending
+
+    companion object {
+        // Recover delivered/overdue persistent tasks after a portable restore or reopen.
+        // Ordinary one-shot reminders retain their previous future-only behavior.
+        fun initial(schedule: NovaReminderSchedule, now: Instant, zone: ZoneId): NovaReminderEntry {
+            val due = schedule.persistentUntilDone &&
+                schedule.date.atTime(schedule.time).atZone(schedule.zone ?: zone).toInstant() <= now
+            return NovaReminderEntry(schedule, now, due)
+        }
+    }
+}
+
 internal fun taskReminderSchedule(task: NovaTask): NovaReminderSchedule? {
     val date = task.due ?: return null
     val time = task.remindAt ?: return null
-    return if (task.completed) null else NovaReminderSchedule(date, time)
+    return if (task.completed) null else NovaReminderSchedule(date, time, persistentUntilDone = task.persistentReminder)
 }
 
 internal fun calendarReminderSchedule(event: NovaCalendarEvent): NovaReminderSchedule? {

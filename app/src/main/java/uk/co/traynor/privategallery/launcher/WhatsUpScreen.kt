@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianActionPolicy
 import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianPolicy
 import uk.co.traynor.privategallery.core.guardian.adaptiveGuardianMainProfile
 import uk.co.traynor.privategallery.core.guardian.adaptiveRecommendation
@@ -103,6 +104,7 @@ internal fun WhatsUpScreen(
     onConceal: () -> Unit,
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
+    onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
@@ -215,6 +217,7 @@ internal fun WhatsUpScreen(
                     onReassess = { onReassess(thread) },
                     onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
                     prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
+                    onAdaptiveAction = onAdaptiveAction,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -749,11 +752,16 @@ private fun WhatsUpThread(
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUseNova: () -> Boolean,
+    onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
     val adaptiveContext = LocalContext.current
     val adaptiveSettings = rememberGuardianAdaptiveSettings()
+    val latestConcealed by rememberUpdatedState(concealed)
+    val latestNovaAccess by rememberUpdatedState(canUseNova)
+    val latestAction by rememberUpdatedState(onAdaptiveAction)
+    fun adaptiveStillAllowed() = nova.enabled && !latestConcealed && latestNovaAccess()
     var adaptiveNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val adaptiveAuthorized = nova.enabled && !concealed && adaptiveSettings.enabled && canUseNova()
     val adaptiveProfile = if (adaptiveAuthorized) adaptiveGuardianMainProfile(adaptiveContext) else -1L
@@ -768,6 +776,23 @@ private fun WhatsUpThread(
     }
     LaunchedEffect(nova.turns.size, nova.enabled) {
         if (nova.enabled && nova.turns.isNotEmpty()) list.scrollToItem(0)
+    }
+    var selectedLink by remember(thread.key, concealed, revealed?.first) { mutableStateOf<WhatsUpLinkSelection?>(null) }
+    val link = selectedLink
+    if (link != null) {
+        val row = thread.messages.singleOrNull { it.id == link.id }
+        val source = row?.takeUnless { it.section == GuardianInboxSection.COOLING }?.let {
+            revealed?.takeIf { reveal -> reveal.first == it.id }?.second
+                ?: bodies[it.id].takeIf { _ -> !concealed &&
+                    (it.mayShowWhatsUpBody() || (it.id in opened && it.mayOpenInWhatsUpThread())) }
+        }
+        if (!concealed && canUseNova() && source == link.source) {
+            Box(modifier.fillMaxHeight()) {
+                WhatsUpLinkReader(link, prepareNovaExcerpts, canUseNova, onClose = { selectedLink = null })
+            }
+            return
+        }
+        LaunchedEffect(link) { selectedLink = null }
     }
     Column(modifier.fillMaxHeight().imePadding().testTag("whats-up-thread")) {
         Row(Modifier.fillMaxWidth().padding(start = if (split) 14.dp else 4.dp, end = 12.dp, top = 6.dp, bottom = 7.dp),
@@ -867,6 +892,9 @@ private fun WhatsUpThread(
                                 row.mayOpenInWhatsUpThread() && !row.mayShowWhatsUpBody() && !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
+                            onOpenLink = if (!concealed && canUseNova()) ({ source, url ->
+                                selectedLink = WhatsUpLinkSelection(row.id, source, url)
+                            }) else null,
                             onSelectForNova = if (nova.enabled && !nova.busy && nova.consent == null && !nova.datePickerOpen && !concealed &&
                                 ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || explicit != null)) ({
                                 nova.options = true
@@ -876,7 +904,11 @@ private fun WhatsUpThread(
                             showNovaTag = nova.enabled && !concealed,
                             recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
                                 row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
-                            } else null)
+                            } else null,
+                            adaptiveAllowed = ::adaptiveStillAllowed,
+                            adaptiveDispatch = if (onAdaptiveAction != null) ({ permit, action ->
+                                latestAction?.let { it(permit, action, ::adaptiveStillAllowed) }
+                            }) else null)
                     }
                     val date = dateOf(row.time)
                     if (descending.getOrNull(index + 1)?.let { dateOf(it.time) } != date) {
@@ -919,6 +951,9 @@ private fun MessageBubble(
     selectedForNova: Boolean = false,
     showNovaTag: Boolean = false,
     recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
+    adaptiveAllowed: () -> Boolean = { false },
+    adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
+    onOpenLink: ((String, String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
@@ -950,7 +985,16 @@ private fun MessageBubble(
                 }
             }
             if (loading) Text("Loading message…", style = MaterialTheme.typography.bodyMedium)
-            body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            body?.let { content ->
+                Text(content, style = MaterialTheme.typography.bodyMedium)
+                if (onOpenLink != null) WhatsUpLinkPolicy.visibleLinks(content).forEach { url ->
+                    TextButton(onClick = { onOpenLink(content, url) },
+                        modifier = Modifier.testTag("whats-up-link-${row.id}")) {
+                        Text("Open link · ${WhatsUpLinkPolicy.parse(url)?.host.orEmpty()}",
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             if (hidden && expanded) {
                 val warning = when {
                     cooling -> row.availableAfter?.let { "Cooling down until ${timeOf(it)}." }
@@ -1003,6 +1047,9 @@ private fun MessageBubble(
                     Text("Nova suggestion · Consider $scope for up to ${proposed.minutes()} min. No changes applied.",
                         modifier = Modifier.testTag("whats-up-nova-recommendation-${row.id}"),
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    if (adaptiveDispatch != null) {
+                        GuardianAdaptiveActionUi(proposed, adaptiveAllowed, adaptiveDispatch)
+                    }
                 }
             }
             if (revealed != null) {

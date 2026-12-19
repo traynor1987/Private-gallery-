@@ -34,6 +34,7 @@ internal data class NovaTask(
     val subtasks: List<NovaSubtask> = emptyList(),
     val noteId: String? = null,
     val remindAt: java.time.LocalTime? = null,
+    val persistentReminder: Boolean = false,
 )
 
 internal fun completeNovaTask(tasks: List<NovaTask>, id: String, completed: Boolean): List<NovaTask> {
@@ -73,6 +74,7 @@ internal enum class NovaTaskView(val label: String) {
 
 internal class NovaTaskLibrary(space: SpaceContext) {
     private val documents = NovaCoreAppDocuments(space, NovaCoreApp.TASKS)
+    private val primary = space.spaceId == "primary"
 
     data class Snapshot(val revision: Long?, val tasks: List<NovaTask>)
 
@@ -102,6 +104,7 @@ internal class NovaTaskLibrary(space: SpaceContext) {
                 }.orEmpty(),
                 entry.optString("noteId").takeIf(String::isNotBlank),
                 entry.optString("remindAt").takeIf(String::isNotEmpty)?.let(java.time.LocalTime::parse),
+                primary && entry.opt("persistentReminder") == true,
             )
         })
     }
@@ -110,6 +113,7 @@ internal class NovaTaskLibrary(space: SpaceContext) {
         val entries = JSONArray()
         for (task in tasks) {
             validateSubtasks(task.subtasks)
+            require(!task.persistentReminder || (primary && task.due != null && task.remindAt != null))
             entries.put(JSONObject()
                 .put("id", task.id)
                 .put("title", task.title)
@@ -125,6 +129,7 @@ internal class NovaTaskLibrary(space: SpaceContext) {
                     if (task.tags.isNotEmpty()) put("tags", task.tags)
                     task.noteId?.let { put("noteId", it) }
                     task.remindAt?.let { put("remindAt", it.toString()) }
+                    if (task.persistentReminder && task.due != null && task.remindAt != null) put("persistentReminder", true)
                     if (task.subtasks.isNotEmpty()) put("subtasks", JSONArray(task.subtasks.map { subtask ->
                         JSONObject().put("id", subtask.id).put("title", subtask.title).put("completed", subtask.completed)
                     }))

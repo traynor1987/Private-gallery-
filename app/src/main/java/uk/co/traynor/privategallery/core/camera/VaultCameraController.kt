@@ -32,6 +32,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     private var revoked=false
     private var bindingGeneration=0
     private var focusGeneration=0L
+    private var exposureGeneration=0L
     private var startedAt=0L
     private var boundVideo=false
     private var authorityMonitor: Job?=null
@@ -47,7 +48,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     fun pauseForSettings(): Boolean {
         if(revoked||busy||!access.allowed())return false
         authorityMonitor?.cancel();authorityMonitor=null
-        entered=false;bindingGeneration++;bound=false
+        entered=false;bindingGeneration++;bound=false;clearExposure()
         camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
         previewUseCase=null;photo=null;video=null;camera=null
         return true
@@ -67,6 +68,48 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
             camera?.cameraControl?.setZoomRatio(ratio)
         }
     }
+    var exposureRange by mutableStateOf<IntRange?>(null);private set
+    var exposureIndex by mutableIntStateOf(0);private set
+    var exposureStep by mutableFloatStateOf(0f);private set
+
+    private fun clearExposure() {
+        exposureGeneration++
+        exposureRange=null;exposureIndex=0;exposureStep=0f
+    }
+    /** Only offer CameraX-confirmed compensation levels for the current visible preview. */
+    private fun readExposure(target:Camera, visiblePreview:Boolean) {
+        clearExposure()
+        if(!visiblePreview)return
+        val state=target.cameraInfo.exposureState
+        val range=state.exposureCompensationRange
+        val step=state.exposureCompensationStep.toFloat()
+        if(CameraExposurePolicy.supported(state.isExposureCompensationSupported,range.lower,range.upper,step)) {
+            exposureRange=range.lower..range.upper
+            exposureIndex=state.exposureCompensationIndex.coerceIn(range.lower,range.upper)
+            exposureStep=step
+        }
+    }
+    fun changeExposure(requested:Int) {
+        val target=camera ?: return
+        val range=exposureRange ?: return
+        val generation=bindingGeneration
+        val request=++exposureGeneration
+        fun current()=CameraExposurePolicy.current(request,exposureGeneration,generation,bindingGeneration,
+            camera===target,bound,entered,!busy,access.allowed(),revoked,previewUseCase!=null,
+            ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
+        if(!current()||requested !in range)return
+        val future=runCatching {target.cameraControl.setExposureCompensationIndex(requested)}.getOrElse {
+            if(current())status="Exposure adjustment unavailable"
+            return
+        }
+        future.addListener({
+            if(current()) {
+                runCatching {future.get()}.onSuccess {actual ->
+                    if(actual in range){exposureIndex=actual;status="Ready"}
+                }.onFailure {status="Exposure adjustment unavailable"}
+            }
+        },executor)
+    }
     var flash by mutableStateOf(false);private set
     var hasFlash by mutableStateOf(false);private set
     var elapsed by mutableLongStateOf(0L);private set
@@ -76,7 +119,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     val busy get()=recordingNow||saving
     fun bind(owner:LifecycleOwner,preview:PreviewView?,isVideo:Boolean,front:Boolean,quality:Quality) {
         if(revoked||busy||!entered||!access.allowed())return
-        bound=false
+        bound=false;clearExposure()
         val generation=++bindingGeneration
         val future=ProcessCameraProvider.getInstance(app)
         future.addListener({
@@ -94,8 +137,9 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                 camera=provider!!.bindToLifecycle(owner,selector,*uses.toTypedArray())
                 camera!!.cameraInfo.zoomState.value?.let {minZoomRatio=it.minZoomRatio;maxZoomRatio=it.maxZoomRatio}
                 supportedVideoQualities=QualitySelector.getSupportedQualities(camera!!.cameraInfo)
+                readExposure(camera!!,preview!=null)
                 hasFlash=camera!!.cameraInfo.hasFlashUnit();flash=false;zoom=0f;boundVideo=isVideo;bound=true;status="Ready"
-            }.onFailure {bound=false;status="Camera unavailable. Check permission or choose the other camera."}
+            }.onFailure {bound=false;clearExposure();status="Camera unavailable. Check permission or choose the other camera."}
         },executor)
     }
     /** Rotation changes do not rebind or interrupt a live recording; apply to the next capture. */
@@ -193,7 +237,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     /** Inputs close synchronously; CameraX callback seals using only the capture-only key. */
     fun revoke() {
         if(revoked)return
-        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false
+        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure()
         recording?.stop();recordingNow=false
         camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
         if(ticket==null)scope.cancel()

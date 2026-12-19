@@ -146,7 +146,7 @@ internal object NovaCoreAppBackup {
                 }
                 NovaCoreApp.TASKS -> {
                     keys(value, "tasks")
-                    records(value.getJSONArray("tasks"), validate = ::task)
+                    records(value.getJSONArray("tasks")) { task(it, owner) }
                 }
                 NovaCoreApp.CALENDAR -> {
                     keys(value, "events")
@@ -216,9 +216,9 @@ internal object NovaCoreAppBackup {
         }
     }
 
-    private fun task(value: JSONObject) {
+    private fun task(value: JSONObject, owner: String) {
         keys(value, "id", "title", "description", "project", "due", "priority", "completed", "repeat", "repeatDay",
-            "nextCreated", "tags", "subtasks", "noteId", "remindAt")
+            "nextCreated", "tags", "subtasks", "noteId", "remindAt", "persistentReminder")
         id(value)
         text(value, "title", 200)
         text(value, "description", 4_096)
@@ -228,6 +228,12 @@ internal object NovaCoreAppBackup {
         optional(value, "remindAt") {
             require(due.isNotEmpty())
             require(runCatching { LocalTime.parse(text(value, "remindAt", 20)) }.isSuccess)
+        }
+        optional(value, "persistentReminder") {
+            flag(value, "persistentReminder")
+            if (value.getBoolean("persistentReminder")) {
+                require(owner == "primary" && due.isNotEmpty() && value.has("remindAt"))
+            }
         }
         require(text(value, "priority", 12) in setOf("NONE", "LOW", "NORMAL", "HIGH"))
         flag(value, "completed")

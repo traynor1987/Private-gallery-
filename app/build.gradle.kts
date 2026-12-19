@@ -25,6 +25,14 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
+  // Opt-in debug-only photo model smoke assets; never fetched by the app or release.
+  if (providers.gradleProperty("novaPhotoModelDiagnostic").orNull == "true") {
+    check(!providers.gradleProperty("novaosTestEditionJourney").isPresent)
+    val diagnosticAssets = providers.gradleProperty("novaPhotoModelDiagnosticAssets").orNull
+      ?: error("Provide independently verified photo diagnostic assets")
+    sourceSets.named("debug") { assets.srcDir(file(diagnosticAssets)) }
+    sourceSets.named("androidTest") { java.srcDir("src/photoModelDiagnosticAndroidTest/java") }
+  }
   if (providers.gradleProperty("novaosTestEditionJourney").orNull == "true") {
     testBuildType = providers.gradleProperty("novaosJourneyVariant").orElse("rehearsalEdition").get()
     check(testBuildType in setOf("rehearsalEdition", "release"))
@@ -110,6 +118,8 @@ androidComponents {
 }
 
 dependencies {
+  // Candidate Android runtime, distinct from Python CPU smoke 1.22.1; verify ABI before admission.
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
   implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
   implementation("androidx.camera:camera-camera2:1.5.3")
   implementation("androidx.camera:camera-lifecycle:1.5.3")

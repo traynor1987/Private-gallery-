@@ -80,6 +80,7 @@ internal fun guardianDiagnosticRows(rows: List<GuardianInboxRow>): List<Guardian
     rows.mapIndexed { index, row -> GuardianInboxRow("preview-$index", 0, row.section, 0) }
 
 internal enum class GuardianInboxAction { READY, HOLD, ARCHIVE, RESTORE, DELETE }
+internal enum class GuardianAdaptiveActionResult { HELD, ALREADY_PROTECTED, REVIEW_CONTROLS, REJECTED }
 
 internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
     System.currentTimeMillis(), SystemClock.elapsedRealtime(),
@@ -959,6 +960,55 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             true
         }
 
+    /** Apply a fresh, exact one-shot approval under the same lock as the encrypted archive.
+     * Broader recommendations can only return an authenticated manual-controls handoff. */
+    internal fun dispatchAdaptiveAction(
+        permit: AdaptiveGuardianActionPolicy.Permit,
+        action: AdaptiveGuardianActionPolicy.Action,
+        days: Int,
+        mayCommit: () -> Boolean,
+    ): GuardianAdaptiveActionResult = synchronized(lock) {
+        try {
+            val rows = retainedRows(days, guardianInboxClock(context).wall)
+            val stored = rows.firstOrNull { it.getString("id") == permit.source().messageId() && !it.optBoolean("deleted") }
+            val now = guardianInboxClock(context)
+            val settings = GuardianAdaptiveSettings.read(context)
+            val profile = adaptiveGuardianMainProfile(context)
+            val metadata = stored?.let { inboxRow(it, now, days) }
+            val current = metadata?.adaptiveRecommendation(settings, true, profile, now.wall)
+            fun authorized() = runCatching {
+                mayCommit() && GuardianCapture.isEnabled(context) && GuardianNotificationListener.hasAccess(context) &&
+                    GuardianAdaptiveSettings.read(context) == settings && adaptiveGuardianMainProfile(context) == profile
+            }.getOrDefault(false)
+            if (!AdaptiveGuardianActionPolicy.consume(permit, current, action, authorized(), SystemClock.elapsedRealtime()) ||
+                !authorized() || metadata == null || stored == null || current == null) {
+                return@synchronized GuardianAdaptiveActionResult.REJECTED
+            }
+            fun stillCurrentAtCommit() = AdaptiveGuardianActionPolicy.validAtCommit(
+                permit, metadata.adaptiveRecommendation(settings, true, profile, guardianInboxClock(context).wall),
+                action, authorized(), SystemClock.elapsedRealtime(),
+            )
+            if (!stillCurrentAtCommit()) return@synchronized GuardianAdaptiveActionResult.REJECTED
+            if (action == AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS) {
+                return@synchronized GuardianAdaptiveActionResult.REVIEW_CONTROLS
+            }
+            if (metadata.remainingMillis > 0L) return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
+            val minutes = AdaptiveGuardianActionPolicy.newHoldMinutes(current, stored.has("hold"), metadata.remainingMillis,
+                metadata.reviewed || stored.optBoolean("holdReviewed"))
+            if (minutes <= 0) return@synchronized GuardianAdaptiveActionResult.REJECTED
+            val duration = minutes * 60_000L
+            // Use the existing elapsed/wall/boot hold representation. Never reuse or extend a previous hold.
+            stored.put("hold", JSONObject().put("wall", now.wall + duration)
+                .put("elapsed", now.elapsed + duration).put("boot", now.boot))
+            if (!fits(rows) || !writeAdaptiveGuarded(rows, ::stillCurrentAtCommit)) {
+                return@synchronized GuardianAdaptiveActionResult.REJECTED
+            }
+            GuardianAdaptiveActionResult.HELD
+        } finally {
+            AdaptiveGuardianActionPolicy.retire(permit)
+        }
+    }
+
     fun usesConversationContext() = context.getSharedPreferences("nova_guardian_capture", Context.MODE_PRIVATE)
         .getBoolean("use_local_context", true)
 
@@ -1421,6 +1471,20 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         } finally {
             plain.fill(0)
         }
+    }
+
+    /** This path alone has an owner approval that can expire while encrypting/writing. */
+    private fun writeAdaptiveGuarded(rows: List<JSONObject>, mayCommit: () -> Boolean): Boolean {
+        if (!mayCommit()) return false
+        if (alias == KEY_ALIAS) preserveRecovery()
+        if (!mayCommit()) return false
+        val blob = encode(rows)
+        require(blob.size <= MAX_BYTES)
+        if (!guardianGuardedAtomicWrite(atomic, blob, mayCommit)) return false
+        check(readBlob()?.contentEquals(blob) == true)
+        if (alias == KEY_ALIAS) archiveRevision.value += 1
+        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        return true
     }
 
     private fun writeArchive(rows: List<JSONObject>) {

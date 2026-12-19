@@ -71,6 +71,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
+import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
 import uk.co.traynor.privategallery.core.messaging.currentSmsComposeTarget
@@ -1423,6 +1424,12 @@ class GuardianInboxActivity : ComponentActivity() {
                             onReassess = ::reassessWhatsUpHistory,
                             onRouting = ::changeWhatsUpAlertRouting, onForgetTrust = ::forgetWhatsUpTrust,
                             canChangeAlerts = ::canReview,
+                            onAdaptiveAction = { permit, action, stillEnabled ->
+                                if (thread == null) {
+                                    AdaptiveGuardianActionPolicy.retire(permit)
+                                    "Approval expired. Review again."
+                                } else dispatchWhatsUpAdaptiveAction(thread, permit, action, stillEnabled)
+                            },
                             onConceal = { ++whatsUpRevealVersion; whatsUpReveal = null },
                             prepareNovaExcerpts = { ids -> thread?.let { prepareWhatsUpNova(it, ids) }.orEmpty() },
                             sendToNova = { request, consent ->
@@ -1458,6 +1465,51 @@ class GuardianInboxActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun dispatchWhatsUpAdaptiveAction(
+        thread: WhatsUpConversationEntry,
+        permit: AdaptiveGuardianActionPolicy.Permit,
+        action: AdaptiveGuardianActionPolicy.Action,
+        stillEnabled: () -> Boolean,
+    ): String? {
+        fun allowed() = runCatching {
+            stillEnabled() && canUseWhatsUpNova(thread, withExcerpts = true) &&
+                permit.source().messageId() in thread.sourceIds && whatsUpSanctuary.current.value == null
+        }.getOrDefault(false)
+        fun burn() {
+            AdaptiveGuardianActionPolicy.retire(permit)
+        }
+        if (!allowed()) {
+            burn()
+            return "Approval expired. Review again."
+        }
+        val outcome = try {
+            withContext(Dispatchers.IO) {
+                val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                runCatching {
+                    GuardianCaptureStore(applicationContext).dispatchAdaptiveAction(
+                        permit, action, GuardianCapture.retention(applicationContext),
+                        mayCommit = { job?.isActive == true && allowed() },
+                    )
+                }.getOrDefault(GuardianAdaptiveActionResult.REJECTED)
+            }
+        } finally { burn() }
+        if (!allowed()) return "Approval expired. Review again."
+        return when (outcome) {
+            GuardianAdaptiveActionResult.HELD -> {
+                updateWhatsUp()
+                "Message cooldown applied."
+            }
+            GuardianAdaptiveActionResult.ALREADY_PROTECTED -> "This message already has protection. Its existing timer was not changed."
+            GuardianAdaptiveActionResult.REVIEW_CONTROLS -> {
+                // Existing no-payload workspace entry retires old authentication. No
+                // session, preset, app rule, timer or DND change is made by this route.
+                if (runCatching { startActivity(privateWorkspaceEntryIntent(this)) }.isSuccess) null
+                else "Open NovaOS and select Sanctuary to review its controls."
+            }
+            GuardianAdaptiveActionResult.REJECTED -> "The evidence, permission or protection state changed. Nothing was applied."
         }
     }
 

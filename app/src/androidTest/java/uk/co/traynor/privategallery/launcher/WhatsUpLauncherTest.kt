@@ -51,7 +51,8 @@ class WhatsUpLauncherTest {
             method == "notificationEntriesRequireCredentialAfterCancelAndOpenTheirOwnConversation" ||
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
-            method == "novaModeRequiresExplicitConsentAndRetainsReader") 398 to 880 else null
+            method == "novaModeRequiresExplicitConsentAndRetainsReader" ||
+            method == "webLinkConsentNeverOpensHiddenOrCoolingMessage") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -106,6 +107,43 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertDoesNotExist()
+            assertLosesReaderWhenSystemShadeTakesFocus()
+        }
+    }
+
+    // No website request is made: this checks the consent surface and focus boundaries only.
+    @Test fun webLinkConsentNeverOpensHiddenOrCoolingMessage() = fixture {
+        val now = System.currentTimeMillis()
+        val readable = seed("shortcut:link-readable", "Link review fixture", now - 1,
+            "Could we discuss this after work? https://example.com/a", now)
+        val held = seed("shortcut:link-held", "Link held fixture", now,
+            "After everything I have done for you. https://example.com/b", now)
+        assertEquals(GuardianInboxSection.COOLING, held.section)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
+            unlock()
+            selectConversation("Link held fixture")
+            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-link-${held.id}").assertDoesNotExist()
+            backToConversations()
+            selectConversation("Link review fixture")
+            compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-hidden-${readable.id}").performClick()
+            compose.onNodeWithTag("whats-up-view-${readable.id}").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("whats-up-link-${readable.id}").fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithTag("whats-up-link-${readable.id}").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("whats-up-link-confirm").fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithTag("whats-up-link-reader").assertIsDisplayed()
+            compose.onNodeWithText("Back to conversation").performClick()
+            compose.onNodeWithTag("whats-up-link-reader").assertDoesNotExist()
+            compose.onNodeWithText("Conceal").performClick()
+            compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
+            assertSecureInbox()
             assertLosesReaderWhenSystemShadeTakesFocus()
         }
     }

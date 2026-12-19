@@ -1,0 +1,55 @@
+package uk.co.traynor.privategallery.core.guardian;
+
+public final class AdaptiveGuardianActionPolicyTest {
+    private static final long NOW = 100_000L;
+    private static final AdaptiveGuardianPolicy.Source SOURCE = new AdaptiveGuardianPolicy.Source(
+        "a".repeat(64), "com.whatsapp", "MAIN_WHATSAPP", 42, "person-key:fixture");
+    private static AdaptiveGuardianPolicy.Recommendation rec(AdaptiveGuardianPolicy.Scope scope, int minutes) {
+        return new AdaptiveGuardianPolicy.Recommendation(SOURCE, scope, minutes);
+    }
+    @org.junit.Test public void ownerApprovalIsExactOnceOnlyAndCannotBroadenScope() { verify(); }
+    public static void verify() {
+        var message = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15);
+        var broad = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60);
+        var hold = AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE;
+        var review = AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS;
+        require(AdaptiveGuardianActionPolicy.approve(message, hold, false, true, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(message, hold, true, false, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(message, review, true, true, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(broad, hold, true, true, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 16), hold, true, true, NOW) == null);
+        var once = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(once != null && once.source().equals(SOURCE) && !once.toString().contains("fixture"));
+        require(AdaptiveGuardianActionPolicy.consume(once, message, hold, true, NOW + 1));
+        require(!AdaptiveGuardianActionPolicy.consume(once, message, hold, true, NOW + 1));
+        require(AdaptiveGuardianActionPolicy.validAtCommit(once, message, hold, true, NOW + 2));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, message, hold, false, NOW + 2));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, message, hold, true, NOW + 30001));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 14), hold, true, NOW + 2));
+        AdaptiveGuardianActionPolicy.retire(once);
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, message, hold, true, NOW + 2));
+        var revoked = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(revoked, message, hold, false, NOW + 1));
+        require(!AdaptiveGuardianActionPolicy.consume(revoked, message, hold, true, NOW + 1));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(revoked, message, hold, true, NOW + 1));
+        var expired = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(expired, message, hold, true, NOW + 30001));
+        var changed = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(changed, rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 14), hold, true, NOW + 1));
+        var otherSource = new AdaptiveGuardianPolicy.Source("b".repeat(64), "com.whatsapp", "MAIN_WHATSAPP", 42, "person-key:fixture");
+        var changedSource = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(changedSource,
+            new AdaptiveGuardianPolicy.Recommendation(otherSource, message.scope(), message.minutes()), hold, true, NOW + 1));
+        var manual = AdaptiveGuardianActionPolicy.approve(broad, review, true, true, NOW);
+        require(manual != null && AdaptiveGuardianActionPolicy.consume(manual, broad, review, true, NOW + 1));
+        var stale = AdaptiveGuardianActionPolicy.approve(message, hold, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(stale, message, hold, true, NOW - 1));
+        require(AdaptiveGuardianActionPolicy.newHoldMinutes(message,false,0,false) == 15);
+        require(AdaptiveGuardianActionPolicy.newHoldMinutes(message,true,10_000,false) == 0);
+        require(AdaptiveGuardianActionPolicy.newHoldMinutes(message,true,0,false) == 0);
+        require(AdaptiveGuardianActionPolicy.newHoldMinutes(message,false,0,true) == 0);
+        require(AdaptiveGuardianActionPolicy.newHoldMinutes(broad,false,0,false) == 0);
+    }
+    private static void require(boolean value) { if (!value) throw new AssertionError("Adaptive Guardian action policy failed"); }
+    public static void main(String[] args) { verify(); }
+}
