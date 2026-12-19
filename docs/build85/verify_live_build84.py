@@ -253,6 +253,13 @@ def open_updates(allow_setup):
         elif has(root, 'Search apps and folders'):
             enter(fields(root)[0], 'Settings')
             click(wait_for(lambda t: bool(action_nodes(t, 'Settings')), 'native Settings search result'), 'Settings')
+        elif (has(root, 'Settings') and has(root, 'Primary Space')
+              and all(has(root, tab) for tab in ('Space', 'Gallery', 'Apps', 'Lock'))
+              and any(n.get('scrollable') == 'true' for n in root.iter('node'))
+              and any(n.get('text') == 'Settings' and n.get('clickable') == 'false' for n in root.iter('node'))):
+            # Modern workspace Settings retains its Apps tab while scrolling.
+            # Prefer the observed Settings scroll container over bottom navigation.
+            scroll(root)
         elif has(root, 'Settings') and not has(root, 'Privacy & Security'):
             click(root, 'Settings')
         elif has(root, 'Apps'):

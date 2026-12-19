@@ -1,0 +1,59 @@
+name: Build 106 published APK - live updater verification only
+on:
+  push:
+    branches: [review/novaos-build106-live-updater-only]
+    paths: [.github/workflows/novaos-build106-live-updater-only.yml]
+permissions:
+  contents: read
+concurrency:
+  group: novaos-build106-live-updater-only
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/review/novaos-build106-live-updater-only' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false}
+      - name: Verify isolated scope and pin existing release
+        run: |
+          test "$(git diff --name-only 517274a797a7d39b931bafab13731e7b7e712e61 HEAD)" = "$(printf '%s\n' .github/workflows/novaos-build106-live-updater-only.yml docs/build85/verify_live_build84.py)"
+          test ! -e .novaos-build106-production-approval
+          python3 -m py_compile docs/build85/verify_live_build84.py
+          cat > "$RUNNER_TEMP/candidate.json" <<'JSON'
+          {"previous_release_id":483713847,"tag":"v2.5.0","version_code":106,"baseline_code":105,"baseline_sha256":"97f46c21217482f60f5d8a3be3d310d5250429e6fa3e599a8a5733a633b3faea","source":"c043f704f42d86ba4993eef914b2c333ad1533ac","apk_sha256":"b1ecf8c8bbab9a9cb3e9b5f3917bd8fa82ecf7d95863cc61f811c886dddacce9","release_id":488958347,"asset_sha256":{"private-gallery-release.apk":"b1ecf8c8bbab9a9cb3e9b5f3917bd8fa82ecf7d95863cc61f811c886dddacce9","private-gallery-release.apk.sha256":"22b31b5c1be05417b67a220de7fb0388c497adfa7d001ecca59c8d0ba5352d07","private-gallery-release.metadata.json":"6edb62bb7ab06f880150c4a9b009ccba03962d5729d6bc015fe870bff8be1072"}}
+          JSON
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install the pinned API 37 build tools
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Verify authentic Build 105 to published Build 106, restart and same PIN
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos85-live-public-update
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B docs/build85/verify_live_build84.py --candidate "$RUNNER_TEMP/candidate.json" --output "$RUNNER_TEMP/novaos106-live"
+      - name: Retain live updater evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos-build106-live-updater-only-evidence
+          path: ${{ runner.temp }}/novaos106-live
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove disposable public verification inputs
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/novaos106-live" "$RUNNER_TEMP/candidate.json" "$RUNNER_TEMP/authentic-build105.apk"
