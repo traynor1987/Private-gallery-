@@ -1,17 +1,24 @@
 package uk.co.traynor.privategallery.launcher
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -33,7 +40,9 @@ import uk.co.traynor.privategallery.intelligence.assistantConversationFollowUp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal enum class NovaAnalysisRange(val label: String) {
     SELECTED("Selected messages"), TODAY("Today"), YESTERDAY("Yesterday"),
@@ -47,7 +56,8 @@ internal enum class NovaAnalysisRange(val label: String) {
             TODAY -> today..today
             YESTERDAY -> today.minusDays(1).let { it..it }
             WEEK -> today.minusDays(6)..today
-            CUSTOM -> if (from != null && to != null && from <= to && to <= today) from..to else return emptyList()
+            CUSTOM -> if (from != null && to != null && NovaCapturedDateRangePolicy.valid(from, to, today))
+                from..to else return emptyList()
             else -> null
         }
         return messages.asSequence().filter { row ->
@@ -192,6 +202,7 @@ internal fun WhatsUpNovaComposer(
     prepare: suspend (Set<String>) -> Map<String, String>,
     send: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUse: () -> Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
@@ -222,11 +233,20 @@ internal fun WhatsUpNovaComposer(
         }
     }
 
-    Surface(Modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (state.datePickerOpen && !concealed) {
+    Surface(modifier.fillMaxWidth().testTag("whats-up-nova-composer"), tonalElevation = 3.dp) {
+        val editingDates = state.datePickerOpen && !concealed
+        Column(Modifier.then(if (editingDates) Modifier.fillMaxSize() else Modifier)
+            .padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (editingDates) {
                 NovaCapturedDatePicker(state.from, state.to,
-                    onApply = { from, to -> state.from = from; state.to = to; state.datePickerOpen = false },
+                    onApply = { from, to ->
+                        if (canUse() && !latestConcealed && NovaCapturedDateRangePolicy.valid(from, to, LocalDate.now())) {
+                            state.from = from
+                            state.to = to
+                            state.error = null
+                        }
+                        state.datePickerOpen = false
+                    },
                     onCancel = { state.datePickerOpen = false })
                 return@Column
             }
@@ -335,10 +355,10 @@ internal fun WhatsUpNovaComposer(
                         }
                     }
                     if (state.range == NovaAnalysisRange.CUSTOM) {
-                        OutlinedButton(onClick = { state.datePickerOpen = true },
+                        OutlinedButton(onClick = { if (canUse() && !latestConcealed) state.datePickerOpen = true },
                             modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-date-range")) {
                             Text(if (state.from == null || state.to == null) "Choose dates"
-                                else "${state.from} – ${state.to}")
+                                else "${NovaCapturedDateRangePolicy.label(state.from)} – ${NovaCapturedDateRangePolicy.label(state.to)}")
                         }
                     }
                     if (state.range == NovaAnalysisRange.SELECTED) {
@@ -395,7 +415,7 @@ internal fun WhatsUpNovaComposer(
                         val today = LocalDate.now(zone)
                         val from = state.from
                         val to = state.to
-                        if (state.range == NovaAnalysisRange.CUSTOM && (from == null || to == null || from > to || to > today)) {
+                        if (state.range == NovaAnalysisRange.CUSTOM && !NovaCapturedDateRangePolicy.valid(from, to, today)) {
                             state.error = "Choose a valid date range ending today or earlier."
                             return@FilledIconButton
                         }
@@ -437,33 +457,120 @@ internal fun WhatsUpNovaComposer(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A compact inline calendar uses the thread's available viewport, not a fixed-height Material
+ * range grid inside the bottom composer. Only Apply commits local draft dates. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NovaCapturedDatePicker(from: LocalDate?, to: LocalDate?,
     onApply: (LocalDate, LocalDate) -> Unit, onCancel: () -> Unit) {
     val today = LocalDate.now()
-    val latestUtc = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val picker = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = from?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        initialSelectedEndDateMillis = to?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= latestUtc
-            override fun isSelectableYear(year: Int) = year <= today.year
-        },
-    )
-    // Keep the calendar in the authenticated activity rather than a focus-stealing dialog.
+    var start by remember(from, to) { mutableStateOf(from) }
+    var end by remember(from, to) { mutableStateOf(to) }
+    var selectingStart by remember(from, to) { mutableStateOf(from == null || to != null) }
+    var month by remember(from, to) { mutableStateOf(YearMonth.from(from ?: to ?: today)) }
+    val currentMonth = YearMonth.from(today)
+    val label = DateTimeFormatter.ofPattern("LLLL uuuu", Locale.UK)
+    val full = DateTimeFormatter.ofPattern("EEEE d MMMM uuuu", Locale.UK)
+    val valid = NovaCapturedDateRangePolicy.valid(start, end, today)
+    fun preset(first: LocalDate, last: LocalDate) {
+        start = first
+        end = last
+        month = YearMonth.from(last)
+        selectingStart = true
+    }
     androidx.activity.compose.BackHandler(onBack = onCancel)
-    Text("Choose captured message dates", style = MaterialTheme.typography.titleSmall)
-    DateRangePicker(state = picker, title = null, headline = null, showModeToggle = false,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("whats-up-nova-date-picker"))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onCancel, modifier = Modifier.testTag("whats-up-nova-date-cancel")) { Text("Cancel") }
-        Button(enabled = picker.selectedStartDateMillis != null && picker.selectedEndDateMillis != null, onClick = {
-            val start = picker.selectedStartDateMillis ?: return@Button
-            val end = picker.selectedEndDateMillis ?: return@Button
-            onApply(Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate(),
-                Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate())
-        }) { Text("Apply dates") }
+    Column(Modifier.fillMaxSize().testTag("whats-up-nova-date-picker")) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Choose captured message dates", style = MaterialTheme.typography.titleSmall)
+            Text("Inclusive dates · UK format", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = selectingStart, onClick = {
+                    selectingStart = true
+                    start?.let { month = YearMonth.from(it) }
+                }, label = { Text("From: ${NovaCapturedDateRangePolicy.label(start)}") },
+                    modifier = Modifier.weight(1f).testTag("whats-up-nova-date-from"))
+                FilterChip(selected = !selectingStart, onClick = {
+                    selectingStart = false
+                    end?.let { month = YearMonth.from(it) }
+                }, label = { Text("To: ${NovaCapturedDateRangePolicy.label(end)}") },
+                    modifier = Modifier.weight(1f).testTag("whats-up-nova-date-to"))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { preset(today, today) },
+                    modifier = Modifier.testTag("whats-up-nova-date-today")) { Text("Today") }
+                TextButton(onClick = { val yesterday = today.minusDays(1); preset(yesterday, yesterday) },
+                    modifier = Modifier.testTag("whats-up-nova-date-yesterday")) { Text("Yesterday") }
+                TextButton(onClick = { preset(today.minusDays(6), today) },
+                    modifier = Modifier.testTag("whats-up-nova-date-week")) { Text("Last 7 days") }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(enabled = month > YearMonth.of(1, 1), onClick = { month = month.minusMonths(1) },
+                    modifier = Modifier.testTag("whats-up-nova-date-previous")) {
+                    Icon(Icons.Default.KeyboardArrowLeft, "Previous month")
+                }
+                Text(month.format(label), Modifier.weight(1f), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleSmall)
+                IconButton(enabled = month < currentMonth, onClick = { month = month.plusMonths(1) },
+                    modifier = Modifier.testTag("whats-up-nova-date-next")) {
+                    Icon(Icons.Default.KeyboardArrowRight, "Next month")
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(it, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            val leading = month.atDay(1).dayOfWeek.value - 1
+            repeat((leading + month.lengthOfMonth() + 6) / 7) { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    repeat(7) { column ->
+                        val number = row * 7 + column - leading + 1
+                        if (number !in 1..month.lengthOfMonth()) {
+                            Spacer(Modifier.weight(1f).height(40.dp))
+                        } else {
+                            val cell = month.atDay(number)
+                            val enabled = NovaCapturedDateRangePolicy.selectable(cell, today)
+                            val chosen = cell == start || cell == end
+                            val inRange = valid && start?.let { cell >= it } == true && end?.let { cell <= it } == true
+                            Surface(Modifier.weight(1f).heightIn(min = 40.dp)
+                                .testTag("whats-up-nova-date-day-$cell")
+                                .semantics { selected = chosen; contentDescription = cell.format(full) }
+                                .clickable(enabled = enabled) {
+                                    if (selectingStart) {
+                                        start = cell
+                                        if (end?.let { cell > it } == true) end = null
+                                        selectingStart = false
+                                    } else {
+                                        end = cell
+                                        if (start?.let { cell < it } == true) start = null
+                                        selectingStart = start == null
+                                    }
+                                }, shape = MaterialTheme.shapes.small,
+                                color = if (chosen || inRange) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface,
+                                contentColor = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    else if (chosen || inRange) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface) {
+                                Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+                                    Text(number.toString(), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag("whats-up-nova-date-cancel")) { Text("Cancel") }
+            Button(enabled = valid, modifier = Modifier.testTag("whats-up-nova-date-apply"), onClick = {
+                val first = start ?: return@Button
+                val last = end ?: return@Button
+                if (NovaCapturedDateRangePolicy.valid(first, last, LocalDate.now())) onApply(first, last)
+            }) { Text("Apply dates") }
+        }
     }
 }
 

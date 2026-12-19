@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
@@ -79,6 +82,14 @@ class NovaCompanion107UiTest {
             assertEquals(listOf(true, false, true), swaps)
             assertEquals(emptyList<CompanionPolicy.Destination>(), routes)
         }
+        val move = bubble.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .single { it.label == "Move Companion to other side" }
+        compose.runOnIdle {
+            assertTrue(move.action())
+            assertEquals(listOf(true, false, true, false), swaps)
+            assertEquals(emptyList<CompanionPolicy.Destination>(), routes)
+        }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
     }
 
     @Test fun defaultsOffAndPermissionLossDestroysExpandedState() {
@@ -111,8 +122,14 @@ class NovaCompanion107UiTest {
             up()
         }
         compose.onNodeWithTag("nova-companion-panel").assertIsDisplayed()
+        val staleMove = compose.onNodeWithTag("nova-companion-bubble").fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].single { it.label == "Move Companion to other side" }
         compose.runOnIdle { foreground.value = false }
         compose.onNodeWithTag("nova-companion-bubble").assertDoesNotExist()
+        compose.runOnIdle {
+            assertFalse(staleMove.action())
+            assertEquals(false, startSide.value)
+        }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.runOnIdle { foreground.value = true }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()

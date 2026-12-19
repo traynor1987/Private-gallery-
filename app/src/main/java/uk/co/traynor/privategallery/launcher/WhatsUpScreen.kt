@@ -905,7 +905,8 @@ private fun WhatsUpThread(
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         failure?.let { WhatsUpError(it) }
-        Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
+        val editingDates = nova.enabled && nova.datePickerOpen && !concealed
+        if (!editingDates) Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
             val scope = rememberCoroutineScope()
             LazyColumn(state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().testTag("guardian-conversation-history"),
@@ -972,7 +973,8 @@ private fun WhatsUpThread(
                 }
             }
         }
-        if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first, prepareNovaExcerpts, sendToNova, canUseNova)
+        if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first,
+            prepareNovaExcerpts, sendToNova, canUseNova, modifier = if (editingDates) Modifier.weight(1f) else Modifier)
     }
 }
 
