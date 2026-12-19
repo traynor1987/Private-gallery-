@@ -52,7 +52,8 @@ class WhatsUpLauncherTest {
             method == "settingsSaveEachNotificationRoutingChoice" ||
             method == "serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent" ||
             method == "novaModeRequiresExplicitConsentAndRetainsReader" ||
-            method == "webLinkConsentNeverOpensHiddenOrCoolingMessage") 398 to 880 else null
+            method == "webLinkConsentNeverOpensHiddenOrCoolingMessage" ||
+            method == "novaTextGesturesSelectOnlyReadableMessages") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -638,6 +639,39 @@ class WhatsUpLauncherTest {
             GuardianCapture.setEnabled(context, false)
             compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) }
             shell("cmd notification disallow_listener $listener")
+        }
+    }
+
+    @Test fun novaTextGesturesSelectOnlyReadableMessages() = fixture {
+        val now = System.currentTimeMillis()
+        val first = seed("shortcut:gesture", "Selection fixture", now - 2, "Good morning.", now)
+        val second = seed("shortcut:gesture", "Selection fixture", now - 1, "Good evening!", now)
+        val cooldownBody = "After everything I have done for you."
+        val cooldown = seed("shortcut:gesture", "Selection fixture", now, cooldownBody, now)
+        assertEquals(GuardianInboxSection.COOLING, cooldown.section)
+        val gesture = { id: String -> compose.onNodeWithTag("whats-up-message-select-gesture-$id", useUnmergedTree = true) }
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            unlock()
+            selectConversation("Selection fixture")
+            gesture(first.id).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            gesture(cooldown.id).assertDoesNotExist()
+            compose.onNodeWithText(cooldownBody).assertDoesNotExist()
+            gesture(first.id).performTouchInput { longClick() }
+            compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).assertIsSelected()
+            compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
+            gesture(second.id).performTouchInput { click() }
+            compose.onNodeWithTag("whats-up-nova-select-${second.id}", useUnmergedTree = true).assertIsSelected()
+            compose.onNodeWithText("2 selected", substring = true).assertIsDisplayed()
+            gesture(second.id).performTouchInput { click() }
+            compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            gesture(first.id).assertDoesNotExist()
+            gesture(second.id).assertDoesNotExist()
+            gesture(cooldown.id).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
+            assertSecureInbox()
         }
     }
 

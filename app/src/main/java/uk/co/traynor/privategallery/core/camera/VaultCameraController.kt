@@ -13,6 +13,8 @@ import androidx.camera.view.PreviewView
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.Observer
 import kotlinx.coroutines.*
 
 /** Active foreground camera only. No service, persistent recording or public output URI. */
@@ -49,7 +51,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     fun pauseForSettings(): Boolean {
         if(revoked||busy||!access.allowed())return false
         authorityMonitor?.cancel();authorityMonitor=null
-        entered=false;bindingGeneration++;bound=false;clearExposure()
+        entered=false;bindingGeneration++;bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
         camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
         previewUseCase=null;photo=null;video=null;camera=null
         return true
@@ -59,16 +61,65 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     var saving by mutableStateOf(false);private set
     var status by mutableStateOf("Ready");private set
     var zoom by mutableFloatStateOf(0f);private set
+    var zoomRatio by mutableStateOf<Float?>(null);private set
     var supportedVideoQualities by mutableStateOf<List<Quality>>(emptyList());private set
+    var discoveredFront by mutableStateOf<Boolean?>(null);private set
+    var frontAvailable by mutableStateOf<Boolean?>(null);private set
+    var rearAvailable by mutableStateOf<Boolean?>(null);private set
     var minZoomRatio by mutableFloatStateOf(1f);private set
     var maxZoomRatio by mutableFloatStateOf(1f);private set
-    fun zoomPresets():List<Float> = listOf(0.6f,1f,2f,3f).filter {it>=minZoomRatio&&it<=maxZoomRatio}
-    fun changeZoomRatio(ratio:Float) {
-        val state=camera?.cameraInfo?.zoomState?.value ?: return
-        if(!revoked&&bound&&access.allowed()&&ratio in state.minZoomRatio..state.maxZoomRatio) {
-            camera?.cameraControl?.setZoomRatio(ratio)
-        }
+    private var zoomSource:LiveData<ZoomState>?=null
+    private var zoomObserver:Observer<ZoomState>?=null
+    private var zoomRequestGeneration=0L
+    val zoomAdjustable get()=zoomRatio!=null&&CameraZoomPolicy.adjustable(minZoomRatio,maxZoomRatio)
+    fun zoomPresets():List<Float> = if(!zoomAdjustable)emptyList() else listOf(0.6f,1f,2f,3f).filter {it in minZoomRatio..maxZoomRatio}
+    fun canSwitchCamera(front:Boolean):Boolean = (if(front)rearAvailable else frontAvailable)!=false
+    /** Invalidate capture synchronously before a visible lens/mode/crop change is composed. */
+    fun prepareVisibleRebind():Boolean {
+        if(revoked||busy||!entered||!access.allowed())return false
+        bound=false;bindingGeneration++;clearExposure();clearZoom();hasFlash=false;flash=false
+        runCatching {camera?.cameraControl?.enableTorch(false)}
+        runCatching {provider?.unbindAll()}
+        previewUseCase=null;camera=null;photo=null;video=null
+        status="Switching camera…"
+        return true
     }
+    private fun clearZoom() {
+        zoomRequestGeneration++
+        zoomObserver?.let {zoomSource?.removeObserver(it)}
+        zoomSource=null;zoomObserver=null
+        zoomRatio=null;zoom=0f;minZoomRatio=1f;maxZoomRatio=1f
+    }
+    private fun zoomCurrent(target:Camera,generation:Int)=CameraZoomPolicy.current(generation,bindingGeneration,
+        camera===target,bound,entered,access.allowed(),revoked,previewUseCase!=null,
+        ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
+    private fun observeZoom(target:Camera,owner:LifecycleOwner,generation:Int) {
+        val source=target.cameraInfo.zoomState
+        val observer=Observer<ZoomState> {state ->
+            if(zoomCurrent(target,generation)) {
+                if(state!=null&&CameraZoomPolicy.valid(state.minZoomRatio,state.maxZoomRatio,state.zoomRatio,state.linearZoom)) {
+                    minZoomRatio=state.minZoomRatio;maxZoomRatio=state.maxZoomRatio
+                    zoomRatio=state.zoomRatio;zoom=state.linearZoom
+                } else {zoomRatio=null;zoom=0f;minZoomRatio=1f;maxZoomRatio=1f}
+            }
+        }
+        zoomSource=source;zoomObserver=observer
+        source.observe(owner,observer)
+    }
+    private fun requestZoom(linear:Float?=null,ratio:Float?=null) {
+        val target=camera ?: return
+        val generation=bindingGeneration
+        if(!zoomCurrent(target,generation)||busy||!zoomAdjustable)return
+        if(linear!=null&&(!linear.isFinite()||linear !in 0f..1f))return
+        if(ratio!=null&&(!ratio.isFinite()||ratio !in minZoomRatio..maxZoomRatio))return
+        val request=++zoomRequestGeneration
+        fun current()=request==zoomRequestGeneration&&zoomCurrent(target,generation)
+        val future=runCatching {
+            if(linear!=null)target.cameraControl.setLinearZoom(linear) else target.cameraControl.setZoomRatio(requireNotNull(ratio))
+        }.getOrElse {if(current())status="Zoom adjustment unavailable";return}
+        future.addListener({if(current())runCatching {future.get()}.onFailure {status="Zoom adjustment unavailable"}},executor)
+    }
+    fun changeZoomRatio(ratio:Float)=requestZoom(ratio=ratio)
     var exposureRange by mutableStateOf<IntRange?>(null);private set
     var exposureIndex by mutableIntStateOf(0);private set
     var exposureStep by mutableFloatStateOf(0f);private set
@@ -120,13 +171,16 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     val busy get()=recordingNow||saving
     fun bind(owner:LifecycleOwner,preview:PreviewView?,isVideo:Boolean,front:Boolean,quality:Quality,crop:PhotoCrop=PhotoCrop.ORIGINAL) {
         if(revoked||busy||!entered||!access.allowed())return
-        bound=false;clearExposure()
+        bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
         val generation=++bindingGeneration
         val future=ProcessCameraProvider.getInstance(app)
         future.addListener({
             if(revoked||generation!=bindingGeneration||!access.allowed())return@addListener
+            if(ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status="Camera permission required";return@addListener}
             runCatching {
                 provider=future.get();provider!!.unbindAll()
+                frontAvailable=runCatching {provider!!.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)}.getOrNull()
+                rearAvailable=runCatching {provider!!.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)}.getOrNull()
                 val selector=if(front)CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                 val uses=mutableListOf<UseCase>()
                 previewUseCase=null;photo=null;video=null
@@ -136,13 +190,13 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                     video=VideoCapture.withOutput(recorder).also {it.targetRotation=displayRotation};uses+=video!!
                 } else {photo=ImageCapture.Builder().setTargetRotation(displayRotation).setJpegQuality(jpegQuality.coerceIn(80,100)).setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build();uses+=photo!!}
                 camera=provider!!.bindToLifecycle(owner,selector,*uses.toTypedArray())
-                camera!!.cameraInfo.zoomState.value?.let {minZoomRatio=it.minZoomRatio;maxZoomRatio=it.maxZoomRatio}
-                supportedVideoQualities=QualitySelector.getSupportedQualities(camera!!.cameraInfo)
+                supportedVideoQualities=QualitySelector.getSupportedQualities(camera!!.cameraInfo);discoveredFront=front
                 readExposure(camera!!,preview!=null)
                 hasFlash=camera!!.cameraInfo.hasFlashUnit();flash=false;zoom=0f;boundVideo=isVideo
                 boundPhotoCrop=if(!isVideo&&preview!=null)crop else PhotoCrop.ORIGINAL
                 bound=true;status="Ready"
-            }.onFailure {bound=false;clearExposure();status="Camera unavailable. Check permission or choose the other camera."}
+                if(preview!=null)observeZoom(camera!!,owner,generation)
+            }.onFailure {bound=false;clearExposure();clearZoom();hasFlash=false;flash=false;runCatching {provider?.unbindAll()};previewUseCase=null;camera=null;photo=null;video=null;status="Camera unavailable. Check permission or choose the other camera."}
         },executor)
     }
     /** Rotation changes do not rebind or interrupt a live recording; apply to the next capture. */
@@ -180,7 +234,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
             },executor)
         } catch(_:Exception) {if(current())onFeedback("Focus unavailable")}
     }
-    fun changeZoom(value:Float){if(!revoked&&bound&&access.allowed()){zoom=value.coerceIn(0f,1f);camera?.cameraControl?.setLinearZoom(zoom)}}
+    fun changeZoom(value:Float)=requestZoom(linear=value)
     fun toggleFlash(){if(!busy&&!revoked&&hasFlash&&access.allowed()){flash=!flash;photo?.flashMode=if(flash)ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF; if(video!=null)camera?.cameraControl?.enableTorch(flash)}}
     /** Selected crop is applied only to the ordinary visible photo output, never video or preview-free capture. */
     fun photoInput(crop:PhotoCrop,landscape:Boolean,audio:Boolean) {
@@ -203,6 +257,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     }
     private fun captureInput(isVideo:Boolean,audio:Boolean) {
         if(revoked||!bound||!access.allowed()||isVideo!=boundVideo)return
+        if(!recordingNow&&ContextCompat.checkSelfPermission(app,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return
         if(isVideo&&recordingNow) {
             if(SystemClock.elapsedRealtime()-startedAt>=500){recordingNow=false;saving=true;status="Finalising";recording?.stop()}
             return
@@ -259,7 +314,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     /** Inputs close synchronously; CameraX callback seals using only the capture-only key. */
     fun revoke() {
         if(revoked)return
-        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure()
+        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure();clearZoom();hasFlash=false;flash=false
         recording?.stop();recordingNow=false
         camera?.cameraControl?.enableTorch(false);provider?.unbindAll()
         if(ticket==null)scope.cancel()

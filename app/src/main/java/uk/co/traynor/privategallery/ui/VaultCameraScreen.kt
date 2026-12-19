@@ -185,7 +185,7 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                         TextButton(onClick={fillPreview=!fillPreview;preview.scaleType=if(fillPreview)PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER},enabled=!controller.busy) {
                             Text(if(fillPreview)"Fill" else "Fit")
                         }
-                        if(!video)CameraPhotoCropButton(photoCrop,landscape,controller.bound&&!controller.busy&&countdown==0){photoCrop=it}
+                        if(!video)CameraPhotoCropButton(photoCrop,landscape,controller.bound&&!controller.busy&&countdown==0){if(controller.prepareVisibleRebind())photoCrop=it}
                         IconButton(onClick={if(controller.pauseForSettings())active=false},enabled=!controller.busy&&countdown==0) {
                             Icon(Icons.Default.Tune,"Camera modes and settings")
                         }
@@ -225,7 +225,7 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                         FilterChip(selected=!video,onClick={video=false},modifier=Modifier.heightIn(min=48.dp),label={Text("Photo")})
                         FilterChip(selected=video,onClick={video=true},modifier=Modifier.heightIn(min=48.dp),label={Text("Video")})
                     }
-                    OutlinedButton(onClick={front=!front},modifier=Modifier.heightIn(min=48.dp)) {
+                    OutlinedButton(onClick={front=!front},enabled=controller.canSwitchCamera(front),modifier=Modifier.heightIn(min=48.dp)) {
                         Icon(Icons.Default.Cameraswitch,null,Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(if(front)"Front camera" else "Rear camera")
@@ -246,11 +246,11 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                     HorizontalDivider()
                     Text("Video quality",style=MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        listOf("HD" to Quality.HD,"Full HD" to Quality.FHD,"4K" to Quality.UHD).filter {it.second in controller.supportedVideoQualities}.forEach {(label,value)->
+                        listOf("HD" to Quality.HD,"Full HD" to Quality.FHD,"4K" to Quality.UHD).filter {controller.discoveredFront==front&&it.second in controller.supportedVideoQualities}.forEach {(label,value)->
                             FilterChip(selected=quality==value,onClick={quality=value},modifier=Modifier.heightIn(min=48.dp),label={Text(label)})
                         }
                     }
-                    if(controller.supportedVideoQualities.isEmpty())Text("Open camera to discover supported resolutions.",style=MaterialTheme.typography.bodySmall)
+                    if(controller.discoveredFront!=front||controller.supportedVideoQualities.isEmpty())Text("Open camera to discover supported resolutions.",style=MaterialTheme.typography.bodySmall)
                     Text("Uses the nearest supported quality. No time limit; recording stops at the vault's 2 GiB file limit or storage reserve.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 GalleryCard(Modifier.fillMaxWidth()) {
@@ -293,7 +293,7 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                                 bound=controller.bound&&(video||controller.boundPhotoCrop==photoCrop),busy=controller.busy||countdown>0,
                                 saving=controller.saving,recording=controller.recordingNow,flash=controller.flash,
                                 hasFlash=false,zoom=controller.zoom,status=if(countdown>0)"Capture in $countdown" else controller.status,elapsed=controller.elapsed,
-                                onVideoChange={video=it},onSwitchCamera={front=!front},onCapture={
+                                onVideoChange={if(it!=video&&controller.prepareVisibleRebind())video=it},onSwitchCamera={if(controller.canSwitchCamera(front)&&controller.prepareVisibleRebind())front=!front},onCapture={
                                     if(countdown==0) {
                                         if(video||timerSeconds==0)input()
                                         else scope.launch {
@@ -307,6 +307,8 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                                 recentPreview=recent?.takeIf {controller.access.allowed()},
                                 exposureRange=controller.exposureRange,exposureIndex=controller.exposureIndex,
                                 exposureStep=controller.exposureStep,onExposureIndex=controller::changeExposure,
+                                actualZoomRatio=controller.zoomRatio,zoomEnabled=controller.zoomAdjustable,
+                                cameraSwitchEnabled=controller.canSwitchCamera(front),
                             )
                         }
                     CameraViewfinderLayout(Modifier.weight(1f).fillMaxWidth(),
@@ -374,6 +376,7 @@ internal fun CameraCaptureControls(
     recentPreview:android.graphics.Bitmap? = null,
     exposureRange:IntRange? = null,exposureIndex:Int = 0,exposureStep:Float = 0f,
     onExposureIndex:(Int)->Unit = {},
+    actualZoomRatio:Float? = null,zoomEnabled:Boolean = true,cameraSwitchEnabled:Boolean = true,
 ) {
     val modeColors=FilterChipDefaults.filterChipColors(
         containerColor=Color.Black.copy(alpha=0.15f),labelColor=Color.White,
@@ -392,12 +395,15 @@ internal fun CameraCaptureControls(
         if(recording)Text("REC ${(elapsed/60).toString().padStart(2,'0')}:${(elapsed%60).toString().padStart(2,'0')}",
             color=Color(0xFFFF7070),style=MaterialTheme.typography.titleMedium,
             modifier=Modifier.semantics {contentDescription="Recording, ${elapsed/60} minutes ${elapsed%60} seconds"})
-        Row(Modifier.fillMaxWidth().semantics {
+        if(actualZoomRatio!=null)Text("Zoom "+String.format(java.util.Locale.getDefault(),"%.1f×",actualZoomRatio),
+            modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelMedium,
+            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        if(zoomEnabled)FlowRow(Modifier.fillMaxWidth().semantics {
             contentDescription="Zoom"
             progressBarRangeInfo=ProgressBarRangeInfo(zoom,0f..1f)
-            setProgress {if(bound){onZoom(it);true}else false}
+            setProgress {if(bound&&!busy){onZoom(it);true}else false}
         },horizontalArrangement=Arrangement.Center) {
-            zoomPresets.forEach {ratio->TextButton(onClick={onZoomRatio?.invoke(ratio)},enabled=bound,colors=ButtonDefaults.textButtonColors(contentColor=Color.White,disabledContentColor=Color.White.copy(alpha=0.45f))) {Text("${ratio}×")}}
+            zoomPresets.forEach {ratio->TextButton(onClick={onZoomRatio?.invoke(ratio)},enabled=bound&&!busy&&onZoomRatio!=null,colors=ButtonDefaults.textButtonColors(contentColor=Color.White,disabledContentColor=Color.White.copy(alpha=0.45f))) {Text("${ratio}×")}}
         }
 
         if(exposureRange!=null) CameraExposureControls(exposureRange,exposureIndex,exposureStep,bound&&!busy,onExposureIndex)
@@ -415,7 +421,7 @@ internal fun CameraCaptureControls(
                 if(saving) Text("Saving…",style=MaterialTheme.typography.labelSmall)
                 else Icon(if(video) {if(recording)Icons.Default.Stop else Icons.Default.Videocam} else Icons.Default.PhotoCamera, null, Modifier.size(36.dp))
             }
-            OutlinedIconButton(onClick=onSwitchCamera,enabled=!busy,modifier=Modifier.size(48.dp).semantics {stateDescription=if(front)"Front camera" else "Rear camera"}) {
+            OutlinedIconButton(onClick=onSwitchCamera,enabled=!busy&&cameraSwitchEnabled,modifier=Modifier.size(48.dp).semantics {stateDescription=if(front)"Front camera" else "Rear camera"}) {
                 Icon(Icons.Default.Cameraswitch,"Switch camera")
             }
 
