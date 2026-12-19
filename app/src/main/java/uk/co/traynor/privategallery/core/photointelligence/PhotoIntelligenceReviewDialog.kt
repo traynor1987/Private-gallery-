@@ -73,13 +73,15 @@ internal fun PhotoIntelligenceReviewDialog(
         return
     }
     var category by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
+    var sensitiveLevel by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.SensitiveReviewLevel.SUGGESTED)}
     var confirmation by remember(sessionGeneration){mutableStateOf<Pair<PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>>?>(null)}
-    val visible=remember(state.matches,category){
-        PhotoReviewDisplayPolicy.visible(state.matches,category,0.65,-1.0)
+    val visible=remember(state.matches,category,sensitiveLevel){
+        PhotoReviewDisplayPolicy.visible(state.matches,category,sensitiveLevel.threshold(),-1.0)
     }
     val selected=state.selected
     val count=selected.size
-    val canMove=!readOnly&&!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
+    val outside=remember(visible,selected){PhotoReviewDisplayPolicy.selectedOutside(visible,selected)}
+    val canMove=outside==0&&!readOnly&&!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
     val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
     val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
         state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
@@ -125,9 +127,18 @@ internal fun PhotoIntelligenceReviewDialog(
                     Spacer(Modifier.weight(1f))
                     Text("${visible.size} shown")
                 }
-                if(category==PhotoReviewDisplayPolicy.Category.SENSITIVE)Text(
-                    "Suggested sensitive score ≥ 0.65. This is not proof of nudity.",
-                    style=MaterialTheme.typography.bodySmall)
+                if(category==PhotoReviewDisplayPolicy.Category.SENSITIVE){
+                    Text("Minimum sensitive score · not proof of nudity.",style=MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        PhotoReviewDisplayPolicy.SensitiveReviewLevel.values().forEach { level ->
+                            FilterChip(selected=sensitiveLevel==level,onClick={sensitiveLevel=level},
+                                label={Text(String.format(Locale.ROOT,"%.2f+",level.threshold()))})
+                        }
+                    }
+                }
+                if(!readOnly && outside>0)Text(
+                    "$outside selected outside this view. Choose All photos or clear selection before moving.",
+                    color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)Text(
                     "Ranked by search similarity, not identity or certainty.",
                     style=MaterialTheme.typography.bodySmall)
@@ -174,7 +185,7 @@ internal fun PhotoIntelligenceReviewDialog(
                         style=MaterialTheme.typography.bodySmall)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove&&pending.second==selected&&
                         (destination!=PhotoReviewPolicy.Destination.PRIMARY||canChoosePrimary),onClick={
-                        if(pending.second==selected && canMove){confirmation=null;onConfirmMove(destination,pending.second)}
+                        if(pending.second==selected && canMove && (destination!=PhotoReviewPolicy.Destination.PRIMARY||canChoosePrimary)){confirmation=null;onConfirmMove(destination,pending.second)}
                     }){Text("Confirm selected move")}
                     TextButton(onClick={confirmation=null}){Text("Go back")}
                 }

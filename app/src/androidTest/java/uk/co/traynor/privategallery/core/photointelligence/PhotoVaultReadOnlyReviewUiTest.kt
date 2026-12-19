@@ -28,6 +28,24 @@ class PhotoVaultReadOnlyReviewUiTest {
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
         compose.onNodeWithText("Review move to Primary Vault").assertDoesNotExist()
     }
+    @Test fun higherScoreFilterKeepsHiddenSelectionsOutOfTransfer(){
+        val first=PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.DEVICE,"one","revision")
+        val second=PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.DEVICE,"two","revision")
+        val review=PhotoIntelligenceReviewState(listOf(PhotoReviewPolicy.Match(first,0.9,0.4),
+            PhotoReviewPolicy.Match(second,0.7,0.3)),setOf(first,second),2,0,true,true,true,false)
+        compose.setContent{
+            MaterialTheme{
+                PhotoIntelligenceReviewDialog(3,true,false,review,
+                    onSelection={_,_->error("Filtering must not change selection")},onProtectedPreview={},onStopScan={},
+                    onConfirmMove={_,_->error("No transfer expected")},onClose={})
+            }
+        }
+        compose.onNodeWithText("0.80+").performScrollTo().performClick()
+        compose.onNodeWithText("1 selected outside this view. Choose All photos or clear selection before moving.").assertExists()
+        compose.onNodeWithText("Review move to Hidden Vault").assertIsNotEnabled()
+        compose.onNodeWithText("All photos").performScrollTo().performClick()
+        compose.onNodeWithText("Review move to Hidden Vault").assertIsEnabled()
+    }
     @Test fun primaryVaultReviewClosesWhenSeparateAuthorityRevoked(){
         val primary=mutableStateOf(true)
         val closed=AtomicBoolean(false)

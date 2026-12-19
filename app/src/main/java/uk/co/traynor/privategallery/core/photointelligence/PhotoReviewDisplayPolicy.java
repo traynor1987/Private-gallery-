@@ -10,6 +10,12 @@ import java.util.Objects;
  * items, grants access, mutates a vault or verifies that a move succeeded. */
 public final class PhotoReviewDisplayPolicy {
     public enum Category { SENSITIVE, SEMANTIC, ALL }
+    public enum SensitiveReviewLevel {
+        SUGGESTED(0.65), HIGHER(0.80), HIGHEST(0.90);
+        private final double threshold;
+        SensitiveReviewLevel(double threshold){this.threshold=threshold;}
+        public double threshold(){return threshold;}
+    }
     public enum ScanStatus { SCANNING, COMPLETE, PARTIAL }
     private record Key(PhotoReviewPolicy.Source source,String id){}
     private PhotoReviewDisplayPolicy(){}
@@ -35,6 +41,14 @@ public final class PhotoReviewDisplayPolicy {
         if(category==Category.SENSITIVE)result.sort(Comparator.comparingDouble(PhotoReviewPolicy.Match::sensitiveScore).reversed());
         if(category==Category.SEMANTIC)result.sort(Comparator.comparingDouble(PhotoReviewPolicy.Match::semanticScore).reversed());
         return List.copyOf(result);
+    }
+    /** A transfer review must not hide any selected item behind the current filter. */
+    public static int selectedOutside(List<PhotoReviewPolicy.Match> visible, java.util.Set<PhotoReviewPolicy.Item> selected){
+        var shown=new HashSet<PhotoReviewPolicy.Item>();
+        for(var match:visible)shown.add(match.item());
+        int outside=0;
+        for(var item:selected)if(!shown.contains(item))outside++;
+        return outside;
     }
     public static ScanStatus scanStatus(int scanned,int skipped,boolean exhausted,boolean fullPermission,boolean stopped){
         if(scanned<0||skipped<0)throw new IllegalArgumentException("Invalid scan counts");

@@ -14,6 +14,13 @@ public final class PhotoReviewDisplayPolicyTest {
     check(PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.SEMANTIC,.65,0).equals(List.of(third,second,first)));
     check(PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.ALL,.65,0).equals(values));
     check(PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.SENSITIVE,.9,0).isEmpty());
+    check(PhotoReviewDisplayPolicy.SensitiveReviewLevel.SUGGESTED.threshold()==.65);
+    check(PhotoReviewDisplayPolicy.SensitiveReviewLevel.HIGHER.threshold()==.8);
+    check(PhotoReviewDisplayPolicy.SensitiveReviewLevel.HIGHEST.threshold()==.9);
+    var higher=PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.SENSITIVE,PhotoReviewDisplayPolicy.SensitiveReviewLevel.HIGHER.threshold(),-1);
+    check(higher.equals(List.of(first)));
+    check(PhotoReviewDisplayPolicy.selectedOutside(higher,java.util.Set.of(first.item(),third.item()))==1);
+    check(PhotoReviewDisplayPolicy.selectedOutside(values,java.util.Set.of(first.item(),third.item()))==0);
     check(PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.SEMANTIC,.65,.65).equals(List.of(third)));
     refuses(()->PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.ALL,Double.NaN,0));
     refuses(()->PhotoReviewDisplayPolicy.visible(List.of(first,first),PhotoReviewDisplayPolicy.Category.ALL,.65,0));
