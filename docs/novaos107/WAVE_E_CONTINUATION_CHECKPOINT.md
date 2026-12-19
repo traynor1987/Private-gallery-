@@ -45,3 +45,10 @@ Do not infer completion from a branch commit, host-only fixture, or earlier Buil
 - V5 ordinary-debug test run 50538116674 admitted exact source 0b36c8914aa7b6acec7f8c254f117a29d516d0ad, with 55 Android tests and JVM/host checks. Reminder case requiring a separate Test Edition debug identity remains mandatory and pending; no test skip is counted as pass.
 - Immutable model metadata-only run 50537692356 passed; licences and model inventories were independently examined. Distribution status remains pending: exact inherited notice/attribution and exporter checkpoint or serialization provenance gaps. No live owner samples or upload.
 
+
+## Later independent receipts
+
+- Warm Home correction run 50536861622 SUCCESS. Artifact 17329438265 independently rehashed (ZIP SHA-256 116c6f2983e0066d37f979fbe72776f12a960aa4b22b382316328e7a86bb23aa), exact XML inventory 35 distinct Android methods, zero fails/errors/skips. Source c1965ef1; four warm-artwork, eight LauncherLibrary73, 23 LauncherHomeLibraryPager73. Physical elapsed time remains unmeasured.
+- Initial Lens repeat run 50536904229 SUCCESS on d3a7ff41. Artifact 17329658964 independently rehashed (ZIP SHA-256 bbcbc556c4222686484437b0eba5ff0db977a94cf8bb26bbfda9d1ad0e00282b), eight exact Android methods, zero fails/errors/skips. Six repeat-mode and two earlier one-shot methods. Later semantics/accessibility guard 34f043cc remains covered by V5 integrated verification, not by the prior receipt.
+- Reminder Test Edition-only fixture moved into exact isolated debug diagnostic 50538342038: distinct disposable package and no real alarms/notifications, no production signer or delivery. Pending. Ordinary V5 exact selection excludes this case because it must pass in the separate variant, not because it is waived.
+- Offline photo protected host compiler correction verification 50537989757 pending. No distribution approval.
