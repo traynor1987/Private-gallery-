@@ -56,10 +56,16 @@ internal object DeviceAlbumQuery {
     }
 }
 
+data class DeviceGalleryGrantState(val imagesGranted:Boolean,val videosGranted:Boolean,val selectedGranted:Boolean)
+
 /** Pure permission policy; the Android permission names stay at the Activity boundary. */
 object DeviceGalleryPolicy {
     fun canBrowse(imagesGranted: Boolean, videosGranted: Boolean, selectedGranted: Boolean): Boolean =
         imagesGranted || videosGranted || selectedGranted
+
+    /** Selected-media contents may change even when Android reports identical grant bits. */
+    fun needsNewPresentation(previous:DeviceGalleryGrantState?,current:DeviceGalleryGrantState,recheckSelected:Boolean):Boolean =
+        previous!=current || (recheckSelected && current.selectedGranted && !(current.imagesGranted && current.videosGranted))
 }
 
 /** Reads metadata only. Grid bitmaps are separately requested at thumbnail size. */

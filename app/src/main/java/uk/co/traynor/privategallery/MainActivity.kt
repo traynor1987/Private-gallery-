@@ -834,6 +834,8 @@ class MainActivity : FragmentActivity() {
     internal fun privacyCoverVisible(): Boolean = privacyCover?.visibility == android.view.View.VISIBLE
     internal val previewConcealmentEpoch: Int get() = retained.previewConcealmentEpoch
     internal var deviceThumbnailRevision by mutableIntStateOf(0); private set
+    internal var deviceGalleryPermissionRevision by mutableIntStateOf(0); private set
+    private var deviceGalleryGrants:uk.co.traynor.privategallery.core.gallery.DeviceGalleryGrantState?=null
     private fun retireDeviceThumbnails() { deviceGallery.clearThumbnailCache(); deviceThumbnailRevision++ }
     private fun coverSensitiveContent() {
         dismissNovaBlackScreen()
@@ -890,7 +892,7 @@ class MainActivity : FragmentActivity() {
         activityResumed = true
         retireDeviceThumbnails()
         if (route == Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery)) {
-            mediaAccessAvailable = hasDeviceMediaAccess()
+            refreshDeviceGalleryPermissions(recheckSelected=true)
         }
         leavingForeground = false
         activityResumeRevision++
@@ -1423,7 +1425,7 @@ class MainActivity : FragmentActivity() {
     private val mediaPermissionLauncher = registerForActivityResult(
         mediaPermissionContract,
     ) {
-        mediaAccessAvailable = hasDeviceMediaAccess()
+        refreshDeviceGalleryPermissions(recheckSelected=true)
     }
     private val backupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         backupExportUri = uri
@@ -1617,7 +1619,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         OwnedVpnTunnelRegistry.attach(wireGuardEngine)
-        mediaAccessAvailable = hasDeviceMediaAccess()
+        refreshDeviceGalleryPermissions()
         applyScreenPrivacy()
         session.setTimeout(autoLockTimeout)
         biometricEnabled = biometrics.isEnabled
@@ -1650,7 +1652,7 @@ class MainActivity : FragmentActivity() {
                 if(!displayPrivateHome() || browserUnderHome) WorkspaceNativeSurface(!browserUnderHome &&
                     route in setOf(Route.GALLERY, Route.VAULT, Route.FAVOURITE, Route.BROWSER, Route.SETTINGS) &&
                     evidenceOwner == null && vaultCamera == null) {
-                    Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = currentPhoneMoveStatus(), onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
+                    Box(Modifier.fillMaxSize().then(if(browserUnderHome || evidenceOwner!=null || vaultCamera!=null)Modifier.clearAndSetSemantics{}else Modifier).then(retainedBrowserCover)) {PrivateGalleryApp(route, ::createPin, ::unlock, ::changePin, ::recoverWithOfflineKey, ::finishRecoveryKeySetup, { route = Route.RECOVER }, { route = Route.LOCK }, ::lock, ::importSelected, ::moveSelected, ::loadItems, ::loadCollections, ::loadFavouriteCollection, ::createCollection, ::addItemsToCollection, ::removeItemsFromCollection, ::renameCollection, ::deleteCollection, ::loadCollectionItems, ::readForViewing, ::loadPreview, ::loadImageEdit, ::applyImageCrop, ::undoImageCrop, ::resetImageCrop, ::restore, ::delete, biometricEnabled, ::unlockWithBiometrics, ::enrollBiometrics, ::finishSetup, autoLockTimeout, selectedNativeTheme(), allowScreenshots, updateStatus, updateLastChecked, availableUpdate != null, mediaAccessAvailable, ::requestDeviceMediaAccess, ::deviceMediaPages, { deviceGallery.albums() }, ::loadDeviceThumbnail, ::openSettings, { openNonBrowser(Route.GALLERY); refreshDeviceGalleryPermissions(recheckSelected=true) }, { openNonBrowser(Route.VAULT) }, { openNonBrowser(Route.FAVOURITE) }, ::openBrowser, ::applyAutoLockTimeout, ::applyTheme, ::applyAllowScreenshots, ::applyBrowserSearchEngine, ::applyClearBrowserDataOnLock, ::clearBrowserData, browserSearchEngine, clearBrowserDataOnLock, browserSaveHistory, ::applyBrowserSaveHistory, browserWebView, { view -> browserWebView = view }, { exit -> browserFullscreenExit = exit }, ::checkForUpdates, ::downloadUpdate, recoveryKeys.isConfigured, pendingRecoveryKey?.concatToString(), ::importBrowserSource, browserRequireVpn, browserVpnState == VpnConnectionState.CONNECTED, ::importWireGuardProfile, vpnProfileStatus, browserVpnState, browserAutoConnectVpn, ::applyBrowserAutoConnectVpn, ::applyBrowserRequireVpn, ::setFavouriteCollection, vpnProfiles, ::selectVpnProfile, ::removeVpnProfile, browserBookmarks, ::addBrowserBookmark, ::removeBrowserBookmark, browserV2Session, ::loadBrowserHistory, ::clearBrowserHistory, ::recordBrowserHistory, browserVpnPreparing, browserVpnPermissionRequired, ::requestBrowserVpnPermissionOrConnect, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed) }, ::readForEditing, { item, bytes, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, true) }, onReadVideoForViewing = ::readVideoForViewing, onOpenVideoSession = ::openVideoSession, onSaveAiCopy = { item, bytes, provenance, cancelled, completed -> saveEditedCopy(item, bytes, cancelled, completed, aiProvenance = provenance) }, onPrepareBrowserUpload = ::prepareBrowserUpload, onClearBrowserUpload = ::clearBrowserUploadCopies, hideContent = hideContent, secretDiscovered = secretDiscovered, onHideContentChanged = ::applyHideContent, onSecretDiscoveryChanged = ::applySecretDiscovery, onAuthenticateSensitive = ::authenticateSensitive, onCancelSensitiveAuthentication = ::cancelSensitiveAuthentication, onVerifySecretPin = ::verifySecretPin, onGenerateImage = ::generateVaultImage, onChooseBackupExport = { backupExportLauncher.launch("private-gallery-vault.pgvault") }, backupExportUri = backupExportUri, onCancelBackupExport = { backupExportUri = null }, onExportBackup = ::exportEncryptedBackup, backupStatus = backupStatus, onChooseBackupRestore = { backupRestoreLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*")) }, backupRestoreUri = backupRestoreUri, onCancelBackupRestore = { backupRestoreUri = null }, onRestoreBackup = ::restoreEncryptedBackup, onLoadRecentlyDeleted = ::loadRecentlyDeleted, onMoveItemsToRecentlyDeleted = ::moveItemsToRecentlyDeleted, onChangeRecentlyDeleted = ::changeRecentlyDeleted, onRestoreSelectedVaultCopies = ::restoreSelectedVaultCopies, onLeaveHidden = ::leaveHiddenToDestination, hiddenState = retained.hidden, primaryAuthority = {session.isUnlocked && sessionKey != null}, onReturnToPrimary = ::returnToPrimaryVault, createPrimaryCopy = ::createPrimaryCopy, primaryGallerySelected = retained.primaryGallery, onGallerySourceSelected = ::selectGallerySource, onTransferToHidden = ::transferPrimaryToHidden, phoneMoveStatus = currentPhoneMoveStatus(), onCancelGalleryAuthentication = ::cancelGalleryAuthentication, onCapturePrimaryEditorAuthority = ::capturePrimaryEditorAuthority, onInvalidatePrimaryPresentation = ::invalidatePrimaryBrowserPresentation, onDirectHiddenUnlock = if (launcherEntry == null) ::unlockHiddenDirect else null)}
                 }
                 privateAppAuthentication?.let { uk.co.traynor.privategallery.ui.PrivateAppAuthentication(it) }
                 HomePresentation()
@@ -3263,7 +3265,7 @@ class MainActivity : FragmentActivity() {
         val hiddenAuthorized = retained.hidden.selected && retained.hidden.session.isUnlocked
         if (!hiddenAuthorized && (!session.isUnlocked || sessionKey == null)) return
         when (destination) {
-            AppNavigationDestination.GALLERY -> { openNonBrowser(Route.GALLERY); mediaAccessAvailable = hasDeviceMediaAccess() }
+            AppNavigationDestination.GALLERY -> { openNonBrowser(Route.GALLERY); refreshDeviceGalleryPermissions(recheckSelected=true) }
             AppNavigationDestination.BROWSER -> openBrowser()
             AppNavigationDestination.SETTINGS -> openSettings()
             else -> Unit // Vault/Favourite never hand off Hidden data to Primary.
@@ -3302,7 +3304,7 @@ class MainActivity : FragmentActivity() {
         revokePhoneTransfers()
         primaryCopyAccess?.close();primaryCopyAccess=null
         retained.primaryGallery = primary
-        if (!primary) mediaAccessAvailable = hasDeviceMediaAccess()
+        if (!primary) refreshDeviceGalleryPermissions(recheckSelected=true)
         if (!primary && retained.hidden.selected && retained.hidden.session.isUnlocked) {
             retained.hidden.outside()
             openNonBrowser(Route.GALLERY)
@@ -3642,7 +3644,7 @@ class MainActivity : FragmentActivity() {
     // System Back is owned by the Compose destination handlers, including browser
     // history/fullscreen. A legacy Activity override bypasses gesture dispatch.
 
-    private fun hasDeviceMediaAccess(): Boolean {
+    private fun readDeviceGalleryGrants(): uk.co.traynor.privategallery.core.gallery.DeviceGalleryGrantState {
         val images = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
         } else ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
@@ -3651,7 +3653,15 @@ class MainActivity : FragmentActivity() {
         } else images
         val selected = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-        return DeviceGalleryPolicy.canBrowse(images, videos, selected)
+        return uk.co.traynor.privategallery.core.gallery.DeviceGalleryGrantState(images,videos,selected)
+    }
+
+    private fun refreshDeviceGalleryPermissions(recheckSelected:Boolean=false) {
+        val current=readDeviceGalleryGrants()
+        val changed=DeviceGalleryPolicy.needsNewPresentation(deviceGalleryGrants,current,recheckSelected)
+        deviceGalleryGrants=current
+        mediaAccessAvailable=DeviceGalleryPolicy.canBrowse(current.imagesGranted,current.videosGranted,current.selectedGranted)
+        if(changed){retireDeviceThumbnails();deviceGalleryPermissionRevision++}
     }
 
     private fun requestDeviceMediaAccess() {
@@ -4789,7 +4799,7 @@ private fun AppNavigationDestination.matches(route: Route): Boolean = when (this
 }
 
 private sealed interface ViewerRequest {
-    data class Gallery(val entries: List<ViewerMediaEntry>, val initialIndex: Int) : ViewerRequest
+    data class Gallery(val entries: List<ViewerMediaEntry>, val initialIndex: Int,val permissionRevision:Int=0) : ViewerRequest
     data class Vault(val entries: List<ViewerMediaEntry>, val items: Map<String, VaultItem>, val initialIndex: Int, val current: () -> Boolean) : ViewerRequest
 }
 
@@ -4957,6 +4967,10 @@ private fun PrivateGalleryApp(
     var browserStaticContentHost by remember { mutableStateOf(false) }
     var browserLayoutColours by remember { mutableStateOf(false) }
     var viewerRequest by remember { mutableStateOf<ViewerRequest?>(null) }
+    val galleryPermissionRevision=metadataActivity?.deviceGalleryPermissionRevision ?: 0
+    LaunchedEffect(galleryPermissionRevision) {
+        if((viewerRequest as? ViewerRequest.Gallery)?.permissionRevision?.let {it!=galleryPermissionRevision}==true)viewerRequest=null
+    }
     var cropRevision by remember { mutableStateOf(0) }
     var collectionTarget by remember { mutableStateOf<String?>(null) }
     var viewerCollections by remember { mutableStateOf<List<VaultCollection>>(emptyList()) }
@@ -5036,9 +5050,10 @@ private fun PrivateGalleryApp(
                 } else GalleryHome(deviceMediaAccessAvailable, onRequestDeviceMediaAccess, onDeviceMediaPages, onLoadDeviceAlbums, onLoadDeviceThumbnail,
                     importToSelectedVault,
                     onMove,
-                    onOpenViewer = { entries, index -> viewerRequest = ViewerRequest.Gallery(entries, index) },
+                    onOpenViewer = { entries, index -> viewerRequest = ViewerRequest.Gallery(entries, index,galleryPermissionRevision) },
                     modifier = Modifier.weight(1f), hiddenDestination = hiddenState.selected, allowMove = true,
-                    onTransfer = metadataActivity?.let { it::transferDeviceMedia })
+                    onTransfer = metadataActivity?.let { it::transferDeviceMedia },
+                    permissionRevision=galleryPermissionRevision)
             }
             Route.VAULT -> VaultHome(onLock, onImport, onLoadItems, onLoadCollections, onCreateCollection, onAddItemsToCollection, onRemoveItemsFromCollection, onRenameCollection, onDeleteCollection, onLoadCollectionItems, onLoadPreview, cropRevision, biometricEnabled, onEnrollBiometrics, onSetFavouriteCollection, onFavouriteStateChanged = { onLoadFavouriteCollection { favouriteLabel = it?.name } }, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding), onGenerateImage = onGenerateImage, onLoadRecentlyDeleted = onLoadRecentlyDeleted, onMoveItemsToRecentlyDeleted = onMoveItemsToRecentlyDeleted, onChangeRecentlyDeleted = onChangeRecentlyDeleted, onRestoreSelectedVaultCopies = onRestoreSelectedVaultCopies, onLoadFavouriteIds = { done -> onLoadFavouriteCollection { collection -> if(collection == null) done(emptySet()) else onLoadCollectionItems(collection.id) { items -> done(items.mapTo(mutableSetOf()) { it.id }) } } })
             Route.FAVOURITE -> FavouriteHome(onLoadFavouriteCollection, onLoadItems, onLoadCollectionItems, onAddItemsToCollection, onRemoveItemsFromCollection, onLoadPreview, cropRevision, onOpenVault, onOpenViewer = { entries, items, index -> viewerRequest = ViewerRequest.Vault(entries, items, index, onCapturePrimaryEditorAuthority()) }, modifier = Modifier.padding(contentPadding))
@@ -5134,12 +5149,12 @@ private fun PrivateGalleryApp(
     }
     if (!hideContent && mediaDestination) viewerRequest?.let { request ->
         when (request) {
-            is ViewerRequest.Gallery -> FullscreenMediaViewer(
+            is ViewerRequest.Gallery -> if(request.permissionRevision==galleryPermissionRevision)FullscreenMediaViewer(
                 entries = request.entries,
                 source = MediaViewerSource.GALLERY,
                 initialIndex = request.initialIndex,
                 onClose = { viewerRequest = null },
-                onCopyToVault = { entry -> entry.uri?.let { uri ->
+                onCopyToVault = { entry -> entry.uri?.takeIf {request.permissionRevision==(metadataActivity?.deviceGalleryPermissionRevision ?: 0)}?.let { uri ->
                     if (metadataActivity?.modernWorkspaceChrome() != null) {
                         viewerRequest = null
                         metadataActivity.transferDeviceMedia(listOf(uri), false, { _, _ -> }) {
@@ -5148,7 +5163,7 @@ private fun PrivateGalleryApp(
                     } else importToSelectedVault(listOf(uri)) {}
                 } },
                 copyToVaultLabel = if(hiddenState.selected) "Copy to Hidden" else "Copy to Vault",
-                onMoveToVault = { entry -> entry.uri?.let { uri ->
+                onMoveToVault = { entry -> entry.uri?.takeIf {request.permissionRevision==(metadataActivity?.deviceGalleryPermissionRevision ?: 0)}?.let { uri ->
                     viewerRequest = null
                     onMove(listOf(uri)) { if (metadataActivity?.modernWorkspaceChrome() != null) metadataActivity.phoneGalleryTransferFeedback(it) }
                 } },
@@ -5315,23 +5330,24 @@ internal fun GalleryHome(
     allowMove: Boolean = true,
     onBrowsePrimary: (() -> Unit)? = null,
     onTransfer: ((List<android.net.Uri>, Boolean, (Int, Int) -> Unit, (String) -> Unit) -> Unit)? = null,
+    permissionRevision:Int=0,
 ) {
     val sortContext=androidx.compose.ui.platform.LocalContext.current
     val sortPreferences=remember {sortContext.getSharedPreferences("private-gallery-media-ui",android.content.Context.MODE_PRIVATE)}
     var gallerySort by remember {mutableStateOf(MediaSort.decode(sortPreferences.getString("phone-sort",null)))}
 
     // A Device Gallery selection is an intent for exactly one current destination.
-    var status by remember(hiddenDestination) { mutableStateOf("") }
-    var selected by remember(hiddenDestination) { mutableStateOf<Set<Uri>>(emptySet()) }
+    var status by remember(hiddenDestination,permissionRevision) { mutableStateOf("") }
+    var selected by remember(hiddenDestination,permissionRevision) { mutableStateOf<Set<Uri>>(emptySet()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val transferLease=remember(hiddenDestination,lifecycle) { uk.co.traynor.privategallery.core.gallery.GalleryTransferUiLease() }
-    var transferBusy by remember(hiddenDestination,lifecycle) { mutableStateOf(false) }
-    var galleryOverflowExpanded by remember(hiddenDestination) { mutableStateOf(false) }
-    var selectionMode by remember(hiddenDestination) { mutableStateOf(false) }
+    val transferLease=remember(hiddenDestination,lifecycle,permissionRevision) { uk.co.traynor.privategallery.core.gallery.GalleryTransferUiLease() }
+    var transferBusy by remember(hiddenDestination,lifecycle,permissionRevision) { mutableStateOf(false) }
+    var galleryOverflowExpanded by remember(hiddenDestination,permissionRevision) { mutableStateOf(false) }
+    var selectionMode by remember(hiddenDestination,permissionRevision) { mutableStateOf(false) }
     var density by rememberSaveable { mutableStateOf(ThumbnailDensity.COMPACT) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
-    var albums by remember { mutableStateOf<List<DeviceAlbum>>(emptyList()) }
-    var progress by remember(hiddenDestination,lifecycle) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var albums by remember(permissionRevision) { mutableStateOf<List<DeviceAlbum>>(emptyList()) }
+    var progress by remember(hiddenDestination,lifecycle,permissionRevision) { mutableStateOf<Pair<Int, Int>?>(null) }
     var pickerDestination by remember(hiddenDestination) { mutableStateOf<Boolean?>(null) }
     DisposableEffect(lifecycle,transferLease) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -5370,13 +5386,16 @@ internal fun GalleryHome(
         if(selectionMode){selectionMode=false;selected=emptySet()}else albumId=null
     }
     var albumRefresh by remember { mutableStateOf(0) }
-    LaunchedEffect(deviceMediaAccessAvailable, albumRefresh) {
+    LaunchedEffect(deviceMediaAccessAvailable, albumRefresh, permissionRevision) {
         albums = if (deviceMediaAccessAvailable) runCatching { onLoadDeviceAlbums() }.getOrDefault(emptyList()) else emptyList()
+        if(albumId!=null&&albums.none {it.id==albumId})albumId=null
     }
-    val deviceMediaFlow = remember(deviceMediaAccessAvailable, albumId,gallerySort) {
+    val deviceMediaFlow = remember(deviceMediaAccessAvailable, albumId,gallerySort,permissionRevision) {
         if (deviceMediaAccessAvailable) onDeviceMediaPages(albumId) else flowOf(PagingData.empty())
     }
     val deviceMedia = deviceMediaFlow.collectAsLazyPagingItems()
+    // Keep the scroll anchor when only the permission epoch changes; new albums/sorts get their own state.
+    val deviceGridState=androidx.compose.runtime.key(albumId,gallerySort){androidx.compose.foundation.lazy.grid.rememberLazyGridState()}
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_MEDIA),
     ) { uris ->
@@ -5498,6 +5517,7 @@ internal fun GalleryHome(
                 }
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = density.minSize.dp),
+                    state=deviceGridState,
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(GalleryTokens.MediaGap),
                     verticalArrangement = Arrangement.spacedBy(GalleryTokens.MediaGap),
