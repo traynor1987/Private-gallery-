@@ -7,7 +7,7 @@ from novaos_build106_disposable_rehearsal import prepare_original_home_focus
 from novaos_build106_offline import guest_report, require, witness
 from novaos_build106_rehearsal_runtime import disposable_device, shell
 
-BRANCH = "refs/heads/diagnostic/build106-unsigned-focus-v4"
+BRANCH = "refs/heads/diagnostic/build106-unsigned-focus-v5"
 WORKFLOW = ".github/workflows/novaos-build106-unsigned-focus.yml"
 
 

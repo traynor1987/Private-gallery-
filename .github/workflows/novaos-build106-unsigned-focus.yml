@@ -1,12 +1,12 @@
-name: Build 106 unsigned emulator focus investigation
+name: Build 106 unsigned V5 emulator focus investigation
 on:
   push:
-    branches: [diagnostic/build106-unsigned-focus-v4]
+    branches: [diagnostic/build106-unsigned-focus-v5]
 permissions:
   contents: read
 jobs:
   focus_probe:
-    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-unsigned-focus-v4' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+    if: github.repository_id == '1374324372' && github.ref == 'refs/heads/diagnostic/build106-unsigned-focus-v5' && github.run_attempt == 1 && github.event.created == true && github.event.sender.id == 16270479 && github.actor_id == '16270479' && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -14,7 +14,7 @@ jobs:
         with: {fetch-depth: 1, persist-credentials: false}
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with: {distribution: temurin, java-version: '17'}
-      - name: Verify approved V4 host focus tests
+      - name: Verify approved V5 host focus tests
         run: |
           set -euo pipefail
           test ! -e .novaos-build106-rehearsal-approval

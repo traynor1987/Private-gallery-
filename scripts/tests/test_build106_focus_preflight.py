@@ -6,6 +6,11 @@ FULL="com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslaunche
 def display(focus, number=0):
     return f" Display: mDisplayId={number}\n  mCurrentFocus={focus}\n"
 
+def power_dump(state="Awake", suffix=""):
+    return ("POWER MANAGER (dumpsys power)\n\nPower Manager State:\n"
+            f"  mWakefulness={state}\n  mWakefulnessChanging=false\n\n"
+            "Settings and Configuration:\n  mStayOnWhilePluggedInSetting=7\n" + suffix)
+
 def load():
     tree=ast.parse(DRIVER.read_text())
     names={"original_home_focus_evidence", "focused_original_home", "prepare_original_home_focus"}
@@ -19,17 +24,17 @@ class FocusTests(unittest.TestCase):
     def test_exact_original_home_and_awake(self):
         check=load()["focused_original_home"]
         for component in (HOME,FULL):
-            self.assertTrue(check(HOME,display(f"Window{{abc123 u0 {component}}}"),"  mWakefulness=Awake\n"))
+            self.assertTrue(check(HOME,display(f"Window{{abc123 u0 {component}}}"),power_dump()))
     def test_reject_wrong_window_sleep_null_ambiguous_and_spoof(self):
         check=load()["focused_original_home"]
         for focus,power in [
-          ("mCurrentFocus=Window{abc123 u0 com.android.systemui/Keyguard}","mWakefulness=Awake"),
-          (f"mCurrentFocus=Window{{abc123 u0 {FULL}Other}}","mWakefulness=Awake"),
-          (f"mCurrentFocus=Window{{abc123 u10 {FULL}}}","mWakefulness=Awake"),
-          ("mCurrentFocus=null","mWakefulness=Awake"),
-          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}","mWakefulness=Asleep"),
-          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}\nmCurrentFocus=null","mWakefulness=Awake"),
-          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}\nApplication Not Responding","mWakefulness=Awake"),
+          ("mCurrentFocus=Window{abc123 u0 com.android.systemui/Keyguard}",power_dump()),
+          (f"mCurrentFocus=Window{{abc123 u0 {FULL}Other}}",power_dump()),
+          (f"mCurrentFocus=Window{{abc123 u10 {FULL}}}",power_dump()),
+          ("mCurrentFocus=null",power_dump()),
+          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}",power_dump("Asleep")),
+          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}\nmCurrentFocus=null",power_dump()),
+          (f"mCurrentFocus=Window{{abc123 u0 {FULL}}}\nApplication Not Responding",power_dump()),
         ]:
             with self.subTest(focus=focus,power=power):
                 self.assertFalse(check(HOME," Display: mDisplayId=0\n"+focus,power))
@@ -38,7 +43,7 @@ class FocusTests(unittest.TestCase):
         primary=display(f"Window{{abc u0 {FULL}}}")
         secondary=display("null",7)
         for windows in (primary+secondary, secondary+primary):
-            self.assertTrue(check(HOME, windows, "mWakefulness=Awake"))
+            self.assertTrue(check(HOME, windows, power_dump()))
     def test_reject_missing_default_duplicate_display_and_competing_focus(self):
         check=load()["focused_original_home"]
         focused=f"Window{{abc u0 {FULL}}}"
@@ -53,14 +58,14 @@ class FocusTests(unittest.TestCase):
             display(focused)+display("null",7)+display("null",7),
         ):
             with self.subTest(windows=windows):
-                self.assertFalse(check(HOME,windows,"mWakefulness=Awake"))
+                self.assertFalse(check(HOME,windows,power_dump()))
     def test_reason_evidence_on_timeout_without_window_text(self):
         ns=load()
         class Clock:
             @staticmethod
             def sleep(s): pass
         def shell(*args):
-            if args==("dumpsys","power"): return "mWakefulness=Awake"
+            if args==("dumpsys","power"): return power_dump()
             return display("Window{abc u0 synthetic arbitrary title}")
         ns.update(shell=shell,home_activity=lambda:HOME,require=lambda c,m: None if c else (_ for _ in ()).throw(ValueError(m)),time=Clock)
         out=io.StringIO()
@@ -69,6 +74,35 @@ class FocusTests(unittest.TestCase):
         self.assertIn("FOCUS_TITLE_NOT_COMPONENT",out.getvalue())
         self.assertNotIn("synthetic arbitrary title",out.getvalue())
         self.assertEqual(out.getvalue().count("ORIGINAL_HOME_FOCUS_OBSERVATION"),30)
+    def test_global_power_ignores_numbered_telemetry_only_outside_state(self):
+        check=load()["focused_original_home"]
+        focused=display(f"Window{{abc u0 {FULL}}}")
+        stats="\nWakefulness Session Power Group powerGroupId: 0\n    mWakefulness=1\n"
+        self.assertTrue(check(HOME, focused, power_dump(suffix=stats)))
+        for power in (
+            power_dump("Asleep", stats),
+            power_dump("Dozing", stats),
+            power_dump("Dreaming", stats),
+            power_dump("1", stats),
+            power_dump("Awake\n  mWakefulness=Awake", stats),
+            power_dump("Awake\n  mWakefulness=1", stats),
+            "mWakefulness=Awake",
+            "Settings and Configuration:\n mWakefulness=Awake",
+            "Power Manager State:\n mWakefulness=Awake",
+            power_dump(suffix="\nPower Manager State:\n mWakefulness=Awake\n"),
+            power_dump(suffix="\nSettings and Configuration:\n mWakefulness=Awake\n"),
+        ):
+            with self.subTest(power=power):
+                self.assertFalse(check(HOME,focused,power))
+    def test_power_evidence_counts_not_raw_dump(self):
+        evidence=load()["original_home_focus_evidence"]
+        focused=display(f"Window{{abc u0 {FULL}}}")
+        result=evidence(HOME, focused, power_dump(suffix="\n    mWakefulness=1\n"))
+        self.assertEqual(result["wakefulness_field_count"],2)
+        self.assertEqual(result["global_wakefulness_field_count"],1)
+        self.assertEqual(result["power"],"Awake")
+        self.assertEqual(result["reason"],"CONFIRMED")
+
     def test_waits_for_focus_not_just_role(self):
         ns=load()
         calls=[]
@@ -76,7 +110,7 @@ class FocusTests(unittest.TestCase):
         def shell(*args):
             calls.append(args)
             if args==("dumpsys","window","displays"): return next(windows)
-            if args==("dumpsys","power"): return "mWakefulness=Awake"
+            if args==("dumpsys","power"): return power_dump()
             return ""
         class Clock:
             @staticmethod
@@ -94,7 +128,7 @@ class FocusTests(unittest.TestCase):
             def sleep(s): pass
         def shell(*args):
             calls.append(args)
-            return "mWakefulness=Awake" if args==("dumpsys","power") else display("null")
+            return power_dump() if args==("dumpsys","power") else display("null")
         ns.update(shell=shell,home_activity=lambda:HOME,require=lambda c,m: None if c else (_ for _ in ()).throw(ValueError(m)),time=Clock)
         with self.assertRaisesRegex(ValueError,"Original Home never acquired"):
             ns["prepare_original_home_focus"](HOME)

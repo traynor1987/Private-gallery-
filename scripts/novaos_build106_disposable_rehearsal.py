@@ -208,9 +208,21 @@ def original_home_focus_evidence(home, windows, power):
         package, activity = component.split("/", 1)
         return package + "/" + (package + activity if activity.startswith(".") else activity)
 
-    awake = re.findall(r"(?m)^[ \t]*mWakefulness=([^\r\n]*)$", power)
+    # PowerManagerService prints the global wakefulness in the top-level state
+    # section; later notifier/group telemetry is not the authoritative field.
+    lines = power.splitlines()
+    starts = [i for i, line in enumerate(lines) if line == "Power Manager State:"]
+    ends = [i for i, line in enumerate(lines) if line == "Settings and Configuration:"]
+    scoped = len(starts) == len(ends) == 1 and starts[0] < ends[0]
+    def fields(values):
+        return [line.strip().removeprefix("mWakefulness=") for line in values
+                if line.strip().startswith("mWakefulness=")]
+    awake = fields(lines[starts[0] + 1:ends[0]]) if scoped else []
     evidence = {"power": awake[0] if len(awake) == 1 and awake[0] in
-                ("Awake", "Asleep", "Dreaming", "Dozing") else "UNKNOWN_OR_AMBIGUOUS"}
+                ("Awake", "Asleep", "Dreaming", "Dozing") else "UNKNOWN_OR_AMBIGUOUS",
+                "power_state_section": "UNIQUE" if scoped else "MISSING_OR_AMBIGUOUS",
+                "wakefulness_field_count": len(fields(lines)),
+                "global_wakefulness_field_count": len(awake)}
     def result(reason):
         return {"reason": reason, **evidence}
 
