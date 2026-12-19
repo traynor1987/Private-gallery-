@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,52 +24,98 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 
+/** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
+@Composable
+private fun NovaCompanionCharacter(modifier: Modifier = Modifier) {
+    Canvas(modifier.testTag("nova-companion-character")) {
+        val r = size.minDimension / 2f
+        val dark = Color(0xFF102642)
+        val light = Color(0xFFD4F7FF)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF4BAAD5), dark), center = center, radius = r),
+            radius = r * .91f)
+        drawCircle(Color(0xFF90D9EE), radius = r * .84f, style = Stroke(r * .045f))
+        drawRoundRect(dark, topLeft = Offset(center.x - r * .61f, center.y - r * .36f),
+            size = Size(r * 1.22f, r * .77f), cornerRadius = CornerRadius(r * .30f))
+        drawCircle(light, r * .13f, Offset(center.x - r * .25f, center.y - r * .06f))
+        drawCircle(light, r * .13f, Offset(center.x + r * .25f, center.y - r * .06f))
+        drawArc(light, 18f, 144f, false,
+            topLeft = Offset(center.x - r * .25f, center.y + r * .02f),
+            size = Size(r * .50f, r * .26f), style = Stroke(r * .045f, cap = StrokeCap.Round))
+        drawCircle(light.copy(alpha = .75f), radius = r * .065f,
+            center = Offset(center.x - r * .48f, center.y - r * .57f))
+    }
+}
+
 /** No message content, credentials, conversation data or privilege lives in this floating UI. */
 @Composable
 internal fun NovaCompanion(
     canNavigate: (CompanionPolicy.Destination) -> Boolean,
-    onDestination: (CompanionPolicy.Destination) -> Unit,
+    onDestination: (CompanionPolicy.Destination) -> Boolean,
     modifier: Modifier = Modifier,
+    onStartSide: Boolean = false,
+    onMoveSide: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    BackHandler(expanded) { expanded = false }
-    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var unavailable by remember { mutableStateOf(false) }
+    fun collapse() { expanded = false; unavailable = false }
+    BackHandler(expanded) { collapse() }
+    Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
-            Card(Modifier.widthIn(max = 280.dp).testTag("nova-companion-panel")) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Card(Modifier.widthIn(max = 320.dp).testTag("nova-companion-panel")) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        NovaCompanionCharacter(Modifier.size(44.dp))
+                        Spacer(Modifier.size(8.dp))
                         Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { expanded = false }) { Text("Close") }
+                        TextButton(onClick = ::collapse) { Text("Close") }
                     }
-                    Text("Open a Nova tool. Chat and protection actions keep their existing approvals.",
-                        style = MaterialTheme.typography.bodySmall)
                     val destinations = listOf(
                         "Ask Nova" to CompanionPolicy.Destination.ASK_NOVA,
+                        "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
                         "Guardian" to CompanionPolicy.Destination.GUARDIAN,
+                        "Held messages" to CompanionPolicy.Destination.HELD,
                         "Notes" to CompanionPolicy.Destination.NOTES,
                         "Tasks" to CompanionPolicy.Destination.TASKS,
+                        "Calendar" to CompanionPolicy.Destination.CALENDAR,
+                        "Notifications" to CompanionPolicy.Destination.NOTIFICATIONS,
                     )
-                    destinations.forEach { (label, destination) ->
-                        OutlinedButton(modifier = Modifier.fillMaxWidth(),
-                            enabled = canNavigate(destination),
-                            onClick = {
-                                expanded = false
-                                if (canNavigate(destination)) onDestination(destination)
-                            }) { Text(label) }
+                    destinations.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { (label, destination) ->
+                                OutlinedButton(modifier = Modifier.weight(1f),
+                                    enabled = canNavigate(destination),
+                                    onClick = {
+                                        if (canNavigate(destination) && onDestination(destination)) collapse()
+                                        else unavailable = true
+                                    }) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            }
+                        }
                     }
+                    if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
+                    Text("Open the existing Nova tool to review, create or approve actions.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
                 }
             }
         }
-        FloatingActionButton(onClick = { expanded = !expanded },
+        FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
                 .semantics { contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion" }) {
-            Text("✦", style = MaterialTheme.typography.headlineMedium)
+            NovaCompanionCharacter(Modifier.size(48.dp))
         }
     }
 }

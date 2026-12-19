@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -523,6 +524,8 @@ private fun LauncherRuntime(
         val screenWidth = constraints.maxWidth
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var companionOnStart by remember(homeGeneration, isInner, wide) { mutableStateOf(false) }
+        var companionBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
         val gestures = remember(screenWidth, isInner, homeGeneration, rightToLeft) {
             LauncherIconGestures(rightToLeft) { rootCoordinates }
         }
@@ -600,7 +603,11 @@ private fun LauncherRuntime(
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
-                if (lensArmed || folder != null || gestures.menu != null ||
+                val companionOwnsPointer = companionBounds?.let { bounds ->
+                    CompanionPolicy.ownsPointer(companionState(), bounds.left, bounds.top, bounds.right, bounds.bottom,
+                        position.x, position.y)
+                } == true
+                if (companionOwnsPointer || lensArmed || folder != null || gestures.menu != null ||
                     (surface == LauncherSurface.HOME && (guardianSelected || intelligenceSelected))) null
                 else when (surface) {
                     LauncherSurface.HOME -> gestures.sourceAt(position, currentPage, drawer = librarySelected,
@@ -964,23 +971,37 @@ private fun LauncherRuntime(
             val companionBridge = intelligence
             if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
                 key(homeGeneration, isInner, wide) {
-                NovaCompanion(
-                    canNavigate = { destination ->
-                        CompanionPolicy.canNavigate(companionState(), destination) &&
-                            (destination != CompanionPolicy.Destination.ASK_NOVA || companionBridge.openPrivateAt != null)
-                    },
-                    onDestination = { destination ->
-                        if (CompanionPolicy.canNavigate(companionState(), destination)) {
-                            when (destination) {
-                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.invoke(IntelligenceTab.ASK_NOVA)
+                    DisposableEffect(Unit) { onDispose { companionBounds = null } }
+                    NovaCompanion(
+                        canNavigate = { destination ->
+                            CompanionPolicy.canNavigate(companionState(), destination) &&
+                                (destination !in setOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING) ||
+                                    companionBridge.openPrivateAt != null)
+                        },
+                        onDestination = { destination ->
+                            if (!CompanionPolicy.canNavigate(companionState(), destination)) false
+                            else when (destination) {
+                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.ASK_NOVA); true } ?: false
+                                CompanionPolicy.Destination.BRIEFING -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.BRIEFING); true } ?: false
                                 CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
+                                CompanionPolicy.Destination.HELD -> companionBridge.openDestination(IntelligenceDestination.HELD)
                                 CompanionPolicy.Destination.NOTES -> companionBridge.openDestination(IntelligenceDestination.NOTES)
                                 CompanionPolicy.Destination.TASKS -> companionBridge.openDestination(IntelligenceDestination.TASKS)
+                                CompanionPolicy.Destination.CALENDAR -> companionBridge.openDestination(IntelligenceDestination.CALENDAR)
+                                CompanionPolicy.Destination.NOTIFICATIONS -> companionBridge.openDestination(IntelligenceDestination.NOTIFICATIONS)
                             }
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 104.dp),
-                )
+                        },
+                        modifier = Modifier.align(if (companionOnStart) Alignment.BottomStart else Alignment.BottomEnd)
+                            .padding(start = if (companionOnStart) 16.dp else 0.dp,
+                                end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp)
+                            .onGloballyPositioned { child ->
+                                companionBounds = runCatching {
+                                    rootCoordinates?.takeIf { it.isAttached && child.isAttached }?.localBoundingBoxOf(child, clipBounds = true)
+                                }.getOrNull()
+                            },
+                        onStartSide = companionOnStart,
+                        onMoveSide = { if (CompanionPolicy.canShow(companionState())) companionOnStart = !companionOnStart },
+                    )
                 }
             }
             if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {

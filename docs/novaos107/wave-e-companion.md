@@ -9,3 +9,8 @@ No overlay permission is requested by this candidate. The panel exposes no priva
 - Companion character artwork/animation, draggable position, optional voice, app approvals and an explicitly permitted system overlay remain future product work.
 - Unified provider chat embedded in companion, ongoing suggestions and persistent reminders, Guardian cooldown recommendations and approved automation depend on separately reviewed AI and Guardian contracts. None is implemented or represented as live.
 - Device smoke: no paid requests, no automatic secondary actions, no sensitive payload from the companion; route through existing UI only.
+
+## Character and tool navigation extension
+The companion now shows an original Nova orb character rather than a placeholder glyph, with a compact two-column tool panel and edge repositioning. "Reminders & today" enters the authenticated existing Nova private briefing (where real reminders are displayed); Calendar and Tasks enter their existing stores, Notifications opens real Safe Notifications, and Held messages enters the guarded review queue. These routes do not fabricate reminders, read their content without authentication, or execute any AI/Guardian action. The owner still needs to use the existing tool to create or approve a persistent reminder. Failure to open a tool is shown as unavailable rather than a success. Home long-press/drag gestures are excluded from the visible companion bounds; position is non-sensitive and resets on the launcher/display lifecycle.
+
+Automated extraction of reminder suggestions from messages, persistent notification creation, cross-app overlay, and character drag remain open behind the approved Unified AI, authority and lifecycle contracts.
