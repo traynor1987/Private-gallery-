@@ -10,6 +10,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -791,6 +793,24 @@ private fun WhatsUpThread(
     LaunchedEffect(nova.turns.size, nova.enabled) {
         if (nova.enabled && nova.turns.isNotEmpty()) list.scrollToItem(0)
     }
+    val selectableIds = if (nova.enabled && !concealed && canUseNova()) thread.messages.asSequence()
+        .filter { row ->
+            row.section != GuardianInboxSection.COOLING && row.remainingMillis == 0L &&
+                ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || revealed?.first == row.id)
+        }.map { it.id }.toSet() else emptySet()
+    val currentSelectableIds by rememberUpdatedState(selectableIds)
+    LaunchedEffect(selectableIds) {
+        // Keep off-screen selected messages only while their current exact source is still readable.
+        // A revoked body must vanish from selection as well as from the bubble.
+        nova.selected = nova.selected.intersect(selectableIds)
+    }
+    fun toggleNovaSelection(rowId: String) {
+        if (!nova.enabled || nova.busy || nova.consent != null || nova.datePickerOpen ||
+            latestConcealed || !latestNovaAccess() || rowId !in currentSelectableIds) return
+        nova.options = true
+        nova.range = NovaAnalysisRange.SELECTED
+        nova.selected = if (rowId in nova.selected) nova.selected - rowId else nova.selected + rowId
+    }
     var selectedLink by remember(thread.key, concealed, revealed?.first) { mutableStateOf<WhatsUpLinkSelection?>(null) }
     val link = selectedLink
     if (link != null) {
@@ -919,12 +939,9 @@ private fun WhatsUpThread(
                             onOpenLink = if (!concealed && canUseNova()) ({ source, url ->
                                 selectedLink = WhatsUpLinkSelection(row.id, source, url)
                             }) else null,
-                            onSelectForNova = if (nova.enabled && !nova.busy && nova.consent == null && !nova.datePickerOpen && !concealed &&
-                                ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || explicit != null)) ({
-                                nova.options = true
-                                nova.range = NovaAnalysisRange.SELECTED
-                                nova.selected = if (row.id in nova.selected) nova.selected - row.id else nova.selected + row.id
-                            }) else null, selectedForNova = row.id in nova.selected,
+                            onSelectForNova = if (!nova.busy && nova.consent == null && !nova.datePickerOpen &&
+                                row.id in selectableIds) ({ toggleNovaSelection(row.id) }) else null,
+                            selectedForNova = row.id in nova.selected,
                             showNovaTag = nova.enabled && !concealed,
                             recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
                                 row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
@@ -959,6 +976,7 @@ private fun WhatsUpThread(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     row: GuardianInboxRow,
@@ -988,6 +1006,7 @@ private fun MessageBubble(
     val loading = body == null && canShowSafe
     val hidden = body == null && !loading
     val name = if (hidden) "Hidden message" else "Viewed on this device"
+    val currentSelection by rememberUpdatedState(onSelectForNova)
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
@@ -1011,7 +1030,16 @@ private fun MessageBubble(
             }
             if (loading) Text("Loading message…", style = MaterialTheme.typography.bodyMedium)
             body?.let { content ->
-                Text(content, style = MaterialTheme.typography.bodyMedium)
+                val gesture = if (onSelectForNova != null && !cooling) {
+                    Modifier.testTag("whats-up-message-select-gesture-${row.id}")
+                        .combinedClickable(
+                            onClick = { currentSelection?.invoke() },
+                            onLongClick = { currentSelection?.invoke() },
+                            onClickLabel = "Select or deselect message for Nova",
+                            onLongClickLabel = "Select or deselect message for Nova",
+                        )
+                } else Modifier
+                Text(content, modifier = gesture, style = MaterialTheme.typography.bodyMedium)
                 if (onOpenLink != null) WhatsUpLinkPolicy.visibleLinks(content).forEach { url ->
                     TextButton(onClick = { onOpenLink(content, url) },
                         modifier = Modifier.testTag("whats-up-link-${row.id}")) {

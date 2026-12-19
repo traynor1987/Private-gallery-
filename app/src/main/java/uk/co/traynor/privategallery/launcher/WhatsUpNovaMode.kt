@@ -342,7 +342,7 @@ internal fun WhatsUpNovaComposer(
                         }
                     }
                     if (state.range == NovaAnalysisRange.SELECTED) {
-                        Text("${state.selected.size} selected. Tap Select for Nova under any eligible message.",
+                        Text("${state.selected.size} selected. Tap or hold readable messages to select or deselect.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
