@@ -152,6 +152,54 @@
         "arm64_verified": false,
         "release_admitted": false,
         "scope": "Independently rehashed text-only artifact from source-built x86_64 configuration, actual LLD archive extraction and vcpkg inventory. Both unstripped native hashes differ from shipped publisher AAR entries; no stripped comparison yet. Does not prove actual publisher linkage or license coverage for shipped binaries."
+      },
+      "v5_dual_abi_diagnostic": {
+        "run_id": "50626463420",
+        "wrapper": "cdb62a7fa3d71eee5eadaa67f8997c8a6433ec87",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "vcpkg_registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "abis": {
+          "x86_64": {
+            "job_id": "156215389930",
+            "artifact_id": 17368430888,
+            "artifact_sha256": "4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722",
+            "owned_aar_inventory_sha256": "845be6a880c57c1c90fd4440c4fe972861bf6983363047db1ea0a34da2530046",
+            "linkage_sha256": "5b66c82baa7fdd213fa3aca1b8dfd8854029a010f46ec40401085e9d69d95947",
+            "archive_rows": 1230,
+            "archives": 52,
+            "native_sha256": {
+              "libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+              "libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+            }
+          },
+          "arm64-v8a": {
+            "job_id": "156215389706",
+            "artifact_id": 17367879241,
+            "artifact_sha256": "10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce",
+            "owned_aar_inventory_sha256": "d10213a9407a0bec534cac976b51fc9544f2050480c5f40697851c63ba447391",
+            "linkage_sha256": "fb8f4996ff93f71b4ec4ca1a562193ad8c06a59bb1048e988706c45560f1c2d6",
+            "archive_rows": 1200,
+            "archives": 53,
+            "native_sha256": {
+              "libonnxruntime.so": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+              "libonnxruntime4j_jni.so": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2"
+            },
+            "kleidiai_extracted_objects": 10
+          }
+        },
+        "matching_java_class_entries_per_abi": 59,
+        "common_nonnative_entries_identical": 13,
+        "owned_java_inventory_sha256": "b9680db4eea206ba635b0e1da21a81d0b7e488bbbfb1309e7109f3fb685cb896",
+        "publisher_aar_inventory_sha256": "1578664cbfb3ee4c122091d30cfc30a9e131498a8ee8133d57997ff62eaadbe5",
+        "component_metadata_hashes_verified_per_abi": 88,
+        "ndk_notice_hashes_verified_per_abi": 6,
+        "publisher_native_exact_matches": 0,
+        "strip_variants_match": false,
+        "release_admitted": false,
+        "arm64_runtime_verified": false,
+        "scope": "Both exact source-build diagnostics passed; independent artifact hash verification, actual linker extraction, AAR/Java inventory and installed notices captured. All four native outputs differ from publisher including strip variants. Owned Java classes match publisher; common entries equal across local ABIs. No AAR or native binary distributed; owned-source replacement requires reproducible deterministic AAR identity, associated notice/source disposition, exact pin review and runtime/physical qualification."
       }
     },
     "publisher_package_evidence": {
