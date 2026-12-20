@@ -261,7 +261,26 @@
         "scope": "Private experimental source export, exact learned parameter load and synthetic CPU output parity only; no independent rebuild yet, no approved replacement model, no accuracy/Android/distribution clearance",
         "successor_wrapper": "04a4decf34746a475bdadbc314aa575cb09a15f5",
         "successor_initial_wrapper": "e0a7690e27e1fc820ede8d907f33dd3a72787d1f",
-        "successor_run_id": "50620809259"
+        "successor_run_id": "50620809259",
+        "mobile_uint8_rebuild": {
+          "run_id": "50620809259",
+          "artifact_id": 17363762260,
+          "artifact_sha256": "7bbc98eb4c1a5d86fb6282d34c5974a9dfcf72464da0e544d4ea70009dc30ef3",
+          "wrapper": "04a4decf34746a475bdadbc314aa575cb09a15f5",
+          "independent_fp32_rebuild_matches_v1": true,
+          "fp32_sha256": "41dd51c1d0f7e2fdd829ce0ca4ec5782d8b0c135801c9cb9adea55f8b4184623",
+          "uint8_sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+          "uint8_bytes": 24775439,
+          "parameter_count": 222,
+          "parameter_elements": 23446017,
+          "same_run_repeat_uint8": true,
+          "reference_fp32_max_abs": 0,
+          "reference_uint8_min_cosine": 0.9917368727762237,
+          "reference_uint8_max_abs": 0.29209423065185547,
+          "source_uint8_min_cosine": 0.9978248310945004,
+          "source_uint8_max_abs": 0.2972726821899414,
+          "scope": "Rebuilt from pinned safe checkpoint; exact independent FP32 bytes, deterministic same-run candidate UINT8, synthetic CPU comparisons only. Distinct unadmitted candidate; Android, further independent UINT8 rebuild, accuracy, attribution and runtime evidence outstanding."
+        }
       }
     },
     "marqo": {
