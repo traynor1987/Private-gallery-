@@ -1,0 +1,302 @@
+name: NovaOS 107 exact owned-source V8 and dual-model Android diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos107-owned-runtime-dual-model-v8-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-owned-runtime-dual-model-v8-once
+  cancel-in-progress: false
+jobs:
+  exact-owned-source:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-owned-runtime-dual-model-v8-once' &&
+          github.run_attempt == '1' && github.event.before == '91c04d03490fb61e4737d01f58ba9dd05d8bf8a8' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      ORT_COMMIT: f217402897f40ebba457e2421bc0a4702771968e
+      VCPKG_COMMIT: b02e341c927f16d991edbd915d8ea43eac52096c
+      VCPKG_BINARY_SOURCES: clear
+      VCPKG_DISABLE_METRICS: '1'
+      NDK_VERSION: 28.0.13004108
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Exact source guard and reviewed helper host tests
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '91c04d03490fb61e4737d01f58ba9dd05d8bf8a8'
+          test "$(git rev-parse HEAD^^{tree})" = '0e7c1e3ece8c943f0be7d06fd69abaa2f54df768'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/scripts/novaos107_owned_runtime_dual_model_v8.sh .github/scripts/novaos107_sensitive_source_export.py .github/scripts/novaos107_tinyclip_source_export_v2.py .github/workflows/novaos107-owned-runtime-dual-model-v8.yml diagnostics/novaos107/owned-aar-review/owned_aar_inventory.py diagnostics/novaos107/owned-aar-review/retry-429-review/retry_ort_gradle_429.py diagnostics/novaos107/owned-aar-review/retry-429-review/test_retry_ort_gradle_429.py diagnostics/novaos107/owned-aar-review/test_owned_aar_inventory.py)"
+          test -z "$(git status --porcelain)"
+          python3 -c 'import json; a=json.load(open("docs/novaos107/photo-model-release-admission.json")); assert a["status"]=="pending" and a["approval"] is None'
+          test ! -e "$RUNNER_TEMP/nova107-ort" && test ! -e "$RUNNER_TEMP/nova107-owned-repeat"
+          mkdir -p "$RUNNER_TEMP/nova107-owned-repeat/evidence" "$RUNNER_TEMP/nova107-owned-repeat/private"
+          printf 'scope=OWNED_RUNTIME_SOURCE_REPEAT_DIAGNOSTIC_ONLY\nrelease_admitted=false\nrun=%s\nwrapper=%s\nbase=91c04d03490fb61e4737d01f58ba9dd05d8bf8a8\nV5_run=50626463420\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" > "$RUNNER_TEMP/nova107-owned-repeat/evidence/provenance.txt"
+          cd diagnostics/novaos107/owned-aar-review
+          sha256sum owned_aar_inventory.py test_owned_aar_inventory.py > "$RUNNER_TEMP/nova107-owned-repeat/evidence/helper-sha256.txt"
+          python3 -B -m unittest -v test_owned_aar_inventory.py 2>&1 | tee "$RUNNER_TEMP/nova107-owned-repeat/evidence/helper-tests.txt"
+          python3 -B -O -m unittest -v test_owned_aar_inventory.py 2>&1 | tee "$RUNNER_TEMP/nova107-owned-repeat/evidence/helper-tests-optimized.txt"
+          cd retry-429-review
+          sha256sum retry_ort_gradle_429.py test_retry_ort_gradle_429.py > "$RUNNER_TEMP/nova107-owned-repeat/evidence/gradle-retry-helper-sha256.txt"
+          python3 -B -m unittest -v test_retry_ort_gradle_429.py 2>&1 | tee "$RUNNER_TEMP/nova107-owned-repeat/evidence/gradle-retry-tests.txt"
+          python3 -B -O -m unittest -v test_retry_ort_gradle_429.py 2>&1 | tee "$RUNNER_TEMP/nova107-owned-repeat/evidence/gradle-retry-tests-optimized.txt"
+      - name: Retrieve exact independently verified V5 text evidence
+        shell: bash
+        env:
+          V5_ARTIFACT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private="$RUNNER_TEMP/nova107-owned-repeat/private"
+          # Credentials used only for same-repo read-only metadata downloads; no token in build step.
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --max-filesize 5000000 -H "Authorization: Bearer $V5_ARTIFACT_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/traynor1987/Private-gallery-/actions/artifacts/17368430888/zip" -o "$private/x86_64-v5.zip"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --max-filesize 5000000 -H "Authorization: Bearer $V5_ARTIFACT_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/traynor1987/Private-gallery-/actions/artifacts/17367879241/zip" -o "$private/arm64-v8a-v5.zip"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --max-filesize 5000000 -H "Authorization: Bearer $V5_ARTIFACT_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/traynor1987/Private-gallery-/actions/artifacts/17372871454/zip" -o "$private/v6.zip"
+          (cd "$private"; printf '%s  %s\n' 4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722 x86_64-v5.zip 10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce arm64-v8a-v5.zip 078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c v6.zip | sha256sum -c -)
+      - name: Rebuild both ABIs from clean public sources in one isolated runner
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/nova107-ort"
+          merge="$RUNNER_TEMP/nova107-owned-repeat"
+          helper="$GITHUB_WORKSPACE/diagnostics/novaos107/owned-aar-review"
+          # No source/native binary cache, no build credentials, no native upload.
+          # Recreate the original V5 build directory for each architecture to
+          # prevent path-dependent native hash differences; preserve only two
+          # AARs in private runner-local scratch until the metadata merge.
+          unset V5_ARTIFACT_TOKEN GH_TOKEN GITHUB_TOKEN
+          original_path="$PATH"
+          for TARGET_ABI in x86_64 arm64-v8a; do
+            test ! -e "$root"
+            mkdir -p "$root/evidence" "$root/downloads"
+            export VCPKG_DOWNLOADS="$root/downloads" VCPKG_INSTALLATION_ROOT="$root/vcpkg"
+            export PATH="$original_path"
+            (
+              set -euo pipefail
+              root="$RUNNER_TEMP/nova107-ort"
+              cd "$root"
+              git init -q ort
+              git -C ort remote add origin https://github.com/microsoft/onnxruntime.git
+              git -C ort -c protocol.file.allow=never fetch --depth=1 origin "$ORT_COMMIT"
+              git -C ort checkout --detach "$ORT_COMMIT"
+              test "$(git -C ort rev-parse HEAD)" = "$ORT_COMMIT"
+              git init -q vcpkg
+              git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+              git -C vcpkg -c protocol.file.allow=never fetch --depth=1 origin "$VCPKG_COMMIT"
+              git -C vcpkg checkout --detach "$VCPKG_COMMIT"
+              test "$(git -C vcpkg rev-parse HEAD)" = "$VCPKG_COMMIT"
+              git -C vcpkg fetch --depth=1 origin a29711cc86340a43c054cd37b8bd2871332a01e9
+              git -C ort submodule status --recursive > evidence/submodule-status.txt
+              cp ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json evidence/
+              sha256sum ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json > evidence/source-manifest-sha256.txt
+              ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+              ./vcpkg/vcpkg version | tee evidence/vcpkg-version.txt
+              sha256sum ./vcpkg/vcpkg > evidence/vcpkg-tool-sha256.txt
+              python3 -m venv "$root/venv"
+              "$root/venv/bin/pip" install --only-binary=:all: cmake==3.31.6 ninja==1.11.1.4 packaging==24.2 wheel==0.45.1 setuptools==75.8.0 numpy==2.2.6 sympy==1.13.3 mpmath==1.3.0 flatbuffers==25.2.10 pytest==8.3.5 pluggy==1.5.0 iniconfig==2.0.0 cerberus==1.3.7 psutil==7.0.0
+              "$root/venv/bin/pip" freeze > evidence/python-versions.txt
+              test -x "${JAVA_HOME_17_X64:?}/bin/java"
+              export JAVA_HOME="$JAVA_HOME_17_X64"
+              "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-34"
+              ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+              test -f "$ndk/source.properties"
+              grep -F "$NDK_VERSION" "$ndk/source.properties"
+              cp "$ndk/source.properties" evidence/ndk-source.properties
+              { "$root/venv/bin/python" --version; "$root/venv/bin/cmake" --version; "$root/venv/bin/ninja" --version; "$JAVA_HOME/bin/java" -version; "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version; } > evidence/tool-versions.txt 2>&1
+              set -euo pipefail
+              root="$RUNNER_TEMP/nova107-ort"
+              export PATH="$root/venv/bin:$VCPKG_INSTALLATION_ROOT:$PATH"
+              # Upstream build.py prioritizes this Azure-style scratch path over automatic GHA binary caching.
+              # The publisher uses Azure; keep ALL public source builds uncached and no token inheritance.
+              export AGENT_TEMPDIRECTORY="$root/buildtrees"
+              mkdir -p "$AGENT_TEMPDIRECTORY"
+              test "$VCPKG_BINARY_SOURCES" = clear
+              cd "$root/ort"
+              # Preflight only: verify the upstream Gradle 8.7 wrapper and resolve
+              # its exact root classpath before expensive native compilation.
+              # No retry of the native build command; no imported binary cache.
+              test ! -e "$root/build"
+              test -x "$root/ort/java/gradlew"
+              grep -Fx "distributionSha256Sum=544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d" "$root/ort/java/gradle/wrapper/gradle-wrapper.properties"
+              grep -Fx "rootProject.name = 'onnxruntime'" "$root/ort/java/settings.gradle"
+              unset ORG_GRADLE_PROJECT_signingKey ORG_GRADLE_PROJECT_signingPassword ORG_GRADLE_PROJECT_adoArtifact ORG_GRADLE_PROJECT_adoAccessToken
+              (
+                cd "$root/ort/java"
+                python "$helper/retry-429-review/retry_ort_gradle_429.py" --mode preflight --log-prefix "$merge/evidence/$TARGET_ABI-gradle-preflight" -- ./gradlew --console=plain --no-daemon help
+              )
+              test ! -e "$root/build"
+              test -z "$(git -C "$root/ort" status --porcelain --untracked-files=no)"
+              # Publisher's private internal asset cache is deliberately omitted. No cached native binary allowed.
+              # LLD's --why-extract gives actual archive-member extraction rather than inferred notice membership.
+              # Each relevant link receives a separate evidence file; no production binary substitution.
+              cat > "$root/native-link-launcher" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=("$@")
+          for ((i=0;i+1<${#args[@]};i++)); do
+            if [[ "${args[i]}" == -o ]]; then
+              name="$(basename "${args[i+1]}")"
+              case "$name" in
+                libonnxruntime.so*) exec "$@" "-Wl,--why-extract=$PWD/ort.why-extract.tsv" ;;
+                libonnxruntime4j_jni.so*) exec "$@" "-Wl,--why-extract=$PWD/jni.why-extract.tsv" ;;
+              esac
+            fi
+          done
+          exec "$@"
+          SH
+              chmod 700 "$root/native-link-launcher"
+              args=(--config Release --android --android_api 24 --android_abi "$TARGET_ABI" --android_sdk_path "$ANDROID_SDK_ROOT" --android_ndk_path "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" --cmake_generator=Ninja --parallel 2 --enable_lto --build_java --build_shared_lib --use_nnapi --use_xnnpack --skip_tests --skip_submodule_sync --use_vcpkg --build_dir "$root/build" --cmake_extra_defines "CMAKE_CXX_LINKER_LAUNCHER=$root/native-link-launcher" "CMAKE_C_LINKER_LAUNCHER=$root/native-link-launcher")
+              printf '%q ' python tools/ci_build/build.py "${args[@]}" > "$root/evidence/configure-command.txt"
+              python tools/ci_build/build.py "${args[@]}" 2>&1 | tee "$root/evidence/build-log.txt"
+              b="$root/build/Release"
+              local_aar="$b/java/build/android/outputs/aar/onnxruntime-release.aar"
+              test -s "$local_aar"
+              cp "$local_aar" "$merge/private/$TARGET_ABI.aar"
+              cp "$b/ort.why-extract.tsv" "$root/evidence/ort.why-extract.tsv"
+              cp "$b/jni.why-extract.tsv" "$root/evidence/jni.why-extract.tsv"
+              cp "$b/vcpkg_installed/vcpkg/status" "$root/evidence/vcpkg-status.txt"
+              "$root/venv/bin/ninja" -C "$b" -t commands onnxruntime onnxruntime4j_jni > "$root/evidence/ninja-commands.txt"
+              grep -E ' -o [^ ]*libonnxruntime[^ ]*\.so' "$root/evidence/ninja-commands.txt" > "$root/evidence/native-link-commands.txt"
+              (cd "$root/downloads"; find . -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$root/evidence/downloaded-source-and-tool-sha256.txt"
+              ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+              llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
+              sha256sum "$llvm"/bin/{clang,ld.lld,llvm-strip,llvm-readelf} > "$root/evidence/native-tool-sha256.txt"
+              PYTHONPATH="$helper" python3 -B - "$merge/private" "$root/evidence" "$TARGET_ABI" <<'VERIFY'
+          import hashlib, json, pathlib, sys, zipfile
+          import owned_aar_inventory as owned
+          private, evidence = map(pathlib.Path,sys.argv[1:3])
+          abi=sys.argv[3]
+          sha={'x86_64':'4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722','arm64-v8a':'10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce'}[abi]
+          raw=owned.bounded_file(private/f'{abi}-v5.zip')
+          result=owned.verify_input(abi,owned.bounded_file(private/f'{abi}.aar'),raw,sha,set())[-1]
+          checks=['ort.why-extract.tsv','jni.why-extract.tsv','native-link-commands.txt','vcpkg-status.txt','source-manifest-sha256.txt','downloaded-source-and-tool-sha256.txt','native-tool-sha256.txt']
+          with zipfile.ZipFile(private/f'{abi}-v5.zip') as archive:
+              report={}
+              for name in checks:
+                  current=(evidence/name).read_bytes()
+                  prior=archive.read(name)
+                  digest=lambda x:hashlib.sha256(x).hexdigest()
+                  report[name]={'current_sha256':digest(current),'v5_sha256':digest(prior),'exact':current==prior}
+          (evidence/'repeat-comparison.json').write_text(json.dumps({'abi':abi,'verified_input':result,'evidence_checks':report},indent=2,sort_keys=True)+'\n')
+          if not all(row['exact'] for row in report.values()):
+              raise SystemExit('V5 source/linker/tool evidence mismatch')
+          VERIFY
+            ) 2>&1 | tee "$merge/evidence/$TARGET_ABI-build-log.txt"
+            cp "$root/evidence/repeat-comparison.json" "$merge/evidence/$TARGET_ABI-repeat-comparison.json"
+            rm -rf -- "$root"
+          done
+      - name: Reproduce exact V6 canonical candidate privately for debug diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          unset PYTHONOPTIMIZE
+          merge="$RUNNER_TEMP/nova107-owned-repeat"
+          PYTHONPATH=diagnostics/novaos107/owned-aar-review python3 -B - "$merge" <<'PYMERGE'
+          import hashlib,json,pathlib,sys,zipfile
+          import owned_aar_inventory as owned
+          merge=pathlib.Path(sys.argv[1]); private=merge/"private"
+          a,x=("arm64-v8a","x86_64")
+          ah,xh=("10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce","4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722")
+          digest=lambda b:hashlib.sha256(b).hexdigest()
+          v6=(private/"v6.zip").read_bytes()
+          assert digest(v6)=="078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c"
+          with zipfile.ZipFile(private/"v6.zip") as z: refraw=z.read("owned-aar-merge-report.json")
+          assert digest(refraw)=="e26bad4878b5146e8efee3ebadea05e74c2540efa78c779b987ab79cd805a629"
+          ref=json.loads(refraw)
+          aa,xa=(owned.bounded_file(private/f"{abi}.aar") for abi in (a,x))
+          ae,xe=(owned.bounded_file(private/f"{abi}-v5.zip") for abi in (a,x))
+          report=owned.inspect_pair(aa,xa,ae,xe,ah,xh,set())
+          for key in ("hypothetical_canonical_aar_sha256","hypothetical_canonical_aar_size","merged_entry_inventory","canonical_java_entry_inventory","canonical_archive_method","prefab_allowlist"):
+              assert report[key]==ref[key],key
+          ac,an,aj,_,_=owned.verify_input(a,aa,ae,ah,set())
+          xc,xn,xj,_,_=owned.verify_input(x,xa,xe,xh,set())
+          assert ac==xc and aj==xj and not set(an)&set(xn)
+          merged={**ac,"classes.jar":owned.canonical_zip(aj),**an,**xn}
+          assert owned.inventory(merged)==ref["merged_entry_inventory"]
+          raw=owned.canonical_zip(merged)
+          assert len(raw)==41165668 and digest(raw)=="8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e"
+          with (private/"owned-v6.aar").open("xb") as f: f.write(raw)
+          assert not report["release_admitted"] and not report["binary_retained"]
+          report["scope"]="OWNED_SOURCE_DEBUG_CANDIDATE_ONLY"
+          report["diagnostic_ephemeral_aar_created"]=True
+          (merge/"evidence"/"owned-aar-merge-report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+          for abi in (a,x): (private/f"{abi}.aar").unlink()
+          PYMERGE
+      - name: Admit exact integration source
+        id: model_guard
+        run: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned debug toolchain
+        run: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh prepare
+      - name: Verify host pin and pending admission guards
+        run: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh host
+      - name: Compile actual debug/restricted variants and check isolated manifest
+        run: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh compile
+      - name: Independently rebuild both models and compile debug-only variants
+        id: compile
+        run: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh model-build
+      - name: Synthetic Android inference and encrypted vault review
+        id: android
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash .github/scripts/novaos107_owned_runtime_dual_model_v8.sh model-android
+      - name: Retain exact synthetic inference and vault test text only
+        if: ${{ always() && steps.model_guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-owned-runtime-v8-android-metadata
+          path: |
+            focused-evidence/**/*.txt
+            focused-evidence/**/*.xml
+            focused-evidence/**/*.json
+            focused-evidence/**/*.sha256
+            focused-evidence/**/*.patch
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain diagnostic text metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-owned-runtime-v8-native-metadata
+          path: ${{ runner.temp }}/nova107-owned-repeat/evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Dispose of source and all native binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/nova107-ort" "$RUNNER_TEMP/nova107-owned-repeat" "$RUNNER_TEMP/source-export" "$RUNNER_TEMP/repro-venv" "$RUNNER_TEMP/nova-photo-debug-assets" "$RUNNER_TEMP"/dual-rebuilt.* app/build/outputs/apk
+
