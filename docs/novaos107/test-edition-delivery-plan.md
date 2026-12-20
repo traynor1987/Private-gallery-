@@ -44,3 +44,10 @@ assets.
 Test Edition is a backup/restore workspace, not a second live NovaOS. Floating Home/outside Companion, notification capture, default Home/SMS roles, automatic Guardian Sanctuary and background reminder/briefing delivery are disabled by effective component/permission exclusion and runtime gates. Production preferences and backup formats remain unchanged; restoring opt-ins does not grant device authority in the Test Edition. Run the exact merged-manifest verifier and TestEditionIsolation107Test (both encrypted spaces, replacement key, retained settings and runtime refusal) alongside the existing first-launch journey after model admission. No package or distribution gate is waived.
 
 After valid admission, invoke the same new post-package verifier documented in wave-e-model-packaging-gate.md against the exact signed Test Edition APK before owner delivery; retain its JSON with the actual restoration and isolation results. Production candidate must pass the same byte verification, plus existing production security certification and original-key rehearsal. No production credentials are used by this checker.
+
+### Exact isolated journey runner (20 December 2026)
+After genuine model approval and established independent Test Edition signing, run:
+```sh
+python3 scripts/run_novaos107_test_edition.py "$SIGNED_TEST_APK" "$MATCHING_TEST_INSTRUMENTATION" "$EXACT_ORT_AAR" "$NEW_EVIDENCE_DIR"
+```
+This fails closed on pending admission, verifies APK and instrumentation alignment, same separate single signer (rejects the production certificate), effective installer/target identity and packaged photo assets before any emulator action. It requires the isolated GitHub-hosted API 37 emulator, refuses if the production package is installed, runs the original first-launch and backup journey and both new exact isolation/dual-space methods on fresh disposable installs, rejects skipped or duplicate results, verifies unchanged APK bytes and retains a separate receipt. Four synthetic host contracts passed; actual signed variant installation remains pending. No production route exists in this driver.
