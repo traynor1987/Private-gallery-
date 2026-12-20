@@ -1,0 +1,16 @@
+# Candidate recipient source-availability notice — owned source ONNX Runtime
+
+***Review only. Not a production notice or distribution approval. Do not promote the existing required-notice digest until independent review of the selected exact AAR.***
+
+This notice is proposed for the source-built Android runtime derived from ONNX Runtime commit f217402897f40ebba457e2421bc0a4702771968e (V5 source builds). The build uses Eigen headers at immutable source revision 1d8b82b0740839c0de7f1242a3585e3390ff5f33. That source contains MPL-2.0 and other licensed files. The component's COPYING.MPL2 and accompanying COPYING files identify the terms. Both owned native V5 builds feature EIGEN_MPL2_ONLY and resolved Eigen include directories.
+
+The exact upstream source archive fetched and used by these source builds is:
+https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.tar.gz
+SHA-256 c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f
+SHA-512 (verified by the pinned vcpkg port): 26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d
+Accessible source tree mirror: https://github.com/eigenteam/eigen-git-mirror/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
+Portfile: https://github.com/microsoft/onnxruntime/blob/f217402897f40ebba457e2421bc0a4702771968e/cmake/vcpkg-ports/eigen3/portfile.cmake
+
+The reviewed portfile uses no PATCHES argument, installs the unmodified header tree and adjusts an installed Eigen CMake configuration string. Confirm no later covered-source modification in the final candidate build. If modifications exist, retain and provide corresponding modified source. Preserve these exact source bytes or an equally accessible recipient source route, including applicable notices, before distributing executable form. The V5 disposable build retrieved the exact archive on both ABIs; the archive itself was not retained in the metadata ZIP. A third-party link alone must not become a promise of continued access; ensure ongoing recipient access or a separately approved durable archive/mirror at distribution time. An operational recipient access/contact route must be established before this draft becomes final.
+
+See Mozilla's official MPL 2.0, section 3.2 and FAQ Q7–Q10: https://www.mozilla.org/MPL/2.0/ and https://www.mozilla.org/en-US/MPL/2.0/FAQ/. This is not legal advice. The existing draft for the publisher runtime referenced a zip URL; V5 build evidence demonstrates the pinned vcpkg source archive is tar.gz. Do not treat this source-built route as exact provenance of the different publisher AAR or publish a source mirror without separate approval.
