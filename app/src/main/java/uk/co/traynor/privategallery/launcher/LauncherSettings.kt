@@ -278,6 +278,20 @@ internal fun LauncherSettings(
                                 Text("Available on unprotected Home when screen capture is allowed.",
                                     style = MaterialTheme.typography.bodySmall)
                             } else OutlinedButton(onClick = armLens) { Text("Magnify Home") }
+                            Text("For magnification in other apps, use Android Settings → Accessibility → Magnification. Android controls its own shortcut; Nova Lens does not capture other apps.",
+                                style = MaterialTheme.typography.bodySmall)
+                            val settingsComponent = NovaLensSystemHandoffPolicy.select(
+                                !protectedBySanctuary && armLens != null &&
+                                    !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
+                                apps.filter { it.packageName == "com.android.settings" && it.profile == null }
+                                    .map { it.component },
+                            )
+                            // Use the existing launcher route, not a special Settings intent:
+                            // the existing app lock, platform and launch policy still apply.
+                            if (settingsComponent != null) OutlinedButton(
+                                onClick = { actions.launchApp(settingsComponent) },
+                                modifier = Modifier.testTag("nova-lens-android-settings"),
+                            ) { Text("Open Android Settings") }
                         }
                         companionEnabled?.let { enabled ->
                             HorizontalDivider(Modifier.padding(vertical = 12.dp))
