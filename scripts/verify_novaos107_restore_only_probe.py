@@ -37,6 +37,9 @@ def check(path):
         assert element.get(ANDROID + "name") not in {
             f"android.permission.{permission}" for permission in BLOCKED_PERMISSIONS
         }
+    telephony = [feature for feature in manifest.findall("uses-feature")
+                 if feature.get(ANDROID + "name") == "android.hardware.telephony"]
+    assert len(telephony) == 1 and telephony[0].get(ANDROID + "required") == "false", "Telephony must be optional"
     app = manifest.find("application")
     assert app is not None
     assert app.get(ANDROID + "allowBackup") == "false"

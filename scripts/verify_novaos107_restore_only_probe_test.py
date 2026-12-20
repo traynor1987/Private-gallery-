@@ -9,6 +9,7 @@ from run_novaos107_restore_only_probe import test_manifest
 def manifest(package=PACKAGE, version="2.6.0-Restore-Only", extra=""):
     return f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="107" android:versionName="{version}">
     {extra}
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <application android:allowBackup="false" android:debuggable="false">
     <activity android:name="uk.co.traynor.privategallery.MainActivity" android:exported="false"/>
     <activity android:name=".TestEditionLauncherActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
@@ -22,7 +23,11 @@ class RestoreOnlyContract(unittest.TestCase):
         self.root=Path(self.tmp.name)
     def test_distinct_restricted_manifest(self):
         p=self.root/"manifest.xml";p.write_text(manifest());check(p)
-        for text in (manifest("uk.co.traynor.privategallery.testedition"),manifest(version="2.6.0-Test-Edition"),
+        for text in (manifest().replace('android:required="false"', 'android:required="true"'),
+                     manifest().replace('<uses-feature android:name="android.hardware.telephony" android:required="false"/>', ''),
+                     manifest(extra='<uses-feature android:name="android.hardware.telephony" android:required="false"/>'),
+                     manifest(extra='<uses-permission android:name="android.permission.READ_PHONE_STATE"/>'),
+                     manifest("uk.co.traynor.privategallery.testedition"),manifest(version="2.6.0-Test-Edition"),
                      manifest(extra='<uses-permission android:name="android.permission.INTERNET"/>')):
             p.write_text(text)
             with self.assertRaises(AssertionError):check(p)
