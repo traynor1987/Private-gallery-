@@ -8,7 +8,12 @@ import static uk.co.traynor.privategallery.core.photointelligence.PhotoIndexReco
 public final class PhotoIndexStoreTest {
     static int tests;
     static class Authority implements PhotoIndexStore.Authority {
-        boolean enabled=true,revision=true,revokeAtCommit=false;
+        boolean enabled=true,revision=true,optedIn=true,revokeAtCommit=false,optOutAtCommit=false;
+        boolean maintenance=false,revokeMaintenanceAtCommit=false;
+        String allowedRemoval=null;
+        long generation=1, fromExpected=1,toExpected=1;
+        public boolean bindingCurrent(PhotoIndexRecordCipher.Binding binding){return enabled&&optedIn&&binding.generation()==generation;}
+        public boolean maintenanceAllowed(String removeId,long from,long to){return enabled&&maintenance&&Objects.equals(removeId,allowedRemoval)&&from==fromExpected&&to==toExpected;}
         final byte[] key=new byte[32];
         Authority(int value){Arrays.fill(key,(byte)value);}
         public boolean current(){return enabled;}
@@ -21,6 +26,8 @@ public final class PhotoIndexStoreTest {
                 public boolean current(){return enabled&&open;}
                 public void commit(PhotoIndexStore.Commit action)throws Exception{
                     if(revokeAtCommit)enabled=false;
+                    if(optOutAtCommit)optedIn=false;
+                    if(revokeMaintenanceAtCommit)maintenance=false;
                     if(!current())throw new SecurityException();
                     action.run();
                 }
@@ -56,6 +63,10 @@ public final class PhotoIndexStoreTest {
             denied(()->store.lookup(bind(PRIMARY,"synthetic_item","e",1)));
             denied(()->store.lookup(bind(PRIMARY,"synthetic_item","d",2)));
             denied(()->store.put(bind(PRIMARY,"synthetic_item","d",2),vector,.3));
+            primary.generation=2;
+            denied(()->store.lookup(bind(PRIMARY,"synthetic_item","d",2)));
+            denied(()->store.put(bind(PRIMARY,"synthetic_item","d",2),vector,.3));
+            primary.generation=1;
             var wrong= new PhotoIndexStore(root.toFile(),PRIMARY,new Authority(3));
             denied(()->wrong.lookup(p));
             var stale=store.lookup(p);primary.revision=false;
@@ -73,13 +84,55 @@ public final class PhotoIndexStoreTest {
                 primaryFile=files.stream().filter(x->x.toString().contains("primary")).findFirst().orElseThrow();
                 hiddenFile=files.stream().filter(x->x.toString().contains("hidden")).findFirst().orElseThrow();
             }
+            // Current handles retire on same-space write, but independent Hidden handles remain usable.
+            try(var old=store.lookup(p);var hiddenRecord=other.lookup(h)){
+                reopened.put(p2,vector,.3);
+                denied(old::sensitiveScore);check(hiddenRecord.sensitiveScore()==.75);
+            }
+            primary.optOutAtCommit=true;
+            denied(()->store.put(p,vector,.4));
+            denied(()->store.lookup(p));
+            primary.optOutAtCommit=false;primary.optedIn=true;
+            try(var old=store.lookup(p)){check(old.sensitiveScore()==.5);}
+            denied(()->store.remove(p2.itemId(),1));
+            primary.maintenance=true;primary.allowedRemoval=p2.itemId();
+            denied(()->store.remove(p.itemId(),1));
+            denied(()->store.remove(p2.itemId(),2));
+            denied(()->store.remove("../malformed",1));
+            primary.revokeMaintenanceAtCommit=true;
+            denied(()->store.remove(p2.itemId(),1));
+            primary.revokeMaintenanceAtCommit=false;primary.maintenance=true;
+            try(var old=store.lookup(p2)){check(old.sensitiveScore()==.3);}
+            // Explicit maintenance remains available on opted-out or missing originals.
+            var old=store.lookup(p2);
+            primary.revision=false;primary.optedIn=false;
+            check(reopened.remove(p2.itemId(),1));
+            check(!reopened.remove(p2.itemId(),1));
+            primary.revision=true;primary.optedIn=true;
+            denied(old::imageCopy);old.close();check(store.lookup(p2)==null);
+            primary.allowedRemoval=null;primary.toExpected=2;
+            denied(()->store.reset(1,1));denied(()->store.reset(1,3));
+            primary.revokeAtCommit=true;
+            denied(()->store.reset(1,2));
+            primary.enabled=true;primary.revokeAtCommit=false;
+            try(var oldReset=store.lookup(p)){
+                reopened.reset(1,2);
+                denied(oldReset::sensitiveScore);
+            }
+            denied(()->store.lookup(p));
+            primary.generation=2;
+            var pNext=bind(PRIMARY,p.itemId(),"d",2);
+            check(store.lookup(pNext)==null);
+            reopened.put(pNext,vector,.6);
+            try(var fresh=store.lookup(pNext)){check(fresh.sensitiveScore()==.6);}
+            try(var unaffected=other.lookup(h)){check(unaffected.sensitiveScore()==.75);}
             byte[] ciphertext=Files.readAllBytes(primaryFile);
             check(!new String(ciphertext,java.nio.charset.StandardCharsets.ISO_8859_1).contains("synthetic_item"));
             Files.copy(hiddenFile,primaryFile,StandardCopyOption.REPLACE_EXISTING);
-            denied(()->store.lookup(p));
+            denied(()->store.lookup(pNext));
             Files.write(primaryFile,ciphertext);
             ciphertext[ciphertext.length-1]^=1;Files.write(primaryFile,ciphertext);
-            denied(()->store.lookup(p));
+            denied(()->store.lookup(pNext));
             try(var record=other.lookup(h)){check(record!=null);}
             for(int i=0;i<255;i++) other.put(bind(HIDDEN,"capacity_"+i,"d",1),vector,.1);
             denied(()->other.put(bind(HIDDEN,"overflow","d",1),vector,.1));
