@@ -129,3 +129,99 @@ internal fun ownerReportJson(build: Int, results: Map<Int, OwnerResult>): String
                     .put("result", (results[check.index] ?: OwnerResult.UNTESTED).name))
             }
         }).toString(2)
+
+
+/** Owner-selected, bounded context only; not an independent verification receipt. */
+internal enum class OwnerObservation(val label: String) {
+    FOLD_COVER("Physical Fold cover display"),
+    FOLD_INNER("Physical Fold inner display"),
+    OTHER_DEVICE("Other physical device"),
+    SYNTHETIC_FIXTURE("Synthetic fixture"),
+}
+
+internal data class OwnerAcceptanceRecord(
+    val results: Map<Int, OwnerResult> = emptyMap(),
+    val observations: Map<Int, OwnerObservation> = emptyMap(),
+)
+
+private const val OWNER_EVIDENCE_KEY = "_evidence_v1"
+
+internal fun readOwnerAcceptanceRecord(text: String?): OwnerAcceptanceRecord {
+    if (text == null) return OwnerAcceptanceRecord()
+    val json = JSONObject(text)
+    val results = ownerAcceptanceChecks.indices.mapNotNull { index ->
+        val result = OwnerResult.entries.firstOrNull { it.name == json.optString(index.toString()) }
+        result?.takeUnless { it == OwnerResult.UNTESTED }?.let { index to it }
+    }.toMap()
+    val evidence = json.optJSONObject(OWNER_EVIDENCE_KEY)
+    val observations = results.mapNotNull { (index, result) ->
+        val row = evidence?.optJSONObject(index.toString()) ?: return@mapNotNull null
+        if (row.optString("result") != result.name) return@mapNotNull null
+        OwnerObservation.entries.firstOrNull { it.name == row.optString("context") }?.let { index to it }
+    }.toMap()
+    return OwnerAcceptanceRecord(results, observations)
+}
+
+/** Existing persisted numeric keys are unchanged; optional context is additive. */
+internal fun ownerAcceptanceRecordJson(record: OwnerAcceptanceRecord): String = JSONObject().apply {
+    val evidence = JSONObject()
+    ownerAcceptanceChecks.forEach { check ->
+        val result = record.results[check.index]?.takeUnless { it == OwnerResult.UNTESTED }
+        if (result != null) {
+            put(check.index.toString(), result.name)
+            record.observations[check.index]?.let { observation ->
+                evidence.put(check.index.toString(), JSONObject()
+                    .put("result", result.name).put("context", observation.name))
+            }
+        }
+    }
+    if (evidence.length() != 0) put(OWNER_EVIDENCE_KEY, evidence)
+}.toString()
+
+internal fun ownerRecordResult(previous: OwnerAcceptanceRecord, index: Int, result: OwnerResult): OwnerAcceptanceRecord {
+    val results = ownerResultUpdate(previous.results, index, result)
+    val observations = if (result == OwnerResult.UNTESTED || previous.results[index] != result)
+        previous.observations - index else previous.observations
+    return OwnerAcceptanceRecord(results, observations)
+}
+
+internal fun ownerRecordObservation(previous: OwnerAcceptanceRecord, index: Int,
+    observation: OwnerObservation?): OwnerAcceptanceRecord {
+    require(index in ownerAcceptanceChecks.indices)
+    val current = previous.results[index]
+    if (current == null || current == OwnerResult.UNTESTED) return previous
+    return previous.copy(observations = if (observation == null) previous.observations - index
+        else previous.observations + (index to observation))
+}
+
+/** Local report contains only fixed catalogue labels, enum values and build metadata. */
+internal fun ownerEvidenceMarkdown(build: Int, sourceBuild: Int, testEdition: Boolean,
+    record: OwnerAcceptanceRecord): String = buildString {
+    appendLine("# NovaOS owner acceptance · Build $build")
+    appendLine()
+    appendLine("- Source build: $sourceBuild")
+    appendLine("- Edition: ${if (testEdition) "Test Edition" else "Ordinary"}")
+    appendLine("- Owner-recorded only; neither results nor context are independently verified.")
+    appendLine("- No commit SHA, device identity, certification, or signing receipt is asserted.")
+    appendLine("- Untested is not a pass. An unspecified context is not evidence of a physical test.")
+    appendLine()
+    appendLine("## Summary")
+    OwnerResult.entries.forEach { result ->
+        val count = ownerAcceptanceChecks.count { (record.results[it.index] ?: OwnerResult.UNTESTED) == result }
+        appendLine("- ${result.label}: $count")
+    }
+    appendLine()
+    OwnerTestCategory.entries.forEach { category ->
+        appendLine("## ${category.label}")
+        appendLine()
+        appendLine("| Stable ID | Check | Owner result | Owner-selected context |")
+        appendLine("|---|---|---|---|")
+        ownerAcceptanceChecks.filter { it.category == category }.forEach { check ->
+            val result = record.results[check.index] ?: OwnerResult.UNTESTED
+            val context = if (result == OwnerResult.UNTESTED) "Not recorded"
+                else record.observations[check.index]?.label ?: "Not specified"
+            appendLine("| owner-${check.index + 1} | ${check.title} | ${result.label} | $context |")
+        }
+        appendLine()
+    }
+}

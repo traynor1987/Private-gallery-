@@ -19,7 +19,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.R
 
@@ -47,15 +46,6 @@ private val novaGuides = listOf(
         "In NovaOS Systems, open Updates. Check for a release, then download it. Once verification finishes, continue to Android and confirm installation.",
         NovaSystemId.UTILITIES),
 )
-
-private fun readOwnerResults(text: String?): Map<Int, OwnerResult> {
-    if (text == null) return emptyMap()
-    val json = JSONObject(text)
-    return ownerAcceptanceChecks.indices.mapNotNull { index ->
-        val result = OwnerResult.entries.firstOrNull { it.name == json.optString(index.toString()) }
-        result?.takeUnless { it == OwnerResult.UNTESTED }?.let { index to it }
-    }.toMap()
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -155,7 +145,8 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     val context = LocalContext.current.applicationContext
     val config = remember(context) { NovaSystemConfig(context, "test-centre-${BuildConfig.VERSION_CODE}") }
     val scope = rememberCoroutineScope()
-    var results by remember(config) { mutableStateOf<Map<Int, OwnerResult>>(emptyMap()) }
+    var recorded by remember(config) { mutableStateOf(OwnerAcceptanceRecord()) }
+    val results = recorded.results
     var loaded by remember(config) { mutableStateOf(false) }
     var saving by remember(config) { mutableStateOf(false) }
     var report by remember { mutableStateOf<String?>(null) }
@@ -164,7 +155,7 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     var message by remember(config) { mutableStateOf<String?>(null) }
     LaunchedEffect(config) {
         try {
-            results = withContext(Dispatchers.IO) { readOwnerResults(config.read()) }
+            recorded = withContext(Dispatchers.IO) { readOwnerAcceptanceRecord(config.read()) }
             loaded = true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -172,18 +163,13 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
             message = "Saved test results could not be opened."
         }
     }
-    fun record(index: Int, result: OwnerResult) {
-        if (!loaded || saving || !foregroundAllowed()) return
-        val updated = ownerResultUpdate(results, index, result)
+    fun saveRecord(updated: OwnerAcceptanceRecord) {
+        if (!loaded || saving || !foregroundAllowed() || updated == recorded) return
         saving = true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val record = JSONObject()
-                    updated.forEach { (key, value) -> record.put(key.toString(), value.name) }
-                    config.write(record.toString())
-                }
-                results = updated
+                withContext(Dispatchers.IO) { config.write(ownerAcceptanceRecordJson(updated)) }
+                recorded = updated
                 message = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -234,6 +220,11 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                     TextButton(onClick = {
                         if (canAct && foregroundAllowed()) report = ownerReportPlain(BuildConfig.VERSION_CODE, results)
                     }, enabled = canAct) { Text("Preview diagnostic report") }
+                    TextButton(onClick = {
+                        if (canAct && foregroundAllowed()) report = ownerEvidenceMarkdown(
+                            BuildConfig.VERSION_CODE, BuildConfig.NOVAOS_SOURCE_BUILD,
+                            BuildConfig.NOVAOS_TEST_EDITION, recorded)
+                    }, enabled = canAct) { Text("Preview evidence Markdown") }
                 }
             }
         }
@@ -267,8 +258,21 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OwnerResult.entries.forEach { result ->
                                 FilterChip(selected = (results[check.index] ?: OwnerResult.UNTESTED) == result,
-                                    onClick = { record(check.index, result) },
+                                    onClick = { saveRecord(ownerRecordResult(recorded, check.index, result)) },
                                     enabled = canAct, label = { Text(result.label) })
+                            }
+                        }
+                        if (results[check.index]?.let { it != OwnerResult.UNTESTED } == true) {
+                            Text("Observation context (optional)", style = MaterialTheme.typography.labelMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(recorded.observations[check.index] == null,
+                                    onClick = { saveRecord(ownerRecordObservation(recorded, check.index, null)) },
+                                    enabled = canAct, label = { Text("Not specified") })
+                                OwnerObservation.entries.forEach { observation ->
+                                    FilterChip(recorded.observations[check.index] == observation,
+                                        onClick = { saveRecord(ownerRecordObservation(recorded, check.index, observation)) },
+                                        enabled = canAct, label = { Text(observation.label) })
+                                }
                             }
                         }
                     }
@@ -278,10 +282,16 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     }
     report?.takeIf { canAct }?.let { text ->
         AlertDialog(onDismissRequest = { report = null },
-            title = { Text("Share your test results") },
-            text = { Text(text, Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) },
+            title = { Text("Review test report") },
+            text = {
+                Column {
+                    Text("Copy only if you want this report on the Android clipboard. Review before sharing elsewhere.")
+                    Spacer(Modifier.height(8.dp))
+                    Text(text, Modifier.heightIn(max = 250.dp).verticalScroll(rememberScrollState()))
+                }
+            },
             confirmButton = {
-                TextButton(enabled = canAct, onClick = { copyReport(text) }) { Text("Copy report") }
+                TextButton(enabled = canAct, onClick = { copyReport(text) }) { Text("Copy to clipboard") }
             },
             dismissButton = { TextButton(onClick = { report = null }) { Text("Cancel") } },
         )
