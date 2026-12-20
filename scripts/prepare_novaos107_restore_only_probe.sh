@@ -4,7 +4,7 @@ set -euo pipefail
 unset PYTHONOPTIMIZE
 umask 077
 [[ $# == 1 && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 && "${GITHUB_ACTOR_ID:-}" == 16270479 && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
-[[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-restore-only-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+[[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-restore-only-v2-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
 cd "$(git rev-parse --show-toplevel)"
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
 [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]

@@ -137,6 +137,7 @@ def verify_variant_lint(report, log_path, gradle_status):
     }
     omitted_services = {"HiddenTorIsolationService.kt", "SanctuaryGuardianService.kt", "CompanionOutsideService.kt"}
     seen = []
+    rejected = []
     for issue in errors:
         assert issue.get("severity") == "Error", issue.attrib
         locations = [location.get("file", "") for location in issue.findall("location")]
@@ -150,8 +151,11 @@ def verify_variant_lint(report, log_path, gradle_status):
             # The overlay contains a removal marker for this otherwise protected permission.
             or rule == "ProtectedPermissions" and locations[0].endswith("/app/src/rehearsalEdition/AndroidManifest.xml")
         )
-        assert allowed, (rule, locations, message)
-        seen.append((rule, file))
+        if not allowed:
+            rejected.append((rule, file, message))
+        else:
+            seen.append((rule, file))
+    assert not rejected, rejected
     for rule, file in seen:
         print(f"Restricted Restore Only component: {rule} ({file})")
     print("Restore Only lint contains only the reviewed isolation findings.")

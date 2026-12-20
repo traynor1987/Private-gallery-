@@ -56,8 +56,10 @@ class RestoreOnlyContract(unittest.TestCase):
         log.write_text("> Task :app:assembleRestoreEdition\n> Task :app:lintRestoreEdition FAILED\n")
         p.write_text('<issues><issue severity="Error" id="NotificationPermission" message="POST_NOTIFICATIONS missing"><location file="/app/src/main/GuardianNotificationListener.kt"/></issue></issues>')
         verify_variant_lint(p,log,1)
-        p.write_text('<issues><issue severity="Error" id="Unknown" message="unknown"><location file="/app/src/main/Bad.kt"/></issue></issues>')
-        with self.assertRaises(AssertionError):verify_variant_lint(p,log,1)
+        p.write_text('<issues><issue severity="Error" id="Unknown" message="unknown"><location file="/app/src/main/Bad.kt"/></issue><issue severity="Error" id="NotificationPermission" message="POST_NOTIFICATIONS missing"><location file="/app/src/main/NativeMessagingNotification.kt"/></issue></issues>')
+        with self.assertRaises(AssertionError) as rejected:verify_variant_lint(p,log,1)
+        self.assertIn("Unknown", str(rejected.exception))
+        self.assertIn("NativeMessagingNotification.kt", str(rejected.exception))
         log.write_text("> Task :app:assembleRestoreEdition FAILED\n")
         with self.assertRaises(AssertionError):verify_variant_lint(p,log,1)
     def test_bad_zip_path_denied(self):
