@@ -61,7 +61,8 @@ internal fun completeNovaTask(tasks: List<NovaTask>, id: String, completed: Bool
 }
 
 internal enum class NovaTaskView(val label: String) {
-    TODAY("Today"), UPCOMING("Upcoming"), ALL("All tasks"), COMPLETED("Completed"), PROJECTS("Projects");
+    TODAY("Today"), UPCOMING("Upcoming"), ALL("All tasks"), COMPLETED("Completed"), PROJECTS("Projects"),
+    IMPORTANT("Important");
 
     fun includes(task: NovaTask, today: LocalDate): Boolean = when (this) {
         TODAY -> !task.completed && task.due != null && task.due <= today
@@ -69,6 +70,7 @@ internal enum class NovaTaskView(val label: String) {
         ALL -> true
         COMPLETED -> task.completed
         PROJECTS -> task.project.isNotBlank()
+        IMPORTANT -> !task.completed && task.priority == NovaTaskPriority.HIGH
     }
 }
 
