@@ -347,7 +347,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                 recording=pending.start(executor) {event ->
                     when(event) {
                         is VideoRecordEvent.Start -> {
-                            if(revoked) {recordingNow=false;releaseCameraHardware()}
+                            if(revoked) {recordingNow=false;releaseCameraHardware(lateStart=true)}
                             else {saving=false;recordingNow=true;startedAt=SystemClock.elapsedRealtime();status="Recording";vibrate()}
                         }
                         is VideoRecordEvent.Status -> {elapsed=event.recordingStats.recordedDurationNanos/1_000_000_000L
@@ -396,11 +396,18 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         releaseCameraHardware()
         if(ticket==null)scope.cancel()
     }
-    private fun releaseCameraHardware() {
+    private fun releaseCameraHardware(lateStart:Boolean=false) {
         val failures=CameraRevocationCleanup.attemptAll(
             Runnable {recording?.stop()},
-            Runnable {camera?.cameraControl?.enableTorch(false)},
-            Runnable {provider?.unbindAll()}
+            Runnable {if(!lateStart)camera?.cameraControl?.enableTorch(false)},
+            Runnable {
+                if(lateStart) {
+                    // The process provider may now belong to a newer authenticated controller.
+                    // Retry only this controller's use cases, never another controller's.
+                    val owned=listOfNotNull<UseCase>(previewUseCase,photo,video).toTypedArray()
+                    if(owned.isNotEmpty())provider?.unbind(*owned)
+                } else provider?.unbindAll()
+            }
         )
         if(failures>0)android.util.Log.w("VaultCameraController","Camera release reported an error; recovery may be required.")
     }

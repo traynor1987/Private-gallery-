@@ -30,7 +30,9 @@ Revocation invalidates owner access, input gate and binding synchronously,
 before invoking fallible platform cleanup. Each normal platform exception
 is isolated so observer cleanup, stop, torch-off and unbind attempts are
 not skipped. A late Start event after revocation retries stop/unbind without
-marking the controller as recording. MainActivity's full lock can proceed
+marking the controller as recording. That retry unbinds only the revoked
+controller's own use cases, without manipulating a later owner's torch.
+MainActivity's full lock can proceed
 even if CameraX stop or unbind throws a normal exception. This is not a
 guarantee of platform/hardware success or a saved-capture receipt; a runtime
 or process failure remains a device-qualification concern.
