@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "scope": "c02-c03-local-storage-review-compile-only",
+  "source": "7020f58292c361272b5d833b69f9de25733b9f7b",
+  "tree": "18a2caf808e8fdf1a09cb3292058342328ceda69",
+  "parent": "6b03f71280d8a9f5e9a4d13b90addb2a2a461d2d",
+  "parent_tree": "b8fc02333f74aeab75fa4ffa3e3ae94d33add160",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStoreTest.kt",
+      "old": null,
+      "new": {
+        "sha": "30fb512c8af435a45fdc6fc7587d2f997a03934f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStore.kt",
+      "old": null,
+      "new": {
+        "sha": "c2a19238ec3eb6628ec121e75be600f7d5b196f4",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryPolicy.java",
+      "old": {
+        "sha": "b9fb87a9aea704f63c728fb0f59cfd2ed11d4a7a",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "fef0f3efbf498c16e632d0805554c289375e172e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/permissions/CapabilityPermissionPresentation.kt",
+      "old": null,
+      "new": {
+        "sha": "952afe74036ee6606be33a94160d26900b4c6694",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/permissions/CapabilityPermissionReview.java",
+      "old": null,
+      "new": {
+        "sha": "5def6d9baac0c03684d6dc0b40c5ba694e3bc431",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryStorageCodecTest.java",
+      "old": null,
+      "new": {
+        "sha": "976f9d06d6646398b8d31856fdd0a1739d837646",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/permissions/CapabilityPermissionReviewTest.java",
+      "old": null,
+      "new": {
+        "sha": "a3a84b710f90702b2d9893fc9d1d24d2d8f1a2a9",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/C02_LOCAL_STORAGE_FOUNDATION.md",
+      "old": null,
+      "new": {
+        "sha": "7fed70fef30c646888e741684809c59b51f7624c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/c03-reviewed-permission-presentation.md",
+      "old": null,
+      "new": {
+        "sha": "a32708f2eebf5f52b1ca6a26037e2feb6908d990",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryPolicyTest": [
+      "noImplicitAuthorityOrApproval",
+      "boundedAndExplicitRecordKindsOnly",
+      "deterministicVersionsAndTombstones",
+      "capacityAndResetDoNotImplicitlyReviveOldAuthority"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.LocalCapabilityPolicyTest": [
+      "defaultAskExplicitOptInAndExactIdentity",
+      "prohibitedCapabilitiesCannotBeGranted",
+      "existingGatesRemainRequiredAtClaimAndConsumption",
+      "onceIsSingleUseAndCancellationRetires",
+      "scopedAllowsDistinctSequentialTicketsButCannotReuse",
+      "expiryOverflowRollbackAndRestartFailClosed",
+      "revokeResetDenyAndNewDecisionInvalidateQueuedTickets",
+      "lockOrIdentitySwitchDestroysRulesAndSpaceHistory",
+      "auditIsBoundedAndRedacted",
+      "concurrentClaimsAndRevocationHaveOneLogicalWinner",
+      "ambiguousIdentityAndRuleCapacityFailClosed"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryStorageCodecTest": [
+      "exactRoundTripPreservesTombstonesAndCanonicalOrdering",
+      "corruptTruncatedUnknownAndDuplicateRowsRefuse",
+      "resetGenerationAndExactCapacityRoundTrip"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityPermissionReviewTest": [
+      "explicitChoiceAndSingleReviewNeverCreateGrant",
+      "identityRevisionAndAllRemoteOrUnsafeCapabilitiesRefused",
+      "androidAndSecurityStatusSeparateAndRestrictiveChoicesRemainAvailable",
+      "challengeReplacementCancellationAndExpiryAreFailClosed",
+      "foreignOwnerSpaceAndRetiredSessionDoNotRevive",
+      "missingScopeAndClockRollbackAndResolverFailureRefuse",
+      "opaqueReviewAndSnapshotAreRedacted"
+    ]
+  }
+}
