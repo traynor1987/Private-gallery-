@@ -53,9 +53,37 @@ def check(path):
     assert not components & prohibited, components & prohibited
     names = {element.get(ANDROID + "name") for element in app.findall(".//intent-filter/*")}
     assert not names & DEVICE_FILTERS, names & DEVICE_FILTERS
-    for provider in app.findall("provider"):
-        authorities = (provider.get(ANDROID + "authorities") or "").split(";")
-        assert all(authority.startswith(PACKAGE + ".") for authority in authorities), authorities
+    omitted={"HiddenTorService","VpnOwnershipService","GoBackend$VpnService","NovaShareTargetActivity",
+             "HealthConnectPermissionUsage","HiddenVpnBrowserActivity"}
+    assert not components & omitted
+    launcher_count=0
+    for component in app:
+        if component.tag not in {"activity","activity-alias","service","receiver","provider"}: continue
+        name=component.get(ANDROID+"name","")
+        if component.tag=="provider":
+            assert component.get(ANDROID+"exported")=="false", name
+            authorities=(component.get(ANDROID+"authorities") or "").split(";")
+            assert all(authority.startswith(PACKAGE+".") for authority in authorities), authorities
+        filters=component.findall("intent-filter")
+        launcher=name in {"uk.co.traynor.privategallery.TestEditionLauncherActivity",".TestEditionLauncherActivity"}
+        if launcher:
+            assert component.tag=="activity" and component.get(ANDROID+"exported")=="true" and len(filters)==1
+            assert sorted((e.tag,e.get(ANDROID+"name")) for e in filters[0])==[
+                ("action","android.intent.action.MAIN"),("category","android.intent.category.LAUNCHER")]
+            launcher_count+=1
+        else:
+            for intent_filter in filters:
+                assert not any(e.get(ANDROID+"name")=="android.intent.category.LAUNCHER" for e in intent_filter)
+            if component.get(ANDROID+"exported")=="true":
+                assert component.tag=="receiver" and name=="androidx.profileinstaller.ProfileInstallReceiver" and component.get(ANDROID+"permission")=="android.permission.DUMP", name
+                assert component.get(ANDROID+"enabled")=="true" and component.get(ANDROID+"directBootAware")=="false"
+                actions=[element.get(ANDROID+"name") for f in filters for element in f if element.tag=="action"]
+                assert all(len(f)==1 and f[0].tag=="action" for f in filters)
+                assert sorted(actions)==sorted("androidx.profileinstaller.action."+x for x in ("INSTALL_PROFILE","SKIP_FILE","SAVE_PROFILE","BENCHMARK_OPERATION"))
+            else:
+                # No implicit exported=true from a filter and no unknown boolean.
+                assert component.get(ANDROID+"exported")=="false" or (component.get(ANDROID+"exported") is None and not filters), name
+    assert launcher_count==1
     by_name = {component.get(ANDROID + "name", "").split(".")[-1]: component for component in app.findall("activity")}
     assert "LauncherActivity" not in by_name
     workspace = by_name["MainActivity"]

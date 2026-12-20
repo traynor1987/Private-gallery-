@@ -11,9 +11,9 @@ def manifest(package=PACKAGE, version="2.6.0-Restore-Only", extra=""):
     {extra}
     <application android:allowBackup="false" android:debuggable="false">
     <activity android:name="uk.co.traynor.privategallery.MainActivity" android:exported="false"/>
-    <activity android:name=".TestEditionLauncherActivity" android:exported="true"/>
+    <activity android:name=".TestEditionLauncherActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
     <activity android:name=".launcher.NovaLauncherActivity" android:exported="false"/>
-    <provider android:authorities="{package}.fixture"/>
+    <provider android:name=".FixtureProvider" android:exported="false" android:authorities="{package}.fixture"/>
     </application></manifest>"""
 
 class RestoreOnlyContract(unittest.TestCase):
@@ -26,6 +26,13 @@ class RestoreOnlyContract(unittest.TestCase):
                      manifest(extra='<uses-permission android:name="android.permission.INTERNET"/>')):
             p.write_text(text)
             with self.assertRaises(AssertionError):check(p)
+    def test_unexpected_exports_and_launcher_alias_refused(self):
+        p=self.root/"manifest.xml"
+        for element in ('<activity-alias android:name=".Unknown" android:exported="true"/>', '<receiver android:name=".Unknown" android:exported="true"/>', '<provider android:name=".Unknown" android:exported="true" android:authorities="'+PACKAGE+'.x"/>', '<service android:name=".VpnOwnershipService" android:exported="false"/>'):
+            p.write_text(manifest().replace("</application>",element+"</application>"))
+            with self.assertRaises(AssertionError):check(p)
+        p.write_text(manifest().replace("android.intent.category.LAUNCHER","android.intent.category.DEFAULT"))
+        with self.assertRaises(AssertionError):check(p)
     def test_instrumentation_identity(self):
         p=self.root/"manifest.xml"
         text=f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PACKAGE}.test"><instrumentation android:targetPackage="{PACKAGE}" android:name="androidx.test.runner.AndroidJUnitRunner"/></manifest>'

@@ -17,6 +17,14 @@ def test_manifest(path):
     require(len(nodes)==1 and nodes[0].get(ANDROID+"targetPackage")==PACKAGE and
             nodes[0].get(ANDROID+"name")=="androidx.test.runner.AndroidJUnitRunner","Wrong instrumentation target")
 
+def require_no_crashes():
+    crash=adb("logcat","-b","crash","-d").stdout
+    require(not any(line.strip() and not line.lstrip().startswith("---------") for line in crash.splitlines()),"Crash buffer is not empty")
+
+def uninstall_fresh(package):
+    adb("uninstall",package,check=False)
+    require(not adb("shell","pm","path",package,check=False).stdout.strip(),"Stale package after uninstall")
+
 def main(root):
     require(sys.flags.optimize==0,"Optimized verification forbidden")
     require(os.environ.get("GITHUB_REPOSITORY")=="traynor1987/Private-gallery-" and
@@ -47,7 +55,9 @@ def main(root):
         require(not adb("shell","pm","path",forbidden,check=False).stdout.strip(),"Other NovaOS package present")
     try:
         for idx,case in enumerate(CASES,1):
-            for package in (PACKAGE+".test",PACKAGE): adb("uninstall",package,check=False)
+            for package in (PACKAGE+".test",PACKAGE): uninstall_fresh(package)
+            adb("logcat","-b","crash","-c")
+            require_no_crashes()
             require("Success" in adb("install",str(apk)).stdout,"Installer failed")
             require("Success" in adb("install","-t",str(tests)).stdout,"Instrumentation install failed")
             result=adb("shell","am","instrument","-w","-r","-e","class",case,
@@ -56,6 +66,9 @@ def main(root):
             (root/f"case-{idx}.txt").write_text(output)
             require(result.returncode==0,"Instrumentation command failed")
             verify_result(output,case)
+            require_no_crashes()
+            for package in (PACKAGE+".test",PACKAGE): uninstall_fresh(package)
+            require_no_crashes()
             require(digest(apk)==sha and digest(tests)==test_sha,"APK changed during journey")
         (root/"receipt.json").write_text(json.dumps({"source":source,"package":PACKAGE,"decision":"PASS",
             "scope":"RESTORE_ONLY_SYNTHETIC_NO_MODELS_NOT_RELEASE", "apk_sha256":sha,"instrumentation_sha256":test_sha,
