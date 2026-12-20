@@ -21,9 +21,12 @@ def require_no_crashes():
     crash=adb("logcat","-b","crash","-d").stdout
     require(not any(line.strip() and not line.lstrip().startswith("---------") for line in crash.splitlines()),"Crash buffer is not empty")
 
+def installed(package):
+    return "package:"+package in adb("shell","pm","list","packages").stdout.splitlines()
+
 def uninstall_fresh(package):
     adb("uninstall",package,check=False)
-    require(not adb("shell","pm","path",package,check=False).stdout.strip(),"Stale package after uninstall")
+    require(not installed(package),"Stale package after uninstall")
 
 def main(root):
     require(sys.flags.optimize==0,"Optimized verification forbidden")
@@ -52,14 +55,14 @@ def main(root):
     require(adb("shell","getprop","ro.kernel.qemu").stdout.strip()=="1" and
             adb("shell","getprop","ro.build.version.sdk").stdout.strip()=="37","Wrong disposable emulator")
     for forbidden in ("uk.co.traynor.privategallery","uk.co.traynor.privategallery.testedition"):
-        require(not adb("shell","pm","path",forbidden,check=False).stdout.strip(),"Other NovaOS package present")
+        require(not installed(forbidden),"Other NovaOS package present")
     try:
         for idx,case in enumerate(CASES,1):
             for package in (PACKAGE+".test",PACKAGE): uninstall_fresh(package)
             adb("logcat","-b","crash","-c")
             require_no_crashes()
-            require("Success" in adb("install",str(apk)).stdout,"Installer failed")
-            require("Success" in adb("install","-t",str(tests)).stdout,"Instrumentation install failed")
+            require("Success" in adb("install",str(apk)).stdout and installed(PACKAGE),"Installer failed")
+            require("Success" in adb("install","-t",str(tests)).stdout and installed(PACKAGE+".test"),"Instrumentation install failed")
             result=adb("shell","am","instrument","-w","-r","-e","class",case,
                        PACKAGE+".test/androidx.test.runner.AndroidJUnitRunner",check=False,timeout=600)
             output=result.stdout+result.stderr
@@ -74,7 +77,7 @@ def main(root):
             "scope":"RESTORE_ONLY_SYNTHETIC_NO_MODELS_NOT_RELEASE", "apk_sha256":sha,"instrumentation_sha256":test_sha,
             "test_signer_sha256":certs[0],"lint":lint,"cases":list(CASES)},sort_keys=True,indent=2)+"\n")
     finally:
-        (root/"crashes.txt").write_text(crash_log())
+        (root/"crashes.txt").write_text(adb("logcat","-b","crash","-d").stdout)
         adb("uninstall",PACKAGE+".test",check=False); adb("uninstall",PACKAGE,check=False)
 
 if __name__=="__main__":
