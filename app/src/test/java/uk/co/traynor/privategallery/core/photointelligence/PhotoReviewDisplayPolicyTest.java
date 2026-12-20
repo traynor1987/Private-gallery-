@@ -7,7 +7,15 @@ public final class PhotoReviewDisplayPolicyTest {
     return new PhotoReviewPolicy.Match(new PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.DEVICE,id,"revision"),sensitive,semantic);
   }
   static void refuses(Runnable r){try{r.run();}catch(IllegalArgumentException e){count++;return;}throw new AssertionError("Invalid review accepted");}
+  @org.junit.Test public void quickSearchDefaultsToExplicitRanking(){verifyInitialCategory();}
+  static void verifyInitialCategory(){
+    check(PhotoReviewDisplayPolicy.initialCategory("")==PhotoReviewDisplayPolicy.Category.SENSITIVE);
+    check(PhotoReviewDisplayPolicy.initialCategory("  ")==PhotoReviewDisplayPolicy.Category.SENSITIVE);
+    check(PhotoReviewDisplayPolicy.initialCategory("a beach")==PhotoReviewDisplayPolicy.Category.SEMANTIC);
+    check(PhotoReviewDisplayPolicy.initialCategory(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)==PhotoReviewDisplayPolicy.Category.SEMANTIC);
+  }
   public static void main(String[] args){
+    verifyInitialCategory();
     var first=row("one",.8,.1);var second=row("two",.4,.6);var third=row("three",.7,.7);
     var values=List.of(first,second,third);
     check(PhotoReviewDisplayPolicy.visible(values,PhotoReviewDisplayPolicy.Category.SENSITIVE,.65,0).equals(List.of(first,third)));

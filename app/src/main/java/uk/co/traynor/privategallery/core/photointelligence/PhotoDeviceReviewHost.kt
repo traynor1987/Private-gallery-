@@ -52,6 +52,7 @@ internal fun PhotoDeviceReviewHost(
     val closeStarted=remember{AtomicBoolean(false)}
     var controller by remember{mutableStateOf<PhotoDeviceReviewController?>(null)}
     var query by remember{mutableStateOf("")}
+    var initialCategory by remember{mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
     var preview by remember{mutableStateOf<Bitmap?>(null)}
     var busy by remember{mutableStateOf(false)}
     var previewRequest by remember{mutableStateOf(0L)}
@@ -87,10 +88,12 @@ internal fun PhotoDeviceReviewHost(
             Text("Review permitted photos from Device Gallery. Nothing is uploaded. Search suggestions can be wrong; select and verify photos yourself.")
             OutlinedTextField(value=query,onValueChange={if(it.length<=512)query=it},
                 label={Text("Search photos")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            Text("Use a brief English phrase, or leave it blank to review all permitted photos. Sensitive-photo suggestions are calculated separately.")
+            PhotoSearchPresets(onQuery={query=it})
+            Text("Leave the search blank for sensitive-photo suggestions, or enter an English phrase for ranked visual matches. Matches do not establish identity, gender or age.")
             Button(enabled=authorityCurrent()&&query.all{it.code in 32..126}&&!query.contains("<|startoftext|>",true)&&!query.contains("<|endoftext|>",true),onClick={
                 if(authorityCurrent()){
                     consent.set(true)
+                    initialCategory=PhotoReviewDisplayPolicy.initialCategory(query)
                     val text=query.trim().ifEmpty{"a photograph"}
                     query=""
                     controller=PhotoDeviceReviewController(context,scope,authorityCurrent,{false},consent::get,text)
@@ -150,7 +153,7 @@ internal fun PhotoDeviceReviewHost(
                         }
                     }
                 },
-                onClose={close()},transferBusy=busy,transferStatus=status,
+                onClose={close()},transferBusy=busy,transferStatus=status,initialCategory=initialCategory,
             )
             preview?.let { image->
                 PhotoProtectedDialog(onClose={clearPreview()}){

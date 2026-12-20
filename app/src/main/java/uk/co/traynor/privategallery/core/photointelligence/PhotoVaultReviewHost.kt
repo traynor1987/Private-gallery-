@@ -43,6 +43,7 @@ import uk.co.traynor.privategallery.MainActivity
     val current={hiddenCurrent()&&source.isAuthorized()}
     var controller by remember(source){mutableStateOf<PhotoVaultReviewController?>(null)}
     var query by remember(source){mutableStateOf("")}
+    var initialCategory by remember(source){mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
     var preview by remember(source){mutableStateOf<Bitmap?>(null)}
     var previewRevision by remember(source){mutableStateOf(0L)}
     var status by remember(source){mutableStateOf("")}
@@ -86,10 +87,12 @@ import uk.co.traynor.privategallery.MainActivity
             Text(if(movable)"Offline review. Preview and select matching photos to move to Hidden. Originals move to Primary Recently Deleted only after encrypted copy verification. Nothing is uploaded."
                 else "Read-only offline review. Photos remain encrypted in the vault; suggestions may be wrong. Nothing is moved or uploaded.")
             OutlinedTextField(value=query,onValueChange={if(it.length<=512)query=it},label={Text("Search photos")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            Text("Use a brief English phrase, or leave it blank to review available photos.")
+            PhotoSearchPresets(onQuery={query=it})
+            Text("Leave the search blank for sensitive-photo suggestions, or enter an English phrase for ranked visual matches. Matches do not establish identity, gender or age.")
             Button(enabled=current()&&query.all{it.code in 32..126}&&!query.contains("<|startoftext|>",true)&&!query.contains("<|endoftext|>",true),onClick={
                 if(current()){
                     consent.set(true)
+                    initialCategory=PhotoReviewDisplayPolicy.initialCategory(query)
                     val text=query.trim().ifEmpty{"a photograph"};query=""
                     controller=PhotoVaultReviewController(context,scope,source,hiddenCurrent,primaryCurrent,consent::get,text)
                 }
@@ -147,7 +150,7 @@ import uk.co.traynor.privategallery.MainActivity
                         catch(_:Exception){if(current()&&consent.get()&&controller===active&&request==previewRevision)status="Unavailable. Rescan if the photo changed."}
                         finally{bitmap?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
                     }
-                },onClose={close()},transferStatus=status,transferBusy=transferBusy,readOnly=!movable)
+                },onClose={close()},transferStatus=status,transferBusy=transferBusy,readOnly=!movable,initialCategory=initialCategory)
             preview?.let{image->
                 PhotoProtectedDialog(onClose={clearPreview()}){
                     Image(image.asImageBitmap(),contentDescription="Protected vault photo",

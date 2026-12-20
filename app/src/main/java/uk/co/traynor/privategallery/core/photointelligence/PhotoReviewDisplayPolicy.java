@@ -19,6 +19,11 @@ public final class PhotoReviewDisplayPolicy {
     public enum ScanStatus { SCANNING, COMPLETE, PARTIAL }
     private record Key(PhotoReviewPolicy.Source source,String id){}
     private PhotoReviewDisplayPolicy(){}
+    // A visual similarity prompt, not a claim about a person or age.
+    public static final String PORTRAIT_QUERY="a portrait photograph of an adult woman";
+    public static Category initialCategory(String query){
+        return Objects.requireNonNull(query).isBlank()?Category.SENSITIVE:Category.SEMANTIC;
+    }
     public static List<PhotoReviewPolicy.Match> visible(List<PhotoReviewPolicy.Match> matches,
             Category category,double sensitiveThreshold,double semanticThreshold){
         Objects.requireNonNull(matches);Objects.requireNonNull(category);

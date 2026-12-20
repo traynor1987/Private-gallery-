@@ -66,13 +66,14 @@ internal fun PhotoIntelligenceReviewDialog(
     transferBusy:Boolean=false,
     transferStatus:String="",
     readOnly:Boolean=false,
+    initialCategory:PhotoReviewDisplayPolicy.Category=PhotoReviewDisplayPolicy.Category.SENSITIVE,
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
         LaunchedEffect(sessionGeneration) { onClose() }
         return
     }
-    var category by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
+    var category by remember(sessionGeneration,initialCategory){mutableStateOf(initialCategory)}
     var sensitiveLevel by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.SensitiveReviewLevel.SUGGESTED)}
     var confirmation by remember(sessionGeneration){mutableStateOf<Pair<PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>>?>(null)}
     val visible=remember(state.matches,category,sensitiveLevel){
@@ -193,5 +194,13 @@ internal fun PhotoIntelligenceReviewDialog(
                 }
             }
         }
+    }
+}
+
+/** Presets only edit the draft query. An explicit Scan action remains mandatory. */
+@Composable internal fun PhotoSearchPresets(onQuery:(String)->Unit){
+    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        TextButton(onClick={onQuery("")}){Text("Sensitive photos")}
+        TextButton(onClick={onQuery(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)}){Text("Portraits")}
     }
 }

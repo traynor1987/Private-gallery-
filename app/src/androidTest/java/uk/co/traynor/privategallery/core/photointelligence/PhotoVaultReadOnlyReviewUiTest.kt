@@ -14,6 +14,25 @@ class PhotoVaultReadOnlyReviewUiTest {
         val item=PhotoReviewPolicy.Item(source,"synthetic-id","revision")
         return PhotoIntelligenceReviewState(listOf(PhotoReviewPolicy.Match(item,0.9,0.4)),emptySet(),1,0,true,true,true,false)
     }
+    @Test fun quickSearchPresetAndSemanticInitialView(){
+        val draft=mutableStateOf("")
+        val first=PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.HIDDEN,"low-sensitive","revision")
+        val review=PhotoIntelligenceReviewState(listOf(PhotoReviewPolicy.Match(first,0.2,0.8)),emptySet(),1,0,true,true,true,false)
+        compose.setContent{
+            MaterialTheme{
+                if(draft.value.isBlank()) PhotoSearchPresets(onQuery={draft.value=it})
+                else PhotoIntelligenceReviewDialog(5,true,false,review,
+                    onSelection={_,_->error("Read-only selection")},onProtectedPreview={},onStopScan={},
+                    onConfirmMove={_,_->error("Read-only transfer")},onClose={},readOnly=true,
+                    initialCategory=PhotoReviewDisplayPolicy.initialCategory(draft.value))
+            }
+        }
+        compose.onNodeWithText("Portraits").performClick()
+        compose.runOnIdle{org.junit.Assert.assertEquals(PhotoReviewDisplayPolicy.PORTRAIT_QUERY,draft.value)}
+        compose.onNodeWithText("Ranked by search similarity, not identity or certainty.").assertExists()
+        compose.onNodeWithText("Hidden Vault photo (read-only)").assertExists()
+        compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
+    }
     @Test fun hiddenVaultReviewHasNoSelectionOrTransferActions(){
         compose.setContent{
             MaterialTheme{
