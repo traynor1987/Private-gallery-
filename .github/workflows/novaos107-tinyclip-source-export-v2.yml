@@ -1,0 +1,73 @@
+name: NovaOS 107 source export V2 mobile-size qualification
+on:
+  push:
+    branches: [diagnostic/novaos107-tinyclip-source-export-v2-fixed-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-tinyclip-source-export-v2-fixed-once
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-tinyclip-source-export-v2-fixed-once' &&
+          github.run_attempt == '1' && github.event.before == '1d1163ac4520926e5ddaa96af46242850a7a40d1' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 2, persist-credentials: false }
+      - name: Admit exact diagnostic-only scope
+        id: guard
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '1d1163ac4520926e5ddaa96af46242850a7a40d1'
+          test "$(git rev-parse HEAD^^{tree})" = '796c0e61ce184b696103b752cca746f590c8dc88'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/scripts/novaos107_tinyclip_source_export_v2.py' '.github/workflows/novaos107-tinyclip-source-export-v2.yml' | sort)"
+          test -z "$(git status --porcelain)"
+          python3 -c 'import json; a=json.load(open("docs/novaos107/photo-model-release-admission.json")); assert a["status"]=="pending" and a["approval"] is None'
+          mkdir -p source-export-evidence
+          printf 'source=%s\nwrapper=%s\nrun=%s\nrelease_admitted=false\n' '1d1163ac4520926e5ddaa96af46242850a7a40d1' "$GITHUB_SHA" "$GITHUB_RUN_ID" > source-export-evidence/provenance.txt
+      - name: Install pinned experimental CPU tooling
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/repro-venv"
+          pip="$RUNNER_TEMP/repro-venv/bin/pip"
+          "$pip" install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu 'torch==2.7.1+cpu'
+          "$pip" install --only-binary=:all: transformers==4.51.3 numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.0 safetensors==0.5.3
+          "$pip" freeze > source-export-evidence/python-versions.txt
+      - name: Fetch immutable safe source and already checked reference graphs
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/source-export"
+          mkdir -p "$root/source"
+          src=https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/resolve/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c
+          ref=https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79/onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 93812468 "$src/model.safetensors" -o "$root/source/model.safetensors"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 200000 "$src/config.json" -o "$root/source/config.json"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 94071688 "$ref/model.onnx" -o "$root/reference-fp.onnx"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 24281512 "$ref/model_uint8.onnx" -o "$root/reference-uint.onnx"
+      - name: Experimental export and synthetic CPU comparison (not admission)
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/repro-venv/bin/python" .github/scripts/novaos107_tinyclip_source_export_v2.py "$RUNNER_TEMP/source-export" > source-export-evidence/comparison.json
+      - name: Retain metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-tinyclip-source-export-v2-metadata
+          path: source-export-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Discard all model bytes
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/source-export"
