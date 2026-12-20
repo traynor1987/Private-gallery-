@@ -1,0 +1,116 @@
+"""Inactive draft: exact-source Build 107 scope; never authorizes admission itself."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+
+# No approval, review or preview currently binds a frozen admitted product.
+REVIEW_SHA256 = "UNBOUND"
+BASELINE = "c043f704f42d86ba4993eef914b2c333ad1533ac"
+BRANCH = "review/novaos-build107-certified-security"
+REVIEW = Path("docs/novaos107/build107-protected-scope.json")
+ADMISSION = Path("docs/novaos107/photo-model-release-admission.json")
+HEX40 = re.compile(r"[0-9a-f]{40}")
+HEX64 = re.compile(r"[0-9a-f]{64}")
+REQUIRED_FIELDS = {"schema", "baseline_source", "baseline_tree", "product_source", "product_tree",
+                   "product_delta_sha256", "model_admission_sha256", "required_inventory_sha256",
+                   "boundary_review_sha256", "preview_review_sha256", "overlay_paths"}
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "Duplicate scope key")
+        result[key] = value
+    return result
+
+
+def approved_review(raw, digest=REVIEW_SHA256):
+    require(HEX64.fullmatch(digest), "Build 107 has no independently reviewed frozen-source scope")
+    require(sha256(raw).hexdigest() == digest, "Build 107 scope digest mismatch")
+    record = json.loads(raw, object_pairs_hook=unique)
+    require(set(record) == REQUIRED_FIELDS and record["schema"] == 1
+            and record["baseline_source"] == BASELINE, "Unexpected Build 107 scope fields")
+    require(all(isinstance(record[k], str) and HEX40.fullmatch(record[k])
+                for k in ("baseline_tree", "product_source", "product_tree")), "Invalid Git identity")
+    require(all(isinstance(record[k], str) and HEX64.fullmatch(record[k])
+                for k in REQUIRED_FIELDS if k.endswith("_sha256")), "Invalid review digest")
+    paths = record["overlay_paths"]
+    require(isinstance(paths, list) and paths and all(isinstance(p, str) and p and not PurePosixPath(p).is_absolute() and ".." not in PurePosixPath(p).parts and str(PurePosixPath(p)) == p for p in paths)
+            and paths == sorted(set(paths)), "Invalid exact overlay paths")
+    # Overlay may modify test harness, documentation, scripts and exactly one workflow,
+    # but not source, dependencies, Android manifests or release signing configuration.
+    require(all(p.startswith(("scripts/", "docs/novaos107/", "docs/novaos2/review/",
+                              "app/src/androidTest/", "tests/"))
+                or p == ".github/workflows/novaos-security-shards.yml" for p in paths),
+            "Protected overlay includes product or unrelated workflow paths")
+    return record
+
+
+def readiness():
+    require(HEX64.fullmatch(REVIEW_SHA256), "Build 107 scope remains intentionally unbound")
+    require(os.environ.get("NOVAOS_BUILD107_SCOPE_SHA256") == REVIEW_SHA256
+            and os.environ.get("NOVAOS_BUILD107_SECURITY_REVIEW_SHA256") == REVIEW_SHA256,
+            "Independent scope approval pin mismatch")
+
+
+def scope_pin(repo, source, tree):
+    readiness()
+    from novaos_build100_intake import git
+    from photointelligence.stage_packaged_models import admission_pins
+    from verify_novaos107_retained_inventory import PIN, RECORD
+    require(HEX40.fullmatch(source) and HEX40.fullmatch(tree)
+            and os.environ.get("NOVAOS_BUILD107_SOURCE") == source
+            and os.environ.get("NOVAOS_BUILD107_TREE") == tree, "Unreviewed final source or tree")
+    raw = git(repo, "show", f"HEAD:{REVIEW}")
+    require((repo / REVIEW).read_bytes() == raw, "Scope differs from checked-in record")
+    record = approved_review(raw, REVIEW_SHA256)
+    product = record["product_source"]
+    require(git(repo, "rev-parse", "HEAD", "HEAD^{tree}", "HEAD^@").decode().splitlines()
+            == [source, tree, product], "Expected single reviewed product parent")
+    require(git(repo, "rev-parse", f"{BASELINE}^{{tree}}", f"{product}^{{tree}}").decode().splitlines()
+            == [record["baseline_tree"], record["product_tree"]], "Unexpected product or baseline tree")
+    require(git(repo, "merge-base", BASELINE, product).decode().strip() == BASELINE,
+            "Not descended from preserved Build 106")
+    delta = git(repo, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", BASELINE, product)
+    require(sha256(delta).hexdigest() == record["product_delta_sha256"], "Product delta mismatch")
+    changed = git(repo, "diff", "--no-renames", "--name-only", "-z", product, source).decode().rstrip("\\0").split("\\0")
+    require(sorted(changed) == record["overlay_paths"] and not git(repo, "diff", "--name-only", "HEAD", "--")
+            and not git(repo, "ls-files", "--others", "--exclude-standard"), "Unreviewed overlay or dirty source")
+    admission = (repo / ADMISSION).read_bytes()
+    require(admission == git(repo, "show", f"{product}:{ADMISSION}")
+            and sha256(admission).hexdigest() == record["model_admission_sha256"], "Model admission changed")
+    admission_pins(json.loads(admission, object_pairs_hook=unique))
+    require(record["required_inventory_sha256"] == PIN and sha256(RECORD.read_bytes()).hexdigest() == PIN,
+            "Retained inventory changed")
+    # Independent content-level boundary and preview validators must be completed
+    # before opening this lane. Digests alone are not evidence of those checks.
+    raise ValueError("Build 107 draft: independent boundary and exact model-equipped preview validators are not implemented")
+
+
+def authenticate_scope(api, repo, run, source, tree, event):
+    readiness()
+    from novaos_build100_admission import same_repository
+    from novaos_release_dispatch import owner
+    require(all(owner(identity) for identity in (run.get("actor"), run.get("triggering_actor"), event.get("sender")))
+            and same_repository(event.get("repository")) and event.get("ref") == f"refs/heads/{BRANCH}"
+            and event.get("after") == source and not event.get("deleted") and not event.get("forced"),
+            "Build 107 requires authenticated owner push and retry")
+    observed = api.get(f"git/commits/{source}")
+    require(observed.get("sha") == source and observed.get("tree", {}).get("sha") == tree,
+            "Hosted final identity differs")
+    return scope_pin(repo, source, tree)
+
+
+if __name__ == "__main__":
+    readiness()
+    from novaos_build100_intake import git
+    repo = Path.cwd()
+    source, tree = git(repo, "rev-parse", "HEAD", "HEAD^{tree}").decode().splitlines()
+    print(json.dumps(scope_pin(repo, source, tree), sort_keys=True))
