@@ -192,7 +192,7 @@ class CompanionOutsideService : Service() {
         private val running=MutableStateFlow(false)
         private val sessionState=MutableStateFlow<SessionStatus?>(null)
         val active=running.asStateFlow()
-        val session=sessionState.asStateFlow()
+        internal val session=sessionState.asStateFlow()
         @Synchronized private fun takePermit():Permit?=pending.also{pending=null}?.takeIf{SystemClock.elapsedRealtime()<it.acceptBefore}
         private fun state(context:Context,expires:Long,paused:Boolean):CompanionOutsidePolicy.State = runCatching {
             val now=SystemClock.elapsedRealtime()
@@ -225,7 +225,7 @@ class CompanionOutsideService : Service() {
             catch(_:Exception){pending=null;false}
         }
         /** Configuration UI only, with a live session token; cannot start or extend a session. */
-        @Synchronized fun requestPause(context:Context,expected:SessionStatus,paused:Boolean):Boolean{
+        @Synchronized internal fun requestPause(context:Context,expected:SessionStatus,paused:Boolean):Boolean{
             if(!running.value||session.value!=expected||
                 !CompanionOutsidePolicy.canChangePause(state(context,expected.expires,expected.paused),paused))return false
             return runCatching{
