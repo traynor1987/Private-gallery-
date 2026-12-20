@@ -8,21 +8,27 @@ umask 077
 [[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-# No key creation, Gradle or file reads until canonical admission passes.
+# Check exact tracked source before importing any repository verification code.
+[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+[[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+[[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
+unset PYTHONOPTIMIZE
+# No key creation, Gradle or external input reads until canonical admission passes.
 PYTHONPATH=scripts/photointelligence python3 -B - <<'PYADMISSION'
 from pathlib import Path
 import json
 from stage_packaged_models import admission_pins
 admission_pins(json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_text()))
 PYADMISSION
-[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
 [[ -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
 [[ -z "${PRIVATE_GALLERY_STORE_FILE:-}" && -z "${PRIVATE_GALLERY_STORE_PASSWORD:-}" && -z "${PRIVATE_GALLERY_KEY_ALIAS:-}" && -z "${PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
 [[ -n "${RUNNER_TEMP:?}" && -n "${ANDROID_HOME:?}" ]]
 input=$(realpath -e "$1")
 aar=$(realpath -e "$2")
+[[ ! -e "$3" && ! -L "$3" ]]
 output=$(realpath -m "$3")
-[[ ! -e "$output" && ! -L "$output" && -d "$(dirname "$output")" ]]
+private_root=$(realpath -e "$RUNNER_TEMP")
+[[ "$output" == "$private_root/"* && ! -e "$output" && ! -L "$output" && -d "$(dirname "$output")" ]]
 [[ "$(sha256sum "$aar" | cut -d' ' -f1)" == 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2 ]]
 [[ -f "$RUNNER_TEMP/novaos100-compose-seed.gradle" ]]
 tmp=$(mktemp -d "$RUNNER_TEMP/nova107-test-edition.XXXXXXXX")
@@ -35,7 +41,7 @@ args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       --no-daemon --console=plain --max-workers=2
       -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process)
 # Refuse stale artifacts rather than silently reuse an unrelated APK.
-[[ ! -e app/build/outputs/apk/rehearsalEdition && ! -e app/build/outputs/apk/androidTest/rehearsalEdition ]]
+[[ ! -e app/build/outputs/apk/rehearsalEdition && ! -e app/build/outputs/apk/androidTest/rehearsalEdition && ! -e app/build/reports/lint-results-rehearsalEdition.xml ]]
 ./gradlew :app:assembleRehearsalEdition :app:assembleRehearsalEditionAndroidTest "${args[@]}" 2>&1 | tee "$tmp/assemble.log"
 set +e
 ./gradlew :app:lintRehearsalEdition "${args[@]}" 2>&1 | tee "$tmp/lint.log"
