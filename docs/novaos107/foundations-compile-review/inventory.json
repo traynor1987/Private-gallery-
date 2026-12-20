@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "scope": "c02-c03-f03-f05-compile-only",
+  "source": "6b03f71280d8a9f5e9a4d13b90addb2a2a461d2d",
+  "tree": "b8fc02333f74aeab75fa4ffa3e3ae94d33add160",
+  "parent": "5969120d851281e03c522ec1a456251678440cae",
+  "parent_tree": "7ee05ec714ea88599466faaf2dd525062a640e49",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/ui/CameraWaveE107UiTest.kt",
+      "old": {
+        "sha": "3e4e6c1ec5102188bfd4cc3c3a1cd0bfee3d3b72",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "eb9e8b4fcb7bc0c09af61bc63872a19ab179e4cf",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt",
+      "old": {
+        "sha": "eca61d572e9996d3b6358ffd0ff34977ad199330",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "47fc71fd6c272d2b4a76f52678825268e315f0b9",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryPolicy.java",
+      "old": null,
+      "new": {
+        "sha": "b9fb87a9aea704f63c728fb0f59cfd2ed11d4a7a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/CameraRevocationCleanup.java",
+      "old": null,
+      "new": {
+        "sha": "d0b924bc591c5d3926e56165ece849fba4f5c822",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/VaultCameraController.kt",
+      "old": {
+        "sha": "7ee401e2dfeeb3e5693316a7d67e516a97c8d736",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "ff5b04ec74c1f70aa25120c6f383b6c9ebe5f4bd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/permissions/LocalCapabilityPolicy.java",
+      "old": null,
+      "new": {
+        "sha": "bf076512f32f7aae97476c77a1f0b8a06124ac5f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexRecordCipher.java",
+      "old": null,
+      "new": {
+        "sha": "528129d0e0360ae2dfc0008a47065bc1b4132240",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/VaultCameraScreen.kt",
+      "old": {
+        "sha": "a627191990233b5d89198126b89fc6e8b2a0d479",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "d7735a0f9c300e71f93b6a3336c4dd27b15ce998",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryPolicyTest.java",
+      "old": null,
+      "new": {
+        "sha": "ebe16da831f028901066e22d4aa1652148f80de2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/camera/CameraRevocationCleanupChecks.java",
+      "old": null,
+      "new": {
+        "sha": "0c8818be615f224d20ae87bb17a0101200118caa",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/permissions/LocalCapabilityPolicyTest.java",
+      "old": null,
+      "new": {
+        "sha": "9a33cdb2de8094552c5c2724034a0ae4992813c2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/C02_primary_memory_foundation.md",
+      "old": null,
+      "new": {
+        "sha": "d58e61be385690ffe9ed0b5a8b77d2f8caca1449",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/F03_encrypted_index_foundation.md",
+      "old": null,
+      "new": {
+        "sha": "1bdf60287642aae2b3d9ed3419be1da9f03129f7",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/VISIBLE_CAMERA_STOP_LOCK.md",
+      "old": null,
+      "new": {
+        "sha": "caca18fb02c38df38560b961eb1a4f93e37fb76c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/c03-local-capability-policy-review.md",
+      "old": null,
+      "new": {
+        "sha": "683c7e2f4eb7fe298ddba8a358d339f54cc3b88a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/tests/PhotoIndexRecordCipherChecks.java",
+      "old": null,
+      "new": {
+        "sha": "7031400aa1e16c78919df7c5681fda94bca7949e",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryPolicyTest": [
+      "noImplicitAuthorityOrApproval",
+      "boundedAndExplicitRecordKindsOnly",
+      "deterministicVersionsAndTombstones",
+      "capacityAndResetDoNotImplicitlyReviveOldAuthority"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.LocalCapabilityPolicyTest": [
+      "defaultAskExplicitOptInAndExactIdentity",
+      "prohibitedCapabilitiesCannotBeGranted",
+      "existingGatesRemainRequiredAtClaimAndConsumption",
+      "onceIsSingleUseAndCancellationRetires",
+      "scopedAllowsDistinctSequentialTicketsButCannotReuse",
+      "expiryOverflowRollbackAndRestartFailClosed",
+      "revokeResetDenyAndNewDecisionInvalidateQueuedTickets",
+      "lockOrIdentitySwitchDestroysRulesAndSpaceHistory",
+      "auditIsBoundedAndRedacted",
+      "concurrentClaimsAndRevocationHaveOneLogicalWinner",
+      "ambiguousIdentityAndRuleCapacityFailClosed"
+    ]
+  }
+}
