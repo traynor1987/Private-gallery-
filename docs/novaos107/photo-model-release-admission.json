@@ -45,7 +45,7 @@
     "50533760247"
   ],
   "pending": [
-    "Exact model inventories and BPE lineage verified; TinyCLIP exporter original checkpoint identity remains unproven",
+    "TinyCLIP exact learned tensor parity evidence recovered; position IDs deterministic, deployed converter/full graph provenance disposition still pending",
     "Full candidate notice set and attribution assembled, pending independent native-component and distribution review",
     "Independent distribution review and explicit approved manifest",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
@@ -95,6 +95,26 @@
           "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
         }
       }
+    },
+    "publisher_package_evidence": {
+      "coordinate": "Microsoft.ML.OnnxRuntime 1.22.0",
+      "package_sha256": "d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a",
+      "signature_exit": 0,
+      "author_signature_certificate_sha256": "566A31882BE208BE4422F7CFD66ED09F5D4524A5994F50CCC8B05EC0528C1353",
+      "repository_signature_certificate_sha256": "1F4B311D9ACC115C8DC8018B5A49E00FCE6DA8E2855F9F014CA6F34570BC482D",
+      "aar_entry": "runtimes/android/native/onnxruntime.aar",
+      "aar_bytes": 28515295,
+      "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "matching_maven_aar": true,
+      "notices": {
+        "LICENSE": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+        "ThirdPartyNotices.txt": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6"
+      },
+      "run_id": "50614461134",
+      "artifact_id": 17360309962,
+      "artifact_sha256": "73ed2fb423735b14058c45f9ac5796e26a67b420eb4c514a8d11c5b0f425d5ab",
+      "per_abi_sbom_present": false,
+      "scope": "Exact AAR identity and signed publisher package notice pins, not complete linked-component attestation"
     }
   },
   "metadata_evidence": {
@@ -156,7 +176,31 @@
       "safetensors_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
       "safetensors_merged_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
       "exact_export_checkpoint_attested": false,
-      "immutable_license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE"
+      "immutable_license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "lineage_probe_evidence": {
+        "run_ids": [
+          "50614221406",
+          "50614461134"
+        ],
+        "artifact_ids": [
+          17361506189,
+          17360309962
+        ],
+        "artifact_sha256": [
+          "dd4213dff8a14fab076f6f4eda55591069b3e99034a7055d36a8f7ea58e21f84",
+          "73ed2fb423735b14058c45f9ac5796e26a67b420eb4c514a8d11c5b0f425d5ab"
+        ],
+        "source_tensors": 224,
+        "source_elements": 23446291,
+        "direct_or_transpose_tensors": 221,
+        "direct_or_transpose_elements": 23395661,
+        "exact_transformed_tensors": 2,
+        "exact_transformed_elements": 50433,
+        "unmatched_sequential_position_ids_elements": 197,
+        "float_matrix_candidates": 84,
+        "exact_uint8_matrix_matches": 84,
+        "scope": "All source elements except deterministic sequential position IDs mapped by exact value, transpose, exp or reshape; same-name float matrix quantization matched. Not complete graph equivalence or deployed exporter attestation."
+      }
     },
     "marqo": {
       "source_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
