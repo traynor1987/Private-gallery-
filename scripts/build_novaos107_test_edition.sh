@@ -44,6 +44,9 @@ args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process)
 # Refuse stale artifacts rather than silently reuse an unrelated APK.
 [[ ! -e app/build/outputs/apk/rehearsalEdition && ! -e app/build/outputs/apk/androidTest/rehearsalEdition && ! -e app/build/reports/lint-results-rehearsalEdition.xml ]]
+# The shared admission verifier is non-signing; prove it can run without any
+# production credentials, before building either isolated installer or test APK.
+./gradlew :app:verifyReleasePhotoModelAdmission "${args[@]}" 2>&1 | tee "$tmp/admission-preflight.log"
 ./gradlew :app:assembleRehearsalEdition :app:assembleRehearsalEditionAndroidTest "${args[@]}" 2>&1 | tee "$tmp/assemble.log"
 set +e
 ./gradlew :app:lintRehearsalEdition "${args[@]}" 2>&1 | tee "$tmp/lint.log"
@@ -51,7 +54,7 @@ result=("${PIPESTATUS[@]}")
 set -e
 [[ "${result[1]}" == 0 ]]
 status="${result[0]}"
-cat "$tmp/assemble.log" "$tmp/lint.log" > "$tmp/build-and-lint.log"
+cat "$tmp/admission-preflight.log" "$tmp/assemble.log" "$tmp/lint.log" > "$tmp/build-and-lint.log"
 python3 scripts/verify_novaos107_test_edition.py --lint app/build/reports/lint-results-rehearsalEdition.xml "$tmp/build-and-lint.log" "$status"
 shopt -s nullglob
 inputs=(app/build/outputs/apk/rehearsalEdition/*.apk)

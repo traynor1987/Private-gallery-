@@ -277,7 +277,10 @@ android {
       dependsOn(verifyReleasePhotoModelAdmission)
       doFirst { verifyApprovedPhotoAssets() }
     }
-    if (name.contains("release", ignoreCase = true)) {
+    // Rehearsal packaging deliberately depends on this non-signing admission
+    // verifier. Exempt that exact task only, not any release task family:
+    // all actual Release tasks continue to require permanent credentials.
+    if (name.contains("release", ignoreCase = true) && name != "verifyReleasePhotoModelAdmission") {
       doFirst {
         check(releaseSigningConfigured) {
           "Release builds require the permanent Private Gallery signing credentials. Refusing a debug-signed release."
