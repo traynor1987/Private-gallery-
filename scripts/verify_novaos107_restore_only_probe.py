@@ -90,3 +90,46 @@ def check_apk(path):
             raise ValueError("Missing application DEX")
     with path.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()
+
+def verify_variant_lint(report, log_path, gradle_status):
+    """Allow only missing-permission findings from the deliberately restricted variant."""
+    logs = Path(log_path).read_text()
+    failed_tasks = re.findall(r"^> Task (\S+) FAILED\s*$", logs, re.MULTILINE)
+    if gradle_status == 0:
+        assert not failed_tasks
+        return
+    assert failed_tasks == [":app:lintRestoreEdition"], failed_tasks
+    assert "> Task :app:assembleRestoreEdition" in logs
+    errors = [issue for issue in ET.parse(report).getroot().findall("issue")
+              if issue.get("severity") in {"Error", "Fatal"}]
+    assert errors, "Missing Restore Only lint errors"
+    disabled_notifications = {
+        "GuardianNotificationListener.kt", "GuardianSafeNotifications.kt",
+        "NativeSmsQuickReplyService.kt", "NovaReminderReceiver.kt", "CompanionOutsideService.kt",
+    }
+    omitted_services = {"HiddenTorIsolationService.kt", "SanctuaryGuardianService.kt", "CompanionOutsideService.kt"}
+    seen = []
+    for issue in errors:
+        assert issue.get("severity") == "Error", issue.attrib
+        locations = [location.get("file", "") for location in issue.findall("location")]
+        assert len(locations) == 1 and "/app/src/" in locations[0], issue.attrib
+        file = Path(locations[0]).name
+        rule = issue.get("id")
+        message = issue.get("message", "")
+        allowed = (
+            rule == "NotificationPermission" and file in disabled_notifications and "POST_NOTIFICATIONS" in message
+            or rule == "ForegroundServiceType" and file in omitted_services and "startForeground()" in message
+            # The overlay contains a removal marker for this otherwise protected permission.
+            or rule == "ProtectedPermissions" and locations[0].endswith("/app/src/rehearsalEdition/AndroidManifest.xml")
+        )
+        assert allowed, (rule, locations, message)
+        seen.append((rule, file))
+    for rule, file in seen:
+        print(f"Restricted Restore Only component: {rule} ({file})")
+    print("Restore Only lint contains only the reviewed isolation findings.")
+
+
+if __name__=="__main__":
+    if sys.flags.optimize: raise ValueError("Optimized verification forbidden")
+    if sys.argv[1]=="--lint": verify_variant_lint(sys.argv[2],sys.argv[3],int(sys.argv[4]))
+    else: raise ValueError("Unsupported verifier invocation")

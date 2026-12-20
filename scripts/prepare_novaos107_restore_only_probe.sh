@@ -27,7 +27,13 @@ args=(-PnovaosRestoreOnly=true --init-script "$RUNNER_TEMP/novaos100-compose-see
 # Prove the ordinary production/rehearsal entry points are absent, not merely skipped.
 ./gradlew :app:tasks --all "${args[@]}" > "$temp/tasks.txt"
 if grep -Eq '^(assembleRelease|assembleRehearsalEdition|packageRelease|packageRehearsalEdition)( |$)' "$temp/tasks.txt"; then exit 1; fi
-./gradlew :app:assembleRestoreEdition :app:assembleRestoreEditionAndroidTest "${args[@]}"
+./gradlew :app:assembleRestoreEdition :app:assembleRestoreEditionAndroidTest "${args[@]}" 2>&1 | tee "$temp/assemble.log"
+set +e
+./gradlew :app:lintRestoreEdition "${args[@]}" > "$temp/lint.log" 2>&1
+status=$?
+set -e
+cat "$temp/assemble.log" "$temp/lint.log" > "$temp/build-and-lint.log"
+python3 -B scripts/verify_novaos107_restore_only_probe.py --lint app/build/reports/lint-results-restoreEdition.xml "$temp/build-and-lint.log" "$status"
 shopt -s nullglob
 apps=(app/build/outputs/apk/restoreEdition/*.apk)
 tests=(app/build/outputs/apk/androidTest/restoreEdition/*.apk)
@@ -36,6 +42,12 @@ tools="$ANDROID_HOME/build-tools/36.0.0"
 export NOVA_RESTORE_KEY_PASS="$(openssl rand -hex 32)"
 keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$temp/test.p12" -storepass:env NOVA_RESTORE_KEY_PASS -alias nova-restore -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=NovaOS Restore Only Diagnostic" >/dev/null 2>&1
 mkdir -m 700 "$out"
+python3 -B - "$out/lint-receipt.json" "$status" "$temp/build-and-lint.log" <<'PYLINT'
+import hashlib,json,sys
+from pathlib import Path
+p,status,log=sys.argv[1:]
+Path(p).write_text(json.dumps({"policy":"existing restricted edition lint policy, distinct task names only", "decision":"PASS", "gradle_status":int(status), "log_sha256":hashlib.sha256(Path(log).read_bytes()).hexdigest()},sort_keys=True)+"\n")
+PYLINT
 for label in app tests; do
   if [[ "$label" == app ]]; then src="${apps[0]}"; dst="$out/NovaOS-2.6.0-Build107-Restore-Only.apk"; else src="${tests[0]}"; dst="$out/instrumentation.apk"; fi
   "$tools/zipalign" -P 16 -f 4 "$src" "$temp/aligned-$label.apk"

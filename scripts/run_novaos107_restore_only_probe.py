@@ -26,6 +26,10 @@ def main(root):
     apk=root/INSTALLER; tests=root/"instrumentation.apk"
     source=os.environ["GITHUB_SHA"]
     require(run_tool("git","rev-parse","HEAD").strip()==source,"Wrong source")
+    lint_file=root/"lint-receipt.json"
+    require(lint_file.is_file() and not lint_file.is_symlink(),"Missing reviewed lint receipt")
+    lint=json.loads(lint_file.read_text())
+    require(lint.get("decision")=="PASS" and lint.get("policy")=="existing restricted edition lint policy, distinct task names only","Lint denied")
     sha,test_sha=check_apk(apk),check_apk(tests)
     require((root/"SHA256SUMS").read_text()==f"{sha}  {INSTALLER}\n{test_sha}  instrumentation.apk\n","Builder hash mismatch")
     sdk=Path(os.environ["ANDROID_HOME"]); tools=sdk/"build-tools/36.0.0"
@@ -55,7 +59,7 @@ def main(root):
             require(digest(apk)==sha and digest(tests)==test_sha,"APK changed during journey")
         (root/"receipt.json").write_text(json.dumps({"source":source,"package":PACKAGE,"decision":"PASS",
             "scope":"RESTORE_ONLY_SYNTHETIC_NO_MODELS_NOT_RELEASE", "apk_sha256":sha,"instrumentation_sha256":test_sha,
-            "test_signer_sha256":certs[0],"cases":list(CASES)},sort_keys=True,indent=2)+"\n")
+            "test_signer_sha256":certs[0],"lint":lint,"cases":list(CASES)},sort_keys=True,indent=2)+"\n")
     finally:
         (root/"crashes.txt").write_text(crash_log())
         adb("uninstall",PACKAGE+".test",check=False); adb("uninstall",PACKAGE,check=False)

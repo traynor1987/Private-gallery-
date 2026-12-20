@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
-from verify_novaos107_restore_only_probe import check, check_apk, PACKAGE
+from verify_novaos107_restore_only_probe import check, check_apk, PACKAGE, verify_variant_lint
 from run_novaos107_restore_only_probe import test_manifest
 
 def manifest(package=PACKAGE, version="2.6.0-Restore-Only", extra=""):
@@ -44,6 +44,15 @@ class RestoreOnlyContract(unittest.TestCase):
         for name in ("assets/photointelligence/licenses/notice.txt","lib/arm64-v8a/libonnxruntime.so","assets/example.onnx","assets/eng.traineddata"):
             with self.assertRaises(ValueError):check_apk(self.apk(name))
         with self.assertRaises(ValueError):check_apk(self.apk(dex=b"prefix Lai/onnxruntime/OrtSession;suffix"))
+    def test_lint_policy_does_not_accept_unrelated_failure(self):
+        p=self.root/"lint.xml";log=self.root/"lint.log"
+        log.write_text("> Task :app:assembleRestoreEdition\n> Task :app:lintRestoreEdition FAILED\n")
+        p.write_text('<issues><issue severity="Error" id="NotificationPermission" message="POST_NOTIFICATIONS missing"><location file="/app/src/main/GuardianNotificationListener.kt"/></issue></issues>')
+        verify_variant_lint(p,log,1)
+        p.write_text('<issues><issue severity="Error" id="Unknown" message="unknown"><location file="/app/src/main/Bad.kt"/></issue></issues>')
+        with self.assertRaises(AssertionError):verify_variant_lint(p,log,1)
+        log.write_text("> Task :app:assembleRestoreEdition FAILED\n")
+        with self.assertRaises(AssertionError):verify_variant_lint(p,log,1)
     def test_bad_zip_path_denied(self):
         with self.assertRaises(ValueError):check_apk(self.apk("../unsafe"))
 
