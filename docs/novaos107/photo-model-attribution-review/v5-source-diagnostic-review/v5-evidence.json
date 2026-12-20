@@ -1,0 +1,295 @@
+{
+  "scope": "Diagnostic evidence only; no release admission",
+  "run_id": "50626463420",
+  "native": {
+    "arm64-v8a": {
+      "artifact_id": "17367879241",
+      "artifact_zip_sha256": "10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce",
+      "provenance": {
+        "scope": "ORIGINAL_SOURCE_DIAGNOSTIC_ONLY",
+        "release_admitted": "false",
+        "abi": "arm64-v8a",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "wrapper": "cdb62a7fa3d71eee5eadaa67f8997c8a6433ec87",
+        "run": "50626463420"
+      },
+      "byte_comparison": {
+        "libonnxruntime.so": {
+          "exact_matches": [],
+          "local_candidates": {
+            "build_output": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+            "owned_aar_entry": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+            "strip-all": "c5605470c8eb63394d7cdc9757363b85ec3ecc56f12db420760435138177535f",
+            "strip-debug": "af925a29512fcfaf534cd2f7f9f12507e083207082ba862ec96ed54d197fbcd6",
+            "strip-unneeded": "af925a29512fcfaf534cd2f7f9f12507e083207082ba862ec96ed54d197fbcd6"
+          },
+          "publisher_aar_sha256": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"
+        },
+        "libonnxruntime4j_jni.so": {
+          "exact_matches": [],
+          "local_candidates": {
+            "build_output": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+            "owned_aar_entry": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+            "strip-all": "7372875e22456435cea1568f409cd7c8d4ee4b4272a43ac5940f92c7687a994d",
+            "strip-debug": "936b937ad6a6b5d548feb871b86e4e8a75ffb48347ec87e97d68d0597e001283",
+            "strip-unneeded": "65886b8a53b7047b13cb1bef37538011aded25747539fb73e34d75ff73825c4d"
+          },
+          "publisher_aar_sha256": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758"
+        }
+      },
+      "java_matching_class_count": 59,
+      "java_mismatch_count": 0,
+      "ort_extract_row_count": 1200,
+      "ort_extract_archive_count": 53,
+      "jni_extract_row_count": 0,
+      "linked_kleidiai_members": [
+        "_deps/kleidiai-build/libkleidiai.a(kai_lhs_quant_pack_qai8dxp_f32.c.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0.c.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp1x4_qsi4c32p4x4_1x4_neon_dotprod_asm.S.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp1x4_qsi4c32p4x4_1x4_neon_dotprod.c.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp1x8_qsi4c32p4x8_1x4x32_neon_dotprod_asm.S.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp1x8_qsi4c32p4x8_1x4x32_neon_dotprod.c.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp4x4_qsi4c32p4x4_16x4_neon_dotprod_asm.S.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp4x4_qsi4c32p4x4_16x4_neon_dotprod.c.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp4x8_qsi4c32p4x8_16x4x32_neon_i8mm_asm.S.o)",
+        "_deps/kleidiai-build/libkleidiai.a(kai_matmul_clamp_f32_qai8dxp4x8_qsi4c32p4x8_16x4x32_neon_i8mm.c.o)"
+      ],
+      "local_single_abi_aar_sha256": "4357e9a343a43ff2ee9791c892a783123d1621e43c36dd6f2c3367603baa3109",
+      "ndk_notices": [
+        {
+          "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+          "path": "./NOTICE"
+        },
+        {
+          "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+          "path": "./NOTICE.toolchain"
+        },
+        {
+          "sha256": "c870d52f42a8f93023b99a85fe68d02637d6b04e5f35bbcd7f98759adb4e4d49",
+          "path": "./python-packages/NOTICE"
+        },
+        {
+          "sha256": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/NOTICE"
+        },
+        {
+          "sha256": "2d3de21bb0173e7ee49fc80f8fab52a0c55c690ff740bed77b6b8b4dd7641b81",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/python3/lib/python3.11/LICENSE.txt"
+        },
+        {
+          "sha256": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/sysroot/NOTICE"
+        }
+      ],
+      "ndk_archives": [
+        {
+          "sha256": "48e9d89b4d34ce6c5f095c7bdfa5a605dfd89e5ebf7e812f9a77e828b8330a0e",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/19/lib/linux/aarch64/libunwind.a"
+        },
+        {
+          "sha256": "a5402bbedc22684f97ef30b16bf7f1a55e5cb02f3a4f970ea1bc7136bc930c7f",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/19/lib/linux/libclang_rt.builtins-aarch64-android.a"
+        },
+        {
+          "sha256": "8ed7b603be141d5fd3aaa6a0c131b3c38511d9e7a3c0311e87a8fb4d6823ce99",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_static.a"
+        },
+        {
+          "sha256": "aa87d90b3a870c519363dfe6a98a13ce8c99791072f0c32ac7525be24b985d65",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++abi.a"
+        }
+      ],
+      "component_metadata_count": 88,
+      "inventory_digests": {
+        "owned-aar-entry-inventory.json": "d10213a9407a0bec534cac976b51fc9544f2050480c5f40697851c63ba447391",
+        "publisher-aar-entry-inventory.json": "1578664cbfb3ee4c122091d30cfc30a9e131498a8ee8133d57997ff62eaadbe5",
+        "ort.why-extract.tsv": "fb8f4996ff93f71b4ec4ca1a562193ad8c06a59bb1048e988706c45560f1c2d6",
+        "jni.why-extract.tsv": "423dc776fbcc618bd65569f050fec1b7b54fdfaf21a3f2bd337d487706304b14",
+        "component-evidence-sha256.txt": "89c29e91f2d60aff0bd08b0be3a358abd7ef999ca26f17264cbb7b403b32ff92",
+        "downloaded-source-and-tool-sha256.txt": "fcebc04f31a45bd6a1dfc4da138935d6492d17b5b9e6d808abafc1b137acaa2e",
+        "ninja-commands.txt": "3781af011c1667ca30bd37535aa85e87ca3aafa5af247d22c08ac0261105638b"
+      }
+    },
+    "x86_64": {
+      "artifact_id": "17368430888",
+      "artifact_zip_sha256": "4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722",
+      "provenance": {
+        "scope": "ORIGINAL_SOURCE_DIAGNOSTIC_ONLY",
+        "release_admitted": "false",
+        "abi": "x86_64",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "wrapper": "cdb62a7fa3d71eee5eadaa67f8997c8a6433ec87",
+        "run": "50626463420"
+      },
+      "byte_comparison": {
+        "libonnxruntime.so": {
+          "exact_matches": [],
+          "local_candidates": {
+            "build_output": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+            "owned_aar_entry": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+            "strip-all": "0caaf4c3dc0dd8d1c8ea2120de7df492bd534d1f3fdd12d4ad9c94915cd55f40",
+            "strip-debug": "571e2764548f9ea6c5f4e986c71db43a38e26ced9014c58ef952f8e477b606b5",
+            "strip-unneeded": "571e2764548f9ea6c5f4e986c71db43a38e26ced9014c58ef952f8e477b606b5"
+          },
+          "publisher_aar_sha256": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9"
+        },
+        "libonnxruntime4j_jni.so": {
+          "exact_matches": [],
+          "local_candidates": {
+            "build_output": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708",
+            "owned_aar_entry": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708",
+            "strip-all": "afa04bf1eec941ef178700067dba28811c689e8945d7d02486b93bbfde67a982",
+            "strip-debug": "1a29a2476760f421259bb62dbca8b6e96867ab4d56404c706c5120cc910b1680",
+            "strip-unneeded": "708aa7c534da1c938e94dc961ea3f6321ff68b57a02218abc14253281c8994bb"
+          },
+          "publisher_aar_sha256": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
+        }
+      },
+      "java_matching_class_count": 59,
+      "java_mismatch_count": 0,
+      "ort_extract_row_count": 1230,
+      "ort_extract_archive_count": 52,
+      "jni_extract_row_count": 0,
+      "linked_kleidiai_members": [],
+      "local_single_abi_aar_sha256": "0c42082a321d6ddfa07b71a180621a97c29a3c15e6900b617e0c592aadc2eb4e",
+      "ndk_notices": [
+        {
+          "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+          "path": "./NOTICE"
+        },
+        {
+          "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+          "path": "./NOTICE.toolchain"
+        },
+        {
+          "sha256": "c870d52f42a8f93023b99a85fe68d02637d6b04e5f35bbcd7f98759adb4e4d49",
+          "path": "./python-packages/NOTICE"
+        },
+        {
+          "sha256": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/NOTICE"
+        },
+        {
+          "sha256": "2d3de21bb0173e7ee49fc80f8fab52a0c55c690ff740bed77b6b8b4dd7641b81",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/python3/lib/python3.11/LICENSE.txt"
+        },
+        {
+          "sha256": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+          "path": "./toolchains/llvm/prebuilt/linux-x86_64/sysroot/NOTICE"
+        }
+      ],
+      "ndk_archives": [
+        {
+          "sha256": "ef8e9d43d9fcbe8e1a265b2d8324aa0a2ea6f3a6f58b0e35b92f83fd5035dc68",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/19/lib/linux/libclang_rt.builtins-x86_64-android.a"
+        },
+        {
+          "sha256": "af2f2d09bbbf03ad9e5b81e63625c41ff64de2468d0ee52c7ad56b7650e68f7d",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/19/lib/linux/x86_64/libunwind.a"
+        },
+        {
+          "sha256": "d2e438519ef26ec4fbf84649eccfc91f798cfdb9f9092a11c0764fcc8d8cfeed",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_static.a"
+        },
+        {
+          "sha256": "46af21f1f51fe0653c9c36963de97393d0eee9f43fd99508248389b25ae726c7",
+          "path": "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++abi.a"
+        }
+      ],
+      "component_metadata_count": 88,
+      "inventory_digests": {
+        "owned-aar-entry-inventory.json": "845be6a880c57c1c90fd4440c4fe972861bf6983363047db1ea0a34da2530046",
+        "publisher-aar-entry-inventory.json": "1578664cbfb3ee4c122091d30cfc30a9e131498a8ee8133d57997ff62eaadbe5",
+        "ort.why-extract.tsv": "5b66c82baa7fdd213fa3aca1b8dfd8854029a010f46ec40401085e9d69d95947",
+        "jni.why-extract.tsv": "423dc776fbcc618bd65569f050fec1b7b54fdfaf21a3f2bd337d487706304b14",
+        "component-evidence-sha256.txt": "83205e0957cf10b923f0a5529d6919da8aa1c6faa811463bfbbbb047fb0f7041",
+        "downloaded-source-and-tool-sha256.txt": "fcebc04f31a45bd6a1dfc4da138935d6492d17b5b9e6d808abafc1b137acaa2e",
+        "ninja-commands.txt": "8e4f8d836dd10ea92afc6525dc6d9d907c093accb686f6b6e4f2a208b31d8a07"
+      }
+    }
+  },
+  "kleidiai": {
+    "version": "1.4.0",
+    "source_commit": "a2ad941a8e6fd362878071144bbe229e59e306d8",
+    "ort_deps_txt_archive_sha1": "22d3b57b54a61c194ab256ff11b0353a3b220244",
+    "apache_license_git_blob": "137069b823873b8bcf42979bcf8e9371052d26a2",
+    "bsd_template_git_blob": "ea890afbc70c94011b765722a95e2c8c7d4f1233",
+    "source_files": [
+      {
+        "path": "kai/ukernels/matmul/pack/kai_lhs_quant_pack_qai8dxp_f32.c",
+        "git_blob": "4f7c756c8a429b16161fb915ba614e6d4d1301af",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0.c",
+        "git_blob": "9af7841d5af3616087c94dc71ab3b2738a50553a",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp1x4_qsi4c32p4x4_1x4_neon_dotprod_asm.S",
+        "git_blob": "a7e625512ca86262dd5e78bc2bf052417b359244",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp1x4_qsi4c32p4x4_1x4_neon_dotprod.c",
+        "git_blob": "c7fac42187d8d0a66b25afc022dcf92cadf77317",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp1x8_qsi4c32p4x8_1x4x32_neon_dotprod_asm.S",
+        "git_blob": "3bb241424b10f9564163b4969eaef843ca8931b3",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp1x8_qsi4c32p4x8_1x4x32_neon_dotprod.c",
+        "git_blob": "3fc3cfc6573ec1afea035b659c2568cb71a15c69",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp4x4_qsi4c32p4x4_16x4_neon_dotprod_asm.S",
+        "git_blob": "f4bc5a6f3fd960242b39b08f1374036350f0a8eb",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp4x4_qsi4c32p4x4_16x4_neon_dotprod.c",
+        "git_blob": "b442cda1a20de7164e86422a18866ccd72979a49",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp4x8_qsi4c32p4x8_16x4x32_neon_i8mm_asm.S",
+        "git_blob": "52aa48019ea5f51ec81cdde47784d71ff2296e2b",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      },
+      {
+        "path": "kai/ukernels/matmul/matmul_clamp_f32_qai8dxp_qsi4c32p/kai_matmul_clamp_f32_qai8dxp4x8_qsi4c32p4x8_16x4x32_neon_i8mm.c",
+        "git_blob": "0fc8e35ca6da74bf2cb90fb2666653f0bab2ecbf",
+        "spdx": "Apache-2.0",
+        "copyright": "2024-2025 Arm Limited and/or its affiliates"
+      }
+    ]
+  },
+  "ndk_source": {
+    "llvm_commit": "97a699bf4812a18fb657c2779f5296a4ab2694d2"
+  },
+  "eigen": {
+    "source_commit": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+    "retrieved_archive": "libeigen-eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.tar.gz",
+    "sha256": "c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f",
+    "recipient_source_route": "not approved or durably established"
+  }
+}
