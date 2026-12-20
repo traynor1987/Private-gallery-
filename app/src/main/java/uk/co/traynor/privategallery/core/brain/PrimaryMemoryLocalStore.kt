@@ -12,6 +12,7 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
  */
 internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
     init { require(space.spaceId == "primary" && space.current()) }
+    private val scope = space.storageScope()
     private val prefs = space.getSharedPreferences(NAMESPACE, Context.MODE_PRIVATE)
 
     internal data class Snapshot(val revision: Long, val state: PrimaryMemoryPolicy.State)
@@ -19,7 +20,7 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
 
     /** No implicit creation, restore or opt-in. Explicit synthetic fixture authorization only. */
     fun initialize(current: PrimaryMemoryPolicy.Authority, confirmed: Boolean): Snapshot? = guarded {
-        if (!confirmed || !prefs.all.isEmpty() || current.generation() != 1L || !current.optedIn()) return@guarded null
+        if (!confirmed || !ANCHOR.canInitialize(scope) || !prefs.all.isEmpty() || current.generation() != 1L || !current.optedIn()) return@guarded null
         val state = PrimaryMemoryPolicy.empty(current.owner())
         if (PrimaryMemoryPolicy.retainedCount(state, current) != 0) return@guarded null
         if (!persist(state, current.consentRevision(), 1L, true)) null else Snapshot(1L, state)
@@ -77,6 +78,7 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
             if (Base64.getEncoder().encodeToString(bytes) != raw) return null
             val state = PrimaryMemoryPolicy.decodeStorage(bytes)
             if (PrimaryMemoryPolicy.retainedCount(state, current) < 0) return null
+            if (!ANCHOR.observe(scope, revision, current.consentRevision(), true, bytes)) return null
             return Snapshot(revision, state)
         } finally { bytes.fill(0) }
     }
@@ -85,6 +87,8 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
         if (!space.current() || revision <= 0L) return false
         val bytes = PrimaryMemoryPolicy.encodeStorage(state)
         try {
+            // Reserve first: even an ambiguous commit/retirement cannot make old consent readable again.
+            if (!ANCHOR.reserve(scope, revision - 1L, revision, consent, enabled, bytes)) return false
             return prefs.edit().putLong(REVISION, revision).putString(CONSENT, consent.toString())
                 .putBoolean(ENABLED, enabled).putString(PAYLOAD, Base64.getEncoder().encodeToString(bytes))
                 .commit() && space.current()
@@ -108,6 +112,8 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
         private const val PAYLOAD = "snapshot"
         private val KEYS = setOf(REVISION, CONSENT, ENABLED, PAYLOAD)
         private val MAX_BASE64_CHARS = ((PrimaryMemoryPolicy.MAX_SNAPSHOT_BYTES + 2) / 3) * 4
+        // Never evict a live watermark. A normal app process uses one Primary scope.
+        private val ANCHOR = PrimaryMemoryRuntimeAnchor(32)
         private val LOCK = Any()
     }
 }

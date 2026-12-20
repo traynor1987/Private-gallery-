@@ -114,4 +114,43 @@ class PrimaryMemoryLocalStoreTest {
         assertNull(store.apply(a, 1L, entry, Review(a, entry, true)))
         assertEquals("invalid", prefs.getString("snapshot", null))
     }
+
+    @Test fun encrypted_replay_and_deletion_fail_closed_across_reopened_contexts() = Fixture().use { f ->
+        val store = PrimaryMemoryLocalStore(f.space)
+        val a = f.authority()
+        val entry = Entry(f.owner, Space.PRIMARY, 1L, f.id, 1L, Kind.OWNER_TASK, Operation.UPSERT, "Synthetic task")
+        assertNotNull(store.initialize(a, true))
+        val disk = f.root.walkTopDown().single { it.isFile && it.name.startsWith("prefs-") && it.extension == "enc" }
+        val initial = disk.readBytes()
+        assertEquals(Status.APPLIED, checkNotNull(store.apply(a, 1L, entry, Review(a, entry, true))).status)
+        val latest = disk.readBytes()
+        try {
+            SpaceContext(f.context, f.primary).use { reopened ->
+                val other = PrimaryMemoryLocalStore(reopened)
+                disk.writeBytes(initial)
+                assertNull(other.read(a))
+                assertNull(other.apply(a, 1L, entry, Review(a, entry, true)))
+                assertTrue(disk.delete())
+                assertNull(other.initialize(a, true))
+                assertNull(other.read(a))
+                disk.writeBytes(latest)
+                assertEquals(entry, PrimaryMemoryPolicy.visibleEntry(checkNotNull(other.read(a)).state, a, f.id))
+                // A valid encrypted preference edit at the same revision is not the same snapshot.
+                val different = Entry(f.owner, Space.PRIMARY, 1L, f.id, 1L, Kind.OWNER_TASK, Operation.UPSERT, "Different synthetic task")
+                val alternative = PrimaryMemoryPolicy.apply(PrimaryMemoryPolicy.empty(f.owner), a, different, Review(a, different, true))
+                val bytes = PrimaryMemoryPolicy.encodeStorage(alternative.state())
+                try {
+                    val prefs = reopened.getSharedPreferences(PrimaryMemoryLocalStore.NAMESPACE, Context.MODE_PRIVATE)
+                    assertTrue(prefs.edit().putString("snapshot", java.util.Base64.getEncoder().encodeToString(bytes)).commit())
+                    assertNull(other.read(a))
+                } finally { bytes.fill(0) }
+                disk.writeBytes(latest)
+                assertTrue(other.revoke(a, 2L, true))
+                disk.writeBytes(latest)
+                assertNull(other.read(a))
+                assertTrue(disk.delete())
+                assertNull(other.initialize(a, true))
+            }
+        } finally { initial.fill(0); latest.fill(0) }
+    }
 }

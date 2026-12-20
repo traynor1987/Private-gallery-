@@ -39,6 +39,8 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
  }
  override fun getApplicationContext(): Context = this
  fun current(): Boolean = !closed.get() && access.current()
+ /** Stable local scope for process-only memory replay detection; never exported. */
+ internal fun storageScope(): String { checkCurrent(); return root.canonicalPath }
  internal fun publishIfCurrent(action:()->Unit)=access.publishIfCurrent {if(!closed.get())action()}
  internal fun onRetire(action:()->Unit)=access.onRetire(action)
  /** Serialize a durable background write with retirement of its originating authority. */
