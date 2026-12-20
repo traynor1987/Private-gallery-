@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from xml.etree import ElementTree as ET
 
 from run_novaos106_test_edition import PACKAGE, adb, check_workspace, install_fresh, crash_log
@@ -20,6 +21,7 @@ from photointelligence.stage_packaged_models import admission_pins
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION_CERT = "94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+INSTALLER_NAME = "NovaOS-2.6.0-Build107-Test-Edition.apk"
 CASES = (
     "uk.co.traynor.privategallery.core.backup.TestEditionFirstLaunchTest#freshLauncherCreatesPinOpensWorkspaceAndImportsPortableArchive",
     "uk.co.traynor.privategallery.core.backup.TestEditionIsolation107Test#bothSpacesReencryptMediaCollectionsNotesAndPreferencesOnReplacementDevice",
@@ -36,6 +38,23 @@ def run_tool(*args):
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()
+
+def verify_builder_receipt(apk, tests, expected_source, actual_source):
+    """Bind the selected pair to the builder's exact checkout and byte inventory."""
+    require(re.fullmatch(r"[0-9a-f]{40}", expected_source or "") is not None and
+            actual_source == expected_source, "Wrong journey source commit")
+    require(apk.name == INSTALLER_NAME and tests.name == "instrumentation.apk" and
+            apk.parent.resolve() == tests.parent.resolve(), "Unexpected builder APK pair")
+    root = apk.parent
+    receipt = root/"source-sha.txt"
+    sums = root/"SHA256SUMS"
+    require(all(p.is_file() and not p.is_symlink() for p in (apk, tests, receipt, sums)),
+            "Missing or symlinked builder output")
+    require(receipt.read_text() == expected_source+"\n", "Builder source receipt mismatch")
+    apk_sha, test_sha = digest(apk), digest(tests)
+    require(sums.read_text() == f"{apk_sha}  {INSTALLER_NAME}\n{test_sha}  instrumentation.apk\n",
+            "Builder SHA256SUMS mismatch")
+    return apk_sha, test_sha
 
 def certificate(report):
     require("Number of signers: 1" in report.splitlines(),"Expected exactly one signer")
@@ -72,6 +91,7 @@ def verify_result(output, case):
     require(started==[case] and passed==[case],"Unexpected method inventory")
 
 def main():
+    require(sys.flags.optimize == 0, "Optimization disables verification assertions")
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("apk",type=Path)
     cli.add_argument("tests",type=Path)
@@ -82,11 +102,15 @@ def main():
     admission_pins(json.loads((ROOT/"docs/novaos107/photo-model-release-admission.json").read_text()))
     require(os.environ.get("GITHUB_REPOSITORY")=="traynor1987/Private-gallery-" and
             os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","Use isolated repository CI only")
+    source_sha = os.environ.get("GITHUB_SHA")
+    actual_source = run_tool("git","-C",ROOT,"rev-parse","HEAD").strip()
+    require(not run_tool("git","-C",ROOT,"status","--porcelain=v1","--untracked-files=all").strip(),
+            "Journey checkout is not clean")
+    apk_sha,test_sha = verify_builder_receipt(args.apk,args.tests,source_sha,actual_source)
     args.evidence.mkdir(mode=0o700,parents=False,exist_ok=False)
     sdk=Path(os.environ["ANDROID_HOME"])
     tools=sdk/"build-tools/36.0.0"
     analyzer=sdk/"cmdline-tools/latest/bin/apkanalyzer"
-    apk_sha,test_sha=digest(args.apk),digest(args.tests)
     for path,label in ((args.apk,"installer"),(args.tests,"instrumentation")):
         run_tool(tools/"zipalign","-c","-P","16","4",path)
         report=run_tool(tools/"apksigner","verify","--verbose","--print-certs",path)
@@ -118,7 +142,7 @@ def main():
             verify_result(output,case)
             require(digest(args.apk)==apk_sha and digest(args.tests)==test_sha,"APK changed during testing")
         (args.evidence/"receipt.json").write_text(json.dumps({
-            "apk_sha256":apk_sha,"instrumentation_sha256":test_sha,"test_signer_sha256":cert,
+            "source_sha":source_sha,"apk_sha256":apk_sha,"instrumentation_sha256":test_sha,"test_signer_sha256":cert,
             "cases":list(CASES),"decision":"PASS","scope":"Test Edition on disposable API37 only"
         },indent=2,sort_keys=True)+"\n")
     finally:
