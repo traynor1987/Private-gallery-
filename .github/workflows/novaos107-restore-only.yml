@@ -1,0 +1,85 @@
+# INACTIVE on review ref. Owner activation: exact child of d5eff545b3a40e0dd68dd2026e754a94635ef1a6, remove only false &&.
+name: NovaOS 107 Restore Only diagnostic acceptance
+on:
+  push:
+    branches: [diagnostic/novaos107-restore-only-v4-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-restore-only-v4-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  ORG_GRADLE_PROJECT_novaosRestoreOnly: 'true'
+jobs:
+  restore:
+    if: >-
+      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-restore-only-v4-once' &&
+          github.run_attempt == '1' && github.event.before == 'd5eff545b3a40e0dd68dd2026e754a94635ef1a6' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Exact source and first owner activation guard
+        run: bash .github/scripts/novaos107_restore_only_guard.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Existing and new host restore isolation gates
+        run: |
+          (cd scripts && python3 -B -m unittest -v run_novaos107_test_edition_test verify_novaos107_test_edition_test verify_novaos107_restore_only_probe_test)
+          (cd scripts/photointelligence && python3 -B -m unittest -v stage_packaged_models_test verify_packaged_models_test)
+      - name: Pinned compiler and disposable SDK preparation
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -PnovaosRestoreOnly=true
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova107-restore-sdk.json"
+      - name: Build only Restore Only and run exact synthetic journey
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: |
+            mkdir -m 700 "$RUNNER_TEMP/nova107-restore-device"
+            bash scripts/verify_android17_device.sh "$RUNNER_TEMP/nova107-restore-device"
+            bash scripts/prepare_novaos107_restore_only_probe.sh "$RUNNER_TEMP/nova107-restore-only"
+      - name: Independently verify exact passing bytes and sanitized installer-only stage
+        run: bash .github/scripts/novaos107_restore_only_guard.sh stage
+      - name: Retain only public authorized model-free diagnostic installer and receipts
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-restore-only-tested-not-release
+          path: |
+            ${{ runner.temp }}/nova107-owner-restore-only/NovaOS-2.6.0-Build107-Restore-Only.apk
+            ${{ runner.temp }}/nova107-owner-restore-only/SHA256SUMS
+            ${{ runner.temp }}/nova107-owner-restore-only/delivery-receipt.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Always dispose of every diagnostic APK and temporary receipt
+        if: always()
+        run: |
+          [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
+          rm -rf -- "$RUNNER_TEMP/nova107-restore-only" "$RUNNER_TEMP/nova107-owner-restore-only" "$RUNNER_TEMP"/nova107-restore-build.* "$RUNNER_TEMP/nova107-restore-device" "$RUNNER_TEMP/nova107-restore-sdk.json" app/build/outputs/apk/restoreEdition app/build/outputs/apk/androidTest/restoreEdition
