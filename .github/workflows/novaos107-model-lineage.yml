@@ -1,0 +1,77 @@
+name: NovaOS 107 model lineage and native package evidence
+on:
+  push:
+    branches: [diagnostic/novaos107-model-lineage-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-model-lineage-once
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-model-lineage-once' &&
+          github.run_attempt == '1' && github.event.before == '1bedfef435b420a861f15c227e6fba2c90d4473b' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact metadata-only wrapper guard
+        id: guard
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '1bedfef435b420a861f15c227e6fba2c90d4473b'
+          test "$(git rev-parse HEAD^^{tree})" = 'ebfc39821b1a39cb78c6eda9fa75d3256ec5770e'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/scripts/novaos107_model_lineage_probe.py' '.github/workflows/novaos107-model-lineage.yml' | sort)"
+          test -z "$(git status --porcelain)"
+          python3 -c 'import json; assert json.load(open("docs/novaos107/photo-model-release-admission.json"))["status"] == "pending"'
+          mkdir -p model-lineage-evidence
+          printf 'source=%s\nwrapper=%s\nrun=%s\nrelease_admitted=false\n' '1bedfef435b420a861f15c227e6fba2c90d4473b' "$GITHUB_SHA" "$GITHUB_RUN_ID" > model-lineage-evidence/provenance.txt
+      - name: Install pinned diagnostic parsers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lineage-venv"
+          "$RUNNER_TEMP/lineage-venv/bin/pip" install --only-binary=:all: numpy==2.2.6 onnx==1.18.0 safetensors==0.5.3
+          "$RUNNER_TEMP/lineage-venv/bin/pip" freeze > model-lineage-evidence/python-versions.txt
+          "$RUNNER_TEMP/lineage-venv/bin/python" .github/scripts/novaos107_model_lineage_probe.py self-test
+      - name: Verify safe checkpoint and pinned float and UINT8 graphs
+        id: lineage
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/lineage-input"
+          cd "$RUNNER_TEMP/lineage-input"
+          base=https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79/onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 94071688 "$base/model.onnx" -o fp.onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 24281512 "$base/model_uint8.onnx" -o uint.onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 93812468 'https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/resolve/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c/model.safetensors' -o source.safetensors
+          "$RUNNER_TEMP/lineage-venv/bin/python" "$GITHUB_WORKSPACE/.github/scripts/novaos107_model_lineage_probe.py" lineage source.safetensors fp.onnx uint.onnx > "$GITHUB_WORKSPACE/model-lineage-evidence/tensor-map.json"
+      - name: Inspect official alternate native package without extraction
+        if: ${{ !cancelled() && steps.guard.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          package="$RUNNER_TEMP/microsoft.ml.onnxruntime.1.22.0.nupkg"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 240 --max-filesize 500000000 'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.22.0/microsoft.ml.onnxruntime.1.22.0.nupkg' -o "$package"
+          status=0
+          dotnet nuget verify "$package" --all > model-lineage-evidence/nuget-signature.txt 2>&1 || status=$?
+          printf 'signature_exit=%s\n' "$status" >> model-lineage-evidence/nuget-signature.txt
+          "$RUNNER_TEMP/lineage-venv/bin/python" .github/scripts/novaos107_model_lineage_probe.py nuget "$package" > model-lineage-evidence/nuget-entry-digests.json
+      - name: Retain metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-model-lineage-metadata
+          path: model-lineage-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Discard all downloaded model and package bytes
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/lineage-input" "$RUNNER_TEMP/microsoft.ml.onnxruntime.1.22.0.nupkg"
