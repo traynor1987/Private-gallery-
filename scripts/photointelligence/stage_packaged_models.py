@@ -12,8 +12,8 @@ import stat
 import tempfile
 
 MODEL_PINS = {
-    "semantic-uint8.onnx": (24281512, 24281512, "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a"),
-    "sensitive.onnx": (6661897, 6661897, "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"),
+    "semantic-uint8.onnx": (24775439, 24775439, "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9"),
+    "sensitive.onnx": (6637319, 6637319, "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507"),
     "tokenizer.json": (3642073, 3642073, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
 }
 NOTICE_NAMES = frozenset({
@@ -56,13 +56,35 @@ def admission_pins(admission):
     sources = admission.get("model_sources")
     if not isinstance(sources, dict) or set(sources) != {"semantic", "sensitive", "tokenizer"}:
         raise ValueError("Invalid source manifest")
-    if (sources["semantic"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
-        sources["semantic"].get("license")!="MIT" or
-        sources["tokenizer"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
-        sources["sensitive"].get("revision")!="8a2d1b7d93d38688c6f9a38767c16acd7de4280b" or
-        sources["sensitive"].get("upstream_revision")!="0c26ec22111b83f106d72a55f611ec35962bcb65" or
-        sources["sensitive"].get("license")!="Apache-2.0"):
-        raise ValueError("Model revision or redistribution licence mismatch")
+    semantic_identity = {
+        "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+        "license": "MIT",
+        "export": "NovaOS reproducible source export v2",
+        "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+        "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+        "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+        "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+        "size_bytes": 24775439,
+        "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+    }
+    if any(sources["semantic"].get(key) != value for key, value in semantic_identity.items()):
+        raise ValueError("Semantic self-export source identity mismatch")
+    sensitive_identity = {
+        "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+        "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+        "license": "Apache-2.0",
+        "export": "NovaOS reproducible sensitive source export v1",
+        "source_checkpoint_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+        "source_config_sha256": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+        "export_recipe_commit": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+        "export_recipe_path": ".github/scripts/novaos107_sensitive_source_export.py",
+        "size_bytes": 6637319,
+        "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+    }
+    if any(sources["sensitive"].get(key) != value for key, value in sensitive_identity.items()):
+        raise ValueError("Sensitive self-export source identity mismatch")
+    if sources["tokenizer"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79":
+        raise ValueError("Tokenizer revision mismatch")
     for source in sources.values():
         asset = source.get("asset")
         if asset not in MODEL_PINS or source.get("sha256") != MODEL_PINS[asset][2]:

@@ -5,23 +5,32 @@
     "semantic": {
       "license": "MIT",
       "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
-      "export": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
-      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "export": "NovaOS reproducible source export v2",
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
       "asset": "semantic-uint8.onnx",
-      "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
-      "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE",
-      "upstream_observed_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c"
+      "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+      "license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+      "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+      "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+      "size_bytes": 24775439
     },
     "sensitive": {
       "license": "Apache-2.0",
       "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
       "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
-      "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
-      "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+      "export": "NovaOS reproducible sensitive source export v1",
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
       "asset": "sensitive.onnx",
-      "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+      "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
       "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
-      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce"
+      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "source_checkpoint_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "source_config_sha256": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+      "export_recipe_commit": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+      "export_recipe_path": ".github/scripts/novaos107_sensitive_source_export.py",
+      "size_bytes": 6637319
     },
     "tokenizer": {
       "asset": "tokenizer.json",
@@ -62,16 +71,17 @@
   "pending": [
     "All 20 candidate notice digests independently reverified; final obligations coverage and explicit independent distribution disposition remain open",
     "Exact publisher AAR identity and AAR-to-APK native byte equality established; actual linked per-ABI component/source attestation absent",
-    "TinyCLIP learned tensor parity and UINT8 matrix parity established; actual exporter environment and complete graph provenance unattested",
-    "Marqo exact source tensor mapping established; earlier fine-tune source attribution and complete graph provenance remain limited",
+    "Self-exported TinyCLIP exact safe checkpoint and independent UINT8 rebuild established; final source/export/tool attribution and release admission remain open",
+    "Self-exported Marqo safe checkpoint, exact independent QInt8 rebuild and x86_64 synthetic inference established; final earlier fine-tune/source/tool attribution and release disposition remain open",
     "Complete source-availability obligation disposition (Eigen; pthreadpool historical adjacent LICENSE continuity verified)",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
-    "Exact packaged release byte and notice verification after genuine admission"
+    "Exact packaged release byte and notice verification after genuine admission",
+    "Candidate Model-Provenance.txt updated for both self-exports; independently review exact new digest before approval."
   ],
   "candidate_notice_digests": {
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
     "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
-    "Model-Provenance.txt": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059",
+    "Model-Provenance.txt": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b",
     "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
     "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
     "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
@@ -331,6 +341,36 @@
             "scope": "Second independent exact UINT8 rebuild, packaged debug byte checks, synthetic CPU inference and three encrypted vault review/transfer methods on Android 17 x86_64. Android and model bytes discarded, metadata only. No physical accuracy or distribution approval."
           }
         }
+      },
+      "superseded_community_candidate": {
+        "license": "MIT",
+        "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+        "export": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
+        "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+        "asset": "semantic-uint8.onnx",
+        "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+        "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE",
+        "upstream_observed_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+        "notice_candidate_sha256": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059"
+      },
+      "self_export_candidate_pin_preparation": {
+        "status": "semantic_pin_preparation_verified_combined_notice_pending_independent_review",
+        "prior_notice_candidate_sha256": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059",
+        "updated_notice_candidate_sha256": "cf8bdb064bb62d4864ebbf0c6fcc3ad05d97ff0ad4be1a87a5965b7ff2752625",
+        "historical_review_scope": "Original community and semantic-only notice receipts are historical; the combined candidate notice requires independent review. No approval implied.",
+        "compile_receipt": {
+          "run_id": "50626947802",
+          "artifact_id": 17366168201,
+          "artifact_sha256": "41580a46ab65f4df1fa553ce07687d3734772899ac1f288b7303fb1b30d9cc2a",
+          "source": "25046e789fcd80474571381a87c7d63d1c5cf1d3",
+          "wrapper": "654718664c91833dacfec4d5d0ddabfb2baf8086",
+          "host_java_assertions_passed": 10,
+          "host_python_tests_passed": 11,
+          "restricted_manifest_verified": true,
+          "pending_admission_refused": true,
+          "scope": "Compile only; no actual model bytes, APK or release approval."
+        },
+        "combined_candidate_notice_sha256": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b"
       }
     },
     "marqo": {
@@ -366,6 +406,41 @@
         "all_same_sfw_class": true,
         "conv_integer": false,
         "scope": "Same-run reproducible private safe-source export; exact source state load and synthetic three-input CPU comparison only. Not independent rebuild, Android qualification, broader sensitivity accuracy, training rights or distribution clearance."
+      },
+      "superseded_community_candidate": {
+        "license": "Apache-2.0",
+        "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+        "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+        "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
+        "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+        "asset": "sensitive.onnx",
+        "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+        "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+        "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce"
+      },
+      "independent_rebuild_android": {
+        "run_id": "50627141260",
+        "artifact_id": 17367305532,
+        "artifact_sha256": "297b8247dc2ca5b6b564c221d03df447353e97afa0fc19cf9f09c0fc69ad0587",
+        "source": "670f1a7d3ccbfa1d85cd50dec90be6b6e83ad83c",
+        "wrapper": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+        "fp32_sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367",
+        "int8_sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+        "int8_bytes": 6637319,
+        "source_tensors": 152,
+        "source_elements": 5597762,
+        "android_tests_passed": 1,
+        "android_tests_failed": 0,
+        "android_tests_skipped": 0,
+        "abi": "x86_64",
+        "arm64_runtime_verified": false,
+        "old_semantic_pin": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+        "publisher_aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+        "scope": "Independent exact rebuild and synthetic Android CPU inference only; actual model accuracy, earlier fine-tune/training rights, combined-candidate verification and distribution admission remain outstanding."
+      },
+      "self_export_candidate_pin_preparation": {
+        "status": "pending_independent_review",
+        "combined_candidate_notice_sha256": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b"
       }
     },
     "timm": {

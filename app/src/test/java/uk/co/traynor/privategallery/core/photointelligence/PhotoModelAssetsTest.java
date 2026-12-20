@@ -8,6 +8,10 @@ public final class PhotoModelAssetsTest {
   static void check(boolean b){if(!b)throw new AssertionError();passed++;}
   static void rejects(Runnable r){try{r.run();}catch(IllegalArgumentException|IllegalStateException expected){passed++;return;}throw new AssertionError("Accepted invalid asset");}
   public static void main(String[] a)throws Exception{
+    check(PhotoModelAssets.SEMANTIC_BYTES==24775439);
+    check(PhotoModelAssets.SEMANTIC_SHA.equals("6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9"));
+    check(PhotoModelAssets.SENSITIVE_BYTES==6637319);
+    check(PhotoModelAssets.SENSITIVE_SHA.equals("8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507"));
     byte[] data={1,2,3};
     String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
     check(Arrays.equals(PhotoModelAssets.readVerified(new ByteArrayInputStream(data),3,3,hash),data));
