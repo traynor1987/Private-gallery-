@@ -12,6 +12,24 @@ import org.junit.Test
 /** Synthetic controls only; no real camera, microphone or owner media. */
 class CameraWaveE107UiTest {
     @get:Rule val compose=createComposeRule()
+    @Test fun visibleStopAndLockRequiresAuthorityAndNeverClaimsSave() {
+        var visible by mutableStateOf(false)
+        var authority by mutableStateOf<(() -> Unit)?>(null)
+        var locks=0
+        compose.setContent { PrivateGalleryTheme { CameraStopAndLockControl(visible,authority) } }
+        compose.onNodeWithText("Stop and lock").assertDoesNotExist()
+        compose.runOnIdle {visible=true}
+        compose.onNodeWithText("Stop and lock").assertDoesNotExist()
+        compose.runOnIdle {authority={locks++;visible=false}}
+        compose.onNodeWithText("Stop and lock").assertIsEnabled().performClick()
+        compose.runOnIdle {assertEquals(1,locks)}
+        compose.onNodeWithText("Stop and lock").assertDoesNotExist()
+        compose.runOnIdle {visible=true}
+        compose.onNodeWithText("Locks now. Pending capture may need recovery after unlock.").assertExists()
+        compose.runOnIdle {visible=false}
+        compose.onNodeWithText("Stop and lock").assertDoesNotExist()
+        compose.runOnIdle {assertEquals(1,locks)}
+    }
     @Test fun compensationIsDiscreteAndDisabledAtLimitsAndDuringCapture() {
         var index by mutableIntStateOf(0)
         var enabled by mutableStateOf(true)

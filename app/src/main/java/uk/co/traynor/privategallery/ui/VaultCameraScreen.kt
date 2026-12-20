@@ -41,7 +41,12 @@ import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit) {
+internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit) =
+    VaultCameraScreen(controller,onStopAndLock=null,onExit=onExit)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun VaultCameraScreen(controller:VaultCameraController,onStopAndLock:(()->Unit)?,onExit:()->Unit) {
     val context=LocalContext.current
     val activity=androidx.activity.compose.LocalActivity.current as? MainActivity
     val owner=LocalLifecycleOwner.current
@@ -194,6 +199,7 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
                     Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
                     style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            CameraStopAndLockControl(visible=active&&!reading&&!black,onStopAndLock=onStopAndLock)
             // Concealed capture keeps its minimal exit/status strip and never exposes a preview.
             if(active && black && !reading) Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=onExit){Icon(Icons.Default.Close,"Stop and exit camera",tint=Color.Gray)}
@@ -336,6 +342,19 @@ internal fun VaultCameraScreen(controller:VaultCameraController,onExit:()->Unit)
         }
     }
     if(details)CaptureDetails(controller.access,onDismiss={details=false})
+}
+
+/** Ordinary visible camera only. Lock authority is separate from capture or exit.
+ * Do not wait for finalisation or claim an encrypted-save receipt here. */
+@Composable
+internal fun CameraStopAndLockControl(visible:Boolean,onStopAndLock:(()->Unit)?) {
+    if(!visible||onStopAndLock==null)return
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick=onStopAndLock,modifier=Modifier.heightIn(min=48.dp)) {Text("Stop and lock")}
+        Text("Locks now. Pending capture may need recovery after unlock.",
+            Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** Stable framing: capture controls have their own dock, never obscure the preview. */
