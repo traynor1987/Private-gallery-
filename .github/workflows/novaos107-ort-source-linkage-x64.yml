@@ -1,0 +1,174 @@
+name: NovaOS 107 ORT source linkage x86_64 diagnostic once
+on:
+  push:
+    branches: [diagnostic/novaos107-ort-source-linkage-x64-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-ort-source-linkage-x64-once
+  cancel-in-progress: false
+jobs:
+  native-source:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-ort-source-linkage-x64-once' &&
+          github.run_attempt == '1' && github.event.before == '5fe3febcaf0f76531caec901a3999615ddeb0521' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ORT_COMMIT: f217402897f40ebba457e2421bc0a4702771968e
+      VCPKG_COMMIT: b02e341c927f16d991edbd915d8ea43eac52096c
+      VCPKG_BINARY_SOURCES: clear
+      VCPKG_DISABLE_METRICS: '1'
+      VCPKG_DOWNLOADS: ${{ runner.temp }}/nova107-ort/downloads
+      VCPKG_INSTALLATION_ROOT: ${{ runner.temp }}/nova107-ort/vcpkg
+      NDK_VERSION: 28.0.13004108
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 2, persist-credentials: false }
+      - name: Guard exact diagnostic scope and establish evidence
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '5fe3febcaf0f76531caec901a3999615ddeb0521'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/novaos107-ort-source-linkage-x64.yml'
+          test -z "$(git status --porcelain)"
+          python3 -c 'import json; a=json.load(open("docs/novaos107/photo-model-release-admission.json")); assert a["status"]=="pending" and a["approval"] is None'
+          umask 077
+          mkdir -p "$RUNNER_TEMP/nova107-ort/evidence" "$VCPKG_DOWNLOADS"
+          printf 'scope=ORIGINAL_SOURCE_DIAGNOSTIC_ONLY\nrelease_admitted=false\nabi=x86_64\nsource=%s\nvcpkg_tool=%s\nregistry=a29711cc86340a43c054cd37b8bd2871332a01e9\nndk=%s\nwrapper=%s\nrun=%s\n' "$ORT_COMMIT" "$VCPKG_COMMIT" "$NDK_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nova107-ort/evidence/provenance.txt"
+      - name: Fetch exact public source and public build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/nova107-ort"
+          cd "$root"
+          git init -q ort
+          git -C ort remote add origin https://github.com/microsoft/onnxruntime.git
+          git -C ort -c protocol.file.allow=never fetch --depth=1 origin "$ORT_COMMIT"
+          git -C ort checkout --detach "$ORT_COMMIT"
+          test "$(git -C ort rev-parse HEAD)" = "$ORT_COMMIT"
+          git init -q vcpkg
+          git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+          git -C vcpkg -c protocol.file.allow=never fetch --depth=1 origin "$VCPKG_COMMIT"
+          git -C vcpkg checkout --detach "$VCPKG_COMMIT"
+          test "$(git -C vcpkg rev-parse HEAD)" = "$VCPKG_COMMIT"
+          git -C vcpkg fetch --depth=1 origin a29711cc86340a43c054cd37b8bd2871332a01e9
+          git -C ort submodule status --recursive > evidence/submodule-status.txt
+          cp ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json evidence/
+          sha256sum ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json > evidence/source-manifest-sha256.txt
+          ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          ./vcpkg/vcpkg version | tee evidence/vcpkg-version.txt
+          sha256sum ./vcpkg/vcpkg > evidence/vcpkg-tool-sha256.txt
+          python3 -m venv "$root/venv"
+          "$root/venv/bin/pip" install --only-binary=:all: cmake==3.31.6 ninja==1.12.1.1 packaging==24.2 wheel==0.45.1 setuptools==75.8.0 numpy==2.2.6 sympy==1.13.3 mpmath==1.3.0 flatbuffers==25.2.10 pytest==8.3.5 pluggy==1.5.0 iniconfig==2.0.0 cerberus==1.3.7 psutil==7.0.0
+          "$root/venv/bin/pip" freeze > evidence/python-versions.txt
+          test -x "${JAVA_HOME_17_X64:?}/bin/java"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-34"
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          test -f "$ndk/source.properties"
+          grep -F "$NDK_VERSION" "$ndk/source.properties"
+          cp "$ndk/source.properties" evidence/ndk-source.properties
+          { "$root/venv/bin/python" --version; "$root/venv/bin/cmake" --version; "$root/venv/bin/ninja" --version; "$JAVA_HOME/bin/java" -version; "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version; } > evidence/tool-versions.txt 2>&1
+      - name: Build exact public x86_64 source configuration (not the publisher package)
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/nova107-ort"
+          export PATH="$root/venv/bin:$VCPKG_INSTALLATION_ROOT:$PATH"
+          cd "$root/ort"
+          # Publisher's private internal asset cache is deliberately omitted. No cached native binary allowed.
+          # LLD's --why-extract gives actual archive-member extraction rather than inferred notice membership.
+          # Each relevant link receives a separate evidence file; no production binary substitution.
+          cat > "$root/native-link-launcher" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=("$@")
+          for ((i=0;i+1<${#args[@]};i++)); do
+            if [[ "${args[i]}" == -o ]]; then
+              name="$(basename "${args[i+1]}")"
+              case "$name" in
+                libonnxruntime.so*) exec "$@" "-Wl,--why-extract=$PWD/ort.why-extract.tsv" ;;
+                libonnxruntime4j_jni.so*) exec "$@" "-Wl,--why-extract=$PWD/jni.why-extract.tsv" ;;
+              esac
+            fi
+          done
+          exec "$@"
+          SH
+          chmod 700 "$root/native-link-launcher"
+          args=(--config Release --android --android_api 24 --android_abi x86_64 --android_sdk_path "$ANDROID_SDK_ROOT" --android_ndk_path "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" --cmake_generator=Ninja --parallel 2 --enable_lto --build_java --build_shared_lib --use_nnapi --use_xnnpack --skip_tests --skip_submodule_sync --use_vcpkg --build_dir "$root/build" --cmake_extra_defines "CMAKE_CXX_LINKER_LAUNCHER=$root/native-link-launcher" "CMAKE_C_LINKER_LAUNCHER=$root/native-link-launcher")
+          printf '%q ' python tools/ci_build/build.py "${args[@]}" > "$root/evidence/configure-command.txt"
+          python tools/ci_build/build.py "${args[@]}" 2>&1 | tee "$root/evidence/build-log.txt"
+      - name: Capture metadata and link evidence only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/nova107-ort"
+          out="$root/evidence"
+          printf 'build_outcome=%s\n' '${{ steps.build.outcome }}' > "$out/build-outcome.txt"
+          if [[ -d "$root/build/Release" ]]; then
+            b="$root/build/Release"
+            for f in CMakeCache.txt build.ninja ort.why-extract.tsv jni.why-extract.tsv; do
+              [[ ! -f "$b/$f" ]] || cp "$b/$f" "$out/$f"
+            done
+            [[ ! -f "$b/vcpkg_installed/vcpkg/status" ]] || cp "$b/vcpkg_installed/vcpkg/status" "$out/vcpkg-status.txt"
+            for f in "$b"/vcpkg_installed/vcpkg/info/*.list; do
+              [[ ! -f "$f" ]] || printf '%s\n' "${f##*/}"
+            done > "$out/vcpkg-installed-lists.txt"
+            if [[ -d "$b/vcpkg_installed" ]]; then
+              find "$b/vcpkg_installed" -type f \( -name copyright -o -name vcpkg.spdx.json -o -name vcpkg_abi_info.txt \) -print0 | sort -z | xargs -0 -r sha256sum > "$out/component-evidence-sha256.txt"
+              mkdir -p "$out/component-metadata"
+              while IFS= read -r -d '' f; do
+                rel="${f#"$b/vcpkg_installed/"}"; install -D -m 600 "$f" "$out/component-metadata/$rel"
+              done < <(find "$b/vcpkg_installed" -type f \( -name copyright -o -name vcpkg.spdx.json -o -name vcpkg_abi_info.txt \) -print0)
+            fi
+            if [[ -f "$b/build.ninja" ]]; then
+              "$root/venv/bin/ninja" -C "$b" -t commands onnxruntime onnxruntime4j_jni > "$out/ninja-commands.txt"
+              grep -E ' -o [^ ]*libonnxruntime[^ ]*\.so' "$out/ninja-commands.txt" > "$out/native-link-commands.txt" || true
+            fi
+            readelf="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+            for lib in libonnxruntime.so libonnxruntime4j_jni.so; do
+              if [[ -f "$b/$lib" ]]; then
+                sha256sum "$b/$lib" > "$out/$lib.sha256.txt"
+                "$readelf" -h -l -d -n "$b/$lib" > "$out/$lib.elf.txt"
+              fi
+            done
+          fi
+          if [[ '${{ steps.build.outcome }}' == success ]]; then
+            test -s "$out/libonnxruntime.so.sha256.txt"
+            test -s "$out/libonnxruntime4j_jni.so.sha256.txt"
+            test -s "$out/native-link-commands.txt"
+            test -s "$out/vcpkg-status.txt"
+            test -s "$out/ort.why-extract.tsv"
+            test -s "$out/jni.why-extract.tsv"
+            python3 - "$out" <<'PY_COMPARE'
+          import json, pathlib, sys
+          out = pathlib.Path(sys.argv[1])
+          publisher = {"libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9", "libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"}
+          report = {}
+          for name, expected in publisher.items():
+              observed = (out / (name + ".sha256.txt")).read_text().split()[0]
+              report[name] = {"publisher_aar_sha256": expected, "local_unstripped_sha256": observed, "exact": observed == expected}
+          (out / "publisher-byte-comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+          PY_COMPARE
+          fi
+      - name: Retain only text provenance, never native binaries or APKs
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-ort-native-source-x86_64-metadata
+          path: ${{ runner.temp }}/nova107-ort/evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Dispose of all source, tools and binary outputs
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/nova107-ort"
