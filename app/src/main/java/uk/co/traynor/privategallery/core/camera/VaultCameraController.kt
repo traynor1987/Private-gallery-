@@ -346,9 +346,12 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                 saving=true;status="Starting recording"
                 recording=pending.start(executor) {event ->
                     when(event) {
-                        is VideoRecordEvent.Start -> {saving=false;recordingNow=!revoked;startedAt=SystemClock.elapsedRealtime();status="Recording";vibrate();if(revoked)recording?.stop()}
+                        is VideoRecordEvent.Start -> {
+                            if(revoked) {recordingNow=false;releaseCameraHardware(lateStart=true)}
+                            else {saving=false;recordingNow=true;startedAt=SystemClock.elapsedRealtime();status="Recording";vibrate()}
+                        }
                         is VideoRecordEvent.Status -> {elapsed=event.recordingStats.recordedDurationNanos/1_000_000_000L
-                            if(current.plain.parentFile!!.usableSpace < current.plain.length()+32L*1024*1024 && !saving){saving=true;recordingNow=false;status="Storage reserve reached; finalising";recording?.stop()}}
+                            if(!revoked && current.plain.parentFile!!.usableSpace < current.plain.length()+32L*1024*1024 && !saving){saving=true;recordingNow=false;status="Storage reserve reached; finalising";recording?.stop()}}
                         is VideoRecordEvent.Finalize -> {
                             recording=null;recordingNow=false;saving=true
                             val usableError=event.error in setOf(VideoRecordEvent.Finalize.ERROR_NONE,VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE)
@@ -384,11 +387,29 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     /** Inputs close synchronously; CameraX callback seals using only the capture-only key. */
     fun revoke() {
         if(revoked)return
-        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;clearExposure();clearZoom();clearFlash()
-        recording?.stop();recordingNow=false
-        runCatching {camera?.cameraControl?.enableTorch(false)}
-        runCatching {provider?.unbindAll()}
+        // Revoke authorization before any fallible platform call. A stop failure must not
+        // bypass unbind, journal recovery, or the Activity's full lock sequence.
+        revoked=true;access.revoke();gate.revoke();bindingGeneration++;bound=false;recordingNow=false
+        CameraRevocationCleanup.attemptAll(
+            Runnable {clearExposure()},Runnable {clearZoom()},Runnable {clearFlash()}
+        )
+        releaseCameraHardware()
         if(ticket==null)scope.cancel()
+    }
+    private fun releaseCameraHardware(lateStart:Boolean=false) {
+        val failures=CameraRevocationCleanup.attemptAll(
+            Runnable {recording?.stop()},
+            Runnable {if(!lateStart)camera?.cameraControl?.enableTorch(false)},
+            Runnable {
+                if(lateStart) {
+                    // The process provider may now belong to a newer authenticated controller.
+                    // Retry only this controller's use cases, never another controller's.
+                    val owned=listOfNotNull<UseCase>(previewUseCase,photo,video).toTypedArray()
+                    if(owned.isNotEmpty())provider?.unbind(*owned)
+                } else provider?.unbindAll()
+            }
+        )
+        if(failures>0)android.util.Log.w("VaultCameraController","Camera release reported an error; recovery may be required.")
     }
     private fun vibrate(){if(haptics&&!revoked){(app.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.vibrate(android.os.VibrationEffect.createOneShot(30,android.os.VibrationEffect.DEFAULT_AMPLITUDE))}}
     companion object {

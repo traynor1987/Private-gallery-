@@ -1668,7 +1668,7 @@ class MainActivity : FragmentActivity() {
                     }
                 } }
                 ExternalEditingHost()
-                vaultCamera?.let { camera -> uk.co.traynor.privategallery.ui.VaultCameraScreen(camera, ::exitVaultCamera) }
+                vaultCamera?.let { camera -> uk.co.traynor.privategallery.ui.VaultCameraScreen(camera, onStopAndLock=::lock, onExit=::exitVaultCamera) }
                 // Observe all policy inputs during composition; hand off only after it commits.
                 val foregroundEpoch = previewConcealmentEpoch
                 val foregroundFocus = privacyWindowRevision

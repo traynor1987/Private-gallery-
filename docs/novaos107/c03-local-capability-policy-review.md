@@ -1,0 +1,14 @@
+# C03 — isolated local capability policy candidate
+
+This branch is a development foundation, not a functional Permissions & Access broker. It starts from exact product `5969120d851281e03c522ec1a456251678440cae`.
+
+The pure Java policy allows explicit, short-lived scoped decisions only for a proposed allowlist of local read-only task, calendar and contact capabilities. All must remain local and pass the actual Android/runtime, existing protection and review gates. It is deliberately not wired to any data store, resolver, UI, provider, send or dispatch path, so it grants no authority in the app today. All other capabilities, including cloud disclosure, messaging, delete, spend, health/files, app unlock, camera and protection settings, are excluded.
+
+- Exact opaque application/account/provider/capability and authenticated Primary/Hidden profile/session binding. No wildcard or display-name fallback.
+- Ask and Deny are restrictive. Once and scoped allowance need affirmative owner confirmation and fresh proof. Once expires within 15 minutes; scoped allowance within 24 hours or earlier session invalidation. Both are volatile, not permanent Always allow. Restart is Ask; existing manual-provider restriction remains unchanged.
+- At most one outstanding ticket per scope, expires within 30 seconds, single-consume. Owner revoke, replacement, reset, observed gate loss, cancellation of a once ticket, lock or session invalidation fail closed. A cancelled scoped ticket can be replaced only under the still-live rule and fresh proof.
+- Capped in-memory rules and redacted event/capability-only history, isolated per authenticated session, cleared at lock. No user content, account or provider identifiers in history. No disk or network reads/writes by the policy.
+
+Verification: 11 standalone host cases compiled and passed locally under JDK with Java 17 source/target, using a minimal JUnit annotation stub and executing the test methods via their main entry point. This is not Gradle/Android compilation or device test evidence.
+
+Remaining C03 work: authoritative identity and proof resolvers; encrypted persisted narrowly scoped rules, restrictive migration, expiry/bounded redacted history across restart; owner-facing permissions screen with actual Android status and settings actions; per-scope reset/revoke; session-lock and identity-change hooks; integration with eligible local data boundaries including atomic revocation vs real access/output; device/instrumentation and security-shard acceptance. The current helper only serializes logical checks. A future dispatcher must linearize actual data/output against revocation and revalidate real facts at the boundary. A true return is not authority to access or disclose. In particular there must never be an Always allow for external content disclosure, autonomous messaging or bypass of any separate security gate; per-operation exact confirmation remains required.
