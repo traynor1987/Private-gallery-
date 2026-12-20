@@ -1,0 +1,334 @@
+{
+  "schema": 1,
+  "scope": "integrated-feature-compile-only",
+  "source": "619f84369095a6abce5e1f0526d03fa974363d0e",
+  "tree": "0daad809db87eed863bc4b81831c24e62bcc2bc2",
+  "parent": "1aaaa73309bc4c3a074420d845c94bc04c8b136e",
+  "parent_tree": "b8766f5ab702515f96f482b3022b1b13ac89ca1c",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/brain/ManualAssistantAccessRuntime107Test.kt",
+      "old": null,
+      "new": {
+        "sha": "5945592f3754925ac3825138e4a151cd564a2456",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideAdmissionTest.kt",
+      "old": {
+        "sha": "f86a9614f63d7aad6622a5cf46fe610192906dcb",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "6ee319c8d1991f4568a6e712fccc92c61dbde5f0",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AssistantProvider.kt",
+      "old": {
+        "sha": "03d98236679dd4275b9388fa8ead5ed471356ce1",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "ea20a37f900b1d2bc366e19befccce7a9b859a3d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/ManualAssistantAccessPolicy.java",
+      "old": null,
+      "new": {
+        "sha": "b1e55bdd419661b1d8cdf349c816a669122215cc",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java",
+      "old": {
+        "sha": "97d75532a08bfa12bea1af4a9b398b2cd9bc97ae",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "1fcfd0eeb69f67c9f379aa9c3b97020073728d60",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt",
+      "old": {
+        "sha": "6797fd426b022dea50884ddfa33885bb5bbe023c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "b3dd57727429ce7ccc3994312ff5c697f4fcd2c9",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaCalendarMonthMarkers.kt",
+      "old": null,
+      "new": {
+        "sha": "36f5d51c99601013bf23ce56698032988816cee9",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaCalendarScreen.kt",
+      "old": {
+        "sha": "1e2e989d8e0a81464ae005c47dedef4832b9ac26",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "991ca638467c437699317e13813aedffa26e38ea",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceRequest.kt",
+      "old": {
+        "sha": "6ca2cecb9e6dbc5ded5c695cc3799a431e5462a7",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "7ad6cee9d31365431ffafd38264f2cb67b7096e8",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceScreen.kt",
+      "old": {
+        "sha": "355efb0293c34fb3236eb41cf47a307e4296ef30",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "031017571111309a4fc3778cc6c6223cf4ba0f85",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/CompanionOutsideSetting.kt",
+      "old": {
+        "sha": "e0235bdc1ee8498f4e5dd84d3a75c7281fb38846",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "fe569b85ffeb0a8580fcaf69488cf54d9bcd7bf7",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/LauncherSettings.kt",
+      "old": {
+        "sha": "077b4c5fbbd2cd42e263423b3e6cb56e1b1c5d76",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "1bbe81df42605a80d9e7f6a7f1025e92660c73fb",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaBrainConnectionSettings.kt",
+      "old": {
+        "sha": "46ee5b9e8192162dae2612fa8a5ca04b658605f4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "a243c3fac67cd72342f0f1bc30a07b7937f47953",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLensSystemHandoffPolicy.java",
+      "old": null,
+      "new": {
+        "sha": "06f743ad5a163d0f0a3fde5ab95899feb62d28d7",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptance.kt",
+      "old": {
+        "sha": "4daad9c99e3c4cf03a45c7d76b35c2b03ee1eb81",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "a0f5e77edbca353ba370eece385d0d191b2d20ec",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/ManualAssistantAccessPolicyTest.java",
+      "old": null,
+      "new": {
+        "sha": "0d73f0e208297abff6fe4549d544b5196e6298a8",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicyTest.java",
+      "old": {
+        "sha": "da709fe0956ac6ff8f945847f520a6a60d83338e",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "c71d9c2f0d89588300a0875509ca1859a638f704",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/home2/NovaCalendarMonthMarkersTest.kt",
+      "old": null,
+      "new": {
+        "sha": "f76c5b3cf062fa4bef9340e562955602e33615a0",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/intelligence/IntelligenceCloudTest.kt",
+      "old": {
+        "sha": "2d6eaa3c54767162d2519a5a3c5a49fe9e5656f9",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "12a8c973cae3bf8deb38485739c9a0046b5579cf",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/NovaLensSystemHandoffPolicyTest.java",
+      "old": null,
+      "new": {
+        "sha": "edb28ad69fbd5a7b19e5d640a147f1ad5389c533",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptanceTest.kt",
+      "old": {
+        "sha": "963ab280c7c556cdc9449e10dd8257aaf5b7e0a9",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "b21cf9b68dcbae6f5656b4e7fd85b6a811771b42",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/manual-assistant-permission-review.md",
+      "old": null,
+      "new": {
+        "sha": "acf0a3536d4b7b83b97a01abb6b208857766bc08",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/wave-e-companion.md",
+      "old": {
+        "sha": "ab215c1ac3a32923ce3c3bc0a15b1854b01bc7f7",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "af726d1081baac2a463f3769c7c327cd148ae9cd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/tests/ManualAssistantAccessPolicyChecks.java",
+      "old": null,
+      "new": {
+        "sha": "a7be9ae3748fb1dc64f0849009f23e74884b7140",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicyTest": [
+      "onlyConfirmedAskIsEligibleForManualReview",
+      "restoringAskNeverReusesEarlierReviewRevision",
+      "unsupportedAndMalformedRecordsFailClosed"
+    ],
+    "uk.co.traynor.privategallery.home2.NovaCalendarMonthMarkersTest": [
+      "agendaSearchAndMarkersUseExactlyTheSamePrivateRows",
+      "emptyAndLeapMonthRespectExactBoundaries",
+      "monthMarkersCountActualRecurringOccurrencesAndUnfinishedDueTasks"
+    ],
+    "uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest": [
+      "assistantPreflightDistinguishesMissingRouteStagingAndBudget",
+      "cancellationAndRevocationPreventDispatchAndLatePublication",
+      "cancellationDuringTheLastConnectionReadPreventsPrivateDispatch",
+      "choiceLessRetryCannotCrossProviderOnSameOrigin",
+      "contextualPromptRequiresAdvertisedSizeAndScopedDevelopmentBudget",
+      "contradictoryProviderChoiceRefusesBeforeCredentialReadOrNetwork",
+      "deniedBudgetConsentRevocationAndUnavailableBackendFailClosed",
+      "exactApprovedQuestionIsTheOnlyContentAndReplyRemainsPlainText",
+      "followUpsIncludeOnlyTheExplicitExcerptAndStayInsideTheTransportLimit",
+      "followUpsKeepRecentTurnsInOrderWithinTheTransportLimit",
+      "interruptedRequestsKeepOneLedgerIdentityAndNeverFollowAChangedServer",
+      "localModeMakesNoRequestAndGatewayRequiresManualOnlyReadiness",
+      "manualAssistantDenyRefusesBeforeCredentialReadOrNetwork",
+      "manualAssistantRevocationAndReallowCannotReuseReviewedQuestion",
+      "oneLedgerIdRejectsChangedApprovedContextButAllowsExactRetry",
+      "providerRevocationDuringGatewayHealthPreventsAuthenticatedStatus",
+      "retryBindingDistinguishesExactUnicodeCodeUnitsWithoutNormalisation",
+      "retryCannotFollowAProviderOrCredentialChange"
+    ],
+    "uk.co.traynor.privategallery.novaos2.OwnerAcceptanceTest": [
+      "build107ChecksAppendStableIdsAndDefaultToUntested",
+      "completeReportIncludesEachStableIdAndNeverInventsPass",
+      "filteredViewNeverChangesPersistedIndices",
+      "originalIndicesStayBoundToExactOwnerChecks",
+      "resetUntestedRemovesOnlyTheSelectedSavedOutcome"
+    ],
+    "uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicyTest": [
+      "durationAndPauseNeverExpandAuthority",
+      "temporaryMediaOnlySessionFailsClosed"
+    ],
+    "uk.co.traynor.privategallery.launcher.NovaLensSystemHandoffPolicyTest": [
+      "acceptsOnlyCanonicalMainSettingsIdentity",
+      "ambiguousSettingsEntryDoesNotSelectAnArbitraryTarget",
+      "blocksProtectedAndUnknownOrClonedIdentity"
+    ]
+  }
+}
