@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "scope": "important-tasks-host-syntax-only",
+  "source": "5969120d851281e03c522ec1a456251678440cae",
+  "tree": "7ee05ec714ea88599466faaf2dd525062a640e49",
+  "parent": "619f84369095a6abce5e1f0526d03fa974363d0e",
+  "parent_tree": "0daad809db87eed863bc4b81831c24e62bcc2bc2",
+  "delta": [
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/NovaTaskLibrary.kt",
+      "old": {
+        "sha": "d0c7af124d3fa22aca3b337322844f3341123a92",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "6e39d08890e02cd61d77ebf133a0aa61e9618d04",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/home2/NovaTaskImportantViewTest.kt",
+      "old": null,
+      "new": {
+        "sha": "cd85747ad90b754097eec89de2d1109337eb2635",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "diagnostics/novaos107/owned-aar-review/retry-429-review/retry_ort_gradle_429.py",
+      "old": null,
+      "new": {
+        "sha": "f3b2cfd739978f8c4554c35ae1e81dc6e26bde43",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "diagnostics/novaos107/owned-aar-review/retry-429-review/test_retry_ort_gradle_429.py",
+      "old": null,
+      "new": {
+        "sha": "2de7e0fcedce5e4ec7c5c57cda9fb993abfc62ab",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/photo-model-attribution-review/v8-owned-admission-review/engineering-and-packaging-handoff.md",
+      "old": null,
+      "new": {
+        "sha": "78fd7ed8afcce8221c65d4b616037888854f3cf4",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/photo-model-attribution-review/v8-owned-admission-review/owned-runtime-v8-preflight-proposed.txt",
+      "old": null,
+      "new": {
+        "sha": "22fcc23cfceb2d5b254abcac72fa51cf0736de49",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/photo-model-attribution-review/v8-owned-admission-review/v8-independent-receipt.json",
+      "old": null,
+      "new": {
+        "sha": "90d5c6f20a0f09e2f744bd01bea8d9193aac81fb",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/photointelligence/rebuilt-test-model-recipes/semantic.py",
+      "old": null,
+      "new": {
+        "sha": "30a5e328e95ad0d84bf14ed4fd24ab29529fc6f7",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/photointelligence/rebuilt-test-model-recipes/semantic.requirements.txt",
+      "old": null,
+      "new": {
+        "sha": "cad0c4d9e9118bbc8936bc38341c9dfc06874f19",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.py",
+      "old": null,
+      "new": {
+        "sha": "7608f22854c842eee0f4c93a43f9cefdca606565",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/photointelligence/rebuilt-test-model-recipes/sensitive.requirements.txt",
+      "old": null,
+      "new": {
+        "sha": "d1b86aad3a5fe46459c00811e4d027245124f807",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.home2.NovaTaskImportantViewTest": [
+      "importantShowsAllPendingHighPriorityTasksRegardlessOfDueDate",
+      "completionAndReopeningImmediatelyRetireAndRestoreImportantTask",
+      "originalTabOrderAndFiltersArePreserved"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+# INACTIVE REVIEW TEMPLATE: owner activation must remove only the literal false guard.
+name: NovaOS 107 successor important tasks and host-only syntax
+on:
+  push:
+    branches: [diagnostic/novaos107-successor-compile-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-successor-compile-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  focused:
+    name: Model-free Important Tasks JVM and host syntax
+    if: >-
+      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-successor-compile-once' &&
+          github.run_attempt == '1' && github.event.before == '5969120d851281e03c522ec1a456251678440cae' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Admit exact successor source and wrapper paths
+        id: guard
+        run: bash .github/scripts/novaos107_successor_compile.sh guard
+      - name: Synthetic host tests, parse-only checks and pending-model refusal
+        run: bash .github/scripts/novaos107_successor_compile.sh host
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare V22-pinned compiler toolchain
+        run: bash .github/scripts/novaos107_successor_compile.sh prepare
+      - name: Exact new Important Tasks JVM identities (ordinary debug)
+        run: bash .github/scripts/novaos107_successor_compile.sh jvm
+      - name: Retain only text metadata
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-successor-compile-attempt-1
+          path: |
+            successor-compile-evidence/provenance.txt
+            successor-compile-evidence/android17-sdk.json
+            successor-compile-evidence/retry-host.txt
+            successor-compile-evidence/host-syntax.txt
+            successor-compile-evidence/no-secret-scan.txt
+            successor-compile-evidence/pending-refusal.txt
+            successor-compile-evidence/jvm-inventory.txt
+          if-no-files-found: error
+          retention-days: 7
