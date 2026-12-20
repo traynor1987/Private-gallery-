@@ -124,6 +124,34 @@
           "x86_64/libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9",
           "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
         }
+      },
+      "v4_x86_64_diagnostic": {
+        "run_id": "50622202439",
+        "job_id": "156202192474",
+        "artifact_id": 17365803278,
+        "artifact_sha256": "63ae18672f577cf653ba3b5b341883dadc341e522ae5df9331a1eb68866b4b03",
+        "wrapper": "b35c7fc6ff8377b4e09c96a0c1c0012ac7b2d5c5",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "vcpkg_registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "abi": "x86_64",
+        "source_build_passed": true,
+        "linked_archive_extraction_rows": 1230,
+        "distinct_extracted_archive_names": 52,
+        "linkage_evidence_sha256": "5b66c82baa7fdd213fa3aca1b8dfd8854029a010f46ec40401085e9d69d95947",
+        "link_commands_sha256": "33f7f93cb931d7a277b280afb8fc65b17a40b6584d7e5d5079f035309889a39c",
+        "vcpkg_status_sha256": "f569064e220d27ea5e283c5d2c6442740fdef28db4058621bf9a7737ca585e29",
+        "publisher_comparison_sha256": "09619222e3a0c888b7cb97d6971d21dcdd3db16fbc9d35f73f585bc7ae799535",
+        "local_unstripped_sha256": {
+          "libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+          "libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+        },
+        "publisher_exact_match": false,
+        "exact_publisher_linkage_attested": false,
+        "arm64_verified": false,
+        "release_admitted": false,
+        "scope": "Independently rehashed text-only artifact from source-built x86_64 configuration, actual LLD archive extraction and vcpkg inventory. Both unstripped native hashes differ from shipped publisher AAR entries; no stripped comparison yet. Does not prove actual publisher linkage or license coverage for shipped binaries."
       }
     },
     "publisher_package_evidence": {
