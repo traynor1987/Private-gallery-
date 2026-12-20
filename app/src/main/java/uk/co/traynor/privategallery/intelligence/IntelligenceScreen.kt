@@ -398,6 +398,10 @@ private fun IntelligenceContent(
             respond(question.text, "Local-only is active. Try local commands for your day, shift, tasks or important messages.")
             return
         }
+        if (!choice.manualAccess.allowsReview()) {
+            respond(question.text, "Manual cloud questions are denied for this provider. Review AI provider settings.")
+            return
+        }
         if (ownerPreviewEnabled && provider == AssistantProvider.NOVA_BRAIN) {
             val test = OwnerPreviewTest.ASK_NOVA
             if (!question.text.equals(test.fixture, ignoreCase = true)) {
