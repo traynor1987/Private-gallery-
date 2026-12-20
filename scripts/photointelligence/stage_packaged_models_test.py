@@ -3,12 +3,31 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from stage_packaged_models import admission_pins, stage
+from stage_packaged_models import admission_pins, stage, NOTICE_NAMES
 
 class StageTest(unittest.TestCase):
     def test_pending_refused(self):
         with self.assertRaises(ValueError):
             admission_pins({"schema":1,"status":"pending"})
+
+    def test_required_supplemental_notice_set_cannot_be_omitted(self):
+        # Pure synthetic approval fixture, never the repository's pending manifest.
+        manifest={
+            "schema":1,"status":"approved",
+            "approval":{"reviewer":"fixture","review_receipt":"fixture","source_commit":"a"*40},
+            "model_sources":{
+                "semantic":{"license":"MIT","revision":"9463a9c508a344c837ffefe9d724f3827bf2dc79","asset":"semantic-uint8.onnx","sha256":"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a"},
+                "sensitive":{"license":"Apache-2.0","revision":"8a2d1b7d93d38688c6f9a38767c16acd7de4280b","upstream_revision":"0c26ec22111b83f106d72a55f611ec35962bcb65","asset":"sensitive.onnx","sha256":"20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"},
+                "tokenizer":{"revision":"9463a9c508a344c837ffefe9d724f3827bf2dc79","asset":"tokenizer.json","sha256":"6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"}
+            },
+            "required_notices":{name:"b"*64 for name in NOTICE_NAMES}
+        }
+        self.assertEqual(len(NOTICE_NAMES),20)
+        self.assertEqual(len(admission_pins(manifest)),23)
+        for name in ["pthreadpool-observed-later-LICENSE.txt","Eigen-Source-Availability.txt","fxdiv-LICENSE.txt"]:
+            old=manifest["required_notices"].pop(name)
+            with self.assertRaises(ValueError): admission_pins(manifest)
+            manifest["required_notices"][name]=old
 
     def test_verified_copy_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as td:

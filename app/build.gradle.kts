@@ -30,8 +30,27 @@ fun verifyApprovedPhotoAssets() {
   val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
   check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
   check((approval["source_commit"] as String).matches(Regex("[0-9a-f]{40}")))
-  val noticeNames = setOf("TinyCLIP-MIT.txt", "CLIP-tokenizer-MIT.txt", "Marqo-Apache-2.0.txt",
-      "Model-Provenance.txt", "ONNXRuntime-LICENSE.txt", "ONNXRuntime-ThirdPartyNotices.txt")
+  val noticeNames = setOf(
+      "CLIP-tokenizer-MIT.txt",
+      "Eigen-COPYING.APACHE.txt",
+      "Eigen-COPYING.BSD.txt",
+      "Eigen-COPYING.MINPACK.txt",
+      "Eigen-COPYING.MPL2.txt",
+      "Eigen-COPYING.README.txt",
+      "Eigen-Source-Availability.txt",
+      "Marqo-Apache-2.0.txt",
+      "Model-Provenance.txt",
+      "ONNXRuntime-LICENSE.txt",
+      "ONNXRuntime-ThirdPartyNotices.txt",
+      "TinyCLIP-MIT.txt",
+      "cxxopts-LICENSE.txt",
+      "fp16-LICENSE.txt",
+      "fxdiv-LICENSE.txt",
+      "ms-gsl-LICENSE.txt",
+      "optional-lite-LICENSE.txt",
+      "psimd-LICENSE.txt",
+      "pthreadpool-observed-later-LICENSE.txt",
+      "utf8-range-LICENSE.txt")
   val notices = admission["required_notices"] as? Map<*, *> ?: error("Missing exact notice digests")
   check(notices.keys == noticeNames && licenses.list()?.toSet() == noticeNames)
   check(models.list()?.toSet() == setOf("semantic-uint8.onnx","sensitive.onnx","tokenizer.json","licenses"))

@@ -16,9 +16,28 @@ MODEL_PINS = {
     "sensitive.onnx": (6661897, 6661897, "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"),
     "tokenizer.json": (3642073, 3642073, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
 }
-NOTICE_NAMES = frozenset({"TinyCLIP-MIT.txt", "CLIP-tokenizer-MIT.txt",
-                         "Marqo-Apache-2.0.txt", "Model-Provenance.txt",
-                         "ONNXRuntime-LICENSE.txt", "ONNXRuntime-ThirdPartyNotices.txt"})
+NOTICE_NAMES = frozenset({
+    "CLIP-tokenizer-MIT.txt",
+    "Eigen-COPYING.APACHE.txt",
+    "Eigen-COPYING.BSD.txt",
+    "Eigen-COPYING.MINPACK.txt",
+    "Eigen-COPYING.MPL2.txt",
+    "Eigen-COPYING.README.txt",
+    "Eigen-Source-Availability.txt",
+    "Marqo-Apache-2.0.txt",
+    "Model-Provenance.txt",
+    "ONNXRuntime-LICENSE.txt",
+    "ONNXRuntime-ThirdPartyNotices.txt",
+    "TinyCLIP-MIT.txt",
+    "cxxopts-LICENSE.txt",
+    "fp16-LICENSE.txt",
+    "fxdiv-LICENSE.txt",
+    "ms-gsl-LICENSE.txt",
+    "optional-lite-LICENSE.txt",
+    "psimd-LICENSE.txt",
+    "pthreadpool-observed-later-LICENSE.txt",
+    "utf8-range-LICENSE.txt"
+})
 
 
 def valid_sha(value):
