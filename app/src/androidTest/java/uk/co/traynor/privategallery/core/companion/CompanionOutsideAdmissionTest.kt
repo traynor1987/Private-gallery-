@@ -37,6 +37,19 @@ class CompanionOutsideAdmissionTest {
         assertNull(CompanionOutsideService.session.value)
         assertFalse(CompanionOutsideService.active.value)
     }
+    @Test fun notificationControlsHaveExactSessionIntentIdentity() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val base=CompanionOutsideService.SessionStatus("synthetic-one",10_000L,0L,false)
+        val old=CompanionOutsideService.pauseActionIntent(context,base,true)
+        assertEquals(ComponentName(context,CompanionOutsideService::class.java),old.component)
+        assertTrue(old.filterEquals(CompanionOutsideService.pauseActionIntent(context,base,true)))
+        assertFalse(old.filterEquals(CompanionOutsideService.pauseActionIntent(context,base.copy(token="synthetic-two"),true)))
+        assertFalse(old.filterEquals(CompanionOutsideService.pauseActionIntent(context,base.copy(expires=11_000L),true)))
+        assertFalse(old.filterEquals(CompanionOutsideService.pauseActionIntent(context,base.copy(revision=2L),true)))
+        assertFalse(old.filterEquals(CompanionOutsideService.pauseActionIntent(context,base,false)))
+        assertNull(CompanionOutsideService.session.value)
+        assertFalse(CompanionOutsideService.active.value)
+    }
     @Test fun serviceIsPrivateAndCannotStartWithOwnerOptOut() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val info = context.packageManager.getServiceInfo(ComponentName(context, CompanionOutsideService::class.java), 0)
