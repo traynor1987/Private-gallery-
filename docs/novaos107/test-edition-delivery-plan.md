@@ -1,0 +1,41 @@
+# Build 107 Test Edition owner-delivery gate (20 December 2026)
+
+The actual candidate has version code 107 and version name 2.6.0; the intended
+separate package is `uk.co.traynor.privategallery.testedition`, version name
+`2.6.0-Test-Edition`. Main Build 106 remains unchanged. This is a preparation
+record, not an installable APK or permission to distribute unresolved model/native
+assets.
+
+1. Complete independent model/native redistribution review and update the canonical
+   manifest with exact required notices and approval receipt. Never bypass the
+   existing Gradle admission tasks. A model-free owner package still includes
+   ONNX Runtime; it is not an acceptable workaround.
+2. On a single exact guarded private GitHub branch, obtain immutable public model
+   candidate bytes and exact approved notices in a temporary local directory.
+   Run `scripts/prepare_novaos107_test_edition_assets.sh <local-input> <new-output>`;
+   it calls the existing Python staging verifier and refuses pending admission
+   before any model file processing or key generation.
+3. Use the isolated rehearsalEdition-only portion of the established Build 106
+   Test Edition procedure, with the exact approved asset path passed as
+   `-PnovaPhotoModelApprovedAssets=<new-output>`, `-PnovaosTestEditionJourney=true`,
+   `-PnovaosJourneyVariant=rehearsalEdition`. Only :app:assembleRehearsalEdition,
+   :app:assembleRehearsalEditionAndroidTest and lintRehearsalEdition are intended.
+   No production task, production credentials, stable updater or release job.
+4. Sign both independent Test Edition APK and instrumentation with one separate
+   ephemeral test-only key, verify APK signature and one signer, 16 KiB alignment,
+   package and exact version with aapt2, and use
+   `scripts/verify_novaos107_test_edition.py` for the effective manifest.
+   Assert no Companion outside service, HOME role, notification capture,
+   overlay/usage access, Internet or privileged production routes. Compare packaged
+   model/notice and native library bytes against approved pins.
+5. Run the real existing fresh workspace/PIN/recovery/portable restore journey
+   and exact Test Edition lint gate using the same signed APK that would be delivered.
+   Retain source SHA, test-only cert fingerprint, APK SHA and actual results. Only
+   upload the exact owner installer after all these checks succeed. No production
+   signing, publication or paid AI requests.
+6. Owner Fold testing: Primary and Hidden archives imported separately; verify
+   restored gallery/media, notes/tasks, layout, PIN/recovery and no impact on the
+   daily Build 106. Outside-app overlay and actual notification-listener Guardian
+   are intentionally disabled in Test Edition and must be accepted separately
+   on an authorised device configuration. Test Edition keys may differ from the
+   previous Test Edition; export old test data before uninstall if needed.
