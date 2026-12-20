@@ -1,8 +1,10 @@
 # DRAFT ONLY: stored outside .github/workflows and never triggered.
 # Copy to .github/workflows/novaos107-test-edition-admitted-once.yml ONLY after
 # real admission and a fresh independent review of the exact parent and inputs.
-# This draft does not retain/deliver APKs: approve a separate exact-byte private
-# retention step before the real owner run if an installable artifact is needed.
+# Owner installer retention is DISABLED unless the exact separately reviewed
+# private-delivery record digest is inserted and the owner activates this workflow.
+# Even then, upload is only in the private repository after the exact passing
+# signed journey; no production credentials, release or publication are used.
 name: NovaOS Build 107 admitted Test Edition
 on:
   push:
@@ -18,6 +20,12 @@ jobs:
       github.event.head_commit.message == 'Build 107 admitted Test Edition: exact isolated journey'
     runs-on: ubuntu-24.04
     timeout-minutes: 70
+    env:
+      # Deliberately unusable until a real admission and independent review.
+      REVIEWED_PARENT: REPLACE_WITH_REVIEWED_ADMITTED_PARENT_SHA
+      # Leave disabled for text-only diagnostics. For private owner retention,
+      # replace with exact approved record digest AFTER owner delivery review.
+      PRIVATE_DELIVERY_RECORD_SHA256: disabled
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -26,10 +34,6 @@ jobs:
 
       - name: Refuse unreviewed source and pending admission before external input acquisition
         shell: bash
-        env:
-          # Deliberately not a commit SHA. Must be replaced by the genuinely
-          # approved and independently reviewed parent before ever activating.
-          REVIEWED_PARENT: REPLACE_WITH_REVIEWED_ADMITTED_PARENT_SHA
         run: |
           set -euo pipefail
           [[ "$GITHUB_REPOSITORY" == traynor1987/Private-gallery- && "$RUNNER_ENVIRONMENT" == github-hosted ]]
@@ -47,6 +51,17 @@ jobs:
           from stage_packaged_models import admission_pins
           admission_pins(json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_text()))
           PY
+      - name: Verify explicit reviewed private owner retention before downloading if enabled
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api repos/traynor1987/Private-gallery- --jq .private)" == true ]]
+          unset GH_TOKEN
+          python3 -B scripts/verify_novaos107_private_owner_retention.py \
+            --reviewed-parent "$REVIEWED_PARENT" --delivery-digest "$PRIVATE_DELIVERY_RECORD_SHA256"
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
@@ -115,10 +130,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Stage exact owner installer only behind explicit reviewed private-retention gate
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled' && github.event.repository.private == true && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api repos/traynor1987/Private-gallery- --jq .private)" == true ]]
+          unset GH_TOKEN
+          shopt -s nullglob
+          results=("$RUNNER_TEMP"/nova107-private-journey.*)
+          [[ "${#results[@]}" == 1 ]]
+          python3 -B scripts/verify_novaos107_private_owner_retention.py \
+            --reviewed-parent "$REVIEWED_PARENT" --delivery-digest "$PRIVATE_DELIVERY_RECORD_SHA256" \
+            --result "${results[0]}" --output "$RUNNER_TEMP/nova107-owner-installer"
+
+      - name: Retain exact tested owner APK and private delivery receipt, never instrumentation or keys
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled' && github.event.repository.private == true && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos107-owner-only-verified-test-edition
+          path: |
+            ${{ runner.temp }}/nova107-owner-installer/NovaOS-2.6.0-Build107-Test-Edition.apk
+            ${{ runner.temp }}/nova107-owner-installer/SHA256SUMS
+            ${{ runner.temp }}/nova107-owner-installer/delivery-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Dispose of private model and APK inputs and outputs
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
-          rm -rf -- "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP"/nova107-private-journey.*
+          rm -rf -- "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP/nova107-owner-installer" "$RUNNER_TEMP"/nova107-private-journey.*
