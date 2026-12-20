@@ -37,6 +37,7 @@ class ArcadeUiTest {
  @After fun close(){compose.runOnIdle{attached=false};access?.close();root?.deleteRecursively()}
  @Test fun catalogueShortcutLaunchesNativeGameAndAddsToExistingHomeLayout(){
   val space=fixture()
+  uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context!!, access!!)
   val seeded=Game2048(intArrayOf(0,2,2,0, 0,0,0,0, 0,0,0,0, 0,0,0,0),0,2026,null)
   ArcadeData(space).save(seeded)
   compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides context!!){IntegratedHome(access!!,true,{}, {}, {},null,null)}}

@@ -95,7 +95,7 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Work apps").assertDoesNotExist()
             compose.onNodeWithText("Shift Tracker summary").assertDoesNotExist()
             captureNovaSystem("working-cover-driving")
-            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Emergency phone").assertIsDisplayed().assertIsEnabled()
             compose.onNodeWithText("What’s Up").assertIsDisplayed()
             compose.onNodeWithText("Samsung Internet").assertIsDisplayed()
             compose.onNodeWithText("ChatGPT").assertIsDisplayed()
@@ -103,6 +103,7 @@ class WorkingModeUiTest {
             compose.onNodeWithText("Leave Driving Mode").performClick()
             compose.onNodeWithText("I’m parked").performClick()
             compose.waitUntil(10_000) { enter.isDisplayed() }
+            compose.onNodeWithTag("driving-home").assertDoesNotExist()
             compose.onNodeWithText("End shift").performScrollTo().performClick()
             compose.waitUntil(10_000) { start.isDisplayed() }
             val state = WorkingState.decode(persisted.read()?.let(::JSONObject))
