@@ -1,0 +1,53 @@
+name: NovaOS 107 V21 isolated restoration instrumentation compile
+on:
+  push:
+    branches: [diagnostic/novaos107-integrated-check-v21-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-integrated-check-v21-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  focused:
+    name: Compile actual Test Edition restore journey
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-integrated-check-v21-once' &&
+          github.run_attempt == '1' && github.event.before == '1d1163ac4520926e5ddaa96af46242850a7a40d1' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Admit exact integration source
+        id: guard
+        run: bash .github/scripts/novaos107_integrated_check_v21.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned debug toolchain
+        run: bash .github/scripts/novaos107_integrated_check_v21.sh prepare
+      - name: Compile restricted restoration instrumentation without APK assembly
+        run: bash .github/scripts/novaos107_integrated_check_v21.sh journey
+      - name: Retain synthetic test results and provenance only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-integrated-check-v21-attempt-1
+          path: |
+            focused-evidence/
+          retention-days: 14
+          if-no-files-found: error
+
