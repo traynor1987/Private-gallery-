@@ -30,6 +30,18 @@ fun verifyApprovedPhotoAssets() {
   val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
   check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
   check((approval["source_commit"] as String).matches(Regex("[0-9a-f]{40}")))
+  // Exact self-export identity; model byte pins and approval still apply.
+  val semanticSource = (admission["model_sources"] as? Map<*, *>)?.get("semantic") as? Map<*, *>
+    ?: error("Missing exact self-export source identity")
+  check(semanticSource["revision"] == "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c")
+  check(semanticSource["license"] == "MIT")
+  check(semanticSource["export"] == "NovaOS reproducible source export v2")
+  check(semanticSource["source_checkpoint_sha256"] == "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc")
+  check(semanticSource["source_config_sha256"] == "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca")
+  check(semanticSource["export_recipe_commit"] == "380d0f6263940f1d00e42f401ef714fb71b46ad0")
+  check(semanticSource["export_recipe_path"] == ".github/scripts/novaos107_tinyclip_source_export_v2.py")
+  check((semanticSource["size_bytes"] as? Number)?.toLong() == 24775439L)
+  check(semanticSource["sha256"] == "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9")
   val noticeNames = setOf(
       "CLIP-tokenizer-MIT.txt",
       "Eigen-COPYING.APACHE.txt",
@@ -68,7 +80,7 @@ fun verifyApprovedPhotoAssets() {
     }
     check(HexFormat.of().formatHex(digest.digest()) == expected) { "Photo asset digest mismatch" }
   }
-  verify(models.resolve("semantic-uint8.onnx"),24281512,24281512,"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a")
+  verify(models.resolve("semantic-uint8.onnx"),24775439,24775439,"6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9")
   verify(models.resolve("sensitive.onnx"),6661897,6661897,"20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d")
   verify(models.resolve("tokenizer.json"),3642073,3642073,"6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35")
   for (name in noticeNames) verify(licenses.resolve(name),1,5000000,notices[name] as? String ?: error("Unapproved notice"))

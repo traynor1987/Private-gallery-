@@ -12,7 +12,7 @@ import stat
 import tempfile
 
 MODEL_PINS = {
-    "semantic-uint8.onnx": (24281512, 24281512, "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a"),
+    "semantic-uint8.onnx": (24775439, 24775439, "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9"),
     "sensitive.onnx": (6661897, 6661897, "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"),
     "tokenizer.json": (3642073, 3642073, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"),
 }
@@ -56,8 +56,20 @@ def admission_pins(admission):
     sources = admission.get("model_sources")
     if not isinstance(sources, dict) or set(sources) != {"semantic", "sensitive", "tokenizer"}:
         raise ValueError("Invalid source manifest")
-    if (sources["semantic"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
-        sources["semantic"].get("license")!="MIT" or
+    semantic_identity = {
+        "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+        "license": "MIT",
+        "export": "NovaOS reproducible source export v2",
+        "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+        "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+        "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+        "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+        "size_bytes": 24775439,
+        "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+    }
+    if any(sources["semantic"].get(key) != value for key, value in semantic_identity.items()):
+        raise ValueError("Semantic self-export source identity mismatch")
+    if (
         sources["tokenizer"].get("revision")!="9463a9c508a344c837ffefe9d724f3827bf2dc79" or
         sources["sensitive"].get("revision")!="8a2d1b7d93d38688c6f9a38767c16acd7de4280b" or
         sources["sensitive"].get("upstream_revision")!="0c26ec22111b83f106d72a55f611ec35962bcb65" or

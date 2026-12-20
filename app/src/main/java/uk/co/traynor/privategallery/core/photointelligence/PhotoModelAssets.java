@@ -13,8 +13,8 @@ import java.util.HexFormat;
  */
 public final class PhotoModelAssets {
     public static final String SEMANTIC_ASSET="photointelligence/semantic-uint8.onnx";
-    public static final int SEMANTIC_BYTES=24281512;
-    public static final String SEMANTIC_SHA="10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a";
+    public static final int SEMANTIC_BYTES=24775439;
+    public static final String SEMANTIC_SHA="6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9";
     public static final String SENSITIVE_ASSET="photointelligence/sensitive.onnx";
     public static final int SENSITIVE_BYTES=6661897;
     public static final String SENSITIVE_SHA="20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d";

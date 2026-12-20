@@ -3,9 +3,12 @@
 # Never invoked by the application or production Gradle task.
 set -euo pipefail
 umask 077
-[[ $# == 1 ]] || { echo "Specify a new diagnostic assets directory"; exit 1; }
+[[ $# == 2 ]] || { echo "Specify a new diagnostic assets directory and local rebuilt semantic candidate"; exit 1; }
+local_semantic="$2"
+[[ -f "$local_semantic" && ! -L "$local_semantic" && "$(wc -c < "$local_semantic")" == 24775439 ]]
+printf '%s  %s\n' '6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9' "$local_semantic" | sha256sum --check --status
 out="$1"
-[[ ! -e "$out" ]] || { echo "Refusing existing destination"; exit 1; }
+[[ ! -e "$out" && ! -L "$out" ]] || { echo "Refusing existing destination"; exit 1; }
 mkdir -m 700 -- "$out"
 trap 'rm -f -- "$out/photointelligence/semantic-uint8.onnx" "$out/photointelligence/sensitive.onnx" "$out/photointelligence/tokenizer.json"; rmdir -- "$out/photointelligence" "$out" 2>/dev/null || true' EXIT
 mkdir -m 700 -- "$out/photointelligence"
@@ -18,8 +21,10 @@ get(){
   if (( n <= 0 || n > limit || (exact >= 0 && n != exact) )); then echo "Invalid model size"; exit 1; fi
   printf '%s  %s\n' "$digest" "$path" | sha256sum --check --status
 }
-get "$base/onnx/model_uint8.onnx" semantic-uint8.onnx 24281512 24281512 10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a
+cp -- "$local_semantic" "$out/photointelligence/semantic-uint8.onnx"
+[[ "$(wc -c < "$out/photointelligence/semantic-uint8.onnx")" == 24775439 ]]
+printf '%s  %s\n' '6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9' "$out/photointelligence/semantic-uint8.onnx" | sha256sum --check --status
 get "$sens/nsfw_vit_tiny_384_int8.onnx" sensitive.onnx 6661897 6661897 20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d
-get "$base/tokenizer.json" tokenizer.json 5000000 -1 6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35
+get "$base/tokenizer.json" tokenizer.json 3642073 3642073 6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35
 trap - EXIT
 echo "Diagnostic assets verified; not approved for release redistribution."
