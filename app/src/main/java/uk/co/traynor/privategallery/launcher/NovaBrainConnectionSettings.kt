@@ -39,8 +39,12 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
     val selection = remember(context) { AssistantProviderSelection(context) }
     var provider by remember { mutableStateOf(selection.current()) }
     var error by remember { mutableStateOf(false) }
+    val manualChoice = rememberAssistantProviderChoice(selection)
+    val manualScope = rememberCoroutineScope()
+    var manualSaving by remember { mutableStateOf(false) }
+    var manualError by remember { mutableStateOf(false) }
     fun select(choice: AssistantProvider) {
-        if (canUse() && provider != choice) {
+        if (canUse() && !manualSaving && provider != choice) {
             error = !selection.select(choice)
             if (!error) {
                 provider = choice
@@ -70,6 +74,35 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
                     Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
                 }
             } else key(provider) {
+                if (manualChoice.provider == provider) {
+                    NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                        val access = manualChoice.manualAccess
+                        Text("Manual cloud assistant access", style = MaterialTheme.typography.titleMedium)
+                        Text("Applies to Ask Nova and What’s Up questions sent to this provider. Every question and exact excerpt still requires explicit approval. Guardian’s separate controls are unchanged.")
+                        ManualAssistantAccessPolicy.Decision.values().forEach { decision ->
+                            FilterChip(selected = access.decision() == decision,
+                                enabled = !manualSaving && canUse(),
+                                onClick = {
+                                    if (canUse() && !manualSaving && decision != access.decision()) {
+                                        val expected = manualChoice
+                                        manualSaving = true
+                                        manualError = false
+                                        manualScope.launch {
+                                            try {
+                                                manualError = !withContext(Dispatchers.IO) { selection.setManualAccess(expected, decision) }
+                                            } catch (cancelled: CancellationException) { throw cancelled }
+                                            catch (_: Exception) { manualError = true }
+                                            finally { manualSaving = false }
+                                            onConfigurationChanged()
+                                        }
+                                    }
+                                },
+                                label = { Text(if (decision == ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME) "Ask every time" else "Don’t allow") },
+                                modifier = Modifier.testTag("manual-assistant-${decision.name.lowercase(java.util.Locale.ROOT)}"))
+                        }
+                        if (manualError) Text("Could not confirm the change. Check the current selection before sending anything.", color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock, assistant)
             }
         }

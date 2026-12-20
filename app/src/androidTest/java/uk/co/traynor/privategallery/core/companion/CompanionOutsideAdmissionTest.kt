@@ -25,6 +25,18 @@ class CompanionOutsideAdmissionTest {
             }
         }finally { environment.activate(context) }
     }
+    @Test fun invalidDurationAndAbsentSessionCannotStartOrResume() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        assertFalse(CompanionOutsideService.active.value)
+        assertNull(CompanionOutsideService.session.value)
+        for(minutes in listOf(0,1,61,Int.MAX_VALUE)){
+            assertFalse(CompanionOutsideService.start(context,setOf("com.google.android.youtube"),minutes))
+        }
+        val stale=CompanionOutsideService.SessionStatus("synthetic-stale",android.os.SystemClock.elapsedRealtime()+60_000L,0L,true)
+        assertFalse(CompanionOutsideService.requestPause(context,stale,false))
+        assertNull(CompanionOutsideService.session.value)
+        assertFalse(CompanionOutsideService.active.value)
+    }
     @Test fun serviceIsPrivateAndCannotStartWithOwnerOptOut() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val info = context.packageManager.getServiceInfo(ComponentName(context, CompanionOutsideService::class.java), 0)

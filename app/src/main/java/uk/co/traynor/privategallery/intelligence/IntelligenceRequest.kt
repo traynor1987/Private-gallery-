@@ -45,7 +45,7 @@ internal class IntelligenceQuestion(val text: String, val id: String = UUID.rand
         approvedText: String = text,
         provider: AssistantProvider = choice?.provider ?: AssistantProvider.NOVA_BRAIN,
     ): Boolean {
-        if (choice != null && choice.provider != provider) return false
+        if (choice != null && (choice.provider != provider || !choice.manualAccess.allowsReview())) return false
         val route = Binding(origin, choice, provider, fingerprint(approvedText))
         return endpoint.compareAndSet(null, route) || endpoint.get() == route
     }
@@ -90,6 +90,7 @@ internal class IntelligenceRequest(
             return failure("The AI provider or connection changed. Review the question again.")
         }
         if (provider == AssistantProvider.LOCAL_ONLY) return failure("Local-only is active.")
+        if (choice?.manualAccess?.allowsReview() == false) return failure("Manual cloud questions are denied for this provider. Review AI provider settings.")
         val title = effectiveProvider.title
         val configuration = read() ?: return failure("$title is disconnected. Configure it in Settings. Local commands are available.")
         if (!question.bind(configuration.origin, choice, approvedText, effectiveProvider)) {

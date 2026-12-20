@@ -324,5 +324,43 @@ class IntelligenceCloudTest {
         assertTrue(question.bind(configuration.origin, choice, approved))
     }
 
+    @Test fun manualAssistantDenyRefusesBeforeCredentialReadOrNetwork() {
+        val denial = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(
+            uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.Decision.DENY)
+        for (provider in listOf(AssistantProvider.NOVA_BRAIN, AssistantProvider.OPENAI_GATEWAY)) {
+            val choice = AssistantProviderChoice(provider, "selection", "connection", denial)
+            val question = IntelligenceQuestion("Fictional")
+            val request = IntelligenceRequest(question, provider, choice)
+            assertFalse(question.bind(configuration.origin, choice))
+            val client = IntelligenceCloud(
+                get = { error("Denied request cannot access authenticated status") },
+                gatewayHealth = { error("Denied request cannot access gateway") },
+                post = { _, _, _ -> error("Denied request cannot send") },
+            )
+            val result = request.execute({ error("Denied request cannot access credentials") }, { true }, client)
+            assertFalse(result.cloud)
+            assertTrue(result.answer.contains("denied"))
+        }
+    }
+
+    @Test fun manualAssistantRevocationAndReallowCannotReuseReviewedQuestion() {
+        val policy = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME
+        val original = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection", "connection",
+            uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(policy))
+        val later = original.copy(manualAccess = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(policy))
+        val question = IntelligenceQuestion("Synthetic question")
+        var current = original
+        val client = IntelligenceCloud(get = { status().http() }, post = { _, _, check ->
+            current = later
+            check()
+            error("Revocation followed by Ask must still stop the original review")
+        })
+        assertThrows(CancellationException::class.java) {
+            IntelligenceRequest(question, original.provider, original)
+                .execute({ configuration }, { current == original }, client)
+        }
+        assertFalse(question.bind(configuration.origin, later))
+    }
+
 }
 
