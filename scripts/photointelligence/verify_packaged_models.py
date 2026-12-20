@@ -8,16 +8,18 @@ This does not replace signature, identity, alignment, or Android acceptance.
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 from stage_packaged_models import admission_pins
 
-AAR_SHA256 = "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2"
+AAR_SHA256 = "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e"
+AAR_SIZE = 41165668
 NATIVE_PINS = {
-    "arm64-v8a/libonnxruntime.so": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e",
-    "arm64-v8a/libonnxruntime4j_jni.so": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758",
-    "x86_64/libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9",
-    "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324",
+    "arm64-v8a/libonnxruntime.so": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+    "arm64-v8a/libonnxruntime4j_jni.so": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+    "x86_64/libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+    "x86_64/libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708",
 }
 ASSETS = "assets/photointelligence/"
 ORT_LIBRARIES = {"libonnxruntime.so", "libonnxruntime4j_jni.so"}
@@ -78,17 +80,17 @@ def verify_zip_contents(apk_path, aar_path, pins, native_pins):
             raise ValueError("APK photo asset inventory mismatch")
         assets = {n:check_entry(apk,actual_assets[n],*pin) for n,pin in sorted(pins.items())}
         native_aars, native_apks = ort_entries(aars,"jni/"), ort_entries(apks,"lib/")
-        if not native_pins.keys() <= native_aars.keys() or native_apks.keys() != native_aars.keys():
+        if native_pins.keys() != native_aars.keys() or native_apks.keys() != native_aars.keys():
             raise ValueError("APK/AAR ORT library inventory mismatch")
         native = {}
         for name, source in sorted(native_aars.items()):
             # The complete AAR is pinned before this function is called.
-            # Verify additional ABIs directly against the exact AAR as well.
+            # Reject every extra ABI; the exact complete inventory is pinned.
             if source.file_size > 100_000_000:
                 raise ValueError("Unreasonable native library size")
             with aar.open(source) as stream:
                 expected = hashlib.file_digest(stream,"sha256").hexdigest()
-            if name in native_pins and native_pins[name] != expected:
+            if native_pins[name] != expected:
                 raise ValueError("AAR differs from diagnostic native receipt: " + name)
             native[name] = check_entry(apk,native_apks[name],source.file_size,source.file_size,expected)
         return {"assets":assets,"native":native}
@@ -100,7 +102,14 @@ def main():
     args = parser.parse_args()
     manifest = Path(__file__).resolve().parents[2]/"docs/novaos107/photo-model-release-admission.json"
     pins = admission_pins(json.loads(manifest.read_text(encoding="utf-8")))
-    if file_digest(args.exact_ort_aar) != AAR_SHA256:
+    # The reviewed producer gate also checks canonical admission, exact V6
+    # provenance, receipt digest, and the still-required independent approval.
+    sys.path.insert(0, str(manifest.parents[2] / "scripts"))
+    from verify_novaos107_owned_runtime import gate
+    gate()
+    if (args.exact_ort_aar.is_symlink() or not args.exact_ort_aar.is_file()
+            or args.exact_ort_aar.stat().st_size != AAR_SIZE
+            or file_digest(args.exact_ort_aar) != AAR_SHA256):
         raise ValueError("Runtime AAR digest differs from approved diagnostic")
     apk_sha = file_digest(args.apk)
     receipt = verify_zip_contents(args.apk,args.exact_ort_aar,pins,NATIVE_PINS)

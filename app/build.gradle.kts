@@ -17,6 +17,69 @@ val novaosVersionName = "2.6.0"
 // Gradle or on a device, and never allow the debug-only diagnostic route into a
 // release asset source set.
 val approvedPhotoAssets = providers.gradleProperty("novaPhotoModelApprovedAssets").orNull?.let { file(it) }
+// Exact V6 owned AAR, never the historical publisher AAR, for any admitted
+// Build 107 release or isolated Test Edition. Debug diagnostics may retain
+// the publisher dependency only when no owned candidate is supplied.
+val ownedPhotoRuntime = providers.gradleProperty("novaPhotoOwnedRuntimeAar").orNull?.let { file(it) }
+val ownedRuntimeSha256 = "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e"
+val ownedRuntimeSize = 41165668L
+fun sha256(file: File): String {
+  val digest = MessageDigest.getInstance("SHA-256")
+  file.inputStream().use { input ->
+    val buffer = ByteArray(65536)
+    var n = input.read(buffer)
+    while (n >= 0) { digest.update(buffer, 0, n); n = input.read(buffer) }
+  }
+  return HexFormat.of().formatHex(digest.digest())
+}
+fun verifyOwnedRuntimeArchive(): File {
+  val archive = checkNotNull(ownedPhotoRuntime) { "Build 107 packaging requires the exact owned runtime AAR" }
+  check(archive.isFile && !Files.isSymbolicLink(archive.toPath()) &&
+    archive.length() == ownedRuntimeSize && sha256(archive) == ownedRuntimeSha256) {
+    "Runtime AAR bytes differ from exact V6 canonical candidate"
+  }
+  return archive
+}
+if (ownedPhotoRuntime != null) verifyOwnedRuntimeArchive()
+
+fun verifyOwnedRuntimeReview(admission: Map<*, *>) {
+  val runtime = admission["runtime"] as? Map<*, *> ?: error("Missing admitted runtime")
+  val selection = runtime["owned_source"] as? Map<*, *> ?: error("Owned-runtime review is still pending")
+  val receipt = rootProject.file("docs/novaos107/owned-runtime-production-pins.json")
+  check(selection["kind"] == "novaos-owned-two-abi-v6-reviewed" && runtime["aar_sha256"] == ownedRuntimeSha256)
+  check(receipt.isFile && !Files.isSymbolicLink(receipt.toPath()) && receipt.length() in 1L..100000L &&
+    selection["review_record_sha256"] == sha256(receipt))
+  val pins = JsonSlurper().parse(receipt) as Map<*, *>
+  check(pins["schema"] == 1 && pins["status"] == "reviewed" && pins["aar_sha256"] == ownedRuntimeSha256 &&
+    (pins["aar_size"] as? Number)?.toLong() == ownedRuntimeSize)
+  check((pins["v6_run"] as? Number)?.toLong() == 50632685075L &&
+    pins["v6_wrapper"] == "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2" &&
+    (pins["v6_artifact_id"] as? Number)?.toLong() == 17372871454L &&
+    pins["v6_artifact_sha256"] == "078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c" &&
+    pins["v6_merge_report_sha256"] == "e26bad4878b5146e8efee3ebadea05e74c2540efa78c779b987ab79cd805a629")
+  check(pins["v6_workflow_sha256"] == "95ab45fd4dafd122a51785575dc3910601c519a584378a5ed717cf7fca30e191" &&
+    pins["recipe_sha256"] == "d3d2b77f99e2b966673e2cc1ab921fd4abd295df7c6b3e45f16789bf0d380966" &&
+    pins["merge_helper_sha256"] == "ff1c77c950e1bce83915d0e611aea5834af3d4fa18753f4157b55cc1e4934193" &&
+    pins["prefab_allowlist"] == emptyList<Any>())
+  val classes = pins["canonical_classes_jar"] as? Map<*, *> ?: error("Missing canonical Java pin")
+  check(classes["sha256"] == "933c0be53d56cd88948f6b47e52f5686e30f3044c099827df65f2c855daad134" &&
+    (classes["size"] as? Number)?.toLong() == 235402L)
+  val previous = pins["v5_artifacts"] as? Map<*, *> ?: error("Missing V5 provenance")
+  check(previous.keys == setOf("arm64-v8a","x86_64"))
+  fun verifyV5(abi: String, id: Long, expected: String) {
+    val entry = previous[abi] as? Map<*, *> ?: error("Missing V5 ABI provenance")
+    check((entry["id"] as? Number)?.toLong() == id && entry["sha256"] == expected)
+  }
+  verifyV5("arm64-v8a",17367879241L,"10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce")
+  verifyV5("x86_64",17368430888L,"4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722")
+  check(pins["native_sha256"] == mapOf(
+    "arm64-v8a/libonnxruntime.so" to "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+    "arm64-v8a/libonnxruntime4j_jni.so" to "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+    "x86_64/libonnxruntime.so" to "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+    "x86_64/libonnxruntime4j_jni.so" to "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"))
+  verifyOwnedRuntimeArchive()
+}
+
 fun verifyApprovedPhotoAssets() {
   val root = checkNotNull(approvedPhotoAssets) { "Build 107 requires approved offline photo assets" }
   check(!Files.isSymbolicLink(root.toPath()) && root.isDirectory)
@@ -27,6 +90,7 @@ fun verifyApprovedPhotoAssets() {
   check(!Files.isSymbolicLink(licenses.toPath()) && licenses.isDirectory)
   val admission = JsonSlurper().parse(rootProject.file("docs/novaos107/photo-model-release-admission.json")) as Map<*, *>
   check(admission["schema"] == 1 && admission["status"] == "approved") { "Model redistribution review is still pending" }
+  verifyOwnedRuntimeReview(admission)
   val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
   check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
   check((approval["source_commit"] as String).matches(Regex("[0-9a-f]{40}")))
@@ -109,24 +173,14 @@ val verifyReleasePhotoModelAdmission = tasks.register("verifyReleasePhotoModelAd
   outputs.upToDateWhen { false }
   doLast {
     verifyApprovedPhotoAssets()
-    // Bind the actual runtime dependency to the exact AAR examined by the
-    // passing Android ABI and 16KB alignment diagnostic.
+    // Resolve both production-facing classpaths; reject all publisher fallback.
+    val archive = verifyOwnedRuntimeArchive()
     for (configurationName in listOf("releaseRuntimeClasspath","rehearsalEditionRuntimeClasspath")) {
-      val archive = configurations.getByName(configurationName).resolvedConfiguration.resolvedArtifacts.single {
-        val id = it.moduleVersion.id
-        id.group == "com.microsoft.onnxruntime" && id.name == "onnxruntime-android" &&
-          id.version == "1.22.0" && it.extension == "aar"
-      }.file
-      val digest = MessageDigest.getInstance("SHA-256")
-      archive.inputStream().use { input ->
-        val buffer = ByteArray(65536)
-        var n=input.read(buffer)
-        while(n>=0) { digest.update(buffer,0,n); n=input.read(buffer) }
-      }
-      check(HexFormat.of().formatHex(digest.digest()) ==
-        "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2") {
-          "Resolved ONNX Runtime AAR differs from Android diagnostic"
-      }
+      val configuration = configurations.getByName(configurationName)
+      check(configuration.files.any { it.canonicalFile == archive.canonicalFile })
+      check(configuration.incoming.resolutionResult.allComponents.none {
+        it.moduleVersion?.group == "com.microsoft.onnxruntime"
+      }) { "Publisher ONNX Runtime must never be packaged in an admitted edition" }
     }
   }
 }
@@ -231,6 +285,9 @@ android {
       }
     }
   }
+  // Preserve exactly the admitted source-built JNI bytes; package verification
+  // rejects any stripping or extra ABI.
+  packaging { jniLibs.keepDebugSymbols += setOf("**/libonnxruntime.so", "**/libonnxruntime4j_jni.so") }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -250,8 +307,13 @@ androidComponents {
 }
 
 dependencies {
-  // Candidate Android runtime, distinct from Python CPU smoke 1.22.1; verify ABI before admission.
-  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+  if (ownedPhotoRuntime != null) {
+    implementation(files(ownedPhotoRuntime))
+  } else {
+    // Preserve existing debug diagnostics; never resolve the publisher AAR
+    // in production or rehearsal. Those editions require owned bytes.
+    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+  }
   implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
   implementation("androidx.camera:camera-camera2:1.5.3")
   implementation("androidx.camera:camera-lifecycle:1.5.3")

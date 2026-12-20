@@ -49,6 +49,12 @@ class PackagedModelsTests(unittest.TestCase):
                         {**self.entries,"lib/armeabi-v7a/libonnxruntime.so":b"extra"}]:
             self.make(self.apk,altered)
             with self.assertRaises(ValueError): self.verify()
+    def test_matching_but_unapproved_extra_abi_in_both_archives_refused(self):
+        name = "armeabi-v7a/libonnxruntime.so"
+        self.make(self.aar,{**{"jni/"+n:v for n,v in self.native.items()}, "jni/"+name:b"extra"})
+        self.make(self.apk,{**self.entries,"lib/"+name:b"extra"})
+        with self.assertRaises(ValueError):
+            self.verify()
     def test_duplicate_zip_entry_refused(self):
         self.make(self.apk,self.entries)
         with warnings.catch_warnings():

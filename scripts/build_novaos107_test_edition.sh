@@ -20,16 +20,18 @@ import json
 from stage_packaged_models import admission_pins
 admission_pins(json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_text()))
 PYADMISSION
+python3 -B scripts/verify_novaos107_owned_runtime.py gate >/dev/null
 [[ -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS:-}" && -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
 [[ -z "${PRIVATE_GALLERY_STORE_FILE:-}" && -z "${PRIVATE_GALLERY_STORE_PASSWORD:-}" && -z "${PRIVATE_GALLERY_KEY_ALIAS:-}" && -z "${PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
 [[ -n "${RUNNER_TEMP:?}" && -n "${ANDROID_HOME:?}" ]]
 input=$(realpath -e "$1")
+[[ -f "$2" && ! -L "$2" ]]
 aar=$(realpath -e "$2")
 [[ ! -e "$3" && ! -L "$3" ]]
 output=$(realpath -m "$3")
 private_root=$(realpath -e "$RUNNER_TEMP")
 [[ "$output" == "$private_root/"* && ! -e "$output" && ! -L "$output" && -d "$(dirname "$output")" ]]
-[[ "$(sha256sum "$aar" | cut -d' ' -f1)" == 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2 ]]
+[[ "$(stat -c %s "$aar")" == 41165668 && "$(sha256sum "$aar" | cut -d' ' -f1)" == 8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e ]]
 [[ -f "$RUNNER_TEMP/novaos100-compose-seed.gradle" ]]
 tmp=$(mktemp -d "$RUNNER_TEMP/nova107-test-edition.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
@@ -37,7 +39,7 @@ bash scripts/prepare_novaos107_test_edition_assets.sh "$input" "$tmp/approved-as
 # Never use the production variant, signing config, credentials, or release task.
 args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       -PnovaosTestEditionJourney=true -PnovaosJourneyVariant=rehearsalEdition
-      "-PnovaPhotoModelApprovedAssets=$tmp/approved-assets" -Pkotlin.incremental=false
+      "-PnovaPhotoModelApprovedAssets=$tmp/approved-assets" "-PnovaPhotoOwnedRuntimeAar=$aar" -Pkotlin.incremental=false
       --no-daemon --console=plain --max-workers=2
       -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process)
 # Refuse stale artifacts rather than silently reuse an unrelated APK.
