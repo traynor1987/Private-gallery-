@@ -86,6 +86,7 @@ internal fun NovaCompanion(
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
     panelMaxHeight: Dp = 440.dp,
 ) {
+    if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     var expanded by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
     fun collapse() { expanded = false; unavailable = false }
@@ -197,6 +198,7 @@ internal fun NovaCompanion(
 
 @Composable
 internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange: (Boolean) -> Unit) {
+    if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)

@@ -8,7 +8,20 @@
   <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_MMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_CELL_BROADCASTS" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
   <application>
+    <activity android:name=".launcher.NativeSmsEntryActivity" tools:node="remove" />
+    <service android:name=".core.messaging.NativeSmsQuickReplyService" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeSmsDeliveryReceiver" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeMmsNoticeReceiver" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeMessagingRoleChangeReceiver" tools:node="remove" />
+    <provider android:name=".core.messaging.NativeMmsPduProvider" tools:node="remove" />
     <activity android:name=".LauncherActivity" tools:node="remove" />
     <activity android:name=".novaos2.NovaShareTargetActivity" tools:node="remove" />
     <activity android:name=".core.browser.hidden.HiddenVpnBrowserActivity" tools:node="remove" />

@@ -14,11 +14,13 @@ DEVICE_FILTERS = {
     "android.net.VpnService",
     "android.provider.Telephony.SMS_DELIVER",
     "android.provider.Telephony.WAP_PUSH_DELIVER",
+    "android.intent.action.RESPOND_VIA_MESSAGE",
 }
 BLOCKED_PERMISSIONS = {
     "INTERNET", "RECEIVE_BOOT_COMPLETED", "SET_WALLPAPER", "SYSTEM_ALERT_WINDOW",
     "PACKAGE_USAGE_STATS", "ACCESS_NOTIFICATION_POLICY", "POST_NOTIFICATIONS",
-    "REQUEST_INSTALL_PACKAGES", "SEND_SMS", "RECEIVE_SMS", "READ_SMS",
+    "REQUEST_INSTALL_PACKAGES", "SEND_SMS", "RECEIVE_SMS", "READ_SMS", "RECEIVE_MMS",
+    "RECEIVE_WAP_PUSH", "READ_CELL_BROADCASTS", "READ_PHONE_STATE",
 }
 
 
@@ -40,6 +42,12 @@ def check(path):
     assert not services & {"HiddenTorIsolationService", "SanctuaryGuardianService", "NativeSmsQuickReplyService",
                            "GuardianNotificationListener", "GuardianPhoneScreeningService", "GuardianCloudJob",
                            "SanctuaryAccessibilityService", "CompanionOutsideService"}
+    prohibited = {"NativeSmsEntryActivity", "NativeSmsDeliveryReceiver", "NativeMmsNoticeReceiver",
+                  "NativeMessagingRoleChangeReceiver", "NativeMmsPduProvider", "NovaReminderReceiver",
+                  "GuardianReviewLaterReceiver", "SanctuaryBootReceiver", "SanctuaryDndCleanupReceiver",
+                  "BackupDueJob"}
+    components = {c.get(ANDROID + "name", "").split(".")[-1] for c in app}
+    assert not components & prohibited, components & prohibited
     names = {element.get(ANDROID + "name") for element in app.findall(".//intent-filter/*")}
     assert not names & DEVICE_FILTERS, names & DEVICE_FILTERS
     for provider in app.findall("provider"):

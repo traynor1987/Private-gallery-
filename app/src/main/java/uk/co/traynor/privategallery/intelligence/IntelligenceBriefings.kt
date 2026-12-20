@@ -47,6 +47,10 @@ internal object IntelligenceBriefings {
 
     /** The alarm refreshes an in-app card. No push, alert, history access or model call. */
     fun refresh(context: Context) = synchronized(lock) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) {
+            changed.value++
+            return@synchronized
+        }
         val now = ZonedDateTime.now()
         val next = intelligenceBriefingWindows(now, read(context)).minOfOrNull { (_, at) ->
             if (at > now) at else at.plusDays(1)

@@ -84,7 +84,7 @@ internal object GuardianCapture {
         GuardianWhatsUpPause.revoke()
     }
 
-    fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
+    fun isEnabled(context: Context) = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && prefs(context).getBoolean("enabled", false)
 
     internal fun messengerCaptureEnabled(context: Context) =
         isEnabled(context) && prefs(context).getBoolean(MESSENGER_CAPTURE, false)
@@ -102,6 +102,7 @@ internal object GuardianCapture {
     internal fun includesMain(context: Context) = prefs(context).getBoolean("include_main_whatsapp", false)
 
     fun setEnabled(context: Context, enabled: Boolean, includeMain: Boolean = false) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
@@ -190,6 +191,7 @@ internal object GuardianCapture {
 
     fun record(context: Context, event: GuardianCaptureEvent, monitored: GuardianConversationKey, trace: Long? = null,
         onDurable: ((GuardianDurableNotification) -> Unit)? = null) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         val app = context.applicationContext
         val expected = generation.get()
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP

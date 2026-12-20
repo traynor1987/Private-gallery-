@@ -37,6 +37,17 @@ class IdentityTests(unittest.TestCase):
         for service in ["CompanionOutsideService","GuardianNotificationListener","SanctuaryGuardianService"]:
             root=fixture();ET.SubElement(root.find("application"),"service",{ANDROID+"name":service})
             with self.assertRaises(AssertionError): self.check(root)
+    def test_background_and_sms_components_refused_even_if_disabled(self):
+        for tag,name in [("receiver","NovaReminderReceiver"),("receiver","NativeSmsDeliveryReceiver"),
+                         ("receiver","NativeMmsNoticeReceiver"),("provider","NativeMmsPduProvider"),
+                         ("activity","NativeSmsEntryActivity"),("service","BackupDueJob")]:
+            root=fixture()
+            ET.SubElement(root.find("application"),tag,{ANDROID+"name":name,ANDROID+"enabled":"false"})
+            with self.assertRaises(AssertionError): self.check(root)
+        for permission in ["RECEIVE_MMS","RECEIVE_WAP_PUSH","READ_CELL_BROADCASTS","READ_PHONE_STATE"]:
+            root=fixture()
+            ET.SubElement(root,"uses-permission",{ANDROID+"name":"android.permission."+permission})
+            with self.assertRaises(AssertionError): self.check(root)
     def test_overlay_network_or_home_refused(self):
         for name in ["android.permission.SYSTEM_ALERT_WINDOW","android.permission.INTERNET","android.permission.POST_NOTIFICATIONS"]:
             root=fixture();ET.SubElement(root,"uses-permission",{ANDROID+"name":name})

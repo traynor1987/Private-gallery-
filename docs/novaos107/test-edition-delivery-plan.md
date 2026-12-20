@@ -39,3 +39,6 @@ assets.
    are intentionally disabled in Test Edition and must be accepted separately
    on an authorised device configuration. Test Edition keys may differ from the
    previous Test Edition; export old test data before uninstall if needed.
+
+### Owner isolation update (20 December 2026)
+Test Edition is a backup/restore workspace, not a second live NovaOS. Floating Home/outside Companion, notification capture, default Home/SMS roles, automatic Guardian Sanctuary and background reminder/briefing delivery are disabled by effective component/permission exclusion and runtime gates. Production preferences and backup formats remain unchanged; restoring opt-ins does not grant device authority in the Test Edition. Run the exact merged-manifest verifier and TestEditionIsolation107Test (both encrypted spaces, replacement key, retained settings and runtime refusal) alongside the existing first-launch journey after model admission. No package or distribution gate is waived.

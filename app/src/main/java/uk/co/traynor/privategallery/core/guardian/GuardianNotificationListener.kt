@@ -1011,7 +1011,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         private var probeFriendsSerial: Long? = null
         private val timeout = Runnable { stopProbe() }
 
-        fun hasAccess(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
+        fun hasAccess(context: Context): Boolean = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && context.getSystemService(NotificationManager::class.java)
             ?.isNotificationListenerAccessGranted(ComponentName(context, GuardianNotificationListener::class.java)) == true
 
         /** A transient listener disconnect must not silently carry automatic consent into a new binding. */

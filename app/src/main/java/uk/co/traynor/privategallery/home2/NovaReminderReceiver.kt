@@ -43,7 +43,8 @@ internal object NovaReminders {
     private const val PERSISTENT_NOTIFICATION_ID = 81002
 
     fun canNotify(context: Context): Boolean =
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
+        !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
             context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     fun syncTasks(space: SpaceContext, tasks: List<NovaTask>) = update(space, NovaCoreApp.TASKS,
@@ -73,6 +74,7 @@ internal object NovaReminders {
         }
 
     fun dispatch(context: Context, shouldNotify: Boolean) = synchronized(lock) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return@synchronized
         val records = read(context)
         val now = Instant.now()
         val zone = ZoneId.systemDefault()
@@ -272,6 +274,7 @@ internal object NovaReminders {
 
 class NovaReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         if (intent.action !in setOf(NovaReminders.ALARM, IntelligenceBriefings.ALARM,
                 Intent.ACTION_BOOT_COMPLETED,
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) return

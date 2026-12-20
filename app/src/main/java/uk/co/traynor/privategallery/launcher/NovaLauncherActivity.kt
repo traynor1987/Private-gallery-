@@ -971,6 +971,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun openAndroidHomeSettings() {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         if (!SanctuaryLauncherPolicy.openHomeSettings(this)) {
             message("Open Settings from Android Quick Settings, then Apps and Default apps to change your Home app.")
         }

@@ -223,7 +223,7 @@ private fun LauncherRuntime(
         guardianContext.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE)
     }
     var companionEnabled by remember(companionPreferences) {
-        mutableStateOf(runCatching { companionPreferences.getBoolean("enabled", false) }.getOrDefault(false))
+        mutableStateOf(!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && runCatching { companionPreferences.getBoolean("enabled", false) }.getOrDefault(false))
     }
     var companionPagerGate by remember(homeGeneration) { mutableStateOf<(() -> Boolean)?>(null) }
     var companionResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -589,7 +589,7 @@ private fun LauncherRuntime(
                 novaSystems?.foregroundAllowed() == true
         }.getOrDefault(false)
         fun companionState() = CompanionPolicy.State(
-            companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
             companionUnlocked(),
             runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
             surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
@@ -897,10 +897,10 @@ private fun LauncherRuntime(
                                 if (!selected) retireLens()
                             }
                         },
-                        companionEnabled = companionEnabled.takeIf { intelligence != null && novaSystems != null },
+                        companionEnabled = companionEnabled.takeIf { !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && intelligence != null && novaSystems != null },
                         companionAvailable = !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed(),
                         onCompanionEnabled = { enabled ->
-                            if (!launcherProtected && sanctuaryStatus == null && companionForegroundAllowed() &&
+                            if (!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed() &&
                                 runCatching { companionPreferences.edit().putBoolean("enabled", enabled).commit() }.getOrDefault(false)) {
                                 companionEnabled = enabled
                             }
