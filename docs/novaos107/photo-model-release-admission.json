@@ -348,6 +348,24 @@
         "source_elements": 5597762,
         "matched_elements": 5597762,
         "scope": "Exact source byte digest, exact value/reshape/transpose/reconstructed quantization mapping only; no full graph equivalence or training-data rights review"
+      },
+      "experimental_source_reconstruction": {
+        "run_id": "50626669689",
+        "artifact_id": 17366023876,
+        "artifact_sha256": "d55525d58cb0495ab02bd75dc230b15a33df32c324596fa68e6592a5e2e8dfbd",
+        "wrapper": "847b34598b5c1cfa2a67421b4827831c437706d9",
+        "matched_tensors": 152,
+        "matched_elements": 5597762,
+        "repeat_fp32_sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367",
+        "repeat_fp32_bytes": 22472582,
+        "repeat_int8_sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+        "repeat_int8_bytes": 6637319,
+        "fp32_source_max_abs_logit_error": 7.153e-7,
+        "int8_community_max_abs_softmax_error": 0.001969,
+        "synthetic_inputs": 3,
+        "all_same_sfw_class": true,
+        "conv_integer": false,
+        "scope": "Same-run reproducible private safe-source export; exact source state load and synthetic three-input CPU comparison only. Not independent rebuild, Android qualification, broader sensitivity accuracy, training rights or distribution clearance."
       }
     },
     "timm": {
