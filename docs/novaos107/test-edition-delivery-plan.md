@@ -51,3 +51,12 @@ After genuine model approval and established independent Test Edition signing, r
 python3 scripts/run_novaos107_test_edition.py "$SIGNED_TEST_APK" "$MATCHING_TEST_INSTRUMENTATION" "$EXACT_ORT_AAR" "$NEW_EVIDENCE_DIR"
 ```
 This fails closed on pending admission, verifies APK and instrumentation alignment, same separate single signer (rejects the production certificate), effective installer/target identity and packaged photo assets before any emulator action. It requires the isolated GitHub-hosted API 37 emulator, refuses if the production package is installed, runs the original first-launch and backup journey and both new exact isolation/dual-space methods on fresh disposable installs, rejects skipped or duplicate results, verifies unchanged APK bytes and retains a separate receipt. Four synthetic host contracts passed; actual signed variant installation remains pending. No production route exists in this driver.
+
+### Preparation-only Test Edition builder
+After real admission, the isolated exact-source CI workflow can invoke:
+```sh
+bash scripts/build_novaos107_test_edition.sh "$LOCAL_APPROVED_INPUTS" "$EXACT_ORT_AAR" "$NEW_PRIVATE_OUTPUT"
+```
+It fails before reading inputs or creating keys when admission is pending. It assembles only rehearsalEdition and its instrumentation, enforces the existing restricted lint gate, uses a disposable independent test key, checks the exact app/target identity, matching non-production signer, alignment and packaged model/native bytes; no signing key is retained in the private output. The private output **must not be delivered** until the exact signed journey above succeeds; the script does not publish or run production tasks. Shell syntax and pending-admission refusal verified locally; positive real assembly remains gated.
+
+V21 (run 50620515074 job 156196873965, source 1d1163ac4520926e5ddaa96af46242850a7a40d1) passed actual restricted restoration instrumentation compilation and effective manifest. Artifact 17363604911 independently downloaded/rehashed to 52bd90a75897d5d46e5b893a4a4bd46796eef23f477f0d3e4886277f2f35623b; all nine host tests passed. No APK assembly/signing or installed restoration execution occurred.
