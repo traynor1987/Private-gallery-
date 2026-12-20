@@ -1,0 +1,62 @@
+name: NovaOS 107 sensitive classifier source lineage evidence
+on:
+  push:
+    branches: [diagnostic/novaos107-sensitive-lineage-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-sensitive-lineage-once
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-sensitive-lineage-once' &&
+          github.run_attempt == '1' && github.event.before == '2a392591f83092e4378d4779bbc3bf8e09ba468b' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact metadata-only wrapper guard
+        id: guard
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '2a392591f83092e4378d4779bbc3bf8e09ba468b'
+          test "$(git rev-parse HEAD^^{tree})" = '0716a3cc83e26d3ec503f7c5a2c26b08a088d56a'
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/scripts/novaos107_sensitive_lineage.py' '.github/workflows/novaos107-sensitive-lineage.yml' | sort)"
+          test -z "$(git status --porcelain)"
+          python3 -c 'import json; assert json.load(open("docs/novaos107/photo-model-release-admission.json"))["status"] == "pending"'
+          mkdir -p evidence
+          printf 'source=%s\nwrapper=%s\nrun=%s\nrelease_admitted=false\n' '2a392591f83092e4378d4779bbc3bf8e09ba468b' "$GITHUB_SHA" "$GITHUB_RUN_ID" > evidence/provenance.txt
+      - name: Install pinned diagnostic parsers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sensitive-venv"
+          "$RUNNER_TEMP/sensitive-venv/bin/pip" install --only-binary=:all: numpy==2.2.6 onnx==1.18.0 safetensors==0.5.3
+          "$RUNNER_TEMP/sensitive-venv/bin/pip" freeze > evidence/python-versions.txt
+      - name: Verify pinned safe weights and graph, compare metadata only
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/sensitive-lineage"
+          cd "$RUNNER_TEMP/sensitive-lineage"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 22404720 'https://huggingface.co/Marqo/nsfw-image-detection-384/resolve/0c26ec22111b83f106d72a55f611ec35962bcb65/model.safetensors' -o source.safetensors
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 6661897 'https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx/resolve/8a2d1b7d93d38688c6f9a38767c16acd7de4280b/nsfw_vit_tiny_384_int8.onnx' -o sensitive.onnx
+          "$RUNNER_TEMP/sensitive-venv/bin/python" "$GITHUB_WORKSPACE/.github/scripts/novaos107_sensitive_lineage.py" source.safetensors sensitive.onnx > "$GITHUB_WORKSPACE/evidence/tensor-map.json"
+      - name: Retain metadata only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-sensitive-lineage-metadata
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Discard downloaded model bytes
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/sensitive-lineage"
