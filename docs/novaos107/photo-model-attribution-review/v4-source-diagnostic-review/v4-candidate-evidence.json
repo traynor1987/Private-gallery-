@@ -1,0 +1,397 @@
+{
+  "admission": "pending",
+  "approval": null,
+  "archive_extraction_counts": {
+    "jni.why-extract.tsv": {},
+    "ort.why-extract.tsv": {
+      "libXNNPACK.a": 51,
+      "libabsl_base.a": 5,
+      "libabsl_city.a": 1,
+      "libabsl_examine_stack.a": 1,
+      "libabsl_hash.a": 1,
+      "libabsl_int128.a": 1,
+      "libabsl_kernel_timeout_internal.a": 1,
+      "libabsl_log_globals.a": 1,
+      "libabsl_log_internal_format.a": 1,
+      "libabsl_log_internal_globals.a": 1,
+      "libabsl_log_internal_log_sink_set.a": 1,
+      "libabsl_log_internal_message.a": 1,
+      "libabsl_log_internal_proto.a": 1,
+      "libabsl_log_sink.a": 1,
+      "libabsl_low_level_hash.a": 1,
+      "libabsl_malloc_internal.a": 1,
+      "libabsl_raw_hash_set.a": 1,
+      "libabsl_raw_logging_internal.a": 1,
+      "libabsl_spinlock_wait.a": 1,
+      "libabsl_stacktrace.a": 1,
+      "libabsl_str_format_internal.a": 6,
+      "libabsl_strerror.a": 1,
+      "libabsl_strings.a": 7,
+      "libabsl_symbolize.a": 1,
+      "libabsl_synchronization.a": 5,
+      "libabsl_throw_delegate.a": 1,
+      "libabsl_time.a": 3,
+      "libabsl_time_zone.a": 8,
+      "libc++_static.a": 27,
+      "libc++abi.a": 16,
+      "libclang_rt.builtins-x86_64-android.a": 15,
+      "libcpuinfo.a": 20,
+      "libmicrokernels-prod.a": 364,
+      "libonnx.a": 44,
+      "libonnx_proto.a": 2,
+      "libonnxruntime_common.a": 18,
+      "libonnxruntime_flatbuffers.a": 1,
+      "libonnxruntime_framework.a": 65,
+      "libonnxruntime_graph.a": 24,
+      "libonnxruntime_lora.a": 1,
+      "libonnxruntime_mlas.a": 81,
+      "libonnxruntime_optimizer.a": 85,
+      "libonnxruntime_providers.a": 214,
+      "libonnxruntime_providers_nnapi.a": 42,
+      "libonnxruntime_providers_xnnpack.a": 14,
+      "libonnxruntime_session.a": 25,
+      "libonnxruntime_util.a": 2,
+      "libprotobuf-lite.a": 24,
+      "libprotobuf.a": 15,
+      "libpthreadpool.a": 4,
+      "libre2.a": 17,
+      "libunwind.a": 4
+    }
+  },
+  "artifact_id": 17365803278,
+  "artifact_zip_sha256": "63ae18672f577cf653ba3b5b341883dadc341e522ae5df9331a1eb68866b4b03",
+  "candidate_notice_hashes_verified": 20,
+  "component_evidence_hashes_verified": 88,
+  "exact_ndk_notice_captured": false,
+  "publisher_binary_comparison": {
+    "libonnxruntime.so": {
+      "exact": false,
+      "local_unstripped_sha256": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+      "publisher_aar_sha256": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9"
+    },
+    "libonnxruntime4j_jni.so": {
+      "exact": false,
+      "local_unstripped_sha256": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708",
+      "publisher_aar_sha256": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
+    }
+  },
+  "resolved_target_inventory": {
+    "abseil": {
+      "copyright_sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/abseil/abseil-cpp@20240722.0"
+      ],
+      "spdx_declared": "Apache-2.0",
+      "spdx_sha256": "265895727cf9147a2fe471308cfb3e10299a94cad8d36608e95a09ed0d450931",
+      "version": "20240722.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "boost-cmake": {
+      "copyright_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [
+        "optional-lite-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/boostorg/boost@${boost_boost_ref}",
+        "git+https://github.com/boostorg/cmake@${boost_cmake_ref}"
+      ],
+      "spdx_declared": "BSL-1.0",
+      "spdx_sha256": "65539705e4e045180663997d6a5325e6cd77521d71ce34908bab2973b3d77e89",
+      "version": "1.86.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "boost-config": {
+      "copyright_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [
+        "optional-lite-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/boostorg/config@boost-1.86.0"
+      ],
+      "spdx_declared": "BSL-1.0",
+      "spdx_sha256": "8fc0a1e283fec8e82ff7cec209e826547718605c4eb4b2bf4d731183d2a4b119",
+      "version": "1.86.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "boost-headers": {
+      "copyright_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [
+        "optional-lite-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/boostorg/headers@boost-1.86.0"
+      ],
+      "spdx_declared": "BSL-1.0",
+      "spdx_sha256": "895538710268c49d514dc96986a7583eaaae2be4bbdce0c163c0d053935af024",
+      "version": "1.86.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "boost-mp11": {
+      "copyright_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [
+        "optional-lite-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/boostorg/mp11@boost-1.86.0"
+      ],
+      "spdx_declared": "BSL-1.0",
+      "spdx_sha256": "f7be97ed93c3b28973c516a401c1799347239ed6a502db1cf2643fc5dd19a741",
+      "version": "1.86.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "boost-uninstall": {
+      "copyright_sha256": null,
+      "source_locations": [],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "6849067c6a56dea8099357129f88195b9b9355a0ce356d9abede2ea34622b171",
+      "version": "1.86.0"
+    },
+    "cpuinfo": {
+      "copyright_sha256": "8e7e60636c3aa0cb03571a1a841ce5697f9551ff92b3c426c2561613d15ade70",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/pytorch/cpuinfo@8a1772a0c5c447df2d18edf33ec4603a8c9c04a6"
+      ],
+      "spdx_declared": "BSD-2-Clause",
+      "spdx_sha256": "9e53639e7945c84aa686858dcdc18827baa3699ba7619219c685f3d2be373de4",
+      "version": "2024-12-09#3",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "cxxopts": {
+      "copyright_sha256": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [
+        "cxxopts-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/jarro2783/cxxopts@v3.2.1"
+      ],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "646d1aa06258ac89e11b7b90c92c81d7a8a4932cf3f7a2aca4d60d263a8fe545",
+      "version": "3.2.1",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "date": {
+      "copyright_sha256": "c90f6c00fb961170560299cbda28ca2d45804913aa8b2a9f36dbb8e0028d6930",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/HowardHinnant/date@v3.0.3"
+      ],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "c4e1014f269f7c55c926362b67608e0bcd7d922d96e91cbf5f466a0700364ac1",
+      "version": "3.0.3",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "dlpack": {
+      "copyright_sha256": "3e8f6bc39276a586d60c8c5aaece2ff989262181cf2b3d2a128db58f97a9300c",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/dmlc/dlpack@v1.0"
+      ],
+      "spdx_declared": "Apache-2.0",
+      "spdx_sha256": "f83877fb69f2cf7cb1b3377b129c2f475faf369983a73b6feabbe59e48963730",
+      "version": "1.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "eigen3": {
+      "copyright_sha256": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [
+        "Eigen-COPYING.README.txt"
+      ],
+      "source_locations": [
+        "git+https://gitlab.com/libeigen/eigen@1d8b82b0740839c0de7f1242a3585e3390ff5f33"
+      ],
+      "spdx_declared": "MPL-2.0",
+      "spdx_sha256": "2de98f41e74e36e7ea3997a65468c16057b7ee82d86cc7ab6d970e81ec6c86ee",
+      "version": "3.4.0#5",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "flatbuffers": {
+      "copyright_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/google/flatbuffers@v23.5.26"
+      ],
+      "spdx_declared": "Apache-2.0",
+      "spdx_sha256": "ffc6b3647558d84adb2bff4adbd0ddf2f2f1a2127709ff15522ea73502697136",
+      "version": "23.5.26",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "fxdiv": {
+      "copyright_sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [
+        "fxdiv-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/Maratyszcza/fxdiv@63058eff77e11aa15bf531df5dd34395ec3017c8"
+      ],
+      "spdx_declared": "NOASSERTION",
+      "spdx_sha256": "5dc5c2025f08e2a6f09e25b450074950a23681fce79bf3e559d521a10acbf683",
+      "version": "2021-02-21#2",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "gtest": {
+      "copyright_sha256": "9702de7e4117a8e2b20dafab11ffda58c198aede066406496bef670d40a22138",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/google/googletest@v1.16.0"
+      ],
+      "spdx_declared": "BSD-3-Clause",
+      "spdx_sha256": "8b5dd509ecb89aecbc6dc2dc8d6fd6446c192d23bd67bbe41955f19db7dcc859",
+      "version": "1.16.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "ms-gsl": {
+      "copyright_sha256": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [
+        "ms-gsl-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/Microsoft/GSL@v4.1.0"
+      ],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "9181953b3fb0fb5154d1c8c997e9d16916a74334c361310d19bc0a6ac7f51e18",
+      "version": "4.1.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "nlohmann-json": {
+      "copyright_sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/nlohmann/json@v3.11.3"
+      ],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "93318d9ebc93854ca518d93e589a050ae1be224455be3a615f08c0deaeab96f2",
+      "version": "3.11.3#1",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "onnx": {
+      "copyright_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/onnx/onnx@v1.17.0"
+      ],
+      "spdx_declared": "Apache-2.0",
+      "spdx_sha256": "6101ed858686e476aa155706e2d254c67e207c7c8a87d1ddc523f263ead7b19b",
+      "version": "1.17.0#1",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "optional-lite": {
+      "copyright_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [
+        "optional-lite-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/martinmoene/optional-lite@v3.6.0"
+      ],
+      "spdx_declared": "NOASSERTION",
+      "spdx_sha256": "15eadcb89437432ccae6990f736d7f92829e7e40bc7cd3932108f3240982e473",
+      "version": "3.6.0",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "protobuf": {
+      "copyright_sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/protocolbuffers/protobuf@v3.21.12"
+      ],
+      "spdx_declared": "BSD-3-Clause",
+      "spdx_sha256": "1f7b1831d7e1e1eb08e5d6c243925e19b089f3bb8d9bd62553952c113e6abfcf",
+      "version": "3.21.12#4",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "pthreadpool": {
+      "copyright_sha256": null,
+      "source_locations": [
+        "git+https://github.com/google/pthreadpool@4e80ca24521aa0fb3a746f9ea9c3eaa20e9afbb0"
+      ],
+      "spdx_declared": "NOASSERTION",
+      "spdx_sha256": "180e78b29cbcfd236308eb32d1ce3c1a24631330cf6a004ba4fffec252825a55",
+      "version": "2024-12-17"
+    },
+    "pybind11": {
+      "copyright_sha256": "83965b843b98f670d3a85bd041ed4b372c8ec50d7b4a5995a83ac697ba675dcb",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/pybind/pybind11@v2.13.6"
+      ],
+      "spdx_declared": "BSD-3-Clause",
+      "spdx_sha256": "8d7bc2ebc3498e022cad9d8b0f20d17f9ee601006467e4c7925e8ce098e369a4",
+      "version": "2.13.6",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "re2": {
+      "copyright_sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/google/re2@2024-07-02"
+      ],
+      "spdx_declared": "BSD-3-Clause",
+      "spdx_sha256": "7af7115b70363c4c2150af1966b5585bbc9a07910cb12909f9e89aea01291657",
+      "version": "2024-07-02",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "safeint": {
+      "copyright_sha256": "a46919cc8f01eb73f6e4b84af0d41b46b2a33b87c74e864279ef585079f82da4",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/dcleblanc/SafeInt@3.0.28"
+      ],
+      "spdx_declared": "NOASSERTION",
+      "spdx_sha256": "a7710deb83d48e51ccff18fb9411eb99df56632bb3ca78e97eee548d3b548a58",
+      "version": "3.0.28",
+      "whitespace_comment_only_omnibus_match": true
+    },
+    "utf8-range": {
+      "copyright_sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+      "literal_omnibus_match": false,
+      "normalized_candidate_notice_matches": [
+        "utf8-range-LICENSE.txt"
+      ],
+      "source_locations": [
+        "git+https://github.com/protocolbuffers/protobuf@v5.29.3"
+      ],
+      "spdx_declared": "MIT",
+      "spdx_sha256": "e469c83cede1f8341e3a4d1c1d79e6719520681acb908d7c9ca88ef635f82d79",
+      "version": "5.29.3",
+      "whitespace_comment_only_omnibus_match": false
+    },
+    "xnnpack": {
+      "copyright_sha256": "63f519e15726f4c4f830bd958f694c84fecb4e0a4cacc527d2696bb71ef95ada",
+      "literal_omnibus_match": true,
+      "normalized_candidate_notice_matches": [],
+      "source_locations": [
+        "git+https://github.com/google/XNNPACK@953dcb96cc1b21b4b966952f8ee67a9e1f0d3e71"
+      ],
+      "spdx_declared": "BSD-3-Clause",
+      "spdx_sha256": "1592db392f188f27b744fddf33b4fb6c0cc5e299b531003a8cd96525e757d4fb",
+      "version": "2025-01-23",
+      "whitespace_comment_only_omnibus_match": true
+    }
+  },
+  "run_id": 50622202439,
+  "schema": 1,
+  "scope": "diagnostic x86_64 source-build only; not publisher binary attestation, license approval, production input or distribution admission",
+  "toolchain_version_observation": "NDK 28.0.13004108 clang Android 12896553 based on r530567c, LLVM commit 97a699bf4812a18fb657c2779f5296a4ab2694d2 per tool-versions.txt"
+}
