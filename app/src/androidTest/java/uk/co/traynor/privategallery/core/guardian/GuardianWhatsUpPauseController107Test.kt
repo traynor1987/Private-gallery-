@@ -157,6 +157,37 @@ class GuardianWhatsUpPauseController107Test {
         }
     }
 
+    @Test fun automaticSanctuaryRequiresExactPresetAndSevereRow() = withFixture {
+        val store = SanctuaryStore.get(context)
+        val preset = store.preset(SanctuaryMode.SELF_CARE)
+        val settings = GuardianAdaptiveSettings.read(context)
+        assertFalse(pause.armSanctuaryReviewed(context, settings, preset.copy(minutes = preset.minutes + 1)) { true })
+        assertFalse(pause.armSanctuaryReviewed(context, settings, preset) { false })
+        assertTrue(pause.armSanctuaryReviewed(context, settings, preset) { true })
+        val armed = checkNotNull(pause.current(context))
+        assertTrue(armed.automaticSanctuary)
+        val row = assessed(armed.profile)
+        assertFalse(pause.activate(context, row.copy(captureAccount = "FRIENDS_WHATSAPP")) { true })
+        assertFalse(pause.activate(context, row.copy(partialCapture = true)) { true })
+        assertNull(store.current.value)
+        try {
+            assertTrue(pause.activate(context, row) { true })
+            val session = checkNotNull(store.current.value)
+            assertEquals(SanctuaryMode.SELF_CARE, session.mode)
+            assertEquals(preset.androidApps, session.androidApps)
+            assertEquals(preset.novaApps, session.novaApps)
+            assertFalse(session.enableDnd)
+            assertFalse(session.enableGuardian)
+            assertFalse(session.offerPinning)
+            assertFalse(session.allowWhatsApp)
+            assertTrue(session.expiresAt - session.startedAt <= 15 * 60_000L)
+            assertNull(pause.current(context))
+            assertFalse(pause.activate(context, row) { true })
+        } finally {
+            store.current.value?.let { store.end(SanctuaryStore.END_PHRASE, it.id) }
+        }
+    }
+
     private fun assessed(profile: Long): GuardianInboxRow {
         val now = System.currentTimeMillis()
         return GuardianInboxRow("a".repeat(64), now, GuardianInboxSection.COOLING, 60_000L,

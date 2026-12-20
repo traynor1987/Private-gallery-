@@ -47,6 +47,7 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
             },
             revoke = { if (snapshot != null) GuardianWhatsUpPause.revokeReviewed(context, snapshot, canReview) },
             remainingMillis = snapshot?.let { remainingMillis })
+        if(snapshot==null&&showArm&&settings.enabled) GuardianAutomaticSanctuaryConsent(canReview,settings)
     }
 }
 
@@ -63,6 +64,7 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (snapshot != null) {
             Text(if (snapshot.active) "Verified Main WhatsApp rows paused in What’s Up"
+                else if(snapshot.automaticSanctuary)"One automatic Self Care Sanctuary armed for up to 4 hours"
                 else "One automatic What’s Up pause armed for up to 4 hours",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("guardian-whats-up-pause-status"))
@@ -126,3 +128,37 @@ internal fun GuardianWhatsUpPauseConsent(snapshot: GuardianWhatsUpPause.Snapshot
 }
 
 
+
+/** Separate full-launcher scope; never silently upgrades a Main-only grant. */
+@Composable private fun GuardianAutomaticSanctuaryConsent(canReview:()->Boolean,
+    settings:uk.co.traynor.privategallery.core.guardian.GuardianAdaptiveSettings){
+    val context=LocalContext.current
+    val store=remember(context){uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)}
+    var reviewed by remember(settings){mutableStateOf<uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset?>(null)}
+    var failed by remember{mutableStateOf(false)}
+    val enabled=canReview()&&GuardianWhatsUpPause.canArm(context)
+    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        if(reviewed==null){
+            TextButton(enabled=enabled,onClick={if(canReview()&&GuardianWhatsUpPause.canArm(context)){
+                reviewed=store.preset(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.SELF_CARE);failed=false
+            }}){Text("Arm automatic Self Care Sanctuary")}
+        }else{
+            val preset=checkNotNull(reviewed)
+            Text("On a severe new verified Main WhatsApp assessment only, start one real Self Care Sanctuary for up to ${settings.maximumMinutes.coerceAtMost(60)} minutes. This is broader than the Main-only pause. Nova Launcher restrictions and normal Sanctuary exit protection apply. No device-wide DND, app-monitor overlay or screen pinning is started.",
+                style=MaterialTheme.typography.bodySmall)
+            Text("Preset Android apps: "+preset.androidApps.sorted().joinToString().ifEmpty{"None"}+"; Nova apps: "+preset.novaApps.sorted().joinToString().ifEmpty{"None"}+
+                "; blocked Nova apps: "+preset.blockedNovaApps.sorted().joinToString().ifEmpty{"None"}+
+                "; external apps "+(if(preset.allowExternalApps)"allowed subject to Sanctuary rules" else "not allowed"),
+                style=MaterialTheme.typography.bodySmall)
+            Text("Main WhatsApp is restricted. The existing Sanctuary Phone and approved Friends rules stay in force. Permission expires after four hours or cancellation; no automatic extension.",style=MaterialTheme.typography.bodySmall)
+            Row{
+                TextButton(onClick={reviewed=null}){Text("Cancel")}
+                TextButton(enabled=enabled,onClick={
+                    failed=!GuardianWhatsUpPause.armSanctuaryReviewed(context,settings,preset,canReview)
+                    reviewed=null
+                }){Text("Confirm automatic Sanctuary")}
+            }
+        }
+        if(failed)Text("Permission or preset changed. Review again.",color=MaterialTheme.colorScheme.error)
+    }
+}
