@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "decision": "pending_not_approved_template",
+  "approved_by": "REPLACE_ONLY_AFTER_EXPLICIT_OWNER_APPROVAL",
+  "scope": "private-owner-only-test-edition-artifact",
+  "package": "uk.co.traynor.privategallery.testedition",
+  "version_code": 107,
+  "model_admission_sha256": "REPLACE_WITH_GENUINELY_APPROVED_CANONICAL_MANIFEST_SHA256",
+  "candidate_source_commit": "REPLACE_WITH_REVIEWED_CANDIDATE_SOURCE_FROM_ADMISSION_RECEIPT",
+  "reviewer": "REPLACE_WITH_INDEPENDENT_REVIEWER",
+  "review_receipt": "REPLACE_WITH_GENUINE_PRIVATE_RETENTION_REVIEW_RECEIPT"
+}
