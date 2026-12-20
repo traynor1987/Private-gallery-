@@ -1,0 +1,43 @@
+# Build 107 private recipient handoff preparation — inactive
+
+Status: **preparation only** (2026-12-20). In response to the owner's request to select the best practical route, choose a separate durable access-controlled corresponding-source package and a separate controlled owner qualification transfer after independent licensing review. This is a planning choice, not authorization to create storage, transfer files, distribute model/native bytes, sign an APK, activate a workflow, approve redistribution, change release admission, or publish. No handoff or device acceptance has occurred.
+
+**Repository boundary:** the owner requires `traynor1987/Private-gallery-` to stay PUBLIC for public CI. Keep this existing repository, its visibility, its existing refs, Build 106, updater and public CI unchanged. Private delivery applies to the eventual source/qualification package storage and access only, not the existing repository. Do not put any binary, source package, signed installer, credentials, private destination URL or owner device data in this public review branch, public Git history, public CI artifacts or a public release. A private access-controlled durable destination has not been verified or authorized. Its provision and recipient-access verification are an explicit blocker, not a reason to bypass the private retention guard. Do not create another repository or change any visibility here.
+
+## Evidence and immutability
+
+- Review baseline: `eac445c0684b8e2ebb11662daaa7f6429981bd5f` and its `decision-and-handoff.md`.
+- Recipient preflight run 50645387743, exact wrapper `a50528b1706a5d47aa16f32a10a8cc6b923c7b33`, metadata artifact 17374176087 SHA-256 `bb512fe2741a08c836663f3bf4c938f84407eb33e4d1f7e594daa57785fcc876`. The two 12-fixture host checks passed; 20 existing + 11 supplemental review notice texts verified; no archive or binary retained. These 31 checked texts are not an activated packaging allowlist.
+- Exact upstream Eigen archive revision `1d8b82b0740839c0de7f1242a3585e3390ff5f33`, 2,894,190 bytes, SHA-256 `c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f`, SHA-512 `26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d`. Official locator: https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.tar.gz. Verified 2030 archive members, 1891 regular files, no links and five exact COPYING texts; no redistribution disposition asserted.
+- Owned runtime diagnostic V7 run 50644041509 at wrapper `458915fe8ff651ba5720489ae13b44b45c5b1bef` must complete and be verified. Candidate canonical AAR identity (V6 metadata only): 41,165,668 bytes SHA-256 `8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e`; two owned model pins remain as recorded in the pending canonical gate. Do not substitute publisher AAR identity or claim ARM64 execution from an x86_64 run. No release admission result is assigned in this plan.
+
+## Route A: durable private source package, separate from APK
+
+Proceed only after independently reviewing the actual covered source obligation, final applicable notices, source modifications (or verified no-covered-modification conclusion), and the separately authorized destination.
+
+1. Verify the private destination belongs to the intended owner or an approved access-controlled service; inspect authenticated identity and current access permission/visibility without attempting an unauthorized mutation. Reject public/indexable links, anyone-with-link shares, shared production credentials, public-repository Actions artifacts and short-lived CI retention as the durable route. No private destination is currently known to be compliant.
+2. Record a private, durable retention/access mechanism: source recipient can download later while the executable is provided, stable reference, availability monitoring and an owner-controlled fallback/backup. Set an explicit retention plan consistent with the independently reviewed obligations. A temporary artifact or public upstream link alone is not this chosen route.
+3. In authorized isolated scratch, obtain exactly the upstream archive above; run the immutable recipient preflight again against the intended file, verify both digests/size and the five exact COPYING texts without extraction, preserve original bytes. Include final covered-source modifications and notice obligations (or independent explicit no-modification finding), original source archive, SHA256SUMS and a human-readable provenance/receipt. Separate from the installer payload, which keeps its existing allowlist.
+4. Transfer only after distinct recorded authorization to the verified private destination. Re-read from destination using intended recipient account, compare digests and exact inventory, demonstrate unauthenticated/non-recipient access is denied without exposing any credentials, and verify continued recipient access and fallback. Retain the access proof, receipt hash and independently approved source-availability notice that points to a usable private mechanism. No private endpoint or identifying device information should appear in public records.
+5. Reject incomplete, inaccessible, hash-mismatched or expired delivery; leave release admission pending. Do not alter guard status or claim source available without actual access proof.
+
+## Route B: private physical owner qualification, not production
+
+The controlled owner qualification handoff is selected as the intended route, not authorized to deliver. Prior to any transfer: verify V7 actual owned AAR plus both rebuilt assets and exact test inventory; independently resolve actual native/runtime notice and model rights dispositions, including known earlier checkpoint/training provenance limitations and graph/tool attribution; verify Route A covered-source readiness; obtain a separate explicit owner authorization limited to this qualification artifact and recipient. No inference from a model license declaration or synthetic emulator result to completed redistribution clearance or physical acceptance.
+
+Use the existing restricted diagnostic/test-edition boundaries; only a separately reviewed and authorized private package route can be considered. Do not amend the production release gate to avoid circular qualification and do not deliver via the public updater, production signing key, public PR/CI artifact or same production application identity. If the existing guard cannot admit a qualification transfer, leave it blocked and obtain the separately reviewed route rather than weakening it. Keep Build 106 installed and separate. Verify actual package identity, restricted manifest/data separation, signer, exact APK/hash, exact native/model bytes and test-only scope before private handoff. Verify authenticated recipient access and digest after receipt. No production merge, signature, publication, paid AI or owner-device changes authorized by this record.
+
+After separately authorized installation on the Fold, use consented synthetic/owner-local fixtures, offline execution, post-lock/authentication epoch review, Primary/Hidden isolation, verified encrypted copy/transfer and failure preservation; observe owner approval and accuracy, Fold ARM64 runtime, cover/inner transitions and safe data cleanup. Report only minimal anonymized counts/status and exact candidate identity; no private photo contents, biometric data or secret keys leave device. Test Edition restoration and model-free checks retain their original evidence scope and cannot substitute for exact model-enabled qualification. Record a signed/attested review receipt under existing controls, not an invented owner decision. Preserve all existing security and populated upgrade requirements.
+
+## Admission and approval state
+
+- Planning route selected: yes.
+- V7 exact run independently completed and reviewed: pending.
+- Independent redistribution clearance/notice disposition: pending.
+- Compliant private storage destination provisioned, approved and access tested: pending.
+- Corresponding-source package retained, accessible and verified: pending.
+- Qualification package transfer approval/transfer/device results: pending.
+- Release admission: pending; canonical approval remains null. No required notice, production pin, runtime selection or manifest changed.
+- Production signing/publication: not authorized.
+
+The remaining actions require genuine evidence and the established owner/security controls. This review-only record leaves every workflow, product file, canonical admission record, build signers, updater, protected branch and current repository visibility untouched.
