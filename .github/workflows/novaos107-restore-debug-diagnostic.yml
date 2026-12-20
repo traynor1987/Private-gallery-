@@ -1,0 +1,70 @@
+name: NovaOS 107 synthetic debug restoration diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos107-restore-debug-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-restore-debug-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  restore:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-restore-debug-once' &&
+          github.run_attempt == '1' && github.event.before == 'cee9bf2c9ea384ef61a3e6094017469afb80b605' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact synthetic diagnostic source guard
+        id: guard
+        run: bash .github/scripts/novaos107_restore_debug_diagnostic.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Existing isolation and admission host gates
+        run: bash .github/scripts/novaos107_restore_debug_diagnostic.sh host
+      - name: Prepare pinned API37 debug toolchain
+        run: bash .github/scripts/novaos107_restore_debug_diagnostic.sh prepare
+      - name: Build only model-free debug APKs for disposable emulator
+        run: bash .github/scripts/novaos107_restore_debug_diagnostic.sh build
+      - name: Run 13 existing synthetic restoration regressions from exact source
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash .github/scripts/novaos107_restore_debug_diagnostic.sh android
+      - name: Retain synthetic text verification only
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-restore-debug-evidence
+          path: ${{ runner.temp }}/nova107-restore-debug-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Dispose of all diagnostic APKs
+        if: always()
+        run: rm -rf -- app/build/outputs/apk/debug app/build/outputs/apk/androidTest/debug
