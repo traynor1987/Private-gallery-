@@ -236,6 +236,30 @@
         "float_matrix_candidates": 84,
         "exact_uint8_matrix_matches": 84,
         "scope": "All source elements except deterministic sequential position IDs mapped by exact value, transpose, exp or reshape; same-name float matrix quantization matched. Not complete graph equivalence or deployed exporter attestation."
+      },
+      "experimental_source_export": {
+        "run_id": "50620445017",
+        "artifact_id": 17364220591,
+        "artifact_sha256": "7d9db58bf492012a4d7c5a91b51363001cdb47f1774f8f7e7ab7cbec158429eb",
+        "wrapper": "dea3d334c244181b385dcb5097ea39b930c54456",
+        "parameter_count": 222,
+        "parameter_elements": 23446017,
+        "config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+        "experimental_fp32": {
+          "sha256": "41dd51c1d0f7e2fdd829ce0ca4ec5782d8b0c135801c9cb9adea55f8b4184623",
+          "bytes": 94140445
+        },
+        "experimental_uint8": {
+          "sha256": "da059666c8be21f9e90250dd1cdfe1074055195891968871e604ca5ca0429241",
+          "bytes": 62929593
+        },
+        "same_run_repeat": true,
+        "fp32_reference_max_abs": 0,
+        "synthetic_inputs": 3,
+        "uint8_reference_min_cosine": 0.9886757838383232,
+        "uint8_reference_max_abs": 0.4448099136352539,
+        "scope": "Private experimental source export, exact learned parameter load and synthetic CPU output parity only; no independent rebuild yet, no approved replacement model, no accuracy/Android/distribution clearance",
+        "successor_wrapper": "e0a7690e27e1fc820ede8d907f33dd3a72787d1f"
       }
     },
     "marqo": {
