@@ -1,23 +1,28 @@
-name: NovaOS 107 ORT source linkage x86_64 diagnostic V4 once
+name: NovaOS 107 ORT source linkage both ABIs diagnostic V5 once
 on:
   push:
-    branches: [diagnostic/novaos107-ort-source-linkage-x64-v4-once]
+    branches: [diagnostic/novaos107-ort-source-linkage-matrix-v5-once]
 permissions:
   contents: read
 concurrency:
-  group: novaos107-ort-source-linkage-x64-v4-once
+  group: novaos107-ort-source-linkage-matrix-v5-once
   cancel-in-progress: false
 jobs:
   native-source:
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' &&
           github.repository_id == '1374324372' && github.actor_id == '16270479' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-ort-source-linkage-x64-v4-once' &&
-          github.run_attempt == '1' && github.event.before == '5fe3febcaf0f76531caec901a3999615ddeb0521' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-ort-source-linkage-matrix-v5-once' &&
+          github.run_attempt == '1' && github.event.before == 'b35c7fc6ff8377b4e09c96a0c1c0012ac7b2d5c5' &&
           !github.event.created && !github.event.deleted && !github.event.forced }}
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [x86_64, arm64-v8a]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
+      TARGET_ABI: ${{ matrix.abi }}
       ORT_COMMIT: f217402897f40ebba457e2421bc0a4702771968e
       VCPKG_COMMIT: b02e341c927f16d991edbd915d8ea43eac52096c
       VCPKG_BINARY_SOURCES: clear
@@ -32,14 +37,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git show -s --format=%P HEAD)" = '5fe3febcaf0f76531caec901a3999615ddeb0521'
+          test "$(git show -s --format=%P HEAD)" = 'b35c7fc6ff8377b4e09c96a0c1c0012ac7b2d5c5'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/novaos107-ort-source-linkage-x64.yml'
           test -z "$(git status --porcelain)"
           python3 -c 'import json; a=json.load(open("docs/novaos107/photo-model-release-admission.json")); assert a["status"]=="pending" and a["approval"] is None'
           umask 077
           mkdir -p "$RUNNER_TEMP/nova107-ort/evidence" "$RUNNER_TEMP/nova107-ort/downloads"
           printf 'VCPKG_DOWNLOADS=%s\nVCPKG_INSTALLATION_ROOT=%s\n' "$RUNNER_TEMP/nova107-ort/downloads" "$RUNNER_TEMP/nova107-ort/vcpkg" >> "$GITHUB_ENV"
-          printf 'scope=ORIGINAL_SOURCE_DIAGNOSTIC_ONLY\nrelease_admitted=false\nabi=x86_64\nsource=%s\nvcpkg_tool=%s\nregistry=a29711cc86340a43c054cd37b8bd2871332a01e9\nndk=%s\nwrapper=%s\nrun=%s\n' "$ORT_COMMIT" "$VCPKG_COMMIT" "$NDK_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nova107-ort/evidence/provenance.txt"
+          printf 'scope=ORIGINAL_SOURCE_DIAGNOSTIC_ONLY\nrelease_admitted=false\nabi=%s\nsource=%s\nvcpkg_tool=%s\nregistry=a29711cc86340a43c054cd37b8bd2871332a01e9\nndk=%s\nwrapper=%s\nrun=%s\n' "$TARGET_ABI" "$ORT_COMMIT" "$VCPKG_COMMIT" "$NDK_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/nova107-ort/evidence/provenance.txt"
       - name: Fetch exact public source and public build tools
         shell: bash
         run: |
@@ -75,7 +80,7 @@ jobs:
           grep -F "$NDK_VERSION" "$ndk/source.properties"
           cp "$ndk/source.properties" evidence/ndk-source.properties
           { "$root/venv/bin/python" --version; "$root/venv/bin/cmake" --version; "$root/venv/bin/ninja" --version; "$JAVA_HOME/bin/java" -version; "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version; } > evidence/tool-versions.txt 2>&1
-      - name: Build exact public x86_64 source configuration (not the publisher package)
+      - name: Build exact public ${{ matrix.abi }} source configuration (not the publisher package)
         id: build
         shell: bash
         run: |
@@ -107,7 +112,7 @@ jobs:
           exec "$@"
           SH
           chmod 700 "$root/native-link-launcher"
-          args=(--config Release --android --android_api 24 --android_abi x86_64 --android_sdk_path "$ANDROID_SDK_ROOT" --android_ndk_path "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" --cmake_generator=Ninja --parallel 2 --enable_lto --build_java --build_shared_lib --use_nnapi --use_xnnpack --skip_tests --skip_submodule_sync --use_vcpkg --build_dir "$root/build" --cmake_extra_defines "CMAKE_CXX_LINKER_LAUNCHER=$root/native-link-launcher" "CMAKE_C_LINKER_LAUNCHER=$root/native-link-launcher")
+          args=(--config Release --android --android_api 24 --android_abi "$TARGET_ABI" --android_sdk_path "$ANDROID_SDK_ROOT" --android_ndk_path "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" --cmake_generator=Ninja --parallel 2 --enable_lto --build_java --build_shared_lib --use_nnapi --use_xnnpack --skip_tests --skip_submodule_sync --use_vcpkg --build_dir "$root/build" --cmake_extra_defines "CMAKE_CXX_LINKER_LAUNCHER=$root/native-link-launcher" "CMAKE_C_LINKER_LAUNCHER=$root/native-link-launcher")
           printf '%q ' python tools/ci_build/build.py "${args[@]}" > "$root/evidence/configure-command.txt"
           python tools/ci_build/build.py "${args[@]}" 2>&1 | tee "$root/evidence/build-log.txt"
       - name: Capture metadata and link evidence only
@@ -153,22 +158,100 @@ jobs:
             test -s "$out/vcpkg-status.txt"
             test -s "$out/ort.why-extract.tsv"
             test -s "$out/jni.why-extract.tsv"
-            python3 - "$out" <<'PY_COMPARE'
-          import json, pathlib, sys
-          out = pathlib.Path(sys.argv[1])
-          publisher = {"libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9", "libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"}
-          report = {}
-          for name, expected in publisher.items():
-              observed = (out / (name + ".sha256.txt")).read_text().split()[0]
-              report[name] = {"publisher_aar_sha256": expected, "local_unstripped_sha256": observed, "exact": observed == expected}
-          (out / "publisher-byte-comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+            # Retain toolchain and exact input archive metadata, not binary output.
+            ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+            llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
+            mkdir -p "$out/ndk-notices" "$out/ort-license-metadata"
+            while IFS= read -r -d '' f; do
+              rel="${f#"$ndk/"}"; install -D -m 600 "$f" "$out/ndk-notices/$rel"
+            done < <(find "$ndk" -maxdepth 2 -type f \( -iname 'NOTICE*' -o -iname 'LICENSE*' \) -print0; find "$llvm" -maxdepth 5 -type f \( -iname 'NOTICE*' -o -iname 'LICENSE*' \) -print0)
+            (cd "$out/ndk-notices"; find . -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$out/ndk-notice-sha256.txt"
+            for f in "$root/ort/LICENSE" "$root/ort/ThirdPartyNotices.txt" "$root/ort/java/build-android.gradle" "$root/ort/java/settings-android.gradle" "$root/ort/java/gradle/wrapper/gradle-wrapper.properties"; do
+              [[ ! -f "$f" ]] || cp "$f" "$out/ort-license-metadata/${f##*/}"
+            done
+            sha256sum "$llvm"/bin/{clang,ld.lld,llvm-strip,llvm-readelf} > "$out/native-tool-sha256.txt"
+            python3 - "$out" "$ndk" <<'PY_NDK'
+          import csv, hashlib, pathlib, sys
+          out,ndk=map(pathlib.Path,sys.argv[1:])
+          found=set()
+          for name in ('ort.why-extract.tsv','jni.why-extract.tsv'):
+              for row in csv.DictReader((out/name).open(),delimiter='\t'):
+                  archive=pathlib.Path(row['extracted'].split('(')[0])
+                  if str(archive).startswith(str(ndk)+'/') and archive.is_file():
+                      found.add(archive)
+          with (out/'ndk-linked-archives-sha256.txt').open('w') as f:
+              for archive in sorted(found):
+                  f.write(f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.relative_to(ndk)}\n')
+          if not found:
+              raise SystemExit('No exact NDK archive references captured')
+          PY_NDK
+            (cd "$root/downloads"; find . -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$out/downloaded-source-and-tool-sha256.txt"
+            # Pin the original publisher AAR, compare actual published/owned Java and JNI entry bytes.
+            curl --fail --show-error --silent --location --retry 3 --proto '=https' \
+              https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar \
+              -o "$root/publisher.aar"
+            printf '%s  %s\n' 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2 "$root/publisher.aar" | sha256sum -c -
+            local_aar="$b/java/build/android/outputs/aar/onnxruntime-release.aar"
+            test -s "$local_aar"
+            sha256sum "$local_aar" > "$out/local-release-aar-sha256.txt"
+            for lib in libonnxruntime.so libonnxruntime4j_jni.so; do
+              for flag in strip-all strip-unneeded strip-debug; do
+                "$llvm/bin/llvm-strip" "--$flag" -o "$root/$lib.$flag" "$b/$lib"
+              done
+            done
+            python3 - "$out" "$root" "$b" "$TARGET_ABI" "$local_aar" <<'PY_COMPARE'
+          import hashlib, io, json, pathlib, sys, zipfile
+          out, root, b=map(pathlib.Path,sys.argv[1:4])
+          abi=sys.argv[4]; local=pathlib.Path(sys.argv[5])
+          publisher={
+              'x86_64':{'libonnxruntime.so':'e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9','libonnxruntime4j_jni.so':'bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324'},
+              'arm64-v8a':{'libonnxruntime.so':'999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e','libonnxruntime4j_jni.so':'5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758'}
+          }[abi]
+          def sha(data): return hashlib.sha256(data).hexdigest()
+          def inventory(z):
+              files=[x for x in z.infolist() if not x.is_dir()]
+              assert len({x.filename for x in files})==len(files),'duplicate zip entry'
+              return {x.filename:{'sha256':sha(z.read(x)), 'size':x.file_size} for x in files}
+          with zipfile.ZipFile(root/'publisher.aar') as pub, zipfile.ZipFile(local) as own:
+              pinv,oinv=inventory(pub),inventory(own)
+              (out/'publisher-aar-entry-inventory.json').write_text(json.dumps(pinv,indent=2,sort_keys=True)+'\n')
+              (out/'owned-aar-entry-inventory.json').write_text(json.dumps(oinv,indent=2,sort_keys=True)+'\n')
+              expected_native={f'jni/{abi}/{lib}' for lib in publisher}
+              actual_native={k for k in oinv if k.startswith('jni/')}
+              assert actual_native==expected_native,(actual_native,expected_native)
+              pc,oc=inventory(zipfile.ZipFile(io.BytesIO(pub.read('classes.jar')))),inventory(zipfile.ZipFile(io.BytesIO(own.read('classes.jar'))))
+              (out/'publisher-java-entry-inventory.json').write_text(json.dumps(pc,indent=2,sort_keys=True)+'\n')
+              (out/'owned-java-entry-inventory.json').write_text(json.dumps(oc,indent=2,sort_keys=True)+'\n')
+              both=set(pc)&set(oc)
+              java_report={'matching_class_entries':sorted(k for k in both if k.endswith('.class') and pc[k]==oc[k]),
+                           'different_class_entries':sorted(k for k in both if k.endswith('.class') and pc[k]!=oc[k]),
+                           'publisher_only':sorted(set(pc)-set(oc)),'owned_only':sorted(set(oc)-set(pc))}
+              (out/'java-byte-comparison.json').write_text(json.dumps(java_report,indent=2,sort_keys=True)+'\n')
+              report={}
+              for name,pinned in publisher.items():
+                  entry=f'jni/{abi}/{name}'
+                  p=pub.read(entry); assert sha(p)==pinned
+                  (root/f'publisher-{name}').write_bytes(p)
+                  variants={'build_output':sha((b/name).read_bytes()),'owned_aar_entry':oinv[entry]['sha256']}
+                  for flag in ('strip-all','strip-unneeded','strip-debug'):
+                      variants[flag]=sha((root/f'{name}.{flag}').read_bytes())
+                  (root/f'owned-aar-{name}').write_bytes(own.read(entry))
+                  report[name]={'publisher_aar_sha256':pinned,'local_candidates':variants,
+                                'exact_matches':sorted(k for k,v in variants.items() if v==pinned)}
+              (out/'publisher-byte-comparison.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
           PY_COMPARE
+            for lib in libonnxruntime.so libonnxruntime4j_jni.so; do
+              "$readelf" -h -l -d -n "$root/publisher-$lib" > "$out/publisher-$lib.elf.txt"
+              "$readelf" -h -l -d -n "$root/owned-aar-$lib" > "$out/owned-aar-$lib.elf.txt"
+              "$llvm/bin/llvm-readelf" --dyn-syms "$root/publisher-$lib" > "$out/publisher-$lib.dynsyms.txt"
+              "$llvm/bin/llvm-readelf" --dyn-syms "$root/owned-aar-$lib" > "$out/owned-aar-$lib.dynsyms.txt"
+            done
           fi
       - name: Retain only text provenance, never native binaries or APKs
         if: ${{ always() && steps.guard.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: novaos107-ort-native-source-x86_64-metadata
+          name: novaos107-ort-native-source-${{ matrix.abi }}-v5-metadata
           path: ${{ runner.temp }}/nova107-ort/evidence/
           if-no-files-found: error
           retention-days: 14
