@@ -27,11 +27,30 @@ class PhotoVaultReadOnlyReviewUiTest {
                     initialCategory=PhotoReviewDisplayPolicy.initialCategory(draft.value))
             }
         }
-        compose.onNodeWithText("Portraits").performClick()
+        compose.onNodeWithText("Women’s portraits").performClick()
         compose.runOnIdle{org.junit.Assert.assertEquals(PhotoReviewDisplayPolicy.PORTRAIT_QUERY,draft.value)}
         compose.onNodeWithText("Ranked by search similarity, not identity or certainty.").assertExists()
         compose.onNodeWithText("Hidden Vault photo (read-only)").assertExists()
         compose.onNodeWithText("Review move to Hidden Vault").assertDoesNotExist()
+    }
+    @Test fun semanticBulkSelectionOnlyIncludesDisplayedRankedRows(){
+        val rows=(0..30).map{index->
+            PhotoReviewPolicy.Match(PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.DEVICE,"rank-$index","revision"),0.2,1.0-index*0.01)
+        }
+        val requests=mutableListOf<List<PhotoReviewPolicy.Item>>()
+        val review=PhotoIntelligenceReviewState(rows,emptySet(),rows.size,0,true,true,true,false)
+        compose.setContent{
+            MaterialTheme{
+                PhotoIntelligenceReviewDialog(6,true,false,review,onSelection={items,selected->if(selected)requests.add(items)},
+                    onProtectedPreview={},onStopScan={},onConfirmMove={_,_->error("No transfer expected")},onClose={},
+                    initialCategory=PhotoReviewDisplayPolicy.Category.SEMANTIC)
+            }
+        }
+        compose.onNodeWithText("25 shown").assertExists()
+        compose.onNodeWithText("Select shown").performScrollTo().performClick()
+        compose.runOnIdle{org.junit.Assert.assertEquals(rows.take(25).map{it.item()},requests.single())}
+        compose.onNodeWithText("Top 100").performScrollTo().performClick()
+        compose.onNodeWithText("31 shown").assertExists()
     }
     @Test fun hiddenVaultReviewHasNoSelectionOrTransferActions(){
         compose.setContent{

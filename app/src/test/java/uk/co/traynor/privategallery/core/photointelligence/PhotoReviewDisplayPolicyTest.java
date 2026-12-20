@@ -14,7 +14,21 @@ public final class PhotoReviewDisplayPolicyTest {
     check(PhotoReviewDisplayPolicy.initialCategory("a beach")==PhotoReviewDisplayPolicy.Category.SEMANTIC);
     check(PhotoReviewDisplayPolicy.initialCategory(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)==PhotoReviewDisplayPolicy.Category.SEMANTIC);
   }
+  @org.junit.Test public void semanticRankLimitsNeverSelectHiddenRows(){verifySemanticLimit();}
+  static void verifySemanticLimit(){
+    var rows=new java.util.ArrayList<PhotoReviewPolicy.Match>();
+    for(int i=0;i<101;i++)rows.add(row("rank-"+i,0.2,1.0-i*0.01));
+    var ranked=PhotoReviewDisplayPolicy.visible(rows,PhotoReviewDisplayPolicy.Category.SEMANTIC,.65,-1);
+    var shown=PhotoReviewDisplayPolicy.limitSemantic(ranked,PhotoReviewDisplayPolicy.SemanticReviewLimit.TOP_25);
+    check(shown.equals(ranked.subList(0,25)));
+    check(PhotoReviewDisplayPolicy.limitSemantic(ranked,PhotoReviewDisplayPolicy.SemanticReviewLimit.TOP_100).size()==100);
+    check(PhotoReviewDisplayPolicy.limitSemantic(ranked,PhotoReviewDisplayPolicy.SemanticReviewLimit.ALL).size()==101);
+    check(PhotoReviewDisplayPolicy.selectedOutside(shown,java.util.Set.of(ranked.get(100).item()))==1);
+    check(PhotoReviewDisplayPolicy.selectedOutside(shown,java.util.Set.of(ranked.get(0).item()))==0);
+    check(PhotoReviewDisplayPolicy.limitSemantic(List.of(),PhotoReviewDisplayPolicy.SemanticReviewLimit.TOP_25).isEmpty());
+  }
   public static void main(String[] args){
+    verifySemanticLimit();
     verifyInitialCategory();
     var first=row("one",.8,.1);var second=row("two",.4,.6);var third=row("three",.7,.7);
     var values=List.of(first,second,third);

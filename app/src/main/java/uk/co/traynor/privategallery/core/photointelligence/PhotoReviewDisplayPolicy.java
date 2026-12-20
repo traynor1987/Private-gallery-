@@ -16,6 +16,17 @@ public final class PhotoReviewDisplayPolicy {
         SensitiveReviewLevel(double threshold){this.threshold=threshold;}
         public double threshold(){return threshold;}
     }
+    /** Bounded semantic suggestions, never an automatic selection or identity decision. */
+    public enum SemanticReviewLimit {
+        TOP_25(25), TOP_100(100), ALL(10_000);
+        private final int max;
+        SemanticReviewLimit(int max){this.max=max;}
+        public int max(){return max;}
+    }
+    public static List<PhotoReviewPolicy.Match> limitSemantic(List<PhotoReviewPolicy.Match> ranked,SemanticReviewLimit limit){
+        Objects.requireNonNull(ranked);Objects.requireNonNull(limit);
+        return List.copyOf(ranked.subList(0,Math.min(ranked.size(),limit.max())));
+    }
     public enum ScanStatus { SCANNING, COMPLETE, PARTIAL }
     private record Key(PhotoReviewPolicy.Source source,String id){}
     private PhotoReviewDisplayPolicy(){}

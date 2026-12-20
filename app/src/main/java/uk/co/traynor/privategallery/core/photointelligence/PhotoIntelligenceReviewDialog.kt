@@ -75,9 +75,11 @@ internal fun PhotoIntelligenceReviewDialog(
     }
     var category by remember(sessionGeneration,initialCategory){mutableStateOf(initialCategory)}
     var sensitiveLevel by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.SensitiveReviewLevel.SUGGESTED)}
+    var semanticLimit by remember(sessionGeneration){mutableStateOf(PhotoReviewDisplayPolicy.SemanticReviewLimit.TOP_25)}
     var confirmation by remember(sessionGeneration){mutableStateOf<Pair<PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>>?>(null)}
-    val visible=remember(state.matches,category,sensitiveLevel){
-        PhotoReviewDisplayPolicy.visible(state.matches,category,sensitiveLevel.threshold(),-1.0)
+    val visible=remember(state.matches,category,sensitiveLevel,semanticLimit){
+        val ranked=PhotoReviewDisplayPolicy.visible(state.matches,category,sensitiveLevel.threshold(),-1.0)
+        if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)PhotoReviewDisplayPolicy.limitSemantic(ranked,semanticLimit) else ranked
     }
     val selected=state.selected
     val count=selected.size
@@ -140,9 +142,16 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(!readOnly && outside>0)Text(
                     "$outside selected outside this view. Choose All photos or clear selection before moving.",
                     color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC)Text(
-                    "Ranked by search similarity, not identity or certainty.",
-                    style=MaterialTheme.typography.bodySmall)
+                if(category==PhotoReviewDisplayPolicy.Category.SEMANTIC){
+                    Text("Ranked by search similarity, not identity or certainty.",style=MaterialTheme.typography.bodySmall)
+                    Text("Only the shown ranked suggestions are included by Select shown.",style=MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        PhotoReviewDisplayPolicy.SemanticReviewLimit.values().forEach { limit ->
+                            FilterChip(selected=semanticLimit==limit,onClick={semanticLimit=limit},
+                                label={Text(if(limit==PhotoReviewDisplayPolicy.SemanticReviewLimit.ALL)"All ranked" else "Top ${limit.max()}")})
+                        }
+                    }
+                }
                 if(!readOnly)Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     TextButton(enabled=!transferBusy&&state.scanEnded&&confirmation==null&&visible.any{it.item().source()!=PhotoReviewPolicy.Source.HIDDEN},
                         onClick={onSelection(visible.map{it.item()}.filter{it.source()!=PhotoReviewPolicy.Source.HIDDEN},true)}){Text("Select shown")}
@@ -201,6 +210,6 @@ internal fun PhotoIntelligenceReviewDialog(
 @Composable internal fun PhotoSearchPresets(onQuery:(String)->Unit){
     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
         TextButton(onClick={onQuery("")}){Text("Sensitive photos")}
-        TextButton(onClick={onQuery(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)}){Text("Portraits")}
+        TextButton(onClick={onQuery(PhotoReviewDisplayPolicy.PORTRAIT_QUERY)}){Text("Women’s portraits")}
     }
 }
