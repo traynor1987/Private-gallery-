@@ -43,6 +43,14 @@ class OwnerAcceptanceTest {
             "Driving Mode category navigation and Fold landscape layout",
             "Nova Notification Centre screenshot policy and private preview protection",
             "Nova Notification Centre unread badges, acknowledgement and provider routing",
+            "Wave E offline inference and result relevance on physical Fold ARM64",
+            "Photo review index retirement on lock, permission revocation and space exit",
+            "Private Camera supported capture, flash and zoom controls across both Fold displays",
+            "Private Camera authenticated capture, cancellation and space separation",
+            "Test Edition fresh PIN and recovery key creation with required confirmation",
+            "Test Edition encrypted archive import and independent Primary and Hidden restoration",
+            "Test Edition restored opt-ins cannot activate Guardian, SMS, Home or reminder integration",
+            "Test Edition separate app identity, no production updater handover or data interference",
         )
         val newChecks = ownerAcceptanceChecks.drop(52)
         assertEquals(additions, newChecks.map { it.title })
@@ -56,6 +64,24 @@ class OwnerAcceptanceTest {
         }
         assertEquals(mapOf(51 to OwnerResult.PASS, 52 to OwnerResult.FAIL),
             ownerResultUpdate(mapOf(51 to OwnerResult.PASS), 52, OwnerResult.FAIL))
+        val prior = mapOf(0 to OwnerResult.PASS, 75 to OwnerResult.FAIL)
+        val restoredReport = JSONObject(ownerReportJson(107, prior)).getJSONArray("checks")
+        assertEquals(84, restoredReport.length())
+        assertEquals("PASS", restoredReport.getJSONObject(0).getString("result"))
+        assertEquals("FAIL", restoredReport.getJSONObject(75).getString("result"))
+        val supplementalCategories = listOf(
+            OwnerTestCategory.GALLERY, OwnerTestCategory.PRIVACY, OwnerTestCategory.GALLERY,
+            OwnerTestCategory.GALLERY, OwnerTestCategory.BACKUP_UPDATES, OwnerTestCategory.BACKUP_UPDATES,
+            OwnerTestCategory.PRIVACY, OwnerTestCategory.BACKUP_UPDATES,
+        )
+        supplementalCategories.forEachIndexed { offset, category ->
+            val row = restoredReport.getJSONObject(76 + offset)
+            assertEquals("owner-${77 + offset}", row.getString("id"))
+            assertEquals(category.name, row.getString("category"))
+            assertEquals("UNTESTED", row.getString("result"))
+        }
+        assertEquals(prior + (83 to OwnerResult.PARTIAL), ownerResultUpdate(prior, 83, OwnerResult.PARTIAL))
+        assertEquals(prior, ownerResultUpdate(prior + (83 to OwnerResult.PASS), 83, OwnerResult.UNTESTED))
     }
 
     @Test fun resetUntestedRemovesOnlyTheSelectedSavedOutcome() {

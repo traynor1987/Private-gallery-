@@ -93,6 +93,14 @@ internal val ownerAcceptanceChecks = listOf(
     "Driving Mode category navigation and Fold landscape layout" to OwnerTestCategory.DRIVING,
     "Nova Notification Centre screenshot policy and private preview protection" to OwnerTestCategory.PRIVACY,
     "Nova Notification Centre unread badges, acknowledgement and provider routing" to OwnerTestCategory.MESSAGING,
+    "Wave E offline inference and result relevance on physical Fold ARM64" to OwnerTestCategory.GALLERY,
+    "Photo review index retirement on lock, permission revocation and space exit" to OwnerTestCategory.PRIVACY,
+    "Private Camera supported capture, flash and zoom controls across both Fold displays" to OwnerTestCategory.GALLERY,
+    "Private Camera authenticated capture, cancellation and space separation" to OwnerTestCategory.GALLERY,
+    "Test Edition fresh PIN and recovery key creation with required confirmation" to OwnerTestCategory.BACKUP_UPDATES,
+    "Test Edition encrypted archive import and independent Primary and Hidden restoration" to OwnerTestCategory.BACKUP_UPDATES,
+    "Test Edition restored opt-ins cannot activate Guardian, SMS, Home or reminder integration" to OwnerTestCategory.PRIVACY,
+    "Test Edition separate app identity, no production updater handover or data interference" to OwnerTestCategory.BACKUP_UPDATES,
 ).mapIndexed { index, (title, category) -> OwnerAcceptanceCheck(index, title, category) }
 
 internal fun ownerResultUpdate(previous: Map<Int, OwnerResult>, index: Int, result: OwnerResult): Map<Int, OwnerResult> {
