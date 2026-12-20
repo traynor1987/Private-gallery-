@@ -42,3 +42,5 @@ assets.
 
 ### Owner isolation update (20 December 2026)
 Test Edition is a backup/restore workspace, not a second live NovaOS. Floating Home/outside Companion, notification capture, default Home/SMS roles, automatic Guardian Sanctuary and background reminder/briefing delivery are disabled by effective component/permission exclusion and runtime gates. Production preferences and backup formats remain unchanged; restoring opt-ins does not grant device authority in the Test Edition. Run the exact merged-manifest verifier and TestEditionIsolation107Test (both encrypted spaces, replacement key, retained settings and runtime refusal) alongside the existing first-launch journey after model admission. No package or distribution gate is waived.
+
+After valid admission, invoke the same new post-package verifier documented in wave-e-model-packaging-gate.md against the exact signed Test Edition APK before owner delivery; retain its JSON with the actual restoration and isolation results. Production candidate must pass the same byte verification, plus existing production security certification and original-key rehearsal. No production credentials are used by this checker.

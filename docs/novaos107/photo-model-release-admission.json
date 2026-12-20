@@ -56,15 +56,17 @@
   "approval": null,
   "verified_diagnostics": [
     "50527603663",
-    "50533760247"
+    "50533760247",
+    "50614359367"
   ],
   "pending": [
-    "TinyCLIP exact learned tensor parity evidence recovered; position IDs deterministic, deployed converter/full graph provenance disposition still pending",
-    "Full candidate notice set and attribution assembled, pending independent native-component and distribution review",
-    "Independent distribution review and explicit approved manifest",
+    "All 20 candidate notice digests independently reverified; final obligations coverage and explicit independent distribution disposition remain open",
+    "Exact publisher AAR identity and AAR-to-APK native byte equality established; actual linked per-ABI component/source attestation absent",
+    "TinyCLIP learned tensor parity and UINT8 matrix parity established; actual exporter environment and complete graph provenance unattested",
+    "Marqo exact source tensor mapping established; earlier fine-tune source attribution and complete graph provenance remain limited",
+    "Complete source-availability obligation disposition (Eigen; pthreadpool historical adjacent LICENSE continuity verified)",
     "Physical Fold ARM64 runtime and owner photo review accuracy",
-    "Exact packaged release byte and notice verification",
-    "Native source candidate inventory and supplemental notices collected; exact per-ABI linkage, historical pthreadpool license, Eigen MPL source availability and release notice-allowlist update remain unresolved"
+    "Exact packaged release byte and notice verification after genuine admission"
   ],
   "candidate_notice_digests": {
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
@@ -280,5 +282,42 @@
     "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MPL2.txt",
     "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.README.txt",
     "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-Source-Availability.txt"
+  },
+  "independent_review_2026_12_20": {
+    "source_commit": "0d932283379f3743cc73218df8b84d08916092bd",
+    "review_result": "pending_no_approval",
+    "notice_digests_verified": 20,
+    "notice_digests_expected": 20,
+    "verified_run_ids": [
+      "50614221406",
+      "50614461134",
+      "50614785999",
+      "50541321911"
+    ],
+    "verified_artifact_ids": [
+      17361506189,
+      17360309962,
+      17361920781,
+      17330674984
+    ],
+    "github_release_inventory": {
+      "url": "https://api.github.com/repos/microsoft/onnxruntime/releases/tags/v1.22.0",
+      "listed_asset_count": 13,
+      "android_per_abi_sbom_listed": false
+    },
+    "scope": "Independent read-only review rehashed exact candidate notice bytes, checked successful run and unexpired artifact metadata against recorded digests; no linkage attestation or exporter attestation; not distribution approval",
+    "v18_runtime": {
+      "run_id": "50614359367",
+      "source_commit": "138aabe9ebb4b814a032add2b957a340fa9ab0be",
+      "conclusion": "success",
+      "scope": "model-equipped synthetic Hidden vault review and encrypted transfer; x86_64, not ARM64 or distribution"
+    },
+    "v19_partial": {
+      "run_id": "50616476481",
+      "source_commit": "0d932283379f3743cc73218df8b84d08916092bd",
+      "debug_compilation": "success",
+      "restricted_manifest_and_compilation": "success",
+      "scope": "observed completed steps only; Android and full workflow not yet certified"
+    }
   }
 }

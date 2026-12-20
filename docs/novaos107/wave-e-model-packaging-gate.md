@@ -20,3 +20,10 @@ Host staging fixtures (3 tests): pending refusal, verified copy and no overwrite
 Android artifact 17328433411 contains native-static.json; resolved ONNX Runtime 1.22.0 AAR SHA-256 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2, tokenizer exact length 3,642,073. The separate runtime MIT licence and third-party notices are now mandatory; candidate digests from immutable upstream text reads are recorded but not admitted. The candidate Marqo upstream chain also includes the Apache-2.0 timm ViT model fine-tuned by Marqo, originating from Google ViT and Ross Wightman's PyTorch port. Exact HF metadata inventory is still being recovered.
 
 Metadata-only run 50537692356 PASS, artifact 17330210075 ZIP digest d474159881b916c47b5f07c0d281cb780b05cdf2b38e5dd360ded34d85219ce4. The five exact HF inventories and cards confirm MIT/Apache-2.0 labels with no separate LICENSE/NOTICE files. Exact card digests are recorded in the pending admission. TinyCLIP export identifies wkcn but not an immutable upstream weights revision, so observed upstream commit is not claimed as conversion proof. Final independent review remains necessary. The release verifier also checks resolved ORT AAR digest against the Android diagnostic.
+
+## Exact post-package verification (20 December 2026)
+After genuine approval and guarded packaging, for **each** production candidate and Test Edition APK run:
+```sh
+python3 scripts/photointelligence/verify_packaged_models.py "$APK" "$EXACT_ORT_AAR" > "$RECEIPT"
+```
+The CLI refuses pending admission before reading any APK. It validates the exact 23 model/notice entries, rejects duplicate or unexpected entries in the photo asset namespace, checks the full pinned AAR SHA-256 and all packaged ORT native entries against the AAR, and cross-checks the four known ABI diagnostic hashes. Keep its JSON receipt beside the existing signature, manifest, alignment and Android results. Seven synthetic package tests and four staging tests passed locally; no genuine APK or admission approval was produced. This checker does not replace physical ARM64 acceptance, production certification, original-key rehearsal or separate owner approval.
