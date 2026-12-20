@@ -12,6 +12,12 @@ plugins {
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
 val novaosVersionCode = 107
 val novaosVersionName = "2.6.0"
+// This isolated diagnostic derivative may NEVER assemble a product or admitted Test Edition.
+check(providers.gradleProperty("novaosRestoreOnly").orNull == "true") { "Restore-only diagnostic source; normal variants forbidden" }
+check(listOf("novaPhotoModelApprovedAssets", "novaPhotoOwnedRuntimeAar", "novaPhotoModelDiagnostic",
+  "novaPhotoModelDiagnosticAssets", "novaosTestEditionJourney", "novaosJourneyVariant",
+  "PRIVATE_GALLERY_STORE_FILE", "PRIVATE_GALLERY_STORE_PASSWORD", "PRIVATE_GALLERY_KEY_ALIAS",
+  "PRIVATE_GALLERY_KEY_PASSWORD").none { providers.gradleProperty(it).isPresent }) { "Restore-only probe forbids models or production credentials" }
 
 // Build-supplied, independently admitted assets only. Never fetch model bytes in
 // Gradle or on a device, and never allow the debug-only diagnostic route into a
@@ -200,6 +206,7 @@ android {
     buildConfigField("boolean", "HIDDEN_PROTOTYPE", "false")
     buildConfigField("boolean", "HIDDEN_ENABLED", "true")
     buildConfigField("boolean", "NOVAOS_TEST_EDITION", "false")
+    buildConfigField("boolean", "NOVAOS_RESTORE_ONLY", "false")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
@@ -219,6 +226,11 @@ android {
       setRoot("src/rehearsalJourney")
       assets.srcDir("src/androidTest/assets/browser-media")
     }
+  }
+  testBuildType = "restoreEdition"
+  sourceSets.named("androidTest") {
+    setRoot("src/rehearsalJourney")
+    assets.srcDir("src/androidTest/assets/browser-media")
   }
   if (providers.gradleProperty("novaos106OwnerInterfaceReview").orNull == "true") {
     sourceSets.named("androidTest") {
@@ -245,6 +257,17 @@ android {
     }
   }
   buildTypes {
+    create("restoreEdition") {
+      applicationIdSuffix = ".restoreedition"
+      versionNameSuffix = "-Restore-Only"
+      resValue("string", "app_name", "NovaOS Restore Only")
+      buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
+      buildConfigField("boolean", "NOVAOS_RESTORE_ONLY", "true")
+      buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
+      isDebuggable = false
+      signingConfig = null
+      matchingFallbacks += listOf("release")
+    }
     create("rehearsalEdition") {
       applicationIdSuffix = ".testedition"
       versionNameSuffix = "-Test-Edition"
@@ -268,6 +291,10 @@ android {
       buildConfigField("boolean", "HIDDEN_PROTOTYPE", "true")
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
     }
+  }
+  sourceSets.named("restoreEdition") {
+    manifest.srcFile("src/rehearsalEdition/AndroidManifest.xml")
+    java.srcDir("src/rehearsalEdition/java")
   }
   tasks.configureEach {
     if (novaosVersionCode >= 107 && name in setOf(
@@ -299,6 +326,9 @@ android {
 
 // The Build 102 preview has its own opt-in identity. Historical upgrade fixtures still use debug build 71.
 androidComponents {
+  beforeVariants(selector().all()) { variant ->
+    variant.enable = variant.buildType == "restoreEdition"
+  }
   onVariants(selector().withBuildType("debug")) { variant ->
     variant.outputs.forEach { output ->
       output.versionCode.set(novaosBuild102Preview.map { if (it) novaosVersionCode else 71 })
@@ -357,7 +387,7 @@ dependencies {
   androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
 
-// Pinned public OCR model, prepared only at build time and always bundled for offline use.
+// The existing pinned OCR preparation task remains defined; this probe never invokes it.
 abstract class PrepareEvidence179ModelTask : Exec() {
   @get:org.gradle.api.tasks.OutputDirectory
   abstract val assetsDirectory: org.gradle.api.file.DirectoryProperty
@@ -371,9 +401,4 @@ val prepareEvidence179Model by tasks.registering(PrepareEvidence179ModelTask::cl
   outputs.upToDateWhen { false }
   commandLine("bash", rootProject.file("scripts/prepare_evidence179_model.sh"), model.get().asFile)
 }
-androidComponents.onVariants { variant ->
-  variant.sources.assets?.addGeneratedSourceDirectory(
-    prepareEvidence179Model, PrepareEvidence179ModelTask::assetsDirectory
-  )
-}
-tasks.named("preBuild").configure { dependsOn(prepareEvidence179Model) }
+// Restore-only packages no OCR traineddata and no photo intelligence runtime/assets.

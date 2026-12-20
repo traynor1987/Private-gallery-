@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Inactive isolated derivative only. No artifact upload, production credentials or model acquisition.
+set -euo pipefail
+unset PYTHONOPTIMIZE
+umask 077
+[[ $# == 1 && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 && "${GITHUB_ACTOR_ID:-}" == 16270479 && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-restore-only-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+cd "$(git rev-parse --show-toplevel)"
+[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+[[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
+[[ -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD:-}${PRIVATE_GALLERY_STORE_FILE:-}${PRIVATE_GALLERY_STORE_PASSWORD:-}${PRIVATE_GALLERY_KEY_ALIAS:-}${PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
+unset GH_TOKEN GITHUB_TOKEN
+out=$(realpath -m "$1")
+[[ "$out" == "${RUNNER_TEMP:?}/nova107-restore-only" && ! -e "$out" && ! -L "$out" ]]
+[[ -f "$RUNNER_TEMP/novaos100-compose-seed.gradle" ]]
+[[ ! -e app/build/outputs/apk/restoreEdition && ! -e app/build/outputs/apk/androidTest/restoreEdition ]]
+python3 -B - <<'PY'
+import json
+from pathlib import Path
+record=json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_text())
+assert record["status"]=="pending" and record["approval"] is None
+PY
+temp=$(mktemp -d "$RUNNER_TEMP/nova107-restore-build.XXXXXXXX")
+success=false
+trap 'rm -rf -- "$temp"; if [[ "$success" != true ]]; then rm -rf -- "$out"; fi' EXIT
+args=(-PnovaosRestoreOnly=true --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' -Pkotlin.compiler.execution.strategy=in-process)
+# Prove the ordinary production/rehearsal entry points are absent, not merely skipped.
+./gradlew :app:tasks --all "${args[@]}" > "$temp/tasks.txt"
+if grep -Eq '^(assembleRelease|assembleRehearsalEdition|packageRelease|packageRehearsalEdition)( |$)' "$temp/tasks.txt"; then exit 1; fi
+./gradlew :app:assembleRestoreEdition :app:assembleRestoreEditionAndroidTest "${args[@]}"
+shopt -s nullglob
+apps=(app/build/outputs/apk/restoreEdition/*.apk)
+tests=(app/build/outputs/apk/androidTest/restoreEdition/*.apk)
+[[ "${#apps[@]}" == 1 && "${#tests[@]}" == 1 ]]
+tools="$ANDROID_HOME/build-tools/36.0.0"
+export NOVA_RESTORE_KEY_PASS="$(openssl rand -hex 32)"
+keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$temp/test.p12" -storepass:env NOVA_RESTORE_KEY_PASS -alias nova-restore -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=NovaOS Restore Only Diagnostic" >/dev/null 2>&1
+mkdir -m 700 "$out"
+for label in app tests; do
+  if [[ "$label" == app ]]; then src="${apps[0]}"; dst="$out/NovaOS-2.6.0-Build107-Restore-Only.apk"; else src="${tests[0]}"; dst="$out/instrumentation.apk"; fi
+  "$tools/zipalign" -P 16 -f 4 "$src" "$temp/aligned-$label.apk"
+  "$tools/apksigner" sign --ks "$temp/test.p12" --ks-pass env:NOVA_RESTORE_KEY_PASS --key-pass env:NOVA_RESTORE_KEY_PASS --ks-key-alias nova-restore --out "$dst" "$temp/aligned-$label.apk"
+  "$tools/apksigner" verify --verbose --print-certs "$dst"
+done
+unset NOVA_RESTORE_KEY_PASS
+(cd "$out" && sha256sum NovaOS-2.6.0-Build107-Restore-Only.apk instrumentation.apk >SHA256SUMS)
+python3 -B scripts/run_novaos107_restore_only_probe.py "$out"
+success=true
+printf '%s\n' 'RESTORE ONLY diagnostic journey passed; no upload or production release.'

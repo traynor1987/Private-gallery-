@@ -1,0 +1,51 @@
+"""Synthetic ZIP and manifest contract only; no actual APK or model."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+from verify_novaos107_restore_only_probe import check, check_apk, PACKAGE
+from run_novaos107_restore_only_probe import test_manifest
+
+def manifest(package=PACKAGE, version="2.6.0-Restore-Only", extra=""):
+    return f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="107" android:versionName="{version}">
+    {extra}
+    <application android:allowBackup="false" android:debuggable="false">
+    <activity android:name="uk.co.traynor.privategallery.MainActivity" android:exported="false"/>
+    <activity android:name=".TestEditionLauncherActivity" android:exported="true"/>
+    <activity android:name=".launcher.NovaLauncherActivity" android:exported="false"/>
+    <provider android:authorities="{package}.fixture"/>
+    </application></manifest>"""
+
+class RestoreOnlyContract(unittest.TestCase):
+    def setUp(self):
+        self.tmp=TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+    def test_distinct_restricted_manifest(self):
+        p=self.root/"manifest.xml";p.write_text(manifest());check(p)
+        for text in (manifest("uk.co.traynor.privategallery.testedition"),manifest(version="2.6.0-Test-Edition"),
+                     manifest(extra='<uses-permission android:name="android.permission.INTERNET"/>')):
+            p.write_text(text)
+            with self.assertRaises(AssertionError):check(p)
+    def test_instrumentation_identity(self):
+        p=self.root/"manifest.xml"
+        text=f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PACKAGE}.test"><instrumentation android:targetPackage="{PACKAGE}" android:name="androidx.test.runner.AndroidJUnitRunner"/></manifest>'
+        p.write_text(text);test_manifest(p)
+        p.write_text(text.replace(PACKAGE,"uk.co.traynor.privategallery.testedition"))
+        with self.assertRaises(ValueError):test_manifest(p)
+    def apk(self,extra=None,dex=b"synthetic dex"):
+        p=self.root/"fixture.apk"
+        with ZipFile(p,"w") as z:
+            z.writestr("classes.dex",dex)
+            if extra:z.writestr(extra,b"x")
+        return p
+    def test_model_free_zip(self):
+        self.assertEqual(len(check_apk(self.apk())),64)
+    def test_model_runtime_payload_denied(self):
+        for name in ("assets/photointelligence/licenses/notice.txt","lib/arm64-v8a/libonnxruntime.so","assets/example.onnx","assets/eng.traineddata"):
+            with self.assertRaises(ValueError):check_apk(self.apk(name))
+        with self.assertRaises(ValueError):check_apk(self.apk(dex=b"prefix Lai/onnxruntime/OrtSession;suffix"))
+    def test_bad_zip_path_denied(self):
+        with self.assertRaises(ValueError):check_apk(self.apk("../unsafe"))
+
+if __name__=="__main__":
+    unittest.main()

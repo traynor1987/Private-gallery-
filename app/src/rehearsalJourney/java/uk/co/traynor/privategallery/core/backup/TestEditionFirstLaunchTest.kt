@@ -47,7 +47,9 @@ class TestEditionFirstLaunchTest {
     @Test fun freshLauncherCreatesPinOpensWorkspaceAndImportsPortableArchive() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val packageName = if (BuildConfig.NOVAOS_TEST_EDITION) {
+        val packageName = if (BuildConfig.NOVAOS_RESTORE_ONLY) {
+            "uk.co.traynor.privategallery.restoreedition"
+        } else if (BuildConfig.NOVAOS_TEST_EDITION) {
             "uk.co.traynor.privategallery.testedition"
         } else {
             "uk.co.traynor.privategallery"
