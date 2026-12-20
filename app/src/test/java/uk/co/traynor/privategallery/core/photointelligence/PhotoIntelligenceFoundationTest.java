@@ -12,5 +12,6 @@ public final class PhotoIntelligenceFoundationTest {
     @Test public void reviewPresentationDoesNotAuthorizeTransfers() { PhotoReviewDisplayPolicyTest.main(new String[0]); }
     @Test public void foregroundReviewLifecycleAndCloseRace() throws Exception { PhotoReviewLifecyclePolicyTest.main(new String[0]); }
     @Test public void reviewSourceRevisionAdmission() { PhotoTransferRevisionGateTest.main(new String[0]); }
+    @Test public void exactVaultRevisionBindsReviewedPrimaryMove() { PhotoVaultRevisionTest.main(new String[0]); }
     @Test public void vaultReviewIsReadOnly() { PhotoVaultReadOnlyPolicyTest.main(new String[0]); }
 }

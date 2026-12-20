@@ -18,6 +18,13 @@ public class TransferJournalChecks {
    // Atomic encryption staging never replaces a committed record on authority rejection.
    TransferJournal deniedWriter=new TransferJournal(root,key,commit->{throw new IllegalStateException("locked");});
    recovered.status="COMPLETE";denied=false;try{deniedWriter.save(recovered);}catch(Exception e){denied=true;}check(denied);check(journal.load(op.id).status.equals("PENDING"));
+   var review=journal.createReviewedPrimaryMove(List.of("reviewed"));
+   check(review.reviewBound&&review.move&&review.direction.equals("PRIMARY_TO_HIDDEN"));
+   review.status="INTERRUPTED";journal.save(review);
+   var recoveredReview=journal.load(review.id);check(recoveredReview.reviewBound);
+   check(!journal.load(op.id).reviewBound);
+   recoveredReview.status="CANCELLED";journal.save(recoveredReview);journal.clearFinished();
+   check(journal.list().stream().noneMatch(x->x.reviewBound));
    // Persisted states are independent of the old Java object/process.
    var ids=new ArrayList<String>();for(int i=0;i<500;i++)ids.add("synthetic-"+i);
    var large=journal.create("PRIMARY_TO_HIDDEN",false,ids);check(journal.load(large.id).items.size()==500);

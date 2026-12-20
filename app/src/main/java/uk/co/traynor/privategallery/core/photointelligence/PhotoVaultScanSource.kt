@@ -39,10 +39,7 @@ internal class PhotoVaultScanSource private constructor(
     private fun row(item:VaultItem):Row? {
         if(item.state!=VaultItemState.COMPLETE || !item.mimeType.startsWith("image/") ||
             item.plaintextSize !in 1..MAX_COMPRESSED_BYTES.toLong() || item.plaintextSha256.size!=32)return null
-        val revision=item.plaintextSha256.joinToString("") { byte ->
-            val b=byte.toInt() and 255
-            "0123456789abcdef"[b ushr 4].toString()+"0123456789abcdef"[b and 15]
-        }+":"+item.plaintextSize
+        val revision=PhotoVaultRevision.identity(item.plaintextSha256,item.plaintextSize)
         return Row(PhotoReviewPolicy.Item(kind,item.id,revision),item.plaintextSize)
     }
     /** Freeze the eligible item identities without retaining VaultItem metadata,

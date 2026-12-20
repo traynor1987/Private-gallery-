@@ -51,7 +51,8 @@ internal fun TransferHistoryDialog(access:PrimaryCopyAccess,onDismiss:()->Unit) 
     Text("${op.status} · ${op.verified()} verified · ${op.failed()} failed")
     if(op.ended>0)Text("Ended ${time.format(Instant.ofEpochMilli(op.ended))}")
     if(op.status!in setOf("COMPLETE","CANCELLED")) FlowRow {
-     TextButton(enabled=!busy,onClick={busy=true;stopped.set(false);scope.launch {
+     if(op.reviewBound)Text("Review photos again to move remaining originals.")
+     if(!op.reviewBound)TextButton(enabled=!busy,onClick={busy=true;stopped.set(false);scope.launch {
       val result=withContext(Dispatchers.IO){runCatching {access.resume(op.id,{stopped.get()}) {done,total->scope.launch {if(access.isActive())historyUi=historyUi.copy(message="$done / $total processed")}}}}
       if(access.isActive()){busy=false;historyUi=historyUi.copy(message=result.fold({"${it.verified} verified; ${it.failed} failed; originals retained where incomplete."},{"Interrupted. Authenticate again before resuming."}));revision++}
      }}) {Text(if(op.failed()>0)"Retry / resume" else "Resume")}
