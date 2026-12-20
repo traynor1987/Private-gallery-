@@ -138,11 +138,11 @@ class CompanionOutsideService : Service() {
         private const val CHANNEL="nova_companion_outside"
         private const val ID=17291
         private const val STOP="uk.co.traynor.privategallery.COMPANION_OUTSIDE_STOP"
-        private data class Permit(val apps:Set<String>,val expires:Long)
+        private data class Permit(val apps:Set<String>,val expires:Long,val acceptBefore:Long)
         private var pending:Permit?=null
         private val running=MutableStateFlow(false)
         val active=running.asStateFlow()
-        @Synchronized private fun takePermit():Permit?=pending.also{pending=null}
+        @Synchronized private fun takePermit():Permit?=pending.also{pending=null}?.takeIf{SystemClock.elapsedRealtime()<it.acceptBefore}
         private fun state(context:Context,expires:Long):CompanionOutsidePolicy.State = runCatching {
             val now=SystemClock.elapsedRealtime()
             val optedIn=runCatching{context.getSharedPreferences("nova-companion",Context.MODE_PRIVATE).getBoolean("enabled",false)}.getOrDefault(false)
@@ -161,8 +161,10 @@ class CompanionOutsideService : Service() {
         }.getOrElse { CompanionOutsidePolicy.State(false,false,false,false,false,false,false,0L,0L) }
         fun available(context:Context):Boolean=runCatching{CompanionOutsidePolicy.canRun(state(context,SystemClock.elapsedRealtime()+CompanionOutsidePolicy.SESSION_MILLIS))}.getOrDefault(false)
         @Synchronized fun start(context:Context,apps:Set<String>):Boolean{
+            val now=SystemClock.elapsedRealtime()
+            if(pending?.let{now>=it.acceptBefore}==true)pending=null
             if(running.value||pending!=null||!available(context)||!CompanionOutsidePolicy.validApps(apps))return false
-            pending=Permit(apps.toSet(),SystemClock.elapsedRealtime()+CompanionOutsidePolicy.SESSION_MILLIS)
+            pending=Permit(apps.toSet(),now+CompanionOutsidePolicy.SESSION_MILLIS,now+10_000L)
             return try{context.startForegroundService(Intent(context,CompanionOutsideService::class.java));true}
             catch(_:Exception){pending=null;false}
         }
