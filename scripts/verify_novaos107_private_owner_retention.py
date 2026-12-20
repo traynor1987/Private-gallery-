@@ -22,6 +22,8 @@ from run_novaos107_test_edition import (
 )
 from verify_novaos107_test_edition import check
 from verify_novaos107_owned_runtime import gate as owned_runtime_gate, AAR_SHA256, NATIVE_PINS
+from novaos_build107_package_receipt import verify_receipt
+import verify_packaged_models as package_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 ADMISSION_PATH = Path("docs/novaos107/photo-model-release-admission.json")
@@ -98,15 +100,15 @@ def verify_approval(root, reviewed_parent, expected_record_sha):
     # exact reviewed private-delivery record are validated.
     admission_path=tracked_file(root,ADMISSION_PATH)
     admission=unique_json(admission_path)
-    admission_pins(admission)
+    pins = admission_pins(admission)
     owned_runtime_gate()
     approval_path=tracked_file(root,DELIVERY_PATH)
     require(digest(approval_path)==expected_record_sha,"Private delivery review digest mismatch")
     record=unique_json(approval_path)
     verify_record(record,admission,digest(admission_path))
-    return sha,record
+    return sha,record,pins
 
-def verify_journey(result, source):
+def verify_journey(result, source, pins):
     apk=result/"installer"/INSTALLER_NAME
     tests=result/"installer"/"instrumentation.apk"
     require(not (result/"installer").is_symlink() and not (result/"journey").is_symlink(),"Symlinked private result")
@@ -118,13 +120,19 @@ def verify_journey(result, source):
             "Private owner APK journey receipt does not match exact passing pair")
     for index, case in enumerate(CASES,1):
         verify_result(regular_file(result/"journey"/f"case-{index}.txt").read_text(),case)
-    packaged=unique_json(regular_file(result/"journey"/"packaged-models.json"))
+    packaged_path=regular_file(result/"journey"/"packaged-models.json")
+    packaged=unique_json(packaged_path)
     require(packaged.get("apk_sha256")==apk_sha,"Journey package-byte receipt mismatch")
     native=packaged.get("native")
     require(packaged.get("aar_sha256")==AAR_SHA256 and isinstance(native,dict) and
             set(native)==set(NATIVE_PINS) and all(isinstance(native[k],dict) and
             native[k].get("sha256")==v and type(native[k].get("bytes")) is int and native[k]["bytes"]>0
             for k,v in NATIVE_PINS.items()),"Journey owned-runtime package receipt mismatch")
+    # Independently re-read the owner APK and hash every admitted model, notice
+    # and native entry; a valid APK digest alone does not prove package contents.
+    verified=verify_receipt(apk,packaged_path.read_bytes(),AAR_SHA256,pins,NATIVE_PINS,package_checks)
+    require(verified==unique_json(regular_file(result/"installer"/"packaged-models.json")),
+            "Builder and journey package receipts differ")
     tools=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0"
     for path in (apk,tests):
         run_tool(tools/"zipalign","-c","-P","16","4",path)
@@ -134,11 +142,11 @@ def verify_journey(result, source):
     require(digest(apk)==apk_sha and digest(tests)==test_sha,"Exact APK pair changed during owner-retention verification")
     return apk,apk_sha,receipt
 
-def stage_owner(result, output, runner, source, reviewed_parent, approval_digest):
+def stage_owner(result, output, runner, source, reviewed_parent, approval_digest, pins):
     require(result.is_dir() and not result.is_symlink() and result.resolve().parent==runner and
             result.name.startswith("nova107-private-journey."),"Wrong runner-local passing result")
     require(output.resolve().parent==runner and not output.exists() and not output.is_symlink(),"Owner output must be new and runner-local")
-    apk,apk_sha,receipt=verify_journey(result,source)
+    apk,apk_sha,receipt=verify_journey(result,source,pins)
     # Construct only the exact owner APK and small allowlisted receipts. No
     # instrumentation, keys, raw model files, AAR, logs or production outputs.
     scratch=Path(tempfile.mkdtemp(prefix="nova107-owner-stage.",dir=runner))
@@ -173,7 +181,7 @@ def main():
     parser.add_argument("--result",type=Path)
     parser.add_argument("--output",type=Path)
     args=parser.parse_args()
-    source,_=verify_approval(ROOT,args.reviewed_parent,args.delivery_digest)
+    source,_,pins=verify_approval(ROOT,args.reviewed_parent,args.delivery_digest)
     if args.result is None and args.output is None:
         print("Exact reviewed private-owner retention gate passed; no APK accessed.")
         return
@@ -181,7 +189,7 @@ def main():
     runner=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(runner!=Path("/") and runner.is_dir(),"Invalid runner temp")
     os.umask(0o077)
-    sha=stage_owner(args.result,args.output,runner,source,args.reviewed_parent,args.delivery_digest)
+    sha=stage_owner(args.result,args.output,runner,source,args.reviewed_parent,args.delivery_digest,pins)
     print("Private owner-only retention staged; exact tested APK SHA-256:",sha)
 
 if __name__=="__main__":

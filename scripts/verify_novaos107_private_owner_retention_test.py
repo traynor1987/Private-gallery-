@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from zipfile import ZipFile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,11 @@ from verify_novaos107_owned_runtime import AAR_SHA256, NATIVE_PINS
 SOURCE = "1"*40
 PARENT = "2"*40
 CERT = "3"*64
+# Synthetic contents only; never a canonical or distribution-approved model.
+FIXTURE_ASSETS = {"semantic-uint8.onnx": b"synthetic graph", "licenses/example.txt": b"synthetic notice"}
+FIXTURE_NATIVE = {k: ("synthetic " + k).encode() for k in NATIVE_PINS}
+FIXTURE_PINS = {k: (len(b), len(b), hashlib.sha256(b).hexdigest()) for k,b in FIXTURE_ASSETS.items()}
+FIXTURE_NATIVE_PINS = {k: hashlib.sha256(b).hexdigest() for k,b in FIXTURE_NATIVE.items()}
 
 class PrivateRetentionTest(unittest.TestCase):
     def setUp(self):
@@ -98,10 +104,10 @@ class PrivateRetentionTest(unittest.TestCase):
         record_file.write_text(json.dumps(record))
         with patch.dict(os.environ,self.fake_environment(),clear=True), \
              patch.object(gate,"run_tool",side_effect=[SOURCE+" "+PARENT,""]*2), \
-             patch.object(gate,"admission_pins") as admission_check, \
+             patch.object(gate,"admission_pins",return_value=FIXTURE_PINS) as admission_check, \
              patch.object(gate,"owned_runtime_gate",create=True), \
              patch.object(gate,"tracked_file",side_effect=[admission_file,record_file]*2):
-            self.assertEqual(gate.verify_approval(self.root,PARENT,gate.digest(record_file)),(SOURCE,record))
+            self.assertEqual(gate.verify_approval(self.root,PARENT,gate.digest(record_file)),(SOURCE,record,FIXTURE_PINS))
             with self.assertRaisesRegex(ValueError,"review digest mismatch"):
                 gate.verify_approval(self.root,PARENT,"4"*64)
             self.assertEqual(admission_check.call_count,2)
@@ -116,7 +122,10 @@ class PrivateRetentionTest(unittest.TestCase):
         result=self.root/"nova107-private-journey.fixture"
         installer=result/"installer"; installer.mkdir(parents=True)
         journey=result/"journey"; journey.mkdir()
-        apk=installer/gate.INSTALLER_NAME; apk.write_bytes(b"synthetic installer")
+        apk=installer/gate.INSTALLER_NAME
+        with ZipFile(apk,"w") as archive:
+            for k,b in FIXTURE_ASSETS.items(): archive.writestr("assets/photointelligence/"+k,b)
+            for k,b in FIXTURE_NATIVE.items(): archive.writestr("lib/"+k,b)
         tests=installer/"instrumentation.apk"; tests.write_bytes(b"synthetic tests")
         apk_sha=gate.digest(apk); tests_sha=gate.digest(tests)
         (installer/"source-sha.txt").write_text(SOURCE+"\n")
@@ -125,10 +134,13 @@ class PrivateRetentionTest(unittest.TestCase):
                  "test_signer_sha256":CERT,"cases":list(gate.CASES),"decision":"PASS",
                  "scope":"Test Edition on disposable API37 only"}
         (journey/"receipt.json").write_text(json.dumps(receipt))
-        (journey/"packaged-models.json").write_text(json.dumps({
+        packaged=json.dumps({
             "apk_sha256":apk_sha,"aar_sha256":AAR_SHA256,
-            "native":{k:{"sha256":v,"bytes":100} for k,v in NATIVE_PINS.items()},
-        }))
+            "assets":{k:{"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)} for k,b in FIXTURE_ASSETS.items()},
+            "native":{k:{"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)} for k,b in FIXTURE_NATIVE.items()},
+        })
+        (journey/"packaged-models.json").write_text(packaged)
+        (installer/"packaged-models.json").write_text(packaged)
         (journey/"installer-manifest.xml").write_text("fixture")
         for i,case in enumerate(gate.CASES,1):
             klass,method=case.split("#")
@@ -140,8 +152,8 @@ class PrivateRetentionTest(unittest.TestCase):
     def assert_stage(self,result,output):
         with patch.dict(os.environ,self.fake_environment(),clear=True), \
              patch.object(gate,"run_tool",return_value=f"Number of signers: 1\nSigner #1 certificate SHA-256 digest: {CERT}\n"), \
-             patch.object(gate,"check"):
-            return gate.stage_owner(result,output,self.root,SOURCE,PARENT,"4"*64)
+             patch.object(gate,"check"), patch.object(gate,"NATIVE_PINS",FIXTURE_NATIVE_PINS):
+            return gate.stage_owner(result,output,self.root,SOURCE,PARENT,"4"*64,FIXTURE_PINS)
 
     def test_exact_passing_journey_owner_only_copy(self):
         result,apk,receipt=self.fixture_journey()
@@ -175,6 +187,47 @@ class PrivateRetentionTest(unittest.TestCase):
         receipt_path.write_text(json.dumps(receipt))
         output=self.root/"owner"
         with self.assertRaisesRegex(ValueError,"owned-runtime package receipt"):
+            self.assert_stage(result,output)
+        self.assertFalse(output.exists())
+
+    def test_missing_model_receipt_refused_even_with_valid_apk_digest(self):
+        result,apk,_=self.fixture_journey()
+        receipt_path=result/"journey"/"packaged-models.json"
+        receipt=json.loads(receipt_path.read_text())
+        receipt["assets"].pop("licenses/example.txt")
+        receipt_path.write_text(json.dumps(receipt))
+        output=self.root/"owner"
+        with self.assertRaisesRegex(ValueError,"Shared package receipt or APK changed"):
+            self.assert_stage(result,output)
+        self.assertFalse(output.exists())
+
+    def test_builder_and_journey_package_receipts_must_match(self):
+        result,apk,_=self.fixture_journey()
+        receipt_path=result/"installer"/"packaged-models.json"
+        receipt=json.loads(receipt_path.read_text())
+        receipt["assets"]["semantic-uint8.onnx"]["bytes"]+=1
+        receipt_path.write_text(json.dumps(receipt))
+        output=self.root/"owner"
+        with self.assertRaisesRegex(ValueError,"Builder and journey package receipts differ"):
+            self.assert_stage(result,output)
+        self.assertFalse(output.exists())
+
+    def test_unadmitted_asset_refused_even_if_all_apk_hashes_and_receipts_updated(self):
+        result,apk,receipt=self.fixture_journey()
+        with ZipFile(apk,"a") as archive:
+            archive.writestr("assets/photointelligence/unapproved.txt",b"unexpected")
+        changed=gate.digest(apk)
+        tests_sha=receipt["instrumentation_sha256"]
+        receipt["apk_sha256"]=changed
+        (result/"journey"/"receipt.json").write_text(json.dumps(receipt))
+        (result/"installer"/"SHA256SUMS").write_text(f"{changed}  {gate.INSTALLER_NAME}\n{tests_sha}  instrumentation.apk\n")
+        for folder in ("installer","journey"):
+            path=result/folder/"packaged-models.json"
+            packaged=json.loads(path.read_text())
+            packaged["apk_sha256"]=changed
+            path.write_text(json.dumps(packaged))
+        output=self.root/"owner"
+        with self.assertRaisesRegex(ValueError,"Staged APK photo asset inventory differs"):
             self.assert_stage(result,output)
         self.assertFalse(output.exists())
 
