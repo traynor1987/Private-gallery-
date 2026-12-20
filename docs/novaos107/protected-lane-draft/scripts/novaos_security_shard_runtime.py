@@ -239,9 +239,14 @@ def plan_directory(root, source, tree, run):
         focus = read_json(root / OUT / "focused-preview.json")
         require(focus["protected_scope"] == scope, "Build 107 plan has different protected scope")
         verify_candidate(RECORD.read_bytes(), json.dumps(plan).encode(), source, tree, int(run))
+        from novaos_build107_package_receipt import from_reviewed_checkout
+        receipt = root / OUT / "photo-package-verification.json"
+        from_reviewed_checkout(REPO, root / APP, receipt, scope)
         plan.update(scope_sha256=scope["sha256"], product_source=scope["product_source"],
                     product_tree=scope["product_tree"], model_admission_sha256=scope["model_admission_sha256"],
-                    required_inventory_sha256=scope["required_inventory_sha256"])
+                    required_inventory_sha256=scope["required_inventory_sha256"],
+                    runtime_aar_sha256=scope["runtime_aar_sha256"],
+                    model_package_receipt_sha256=sha256_file(receipt))
     return plan
 
 

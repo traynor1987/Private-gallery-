@@ -23,11 +23,17 @@ untouched; no workflow has been enabled.
   including independently reviewed native AAR bytes, notices and redistribution.
   The admitted-input acquisition entry point is deliberately absent until those
   bytes and their provenance are finalized. No diagnostic or unreviewed fallback.
-- Build 107 scope pin success shape and receipt validator are proposed; exact
-  recipient checks must be completed for the final AAR and APK asset hashes,
-  including revalidation of the retained package verification receipt. Freeze
-  final exact-source preview workflow, successful job and artifact pins and
-  authenticated archive verification, then review content-level checks.
+- The draft now independently revalidates the received APK against canonical
+  admission model pins, exact approved AAR digest and all four two-ABI native
+  hashes. Complete producer AAR-vs-APK proof is retained, and its receipt digest
+  is bound into every reconstructed plan and aggregate result. The recipient
+  rechecks all entries and the exact receipt without requiring another AAR
+  upload. It refuses extra ABIs, mutated model/native bytes and stale receipts.
+  Final production canonical verifier must be updated to the independently
+  approved runtime only; it currently describes the publisher AAR and must
+  not be used as an admission substitute. Freeze final exact-source preview
+  workflow, successful job and artifact pins and authenticated archive
+  verification, then review content-level checks.
 - Restore exact Build 106 scope and inventory helper dependencies from certified
   overlay when building the future control branch; restore original 106 wiring
   tests and add final 107 tests. Compare candidate diffs to original 106 helpers
@@ -37,5 +43,5 @@ untouched; no workflow has been enabled.
   final model package step and receipt, then independently review and authorize
   future activation. Do not copy this draft to .github/workflows or run it as-is.
 
-Synthetic host scope tests: 7 pass; Python compilation and Bash syntax pass.
+Synthetic host scope and package receipt tests: 16 pass; Python compilation and Bash syntax pass.
 These results are preparation only, not Android verification or certification.

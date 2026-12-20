@@ -525,7 +525,8 @@ def aggregate(api, run, source, tree, first, catalog):
         require(result["android_cases"] >= 1537 and result["jvm_cases"] >= 998,
                 "Build 107 fell below the independently retained V22 identity floor")
         result.update({key: plan[key] for key in ("scope_sha256", "product_source", "product_tree",
-                                                "model_admission_sha256", "required_inventory_sha256")})
+                                                "model_admission_sha256", "required_inventory_sha256",
+                                                "runtime_aar_sha256", "model_package_receipt_sha256")})
     SUMMARY.mkdir()
     write_json(SUMMARY / "receipt.json", result)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:

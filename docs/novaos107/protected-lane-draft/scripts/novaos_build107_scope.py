@@ -14,7 +14,7 @@ ADMISSION = Path("docs/novaos107/photo-model-release-admission.json")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 REQUIRED_FIELDS = {"schema", "baseline_source", "baseline_tree", "product_source", "product_tree",
-                   "product_delta_sha256", "model_admission_sha256", "required_inventory_sha256",
+                   "product_delta_sha256", "model_admission_sha256", "required_inventory_sha256", "runtime_aar_sha256",
                    "boundary_review_sha256", "preview_review_sha256", "overlay_paths"}
 
 
@@ -50,6 +50,9 @@ def approved_review(raw, digest=REVIEW_SHA256):
                               "app/src/androidTest/", "tests/"))
                 or p == ".github/workflows/novaos-security-shards.yml" for p in paths),
             "Protected overlay includes product or unrelated workflow paths")
+    require(not any(p.startswith("scripts/photointelligence/") or p in {
+                str(ADMISSION), "docs/novaos107/build107-required-coverage-inventory.json"
+                } for p in paths), "Overlay cannot change approved product model or coverage pins")
     return record
 
 

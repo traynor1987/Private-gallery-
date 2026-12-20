@@ -37,7 +37,10 @@ class DraftScope(unittest.TestCase):
 
     def test_product_paths_rejected(self):
         for path in ("app/src/main/AndroidManifest.xml", "gradle.properties",
-                     ".github/workflows/release.yml", "scripts/../app/build.gradle.kts"):
+                     ".github/workflows/release.yml", "scripts/../app/build.gradle.kts",
+                     "scripts/photointelligence/verify_packaged_models.py",
+                     "docs/novaos107/photo-model-release-admission.json",
+                     "docs/novaos107/build107-required-coverage-inventory.json"):
             record = fixture(); record["overlay_paths"] = [path]
             with self.assertRaises(ValueError):
                 parse(record)
