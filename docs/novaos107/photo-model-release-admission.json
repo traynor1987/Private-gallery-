@@ -259,7 +259,9 @@
         "uint8_reference_min_cosine": 0.9886757838383232,
         "uint8_reference_max_abs": 0.4448099136352539,
         "scope": "Private experimental source export, exact learned parameter load and synthetic CPU output parity only; no independent rebuild yet, no approved replacement model, no accuracy/Android/distribution clearance",
-        "successor_wrapper": "e0a7690e27e1fc820ede8d907f33dd3a72787d1f"
+        "successor_wrapper": "04a4decf34746a475bdadbc314aa575cb09a15f5",
+        "successor_initial_wrapper": "e0a7690e27e1fc820ede8d907f33dd3a72787d1f",
+        "successor_run_id": "50620809259"
       }
     },
     "marqo": {
