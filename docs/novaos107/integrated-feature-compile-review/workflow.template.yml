@@ -43,7 +43,7 @@ jobs:
         run: bash .github/scripts/novaos107_feature_compile.sh prepare
       - name: Compile ordinary debug and Android instrumentation sources (no APK assembly)
         run: bash .github/scripts/novaos107_feature_compile.sh compile
-      - name: Compile restricted edition and verify effective manifest
+      - name: Verify restricted effective manifest only (no restricted compilation)
         run: bash .github/scripts/novaos107_feature_compile.sh restricted
       - name: Exact targeted JVM tests and pending-model refusal
         run: bash .github/scripts/novaos107_feature_compile.sh jvm

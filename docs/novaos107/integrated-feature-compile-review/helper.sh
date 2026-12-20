@@ -79,7 +79,10 @@ case "${1:?}" in
     printf 'Debug and Android instrumentation source compilation passed; Android tests NOT executed.\n' > "$evidence/android-compile.txt"
     ;;
   restricted)
-    ./gradlew :app:processRehearsalEditionManifestForPackage :app:compileRehearsalEditionKotlin :app:compileRehearsalEditionJavaWithJavac "${gradle_args[@]}"
+    # Exact owned AAR is unavailable while admission is pending. Main Java
+    # references ai.onnxruntime, and rehearsal must never use the debug-only
+    # publisher dependency. Check the real effective manifest only.
+    ./gradlew :app:processRehearsalEditionManifestForPackage "${gradle_args[@]}"
     mapfile -t manifests < <(find app/build/intermediates/packaged_manifests/rehearsalEdition -name AndroidManifest.xml -type f)
     [[ "${#manifests[@]}" == 1 ]]
     python3 scripts/verify_novaos107_test_edition.py "${manifests[0]}" | tee "$evidence/test-edition-effective-manifest.txt"
