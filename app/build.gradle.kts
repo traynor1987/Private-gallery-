@@ -294,7 +294,7 @@ android {
   }
   sourceSets.named("restoreEdition") {
     manifest.srcFile("src/rehearsalEdition/AndroidManifest.xml")
-    java.srcDir("src/rehearsalEdition/java")
+    kotlin.directories += "src/rehearsalEdition/java"
   }
   tasks.configureEach {
     if (novaosVersionCode >= 107 && name in setOf(
