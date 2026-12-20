@@ -11,6 +11,9 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +25,7 @@ import uk.co.traynor.privategallery.core.vault.AndroidVaultRepository
 import uk.co.traynor.privategallery.core.vault.ImportResult
 import uk.co.traynor.privategallery.core.vault.VaultImportSource
 
-/** Exact synthetic encrypted originals; no user data, no source transfer. */
+/** Exact synthetic encrypted originals; no user data or real device media. */
 @RunWith(AndroidJUnit4::class)
 class PhotoVaultScanSourceTest {
     private fun fixture(block:(Context,File,HiddenSession,HiddenSession.Authority,ByteArray)->Unit){
@@ -85,6 +88,47 @@ class PhotoVaultScanSourceTest {
         val reopened=HiddenRepository(context,hidden)
         reopened.verify(item.id)
         assertEquals(item.id,reopened.items().single().id)
+    }
+
+    @Test fun realModelReviewedPrimarySelectionMovesOnlyVerifiedEncryptedCopy()=fixture{context,_,hidden,auth,bytes->
+        val key=PinVaultKeyStore(context).create("123456".toCharArray())
+        try{
+            val primary=AndroidVaultRepository(context,key)
+            val item=(primary.importVerified(VaultImportSource("primary.png","image/png",{bytes.inputStream()})) as ImportResult.Imported).item
+            PrimaryCopyAccess(context,hidden).use{access->
+                access.authenticate("123456".toCharArray())
+                val hiddenCurrent={hidden.isAuthorityCurrent(auth)}
+                val primaryCurrent=AtomicBoolean(true)
+                val consent=AtomicBoolean(true)
+                val source=PhotoVaultScanSource.primary(access,hiddenCurrent,primaryCurrent::get)
+                runBlocking {
+                    PhotoVaultReviewController(context,this,source,hiddenCurrent,primaryCurrent::get,consent::get,"a photo of a blue square").use{controller->
+                        val state=withTimeout(90_000){controller.state.first{it is PhotoVaultReviewController.State.Failed ||
+                            it==PhotoVaultReviewController.State.Closed || it is PhotoVaultReviewController.State.Review&&it.presentation.scanEnded}}
+                        val review=(state as PhotoVaultReviewController.State.Review).presentation
+                        assertEquals(1,review.scanned)
+                        assertEquals(0,review.skipped)
+                        val selected=review.matches.single().item()
+                        assertEquals(item.id,selected.id())
+                        assertTrue(HiddenRepository(context,hidden).items().isEmpty())
+                        assertTrue(primary.items().any{it.id==item.id})
+                        val staged=controller.stagePrimaryMove(setOf(selected))
+                        assertEquals(listOf(selected),staged)
+                        val result=access.transferReviewedPhotos(staged,{!hiddenCurrent()||!primaryCurrent.get()||!consent.get()}){_,_->}
+                        assertEquals(1,result.verified)
+                        assertEquals(1,result.moved)
+                        assertEquals(0,result.failed)
+                        val dest=HiddenRepository(context,hidden)
+                        val copy=dest.items().single()
+                        dest.verify(copy.id)
+                        assertArrayEquals(item.plaintextSha256,copy.plaintextSha256)
+                        assertTrue(primary.recentlyDeleted().any{it.id==item.id})
+                        primaryCurrent.set(false)
+                        assertTrue(runCatching{controller.stagePrimaryMove(setOf(selected))}.isFailure)
+                    }
+                }
+            }
+        }finally{key.fill(0)}
     }
 
     @Test fun primaryReviewRequiresSeparateCurrentAuthentication()=fixture{context,root,hidden,auth,bytes->
