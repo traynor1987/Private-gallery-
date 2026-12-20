@@ -7,13 +7,33 @@ public final class CompanionOutsidePolicy {
     private CompanionOutsidePolicy() {}
     public static final Set<String> SUPPORTED=Set.of("com.google.android.youtube","com.google.android.apps.youtube.music");
     public static final long SESSION_MILLIS=60*60_000L;
+    public static final Set<Integer> SUPPORTED_MINUTES=Set.of(15,30,60);
     public record State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
-            boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now) {}
+            boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now,boolean paused) {
+        public State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
+                boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now) {
+            this(optedIn,permission,notifications,unlocked,screenOn,normalMode,defaultHome,expires,now,false);
+        }
+    }
+
+    /** An explicitly selected duration may only shorten the existing one-hour cap. */
+    public static long expiryFor(long now,int minutes) {
+        if(now<0||!SUPPORTED_MINUTES.contains(minutes)||now>Long.MAX_VALUE-minutes*60_000L)return -1L;
+        return now+minutes*60_000L;
+    }
+    /** Rounded-up minutes avoid suggesting an active session has already expired. */
+    public static int remainingMinutes(long expires,long now) {
+        if(now<0||expires<=now||expires-now>SESSION_MILLIS)return 0;
+        return (int)((expires-now+59_999L)/60_000L);
+    }
+    public static boolean canChangePause(State s,boolean paused){
+        return canRun(s)&&s.paused()!=paused;
+    }
     public static boolean validApps(Set<String> apps){return apps!=null&&!apps.isEmpty()&&SUPPORTED.containsAll(apps);}
     public static boolean canRun(State s){return s!=null&&s.optedIn&&s.permission&&s.notifications&&s.unlocked&&
             s.screenOn&&s.normalMode&&s.defaultHome&&s.now>=0&&s.expires>s.now&&s.expires-s.now<=SESSION_MILLIS;}
     public static boolean canShow(State s,Set<String> apps,String foreground){
-        return canRun(s)&&validApps(apps)&&foreground!=null&&apps.contains(foreground);
+        return canRun(s)&&!s.paused()&&validApps(apps)&&foreground!=null&&apps.contains(foreground);
     }
     public static boolean canAct(State s,Set<String> apps,String foreground,long observedAt){
         return canShow(s,apps,foreground)&&observedAt>=0&&s.now>=observedAt&&s.now-observedAt<=1_000L;

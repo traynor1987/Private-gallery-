@@ -30,6 +30,7 @@ import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 /** User-started, non-sticky, one-hour generic shortcut. Never observes text,
  * accesses notification content, creates reminders, or sends AI requests. */
 class CompanionOutsideService : Service() {
+    internal data class SessionStatus(val token:String,val expires:Long,val revision:Long,val paused:Boolean)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var monitor:Job?=null
     private var permit:Permit?=null
@@ -43,26 +44,53 @@ class CompanionOutsideService : Service() {
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action==STOP){hide();stopSelf();return START_NOT_STICKY}
+        val action=intent?.action
+        if(action==PAUSE||action==RESUME){
+            val current=session.value
+            if(monitor?.isActive==true&&current!=null&&intent!=null&&
+                intent.getStringExtra(TOKEN)==current.token&&intent.getLongExtra(EXPIRES,-1L)==current.expires&&
+                intent.getLongExtra(REVISION,-1L)==current.revision){
+                changePause(current,action==PAUSE)
+            }else if(monitor?.isActive!=true){hide();stopSelf()}
+            return START_NOT_STICKY
+        }
         if(monitor?.isActive==true)return START_NOT_STICKY
         val grant=takePermit()
-        if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires))){hide();stopSelf();return START_NOT_STICKY}
+        if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires,false))){hide();stopSelf();return START_NOT_STICKY}
         permit=grant
         try{
             startForeground(ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
             receiverRegistered=true
         }catch(_:Exception){hide();stopSelf();return START_NOT_STICKY}
+        sessionState.value=SessionStatus(grant.token,grant.expires,0L,false)
         running.value=true
         monitor=scope.launch{
             val observer=SanctuaryUsageObserver(this@CompanionOutsideService)
-            observer.suspendTracking()
+            var lastRevision=-1L
             try{
-                while(isActive&&CompanionOutsidePolicy.canRun(state(this@CompanionOutsideService,grant.expires))){
+                while(isActive){
+                    val current=session.value?:break
+                    val live=state(this@CompanionOutsideService,grant.expires,current.paused)
+                    if(!CompanionOutsidePolicy.canRun(live))break
+                    if(lastRevision!=current.revision){
+                        // Resume requires fresh foreground evidence; never reuse pre-pause history.
+                        observer.suspendTracking()
+                        lastRevision=current.revision
+                        foreground=null;observedAt=-1L;hide()
+                    }
+                    if(current.paused){
+                        // Keep only the existing session lifetime checks; no usage query during pause.
+                        delay(350)
+                        continue
+                    }
                     val app=withContext(Dispatchers.IO){observer.foreground()}
-                    if(!CompanionOutsidePolicy.canRun(state(this@CompanionOutsideService,grant.expires)))break
+                    if(session.value!=current)continue
+                    val after=state(this@CompanionOutsideService,grant.expires,current.paused)
+                    if(!CompanionOutsidePolicy.canRun(after))break
                     val changed=app!=foreground
                     foreground=app;observedAt=SystemClock.elapsedRealtime()
-                    if(CompanionOutsidePolicy.canShow(state(this@CompanionOutsideService,grant.expires),grant.apps,app)){
+                    if(CompanionOutsidePolicy.canShow(after,grant.apps,app)){
                         if(window==null||changed){hide();show(false)}
                     }else hide()
                     delay(350)
@@ -73,7 +101,21 @@ class CompanionOutsideService : Service() {
     }
     private fun permitted():Boolean{
         val current=permit?:return false
-        return CompanionOutsidePolicy.canAct(state(this,current.expires),current.apps,foreground,observedAt)
+        val status=session.value?:return false
+        if(status.token!=current.token||status.expires!=current.expires)return false
+        return CompanionOutsidePolicy.canAct(state(this,current.expires,status.paused),current.apps,foreground,observedAt)
+    }
+    private fun changePause(expected:SessionStatus,paused:Boolean){
+        val current=permit?:return
+        if(session.value!=expected||current.token!=expected.token||current.expires!=expected.expires)return
+        val live=state(this,current.expires,expected.paused)
+        if(!CompanionOutsidePolicy.canChangePause(live,paused)){
+            if(!CompanionOutsidePolicy.canRun(live)){hide();stopSelf()}
+            return
+        }
+        hide()
+        foreground=null;observedAt=-1L
+        sessionState.value=expected.copy(revision=expected.revision+1L,paused=paused)
     }
     private fun show(open:Boolean){
         if(!permitted())return
@@ -94,6 +136,7 @@ class CompanionOutsideService : Service() {
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
             action("Close"){hide();show(false)}
+            action("Pause floating"){session.value?.let{changePause(it,true)}}
             action("Stop floating"){hide();stopSelf()}
         }else action("Nova"){hide();show(true)}
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
@@ -116,6 +159,7 @@ class CompanionOutsideService : Service() {
     override fun onDestroy(){
         permit=null;scope.cancel();hide()
         if(receiverRegistered)runCatching{unregisterReceiver(screenOff)}
+        sessionState.value=null
         running.value=false
         super.onDestroy()
     }
@@ -138,12 +182,19 @@ class CompanionOutsideService : Service() {
         private const val CHANNEL="nova_companion_outside"
         private const val ID=17291
         private const val STOP="uk.co.traynor.privategallery.COMPANION_OUTSIDE_STOP"
-        private data class Permit(val apps:Set<String>,val expires:Long,val acceptBefore:Long)
+        private const val PAUSE="uk.co.traynor.privategallery.COMPANION_OUTSIDE_PAUSE"
+        private const val RESUME="uk.co.traynor.privategallery.COMPANION_OUTSIDE_RESUME"
+        private const val TOKEN="companion-session-token"
+        private const val EXPIRES="companion-session-expiry"
+        private const val REVISION="companion-session-revision"
+        private data class Permit(val token:String,val apps:Set<String>,val expires:Long,val acceptBefore:Long)
         private var pending:Permit?=null
         private val running=MutableStateFlow(false)
+        private val sessionState=MutableStateFlow<SessionStatus?>(null)
         val active=running.asStateFlow()
+        val session=sessionState.asStateFlow()
         @Synchronized private fun takePermit():Permit?=pending.also{pending=null}?.takeIf{SystemClock.elapsedRealtime()<it.acceptBefore}
-        private fun state(context:Context,expires:Long):CompanionOutsidePolicy.State = runCatching {
+        private fun state(context:Context,expires:Long,paused:Boolean):CompanionOutsidePolicy.State = runCatching {
             val now=SystemClock.elapsedRealtime()
             val optedIn=runCatching{context.getSharedPreferences("nova-companion",Context.MODE_PRIVATE).getBoolean("enabled",false)}.getOrDefault(false)
             val manager=context.getSystemService(NotificationManager::class.java)
@@ -157,18 +208,31 @@ class CompanionOutsideService : Service() {
                 context.getSystemService(PowerManager::class.java)?.isInteractive==true,
                 normalLauncherMode(context)&&intelligencePrivateAllowed(context)&&SanctuaryStore.get(context).current.value==null,
                 SanctuaryGuardian.resolvedHomePackage(context)==context.packageName,
-                expires,now)
-        }.getOrElse { CompanionOutsidePolicy.State(false,false,false,false,false,false,false,0L,0L) }
+                expires,now,paused)
+        }.getOrElse { CompanionOutsidePolicy.State(false,false,false,false,false,false,false,0L,0L,true) }
         internal fun normalLauncherMode(context:Context):Boolean =
             uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)==uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL
-        fun available(context:Context):Boolean=runCatching{CompanionOutsidePolicy.canRun(state(context,SystemClock.elapsedRealtime()+CompanionOutsidePolicy.SESSION_MILLIS))}.getOrDefault(false)
-        @Synchronized fun start(context:Context,apps:Set<String>):Boolean{
+        fun available(context:Context):Boolean=runCatching{
+            CompanionOutsidePolicy.canRun(state(context,CompanionOutsidePolicy.expiryFor(SystemClock.elapsedRealtime(),60),false))
+        }.getOrDefault(false)
+        @Synchronized fun start(context:Context,apps:Set<String>,minutes:Int=60):Boolean{
             val now=SystemClock.elapsedRealtime()
+            val expires=CompanionOutsidePolicy.expiryFor(now,minutes)
             if(pending?.let{now>=it.acceptBefore}==true)pending=null
-            if(running.value||pending!=null||!available(context)||!CompanionOutsidePolicy.validApps(apps))return false
-            pending=Permit(apps.toSet(),now+CompanionOutsidePolicy.SESSION_MILLIS,now+10_000L)
+            if(expires<0L||running.value||pending!=null||!available(context)||!CompanionOutsidePolicy.validApps(apps))return false
+            pending=Permit(java.util.UUID.randomUUID().toString(),apps.toSet(),expires,now+10_000L)
             return try{context.startForegroundService(Intent(context,CompanionOutsideService::class.java));true}
             catch(_:Exception){pending=null;false}
+        }
+        /** Configuration UI only, with a live session token; cannot start or extend a session. */
+        @Synchronized fun requestPause(context:Context,expected:SessionStatus,paused:Boolean):Boolean{
+            if(!running.value||session.value!=expected||
+                !CompanionOutsidePolicy.canChangePause(state(context,expected.expires,expected.paused),paused))return false
+            return runCatching{
+                context.startService(Intent(context,CompanionOutsideService::class.java)
+                    .setAction(if(paused)PAUSE else RESUME).putExtra(TOKEN,expected.token).putExtra(EXPIRES,expected.expires)
+                    .putExtra(REVISION,expected.revision))!=null
+            }.getOrDefault(false)
         }
         @Synchronized fun stop(context:Context){pending=null;context.stopService(Intent(context,CompanionOutsideService::class.java))}
     }
