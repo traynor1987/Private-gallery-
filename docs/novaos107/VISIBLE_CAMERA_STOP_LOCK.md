@@ -24,9 +24,22 @@ retention on failure, neutral lock routing and no hardware persistence must
 still be qualified on a physical test device. Do not delay lock or bypass
 re-authentication to satisfy a save-before-lock interpretation.
 
+### Stop failure handling
+
+Revocation invalidates owner access, input gate and binding synchronously,
+before invoking fallible platform cleanup. Each normal platform exception
+is isolated so observer cleanup, stop, torch-off and unbind attempts are
+not skipped. A late Start event after revocation retries stop/unbind without
+marking the controller as recording. MainActivity's full lock can proceed
+even if CameraX stop or unbind throws a normal exception. This is not a
+guarantee of platform/hardware success or a saved-capture receipt; a runtime
+or process failure remains a device-qualification concern.
+
 Verification:
 - Existing host CapturePolicyChecks: 13 passed.
 - Existing host CameraFocusPolicyChecks: 16 passed.
+- New host CameraRevocationCleanupChecks: 10 checks (synthetic stop,
+  torch, observer and unbind failures plus gate rejection after revocation).
 - New synthetic Compose test checks absent control without visible mode or
   callback, single callback invocation, and honest recovery warning.
   The new test is not executed here (Android/Kotlin toolchain unavailable).
