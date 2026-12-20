@@ -181,7 +181,9 @@ internal fun PhotoIntelligenceReviewDialog(
                     val destination=pending.first
                     Text("Move $count selected photos to " +
                         (if(destination==PhotoReviewPolicy.Destination.HIDDEN)"Hidden Vault?" else "Primary Vault?"))
-                    Text("Existing transfer checks must verify encrypted copies before asking to delete originals. A denied deletion leaves the source intact.",
+                    Text(if(selected.all{it.source()==PhotoReviewPolicy.Source.PRIMARY})
+                        "After encrypted copies are verified, Primary originals move to Recently Deleted. Failed or interrupted originals stay in Primary."
+                        else "Existing transfer checks must verify encrypted copies before asking to delete originals. A denied deletion leaves the source intact.",
                         style=MaterialTheme.typography.bodySmall)
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove&&pending.second==selected&&
                         (destination!=PhotoReviewPolicy.Destination.PRIMARY||canChoosePrimary),onClick={

@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Foreground session; no transfer or selection API. Worker clears on revocation
+/** Foreground session; stages only exact Primary review rows. Worker clears on revocation
  * and retains exact authenticated source rows only until closure. */
 internal class PhotoVaultReviewController(
     context:Context,
@@ -94,6 +94,26 @@ internal class PhotoVaultReviewController(
             requireActive()
             return checkNotNull(result.getAndSet(null))
         }finally{result.getAndSet(null)?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
+    }
+    /** Revalidate the complete selected set before dispatch. The transfer backend
+     * independently checks the same content identity under its authenticated source lease. */
+    suspend fun stagePrimaryMove(expected:Set<PhotoReviewPolicy.Item>):List<PhotoReviewPolicy.Item> = withContext(Dispatchers.IO){
+        requireActive()
+        check(source.kind==PhotoReviewPolicy.Source.PRIMARY&&primaryCurrent()&&consent())
+        val presentation=checkNotNull((state.value as? State.Review)?.presentation)
+        check(presentation.scanEnded&&gate.canSelect())
+        check(expected.isNotEmpty()&&expected.size<=10_000)
+        val reviewed=presentation.matches.mapTo(HashSet()){it.item()}
+        check(expected.all{it in reviewed&&it.source()==PhotoReviewPolicy.Source.PRIMARY})
+        val ordered=presentation.matches.map{it.item()}.filter{it in expected}
+        check(ordered.size==expected.size)
+        PhotoVaultRevision.primaryMove(ordered)
+        for(item in ordered){
+            requireActive()
+            check(source.isCurrent(checkNotNull(rows[item])))
+        }
+        requireActive();check(primaryCurrent())
+        ordered
     }
     override fun close(){
         activeQuery=null

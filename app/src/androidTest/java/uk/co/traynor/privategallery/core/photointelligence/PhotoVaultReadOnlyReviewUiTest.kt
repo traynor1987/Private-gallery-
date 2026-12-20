@@ -46,6 +46,23 @@ class PhotoVaultReadOnlyReviewUiTest {
         compose.onNodeWithText("All photos").performScrollTo().performClick()
         compose.onNodeWithText("Review move to Hidden Vault").assertIsEnabled()
     }
+    @Test fun primaryMoveRequiresExplicitConfirmationAndExactSelection(){
+        val item=PhotoReviewPolicy.Item(PhotoReviewPolicy.Source.PRIMARY,"primary-synthetic","revision")
+        val review=PhotoIntelligenceReviewState(listOf(PhotoReviewPolicy.Match(item,0.9,0.4)),setOf(item),1,0,true,true,true,false)
+        val requests=mutableListOf<Pair<PhotoReviewPolicy.Destination,Set<PhotoReviewPolicy.Item>>>()
+        compose.setContent{
+            MaterialTheme{
+                PhotoIntelligenceReviewDialog(4,true,true,review,onSelection={_,_->error("Unexpected selection")},
+                    onProtectedPreview={},onStopScan={},onConfirmMove={destination,items->requests.add(destination to items)},onClose={})
+            }
+        }
+        compose.onNodeWithText("Review move to Primary Vault").assertIsNotEnabled()
+        compose.onNodeWithText("Review move to Hidden Vault").performScrollTo().performClick()
+        compose.runOnIdle{org.junit.Assert.assertTrue(requests.isEmpty())}
+        compose.onNodeWithText("After encrypted copies are verified, Primary originals move to Recently Deleted. Failed or interrupted originals stay in Primary.").assertExists()
+        compose.onNodeWithText("Confirm selected move").performScrollTo().performClick()
+        compose.runOnIdle{org.junit.Assert.assertEquals(listOf(PhotoReviewPolicy.Destination.HIDDEN to setOf(item)),requests)}
+    }
     @Test fun primaryVaultReviewClosesWhenSeparateAuthorityRevoked(){
         val primary=mutableStateOf(true)
         val closed=AtomicBoolean(false)

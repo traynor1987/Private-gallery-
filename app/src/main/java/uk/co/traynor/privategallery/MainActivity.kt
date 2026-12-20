@@ -4162,9 +4162,10 @@ class MainActivity : FragmentActivity() {
         val hiddenCurrent:()->Boolean,
         val primaryCurrent:()->Boolean,
         val close:()->Unit,
+        val move:(suspend (List<uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy.Item>,()->Boolean,(Int,Int)->Unit)->String)?=null,
     )
 
-    /** Vault review is read-only and available solely inside the already authenticated
+    /** Vault review is available solely inside the already authenticated
      * Hidden workspace. Primary entry additionally requires its exact independent
      * current key identity; no fallback from Hidden auth to Primary. */
     @Composable internal fun VaultPhotoIntelligenceEntry(primary:Boolean){
@@ -4197,7 +4198,20 @@ class MainActivity : FragmentActivity() {
                         access.authorize(owner)
                         check(primaryCurrent()&&access.isPhotoReviewAuthorized())
                         val source=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource.primary(access,hiddenCurrent,primaryCurrent)
-                        entry=VaultPhotoEntry(source,hiddenCurrent,primaryCurrent,access::close)
+                        entry=VaultPhotoEntry(source,hiddenCurrent,primaryCurrent,access::close,move={items,cancelled,progress->
+                            if(primaryHiddenTransferBusy||!primaryCurrent()||cancelled())"Transfer unavailable. Originals retained."
+                            else {
+                                primaryHiddenTransferBusy=true
+                                try {
+                                    val result=withContext(Dispatchers.IO){
+                                        access.transferReviewedPhotos(items,{cancelled()||!primaryCurrent()}){done,total->
+                                            runOnUiThread{if(primaryCurrent()&&!cancelled())progress(done,total)}
+                                        }
+                                    }
+                                    "${result.verified}/${result.total} verified Hidden copies; ${result.moved} Primary originals moved to Recently Deleted; ${result.failed} failed. Remaining originals retained."
+                                } finally {primaryHiddenTransferBusy=false}
+                            }
+                        })
                     }catch(failure:Throwable){access.close();throw failure}
                 }else{
                     val repository=uk.co.traynor.privategallery.core.hidden.HiddenRepository(applicationContext,hidden)
@@ -4209,7 +4223,7 @@ class MainActivity : FragmentActivity() {
         entry?.let{current->
             DisposableEffect(current){onDispose{current.close()}}
             uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReviewHost(
-                current.source,current.hiddenCurrent,current.primaryCurrent,onClose={entry=null;current.close()})
+                current.source,current.hiddenCurrent,current.primaryCurrent,onClose={entry=null;current.close()},onMove=current.move)
         }
     }
 

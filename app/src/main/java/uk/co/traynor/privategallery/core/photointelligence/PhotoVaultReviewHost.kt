@@ -25,13 +25,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.MainActivity
 
-/** Protected foreground read-only review; supplied source is bound to the exact
- * authentication epoch before opening. No transfer callback or egress path. */
+/** Protected foreground review. Only Primary can stage a separately confirmed
+ * exact-original move to Hidden; Hidden review stays read-only. */
 @Composable internal fun PhotoVaultReviewHost(
     source:PhotoVaultScanSource,
     hiddenCurrent:()->Boolean,
     primaryCurrent:()->Boolean,
     onClose:()->Unit,
+    onMove:(suspend (List<PhotoReviewPolicy.Item>,()->Boolean,(Int,Int)->Unit)->String)?=null,
 ){
     val context=LocalContext.current
     val owner=LocalActivity.current as? MainActivity
@@ -45,6 +46,10 @@ import uk.co.traynor.privategallery.MainActivity
     var preview by remember(source){mutableStateOf<Bitmap?>(null)}
     var previewRevision by remember(source){mutableStateOf(0L)}
     var status by remember(source){mutableStateOf("")}
+    var selected by remember(source){mutableStateOf(setOf<PhotoReviewPolicy.Item>())}
+    var transferBusy by remember(source){mutableStateOf(false)}
+    var finished by remember(source){mutableStateOf<String?>(null)}
+    val movable=source.kind==PhotoReviewPolicy.Source.PRIMARY&&onMove!=null
     fun clearPreview(){
         previewRevision++
         val old=preview;preview=null
@@ -54,24 +59,32 @@ import uk.co.traynor.privategallery.MainActivity
     }
     fun close(){
         if(!closeStarted.compareAndSet(false,true))return
-        consent.set(false);controller?.close();controller=null;query="";status="";clearPreview();onClose()
+        consent.set(false);controller?.close();controller=null;query="";status="";selected=emptySet();finished=null;clearPreview();onClose()
     }
     DisposableEffect(lifecycle,source){
         val protection=owner?.beginProtectedPage()
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)close()}
         lifecycle.addObserver(observer)
         onDispose{
-            lifecycle.removeObserver(observer);closeStarted.set(true);consent.set(false);controller?.close();query="";status="";clearPreview()
+            lifecycle.removeObserver(observer);closeStarted.set(true);consent.set(false);controller?.close();query="";status="";selected=emptySet();finished=null;clearPreview()
             if(protection!=null)owner?.endProtectedPage(protection)
         }
     }
     PhotoReviewHostAuthorityEffect(source,current,{close()})
     if(closeStarted.get()||!current())return
+    finished?.let{result->
+        PhotoProtectedDialog(onClose={close()}){
+            Text(result)
+            TextButton(onClick={close()}){Text("Close")}
+        }
+        return
+    }
     val active=controller
     if(active==null){
         PhotoProtectedDialog(onClose={close()}){
             Text(if(source.kind==PhotoReviewPolicy.Source.PRIMARY)"Primary Vault photo review" else "Hidden Vault photo review",style=MaterialTheme.typography.titleLarge)
-            Text("Read-only offline review. Photos remain encrypted in the vault; suggestions may be wrong. Nothing is moved or uploaded.")
+            Text(if(movable)"Offline review. Preview and select matching photos to move to Hidden. Originals move to Primary Recently Deleted only after encrypted copy verification. Nothing is uploaded."
+                else "Read-only offline review. Photos remain encrypted in the vault; suggestions may be wrong. Nothing is moved or uploaded.")
             OutlinedTextField(value=query,onValueChange={if(it.length<=512)query=it},label={Text("Search photos")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Use a brief English phrase, or leave it blank to review available photos.")
             Button(enabled=current()&&query.all{it.code in 32..126}&&!query.contains("<|startoftext|>",true)&&!query.contains("<|endoftext|>",true),onClick={
@@ -92,7 +105,37 @@ import uk.co.traynor.privategallery.MainActivity
         is PhotoVaultReviewController.State.Failed->PhotoProtectedDialog(onClose={close()}){Text(shown.message);TextButton(onClick={close()}){Text("Close")}}
         is PhotoVaultReviewController.State.Review->{
             PhotoIntelligenceReviewDialog(sessionGeneration=1,authorityCurrent=current(),primaryCurrent=primaryCurrent(),
-                state=shown.presentation,onSelection={_,_->},onStopScan=active::stopScan,onConfirmMove={_,_->},
+                state=shown.presentation.copy(selected=selected),onSelection={items,value->
+                    if(movable&&current()&&consent.get()&&!transferBusy&&shown.presentation.scanEnded){
+                        val matches=shown.presentation.matches.mapTo(HashSet()){it.item()}
+                        if(items.all{it in matches&&it.source()==PhotoReviewPolicy.Source.PRIMARY})
+                            selected=if(value)selected+items else selected-items.toSet()
+                    }
+                },onStopScan=active::stopScan,onConfirmMove={destination,expected->
+                    val move=onMove
+                    if(movable&&move!=null&&destination==PhotoReviewPolicy.Destination.HIDDEN&&
+                        current()&&consent.get()&&!transferBusy&&expected==selected&&expected.isNotEmpty()){
+                        transferBusy=true;clearPreview()
+                        scope.launch{
+                            try{
+                                val staged=active.stagePrimaryMove(expected)
+                                if(!current()||!consent.get()||closeStarted.get())return@launch
+                                val result=move(staged,{closeStarted.get()||!consent.get()||!current()}){done,total->
+                                    if(current()&&consent.get()&&!closeStarted.get())status="$done / $total processed"
+                                }
+                                if(current()&&consent.get()&&!closeStarted.get()){
+                                    selected=emptySet();finished=result;active.close();controller=null
+                                }
+                            }catch(cancelled:CancellationException){throw cancelled}
+                            catch(_:Exception){
+                                if(current()&&consent.get()&&!closeStarted.get()){
+                                    selected=emptySet();finished="Review expired or transfer interrupted. Verified copies and remaining originals retained. Review again."
+                                    active.close();controller=null
+                                }
+                            }finally{transferBusy=false}
+                        }
+                    }
+                },
                 onProtectedPreview={item->
                     clearPreview();val request=previewRevision
                     scope.launch{
@@ -104,7 +147,7 @@ import uk.co.traynor.privategallery.MainActivity
                         catch(_:Exception){if(current()&&consent.get()&&controller===active&&request==previewRevision)status="Unavailable. Rescan if the photo changed."}
                         finally{bitmap?.let{if(it.isMutable)it.eraseColor(Color.BLACK);it.recycle()}}
                     }
-                },onClose={close()},transferStatus=status,readOnly=true)
+                },onClose={close()},transferStatus=status,transferBusy=transferBusy,readOnly=!movable)
             preview?.let{image->
                 PhotoProtectedDialog(onClose={clearPreview()}){
                     Image(image.asImageBitmap(),contentDescription="Protected vault photo",
