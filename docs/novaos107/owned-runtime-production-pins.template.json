@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "status": "pending",
+  "v6_run": 50632685075,
+  "v6_wrapper": "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2",
+  "v6_workflow_sha256": "95ab45fd4dafd122a51785575dc3910601c519a584378a5ed717cf7fca30e191",
+  "v6_artifact_id": null,
+  "v6_artifact_sha256": null,
+  "v6_merge_report_sha256": null,
+  "v5_artifacts": {
+    "arm64-v8a": {"id": 17367879241, "sha256": "10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce"},
+    "x86_64": {"id": 17368430888, "sha256": "4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722"}
+  },
+  "recipe_sha256": "d3d2b77f99e2b966673e2cc1ab921fd4abd295df7c6b3e45f16789bf0d380966",
+  "merge_helper_sha256": "ff1c77c950e1bce83915d0e611aea5834af3d4fa18753f4157b55cc1e4934193",
+  "aar_size": null,
+  "aar_sha256": null,
+  "native_sha256": {
+    "arm64-v8a/libonnxruntime.so": null,
+    "arm64-v8a/libonnxruntime4j_jni.so": null,
+    "x86_64/libonnxruntime.so": null,
+    "x86_64/libonnxruntime4j_jni.so": null
+  },
+  "prefab_allowlist": []
+}

@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # download only independently pinned V5/V6 diagnostic metadata
 
 jobs:
   test-edition:
@@ -21,7 +22,7 @@ jobs:
       github.repository == 'traynor1987/Private-gallery-' &&
       github.event.head_commit.message == 'Build 107 admitted Test Edition: exact isolated journey'
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       # Deliberately unusable until a real admission and independent review.
       REVIEWED_PARENT: REPLACE_WITH_REVIEWED_ADMITTED_PARENT_SHA
@@ -80,6 +81,13 @@ jobs:
           restore-keys: |
             novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Retrieve exact private diagnostic metadata only after full owned-runtime admission
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/prepare_novaos107_runtime_evidence.sh
+
       - name: Reproduce the exact independently reviewed runtime in private scratch
         shell: bash
         run: |
@@ -90,7 +98,7 @@ jobs:
           printf '%s  %s\n' "$REVIEWED_RUNTIME_ACQUISITION_SHA256" "$runtime_script" | sha256sum --check --status
           # The reviewed script must independently enforce admission before external
           # input acquisition and output the exact admitted bytes, not merely
-          # select an editable URL. This file is intentionally not supplied yet.
+          # select an editable URL. Producer is a nontriggering draft only.
           bash "$runtime_script" "$RUNNER_TEMP/nova107-reviewed-runtime.aar"
 
       - name: Rebuild and independently verify both admitted models and notices
@@ -186,4 +194,4 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
-          rm -rf -- "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP/nova107-reviewed-runtime.aar" "$RUNNER_TEMP/nova107-owner-installer" "$RUNNER_TEMP"/nova107-private-journey.*
+          rm -rf -- "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP/nova107-reviewed-runtime.aar" "$RUNNER_TEMP/nova107-owner-installer" "$RUNNER_TEMP/nova107-reviewed-runtime-evidence" "$RUNNER_TEMP"/nova107-private-journey.*
