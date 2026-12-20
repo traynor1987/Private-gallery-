@@ -63,6 +63,15 @@ def readiness():
             "Independent scope approval pin mismatch")
 
 
+def parse_changed_paths(raw):
+    # Git -z emits exact filenames terminated by NUL, not the text \\0.
+    # Never strip any filename character or accept ambiguous/incomplete output.
+    require(raw.endswith(b"\0"), "Unterminated overlay path inventory")
+    paths = raw[:-1].decode().split("\0")
+    require(all(paths), "Empty overlay path in inventory")
+    return paths
+
+
 def scope_pin(repo, source, tree):
     readiness()
     from novaos_build100_intake import git
@@ -83,7 +92,7 @@ def scope_pin(repo, source, tree):
             "Not descended from preserved Build 106")
     delta = git(repo, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", BASELINE, product)
     require(sha256(delta).hexdigest() == record["product_delta_sha256"], "Product delta mismatch")
-    changed = git(repo, "diff", "--no-renames", "--name-only", "-z", product, source).decode().rstrip("\\0").split("\\0")
+    changed = parse_changed_paths(git(repo, "diff", "--no-renames", "--name-only", "-z", product, source))
     require(sorted(changed) == record["overlay_paths"] and not git(repo, "diff", "--name-only", "HEAD", "--")
             and not git(repo, "ls-files", "--others", "--exclude-standard"), "Unreviewed overlay or dirty source")
     admission = (repo / ADMISSION).read_bytes()

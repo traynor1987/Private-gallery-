@@ -1,5 +1,8 @@
 import hashlib
 import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import novaos_build107_scope as scope
@@ -49,6 +52,32 @@ class DraftScope(unittest.TestCase):
         with patch.object(scope, "REVIEW_SHA256", "a"*64), patch.dict("os.environ", {}, clear=True):
             with self.assertRaisesRegex(ValueError, "approval pin mismatch"):
                 scope.readiness()
+
+    def test_actual_git_nul_output_preserves_exact_paths(self):
+        paths = ["scripts/a file0", r"scripts/literal\0name.py", "scripts/third.py"]
+        with TemporaryDirectory() as directory:
+            repo = Path(directory)
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=Scope Test", "-c",
+                                       "user.email=scope@example.invalid", *args],
+                                      cwd=repo, check=True, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE).stdout
+
+            git("init", "-q")
+            git("commit", "--allow-empty", "-qm", "baseline")
+            for path in paths:
+                target = repo / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("fixture\n")
+            git("add", "--all")
+            git("commit", "-qm", "overlay")
+            raw = git("diff", "--no-renames", "--name-only", "-z", "HEAD^", "HEAD")
+            self.assertEqual(sorted(scope.parse_changed_paths(raw)), sorted(paths))
+
+    def test_malformed_nul_path_inventory_rejected(self):
+        for raw in (b"", b"scripts/a0", b"scripts/a\0\0"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                scope.parse_changed_paths(raw)
 
     def test_duplicate_json_fails(self):
         raw = b'{"schema": 1, "schema": 1}'
