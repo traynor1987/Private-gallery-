@@ -34,6 +34,7 @@ class RuntimeFixtures(unittest.TestCase):
                   for abi in runtime.owned.ABIS}
         self.p={"aar_sha256":self.report["hypothetical_canonical_aar_sha256"],
                 "aar_size":self.report["hypothetical_canonical_aar_size"],
+                "canonical_classes_jar":self.report["merged_entry_inventory"]["classes.jar"],
                 "native_sha256":{n.removeprefix("jni/"):r["sha256"] for n,r in self.report["merged_entry_inventory"].items() if n.startswith("jni/")}}
         self.write_v6()
         self.addCleanup(patch.stopall)
@@ -55,6 +56,19 @@ class RuntimeFixtures(unittest.TestCase):
         with patch.object(runtime,"ROOT",self.base):
             with self.assertRaisesRegex(ValueError,"distribution admission is not approved"):
                 runtime.gate()
+
+    def test_v6_candidate_identity_is_exact_and_remains_pending(self):
+        candidate=json.loads((ROOT/"docs/novaos107/owned-runtime-production-pins.template.json").read_text())
+        self.assertEqual(candidate["status"],"pending")
+        self.assertFalse((ROOT/"docs/novaos107/owned-runtime-production-pins.json").exists())
+        self.assertTrue(hasattr(runtime,"verify_v6_identity"),"Missing exact V6 evidence identity gate")
+        runtime.verify_v6_identity(candidate)
+        for name,value in (("v6_artifact_id",123),("v6_artifact_sha256","a"*64),
+                           ("v6_merge_report_sha256","b"*64),("aar_size",1),("aar_sha256","c"*64),
+                           ("native_sha256",{}),("canonical_classes_jar",{})):
+            modified=copy.deepcopy(candidate); modified[name]=value
+            with self.assertRaisesRegex(ValueError,"V6 exact diagnostic identity"):
+                runtime.verify_v6_identity(modified)
 
     def test_synthetic_approved_does_not_relabel_publisher(self):
         # Only in-memory synthetic gate override; canonical repo approval is untouched.
@@ -91,6 +105,12 @@ class RuntimeFixtures(unittest.TestCase):
     def test_synthetic_wrong_merged_pin_refused(self):
         self.p["aar_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"prospective merged AAR"):
+            runtime.emit(self.p,self.evidence,self.work,self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_synthetic_wrong_canonical_classes_jar_refused(self):
+        self.p["canonical_classes_jar"]={"sha256":"0"*64,"size":1}
+        with self.assertRaisesRegex(ValueError,"V6 canonical classes.jar mismatch"):
             runtime.emit(self.p,self.evidence,self.work,self.output)
         self.assertFalse(self.output.exists())
 

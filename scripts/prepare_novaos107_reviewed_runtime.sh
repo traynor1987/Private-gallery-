@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Draft only: reproduce final reviewed owned-source AAR in private runner scratch.
-# V6 result pins and final independent owned-runtime admission are not yet set.
+# Exact V6 candidate result pins are set; independent owned-runtime admission is not.
 set -euo pipefail
 umask 077
 [[ $# == 1 && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]

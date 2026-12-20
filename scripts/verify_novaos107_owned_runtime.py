@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Inactive, admission-first owned-runtime producer verification.
 
-The final canonical admission schema and all V6 output pins need independent
-review before activation. The draft deliberately has no actual pin record.
+The exact V6 diagnostics are pinned but final source/model/native redistribution
+admission is still required. The draft deliberately has no actual pin record.
 """
 from __future__ import annotations
 import argparse
@@ -25,6 +25,21 @@ V6_RUN = 50632685075
 V6_WRAPPER = "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2"
 V6_BASE = "fffeea212701d8fa6a812d81c136121ccbdd42d5"
 V6_WORKFLOW_SHA256 = "95ab45fd4dafd122a51785575dc3910601c519a584378a5ed717cf7fca30e191"
+# Independently retained diagnostic identity; this is NOT distribution admission.
+V6_IDENTITY = {
+    "v6_artifact_id": 17372871454,
+    "v6_artifact_sha256": "078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c",
+    "v6_merge_report_sha256": "e26bad4878b5146e8efee3ebadea05e74c2540efa78c779b987ab79cd805a629",
+    "aar_size": 41165668,
+    "canonical_classes_jar": {"sha256": "933c0be53d56cd88948f6b47e52f5686e30f3044c099827df65f2c855daad134", "size": 235402},
+    "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "native_sha256": {
+        "arm64-v8a/libonnxruntime.so": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+        "arm64-v8a/libonnxruntime4j_jni.so": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+        "x86_64/libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+        "x86_64/libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+    }
+}
 RECIPE_SHA256 = "d3d2b77f99e2b966673e2cc1ab921fd4abd295df7c6b3e45f16789bf0d380966"
 HELPER_SHA256 = "ff1c77c950e1bce83915d0e611aea5834af3d4fa18753f4157b55cc1e4934193"
 V5 = {
@@ -56,6 +71,10 @@ def read_bounded(path, maximum):
         need(len(raw)==info.st_size and len(raw)<=maximum,"Input changed during verification")
         return raw
 
+def verify_v6_identity(record):
+    need(all(record.get(k)==v for k,v in V6_IDENTITY.items()),
+         "V6 exact diagnostic identity mismatch")
+
 def gate():
     # Existing admission always remains mandatory; no candidate diagnostic can approve this.
     canonical=owned.parse_json(read_bounded(ROOT/"docs/novaos107/photo-model-release-admission.json",5_000_000))
@@ -71,9 +90,7 @@ def gate():
     need(isinstance(p,dict) and p.get("schema")==1 and p.get("status")=="reviewed","Owned-runtime pins not reviewed")
     need(p.get("v6_run")==V6_RUN and p.get("v6_wrapper")==V6_WRAPPER and p.get("v6_workflow_sha256")==V6_WORKFLOW_SHA256,
          "Wrong V6 provenance")
-    need(type(p.get("v6_artifact_id")) is int and p["v6_artifact_id"]>0 and
-         owned.valid_sha(p.get("v6_artifact_sha256")) and owned.valid_sha(p.get("v6_merge_report_sha256")),
-         "V6 artifact or report pins unavailable")
+    verify_v6_identity(p)
     need(p.get("v5_artifacts")==V5 and p.get("recipe_sha256")==RECIPE_SHA256 and p.get("merge_helper_sha256")==HELPER_SHA256,
          "Pinned source recipe or V5 predecessor mismatch")
     need(owned.valid_sha(p.get("aar_sha256")) and runtime.get("aar_sha256")==p["aar_sha256"]==AAR_SHA256,
@@ -113,6 +130,7 @@ def verify_evidence(p, evidence):
     need(report.get("hypothetical_canonical_aar_sha256")==p["aar_sha256"] and report.get("hypothetical_canonical_aar_size")==p["aar_size"],
          "V6 prospective merged AAR differs from reviewed exact pins")
     merged=owned.read_inventory(json.dumps(report["merged_entry_inventory"]))
+    need(merged.get("classes.jar")==p["canonical_classes_jar"],"V6 canonical classes.jar mismatch")
     native={name.removeprefix("jni/"):row["sha256"] for name,row in merged.items() if name.startswith("jni/")}
     need(native==p["native_sha256"],"V6 merged JNI digest mismatch")
     for abi in owned.ABIS:

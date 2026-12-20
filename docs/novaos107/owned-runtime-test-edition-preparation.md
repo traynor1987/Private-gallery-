@@ -1,8 +1,13 @@
 # Owned runtime reproduction: inactive Test Edition draft
 
 This review branch does not activate any workflow, change release admission,
-change the app's existing publisher AAR pin, or produce a runtime/APK. The exact
-V6 result still requires independent review. No binary is committed or uploaded.
+change the app's existing publisher AAR pin, or produce a runtime/APK. V6
+run 50632685075 passed and retained metadata-only artifact 17372871454.
+The 41,165,668-byte hypothetical canonical AAR SHA-256 is
+`8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e`.
+All exact candidate diagnostic pins are recorded in the pending template and
+enforced in the verifier; they are NOT distribution admission. No binary is
+committed or uploaded.
 
 The final approved canonical runtime record must explicitly select the owned
 runtime (not relabel a publisher AAR) and carry the exact SHA-256 of a final
@@ -11,7 +16,9 @@ The draft expects `runtime.owned_source.kind` to be
 `novaos-owned-two-abi-v6-reviewed` and
 `runtime.owned_source.review_record_sha256` to bind the exact private production
 pin record. This is a proposed mapping only, not an approved schema.
-The template's null digests, pending status, and absent actual file fail closed.
+The template's status is still pending and the actual reviewed record is absent.
+Both conditions fail closed. The workflow performs the owned-runtime gate before
+setup/cache or any external input retrieval.
 
 Before any activation, independently reconcile the actual canonical admission
 schema and evidence requirements, the exact runtime AAR checksum and byte size,
