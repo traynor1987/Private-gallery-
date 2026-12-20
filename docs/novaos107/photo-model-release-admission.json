@@ -279,7 +279,29 @@
           "reference_uint8_max_abs": 0.29209423065185547,
           "source_uint8_min_cosine": 0.9978248310945004,
           "source_uint8_max_abs": 0.2972726821899414,
-          "scope": "Rebuilt from pinned safe checkpoint; exact independent FP32 bytes, deterministic same-run candidate UINT8, synthetic CPU comparisons only. Distinct unadmitted candidate; Android, further independent UINT8 rebuild, accuracy, attribution and runtime evidence outstanding."
+          "scope": "Rebuilt from pinned safe checkpoint; exact independent FP32 bytes, deterministic same-run candidate UINT8, synthetic CPU comparisons only. Distinct unadmitted candidate; Android, further independent UINT8 rebuild, accuracy, attribution and runtime evidence outstanding.",
+          "android_independent_rebuild": {
+            "run_id": "50621424684",
+            "artifact_id": 17364203408,
+            "artifact_sha256": "eaaa567ddba3208e6a0cb35bec5f7ff2cd8d9c544fc36178185598f679b61082",
+            "source": "670f1a7d3ccbfa1d85cd50dec90be6b6e83ad83c",
+            "wrapper": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+            "uint8_sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+            "uint8_bytes": 24775439,
+            "debug_apk_sha256": "59e5906d8c6e37c5af8a938fb0f65e0351cedca9449bba9a9d6c6c3e162b610c",
+            "instrumentation_sha256": "112b228f6a91b404c2ce8ba7028dd7a730919791b97e6051e903d26d906a522f",
+            "android_tests": {
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "x86_64_runtime_verified": true,
+            "arm64_runtime_verified": false,
+            "diagnostic_only": true,
+            "release_admitted": false,
+            "scope": "Second independent exact UINT8 rebuild, packaged debug byte checks, synthetic CPU inference and three encrypted vault review/transfer methods on Android 17 x86_64. Android and model bytes discarded, metadata only. No physical accuracy or distribution approval."
+          }
         }
       }
     },
