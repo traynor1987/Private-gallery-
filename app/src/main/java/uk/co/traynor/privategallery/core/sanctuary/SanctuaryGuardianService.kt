@@ -313,7 +313,7 @@ class SanctuaryGuardianService : Service() {
 }
 
 /** Short, overlapping queries tolerate delayed event delivery without retaining activity history. */
-private class SanctuaryUsageObserver(context: Context) {
+internal class SanctuaryUsageObserver(context: Context) {
     private val usage = context.getSystemService(UsageStatsManager::class.java)
     private val policy = SanctuaryForegroundPolicy()
     private val processed = mutableSetOf<Transition>()

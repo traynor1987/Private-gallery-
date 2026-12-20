@@ -282,6 +282,7 @@ internal fun LauncherSettings(
                         companionEnabled?.let { enabled ->
                             HorizontalDivider(Modifier.padding(vertical = 12.dp))
                             NovaCompanionSetting(enabled, companionAvailable, onCompanionEnabled)
+                            CompanionOutsideSetting(enabled,companionAvailable)
                         }
                     }
 

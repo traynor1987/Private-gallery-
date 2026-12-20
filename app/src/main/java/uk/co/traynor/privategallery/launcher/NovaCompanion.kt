@@ -200,7 +200,7 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
-            Text("Floating shortcut on Nova Home only. Tap to open or swipe inward to move sides. No other-app access or automatic actions.",
+            Text("Floating shortcut on Nova Home. Tap to open or swipe inward to move sides. Outside-app sessions are separately enabled.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
