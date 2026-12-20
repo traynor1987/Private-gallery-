@@ -1,4 +1,8 @@
 import tempfile
+import hashlib
+import subprocess
+import sys
+import run_novaos107_test_edition as journey
 from pathlib import Path
 import unittest
 from run_novaos107_test_edition import CASES,certificate,verify_result,verify_test_manifest,PACKAGE,PRODUCTION_CERT
@@ -28,5 +32,40 @@ class JourneyGateTests(unittest.TestCase):
             verify_test_manifest(p)
             p.write_text(xml.replace(f'android:targetPackage="{PACKAGE}"','android:targetPackage="uk.co.traynor.privategallery"'))
             with self.assertRaises(ValueError): verify_test_manifest(p)
+
+    def test_optimization_is_refused_before_argument_handling(self):
+        result=subprocess.run([sys.executable,"-O",str(Path(journey.__file__)),"--help"],
+                              text=True,capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Optimization disables verification assertions",result.stderr)
+
+    def test_builder_receipt_binds_exact_source_and_apks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            apk=root/"NovaOS-2.6.0-Build107-Test-Edition.apk"
+            tests=root/"instrumentation.apk"
+            apk.write_bytes(b"installer")
+            tests.write_bytes(b"instrumentation")
+            source="a"*40
+            apk_digest=hashlib.sha256(apk.read_bytes()).hexdigest()
+            test_digest=hashlib.sha256(tests.read_bytes()).hexdigest()
+            sums=f"{apk_digest}  {apk.name}\n{test_digest}  {tests.name}\n"
+            (root/"source-sha.txt").write_text(source+"\n")
+            (root/"SHA256SUMS").write_text(sums)
+            self.assertTrue(hasattr(journey,"verify_builder_receipt"),
+                            "Missing exact-source builder receipt verification")
+            self.assertEqual(journey.verify_builder_receipt(apk,tests,source,source),
+                             (apk_digest,test_digest))
+            with self.assertRaises(ValueError):
+                journey.verify_builder_receipt(apk,tests,source,"b"*40)
+            with self.assertRaises(ValueError):
+                journey.verify_builder_receipt(apk,tests,"b"*40,"b"*40)
+            (root/"SHA256SUMS").write_text(sums+"unexpected")
+            with self.assertRaises(ValueError):
+                journey.verify_builder_receipt(apk,tests,source,source)
+            (root/"SHA256SUMS").write_text(sums)
+            apk.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                journey.verify_builder_receipt(apk,tests,source,source)
 
 if __name__=="__main__": unittest.main()
