@@ -210,6 +210,25 @@
         "release_admitted": false,
         "arm64_runtime_verified": false,
         "scope": "Both exact source-build diagnostics passed; independent artifact hash verification, actual linker extraction, AAR/Java inventory and installed notices captured. All four native outputs differ from publisher including strip variants. Owned Java classes match publisher; common entries equal across local ABIs. No AAR or native binary distributed; owned-source replacement requires reproducible deterministic AAR identity, associated notice/source disposition, exact pin review and runtime/physical qualification."
+      },
+      "v6_owned_canonical_diagnostic": {
+        "run_id": "50632685075",
+        "job_id": "156234874737",
+        "wrapper": "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2",
+        "artifact_id": 17372871454,
+        "artifact_sha256": "078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c",
+        "merge_report_sha256": "e26bad4878b5146e8efee3ebadea05e74c2540efa78c779b987ab79cd805a629",
+        "canonical_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+        "canonical_aar_bytes": 41165668,
+        "entries": 17,
+        "java_class_entries": 59,
+        "repeat_evidence_checks_per_abi": 7,
+        "all_exact": true,
+        "raw_input_aar_zip_matches_v5": false,
+        "normalized_entries_match_v5": true,
+        "binary_retained": false,
+        "release_admitted": false,
+        "scope": "Exact source/link/tool and native payload reproducibility across x86_64 and ARM64, canonical in-memory merged AAR hash. No APK or binary retained; no owned-runtime Android execution or recipient notice and distribution approval."
       }
     },
     "publisher_package_evidence": {
@@ -554,6 +573,21 @@
       "debug_compilation": "success",
       "restricted_manifest_and_compilation": "success",
       "scope": "observed completed steps only; Android and full workflow not yet certified"
+    },
+    "combined_model_diagnostic": {
+      "run_id": "50633345430",
+      "artifact_id": 17369965206,
+      "artifact_sha256": "649061bb0cde31aa85e2fb9e5a8b6ecead6af6e91114cf120d07848a6d0832b7",
+      "source": "bd8f391b5570c5215313cec770a95cf022d2ec13",
+      "wrapper": "f57e930df27fd01a8455fa78db6f4d0dc5a4ffaa",
+      "android_passed": 4,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "runtime_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "arm64_runtime_verified": false,
+      "release_admitted": false,
+      "scope": "Exact both self-exported model bytes packaged and executed on x86_64 Android 17 original publisher runtime; encrypted vault review and transfer, restricted compiler and manifest passed. Not evidence of replacement owned-runtime inference or physical Fold accuracy."
     }
   }
 }
