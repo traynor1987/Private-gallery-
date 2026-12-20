@@ -11,6 +11,7 @@ BASELINE = "c043f704f42d86ba4993eef914b2c333ad1533ac"
 BRANCH = "review/novaos-build107-certified-security"
 REVIEW = Path("docs/novaos107/build107-protected-scope.json")
 ADMISSION = Path("docs/novaos107/photo-model-release-admission.json")
+RUNTIME_PIN_RECORD = Path("docs/novaos107/owned-runtime-production-pins.json")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 REQUIRED_FIELDS = {"schema", "baseline_source", "baseline_tree", "product_source", "product_tree",
@@ -35,7 +36,8 @@ def approved_review(raw, digest=REVIEW_SHA256):
     require(HEX64.fullmatch(digest), "Build 107 has no independently reviewed frozen-source scope")
     require(sha256(raw).hexdigest() == digest, "Build 107 scope digest mismatch")
     record = json.loads(raw, object_pairs_hook=unique)
-    require(set(record) == REQUIRED_FIELDS and record["schema"] == 1
+    require(isinstance(record, dict) and set(record) == REQUIRED_FIELDS
+            and type(record["schema"]) is int and record["schema"] == 1
             and record["baseline_source"] == BASELINE, "Unexpected Build 107 scope fields")
     require(all(isinstance(record[k], str) and HEX40.fullmatch(record[k])
                 for k in ("baseline_tree", "product_source", "product_tree")), "Invalid Git identity")
@@ -51,7 +53,7 @@ def approved_review(raw, digest=REVIEW_SHA256):
                 or p == ".github/workflows/novaos-security-shards.yml" for p in paths),
             "Protected overlay includes product or unrelated workflow paths")
     require(not any(p.startswith("scripts/photointelligence/") or p in {
-                str(ADMISSION), "docs/novaos107/build107-required-coverage-inventory.json"
+                str(ADMISSION), str(RUNTIME_PIN_RECORD), "docs/novaos107/build107-required-coverage-inventory.json"
                 } for p in paths), "Overlay cannot change approved product model or coverage pins")
     return record
 
@@ -63,10 +65,48 @@ def readiness():
             "Independent scope approval pin mismatch")
 
 
+def parse_changed_paths(raw):
+    # Git -z emits exact filenames terminated by NUL, not the text \\0.
+    # Never strip any filename character or accept ambiguous/incomplete output.
+    require(raw.endswith(b"\0"), "Unterminated overlay path inventory")
+    paths = raw[:-1].decode().split("\0")
+    require(all(paths), "Empty overlay path in inventory")
+    return paths
+
+
+def verify_runtime_scope(record, admission, pin_raw, product_pin_raw, canonical_aar):
+    """Bind the already-reviewed runtime record; never establish its approval."""
+    runtime = admission.get("runtime")
+    require(isinstance(runtime, dict), "Canonical runtime missing")
+    selection = runtime.get("owned_source")
+    require(isinstance(selection, dict)
+            and selection.get("kind") == "novaos-owned-two-abi-v6-reviewed",
+            "Canonical runtime is not the reviewed owned-source candidate")
+    require(pin_raw == product_pin_raw
+            and selection.get("review_record_sha256") == sha256(pin_raw).hexdigest(),
+            "Owned-runtime record changed from the accepted product")
+    pin = json.loads(pin_raw, object_pairs_hook=unique)
+    require(isinstance(pin, dict) and type(pin.get("schema")) is int
+            and pin["schema"] == 1 and pin.get("status") == "reviewed",
+            "Owned-runtime record is not reviewed")
+    require(isinstance(canonical_aar, str) and HEX64.fullmatch(canonical_aar)
+            and record.get("runtime_aar_sha256") == runtime.get("aar_sha256")
+            == pin.get("aar_sha256") == canonical_aar,
+            "Scope, admission and exact runtime AAR pins differ")
+
+
 def scope_pin(repo, source, tree):
     readiness()
     from novaos_build100_intake import git
-    from photointelligence.stage_packaged_models import admission_pins
+    # Canonical verifier imports its sibling as a top-level module; use the
+    # same checkout-local resolution as novaos_build107_package_receipt.
+    import sys
+    sys.path.insert(0, str(repo / "scripts/photointelligence"))
+    try:
+        from stage_packaged_models import admission_pins
+        from verify_packaged_models import AAR_SHA256
+    finally:
+        sys.path.pop(0)
     from verify_novaos107_retained_inventory import PIN, RECORD
     require(HEX40.fullmatch(source) and HEX40.fullmatch(tree)
             and os.environ.get("NOVAOS_BUILD107_SOURCE") == source
@@ -83,13 +123,16 @@ def scope_pin(repo, source, tree):
             "Not descended from preserved Build 106")
     delta = git(repo, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", BASELINE, product)
     require(sha256(delta).hexdigest() == record["product_delta_sha256"], "Product delta mismatch")
-    changed = git(repo, "diff", "--no-renames", "--name-only", "-z", product, source).decode().rstrip("\\0").split("\\0")
+    changed = parse_changed_paths(git(repo, "diff", "--no-renames", "--name-only", "-z", product, source))
     require(sorted(changed) == record["overlay_paths"] and not git(repo, "diff", "--name-only", "HEAD", "--")
             and not git(repo, "ls-files", "--others", "--exclude-standard"), "Unreviewed overlay or dirty source")
     admission = (repo / ADMISSION).read_bytes()
     require(admission == git(repo, "show", f"{product}:{ADMISSION}")
             and sha256(admission).hexdigest() == record["model_admission_sha256"], "Model admission changed")
-    admission_pins(json.loads(admission, object_pairs_hook=unique))
+    admission_record = json.loads(admission, object_pairs_hook=unique)
+    admission_pins(admission_record)
+    verify_runtime_scope(record, admission_record, (repo / RUNTIME_PIN_RECORD).read_bytes(),
+                         git(repo, "show", f"{product}:{RUNTIME_PIN_RECORD}"), AAR_SHA256)
     require(record["required_inventory_sha256"] == PIN and sha256(RECORD.read_bytes()).hexdigest() == PIN,
             "Retained inventory changed")
     # Independent content-level boundary and preview validators must be completed
