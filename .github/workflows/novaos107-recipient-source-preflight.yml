@@ -1,0 +1,53 @@
+name: NovaOS 107 recipient-source notice preflight (review only)
+on:
+  push:
+    branches: ['review/novaos107-recipient-preflight']
+    paths: ['.github/workflows/novaos107-recipient-source-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/novaos107/photo-model-attribution-review/recipient-preflight
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '6d9c3308a0d4b762ec9c8cf3986a63a7eb6507c1'
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: docs/novaos107/photo-model-attribution-review
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '21e6cddfd522865cb782e0d36901852dc8623bf0'
+          path: supplement
+          persist-credentials: false
+          sparse-checkout: docs/novaos107/photo-model-attribution-review
+      - name: Verify exact input commits and run review-only host fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = '6d9c3308a0d4b762ec9c8cf3986a63a7eb6507c1'
+          test "$(git -C supplement rev-parse HEAD)" = '21e6cddfd522865cb782e0d36901852dc8623bf0'
+          mkdir -p "$RUNNER_TEMP/source-preflight-receipt"
+          cd docs/novaos107/photo-model-attribution-review/recipient-preflight
+          python3 -m unittest -v test_recipient_source_preflight.py 2>&1 | tee "$RUNNER_TEMP/source-preflight-receipt/tests.txt"
+          python3 -O -m unittest -v test_recipient_source_preflight.py 2>&1 | tee "$RUNNER_TEMP/source-preflight-receipt/tests-optimized.txt"
+      - name: Retrieve exact corresponding source, check notices without extraction, discard source
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/novaos-source-review.XXXXXXXX")"
+          trap 'rm -rf -- "$dir"' EXIT
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-redirs 3 --retry 2 --max-time 180 --max-filesize 67108864 'https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.tar.gz' -o "$dir/eigen.tar.gz"
+          python3 docs/novaos107/photo-model-attribution-review/recipient-preflight/recipient_source_preflight.py --archive "$dir/eigen.tar.gz" --candidate-source candidate --review-source supplement > "$RUNNER_TEMP/source-preflight-receipt/receipt.json"
+          printf 'run=%s\nwrapper=%s\nrelease_admitted=false\nsource_bundle_retained=false\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" > "$RUNNER_TEMP/source-preflight-receipt/provenance.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-recipient-source-review-metadata
+          path: ${{ runner.temp }}/source-preflight-receipt
+          if-no-files-found: error
+          retention-days: 14
