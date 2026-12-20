@@ -35,10 +35,10 @@ class NovaNavigation17101Test {
      MainActivity::class.java.getDeclaredMethod("launchHomeShortcut",HomeLayout.Shortcut::class.java).apply{isAccessible=true}.invoke(activity,app)
      assertEquals("Reuse existing authorised feature route",NovaNavigation.route(app),route.value.name)
     }
-    compose.waitUntil(15000){compose.onAllNodesWithContentDescription("Nova Home").fetchSemanticsNodes().isNotEmpty()}
+    compose.waitUntil(15000){compose.onAllNodesWithTag("workspace-tab-home").fetchSemanticsNodes().isNotEmpty()}
     compose.onNodeWithTag("preview-home").assertDoesNotExist()
    compose.onNodeWithTag("private-home1710").assertDoesNotExist()
-    compose.onNodeWithContentDescription("Nova Home").performClick()
+    compose.onNodeWithTag("workspace-tab-home").assertIsDisplayed().performClick()
     compose.onNodeWithTag("preview-home").assertExists()
    }
    compose.runOnIdle{activity.rememberNovaCollectionPosition("test-position");assertEquals("test-position",activity.novaCollectionPosition());activity.lockNovaSpace();activity.returnPrivateHome();assertNull(activity.novaCollectionPosition())}

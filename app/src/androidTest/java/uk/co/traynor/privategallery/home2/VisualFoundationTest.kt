@@ -215,6 +215,8 @@ class VisualFoundationTest {
         var access by mutableStateOf(primary)
         var attached by mutableStateOf(true)
         try {
+            uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, primary)
+            uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, hidden)
             compose.setContent {
                 if (attached) key(access) {
                     CompositionLocalProvider(LocalContext provides context) {

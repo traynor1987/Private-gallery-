@@ -55,7 +55,13 @@ class HiddenSpaceAppsTest {
                             assertTrue(root.walkTopDown().filter { it.isFile }.none {
                                 it.readBytes().toString(Charsets.ISO_8859_1).contains("hidden marker")
                             })
-                            assertTrue(NovaCoreApp.entries.none { BackupPolicy.allowed(it.namespace, "hidden") })
+                            // Build 106 deliberately supports owner-bound portable backups of these
+                            // four apps. Keep the allowlist explicit and prove cross-space denial.
+                            val portable = setOf(NovaCoreApp.NOTES, NovaCoreApp.TASKS, NovaCoreApp.CALENDAR, NovaCoreApp.CLIPBOARD)
+                            assertEquals(portable, NovaCoreApp.entries.filter {
+                                BackupPolicy.allowed(it.namespace, "hidden")
+                            }.toSet())
+                            assertOwnerBoundArchives(root)
                             session.onBackgroundAt(30_000L, clock)
                             clock = 30_001L
                             session.onForeground()
@@ -99,6 +105,41 @@ class HiddenSpaceAppsTest {
         } finally {
             session.lock()
             root.deleteRecursively()
+        }
+    }
+
+    private fun assertOwnerBoundArchives(root: File) {
+        val secret = "synthetic owner-bound archive recovery".toCharArray()
+        try {
+            uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-primary"), false, ByteArray(32) { 19 }).use { primary ->
+                uk.co.traynor.privategallery.core.backup.BackupFixture62(File(root, "portable-hidden"), true, ByteArray(32) { 87 }).use { hidden ->
+                    writeFixture(primary.coordinator.space, "primary archive marker")
+                    writeFixture(hidden.coordinator.space, "hidden archive marker")
+                    val primaryFile = File(root, "primary.archive")
+                    val hiddenFile = File(root, "hidden.archive")
+                    val primaryArchive = uk.co.traynor.privategallery.core.backup.BackupFile62(primaryFile)
+                    val hiddenArchive = uk.co.traynor.privategallery.core.backup.BackupFile62(hiddenFile)
+                    primary.coordinator.export(primaryArchive, secret.copyOf())
+                    hidden.coordinator.export(hiddenArchive, secret.copyOf())
+                    primary.coordinator.preview(primaryArchive, secret.copyOf()).close()
+                    hidden.coordinator.preview(hiddenArchive, secret.copyOf()).close()
+                    for ((destination, archive) in listOf(primary to hiddenArchive, hidden to primaryArchive)) {
+                        val failure = runCatching {
+                            destination.coordinator.preview(archive, secret.copyOf()).close()
+                        }.exceptionOrNull()
+                        assertEquals("This archive is not eligible for the current Space", failure?.message)
+                    }
+                    for (archive in listOf(primaryFile, hiddenFile)) {
+                        val ciphertext = archive.readBytes().toString(Charsets.ISO_8859_1)
+                        assertFalse(ciphertext.contains("primary archive marker"))
+                        assertFalse(ciphertext.contains("hidden archive marker"))
+                    }
+                    assertFixture(primary.coordinator.space, "primary archive marker")
+                    assertFixture(hidden.coordinator.space, "hidden archive marker")
+                }
+            }
+        } finally {
+            secret.fill('\u0000')
         }
     }
 
