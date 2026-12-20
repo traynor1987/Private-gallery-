@@ -4,7 +4,7 @@ set -euo pipefail
 unset PYTHONOPTIMIZE
 umask 077
 [[ $# == 1 && "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 && "${GITHUB_ACTOR_ID:-}" == 16270479 && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
-[[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-restore-only-v3-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+[[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-restore-only-v4-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
 cd "$(git rev-parse --show-toplevel)"
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
 [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
@@ -28,16 +28,28 @@ args=(-PnovaosRestoreOnly=true --init-script "$RUNNER_TEMP/novaos100-compose-see
 ./gradlew :app:tasks --all "${args[@]}" > "$temp/tasks.txt"
 if grep -Eq '^(assembleRelease|assembleRehearsalEdition|packageRelease|packageRehearsalEdition)( |$)' "$temp/tasks.txt"; then exit 1; fi
 ./gradlew :app:assembleRestoreEdition :app:assembleRestoreEditionAndroidTest "${args[@]}" 2>&1 | tee "$temp/assemble.log"
+shopt -s nullglob
+apps=(app/build/outputs/apk/restoreEdition/*.apk)
+tests=(app/build/outputs/apk/androidTest/restoreEdition/*.apk)
+[[ "${#apps[@]}" == 1 && "${#tests[@]}" == 1 ]]
+# Inspect the actual unsigned assembled package before lint or any test signing.
+"$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "${apps[0]}" > "$temp/unsigned-manifest.xml"
+PYTHONPATH=scripts python3 -B - "$temp/unsigned-manifest.xml" <<'PYMANIFEST'
+import sys
+from xml.etree import ElementTree as ET
+from verify_novaos107_restore_only_probe import ANDROID, check
+root=ET.parse(sys.argv[1]).getroot()
+print("Unsigned merged manifest permissions:", sorted(str(n.get(ANDROID+"name")) for n in root if n.tag.startswith("uses-permission")))
+print("Unsigned merged manifest telephony features:", [dict(n.attrib) for n in root.findall("uses-feature") if n.get(ANDROID+"name")=="android.hardware.telephony"])
+check(sys.argv[1])
+PYMANIFEST
 set +e
 ./gradlew :app:lintRestoreEdition "${args[@]}" > "$temp/lint.log" 2>&1
 status=$?
 set -e
 cat "$temp/assemble.log" "$temp/lint.log" > "$temp/build-and-lint.log"
 python3 -B scripts/verify_novaos107_restore_only_probe.py --lint app/build/reports/lint-results-restoreEdition.xml "$temp/build-and-lint.log" "$status"
-shopt -s nullglob
-apps=(app/build/outputs/apk/restoreEdition/*.apk)
-tests=(app/build/outputs/apk/androidTest/restoreEdition/*.apk)
-[[ "${#apps[@]}" == 1 && "${#tests[@]}" == 1 ]]
+
 tools="$ANDROID_HOME/build-tools/36.0.0"
 export NOVA_RESTORE_KEY_PASS="$(openssl rand -hex 32)"
 keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$temp/test.p12" -storepass:env NOVA_RESTORE_KEY_PASS -alias nova-restore -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=NovaOS Restore Only Diagnostic" >/dev/null 2>&1

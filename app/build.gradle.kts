@@ -293,7 +293,7 @@ android {
     }
   }
   sourceSets.named("restoreEdition") {
-    manifest.srcFile("src/rehearsalEdition/AndroidManifest.xml")
+    manifest.srcFile("src/restoreEdition/AndroidManifest.xml")
     kotlin.directories += "src/rehearsalEdition/java"
   }
   tasks.configureEach {

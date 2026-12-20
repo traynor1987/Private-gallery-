@@ -152,10 +152,12 @@ def verify_variant_lint(report, log_path, gradle_status):
             rule == "NotificationPermission" and file in disabled_notifications and "POST_NOTIFICATIONS" in message
             or rule == "ForegroundServiceType" and file in omitted_services and "startForeground()" in message
             # The overlay contains a removal marker for this otherwise protected permission.
-            or rule == "ProtectedPermissions" and locations[0].endswith("/app/src/rehearsalEdition/AndroidManifest.xml")
+            or rule == "ProtectedPermissions" and locations[0].endswith("/app/src/restoreEdition/AndroidManifest.xml")
         )
         if not allowed:
-            rejected.append((rule, file, message))
+            location = issue.find("location")
+            source_path = "app/src/" + locations[0].split("/app/src/", 1)[1]
+            rejected.append((rule, source_path, location.get("line", "?"), message))
         else:
             seen.append((rule, file))
     assert not rejected, rejected

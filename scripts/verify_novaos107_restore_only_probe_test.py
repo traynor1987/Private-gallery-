@@ -38,6 +38,14 @@ class RestoreOnlyContract(unittest.TestCase):
             with self.assertRaises(AssertionError):check(p)
         p.write_text(manifest().replace("android.intent.category.LAUNCHER","android.intent.category.DEFAULT"))
         with self.assertRaises(AssertionError):check(p)
+    def test_restore_overlay_preserves_rehearsal_removals(self):
+        root=Path(__file__).resolve().parents[1]
+        rehearsal=(root/"app/src/rehearsalEdition/AndroidManifest.xml").read_text()
+        restore=(root/"app/src/restoreEdition/AndroidManifest.xml").read_text()
+        self.assertNotIn("android.hardware.telephony", rehearsal)
+        self.assertEqual(restore, rehearsal.replace("  <application>", '  <uses-feature android:name="android.hardware.telephony" android:required="false" />\n  <application>'))
+        gradle=(root/"app/build.gradle.kts").read_text()
+        self.assertIn('manifest.srcFile("src/restoreEdition/AndroidManifest.xml")', gradle)
     def test_instrumentation_identity(self):
         p=self.root/"manifest.xml"
         text=f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PACKAGE}.test"><instrumentation android:targetPackage="{PACKAGE}" android:name="androidx.test.runner.AndroidJUnitRunner"/></manifest>'
@@ -65,6 +73,12 @@ class RestoreOnlyContract(unittest.TestCase):
         with self.assertRaises(AssertionError) as rejected:verify_variant_lint(p,log,1)
         self.assertIn("Unknown", str(rejected.exception))
         self.assertIn("NativeMessagingNotification.kt", str(rejected.exception))
+        p.write_text('<issues><issue severity="Error" id="ProtectedPermissions" message="protected"><location file="/app/src/restoreEdition/AndroidManifest.xml" line="3"/></issue></issues>'.replace('file="/app/src/', 'file="/runner/app/src/'))
+        verify_variant_lint(p,log,1)
+        p.write_text(p.read_text().replace("restoreEdition","rehearsalEdition"))
+        with self.assertRaises(AssertionError) as rejected:verify_variant_lint(p,log,1)
+        self.assertIn("app/src/rehearsalEdition/AndroidManifest.xml", str(rejected.exception))
+        self.assertIn("'3'", str(rejected.exception))
         log.write_text("> Task :app:assembleRestoreEdition FAILED\n")
         with self.assertRaises(AssertionError):verify_variant_lint(p,log,1)
     def test_bad_zip_path_denied(self):
