@@ -155,10 +155,12 @@ class CompanionOutsideService : Service() {
                 context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked==false&&
                     context.getSystemService(UserManager::class.java)?.isUserUnlocked==true,
                 context.getSystemService(PowerManager::class.java)?.isInteractive==true,
-                intelligencePrivateAllowed(context)&&SanctuaryStore.get(context).current.value==null,
+                normalLauncherMode(context)&&intelligencePrivateAllowed(context)&&SanctuaryStore.get(context).current.value==null,
                 SanctuaryGuardian.resolvedHomePackage(context)==context.packageName,
                 expires,now)
         }.getOrElse { CompanionOutsidePolicy.State(false,false,false,false,false,false,false,0L,0L) }
+        internal fun normalLauncherMode(context:Context):Boolean =
+            uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)==uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL
         fun available(context:Context):Boolean=runCatching{CompanionOutsidePolicy.canRun(state(context,SystemClock.elapsedRealtime()+CompanionOutsidePolicy.SESSION_MILLIS))}.getOrDefault(false)
         @Synchronized fun start(context:Context,apps:Set<String>):Boolean{
             val now=SystemClock.elapsedRealtime()

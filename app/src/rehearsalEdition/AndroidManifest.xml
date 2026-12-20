@@ -16,6 +16,7 @@
     <service android:name=".core.guardian.GuardianPhoneScreeningService" tools:node="remove" />
     <service android:name=".core.guardian.GuardianNotificationListener" tools:node="remove" />
     <service android:name=".core.guardian.GuardianCloudJob" tools:node="remove" />
+    <service android:name=".core.companion.CompanionOutsideService" tools:node="remove" />
     <service android:name=".core.sanctuary.SanctuaryGuardianService" tools:node="remove" />
     <service android:name=".core.sanctuary.SanctuaryAccessibilityService" tools:node="remove" />
     <service android:name=".core.backup.BackupDueJob" tools:node="remove" />

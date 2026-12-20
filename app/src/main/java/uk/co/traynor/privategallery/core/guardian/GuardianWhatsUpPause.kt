@@ -32,7 +32,7 @@ internal object GuardianWhatsUpPause {
     private var lastConsentId = 0L
     private var grant: AdaptiveGuardianAutomationConsent.Grant? = null
     private var approvedSettings: GuardianAdaptiveSettings? = null
-    private var approvedSanctuary: uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset? = null
+    private var approvedSanctuary: uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview? = null
     private val expiryHandler by lazy { Handler(Looper.getMainLooper()) }
     private var expiryTask: Runnable? = null
 
@@ -50,7 +50,8 @@ internal object GuardianWhatsUpPause {
     }
 
     private fun hasAccess(context: Context): Boolean = runCatching {
-        !BuildConfig.NOVAOS_TEST_EDITION && GuardianCapture.isEnabled(context) &&
+        !BuildConfig.NOVAOS_TEST_EDITION &&
+            uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)==uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL && GuardianCapture.isEnabled(context) &&
             GuardianNotificationListener.hasConnectedAccess(context) && GuardianCapture.includesMain(context) &&
             GuardianAdaptiveSettings.read(context).enabled &&
             uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context).current.value == null
@@ -65,18 +66,18 @@ internal object GuardianWhatsUpPause {
 
     /** Different, explicitly confirmed authority from a Main-only pause. */
     @Synchronized fun armSanctuaryReviewed(context:Context, expectedSettings:GuardianAdaptiveSettings,
-        expectedPreset:uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset,mayReview:()->Boolean):Boolean =
+        expectedPreset:uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview,mayReview:()->Boolean):Boolean =
         arm(context,true,expectedSettings=expectedSettings,mayReview=mayReview,automaticPreset=expectedPreset)
 
     @Synchronized fun arm(context: Context, ownerConfirmed: Boolean, restrictNovaLaunch: Boolean = false,
         quietNovaNotices: Boolean = false, expectedSettings: GuardianAdaptiveSettings? = null,
-        automaticPreset:uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset?=null,
+        automaticPreset:uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview?=null,
         mayReview: () -> Boolean = { true }): Boolean {
         fun reviewCurrent() = runCatching { mayReview() }.getOrDefault(false)
         if (!ownerConfirmed || !reviewCurrent() || !canArm(context) || current(context) != null) return false
         val settings = GuardianAdaptiveSettings.read(context)
         if (expectedSettings != null && expectedSettings != settings) return false
-        if(automaticPreset!=null&&(restrictNovaLaunch||quietNovaNotices||!sameSanctuaryPreset(context,automaticPreset)))return false
+        if(automaticPreset!=null&&(restrictNovaLaunch||quietNovaNotices||!sameSanctuaryReview(context,automaticPreset)))return false
         val profile = adaptiveGuardianMainProfile(context)
         val now = SystemClock.elapsedRealtime()
         val armed = AdaptiveGuardianAutomationConsent.arm(
@@ -92,7 +93,7 @@ internal object GuardianWhatsUpPause {
         ) ?: return false
         // Recheck the live owner and exact preference before publishing any grant.
         if (!reviewCurrent() || !hasAccess(context) || GuardianAdaptiveSettings.read(context) != settings ||
-            adaptiveGuardianMainProfile(context) != profile || (automaticPreset!=null&&!sameSanctuaryPreset(context,automaticPreset)) || lastConsentId == Long.MAX_VALUE) {
+            adaptiveGuardianMainProfile(context) != profile || (automaticPreset!=null&&!sameSanctuaryReview(context,automaticPreset)) || lastConsentId == Long.MAX_VALUE) {
             AdaptiveGuardianAutomationConsent.revoke(armed)
             return false
         }
@@ -106,16 +107,16 @@ internal object GuardianWhatsUpPause {
         return true
     }
 
-    private fun sameSanctuaryPreset(context:Context,expected:uk.co.traynor.privategallery.core.sanctuary.SanctuaryPreset):Boolean =
+    private fun sameSanctuaryReview(context:Context,expected:uk.co.traynor.privategallery.core.sanctuary.GuardianSanctuaryReview):Boolean =
         runCatching {uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore.get(context)
-            .preset(uk.co.traynor.privategallery.core.sanctuary.SanctuaryMode.SELF_CARE)==expected}.getOrDefault(false)
+            .guardianSanctuaryReview()==expected}.getOrDefault(false)
 
     @Synchronized fun current(context: Context): Snapshot? {
         val snapshot = mutable.value ?: return null
         if (!hasAccess(context) || SystemClock.elapsedRealtime() >= snapshot.expires ||
             adaptiveGuardianMainProfile(context) != snapshot.profile ||
             approvedSettings != GuardianAdaptiveSettings.read(context) ||
-            approvedSanctuary?.let{!sameSanctuaryPreset(context,it)}==true) {
+            approvedSanctuary?.let{!sameSanctuaryReview(context,it)}==true) {
             revoke()
             return null
         }
@@ -131,7 +132,7 @@ internal object GuardianWhatsUpPause {
         fun authorized() = runCatching { mayCommit() && hasAccess(context) &&
             adaptiveGuardianMainProfile(context) == snapshot.profile &&
             GuardianAdaptiveSettings.read(context) == settings &&
-            (approvedSanctuary?.let{sameSanctuaryPreset(context,it)} ?: !snapshot.automaticSanctuary) }.getOrDefault(false)
+            (approvedSanctuary?.let{sameSanctuaryReview(context,it)} ?: !snapshot.automaticSanctuary) }.getOrDefault(false)
         fun input() = row.adaptiveInput(settings.copy(maximumMinutes = settings.maximumMinutes.coerceAtMost(60)),
             true, snapshot.profile, System.currentTimeMillis())
         val claimAuthorized = authorized()

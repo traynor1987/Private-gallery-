@@ -159,11 +159,12 @@ class GuardianWhatsUpPauseController107Test {
 
     @Test fun automaticSanctuaryRequiresExactPresetAndSevereRow() = withFixture {
         val store = SanctuaryStore.get(context)
-        val preset = store.preset(SanctuaryMode.SELF_CARE)
+        val policy = store.guardianSanctuaryReview()
+        val preset = policy.preset
         val settings = GuardianAdaptiveSettings.read(context)
-        assertFalse(pause.armSanctuaryReviewed(context, settings, preset.copy(minutes = preset.minutes + 1)) { true })
-        assertFalse(pause.armSanctuaryReviewed(context, settings, preset) { false })
-        assertTrue(pause.armSanctuaryReviewed(context, settings, preset) { true })
+        assertFalse(pause.armSanctuaryReviewed(context, settings, policy.copy(preset=preset.copy(minutes = preset.minutes + 1))) { true })
+        assertFalse(pause.armSanctuaryReviewed(context, settings, policy) { false })
+        assertTrue(pause.armSanctuaryReviewed(context, settings, policy) { true })
         val armed = checkNotNull(pause.current(context))
         assertTrue(armed.automaticSanctuary)
         val row = assessed(armed.profile)
@@ -186,6 +187,40 @@ class GuardianWhatsUpPauseController107Test {
         } finally {
             store.current.value?.let { store.end(SanctuaryStore.END_PHRASE, it.id) }
         }
+    }
+
+    @Test fun automaticSanctuaryRetiresConsentWhenLauncherPolicyChanges() = withFixture {
+        val store=SanctuaryStore.get(context)
+        val policy=store.guardianSanctuaryReview()
+        val settings=GuardianAdaptiveSettings.read(context)
+        val old=policy.launcher.visibility
+        assertFalse(pause.armSanctuaryReviewed(context,settings,policy.copy(launcher=policy.launcher.copy(autoEnrolFriends=!policy.launcher.autoEnrolFriends))) { true })
+        assertTrue(pause.armSanctuaryReviewed(context,settings,policy){true})
+        val row=assessed(checkNotNull(pause.current(context)).profile)
+        try {
+            assertTrue(store.saveLauncherVisibility(old.copy(hideBlockedApps=!old.hideBlockedApps)))
+            assertFalse(pause.activate(context,row){true})
+            assertNull(pause.current(context))
+            assertNull(store.current.value)
+            assertFalse(pause.armSanctuaryReviewed(context,settings,policy){true})
+        } finally {
+            assertTrue(store.saveLauncherVisibility(old))
+        }
+    }
+
+    @Test fun drivingModeRetiresArmedGuardianConsent() = withFixture {
+        val previous=uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)
+        try {
+            uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL.activate(context)
+            assertTrue(pause.arm(context,true))
+            val row=assessed(checkNotNull(pause.current(context)).profile)
+            uk.co.traynor.privategallery.novaos2.LauncherEnvironment.DRIVING.activate(context)
+            assertNull(pause.current(context))
+            assertFalse(pause.activate(context,row){true})
+            assertNull(SanctuaryStore.get(context).current.value)
+            uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL.activate(context)
+            assertFalse(pause.activate(context,row){true})
+        }finally { previous.activate(context) }
     }
 
     private fun assessed(profile: Long): GuardianInboxRow {

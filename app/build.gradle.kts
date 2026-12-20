@@ -10,8 +10,8 @@ plugins {
 }
 
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
-val novaosVersionCode = 106
-val novaosVersionName = "2.5.0"
+val novaosVersionCode = 107
+val novaosVersionName = "2.6.0"
 
 // Build-supplied, independently admitted assets only. Never fetch model bytes in
 // Gradle or on a device, and never allow the debug-only diagnostic route into a

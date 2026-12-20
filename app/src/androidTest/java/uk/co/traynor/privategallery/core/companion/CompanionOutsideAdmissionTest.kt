@@ -9,6 +9,22 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CompanionOutsideAdmissionTest {
+    @Test fun outsideCompanionRequiresNormalHomeEnvironment() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val environment=uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)
+        try {
+            for(mode in uk.co.traynor.privategallery.novaos2.LauncherEnvironment.entries){
+                mode.activate(context)
+                val normal=mode==uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL
+                assertEquals(normal,CompanionOutsideService.normalLauncherMode(context))
+                if(!normal){
+                    assertFalse(CompanionOutsideService.available(context))
+                    assertFalse(CompanionOutsideService.start(context,setOf("com.google.android.apps.youtube.music")))
+                    assertFalse(CompanionOutsideService.active.value)
+                }
+            }
+        }finally { environment.activate(context) }
+    }
     @Test fun serviceIsPrivateAndCannotStartWithOwnerOptOut() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val info = context.packageManager.getServiceInfo(ComponentName(context, CompanionOutsideService::class.java), 0)

@@ -56,6 +56,9 @@ data class SanctuaryPreset(
     val allowWhatsApp: Boolean = false,
 )
 
+/** Exact owner-reviewed launcher policy snapshot for one automatic session. */
+internal data class GuardianSanctuaryReview(val preset:SanctuaryPreset,val launcher:SanctuaryLauncherSettings)
+
 data class SanctuarySession(
     val id: String,
     val mode: SanctuaryMode,
@@ -248,16 +251,19 @@ class SanctuaryStore internal constructor(
     /** Invoked only inside Guardian's claimed one-shot commit boundary.
      * A reviewed automatic session is launcher-only: no DND, pinning,
      * background Guardian monitor or persisted automatic consent. */
-    @Synchronized internal fun startGuardianReviewed(expected:SanctuaryPreset,minutes:Int,mayCommit:()->Boolean):Boolean{
+    @Synchronized internal fun guardianSanctuaryReview():GuardianSanctuaryReview =
+        GuardianSanctuaryReview(preset(SanctuaryMode.SELF_CARE),state.launcherSettings)
+
+    @Synchronized internal fun startGuardianReviewed(expected:GuardianSanctuaryReview,minutes:Int,mayCommit:()->Boolean):Boolean{
         if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION||minutes !in 1..60)return false
-        if(refresh()!=null||state.session!=null||preset(SanctuaryMode.SELF_CARE)!=expected)return false
+        if(refresh()!=null||state.session!=null||guardianSanctuaryReview()!=expected)return false
         if(!runCatching{mayCommit()}.getOrDefault(false))return false
         val time=clock()
         val duration=minutes*MINUTE_MS
         val session=SanctuarySession(UUID.randomUUID().toString(),SanctuaryMode.SELF_CARE,time.wall,time.wall+duration,
-            expected.androidApps,expected.novaApps,0,time.elapsed+duration,time.boot,
-            enableDnd=false,offerPinning=false,enableGuardian=false,allowExternalApps=expected.allowExternalApps,
-            blockedNovaApps=expected.blockedNovaApps,allowWhatsApp=false)
+            expected.preset.androidApps,expected.preset.novaApps,0,time.elapsed+duration,time.boot,
+            enableDnd=false,offerPinning=false,enableGuardian=false,allowExternalApps=expected.preset.allowExternalApps,
+            blockedNovaApps=expected.preset.blockedNovaApps,allowWhatsApp=false)
         return commit(state.copy(session=session))
     }
 
