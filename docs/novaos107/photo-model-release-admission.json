@@ -241,7 +241,17 @@
       "source_safetensors_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
       "previous_source_safetensors_sha256": "97e913495d9ee41d6fe302e97ebdb16ea323d02287f87c97fcfc58f5f1a7b767",
       "source_revision_declared_by_export": true,
-      "source_weights_independently_verified": false
+      "source_weights_independently_verified": true,
+      "tensor_lineage_evidence": {
+        "run_id": "50614785999",
+        "artifact_id": 17361920781,
+        "artifact_sha256": "8d670ab584c3ce223e43a5ce1ff6d002dbac3c96b5711be2a858b6e184772e4e",
+        "source_tensors": 152,
+        "matched_tensors": 152,
+        "source_elements": 5597762,
+        "matched_elements": 5597762,
+        "scope": "Exact source byte digest, exact value/reshape/transpose/reconstructed quantization mapping only; no full graph equivalence or training-data rights review"
+      }
     },
     "timm": {
       "observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",

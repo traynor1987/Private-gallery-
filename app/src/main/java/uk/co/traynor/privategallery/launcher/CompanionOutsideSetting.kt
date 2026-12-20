@@ -20,6 +20,10 @@ import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 
 @Composable internal fun CompanionOutsideSetting(enabled:Boolean,available:Boolean){
+    if(uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
+        if(enabled)Text("Outside-app Companion is disabled in Test Edition. Home-only tools remain available.",style=MaterialTheme.typography.bodySmall)
+        return
+    }
     val context=LocalContext.current
     val active by CompanionOutsideService.active.collectAsState()
     var selected by remember(enabled){mutableStateOf(emptySet<String>())}
@@ -31,7 +35,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
     if(!enabled&&!active)return
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("Floating Companion outside Home",style=MaterialTheme.typography.titleMedium)
-        Text("Choose apps for one temporary hour. Uses Android usage access to identify the foreground app, never reads the screen. Stops at lock, Sanctuary, permission loss or expiry. No private content in the floating window.",style=MaterialTheme.typography.bodySmall)
+        Text("Choose apps for one temporary hour. Uses Android usage access to identify the foreground app, never reads the screen. Stops at lock, Sanctuary, Driving/Desktop Mode, permission loss or expiry. No private content in the floating window.",style=MaterialTheme.typography.bodySmall)
         if(active){
             Text("Outside-app session running")
             OutlinedButton(onClick={CompanionOutsideService.stop(context)}){Text("Stop floating Companion")}
