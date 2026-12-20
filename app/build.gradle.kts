@@ -30,6 +30,30 @@ fun verifyApprovedPhotoAssets() {
   val approval = admission["approval"] as? Map<*, *> ?: error("Missing distribution review receipt")
   check(listOf("reviewer", "review_receipt", "source_commit").all { (approval[it] as? String)?.isNotBlank() == true })
   check((approval["source_commit"] as String).matches(Regex("[0-9a-f]{40}")))
+  // Exact self-export identity; model byte pins and approval still apply.
+  val semanticSource = (admission["model_sources"] as? Map<*, *>)?.get("semantic") as? Map<*, *>
+    ?: error("Missing exact self-export source identity")
+  check(semanticSource["revision"] == "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c")
+  check(semanticSource["license"] == "MIT")
+  check(semanticSource["export"] == "NovaOS reproducible source export v2")
+  check(semanticSource["source_checkpoint_sha256"] == "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc")
+  check(semanticSource["source_config_sha256"] == "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca")
+  check(semanticSource["export_recipe_commit"] == "380d0f6263940f1d00e42f401ef714fb71b46ad0")
+  check(semanticSource["export_recipe_path"] == ".github/scripts/novaos107_tinyclip_source_export_v2.py")
+  check((semanticSource["size_bytes"] as? Number)?.toLong() == 24775439L)
+  check(semanticSource["sha256"] == "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9")
+  val sensitiveSource = (admission["model_sources"] as? Map<*, *>)?.get("sensitive") as? Map<*, *>
+    ?: error("Missing exact sensitive self-export source identity")
+  check(sensitiveSource["revision"] == "0c26ec22111b83f106d72a55f611ec35962bcb65")
+  check(sensitiveSource["upstream_revision"] == "0c26ec22111b83f106d72a55f611ec35962bcb65")
+  check(sensitiveSource["license"] == "Apache-2.0")
+  check(sensitiveSource["export"] == "NovaOS reproducible sensitive source export v1")
+  check(sensitiveSource["source_checkpoint_sha256"] == "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce")
+  check(sensitiveSource["source_config_sha256"] == "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4")
+  check(sensitiveSource["export_recipe_commit"] == "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d")
+  check(sensitiveSource["export_recipe_path"] == ".github/scripts/novaos107_sensitive_source_export.py")
+  check((sensitiveSource["size_bytes"] as? Number)?.toLong() == 6637319L)
+  check(sensitiveSource["sha256"] == "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507")
   val noticeNames = setOf(
       "CLIP-tokenizer-MIT.txt",
       "Eigen-COPYING.APACHE.txt",
@@ -68,8 +92,8 @@ fun verifyApprovedPhotoAssets() {
     }
     check(HexFormat.of().formatHex(digest.digest()) == expected) { "Photo asset digest mismatch" }
   }
-  verify(models.resolve("semantic-uint8.onnx"),24281512,24281512,"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a")
-  verify(models.resolve("sensitive.onnx"),6661897,6661897,"20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d")
+  verify(models.resolve("semantic-uint8.onnx"),24775439,24775439,"6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9")
+  verify(models.resolve("sensitive.onnx"),6637319,6637319,"8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507")
   verify(models.resolve("tokenizer.json"),3642073,3642073,"6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35")
   for (name in noticeNames) verify(licenses.resolve(name),1,5000000,notices[name] as? String ?: error("Unapproved notice"))
 }
