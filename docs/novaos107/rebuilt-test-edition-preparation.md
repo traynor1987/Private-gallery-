@@ -1,0 +1,21 @@
+# Build 107 rebuilt-model Test Edition preparation (not active)
+
+This isolated draft is based on the previous nontriggering owner Test Edition workflow. It does not alter the existing community/publisher route, Gradle pin enforcement, release admission, or owner retention gate. **Do not activate this workflow until the candidate integration and redistribution review actually pass.**
+
+## Exact verified recipe inputs
+
+* TinyCLIP: diagnostic run 50621424684, commit 380d0f6263940f1d00e42f401ef714fb71b46ad0, original recipe `.github/scripts/novaos107_tinyclip_source_export_v2.py`; artifact 17364203408 contained the exact Python freeze and two matching graph exports. Exact candidate bytes 24,775,439 and SHA256 6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9.
+* Marqo: independent diagnostic run 50627141260, commit 566c30d28cbc60806fbbafe78fc6c1eb6d0e490d, original recipe `.github/scripts/novaos107_sensitive_source_export.py`; artifact 17367305532 contained the exact Python freeze and two matching graphs. Exact candidate bytes 6,637,319 and SHA256 8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507.
+* The two original recipes are copied without modification; the two freeze files came directly from those diagnostics. The recipes and freeze files must match their pinned SHA256 before execution. Wheels only, explicit HTTPS CPU PyTorch/PyPI indexes, isolated environments and exact freeze comparison. Every checkpoint, config, reference graph and tokenizer is verified before loading; no pickle or remote-code model loading.
+* The source-building helper is strictly gated by actual `admission_pins()` before network or filesystem staging; then it requires exact candidate, notice and runtime hashes. Both regenerated FP32 and quantized graph outputs must reproduce the prior diagnostic bytes twice, not just pass approximate inference. Only admitted assets and selected exact runtime may proceed to the independent full Test Edition journey. All scratch output is private and failed preparation destroys it.
+
+## Remaining admission-bound integration points
+
+1. Integrate and independently review exact semantic + sensitive pin changes in Java model loading, Gradle, staging and post-package verification. Re-review exact changed attribution text/notice hashes and underlying obligations. Current dev still must not claim admission while pending.
+2. Select an actually approved runtime. V5 evidence is diagnostic, not automatically publisher equivalence; if owned runtime is selected, its entire deterministic AAR and each ABI's real shipped bytes, metadata, Gradle resolution and post-package verifier must be reviewed and pinned together. The runtime producer `scripts/prepare_novaos107_reviewed_runtime.sh` intentionally does not exist here. It must be an explicitly reviewed, admission-first exact producer, not a user-supplied URL, with exact SHA inserted into inactive rebuilt workflow template.
+3. Cherry-pick only the reviewed draft files into the final admitted source (this review branch inherits old product pins and is not releasable). Re-validate Python freeze replay on the target pinned runner and exact graph bytes. No permission to distribute model weights or use a non-approved runtime is conferred by this draft.
+4. Re-review the updated exact parent and owner private delivery record; retention remains disabled without genuine explicit authorization. Keep private output bytes and signed journey together in one disposable runner; never upload tooling, model graphs, native artifacts, keys or instrumentation. The only owner installer eligible for retention is the exact separately signed APK verified by the full isolation/restoration journey and receipt rechecks. The actual activation wrapper will be reviewed before any run.
+
+## Local verification
+
+Both recipes compile as Python, helper passes Bash syntax, workflow YAML and every shell block parse. Four disposable synthetic negative host tests: real pending-admission refusal, dirty source refusal, selected model mismatch, mismatched runtime input/AAR cleanup. No external acquisition, graph regeneration, runtime build, actual APK assembly, signing, retention or production publication was performed. The positive reproduction route remains unexecuted until final reviewed admission and runtime selection.

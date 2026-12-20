@@ -1,0 +1,189 @@
+# DRAFT ONLY: rebuilt-model candidate route; never placed in .github/workflows yet.
+# A separately reviewed exact-runtime acquisition script and coherent native pins
+# must first exist. No default publisher fallback or owned AAR substitution.
+# Copy to .github/workflows/novaos107-test-edition-admitted-once.yml ONLY after
+# real admission and a fresh independent review of the exact parent and inputs.
+# Owner installer retention is DISABLED unless the exact separately reviewed
+# private-delivery record digest is inserted and the owner activates this workflow.
+# Even then, upload is only in the private repository after the exact passing
+# signed journey; no production credentials, release or publication are used.
+name: NovaOS Build 107 admitted Test Edition
+on:
+  push:
+    branches: [diagnostic/novaos107-test-edition-admitted-once]
+
+permissions:
+  contents: read
+
+jobs:
+  test-edition:
+    if: >-
+      github.repository == 'traynor1987/Private-gallery-' &&
+      github.event.head_commit.message == 'Build 107 admitted Test Edition: exact isolated journey'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      # Deliberately unusable until a real admission and independent review.
+      REVIEWED_PARENT: REPLACE_WITH_REVIEWED_ADMITTED_PARENT_SHA
+      REVIEWED_RUNTIME_ACQUISITION_SHA256: REPLACE_WITH_EXACT_REVIEWED_RUNTIME_ACQUISITION_SCRIPT_SHA256
+      # Leave disabled for text-only diagnostics. For private owner retention,
+      # replace with exact approved record digest AFTER owner delivery review.
+      PRIVATE_DELIVERY_RECORD_SHA256: disabled
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Refuse unreviewed source and pending admission before external input acquisition
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == traynor1987/Private-gallery- && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$GITHUB_REF" == refs/heads/diagnostic/novaos107-test-edition-admitted-once ]]
+          [[ "$REVIEWED_PARENT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REVIEWED_RUNTIME_ACQUISITION_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-list --parents -n 1 HEAD)" == "$GITHUB_SHA $REVIEWED_PARENT" ]]
+          [[ "$(git diff --name-status "$REVIEWED_PARENT" HEAD)" == $'A\t.github/workflows/novaos107-test-edition-admitted-once.yml' ]]
+          [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+          [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
+          unset PYTHONOPTIMIZE
+          PYTHONPATH=scripts/photointelligence python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          from stage_packaged_models import admission_pins
+          admission_pins(json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_text()))
+          PY
+      - name: Verify explicit reviewed private owner retention before downloading if enabled
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api repos/traynor1987/Private-gallery- --jq .private)" == true ]]
+          unset GH_TOKEN
+          python3 -B scripts/verify_novaos107_private_owner_retention.py \
+            --reviewed-parent "$REVIEWED_PARENT" --delivery-digest "$PRIVATE_DELIVERY_RECORD_SHA256"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Restore exact Gradle dependencies
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+          restore-keys: |
+            novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Reproduce the exact independently reviewed runtime in private scratch
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime_script=scripts/prepare_novaos107_reviewed_runtime.sh
+          [[ -f "$runtime_script" && ! -L "$runtime_script" ]]
+          git ls-files --error-unmatch -- "$runtime_script" >/dev/null
+          printf '%s  %s\n' "$REVIEWED_RUNTIME_ACQUISITION_SHA256" "$runtime_script" | sha256sum --check --status
+          # The reviewed script must independently enforce admission before external
+          # input acquisition and output the exact admitted bytes, not merely
+          # select an editable URL. This file is intentionally not supplied yet.
+          bash "$runtime_script" "$RUNNER_TEMP/nova107-reviewed-runtime.aar"
+
+      - name: Rebuild and independently verify both admitted models and notices
+        shell: bash
+        run: |
+          bash scripts/prepare_novaos107_rebuilt_private_test_inputs.sh "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP/nova107-reviewed-runtime.aar"
+
+      - name: Prepare the pinned Android 17 toolchain and disposable image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          bash .github/scripts/prepare_build100_api37_sdk.sh --focused-preview
+          bash scripts/prime_gradle95_ci.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+
+      - name: Build and verify the exact separately signed owner-only Test Edition
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: |-
+            bash scripts/prepare_novaos107_verified_test_edition.sh "$RUNNER_TEMP/nova107-test-inputs/assets" "$RUNNER_TEMP/nova107-test-inputs/onnxruntime.aar"
+
+      - name: Retain strictly allowlisted text evidence before cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          shopt -s nullglob
+          results=("$RUNNER_TEMP"/nova107-private-journey.*)
+          [[ "${#results[@]}" == 1 && -d "${results[0]}" && ! -L "${results[0]}" ]]
+          result="${results[0]}"
+          evidence="$RUNNER_TEMP/nova107-test-edition-evidence"
+          mkdir -m 700 "$evidence"
+          for name in source-sha.txt SHA256SUMS app-signature.txt tests-signature.txt manifest.xml instrumentation-manifest.xml packaged-models.json; do
+            [[ -f "$result/installer/$name" && ! -L "$result/installer/$name" ]]
+            cp -- "$result/installer/$name" "$evidence/$name"
+          done
+          [[ -f "$result/journey/receipt.json" && ! -L "$result/journey/receipt.json" ]]
+          cp -- "$result/journey/receipt.json" "$evidence/journey-receipt.json"
+          for name in semantic.json sensitive.json semantic.python-versions.txt sensitive.python-versions.txt; do
+            receipt="$RUNNER_TEMP/nova107-test-inputs/rebuild-receipts/$name"
+            [[ -f "$receipt" && ! -L "$receipt" ]]
+            cp -- "$receipt" "$evidence/$name"
+          done
+
+      - name: Retain private metadata evidence only (never APKs, models, runtime, or keys)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos107-admitted-test-edition-text-evidence
+          path: ${{ runner.temp }}/nova107-test-edition-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Stage exact owner installer only behind explicit reviewed private-retention gate
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled' && github.event.repository.private == true && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api repos/traynor1987/Private-gallery- --jq .private)" == true ]]
+          unset GH_TOKEN
+          shopt -s nullglob
+          results=("$RUNNER_TEMP"/nova107-private-journey.*)
+          [[ "${#results[@]}" == 1 ]]
+          python3 -B scripts/verify_novaos107_private_owner_retention.py \
+            --reviewed-parent "$REVIEWED_PARENT" --delivery-digest "$PRIVATE_DELIVERY_RECORD_SHA256" \
+            --result "${results[0]}" --output "$RUNNER_TEMP/nova107-owner-installer"
+
+      - name: Retain exact tested owner APK and private delivery receipt, never instrumentation or keys
+        if: success() && env.PRIVATE_DELIVERY_RECORD_SHA256 != 'disabled' && github.event.repository.private == true && github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos107-owner-only-verified-test-edition
+          path: |
+            ${{ runner.temp }}/nova107-owner-installer/NovaOS-2.6.0-Build107-Test-Edition.apk
+            ${{ runner.temp }}/nova107-owner-installer/SHA256SUMS
+            ${{ runner.temp }}/nova107-owner-installer/delivery-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Dispose of private model and APK inputs and outputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
+          rm -rf -- "$RUNNER_TEMP/nova107-test-inputs" "$RUNNER_TEMP/nova107-reviewed-runtime.aar" "$RUNNER_TEMP/nova107-owner-installer" "$RUNNER_TEMP"/nova107-private-journey.*
