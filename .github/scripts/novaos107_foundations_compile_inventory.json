@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "scope": "f03-catalogue-lifecycle-compile-only",
+  "source": "c5375ad0700d336de4cab4bcb46b87852b93c609",
+  "tree": "54872150f5010d42947d3cdb08ee7e07287faf08",
+  "parent": "7020f58292c361272b5d833b69f9de25733b9f7b",
+  "parent_tree": "18a2caf808e8fdf1a09cb3292058342328ceda69",
+  "delta": [
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexStore.java",
+      "old": null,
+      "new": {
+        "sha": "ec119b94ae5633ce7a8b030adf2cf3ea951d7e93",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoProtectedIndex.kt",
+      "old": null,
+      "new": {
+        "sha": "9ae9094fb56b11595c98c271eb877a9cffe280dc",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/F03_catalogue_lifecycle_foundation.md",
+      "old": null,
+      "new": {
+        "sha": "107b741fbcb937c9c7a9c63e4686390a80f953ab",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/F03_protected_catalogue_foundation.md",
+      "old": null,
+      "new": {
+        "sha": "d114df7839b2ededf99b16dfdc0ff11030a7dc8d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/tests/PhotoIndexStoreTest.java",
+      "old": null,
+      "new": {
+        "sha": "e07764c9b0bdf76b6aff2f146303e7d02b15d4d7",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryPolicyTest": [
+      "noImplicitAuthorityOrApproval",
+      "boundedAndExplicitRecordKindsOnly",
+      "deterministicVersionsAndTombstones",
+      "capacityAndResetDoNotImplicitlyReviveOldAuthority"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.LocalCapabilityPolicyTest": [
+      "defaultAskExplicitOptInAndExactIdentity",
+      "prohibitedCapabilitiesCannotBeGranted",
+      "existingGatesRemainRequiredAtClaimAndConsumption",
+      "onceIsSingleUseAndCancellationRetires",
+      "scopedAllowsDistinctSequentialTicketsButCannotReuse",
+      "expiryOverflowRollbackAndRestartFailClosed",
+      "revokeResetDenyAndNewDecisionInvalidateQueuedTickets",
+      "lockOrIdentitySwitchDestroysRulesAndSpaceHistory",
+      "auditIsBoundedAndRedacted",
+      "concurrentClaimsAndRevocationHaveOneLogicalWinner",
+      "ambiguousIdentityAndRuleCapacityFailClosed"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryStorageCodecTest": [
+      "exactRoundTripPreservesTombstonesAndCanonicalOrdering",
+      "corruptTruncatedUnknownAndDuplicateRowsRefuse",
+      "resetGenerationAndExactCapacityRoundTrip"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityPermissionReviewTest": [
+      "explicitChoiceAndSingleReviewNeverCreateGrant",
+      "identityRevisionAndAllRemoteOrUnsafeCapabilitiesRefused",
+      "androidAndSecurityStatusSeparateAndRestrictiveChoicesRemainAvailable",
+      "challengeReplacementCancellationAndExpiryAreFailClosed",
+      "foreignOwnerSpaceAndRetiredSessionDoNotRevive",
+      "missingScopeAndClockRollbackAndResolverFailureRefuse",
+      "opaqueReviewAndSnapshotAreRedacted"
+    ]
+  }
+}
