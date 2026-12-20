@@ -1,6 +1,12 @@
 package uk.co.traynor.privategallery.core.brain;
 
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -16,6 +22,7 @@ public final class PrimaryMemoryPolicy {
     public static final int MAX_RECORDS = 256;
     public static final int MAX_VALUE_BYTES = 768;
     public static final long MAX_REVISION = 1_000_000_000L;
+    static final int MAX_SNAPSHOT_BYTES = 32 + MAX_RECORDS * (28 + MAX_VALUE_BYTES);
 
     public enum Space { PRIMARY, HIDDEN }
     public enum Kind {
@@ -152,5 +159,97 @@ public final class PrimaryMemoryPolicy {
             return new Result(Status.DENIED, state);
         }
         return new Result(Status.APPLIED, new State(state.owner, state.generation + 1, Map.of()));
+    }
+
+    // This package-private codec is only for the authenticated local storage adapter.
+    // The returned plaintext bytes must be wiped after encrypting/decoding.
+    private static final class WipingBuffer extends ByteArrayOutputStream {
+        void wipe() { Arrays.fill(buf, (byte) 0); reset(); }
+    }
+    private static void writeId(DataOutputStream output, UUID value) throws IOException {
+        output.writeLong(value.getMostSignificantBits());
+        output.writeLong(value.getLeastSignificantBits());
+    }
+    private static UUID readId(DataInputStream input) throws IOException {
+        return new UUID(input.readLong(), input.readLong());
+    }
+    private static int kindCode(Kind kind) {
+        return switch (kind) {
+            case OWNER_PREFERENCE -> 1; case OWNER_TASK -> 2; case OWNER_CONVERSATION_SUMMARY -> 3;
+            default -> throw new IllegalArgumentException("Unsupported memory record kind");
+        };
+    }
+    private static Kind decodeKind(int code) {
+        return switch (code) {
+            case 1 -> Kind.OWNER_PREFERENCE; case 2 -> Kind.OWNER_TASK; case 3 -> Kind.OWNER_CONVERSATION_SUMMARY;
+            default -> throw new IllegalArgumentException("Unsupported memory record kind");
+        };
+    }
+    static byte[] encodeStorage(State state) {
+        if (state == null || !validId(state.owner) || !validRevision(state.generation)
+                || state.entries.size() > MAX_RECORDS) throw new IllegalArgumentException("Invalid memory state");
+        WipingBuffer buffer = new WipingBuffer();
+        try {
+            DataOutputStream output = new DataOutputStream(buffer);
+            output.writeInt(1); writeId(output, state.owner); output.writeLong(state.generation);
+            output.writeInt(state.entries.size());
+            var ordered = new ArrayList<>(state.entries.values());
+            ordered.sort(Comparator.comparing(Entry::id));
+            for (Entry entry : ordered) {
+                if (!validEntry(state, entry) || entry.operation() == Operation.DELETE && entry.revision() == 1)
+                    throw new IllegalArgumentException("Invalid memory state");
+                writeId(output, entry.id()); output.writeLong(entry.revision());
+                output.writeByte(kindCode(entry.kind()));
+                output.writeByte(entry.operation() == Operation.UPSERT ? 1 : 2);
+                byte[] value = entry.value() == null ? new byte[0] : entry.value().getBytes(StandardCharsets.UTF_8);
+                try { output.writeShort(value.length); output.write(value); }
+                finally { Arrays.fill(value, (byte) 0); }
+            }
+            return buffer.toByteArray();
+        } catch (IOException failure) {
+            throw new IllegalArgumentException("Invalid memory snapshot");
+        } finally { buffer.wipe(); }
+    }
+    static State decodeStorage(byte[] bytes) {
+        if (bytes == null || bytes.length < 32 || bytes.length > MAX_SNAPSHOT_BYTES)
+            throw new IllegalArgumentException("Invalid memory snapshot size");
+        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            if (input.readInt() != 1) throw new IllegalArgumentException("Unknown memory snapshot version");
+            UUID owner = readId(input);
+            long generation = input.readLong();
+            int count = input.readInt();
+            if (!validId(owner) || !validRevision(generation) || count < 0 || count > MAX_RECORDS)
+                throw new IllegalArgumentException("Invalid memory snapshot header");
+            State header = new State(owner, generation, Map.of());
+            Map<UUID, Entry> entries = new HashMap<>();
+            UUID prior = null;
+            for (int index = 0; index < count; index++) {
+                UUID id = readId(input);
+                long revision = input.readLong();
+                Kind kind = decodeKind(input.readUnsignedByte());
+                int operation = input.readUnsignedByte();
+                int length = input.readUnsignedShort();
+                if (!validId(id) || prior != null && prior.compareTo(id) >= 0
+                        || length > MAX_VALUE_BYTES || length > input.available()
+                        || operation < 1 || operation > 2 || operation == 2 && (length != 0 || revision == 1))
+                    throw new IllegalArgumentException("Invalid memory snapshot row");
+                byte[] value = new byte[length];
+                String text = null;
+                try {
+                    input.readFully(value);
+                    if (operation == 1) text = StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                            .decode(ByteBuffer.wrap(value)).toString();
+                } finally { Arrays.fill(value, (byte) 0); }
+                Entry entry = new Entry(owner, Space.PRIMARY, generation, id, revision, kind,
+                        operation == 1 ? Operation.UPSERT : Operation.DELETE, text);
+                if (!validEntry(header, entry)) throw new IllegalArgumentException("Invalid memory snapshot entry");
+                entries.put(id, entry); prior = id;
+            }
+            if (input.available() != 0) throw new IllegalArgumentException("Trailing memory snapshot bytes");
+            return new State(owner, generation, entries);
+        } catch (IOException failure) {
+            throw new IllegalArgumentException("Malformed memory snapshot");
+        }
     }
 }
