@@ -319,7 +319,8 @@ internal fun NovaFilesScreen(
                 val gridFolders = grid && section == FilesSection.BROWSE
                 val folders = if (gridFolders) shown.filter { it.directory } else emptyList()
                 val selected = if (split && currentListing)
-                    NovaFilesPanePolicy.currentSelection(inspected, files) { it.id }?.takeIf { it in shown } else null
+                    inspected?.let { entry -> NovaFilesPanePolicy.currentSelection(entry, files) { it.id } }
+                         ?.takeIf { it in shown } else null
                 LaunchedEffect(split, selected, currentListing) {
                     if (!split || !currentListing || selected == null) inspected = null
                 }
