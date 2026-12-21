@@ -1,0 +1,59 @@
+name: NovaOS 107 V22 pinned JDK identity probe (no build)
+on:
+  push:
+    branches: [diagnostic/novaos107-v22-jdk-identity-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-v22-jdk-identity-once
+  cancel-in-progress: false
+jobs:
+  identity:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v22-jdk-identity-once' &&
+          github.run_attempt == '1' && github.event.before == '0d6eb3a5825597feaa9ac4e3fb565efa79494144' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact product and owner scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == traynor1987/Private-gallery- && "$GITHUB_ACTOR_ID" == 16270479 && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$(git show -s --format=%P HEAD)" == '0d6eb3a5825597feaa9ac4e3fb565efa79494144' && "$(git rev-parse '0d6eb3a5825597feaa9ac4e3fb565efa79494144^{tree}')" == '79d7f38b943274b022ab0f8a3d1a72eff42cd2e4' ]]
+          [[ "$(git diff --name-status --no-renames '0d6eb3a5825597feaa9ac4e3fb565efa79494144' HEAD)" == $'A\t.github/workflows/novaos107-v22-jdk-identity.yml' ]]
+          [[ -z "$(git status --porcelain --untracked-files=all)" ]]
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Record actual cached runtime identity (no approval claim)
+        shell: bash
+        run: |
+          set -euo pipefail
+          home=$(realpath -e "${JAVA_HOME:?}")
+          [[ "$home" == /* && "$home" != / && -d "$home" && -x "$home/bin/java" ]]
+          [[ "$(realpath -e "$home/bin/java")" == "$home/bin/java" ]]
+          "$home/bin/java" -XshowSettings:properties -version 2>&1 | grep -E '^    (java[.]home|java[.]version|java[.]runtime[.]version|java[.]vm[.]version|java[.]vendor|java[.]vm[.]vendor|os[.]arch) = |^openjdk version|^OpenJDK Runtime Environment|^OpenJDK 64-Bit'
+          grep -E '^(IMPLEMENTOR|IMPLEMENTOR_VERSION|JAVA_VERSION|JAVA_RUNTIME_VERSION|OS_ARCH|OS_NAME|BUILD_SOURCE)=' "$home/release" || true
+          sha256sum "$home/release" "$home/bin/java" "$home/lib/modules"
+      - id: refresh
+        name: Resolve requested vendor version without relying on cached selection
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        continue-on-error: true
+        with: { distribution: temurin, java-version: '17.0.21+2', check-latest: true }
+      - name: Record refreshed result or explicit resolution failure
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${{ steps.refresh.outcome }}" == success ]] || { echo 'Exact vendor version resolution was unsuccessful; do not authorize a substitute.'; exit 1; }
+          home=$(realpath -e "${JAVA_HOME:?}")
+          [[ "$home" == /* && "$home" != / && -d "$home" && -x "$home/bin/java" ]]
+          [[ "$(realpath -e "$home/bin/java")" == "$home/bin/java" ]]
+          "$home/bin/java" -XshowSettings:properties -version 2>&1 | grep -E '^    (java[.]home|java[.]version|java[.]runtime[.]version|java[.]vm[.]version|java[.]vendor|java[.]vm[.]vendor|os[.]arch) = |^openjdk version|^OpenJDK Runtime Environment|^OpenJDK 64-Bit'
+          grep -E '^(IMPLEMENTOR|IMPLEMENTOR_VERSION|JAVA_VERSION|JAVA_RUNTIME_VERSION|OS_ARCH|OS_NAME|BUILD_SOURCE)=' "$home/release" || true
+          sha256sum "$home/release" "$home/bin/java" "$home/lib/modules"
