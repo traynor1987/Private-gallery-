@@ -37,12 +37,17 @@ internal class PhotoVaultReviewController(
     @Volatile private var session:PhotoVaultReviewSession?=null
     @Volatile private var rows:Map<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row> = emptyMap()
     private val gate=PhotoReviewLifecyclePolicy {hiddenCurrent()&&source.isAuthorized()&&consent()}
+    private val boundary=PhotoScanBoundary(context,gate)
     private val mutableState=MutableStateFlow<State>(State.Opening)
     val state=mutableState.asStateFlow()
     private fun requireActive(){check(gate.active()){"Vault photo review ended"}}
     private val worker:Job=parentScope.launch(Dispatchers.IO){
         try{
             requireActive()
+            if(!boundary.safeThermal()){
+                gate.publish{mutableState.value=State.Failed("Photo review paused: device thermal status is too high or unavailable. Try again later.")}
+                return@launch
+            }
             val owned=PhotoVaultReviewSession.open(context.applicationContext,{gate.active()},primaryCurrent,consent,checkNotNull(activeQuery))
             session=owned;activeQuery=null
             // Scope the raw candidate snapshot to scan work, not the idle review.
@@ -50,17 +55,21 @@ internal class PhotoVaultReviewController(
             suspend fun scanToReview() {
                 val snapshot=source.snapshot()
                 val reviewedRows=LinkedHashMap<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row>()
-                var scanned=0;var skipped=snapshot.unsupported;var stopped=false
+                var scanned=0;var skipped=snapshot.unsupported;var stopped=false;var paused=false
+                var stopReason=PhotoScanLimits.Stop.NONE
                 fun publish(ended:Boolean){
                     requireActive()
                     val result=PhotoIntelligenceReviewState(owned.results(),emptySet(),scanned,skipped,ended,
-                        ended&&!stopped&&!snapshot.truncated,true,stopped)
+                        ended&&!stopped&&!snapshot.truncated,true,stopped,paused,stopReason)
                     if(!gate.publish{mutableState.value=State.Review(result)})error("Vault photo review ended")
                 }
                 publish(false)
                 for(row in snapshot.rows){
                     currentCoroutineContext().ensureActive();requireActive()
-                    if(gate.stopRequested()){stopped=true;break}
+                    stopReason=boundary.await{value->paused=value;publish(false)}
+                    paused=false
+                    if(stopReason!=PhotoScanLimits.Stop.NONE){stopped=true;break}
+                    if(!boundary.beginAttempt()){stopped=true;stopReason=PhotoScanLimits.Stop.ATTEMPT_LIMIT;break}
                     when(owned.scan(source,row)){
                         PhotoVaultReviewSession.ScanResult.RECORDED->{scanned++;reviewedRows[row.item]=row}
                         PhotoVaultReviewSession.ScanResult.SKIPPED->skipped++
@@ -88,6 +97,8 @@ internal class PhotoVaultReviewController(
         }
     }
     fun stopScan(){gate.stopScan()}
+    fun pauseScan(){gate.pauseScan()}
+    fun resumeScan(){gate.resumeScan()}
     suspend fun protectedPreview(item:PhotoReviewPolicy.Item):Bitmap{
         val result=AtomicReference<Bitmap?>()
         try{
