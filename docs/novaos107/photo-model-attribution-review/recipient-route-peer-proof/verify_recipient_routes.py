@@ -131,7 +131,7 @@ def archive_inventory(path, root, digest256, digest512, size):
                     content = stream.read(member.size + 1)
                 require(len(content) == member.size, "Archive member size mismatch")
                 mode = "100755" if member.mode & stat.S_IXUSR else "100644"
-                files[relative] = (mode, blob_hash(content))
+                files[relative] = (mode, blob_hash(content), hashlib.sha256(content).hexdigest())
     require(root in seen, "Missing expected archive root")
     return files, directories, total
 
@@ -139,7 +139,7 @@ def archive_inventory(path, root, digest256, digest512, size):
 def verify_fetched_objects(repo, files, expected_total):
     # Verify actual fetched Git object bytes, not just a remote commit's metadata or count.
     total = 0
-    by_oid = {}
+    by_oid, fetched_sha256 = {}, {}
     for _, oid in files.values():
         by_oid[oid] = by_oid.get(oid, 0) + 1
     with subprocess.Popen(["git", "--git-dir", str(repo), "cat-file", "--batch"],
@@ -157,6 +157,7 @@ def verify_fetched_objects(repo, files, expected_total):
                 data = proc.stdout.read(count)
                 require(len(data) == count and proc.stdout.read(1) == b"\n"
                         and blob_hash(data) == oid, "Fallback blob data mismatch")
+                fetched_sha256[oid] = hashlib.sha256(data).hexdigest()
                 total += count * occurrences
                 require(total <= MAX_UNCOMPRESSED, "Fallback expanded size ceiling")
             proc.stdin.close()
@@ -166,7 +167,7 @@ def verify_fetched_objects(repo, files, expected_total):
             proc.wait()
             raise
     require(total == expected_total, "Fallback source byte count mismatch")
-    return len(by_oid)
+    return {path: (mode, oid, fetched_sha256[oid]) for path, (mode, oid) in files.items()}, len(by_oid)
 
 
 def verify(repo, archive, *, commit, tree, root, digest256, digest512, size,
@@ -178,17 +179,20 @@ def verify(repo, archive, *, commit, tree, root, digest256, digest512, size,
             "Unexpected fallback executable mode count")
     actual_files, actual_dirs, actual_bytes = archive_inventory(
         archive, root, digest256, digest512, size)
-    require(actual_files == expected_files and actual_dirs == expected_dirs,
-            "Public routes differ in file bytes, paths, modes or directories")
+    require(actual_dirs == expected_dirs and set(actual_files) == set(expected_files),
+            "Public routes differ in file paths or directories")
     require(actual_bytes == source_bytes, "Primary source byte count mismatch")
-    unique = verify_fetched_objects(repo, expected_files, source_bytes)
-    manifest = "\n".join(f"{mode} {oid}\t{path}"
-                         for path, (mode, oid) in sorted(expected_files.items())) + "\n"
-    return {"schema":1, "scope":"PUBLIC_CORRESPONDING_SOURCE_ROUTE_BYTE_EQUALITY_REVIEW_ONLY",
+    fetched_files, unique = verify_fetched_objects(repo, expected_files, source_bytes)
+    require(actual_files == fetched_files,
+            "Public routes differ in Git blob identities, per-file SHA-256 or executable modes")
+    manifest = "\n".join(f"{mode} {oid} {sha256}\t{path}"
+                         for path, (mode, oid, sha256) in sorted(fetched_files.items())) + "\n"
+    return {"schema":2, "scope":"PUBLIC_CORRESPONDING_SOURCE_ROUTE_BYTE_EQUALITY_REVIEW_ONLY",
             "commit":commit, "tree":tree, "archive_sha256":digest256, "archive_sha512":digest512,
             "archive_bytes":size, "files":file_count, "directories":directory_count,
             "regular_source_bytes":source_bytes, "executable_files":executable_count,
             "unique_fetched_blob_objects":unique,
+            "per_file_sha256_verified":file_count,
             "exact_manifest_sha256":hashlib.sha256(manifest.encode("utf-8")).hexdigest(),
             "both_public_route_bytes_equal":True, "source_bundle_retained":False,
             "release_admitted":False, "redistribution_obligations_approved":False,

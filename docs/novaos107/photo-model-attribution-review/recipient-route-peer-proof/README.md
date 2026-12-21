@@ -10,11 +10,11 @@ fallback source file bytes correspond to the primary archive.
 
 This review-only helper adds the missing full route equivalence check. It consumes
 the exact primary archive and anonymous shallow bare Git fetch of the pinned fallback
-commit. It compares every regular source path, Git blob identity, executable bit,
+commit. It compares every regular source path, Git blob identity, independent per-file SHA-256 of each route, executable bit,
 directory and aggregate byte count. It verifies actual fetched blob contents too.
 No checkout or source extraction; no source code is built or executed. Synthetic tests
 exercised true equivalence, mismatched data, executability, missing/duplicate file,
-path traversal, links, corrupt pins and symlink input both with and without Python
+path traversal, links, corrupt pins, simulated Git blob hash collision and symlink input both with and without Python
 optimization. The CI wrapper is inactive pending independent review; no source archive
 or binary will be retained/uploaded. The only resulting artifacts are synthetic test
 logs and text receipts (including the 30 exact staged notice SHA-256 values).

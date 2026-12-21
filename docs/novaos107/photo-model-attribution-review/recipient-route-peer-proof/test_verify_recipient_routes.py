@@ -5,6 +5,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from verify_recipient_routes import verify
 
@@ -43,6 +44,8 @@ class RoutesTest(unittest.TestCase):
                                      ("script", 0o755, b"synthetic executable\n")):
                 if mutation == "bytes" and path == "dir/header.h":
                     data = b"mutated header\n"
+                if mutation == "same_size_bytes" and path == "dir/header.h":
+                    data = b"modified! header\n"
                 if mutation == "mode" and path == "script":
                     mode = 0o644
                 if mutation == "missing" and path == "script":
@@ -73,10 +76,23 @@ class RoutesTest(unittest.TestCase):
     def test_exact(self):
         report = verify(self.work / ".git", self.archive, **self.create())
         self.assertEqual(report["files"],2)
+        self.assertEqual(report["per_file_sha256_verified"],2)
         self.assertTrue(report["both_public_route_bytes_equal"])
         self.assertFalse(report["source_bundle_retained"])
         self.assertFalse(report["release_admitted"])
         self.assertFalse(report["redistribution_obligations_approved"])
+
+    def test_sha256_mismatch_rejected_even_when_blob_identity_matches(self):
+        from verify_recipient_routes import blob_hash
+        # Use same-sized fixture mutation to exercise SHA-256 specifically.
+        pins = self.create("same_size_bytes")
+        def simulate_collision(content):
+            if content == b"modified! header\n":
+                return blob_hash(b"synthetic header\n")
+            return blob_hash(content)
+        with patch("verify_recipient_routes.blob_hash", side_effect=simulate_collision):
+            with self.assertRaisesRegex(ValueError, "per-file SHA-256"):
+                verify(self.work / ".git", self.archive, **pins)
 
     def test_mutations_rejected(self):
         for mutation in ("bytes", "mode", "missing", "duplicate", "escape", "link"):
