@@ -40,10 +40,8 @@ class SyntheticManifestTests(unittest.TestCase):
         self.assertEqual({c.get(a+"name") for c in app},{"androidx.test.core.app.InstrumentationActivityInvoker$"+x for x in ("BootstrapActivity","EmptyActivity","EmptyFloatingActivity")})
         for node in app:
             self.assertEqual(node.tag,"activity")
-            self.assertEqual(node.attrib,{a+"name":node.get(a+"name"),tools+"node":"merge"})
-            self.assertEqual(len(node),1)
-            self.assertEqual(node[0].tag,"intent-filter")
-            self.assertEqual(node[0].attrib,{tools+"node":"removeAll"})
+            self.assertEqual(node.attrib,{a+"name":node.get(a+"name"),a+"exported":"true",tools+"node":"mergeOnlyAttributes"})
+            self.assertEqual(len(node),0)
         gradle=(root/"app/build.gradle.kts").read_text()
         self.assertIn('manifest.srcFile("src/synthetic107Journey/AndroidManifest.xml")',gradle)
         for test in (False,True):
@@ -70,6 +68,9 @@ class SyntheticManifestTests(unittest.TestCase):
                              '<data android:scheme="https"/>'):
                 bad=c.replace('/>','><intent-filter>'+contents+'</intent-filter></activity>')
                 with self.assertRaises(ValueError):self.check(manifest(True,components=bad),True)
+                with self.assertRaises(ValueError):self.check(manifest(True,components=bad.replace('android:exported="true"','android:exported="false"')),True)
+            for invalid_export in (c.replace('android:exported="true"','android:exported="false"'),c.replace(' android:exported="true"','')):
+                with self.assertRaises(ValueError):self.check(manifest(True,components=invalid_export),True)
             with self.assertRaises(ValueError):self.check(manifest(components=c))
             with self.assertRaises(ValueError):self.check(manifest(True,components=c.replace('/>',' android:permission="android.permission.DUMP"/>')),True)
 if __name__=="__main__":unittest.main()

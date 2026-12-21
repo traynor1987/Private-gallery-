@@ -93,6 +93,9 @@ def verify_manifest(path, test=False):
         require(exported in {"true","false"} or (exported is None and not filters and node.tag!="provider"),"Unknown or implicit filtered export")
         if node.tag=="provider":
             require(exported=="false" and all(x.startswith(package+".") for x in node.get(A+"authorities","").split(";")),"Unexpected provider")
+        if test and name in harness:
+            # Exact lifecycle helpers must remain explicit, filter-free activities.
+            require(node.tag=="activity" and exported=="true" and not filters and node.get(A+"permission") is None,"Unexpected test lifecycle helper")
         if exported!="true": continue
         if test:
             require(node.tag=="activity" and name in harness and not filters and node.get(A+"permission") is None,"Unexpected exported test component")
