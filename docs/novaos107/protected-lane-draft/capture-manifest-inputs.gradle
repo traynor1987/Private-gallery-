@@ -1,0 +1,167 @@
+// Read-only manifest input witness. No Android task action is invoked or changed.
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.nio.file.Files
+import java.util.zip.ZipFile
+import org.gradle.api.attributes.Attribute
+
+def require = { boolean ok, String why -> if (!ok) throw new GradleException(why) }
+def shaBytes = { byte[] bytes -> MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+def shaFile = { File file ->
+    require(file.isFile() && !Files.isSymbolicLink(file.toPath()), 'Expected non-symlink file')
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int count
+        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+    }
+    digest.digest().encodeHex().toString()
+}
+def copyManifest = { File source, File dest ->
+    require(source.isFile() && !Files.isSymbolicLink(source.toPath()) && source.length() in 1L..1000000L,
+        'Invalid manifest input')
+    Files.copy(source.toPath(), dest.toPath())
+    require(shaFile(source) == shaFile(dest), 'Manifest input changed')
+    [file: dest.name, sha256: shaFile(dest), bytes: dest.length()]
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def root = gradle.rootProject
+    def exact = 'b410e0fd04b86d66b89795b00c2eaffa96e42654'
+    def keys = ['PRIVATE_GALLERY_STORE_FILE','PRIVATE_GALLERY_STORE_PASSWORD',
+                'PRIVATE_GALLERY_KEY_ALIAS','PRIVATE_GALLERY_KEY_PASSWORD']
+    require(System.getenv('NOVAOS_MANIFEST_EVIDENCE_APPROVED') == exact, 'Exact product evidence activation absent')
+    require(keys.every { !app.hasProperty(it) && System.getenv(it) == null &&
+        System.getenv("ORG_GRADLE_PROJECT_${it}") == null }, 'Signing material must be absent')
+    require(['novaPhotoModelDiagnostic', 'novaPhotoModelDiagnosticAssets', 'novaosTestEditionJourney',
+             'novaosJourneyVariant', 'novaos106OwnerInterfaceReview', 'novaGuardianProbe',
+             'novaosBuild102Preview', 'PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS',
+             'novaosUnsignedProductionCandidate'].every { !app.hasProperty(it) }, 'Variant override forbidden')
+    require(app.hasProperty('novaPhotoModelApprovedAssets') && app.hasProperty('novaPhotoOwnedRuntimeAar'),
+        'Approved model and runtime paths required')
+    def head = root.providers.exec { commandLine('git','rev-parse','HEAD'); workingDir(root.projectDir) }
+        .standardOutput.asText.get().trim()
+    require(head == exact, 'Evidence source differs from exact frozen V21')
+    def output = new File(System.getenv('NOVAOS_MANIFEST_EVIDENCE_DIR') ?: '')
+    def scratch = new File(System.getenv('RUNNER_TEMP') ?: '')
+    require(output.isDirectory() && scratch.isDirectory() && !Files.isSymbolicLink(output.toPath()) &&
+        output.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile != scratch.canonicalFile && output.list().length == 0, 'Protected empty evidence directory required')
+    def taskPath = ':app:captureFrozenManifestEvidence'
+    app.tasks.register('captureFrozenManifestEvidence') {
+        dependsOn(app.tasks.named('verifyReleasePhotoModelAdmission'))
+        outputs.upToDateWhen { false }
+        doLast {
+            // Configuration/input access ONLY. Do not add any dependency on this task or call its action.
+            def configured = app.tasks.named('processReleaseMainManifest').get()
+            require(configured.class.name.startsWith('com.android.build.gradle.tasks.ProcessApplicationManifest'),
+                'Unexpected AGP configured manifest task type')
+            def primary = configured.mainManifest.get().canonicalFile
+            def overlays = configured.manifestOverlayFilePaths.get().findAll { it.isFile() }.collect { it.canonicalFile }
+            require(primary == app.file('src/main/AndroidManifest.xml').canonicalFile &&
+                    overlays == [app.file('src/release/AndroidManifest.xml').canonicalFile],
+                    'Unexpected main or ordered release overlay')
+            require(configured.applicationId.get() == 'uk.co.traynor.privategallery' &&
+                configured.packageOverride.get() == 'uk.co.traynor.privategallery' &&
+                configured.namespace.get() == 'uk.co.traynor.privategallery' &&
+                configured.versionCode.get() == 107 && configured.versionName.get() == '2.6.0' &&
+                configured.minSdkVersion.get() == '37' && configured.targetSdkVersion.get() == '37' &&
+                configured.compileSdk.get() == 37 && !configured.testOnly.get() && !configured.profileable.get(),
+                'Configured release identity mismatch')
+            def featureFlags = configured.optionalFeatures.get().collect { it.name() }.sort()
+            require(featureFlags.every { !it.contains('DEBUG') && !it.contains('TEST_ONLY') && !it.contains('PROFILING') },
+                'Unexpected debug/test/profiling merge feature')
+            require(!configured.featureName.isPresent() && !configured.addLocaleConfigAttribute.get() &&
+                (configured.getFeatureManifests()?.files ?: []).empty &&
+                (configured.navigationJsons?.files ?: []).findAll { it.isFile() }.empty,
+                'Feature, locale, navigation input requires additional review')
+            def placeholders = configured.manifestPlaceholders.get()
+            require(placeholders.every { k,v -> k in ['applicationId','packageName'] &&
+                v == 'uk.co.traynor.privategallery' }, 'Unreviewed manifest placeholder')
+
+            def config = app.configurations.getByName('releaseRuntimeClasspath')
+            require(config.incoming.resolutionResult.allComponents.every {
+                it.moduleVersion?.group != 'com.microsoft.onnxruntime' }, 'Publisher ONNX fallback')
+            def ordered = configured.getManifests().files.collect { it.canonicalFile }
+            require(!ordered.empty && ordered.toSet().size() == ordered.size(), 'Nonempty distinct ordered manifest input required')
+            def view = config.incoming.artifactView {
+                attributes.attribute(Attribute.of('artifactType', String), 'android-manifest')
+                lenient(true)
+            }.artifacts
+            def transformed = view.artifacts.toList()
+            require(transformed.collect { it.file.canonicalFile } == ordered, 'Artifact view order differs from actual AGP inputs')
+
+            def rawArtifacts = config.incoming.artifacts.artifacts.toList()
+            require(rawArtifacts.collect { it.file.canonicalFile }.toSet() == config.files.collect { it.canonicalFile }.toSet(),
+                'Runtime artifact collection differs from resolved file inventory')
+            def runtime = []
+            def rawAars = []
+            rawArtifacts.each { artifact ->
+                File file = artifact.file
+                def row = [id: artifact.id.componentIdentifier.displayName, file: file.name,
+                           sha256: shaFile(file), bytes: file.length()]
+                runtime.add(row)
+                if (file.name.endsWith('.aar')) {
+                    new ZipFile(file).withCloseable { zip ->
+                        def manifestEntries = zip.entries().findAll { it.name == 'AndroidManifest.xml' }
+                        require(manifestEntries.size() == 1 && manifestEntries[0].size in 1L..1000000L,
+                            'AAR manifest is missing or ambiguous')
+                        byte[] xml = zip.getInputStream(manifestEntries[0]).withCloseable { it.readNBytes(1000001) }
+                        require(xml.length == manifestEntries[0].size, 'Manifest size changed')
+                        rawAars.add(row + [manifest_sha256: shaBytes(xml)])
+                    }
+                }
+            }
+            def matched = [] as Set
+            def manifests = []
+            transformed.eachWithIndex { artifact, int index ->
+                File original = artifact.file
+                def id = artifact.id.componentIdentifier.displayName
+                def pin = shaFile(original)
+                def matches = rawAars.findAll { it.id == id && it.manifest_sha256 == pin }
+                require(matches.size() == 1 && matched.add(matches[0].sha256 + ':' + id),
+                    'Transformed manifest cannot be uniquely authenticated to raw AAR bytes')
+                manifests.add(copyManifest(original, new File(output, String.format('dependency-%04d.xml', index))) +
+                    [priority: index, id: id, aar_sha256: matches[0].sha256, aar_file: matches[0].file])
+            }
+            require(matched.size() == rawAars.size(), 'Not every AAR was represented by exactly one authentic manifest')
+
+            def tool = root.buildscript.configurations.getByName('classpath')
+            require(tool.incoming.resolutionResult.allComponents.count {
+                it.moduleVersion?.group == 'com.android.tools.build' && it.moduleVersion?.name == 'gradle' &&
+                    it.moduleVersion?.version == '9.3.3' } == 1, 'Exact pinned AGP 9.3.3 required')
+            def toolArtifacts = tool.incoming.artifacts.artifacts.toList().collect {
+                [id: it.id.componentIdentifier.displayName, file: it.file.name,
+                 sha256: shaFile(it.file), bytes: it.file.length()]
+            }
+            require(toolArtifacts.count { it.id.startsWith('com.android.tools.build:manifest-merger:') } == 1,
+                'Exact resolved manifest merger identity missing')
+            def overlayPins = []
+            overlays.eachWithIndex { File file, int index ->
+                overlayPins.add(copyManifest(file, new File(output, String.format('overlay-%04d.xml', index))))
+            }
+            def report = [schema: 1, status: 'ordered-inputs-only-not-merged', product_commit: head,
+                agp: '9.3.3', gradle: gradle.gradleVersion,
+                source: copyManifest(primary, new File(output, 'source-main.xml')),
+                overlays: overlayPins,
+                properties: [applicationId: configured.applicationId.get(), namespace: configured.namespace.get(),
+                    packageOverride: configured.packageOverride.get(), versionCode: configured.versionCode.get(),
+                    versionName: configured.versionName.get(), minSdkVersion: configured.minSdkVersion.get(),
+                    targetSdkVersion: configured.targetSdkVersion.get(), compileSdk: configured.compileSdk.get(),
+                    maxSdkVersion: configured.maxSdkVersion.orNull, profileable: configured.profileable.get(),
+                    testOnly: configured.testOnly.get(), extractNativeLibs: configured.jniLibsUseLegacyPackaging.get(),
+                    warningsAsErrors: configured.warningsAsErrors.get(), optionalFeatures: featureFlags,
+                    disallowSdkVersionsInUsesSdkInManifest: configured.disallowSdkVersionsInUsesSdkInManifest.get(),
+                    placeholders: placeholders],
+                ordered_dependency_manifests: manifests, runtime_artifacts: runtime, merger_toolchain_artifacts: toolArtifacts]
+            new File(output, 'manifest-input-receipt.json').text = JsonOutput.prettyPrint(JsonOutput.toJson(report)) + '\n'
+            println("Authenticated ordered Manifest inputs: ${manifests.size()}; no merged result or APK generated")
+        }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        require(graph.allTasks*.path.toSet() == ([taskPath, ':app:verifyReleasePhotoModelAdmission'] as Set),
+            'Unexpected task graph; no Android, Release, signing or packaging task permitted')
+    }
+}
+
