@@ -1,0 +1,11 @@
+# E11 Sanctuary manual exit independent evidence continuity
+
+Exact integrated source: `2ca764e2eb9ca3fb753d0710ddc171986f3008d0`.
+
+Original requirement ledger E11 (normative source 7e9e8b6e909d9e08b6cc27f5460059042175f87d) requests Primary Vault PIN + exact confirmation phrase + five-second hold, interruption safety, emergency Phone availability, expiry and normal-app restoration.
+
+Independent evidence readback: [run 50543492397](https://github.com/traynor1987/Private-gallery-/actions/runs/50543492397), job 155956388434, completed success. The reviewed diagnostic script at e9a2caf79860d0ef196110da738ef3c999d3b3ba admits source 1dce15f1d78e32a1ba76e09406984bcdd4fd6a0d, requires exactly one named Hidden Prototype test, and the job log verifies exactly one executed `LauncherSanctuaryControls70Test#coverEarlyExitDropsPinPhraseAndHoldOnPauseAndKeepsPhoneAvailable`, without failure. It exercises wrong PIN, short hold, correct PIN and full hold, Activity pause/resume clearing all steps, emergency Phone from confirmation, and no unintended session end. It is one historical emulator result, not an exact integrated rerun or physical acceptance.
+
+The four reviewed files SanctuaryChallenges.kt, SanctuaryChallengeRules.kt, LauncherSanctuary.kt and LauncherSanctuaryControls70Test.kt have byte-identical blobs between the admitted historical source and this exact integrated candidate. SanctuaryHome.kt differs only in the added later Guardian navigation for no active session; manual attempt reset, final proof and emergency Phone handling remain unchanged. SanctuaryState.kt differs in Guardian-reviewed bounded start, not its end/expiry/finish behavior. Current additional authored tests cover legacy false PIN/hold settings, final confirmation, exact live attempt and session, expiry while dialog open, distinct expired vs ended history, stale confirmation against a replacement session, and Android emergency Phone exemption. This review does not claim those tests ran on this exact SHA; final eight-shard and physical Fold acceptance remain necessary.
+
+No concrete E11 feature regression was identified in this source. Existing authenticated Android-device-credential recovery is separate from ordinary manual exit and remains available; it was not weakened, removed or expanded. No new exit or enforcement code was introduced.
