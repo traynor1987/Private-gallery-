@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -260,7 +262,7 @@ internal fun PhotoProtectedDialog(onClose:()->Unit,content:@Composable ()->Unit)
     Dialog(onDismissRequest=onClose,properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn)){
         BindPhotoPanicWindow()
         Surface(shape=MaterialTheme.shapes.large){
-            Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){content()}
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){content()}
         }
     }
 }
