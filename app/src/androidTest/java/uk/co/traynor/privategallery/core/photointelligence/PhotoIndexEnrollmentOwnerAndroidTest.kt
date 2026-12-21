@@ -47,7 +47,17 @@ class PhotoIndexEnrollmentOwnerAndroidTest {
             assertEquals(0,calls)
             assertTrue(root.walkTopDown().none{it.name.startsWith("photo-index-durable-v1-")})
             assertTrue(authority())
-            assertFalse(PhotoIndexQualification.ready())
+            assertTrue(PhotoIndexQualification.ready())
+            assertFalse(PhotoDeviceIndexQualification.ready())
+            val deniedFactory={calls++;null}
+            for(mode in listOf(PhotoIndexMode.CREATE_NEW,PhotoIndexMode.REUSE_EXISTING)){
+                assertTrue(runCatching{PhotoIndexEnrollment.open(deniedFactory,mode){false}}.isFailure)
+            }
+            assertTrue(runCatching{PhotoIndexEnrollment.clear(deniedFactory){false}}.isFailure)
+            assertEquals(0,calls)
+            assertTrue(runCatching{PhotoIndexEnrollment.open(deniedFactory,PhotoIndexMode.REUSE_EXISTING){true}}.isFailure)
+            assertEquals(1,calls)
+            assertTrue(root.walkTopDown().none{it.name.startsWith("photo-index-durable-v1-")})
         }finally{hidden.lock();root.deleteRecursively()}
     }
 }

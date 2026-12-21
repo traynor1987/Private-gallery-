@@ -6,11 +6,12 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 
 /**
  * Immutable source-review gate. No setting, caller boolean, or build property
- * can authorize product indexing. Flip only in a reviewed candidate after
- * exact model-equipped Android parity, durable witness and owner review pass.
+ * can authorize product indexing. This candidate enables protected-vault
+ * qualification only; release admission still requires exact product evidence.
+ * Device persistence has a separate, independently closed gate.
  */
 internal object PhotoIndexQualification {
-    fun ready():Boolean=false
+    fun ready():Boolean=true
 }
 
 /** Explicit foreground owner choice; never persisted as a blanket grant. */

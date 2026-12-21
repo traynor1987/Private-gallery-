@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -132,7 +133,7 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
                         PhotoIndexMode.REUSE_EXISTING to "Reuse this vault’s encrypted index",
                         PhotoIndexMode.CREATE_NEW to "Create a new encrypted index")
                     for((mode,label) in choices)Row(verticalAlignment=Alignment.CenterVertically){
-                        RadioButton(selected=indexMode==mode,onClick={indexMode=mode})
+                        RadioButton(selected=indexMode==mode,onClick={indexMode=mode},modifier=Modifier.testTag("photo-index-mode-"+mode.name))
                         Text(label)
                     }
                     Text("Encrypted indexing saves image embeddings and sensitivity scores only, never search text, photos or previews. Creation requires both an absent index and absent independent marker; an existing or uncertain index is not overwritten.")
