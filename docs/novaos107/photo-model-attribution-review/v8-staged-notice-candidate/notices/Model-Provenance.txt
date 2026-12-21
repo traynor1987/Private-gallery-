@@ -1,6 +1,5 @@
-NovaOS offline photo intelligence — candidate third-party attribution
-STAGED ATTRIBUTION CANDIDATE — REVIEW PENDING. No distribution permitted by this draft.
-No user media, model weights, tokenizer data or native binaries are included.
+NovaOS offline photo intelligence — exact Build 107 qualification third-party attribution
+Scope: the exact pinned self-exported models, tokenizer, owned runtime and limited standard public-repository qualification executable. Not a production release or upstream legal warranty. No user media or training datasets are included in the diagnostic payload.
 
 Semantic classification: TinyCLIP ViT-8M/16 Text-3M YFCC15M, TinyCLIP authors
 (Microsoft Research; TinyCLIP, ICCV 2023). MIT license declaration.
@@ -21,7 +20,7 @@ Change statement: NovaOS converted the original checkpoint to ONNX and dynamical
 Preserve TinyCLIP-MIT.txt and the referenced CLIP attribution.
 The published TinyCLIP paper documents OpenCLIP-based weight inheritance/distillation
 and a LAION-2B B/32 teacher; the exact earlier teacher checkpoint is not attested.
-Observed CoFiPruning and OpenCLIP MIT notices are supplementary candidates,
+Observed CoFiPruning and OpenCLIP MIT notices are supplementary attributions,
 not evidence that training code or datasets are packaged.
 
 Tokenizer: original CLIP BPE vocabulary and merges, copyright (c) 2021 OpenAI,
@@ -55,8 +54,8 @@ Packaged name sensitive.onnx; 6,637,319 bytes; SHA-256 8b0c0b894c7ca9bc895f7e20f
 Earlier community conversion by kasimtmc was retained only as a comparison graph:
 https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx/tree/8a2d1b7d93d38688c6f9a38767c16acd7de4280b
 Source filename nsfw_vit_tiny_384_int8.onnx, 6,661,897 bytes;
-SHA-256 20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d. The earlier fine-tune lineage and training-rights disposition
-remain open. Physical ARM64 and broader user-reviewed accuracy not established.
+SHA-256 20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d. The exact earlier fine-tune checkpoint and complete training-data rights
+are not independently attested; ordinary reliance on the published model-weight grant is limited to the identified qualification graph. Physical ARM64 and broader user-reviewed accuracy not established.
 No independently modified training weights claimed. Results are suggestions, not definitive labels.
 Preserve full Apache License Version 2.0 (Marqo-Apache-2.0.txt); this standard text
 came from Google Research Vision Transformer LICENSE at immutable commit
@@ -64,12 +63,12 @@ came from Google Research Vision Transformer LICENSE at immutable commit
 The tested exact HF repository inventories contain no standalone LICENSE or NOTICE
 files. This does not prove absence of all upstream attribution obligations.
 
-Runtime: candidate NovaOS-owned reproducible build of Microsoft ONNX Runtime
+Runtime: NovaOS-owned reproducible build of Microsoft ONNX Runtime
 Android 1.22.0, MIT, upstream immutable commit f217402897f40ebba457e2421bc0a4702771968e.
 https://github.com/microsoft/onnxruntime/tree/f217402897f40ebba457e2421bc0a4702771968e
 Pinned vcpkg tool b02e341c927f16d991edbd915d8ea43eac52096c, registry baseline
 a29711cc86340a43c054cd37b8bd2871332a01e9, NDK 28.0.13004108.
-Candidate deterministic merged AAR: 41,165,668 bytes, SHA-256
+Deterministic merged AAR: 41,165,668 bytes, SHA-256
 8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e.
 17 canonical entries; 59 Java class entries; actual four native entries verified
 inside an ephemeral Android debug APK against both ABIs' owned-build hashes.
@@ -77,13 +76,13 @@ This differs from historical publisher AAR SHA-256
 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2.
 No publisher native-equivalence claim is made. Native binary build and packaging
 evidence does not prove ARM64 device execution.
-Preserve candidate ORT LICENSE and ThirdPartyNotices, exact installed-target
+Preserve ORT LICENSE and ThirdPartyNotices, exact installed-target
 copyright supplement, and independently reviewed native, NDK, KleidiAI and
-Eigen license/source notices. Final notice scope and recipient route remain pending.
+Eigen license/source notices. All thirty qualification notices are retained; the Eigen notice provides exact corresponding-source routes and recipient request instructions.
 The precise reviewed source archive of the Eigen component is commit
 1d8b82b0740839c0de7f1242a3585e3390ff5f33, SHA-256
 c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f.
-See staged Eigen-Source-Availability.txt for exact source retrieval and public fallback instructions. Reconstruction run 50770569492 found all 591 installed header paths equal to the upstream archive in both include copies on both ABI-pinned packages, zero differences, with inventory SHA-256 da5852604ad854dbcdfc61ea60549bdb6b484044cf16a0b0cc534b8e53f4d6e9. Run 50790822402 independently retrieved both public routes anonymously and compared all 1,891 files by SHA-256 and mode; artifact 17433386234 (SHA-256 29297354e894ef53568c472e0be08d584a503d629454393d5f38caed38442e8c). Owner accepted the corresponding-source fallback commitment on 2026-12-21. Personal owner installation is intended, not external publication. Individual recipient device retrieval and final independent source/rights disposition still pending. Reconstruction is not retroactive attestation of the disposed V8 source tree.
+See Eigen-Source-Availability.txt for exact source retrieval and public fallback instructions. Reconstruction run 50770569492 found all 591 installed header paths equal to the upstream archive in both include copies on both ABI-pinned packages, zero differences, with inventory SHA-256 da5852604ad854dbcdfc61ea60549bdb6b484044cf16a0b0cc534b8e53f4d6e9. Run 50790822402 independently retrieved both public routes anonymously and compared all 1,891 files by SHA-256 and mode; artifact 17433386234 (SHA-256 29297354e894ef53568c472e0be08d584a503d629454393d5f38caed38442e8c). The corresponding-source offer applies to every recipient of the limited standard public-repository qualification artifact; see Eigen-Source-Availability.txt for the Issues request route and timely fallback. Personal owner qualification is intended, not production release. Individual recipient device retrieval has not been performed. Reconstruction is not retroactive attestation of the disposed V8 source tree.
 
 Immutable owned-runtime receipt: 50649159461, source
 91c04d03490fb61e4737d01f58ba9dd05d8bf8a8, wrapper
@@ -104,9 +103,4 @@ f3e891be2576ffea34173d1efba146382d4c5bd86548a0f64cda76e0184e7495:
 exact APK/AAR notice inventory, compile/native/JVM pass, Android stale-revision
 test failed in old gate; separate corrected diagnostic initiated.
 
-Distribution remains PENDING: independent exact attribution and native component review,
-both model source/export/tool attribution and training-rights disposition,
-earlier checkpoint identities, recipient source availability and independently
-verified exact notice allowlist, final release packaging, physical Fold runtime
-and owner photo review.
-No production signing, publication or paid AI authorization is implied.
+Independent engineering disposition is limited to ordinary reliance on the explicit MIT and Apache-2.0 model-weight declarations for these exact graphs, conservatively retained attributions and the pinned owned runtime. Earlier teacher/base checkpoint identities and complete training-data rights are not independently guaranteed; no conflicting weight-license restriction was identified in the reviewed model cards. The notice does not authorize redistribution of training datasets, new models or different native binaries. Final exact package checks, physical Fold ARM64 runtime and owner photo review remain separate acceptance requirements. No production signing, production release or paid AI authorization is implied.

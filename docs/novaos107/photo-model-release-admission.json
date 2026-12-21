@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "status": "pending",
+  "status": "approved",
   "model_sources": {
     "semantic": {
       "license": "MIT",
@@ -41,54 +41,56 @@
     }
   },
   "required_notices": {
-    "CLIP-tokenizer-MIT.txt": null,
-    "CoFiPruning-MIT-observed.txt": null,
-    "Eigen-COPYING.APACHE.txt": null,
-    "Eigen-COPYING.BSD.txt": null,
-    "Eigen-COPYING.MINPACK.txt": null,
-    "Eigen-COPYING.MPL2.txt": null,
-    "Eigen-COPYING.README.txt": null,
-    "Eigen-Source-Availability.txt": null,
-    "KleidiAI-ARM64-attribution.txt": null,
-    "KleidiAI-v1.4.0-Apache-2.0.txt": null,
-    "Marqo-Apache-2.0.txt": null,
-    "Model-Provenance.txt": null,
-    "Model-export-tool-attribution.txt": null,
-    "NDK-r28-LLVM-prebuilt-NOTICE.txt": null,
-    "NDK-r28-NOTICE.toolchain.txt": null,
-    "NDK-r28-root-NOTICE.txt": null,
-    "NDK-r28-sysroot-NOTICE.txt": null,
-    "ONNXRuntime-LICENSE.txt": null,
-    "ONNXRuntime-ThirdPartyNotices.txt": null,
-    "OpenCLIP-MIT-observed.txt": null,
-    "Owned-ORT-vcpkg-target-copyrights.txt": null,
-    "TinyCLIP-MIT.txt": null,
-    "cxxopts-LICENSE.txt": null,
-    "fp16-LICENSE.txt": null,
-    "fxdiv-LICENSE.txt": null,
-    "ms-gsl-LICENSE.txt": null,
-    "optional-lite-LICENSE.txt": null,
-    "psimd-LICENSE.txt": null,
-    "pthreadpool-observed-later-LICENSE.txt": null,
-    "utf8-range-LICENSE.txt": null
+    "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "CoFiPruning-MIT-observed.txt": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+    "cxxopts-LICENSE.txt": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+    "Eigen-COPYING.APACHE.txt": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+    "Eigen-COPYING.BSD.txt": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+    "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+    "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+    "Eigen-Source-Availability.txt": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a",
+    "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+    "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+    "KleidiAI-ARM64-attribution.txt": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+    "Model-export-tool-attribution.txt": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675",
+    "Model-Provenance.txt": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59",
+    "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+    "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+    "NDK-r28-root-NOTICE.txt": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+    "NDK-r28-sysroot-NOTICE.txt": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+    "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "OpenCLIP-MIT-observed.txt": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+    "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de",
+    "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+    "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+    "utf8-range-LICENSE.txt": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
   },
-  "approval": null,
+  "approval": {
+    "reviewer": "NovaOS independent engineering reviewer (ChatGPT Build 107 certification review)",
+    "review_receipt": "docs/novaos107/photo-model-attribution-review/final-qualification-notice-engineering-receipt.json",
+    "review_receipt_sha256": "a93a9a09ef1e929f0295a1cbd940b84538cbbf83128df6ea43195a7be7dd9399",
+    "source_commit": "385c637026c10726d0f95a52067e694e00ea49e8",
+    "source_tree": "ad1a57ea2c2da97c44e9dbae98acb51faad6fee9",
+    "notice_source_commit": "5ce6aa14fba4f9ab45e5257e3c417d0783423725",
+    "scope": "Temporary standard public-repository qualification artifacts only; exact identified model/tokenizer/owned-runtime and complete notice bytes. No production signing, production release publication, paid AI, or automatic protected workflow activation.",
+    "owner_all_temporary_qualification_artifact_recipients_confirmed": true
+  },
   "verified_diagnostics": [
     "50527603663",
     "50533760247",
     "50614359367"
   ],
   "pending": [
-    "All 20 candidate notice digests independently reverified; final obligations coverage and explicit independent distribution disposition remain open",
-    "Exact publisher AAR identity and AAR-to-APK native byte equality established; actual linked per-ABI component/source attestation absent",
-    "Self-exported TinyCLIP exact safe checkpoint and independent UINT8 rebuild established; final source/export/tool attribution and release admission remain open",
-    "Self-exported Marqo safe checkpoint, exact independent QInt8 rebuild and x86_64 synthetic inference established; final earlier fine-tune/source/tool attribution and release disposition remain open",
-    "Complete source-availability obligation disposition (Eigen; pthreadpool historical adjacent LICENSE continuity verified)",
-    "Physical Fold ARM64 runtime and owner photo review accuracy",
-    "Exact packaged release byte and notice verification after genuine admission",
-    "Candidate Model-Provenance.txt updated for both self-exports; independently review exact new digest before approval.",
-    "Proposed 30-notice exact inventory migration; all 30 hashes reverified, all required digests still null until authorized independent disposition. This is not final notice approval.",
-    "Public corresponding-source routes verified byte-for-byte and owner fallback commitment accepted; individual recipient device retrieval and final independent obligations/distribution disposition remain open. Actual model-equipped APK remains blocked."
+    "Physical Fold ARM64 runtime and owner photo review accuracy; no physical ARM64 execution claimed.",
+    "Exact packaged qualification byte/notice verification and independently authenticated focused preview, before any protected eight-shard invocation.",
+    "Complete mandatory security, backup, scope and eight-shard certification; populated original-key upgrade rehearsal and separate production approval remain outside this model redistribution disposition."
   ],
   "candidate_notice_digests": {
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
@@ -99,14 +101,14 @@
     "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
     "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
     "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
-    "Eigen-Source-Availability.txt": "bce2e9215b0162fd47d130bd0a995ecd5e1c1046a517b973d06467849f03b49e",
+    "Eigen-Source-Availability.txt": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a",
     "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
     "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
-    "KleidiAI-ARM64-attribution.txt": "ca56df71ebe84aa60939df22d592499d19808f51778202755a86f964b4343261",
+    "KleidiAI-ARM64-attribution.txt": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194",
     "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
     "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
-    "Model-export-tool-attribution.txt": "0dedf9c6450847f35d3e35a76047914d41a394105c3ddae83da472dbac07e9ec",
-    "Model-Provenance.txt": "6af5dd15e847c04c81a581540432d6c922baa976c90f8db914c5281c278bf890",
+    "Model-export-tool-attribution.txt": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675",
+    "Model-Provenance.txt": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59",
     "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
     "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
     "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
@@ -116,7 +118,7 @@
     "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
     "OpenCLIP-MIT-observed.txt": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
     "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
-    "Owned-ORT-vcpkg-target-copyrights.txt": "8b13977ec5e22b1fdafd317270a6d53b702dd990d92592614a0b67ef0c16eb10",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de",
     "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
     "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
     "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
@@ -126,8 +128,8 @@
     "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
     "license": "MIT",
     "upstream_commit": "f217402897f40ebba457e2421bc0a4702771968e",
-    "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
-    "evidence_artifact_id": 17328433411,
+    "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "evidence_artifact_id": 17380758887,
     "notice_inventory_evidence": {
       "run_id": "50537989757",
       "artifact_id": 17330485697,
@@ -136,7 +138,7 @@
       "android_media_revision_test": "failed old checked-exception gate; successor independent verification pending"
     },
     "native_source_review": {
-      "status": "pending",
+      "status": "historical_publisher_analysis_not_selected",
       "inventory": "docs/novaos107/photo-model-attribution-review/native-source-inventory.json",
       "review_notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
       "source_build_vcpkg_baseline": "a29711cc86340a43c054cd37b8bd2871332a01e9",
@@ -251,7 +253,8 @@
         "binary_retained": false,
         "release_admitted": false,
         "scope": "Exact source/link/tool and native payload reproducibility across x86_64 and ARM64, canonical in-memory merged AAR hash. No APK or binary retained; no owned-runtime Android execution or recipient notice and distribution approval."
-      }
+      },
+      "current_owned_runtime_disposition": "See qualification disposition and reviewed owned runtime pin record; historical publisher linkage is not inferred."
     },
     "publisher_package_evidence": {
       "coordinate": "Microsoft.ML.OnnxRuntime 1.22.0",
@@ -278,6 +281,19 @@
         "notices_normalized_sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
         "normalized_matches_existing": true
       }
+    },
+    "historical_publisher_selection": {
+      "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+      "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "evidence_artifact_id": 17328433411,
+      "scope": "Historical publisher diagnostic retained; not current runtime selection."
+    },
+    "owned_source": {
+      "kind": "novaos-owned-two-abi-v6-reviewed",
+      "review_record": "docs/novaos107/owned-runtime-production-pins.json",
+      "review_record_sha256": "c83d587d07f37a072b6edcbb8344ede8fa3713fc779dcab52116d6dbeb65ed07",
+      "source_commit": "f217402897f40ebba457e2421bc0a4702771968e",
+      "scope": "Exact reviewed deterministic V6 merged AAR; V8 packaged native/model identity and synthetic x86_64 evidence."
     }
   },
   "metadata_evidence": {
@@ -330,7 +346,7 @@
   },
   "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/",
   "model_checkpoint_pointer_review": {
-    "status": "pending",
+    "status": "historical_comparison_graph_lineage_retained_selected_self_exports_expressly_dispositioned",
     "notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
     "tinyclip": {
       "observed_pytorch_revision": "74d7c575bc5e76cc4c4830bf461518c5c130f474",
@@ -489,7 +505,7 @@
         "repeat_fp32_bytes": 22472582,
         "repeat_int8_sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
         "repeat_int8_bytes": 6637319,
-        "fp32_source_max_abs_logit_error": 7.153e-7,
+        "fp32_source_max_abs_logit_error": 7.153e-07,
         "int8_community_max_abs_softmax_error": 0.001969,
         "synthetic_inputs": 3,
         "all_same_sfw_class": true,
@@ -536,29 +552,40 @@
       "observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
       "observed_safetensors_sha256": "71e1fde304f87907d1956f576b6400c182581a7fb76d0ec9349115672212e49b",
       "exact_finetune_base_attested": false
-    }
+    },
+    "selected_self_export_disposition": "Approved for exact limited qualification weight redistribution using published checkpoint grants; earlier teacher/base checkpoint and training-data rights not independently warranted; community comparison graphs not packaged."
   },
   "notice_candidate_paths": {
-    "TinyCLIP-MIT.txt": "docs/novaos107/photo-model-attribution-review/TinyCLIP-MIT.txt",
-    "CLIP-tokenizer-MIT.txt": "docs/novaos107/photo-model-attribution-review/CLIP-tokenizer-MIT.txt",
-    "Marqo-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/Marqo-Apache-2.0.txt",
-    "Model-Provenance.txt": "docs/novaos107/photo-model-attribution-review/Model-Provenance.txt",
-    "ONNXRuntime-ThirdPartyNotices.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-ThirdPartyNotices.txt",
-    "ONNXRuntime-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-LICENSE.txt",
-    "fxdiv-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fxdiv-LICENSE.txt",
-    "utf8-range-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/utf8-range-LICENSE.txt",
-    "cxxopts-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/cxxopts-LICENSE.txt",
-    "ms-gsl-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/ms-gsl-LICENSE.txt",
-    "fp16-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fp16-LICENSE.txt",
-    "psimd-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/psimd-LICENSE.txt",
-    "optional-lite-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/optional-lite-LICENSE.txt",
-    "pthreadpool-observed-later-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/pthreadpool-observed-later-LICENSE.txt",
-    "Eigen-COPYING.APACHE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.APACHE.txt",
-    "Eigen-COPYING.BSD.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.BSD.txt",
-    "Eigen-COPYING.MINPACK.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MINPACK.txt",
-    "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MPL2.txt",
-    "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.README.txt",
-    "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-Source-Availability.txt"
+    "CLIP-tokenizer-MIT.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/CLIP-tokenizer-MIT.txt",
+    "CoFiPruning-MIT-observed.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/CoFiPruning-MIT-observed.txt",
+    "cxxopts-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/cxxopts-LICENSE.txt",
+    "Eigen-COPYING.APACHE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.APACHE.txt",
+    "Eigen-COPYING.BSD.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.BSD.txt",
+    "Eigen-COPYING.MINPACK.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.MINPACK.txt",
+    "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.MPL2.txt",
+    "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.README.txt",
+    "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-Source-Availability.txt",
+    "fp16-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/fp16-LICENSE.txt",
+    "fxdiv-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/fxdiv-LICENSE.txt",
+    "KleidiAI-ARM64-attribution.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/KleidiAI-ARM64-attribution.txt",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/KleidiAI-v1.4.0-Apache-2.0.txt",
+    "Marqo-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Marqo-Apache-2.0.txt",
+    "Model-export-tool-attribution.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Model-export-tool-attribution.txt",
+    "Model-Provenance.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Model-Provenance.txt",
+    "ms-gsl-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ms-gsl-LICENSE.txt",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-LLVM-prebuilt-NOTICE.txt",
+    "NDK-r28-NOTICE.toolchain.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-NOTICE.toolchain.txt",
+    "NDK-r28-root-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-root-NOTICE.txt",
+    "NDK-r28-sysroot-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-sysroot-NOTICE.txt",
+    "ONNXRuntime-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ONNXRuntime-LICENSE.txt",
+    "ONNXRuntime-ThirdPartyNotices.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ONNXRuntime-ThirdPartyNotices.txt",
+    "OpenCLIP-MIT-observed.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/OpenCLIP-MIT-observed.txt",
+    "optional-lite-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/optional-lite-LICENSE.txt",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Owned-ORT-vcpkg-target-copyrights.txt",
+    "psimd-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/psimd-LICENSE.txt",
+    "pthreadpool-observed-later-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/pthreadpool-observed-later-LICENSE.txt",
+    "TinyCLIP-MIT.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/TinyCLIP-MIT.txt",
+    "utf8-range-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/utf8-range-LICENSE.txt"
   },
   "independent_review_2026_12_20": {
     "source_commit": "0d932283379f3743cc73218df8b84d08916092bd",
@@ -640,9 +667,9 @@
   "owned_runtime_review_candidate": {
     "source_commit": "6d6d436da500e70b6022d5c184c9af9c17659c1e",
     "path": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/owned-runtime-pin-review-candidate.json",
-    "status": "pending",
+    "status": "reviewed_for_exact_qualification",
     "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
-    "note": "Historical publisher record above retained as historical evidence. Do not substitute pending candidate for genuinely reviewed runtime admission."
+    "note": "Reviewed exact V6 canonical AAR pins, V5 source/link and notices, V8 repeated native and diagnostic packaged identity; historical publisher not selected. Physical ARM64 runtime and production acceptance remain pending."
   },
   "corresponding_source_access_review": {
     "run_id": 50790822402,
@@ -655,9 +682,49 @@
     "owner_fallback_commitment": {
       "accepted": true,
       "date": "2026-12-21",
-      "scope": "Provide exact covered source if either link ceases working at no more than distribution cost; owner personal use intended; no production signing/publication authorized"
+      "scope": "Every recipient of the temporary standard public-repository qualification artifact, exact covered source on request if either route ceases working, reasonable timely fallback at no more than distribution cost.",
+      "all_temporary_qualification_artifact_recipients": true,
+      "request_channel": "Existing public repository Issues chosen as implementation of the source request route; owner did not separately name Issues; repository issue #132 verified open/readable.",
+      "explicit_owner_confirmation": [
+        "Assistant explicitly asked: You can simply say \"Yes, cover all test-artifact recipients.\"",
+        "Owner replied: Yes, just yes",
+        "Owner then explicitly stated: James explicitly approved the Eigen source-access commitment covering all temporary qualification artifact recipients. Record that approval, finalize model redistribution admission"
+      ]
     },
     "individual_device_retrieval": false,
-    "distribution_approval": false
+    "distribution_approval": true,
+    "distribution_scope": "Temporary standard qualification artifacts only; production release/signing not authorized."
+  },
+  "disposition_qualification_2026_12_21": {
+    "source_commit": "385c637026c10726d0f95a52067e694e00ea49e8",
+    "notice_source_commit": "5ce6aa14fba4f9ab45e5257e3c417d0783423725",
+    "review_receipt": "docs/novaos107/photo-model-attribution-review/final-qualification-notice-engineering-receipt.json",
+    "sha256": "a93a9a09ef1e929f0295a1cbd940b84538cbbf83128df6ea43195a7be7dd9399",
+    "owned_runtime_pin_record_sha256": "c83d587d07f37a072b6edcbb8344ede8fa3713fc779dcab52116d6dbeb65ed07",
+    "notice_count": 30,
+    "training_and_earlier_checkpoint_uncertainty": "Expressly dispositioned for limited ordinary reliance on published model-weight license declarations; no upstream legal warranty or training-dataset redistribution rights claimed.",
+    "distribution_scope": "Temporary qualification artifacts only; owner expressly approved all recipients. Production release/signing not authorized."
+  },
+  "historical_20_notice_candidate_paths": {
+    "TinyCLIP-MIT.txt": "docs/novaos107/photo-model-attribution-review/TinyCLIP-MIT.txt",
+    "CLIP-tokenizer-MIT.txt": "docs/novaos107/photo-model-attribution-review/CLIP-tokenizer-MIT.txt",
+    "Marqo-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/Marqo-Apache-2.0.txt",
+    "Model-Provenance.txt": "docs/novaos107/photo-model-attribution-review/Model-Provenance.txt",
+    "ONNXRuntime-ThirdPartyNotices.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-ThirdPartyNotices.txt",
+    "ONNXRuntime-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-LICENSE.txt",
+    "fxdiv-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fxdiv-LICENSE.txt",
+    "utf8-range-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/utf8-range-LICENSE.txt",
+    "cxxopts-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/cxxopts-LICENSE.txt",
+    "ms-gsl-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/ms-gsl-LICENSE.txt",
+    "fp16-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fp16-LICENSE.txt",
+    "psimd-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/psimd-LICENSE.txt",
+    "optional-lite-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/optional-lite-LICENSE.txt",
+    "pthreadpool-observed-later-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/pthreadpool-observed-later-LICENSE.txt",
+    "Eigen-COPYING.APACHE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.APACHE.txt",
+    "Eigen-COPYING.BSD.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.BSD.txt",
+    "Eigen-COPYING.MINPACK.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MINPACK.txt",
+    "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MPL2.txt",
+    "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.README.txt",
+    "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-Source-Availability.txt"
   }
 }
