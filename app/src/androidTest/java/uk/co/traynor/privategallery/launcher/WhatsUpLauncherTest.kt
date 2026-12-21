@@ -54,7 +54,8 @@ class WhatsUpLauncherTest {
             method == "novaModeRequiresExplicitConsentAndRetainsReader" ||
             method == "webLinkConsentNeverOpensHiddenOrCoolingMessage" ||
             method == "novaTextGesturesSelectOnlyReadableMessages" ||
-            method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled") 398 to 880 else null
+            method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled" ||
+            method == "coverSearchFilterReturnAndLockRetireNavigation") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -926,6 +927,39 @@ class WhatsUpLauncherTest {
             waitFor("Avery West")
             compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(2)
             assertSecureInbox()
+        }
+    }
+
+    @Test fun coverSearchFilterReturnAndLockRetireNavigation() = fixture {
+        val now = System.currentTimeMillis()
+        seed("shortcut:journey", "Fictional journey", now - 2, "A synthetic note.", now,
+            witness = GuardianWhatsUpIdentity(true, groupName = "Fictional journey"))
+        seed("shortcut:other", "Unrelated fixture", now - 1, "Another synthetic note.", now)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            unlock()
+            waitFor("Fictional journey")
+            compose.onNodeWithContentDescription("Search conversations").performClick()
+            compose.onNodeWithTag("whats-up-search").performTextInput("journey")
+            compose.onNodeWithTag("whats-up-filter").performClick()
+            compose.onNodeWithTag("whats-up-filter-GROUPS").performClick()
+            compose.onNodeWithText("Unrelated fixture").assertDoesNotExist()
+            selectConversation("Fictional journey")
+            backToConversations()
+            compose.onNodeWithTag("whats-up-search").assertTextContains("journey")
+            compose.onNodeWithTag("whats-up-filter").assertTextContains("Groups")
+            compose.onNodeWithText("Unrelated fixture").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick().assertIsSelected()
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
+            waitFor("Unrelated fixture")
+            compose.onNodeWithContentDescription("Search conversations").performClick()
+            compose.onNodeWithTag("whats-up-search").performTextInput("journey")
+            assertLosesReaderWhenSystemShadeTakesFocus()
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+            unlock()
+            waitFor("Unrelated fixture")
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
         }
     }
 

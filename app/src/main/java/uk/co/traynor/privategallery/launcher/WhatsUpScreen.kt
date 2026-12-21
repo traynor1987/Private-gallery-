@@ -151,6 +151,9 @@ internal fun WhatsUpScreen(
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
+    // Authenticated composition only: keep list navigation while opening a thread on cover,
+    // but discard it when switching provider, overview mode, or leaving the authenticated reader.
+    val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
     BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
     if (showSettings) {
         val matched = accountEntries.filter { it.trustKeys.any(trusted::contains) }
@@ -175,7 +178,7 @@ internal fun WhatsUpScreen(
                     else Modifier.weight(1f)
                 WhatsUpList(
                     accountEntries,
-                    accounts, selectedAccount, thread?.key, stream, failure.takeIf { thread == null },
+                    accounts, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
                     onAccount = { account ->
                         requestedAccount = account
                         if (thread != null) onBack()
@@ -241,6 +244,12 @@ internal fun WhatsUpScreen(
     }
 }
 
+private class WhatsUpListNavigation {
+    var query by mutableStateOf<String?>(null)
+    var filter by mutableStateOf(WhatsUpFilter.ALL)
+    var filtering by mutableStateOf(false)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhatsUpList(
@@ -249,6 +258,7 @@ private fun WhatsUpList(
     selectedAccount: String,
     selectedThread: WhatsUpConversationKey?,
     state: LazyListState,
+    navigation: WhatsUpListNavigation,
     failure: String?,
     onAccount: (String) -> Unit,
     onSelect: (WhatsUpConversationEntry) -> Unit,
@@ -260,9 +270,9 @@ private fun WhatsUpList(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var query by remember(selectedAccount, showOverview) { mutableStateOf<String?>(null) }
-    var filter by remember(selectedAccount, showOverview) { mutableStateOf(WhatsUpFilter.ALL) }
-    var filtering by remember(selectedAccount, showOverview) { mutableStateOf(false) }
+    val query = navigation.query
+    val filter = navigation.filter
+    val filtering = navigation.filtering
     val term = query.orEmpty().trim()
     val shown = remember(entries, term, filter, trusted) {
         entries.filter { entry ->
@@ -276,7 +286,7 @@ private fun WhatsUpList(
     }
     val scope = rememberCoroutineScope()
     BackHandler((query != null || filtering) && selectedThread == null) {
-        if (filtering) filtering = false else query = null
+        if (filtering) navigation.filtering = false else navigation.query = null
     }
     val premium = LocalNovaPremium.current
     Column(modifier.fillMaxHeight().background(whatsUpBackground())) {
@@ -290,7 +300,7 @@ private fun WhatsUpList(
                     Text(if (showOverview) "Your captured activity" else "Captured on this device",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
-                if (!showOverview) IconButton(onClick = { query = if (query == null) "" else null }) {
+                if (!showOverview) IconButton(onClick = { navigation.query = if (query == null) "" else null }) {
                     if (query == null) Icon(Icons.Outlined.Search, "Search conversations")
                     else Icon(Icons.Outlined.Close, "Close search")
                 }
@@ -325,7 +335,7 @@ private fun WhatsUpList(
                 }
             }
             if (!showOverview) {
-                FilterChip(selected = filter != WhatsUpFilter.ALL, onClick = { filtering = !filtering },
+                FilterChip(selected = filter != WhatsUpFilter.ALL, onClick = { navigation.filtering = !filtering },
                     shape = CircleShape, label = { Text(filter.label) },
                     trailingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("whats-up-filter"))
@@ -335,15 +345,15 @@ private fun WhatsUpList(
                 for (option in WhatsUpFilter.entries) {
                     FilterChip(selected = option == filter, label = { Text(option.label) },
                         modifier = Modifier.testTag("whats-up-filter-${option.name}"), onClick = {
-                            filter = option
-                            filtering = false
+                            navigation.filter = option
+                            navigation.filtering = false
                             scope.launch { state.scrollToItem(0) }
                         })
                 }
             }
             query?.let { value ->
                 OutlinedTextField(value, {
-                    query = it.take(100)
+                    navigation.query = it.take(100)
                     scope.launch { state.scrollToItem(0) }
                 }, singleLine = true,
                     label = { Text("Search by conversation name") },
