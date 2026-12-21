@@ -32,6 +32,15 @@ final class PhotoScanLifetime implements AutoCloseable {
         requireScanning();
         return inference.evaluate(source,semantic,sensitive,Objects.requireNonNull(query));
     }
+    PhotoInferenceSession.Scores evaluateAndCapture(PhotoReviewPolicy.Source source,int[] semantic,int[] sensitive,
+                                                     PhotoInferenceSession.Capture capture){
+        requireScanning();
+        return inference.evaluateAndCapture(source,semantic,sensitive,Objects.requireNonNull(query),capture);
+    }
+    PhotoInferenceSession.Scores evaluateCached(PhotoReviewPolicy.Source source,PhotoIndexRecordCipher.Record record){
+        requireScanning();
+        return inference.evaluateCached(source,record,Objects.requireNonNull(query));
+    }
     void finish(){
         requireScanning();
         // Deny every subsequent operation even if native retirement throws.

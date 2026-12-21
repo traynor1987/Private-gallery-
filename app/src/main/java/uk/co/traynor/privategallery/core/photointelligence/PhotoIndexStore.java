@@ -32,7 +32,7 @@ final class PhotoIndexStore {
     }
 
     private static final int MAX_ROWS=256, ENVELOPE=1+12+8+512*4+16;
-    private static final int FORMAT=0x4e504931;
+    private static final int FORMAT=0x4e504931,DURABLE_FORMAT=0x4e504932,BINDING_TAG=32;
     private static final class Slot {
         final AtomicReference<Object> epoch=new AtomicReference<>(new Object());
         // In-process observation only: null = never observed, empty = known absent,
@@ -104,6 +104,8 @@ final class PhotoIndexStore {
         return mac.doFinal(plaintext);
     }
 
+    private int entrySize(){return ENVELOPE+(durable==null?0:BINDING_TAG);}
+    private int format(){return durable==null?FORMAT:DURABLE_FORMAT;}
     private Map<String,byte[]> load(Lease lease,byte[] catalogueKey,long generation)throws Exception {
         byte[] plain=null,observed=null,wrapped=null;
         Map<String,byte[]> rows=new TreeMap<>();
@@ -117,15 +119,15 @@ final class PhotoIndexStore {
             wrapped=records.read("metadata",recordId,catalogueKey);
             plain=durable==null?wrapped:durable.open(wrapped);
             try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(plain))) {
-                if(in.readInt()!=FORMAT || in.readLong()!=generation)throw new SecurityException("Index generation unavailable");
+                if(in.readInt()!=format() || in.readLong()!=generation)throw new SecurityException("Index generation unavailable");
                 int count=in.readInt();
                 if(count<0||count>MAX_ROWS)throw new SecurityException("Invalid index catalogue");
                 for(int i=0;i<count;i++) {
                     String id=in.readUTF();
                     if(!id.matches("[A-Za-z0-9_-]{1,200}")||rows.containsKey(id))throw new SecurityException("Invalid index entry");
-                    byte[] envelope=new byte[ENVELOPE]; rows.put(id,envelope);
+                    byte[] envelope=new byte[entrySize()]; rows.put(id,envelope);
                     in.readFully(envelope);
-                    if(envelope[0]!=1)throw new SecurityException("Invalid index envelope");
+                    if(envelope[durable==null?0:BINDING_TAG]!=1)throw new SecurityException("Invalid index envelope");
                 }
                 if(in.read()!=-1)throw new SecurityException("Invalid index catalogue");
             }
@@ -141,12 +143,12 @@ final class PhotoIndexStore {
         }
     }
     private static void wipeRows(Map<String,byte[]> rows) { if(rows!=null) {rows.values().forEach(PhotoIndexStore::wipe); rows.clear();} }
-    private static byte[] encode(Map<String,byte[]> rows,long generation)throws Exception {
+    private byte[] encode(Map<String,byte[]> rows,long generation)throws Exception {
         if(rows.size()>MAX_ROWS) throw new SecurityException("Index capacity reached");
         // Fixed maximum, no growing intermediary buffer containing catalogue identities.
-        byte[] encoded=new byte[16+rows.entrySet().stream().mapToInt(e->2+e.getKey().length()+ENVELOPE).sum()];
+        byte[] encoded=new byte[16+rows.entrySet().stream().mapToInt(e->2+e.getKey().length()+entrySize()).sum()];
         java.nio.ByteBuffer out=java.nio.ByteBuffer.wrap(encoded);
-        out.putInt(FORMAT).putLong(generation).putInt(rows.size());
+        out.putInt(format()).putLong(generation).putInt(rows.size());
         for(var entry:rows.entrySet()) {
             String key=entry.getKey();
             out.putShort((short)key.length());
@@ -158,7 +160,7 @@ final class PhotoIndexStore {
     PhotoIndexRecordCipher.Record lookup(PhotoIndexRecordCipher.Binding b) {
         Objects.requireNonNull(b); require(current(b));
         synchronized(lock) {
-            byte[] catalogueKey=null,entryKey=null;
+            byte[] catalogueKey=null,entryKey=null,inner=null,tag=null,savedTag=null;
             Map<String,byte[]> rows=null;
             PhotoIndexRecordCipher.Record result=null;
             try(Lease lease=authority.acquire()) {
@@ -168,13 +170,23 @@ final class PhotoIndexStore {
                 require(current(b)); requireLease(lease);
                 if(entry==null)return null;
                 entryKey=derive(lease,"entry");
+                if(durable!=null){
+                    // The complete outer snapshot has already been authenticated
+                    // against its independent marker. Only a genuine superseded
+                    // binding is a miss; same-binding cipher failures still deny.
+                    tag=PhotoIndexRecordCipher.bindingTag(b,entryKey);
+                    savedTag=Arrays.copyOf(entry,BINDING_TAG);
+                    requireLease(lease);require(current(b));
+                    if(!MessageDigest.isEqual(tag,savedTag))return null;
+                    inner=Arrays.copyOfRange(entry,BINDING_TAG,entry.length);
+                }else inner=entry;
                 Object epoch=lock.epoch.get();
                 BooleanSupplier live=()->lock.epoch.get()==epoch && current(b) && lock.epoch.get()==epoch;
-                result=PhotoIndexRecordCipher.open(b,new SecretKeySpec(entryKey,"AES"),live,entry);
+                result=PhotoIndexRecordCipher.open(b,new SecretKeySpec(entryKey,"AES"),live,inner);
                 requireLease(lease); require(current(b));
                 var delivery=result;result=null;return delivery;
             } catch(Exception e){throw new SecurityException("Index lookup unavailable");}
-            finally {if(result!=null)result.close();wipe(catalogueKey);wipe(entryKey);wipeRows(rows);}
+            finally {if(result!=null)result.close();wipe(catalogueKey);wipe(entryKey);wipe(inner);wipe(tag);wipe(savedTag);wipeRows(rows);}
         }
     }
     void put(PhotoIndexRecordCipher.Binding b,float[] image,double sensitive) {
@@ -189,6 +201,16 @@ final class PhotoIndexStore {
                 if(!rows.containsKey(b.itemId())&&rows.size()==MAX_ROWS)throw new SecurityException("Index capacity reached");
                 byte[] entry=PhotoIndexRecordCipher.seal(b,new SecretKeySpec(entryKey,"AES"),
                     ()->lease.current()&&current(b),image,sensitive);
+                if(durable!=null){
+                    byte[] tag=null;
+                    try{
+                        tag=PhotoIndexRecordCipher.bindingTag(b,entryKey);
+                        byte[] bound=new byte[BINDING_TAG+entry.length];
+                        System.arraycopy(tag,0,bound,0,BINDING_TAG);
+                        System.arraycopy(entry,0,bound,BINDING_TAG,entry.length);
+                        wipe(entry);entry=bound;
+                    }catch(Exception failure){wipe(entry);throw failure;}finally{wipe(tag);}
+                }
                 wipe(rows.put(b.itemId(),entry));encoded=encode(rows,b.generation());
                 require(current(b));requireLease(lease);
                 if(durable!=null){lock.retire();durableStage=durable.prepare(encoded,()->lease.current()&&current(b));}
