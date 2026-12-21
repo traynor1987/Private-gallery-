@@ -51,14 +51,20 @@ internal class PhotoDeviceScanSource(
     private val projection = arrayOf(MediaStore.MediaColumns._ID,
         MediaStore.MediaColumns.GENERATION_ADDED, MediaStore.MediaColumns.GENERATION_MODIFIED,
         MediaStore.MediaColumns.SIZE)
-    private fun granted(name: String) = ContextCompat.checkSelfPermission(app,name)==PackageManager.PERMISSION_GRANTED
+    companion object {
+        /** Permission flags only; no provider/media queries. */
+        fun currentCoverage(context:Context):Coverage? {
+            fun granted(name:String)=ContextCompat.checkSelfPermission(context,name)==PackageManager.PERMISSION_GRANTED
+            return when {
+                granted(Manifest.permission.READ_MEDIA_IMAGES) -> Coverage.FULL
+                granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Coverage.SELECTED_ONLY
+                else -> null
+            }
+        }
+    }
     private fun requireAuthority(): Coverage {
         check(hiddenCurrent() && scanConsented()) { "Photo scan authorization ended" }
-        return when {
-            granted(Manifest.permission.READ_MEDIA_IMAGES) -> Coverage.FULL
-            granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Coverage.SELECTED_ONLY
-            else -> error("Photo permission required")
-        }
+        return checkNotNull(currentCoverage(app)) { "Photo permission required" }
     }
     fun coverage(): Coverage = requireAuthority()
     fun volumes(): List<Volume> {
