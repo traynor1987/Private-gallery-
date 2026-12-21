@@ -18,6 +18,13 @@ internal data class AssistantProviderChoice(
     val manualAccess: ManualAssistantAccessPolicy.State = ManualAssistantAccessPolicy.defaultState(),
 )
 
+/** Read-only owner settings inventory; no connection credentials, routes or revisions are exposed. */
+internal data class ManualAssistantAccessOverview(
+    val selected: AssistantProvider,
+    val novaBrain: ManualAssistantAccessPolicy.Presentation,
+    val openAiGateway: ManualAssistantAccessPolicy.Presentation,
+)
+
 internal class AssistantProviderSelection(context: Context) {
     private val settings = context.applicationContext.getSharedPreferences("nova_assistant_provider", Context.MODE_PRIVATE)
     private val credentials = AiCredentialStore(context.applicationContext)
@@ -36,6 +43,15 @@ internal class AssistantProviderSelection(context: Context) {
             saved[connectionKey(provider)] as? String, readManualAccess(provider))
     }
 
+    /** Read independent restriction records without switching provider or touching connection records. */
+    fun manualAccessOverview(): ManualAssistantAccessOverview = synchronized(LOCK) {
+        ManualAssistantAccessOverview(
+            providerFrom(settings.all),
+            ManualAssistantAccessPolicy.presentation(readManualAccess(AssistantProvider.NOVA_BRAIN, overviewOnly = true)),
+            ManualAssistantAccessPolicy.presentation(readManualAccess(AssistantProvider.OPENAI_GATEWAY, overviewOnly = true)),
+        )
+    }
+
     fun select(provider: AssistantProvider): Boolean = synchronized(LOCK) {
         settings.edit().putString("provider", provider.name)
             .putString("selection_revision", UUID.randomUUID().toString()).commit()
@@ -45,10 +61,10 @@ internal class AssistantProviderSelection(context: Context) {
         check(settings.edit().putString(connectionKey(provider), UUID.randomUUID().toString()).commit())
     }
 
-    private fun readManualAccess(provider: AssistantProvider): ManualAssistantAccessPolicy.State {
+    private fun readManualAccess(provider: AssistantProvider, overviewOnly: Boolean = false): ManualAssistantAccessPolicy.State {
         val id = manualAccessId(provider) ?: return ManualAssistantAccessPolicy.defaultState()
         return try {
-            val bytes = credentials.read(id)
+            val bytes = if (overviewOnly) credentials.readExistingManualRestriction(id) else credentials.read(id)
             try {
                 // A missing, mismatched or partially written record fails closed. The
                 // marker has only a random revision and carries no grant on its own.
@@ -68,6 +84,11 @@ internal class AssistantProviderSelection(context: Context) {
             val provider = expected.provider
             val id = manualAccessId(provider) ?: return@synchronized false
             if (choice() != expected) return@synchronized false
+            // A broken/missing configured record must first be explicitly repaired
+            // as Deny. Never move directly from unavailable to a review-eligible state.
+            if (ManualAssistantAccessPolicy.presentation(expected.manualAccess) ==
+                ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED &&
+                decision != ManualAssistantAccessPolicy.Decision.DENY) return@synchronized false
             val state = ManualAssistantAccessPolicy.fresh(decision)
             // Non-authoritative marker/signal prevents a missing record from looking like a migration.
             // Publish the marker before changing ciphertext; a crash with no file fails closed.

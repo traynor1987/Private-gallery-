@@ -92,6 +92,23 @@ class AssistantProvider105UiTest {
         }
     }
 
+    @Test fun reviewOverviewSeparatesUnavailableFromExplicitDeny() {
+        compose.setContent {
+            PrivateGalleryTheme(AppTheme.DARK, useSystemAppearanceMode = false) {
+                ManualAssistantAccessOverviewPanel(
+                    ManualAssistantAccessOverview(AssistantProvider.LOCAL_ONLY,
+                        ManualAssistantAccessPolicy.Presentation.DENIED,
+                        ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED),
+                )
+            }
+        }
+        compose.onNodeWithTag("manual-assistant-overview-nova-brain")
+            .assertTextEquals("Nova Brain Server · Don’t allow")
+        compose.onNodeWithTag("manual-assistant-overview-openai-gateway")
+            .assertTextEquals("OpenAI API gateway · Unavailable · blocked")
+        compose.onNodeWithText("Test connection").assertDoesNotExist()
+    }
+
     private fun screenshot(name: String) {
         if (InstrumentationRegistry.getArguments().getString("novaosBuild101Preview") == "true") {
             ReleaseScreenshots62.capture(compose.onNodeWithTag("provider-review"), name)

@@ -34,6 +34,12 @@ class ManualAssistantAccessRuntime107Test {
             val reopened = AssistantProviderSelection(isolated)
             val denied = reopened.choice()
             assertFalse(denied.manualAccess.allowsReview())
+            val overview = reopened.manualAccessOverview()
+            assertEquals(AssistantProvider.NOVA_BRAIN, overview.selected)
+            assertEquals(ManualAssistantAccessPolicy.Presentation.DENIED, overview.novaBrain)
+            assertEquals(ManualAssistantAccessPolicy.Presentation.ASK_EVERY_TIME, overview.openAiGateway)
+            assertEquals(denied, reopened.choice()) // reading both never switches the selected provider
+
             assertFalse(reopened.setManualAccess(old, ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME))
             assertTrue(reopened.select(AssistantProvider.OPENAI_GATEWAY))
             assertTrue(reopened.choice().manualAccess.allowsReview())
@@ -46,6 +52,14 @@ class ManualAssistantAccessRuntime107Test {
             val file = File(root, "ai-provider-manual-assistant-nova-brain.enc")
             assertTrue(file.isFile)
             assertTrue(file.delete())
+            val unavailable = reopened.choice()
+            assertFalse(unavailable.manualAccess.allowsReview())
+            assertEquals(ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED,
+                reopened.manualAccessOverview().novaBrain)
+            assertFalse(reopened.setManualAccess(unavailable, ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME))
+            assertTrue(reopened.setManualAccess(unavailable, ManualAssistantAccessPolicy.Decision.DENY))
+            assertEquals(ManualAssistantAccessPolicy.Presentation.DENIED,
+                reopened.manualAccessOverview().novaBrain)
             assertFalse(reopened.choice().manualAccess.allowsReview())
         } finally {
             target.deleteSharedPreferences(prefix + "nova_assistant_provider")
