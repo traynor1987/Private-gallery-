@@ -256,42 +256,46 @@ internal fun NovaAndroidCalendarRange(
                     SaveResult(visible, witnessOkay, store?.status(binding), binding)
                 }
             }
-            val sameReview = pendingChoice === attempt && capturedRange == liveRange
-            val fresh = foregroundOwner()
-            val granted = androidGranted()
-            val issued = if (result.visible && result.witnessOkay && allow && sameReview && fresh && granted)
-                gate.decide(choice, capturedRange, SystemClock.elapsedRealtime(), true, fresh, granted) else null
-            var adopted = false
-            space.publishIfCurrent {
-                if (routeLive.get()) {
-                    val stillPending = pendingChoice === attempt
-                    pendingChoice = null
-                    saving = false
-                    savedStatus = result.status
-                    savedBinding = result.binding
-                    if (result.visible) {
-                        requested = show && result.witnessOkay
-                        hideFailed = false
-                        reviewOpen = requested == true
-                        refresh++
-                    } else {
-                        requested = false
-                        hideFailed = true
+            // EvidenceAccess publication is Android-Main-only. Compose test effects can
+            // resume on another dispatcher, so revalidate authority on Main before the fence.
+            withContext<Unit>(Dispatchers.Main.immediate) {
+                val sameReview = pendingChoice === attempt && capturedRange == liveRange
+                val fresh = foregroundOwner()
+                val granted = androidGranted()
+                val issued = if (result.visible && result.witnessOkay && allow && sameReview && fresh && granted)
+                    gate.decide(choice, capturedRange, SystemClock.elapsedRealtime(), true, fresh, granted) else null
+                var adopted = false
+                space.publishIfCurrent {
+                    if (routeLive.get()) {
+                        val stillPending = pendingChoice === attempt
+                        pendingChoice = null
+                        saving = false
+                        savedStatus = result.status
+                        savedBinding = result.binding
+                        if (result.visible) {
+                            requested = show && result.witnessOkay
+                            hideFailed = false
+                            reviewOpen = requested == true
+                            refresh++
+                        } else {
+                            requested = false
+                            hideFailed = true
+                        }
+                        if (issued != null && stillPending) {
+                            token = issued
+                            activeBinding = result.binding.takeIf { persistent }
+                            adopted = true
+                        } else if (!result.witnessOkay) {
+                            message = "Saved Calendar access could not be confirmed or revoked. No read is authorized. Revoke Android Calendar permission if needed."
+                            reviewOpen = true
+                        } else if (!result.visible) {
+                            message = "Calendar visibility could not be saved. Access remains blocked; try again."
+                        } else if (allow) message = "Calendar scope, permission or review changed. Review again."
+                        else if (show) message = "Ask each time selected. No Calendar read is authorized."
                     }
-                    if (issued != null && stillPending) {
-                        token = issued
-                        activeBinding = result.binding.takeIf { persistent }
-                        adopted = true
-                    } else if (!result.witnessOkay) {
-                        message = "Saved Calendar access could not be confirmed or revoked. No read is authorized. Revoke Android Calendar permission if needed."
-                        reviewOpen = true
-                    } else if (!result.visible) {
-                        message = "Calendar visibility could not be saved. Access remains blocked; try again."
-                    } else if (allow) message = "Calendar scope, permission or review changed. Review again."
-                    else if (show) message = "Ask each time selected. No Calendar read is authorized."
                 }
+                if (!adopted) gate.revoke()
             }
-            if (!adopted) gate.revoke()
         }
     }
     LaunchedEffect(gate) {
@@ -301,11 +305,13 @@ internal fun NovaAndroidCalendarRange(
             val status = if (durableEnabled) runCatching { AndroidCalendarDurableConsent(space).status(binding) }.getOrDefault(NovaCalendarDurableConsent.Status.UNAVAILABLE) else null
             Triple(visible, binding, status)
         }
-        space.publishIfCurrent {
-            requested = saved.first
-            reviewOpen = saved.first
-            savedBinding = saved.second
-            savedStatus = saved.third
+        withContext<Unit>(Dispatchers.Main.immediate) {
+            space.publishIfCurrent {
+                requested = saved.first
+                reviewOpen = saved.first
+                savedBinding = saved.second
+                savedStatus = saved.third
+            }
         }
     }
     val retireOnPause by rememberUpdatedState(newValue = {
@@ -370,17 +376,19 @@ internal fun NovaAndroidCalendarRange(
                 rows
             }
         }
-        if (persistent && loaded.isFailure) {
-            retire()
-            savedStatus = NovaCalendarDurableConsent.Status.UNAVAILABLE
-            message = "Saved Calendar access could not be confirmed. Review again."
-            return@LaunchedEffect
-        }
-        if (!reading() || !gate.finish(claim, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())) return@LaunchedEffect
-        space.publishIfCurrent {
-            if (routeLive.get() && !signal.isCanceled && token === issued && liveRange == selected) {
-                report = loaded.getOrNull()
-                if (report == null) message = "Android Calendar could not be read. Begin a new review if needed."
+        withContext<Unit>(Dispatchers.Main.immediate) {
+            if (persistent && loaded.isFailure) {
+                retire()
+                savedStatus = NovaCalendarDurableConsent.Status.UNAVAILABLE
+                message = "Saved Calendar access could not be confirmed. Review again."
+                return@withContext
+            }
+            if (!reading() || !gate.finish(claim, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())) return@withContext
+            space.publishIfCurrent {
+                if (routeLive.get() && !signal.isCanceled && token === issued && liveRange == selected) {
+                    report = loaded.getOrNull()
+                    if (report == null) message = "Android Calendar could not be read. Begin a new review if needed."
+                }
             }
         }
     }
