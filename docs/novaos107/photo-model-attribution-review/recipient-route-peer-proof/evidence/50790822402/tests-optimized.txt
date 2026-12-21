@@ -1,0 +1,10 @@
+test_exact (test_verify_recipient_routes.RoutesTest.test_exact) ... ok
+test_invalid_pins (test_verify_recipient_routes.RoutesTest.test_invalid_pins) ... ok
+test_mutations_rejected (test_verify_recipient_routes.RoutesTest.test_mutations_rejected) ... ok
+test_sha256_mismatch_rejected_even_when_blob_identity_matches (test_verify_recipient_routes.RoutesTest.test_sha256_mismatch_rejected_even_when_blob_identity_matches) ... ok
+test_symlink_input_rejected (test_verify_recipient_routes.RoutesTest.test_symlink_input_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.165s
+
+OK

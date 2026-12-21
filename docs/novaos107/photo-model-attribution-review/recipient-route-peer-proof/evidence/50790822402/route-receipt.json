@@ -1,0 +1,21 @@
+{
+  "archive_bytes": 2894190,
+  "archive_sha256": "c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f",
+  "archive_sha512": "26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d",
+  "both_public_route_bytes_equal": true,
+  "commit": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+  "directories": 138,
+  "end_recipient_access_established": false,
+  "exact_manifest_sha256": "3178736c04685b6f3eb00b5a631e72d5648ed8237fb1bc22a4ddb8f6aa5d6009",
+  "executable_files": 17,
+  "files": 1891,
+  "per_file_sha256_verified": 1891,
+  "redistribution_obligations_approved": false,
+  "regular_source_bytes": 16881885,
+  "release_admitted": false,
+  "schema": 2,
+  "scope": "PUBLIC_CORRESPONDING_SOURCE_ROUTE_BYTE_EQUALITY_REVIEW_ONLY",
+  "source_bundle_retained": false,
+  "tree": "3de9ea2629ae2b4833ef3fb3844cd7a2e32f7020",
+  "unique_fetched_blob_objects": 1885
+}
