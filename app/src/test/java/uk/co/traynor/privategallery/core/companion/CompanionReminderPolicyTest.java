@@ -45,6 +45,34 @@ public final class CompanionReminderPolicyTest {
         require(!CompanionReminderPolicy.futureTime(LocalDate.of(2027,3,28), LocalTime.of(1,30), london, now));
         require(!CompanionReminderPolicy.futureTime(LocalDate.of(2027,10,31), LocalTime.of(1,30), london, now));
     }
+    @org.junit.Test public void quickReminderUsesOnlyExplicitLocalDetails() { verifyQuickDraft(); }
+    public static void verifyQuickDraft() {
+        var zone = ZoneId.of("Europe/London");
+        var now = Instant.parse("2026-12-19T12:00:00Z");
+        var bread = CompanionReminderPolicy.quickDraft("Remind me to buy bread tomorrow at 12:00",zone,now).orElseThrow();
+        require(bread.title().equals("buy bread"));
+        require(bread.date().equals(LocalDate.of(2026,12,20)));
+        require(bread.time().equals(LocalTime.NOON));
+        require(!bread.toString().contains("bread"));
+        var noTime = CompanionReminderPolicy.quickDraft("Remind me to buy bread tomorrow",zone,now).orElseThrow();
+        require(noTime.date().equals(LocalDate.of(2026,12,20)) && noTime.time()==null);
+        var noDate = CompanionReminderPolicy.quickDraft("Remind me to buy bread",zone,now).orElseThrow();
+        require(noDate.title().equals("buy bread") && noDate.date()==null && noDate.time()==null);
+        require(CompanionReminderPolicy.quickDraft("REMIND ME TO call Mum TODAY at 13:15.",zone,now).orElseThrow().title().equals("call Mum"));
+        for (String bad : new String[] {null, "", "buy bread", "Remind me to buy bread today at 12:00",
+                "Remind me to buy bread tomorrow at 24:00", "Remind me to not buy bread tomorrow",
+                "Remind me to buy bread tomorrow then call Mum", "Remind me to buy bread today tomorrow",
+                "Remind me to buy bread tomorrow at 12:00\n", "Remind me to --- tomorrow",
+                "Remind me to buy bread\u200B tomorrow"}) {
+            require(CompanionReminderPolicy.quickDraft(bad,zone,now).isEmpty());
+        }
+        require(CompanionReminderPolicy.quickDraft("Remind me to buy bread tomorrow at 01:30",zone,
+            Instant.parse("2027-03-27T12:00:00Z")).isEmpty());
+        require(CompanionReminderPolicy.quickDraft("Remind me to buy bread tomorrow at 01:30",zone,
+            Instant.parse("2027-10-30T12:00:00Z")).isEmpty());
+        require(CompanionReminderPolicy.quickDraft("Remind me to buy bread",null,now).isEmpty());
+        require(CompanionReminderPolicy.quickDraft("Remind me to buy bread",zone,null).isEmpty());
+    }
     private static void require(boolean condition) { if (!condition) throw new AssertionError("Reminder owner gate failed"); }
-    public static void main(String[] args) { verify(); verifyNotifications(); }
+    public static void main(String[] args) { verify(); verifyNotifications(); verifyQuickDraft(); System.out.println("Reminder gate, notification and quick-draft assertions passed"); }
 }

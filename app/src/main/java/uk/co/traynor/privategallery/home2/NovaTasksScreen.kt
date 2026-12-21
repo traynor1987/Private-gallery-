@@ -281,6 +281,26 @@ internal fun NovaTasksScreen(
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("companion-reminder-draft"))
                 OutlinedTextField(task.title, { editor = current.copy(task = task.copy(title = it.take(200))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !loading)
+                if (current.reminderOnly && !hidden && space.current()) {
+                    Text("Quick reminder: type “Remind me to buy bread tomorrow at 12:00” as the title, or choose a date and time yourself.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val quick = CompanionReminderPolicy.quickDraft(task.title, ZoneId.systemDefault(), Instant.now()).orElse(null)
+                    if (quick != null) {
+                        Text("Review details: ${quick.title()} · ${quick.date() ?: "choose a date"} · ${quick.time() ?: "choose a time"}. Nothing is saved.",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-quick-reminder-preview"))
+                        OutlinedButton(enabled = !loading, onClick = {
+                            if (editor !== current || !space.current() || space.spaceId != "primary") return@OutlinedButton
+                            val fresh = CompanionReminderPolicy.quickDraft(task.title, ZoneId.systemDefault(), Instant.now()).orElse(null)
+                            if (fresh == null || fresh.title() != quick.title() || fresh.date() != quick.date() || fresh.time() != quick.time()) {
+                                status = "Reminder details changed. Review the date and time again."
+                                return@OutlinedButton
+                            }
+                            editor = current.copy(task = task.copy(title = fresh.title()),
+                                dueText = fresh.date()?.toString().orEmpty(), reminderText = fresh.time()?.toString().orEmpty())
+                            status = null
+                        }, modifier = Modifier.testTag("companion-quick-reminder-apply")) { Text("Use these details") }
+                    }
+                }
                 OutlinedTextField(task.description, { editor = current.copy(task = task.copy(description = it.take(4096))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = !loading)
                 OutlinedTextField(task.project, { editor = current.copy(task = task.copy(project = it.take(120))) },
