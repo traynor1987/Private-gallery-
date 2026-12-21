@@ -84,11 +84,51 @@ public final class PhotoIndexStoreTest {
                 primaryFile=files.stream().filter(x->x.toString().contains("primary")).findFirst().orElseThrow();
                 hiddenFile=files.stream().filter(x->x.toString().contains("hidden")).findFirst().orElseThrow();
             }
+            // Process witness rejects authenticated old same-generation snapshots.
+            byte[] earlier=Files.readAllBytes(primaryFile);
             // Current handles retire on same-space write, but independent Hidden handles remain usable.
             try(var old=store.lookup(p);var hiddenRecord=other.lookup(h)){
                 reopened.put(p2,vector,.3);
                 denied(old::sensitiveScore);check(hiddenRecord.sensitiveScore()==.75);
             }
+            byte[] latest=Files.readAllBytes(primaryFile);
+            try(var beforeReplay=store.lookup(p2);var hiddenRecord=other.lookup(h)) {
+                Files.write(primaryFile,earlier);
+                denied(()->reopened.lookup(p2));
+                denied(beforeReplay::sensitiveScore);
+                denied(()->store.put(p2,vector,.8));
+                check(Arrays.equals(Files.readAllBytes(primaryFile),earlier));
+                check(hiddenRecord.sensitiveScore()==.75);
+            }
+            // Restoring the exact last authorized image permits a new handle, never revives old handles.
+            Files.write(primaryFile,latest);
+            try(var restored=store.lookup(p2)){check(restored.sensitiveScore()==.3);}
+            // Missing file is not silently treated as empty once a catalogue was observed.
+            try(var beforeDelete=store.lookup(p2)) {
+                Files.delete(primaryFile);
+                denied(()->reopened.lookup(p2));
+                denied(beforeDelete::imageCopy);
+                denied(()->store.put(p2,vector,.8));
+                primary.maintenance=true;primary.allowedRemoval=p2.itemId();
+                denied(()->store.remove(p2.itemId(),1));
+                primary.allowedRemoval=null;primary.toExpected=2;
+                denied(()->store.reset(1,2));
+                check(!Files.exists(primaryFile));
+                primary.maintenance=false;primary.toExpected=1;
+            }
+            Files.write(primaryFile,latest);
+            try(var restored=store.lookup(p2)){check(restored.sensitiveScore()==.3);}
+            // A different root first observed absent cannot admit an unexpected valid catalogue.
+            Path separate=Files.createDirectory(root.resolve("other-root"));
+            var absent=new PhotoIndexStore(separate.toFile(),PRIMARY,primary);
+            check(absent.lookup(p2)==null);
+            Path unexpected=separate.resolve(primaryFile.getParent().getFileName()).resolve(primaryFile.getFileName());
+            Files.createDirectories(unexpected.getParent());
+            Files.write(unexpected,latest);
+            denied(()->absent.lookup(p2));
+            Files.delete(unexpected);
+            check(absent.lookup(p2)==null);
+            // New independent process lifetime is not simulated or certified here.
             primary.optOutAtCommit=true;
             denied(()->store.put(p,vector,.4));
             denied(()->store.lookup(p));
