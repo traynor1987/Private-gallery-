@@ -49,11 +49,11 @@ class PhotoPrimaryDestinationUiTest {
             }
         }
         compose.onNodeWithText("Authenticate and move").assertIsNotEnabled()
-        compose.onNodeWithText("Primary PIN").performTextInput("1234")
+        "1234".forEach{compose.onNodeWithText(it.toString()).performClick()}
         compose.onNodeWithText("Authenticate and move").performClick()
-        compose.onNodeWithText("Authentication unavailable. Check your PIN.").assertExists()
+        compose.onNodeWithText("Authentication unavailable. Check your PIN or try again.").assertExists()
         compose.runOnIdle{assertEquals(0,accepted);assertTrue(inputs.single().all{it=='\u0000'})}
-        compose.onNodeWithText("Primary PIN").performTextInput("2468")
+        "2468".forEach{compose.onNodeWithText(it.toString()).performClick()}
         compose.onNodeWithText("Authenticate and move").performClick()
         compose.runOnIdle{assertEquals(1,accepted);assertEquals(2,inputs.size);assertTrue(inputs.all{p->p.all{it=='\u0000'}})}
         compose.onNodeWithText("Authorize Primary destination").assertDoesNotExist()

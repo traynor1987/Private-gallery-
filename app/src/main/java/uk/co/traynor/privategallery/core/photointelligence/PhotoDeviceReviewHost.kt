@@ -23,9 +23,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -45,7 +42,7 @@ import uk.co.traynor.privategallery.MainActivity
 @Composable
 internal fun PhotoDeviceReviewHost(
     authorityCurrent:()->Boolean,
-    onTransfer:(List<Uri>,(Uri)->Boolean, PhotoPrimaryDestinationGrant?,(Int,Int)->Unit,(String)->Unit)->Unit,
+    onTransfer:(List<Uri>,(Uri)->Boolean, PhotoPrimaryDestinationGrant?,Map<Uri,Long>,(Int,Int)->Unit,(String)->Unit)->Unit,
     authorizePrimary:((CharArray,()->Boolean)->PhotoPrimaryDestinationGrant?)?=null,
     onClose:()->Unit,
 ){
@@ -160,7 +157,7 @@ internal fun PhotoDeviceReviewHost(
                         val rows=stage.items.associateBy {active.verifiedTransferUri(stage,it)}
                         check(rows.size==stage.items.size && authorityCurrent()&&consent.get())
                         check(grant?.unclaimed()!=false)
-                        onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},grant,
+                        onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},grant,rows.mapValues{it.value.size},
                             {done,total->if(authorityCurrent()&&consent.get()&&controller===active)status="Processing $done of $total"},
                             {message->finish(active,message)})
                     }catch(cancelled:CancellationException){retirePrimary();throw cancelled}
@@ -233,22 +230,28 @@ internal fun PhotoDeviceReviewHost(
 
 @Composable
 internal fun PhotoPrimaryPinDialog(onCancel:()->Unit,onConfirm:(CharArray)->Boolean){
-    uk.co.traynor.privategallery.ui.CredentialCaptureProtection()
     var pin by remember{mutableStateOf("")}
     var failed by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}
+    val owner=LocalActivity.current as? MainActivity
     DisposableEffect(Unit){onDispose{pin=""}}
-    PhotoProtectedDialog(onClose=onCancel){
-        Text("Authorize Primary destination",style=MaterialTheme.typography.titleLarge)
-        Text("Enter your independent Primary PIN. This grants only this selected move; it does not open Primary Space.")
-        OutlinedTextField(value=pin,onValueChange={pin=it.filter(Char::isDigit).take(64);failed=false},
-            label={Text("Primary PIN")},singleLine=true,modifier=Modifier.fillMaxWidth(),
-            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
-        if(failed)Text("Authentication unavailable. Check your PIN.",color=MaterialTheme.colorScheme.error)
-        Button(enabled=pin.isNotEmpty(),onClick={
-            val attempt=pin.toCharArray();pin=""
-            try{failed=!onConfirm(attempt)}finally{attempt.fill('\u0000')}
-        }){Text("Authenticate and move")}
-        TextButton(onClick=onCancel){Text("Cancel")}
+    Dialog(onDismissRequest=onCancel,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+        BindPhotoPanicWindow()
+        uk.co.traynor.privategallery.ui.PasscodeKeypad(pin=pin,onPinChange={
+            owner?.beginPasscodeEntry();pin=it;failed=false
+        },appTitle="Authorize Primary destination",action="Authenticate and move",enabled=!busy,
+            message=if(failed)"Authentication unavailable. Check your PIN or try again." else null,
+            onSubmit={
+                if(!busy&&pin.isNotEmpty()){
+                    busy=true;owner?.beginPasscodeEntry()
+                    val attempt=pin.toCharArray();pin=""
+                    try{failed=!onConfirm(attempt)}finally{attempt.fill('\u0000');busy=false}
+                }
+            },secondary={
+                Text("Use your independent Primary PIN for this selected move only. Primary Space will not open.",
+                    style=MaterialTheme.typography.bodySmall)
+                TextButton(enabled=!busy,onClick=onCancel){Text("Cancel")}
+            })
     }
 }
 

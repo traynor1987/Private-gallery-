@@ -4208,13 +4208,15 @@ class MainActivity : FragmentActivity() {
         review?.let { current->
             uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceReviewHost(
                 authorityCurrent=current,
-                onTransfer={uris,revision,primaryGrant,progress,done->
+                onTransfer={uris,revision,primaryGrant,sizes,progress,done->
                     if(!current())done("Photo review expired. Originals retained.")
-                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision,primaryGrant)
+                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision,primaryGrant,sizes)
                 },authorizePrimary=if(!keys.isConfigured)null else ({pin,reviewConsent->
                     try {
                         // Independent credential; never install the key in Primary session state.
-                        check(current()&&reviewConsent())
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        val previous=privateAppPinAttemptAt.get()
+                        check(current()&&reviewConsent()&&(previous<0||now-previous>=1_000)&&privateAppPinAttemptAt.compareAndSet(previous,now))
                         val key=keys.unlock(pin)
                         try {
                             check(current()&&reviewConsent())
@@ -4310,8 +4312,11 @@ class MainActivity : FragmentActivity() {
         reviewAuthority: (() -> Boolean)?,
         sourceCurrent: ((Uri) -> Boolean)?,
         primaryGrant: uk.co.traynor.privategallery.core.photointelligence.PhotoPrimaryDestinationGrant? = null,
+        reviewedSizes: Map<Uri,Long>? = null,
     ) {
-        if(primaryGrant!=null && (sourceCurrent==null || !primaryGrant.unclaimed())){
+        if(primaryGrant!=null && (sourceCurrent==null || !primaryGrant.unclaimed() ||
+            reviewedSizes==null || reviewedSizes.keys!=uris.toSet() ||
+            reviewedSizes.values.any{!uk.co.traynor.privategallery.core.photointelligence.ReviewedPhotoInputStream.validSize(it)})){
             onComplete("Primary destination unavailable. Originals retained.");return
         }
         if(sourceCurrent!=null && (reviewAuthority?.invoke()!=true || !retained.hidden.selected ||
@@ -4356,7 +4361,8 @@ class MainActivity : FragmentActivity() {
                     try {
                         guardedUri=if(sourceCurrent!=null)uri else null
                         check(sourceApproved(uri))
-                        val item=transfer.copy(uri)
+                        val item=if(primaryGrant!=null)transfer.copyReviewedPhoto(uri,checkNotNull(reviewedSizes?.get(uri))){sourceApproved(uri)}
+                            else transfer.copy(uri)
                         verified++
                         if (move && sourceApproved(uri)) transfer.deletionSource(uri,item)?.let { deletion->
                             if(sourceApproved(deletion))sources+=deletion
