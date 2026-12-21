@@ -20,9 +20,9 @@ REVIEW=Path("docs/novaos107/build107-protected-receipts")
 ADMISSION=Path("docs/novaos107/photo-model-release-admission.json")
 ENGINEERING=Path("docs/novaos107/photo-model-attribution-review/final-qualification-notice-engineering-receipt.json")
 RUNTIME=Path("docs/novaos107/owned-runtime-production-pins.json")
-PRODUCT="6f97eb53994339287e51e3f408729922fde52cb3"
-PRODUCT_TREE="a4ed794bd51ee2c7de489de7283a234b86764f8f"
-RELEASE_DERIVATIVE="b5052091b14cd7ab7663c2fcdb65f443245fb16d"
+PRODUCT="aa51b3ae8709ebbb1d8a100d296e1c18a390d39a"
+PRODUCT_TREE="9ef0e27af040aaec84fa1bfaa14caed56abd32de"
+RELEASE_DERIVATIVE="799a1b713c107163f93e6278f05e18a84d20952c"
 ANDROID="{http://schemas.android.com/apk/res/android}"
 RELEASE_CHECKS=["compile","lint","classpath-and-assets","merged-manifest","unsigned-zip","no-signer",
     "backup-exclusions","pinned-model-and-runtime","Tor-native","OCR-two-64-bit-ABI","16KiB-alignment"]
@@ -30,8 +30,9 @@ PREVIEW_STEPS=frozenset({
     "Admit exact owner push and temporary qualification scope",
     "Prepare pinned Android 17 toolchain",
     "Retrieve exact independently reviewed admitted producer artifact",
+    "Separately assess unsigned release-equivalent manifest using the same inputs",
     "Build exact model-equipped debug pair and verify approved bytes",
-    "Run thirteen exact model vault backup external-return and owner permission journeys",
+    "Run twenty-one exact model vault backup external-return and owner permission journeys",
     "Check unsigned restricted model-equipped archive and scoped lint",
     "Dispose of runner-local APKs models native and source inputs",
     "Retain only exact preview text metadata"})
@@ -80,11 +81,16 @@ def local_scope_receipts(repo,record,git):
     link_boundary_only(boundary,record,evidence)
     preview=read_git_bound(repo,REVIEW/"preview.json",git)
     from novaos107_standard_receipt import parse_preview_pin
-    parse_preview_pin(preview,record)
+    pin=parse_preview_pin(preview,record)
+    release_origin=read_git_bound(repo,REVIEW/"release-origin.json",git)
+    expected_decoded=read_git_bound(repo,REVIEW/"release-expected-decoded-manifest.xml",git)
+    from novaos107_release_sidecar import parse_pin
+    parse_pin(release_origin,record,pin["release_origin_sha256"])
     # Independent review must bind actual static evidence, not arbitrary PASS.
     require(parse(evidence["main-release-manifest"])==json.loads(json.dumps(facts)),
             "Main/release source manifest review does not equal actual frozen Git facts")
-    return {"facts":facts,"boundary":boundary,"evidence":evidence,"preview":preview}
+    return {"facts":facts,"boundary":boundary,"evidence":evidence,"preview":preview,
+            "release_origin":release_origin,"expected_decoded":expected_decoded}
 
 def canonical_node(node):
     return (node.tag,sorted(node.attrib.items()),(node.text or "").strip(),
@@ -137,9 +143,19 @@ def authenticate_precertification(api,collector,owner,repo,scope,local):
     engineering=parse((repo/ENGINEERING).read_bytes());runtime=parse((repo/RUNTIME).read_bytes())
     require(sha((repo/ENGINEERING).read_bytes())==parse(admission)["approval"]["review_receipt_sha256"],
             "Wrong exact engineering review receipt")
-    result=authenticate_partial_preview_content(api,collector,owner,local["preview"],scope,
-            reviewed_step_floor=PREVIEW_STEPS,admission_raw=admission,engineering_receipt=engineering,runtime_pin=runtime)
+    result,members=authenticate_partial_preview_content(api,collector,owner,local["preview"],scope,
+            reviewed_step_floor=PREVIEW_STEPS,admission_raw=admission,engineering_receipt=engineering,runtime_pin=runtime,return_members=True)
     require(result["scope"]=="PARTIAL_QUALIFICATION_CONTENT_ONLY","Wrong preview scope")
-    # Full release/JVM and domain evidence are still unresolved. Do not allow
-    # partial focused Android/package evidence to satisfy protected admission.
-    raise ValueError("Build 107 full prerequisite awaits actual independently authenticated V18 JVM, release-equivalent and remaining boundary semantic receipts")
+    from novaos107_standard_receipt import parse_preview_pin
+    from novaos107_release_sidecar import authenticate, verify_links
+    pin=parse_preview_pin(local["preview"],scope)
+    # Validate actual source-manifest preflight members, not just the preview job's success.
+    import importlib.util
+    spec=importlib.util.spec_from_file_location("nova107_manifest_evidence",repo/"docs/novaos107/protected-lane-draft/manifest-evidence.py")
+    manifest=importlib.util.module_from_spec(spec); spec.loader.exec_module(manifest)
+    manifest.validate({name:members[name] for name in manifest.NAMES})
+    release_pin,release_members=authenticate(api,collector,owner,local["release_origin"],scope,pin["release_origin_sha256"])
+    release=verify_links(release_pin,release_members,pin,members,local["expected_decoded"],scope,verify_unsigned_candidate)
+    require(release["scope"]=="AUTHENTICATED_UNSIGNED_PACKAGE_ONLY","Wrong release sidecar scope")
+    # No release/preview result can substitute for missing JVM and boundary semantic receipts.
+    raise ValueError("Build 107 full prerequisite awaits authenticated JVM and remaining boundary semantic receipts")

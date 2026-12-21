@@ -30,7 +30,15 @@ CASES=frozenset(
       "launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle",
       "home2.TaskLocalRead107AndroidTest#restrictiveMigrationExactReadReopenRevokeAndReplay",
       "core.photointelligence.PhotoIndexEnrollmentOwnerAndroidTest#wrongOwnerAndDeviceFactoryAreDeniedBeforeIndexAccess",
-      "core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff"))
+      "core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff",
+      "home2.TaskLocalRead107AndroidTest#durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen",
+      "core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces",
+      "core.home2.NovaNotesPresentation107Test#localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay",
+      "core.home2.NovaNotesPresentation107Test#localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged",
+      "core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSavedSourceChangesWhileVisible",
+      "core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenNotebookProtectionChangesWhileVisible",
+      "core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenDraftAppearsWhileVisible",
+      "core.home2.NovaNotesPresentation107Test#localSummaryDismissesWhenSpaceRetiresWhileVisible"))
 MEMBERS=frozenset("""
 provenance.txt android17-sdk.json runtime-evidence.txt semantic.json
 sensitive.json semantic.python-versions.txt sensitive.python-versions.txt

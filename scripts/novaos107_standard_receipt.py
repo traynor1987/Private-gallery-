@@ -74,12 +74,12 @@ def link_boundary_only(raw, scope, evidence_bytes):
 
 def parse_preview_pin(raw, scope):
     extra = (*PREVIEW_DIGESTS, *PREVIEW_IDS, *PREVIEW_TEXT, "attempt", "required_steps",
-             "wrapper_source", "wrapper_tree", "wrapper_blobs","producer_reuse_sha256")
+             "wrapper_source", "wrapper_tree", "wrapper_blobs","producer_reuse_sha256", "release_origin_sha256")
     record = linked_record(raw, scope, "preview_review_sha256", extra)
     require(type(record["attempt"]) is int and record["attempt"] == 1, "Original preview attempt only")
     require(all(type(record[k]) is int and 0 < record[k] < 2**63 for k in PREVIEW_IDS),
             "Invalid preview identity")
-    require(all(hex_value(record[k], HEX64) for k in (*PREVIEW_DIGESTS,"producer_reuse_sha256"))
+    require(all(hex_value(record[k], HEX64) for k in (*PREVIEW_DIGESTS,"producer_reuse_sha256", "release_origin_sha256"))
             and record["app_sha256"] != record["instrumentation_sha256"], "Invalid package or report digest")
     require(all(type(record[k]) is str and 0 < len(record[k]) <= 200
                 and not any(ord(c) < 32 or ord(c) == 127 for c in record[k]) for k in PREVIEW_TEXT),
@@ -158,7 +158,7 @@ def authenticate_preview_origin_only(api, collector, owner, raw, scope, *, revie
 
 def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
                                          reviewed_step_floor, admission_raw,
-                                         engineering_receipt, runtime_pin):
+                                         engineering_receipt, runtime_pin, return_members=False):
     """Bind independently pinned focused preview content to its actual origin.
 
     The two remaining mandatory preview digests (JVM inventory, unsigned
@@ -196,7 +196,7 @@ def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
     require(result["scope"]=="PARTIAL_QUALIFICATION_CONTENT_ONLY"
             and result["full_security_prerequisite_satisfied"] is False,
             "Focused preview must never admit the protected lane")
-    return result
+    return (result, members) if return_members else result
 
 def authenticate_complete_preview(*args,**kwargs):
     """Refuse until all genuine reviewed release/JVM evidence is available."""

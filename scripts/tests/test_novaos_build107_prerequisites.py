@@ -51,8 +51,8 @@ class ReleaseReceiptTests(unittest.TestCase):
                             return encoded({"approval":{"review_receipt_sha256":p.sha(b"{}")}})
                         return b"{}"
                 return File()
-        with patch.object(p,"authenticate_partial_preview_content",return_value={"scope":"PARTIAL_QUALIFICATION_CONTENT_ONLY"}):
-            with self.assertRaisesRegex(ValueError,"full prerequisite awaits"):
+        with patch.object(p,"authenticate_partial_preview_content",return_value=({"scope":"WRONG_PARTIAL_SCOPE"}, {})):
+            with self.assertRaisesRegex(ValueError,"Wrong preview scope"):
                 p.authenticate_precertification(None,None,None,MockRepo(),{},{"preview":b"mock"})
     def test_static_wrong_source_rejected_before_git(self):
         with self.assertRaises(ValueError):
