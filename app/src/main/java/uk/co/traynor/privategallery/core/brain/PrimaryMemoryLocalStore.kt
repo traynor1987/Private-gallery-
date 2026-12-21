@@ -20,7 +20,13 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
 
     /** No implicit creation, restore or opt-in. Explicit synthetic fixture authorization only. */
     fun initialize(current: PrimaryMemoryPolicy.Authority, confirmed: Boolean): Snapshot? = guarded {
-        if (!confirmed || !ANCHOR.canInitialize(scope) || !prefs.all.isEmpty() || current.generation() != 1L || !current.optedIn()) return@guarded null
+        val existing = prefs.all
+        // Inspect already-occupied authenticated storage before returning denial, including revoked data.
+        if (existing.isNotEmpty()) {
+            observeStored(existing)
+            return@guarded null
+        }
+        if (!confirmed || !ANCHOR.canInitialize(scope) || current.generation() != 1L || !current.optedIn()) return@guarded null
         val state = PrimaryMemoryPolicy.empty(current.owner())
         if (PrimaryMemoryPolicy.retainedCount(state, current) != 0) return@guarded null
         if (!persist(state, current.consentRevision(), 1L, true)) null else Snapshot(1L, state)
@@ -63,24 +69,39 @@ internal class PrimaryMemoryLocalStore(private val space: SpaceContext) {
     }
 
     private fun load(current: PrimaryMemoryPolicy.Authority): Snapshot? {
-        if (!current.optedIn() || current.space() != PrimaryMemoryPolicy.Space.PRIMARY) return null
-        val values = prefs.all
-        if (values.keys != KEYS || values[ENABLED] != true) return null
-        val revision = values[REVISION] as? Long ?: return null
-        if (revision <= 0L) return null
-        val consent = values[CONSENT] as? String ?: return null
-        if (consent != current.consentRevision()?.toString()) return null
-        val raw = values[PAYLOAD] as? String ?: return null
-        if (raw.length > MAX_BASE64_CHARS) return null
-        val bytes = Base64.getDecoder().decode(raw)
+        // Observe authenticated storage even when the supplied authority is disabled, stale or wrong.
+        // No record, status or inventory is revealed to that caller.
+        return observeStored(prefs.all, current)
+    }
+
+    private fun observeStored(values: Map<String, *>, current: PrimaryMemoryPolicy.Authority? = null): Snapshot? {
+        if (values.isEmpty()) return null
         try {
-            // Refuse noncanonical encodings and every unknown/malformed snapshot.
-            if (Base64.getEncoder().encodeToString(bytes) != raw) return null
-            val state = PrimaryMemoryPolicy.decodeStorage(bytes)
-            if (PrimaryMemoryPolicy.retainedCount(state, current) < 0) return null
-            if (!ANCHOR.observe(scope, revision, current.consentRevision(), true, bytes)) return null
-            return Snapshot(revision, state)
-        } finally { bytes.fill(0) }
+            if (values.keys != KEYS) return null
+            val enabled = values[ENABLED] as? Boolean ?: return null
+            val revision = values[REVISION] as? Long ?: return null
+            if (revision <= 0L) return null
+            val consentText = values[CONSENT] as? String ?: return null
+            val consent = UUID.fromString(consentText)
+            if (consent.toString() != consentText) return null
+            val raw = values[PAYLOAD] as? String ?: return null
+            if (raw.length > MAX_BASE64_CHARS) return null
+            val bytes = Base64.getDecoder().decode(raw)
+            try {
+                if (Base64.getEncoder().encodeToString(bytes) != raw) return null
+                if (!ANCHOR.observe(scope, revision, consent, enabled, bytes)) return null
+                // Never materialize memory records for a denied/readiness-only observation.
+                if (current == null || !enabled || !current.optedIn()
+                    || current.space() != PrimaryMemoryPolicy.Space.PRIMARY || consent != current.consentRevision()) return null
+                val state = PrimaryMemoryPolicy.decodeStorage(bytes)
+                if (PrimaryMemoryPolicy.retainedCount(state, current) < 0) return null
+                return Snapshot(revision, state)
+            } finally { bytes.fill(0) }
+        } finally {
+            // An occupied malformed first observation must not become eligible for initialization
+            // just because the invalid file disappears. Preserve a prior valid watermark.
+            ANCHOR.markPresent(scope)
+        }
     }
 
     private fun persist(state: PrimaryMemoryPolicy.State, consent: UUID, revision: Long, enabled: Boolean): Boolean {

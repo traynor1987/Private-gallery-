@@ -439,6 +439,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
      if(!modern && privateSpace?.current()==true)ActionRow("Workspace appearance",Icons.Default.Palette){launch("workspace-appearance")}
      Text("Home tools",style=MaterialTheme.typography.titleMedium)
+     if(!modern && !hidden) privateSpace?.let { PrimaryMemoryConsentReview(it) }
      ActionRow("Widget Centre",Icons.Default.Widgets){launch("widgets")}
 
      if(sanctuaryStore!=null)ActionRow("Sanctuary",Icons.Default.Security){screen="sanctuary-settings"}
