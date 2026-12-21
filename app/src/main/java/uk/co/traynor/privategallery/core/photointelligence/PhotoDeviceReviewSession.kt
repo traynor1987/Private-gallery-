@@ -69,10 +69,11 @@ internal class PhotoDeviceReviewSession private constructor(
         return PageResult(scanned,skipped,rowsPage.size<64,false)
     }
     @Synchronized fun results():List<PhotoReviewPolicy.Match>{requireActive();return review.results()}
-    @Synchronized fun select(item:PhotoReviewPolicy.Item,value:Boolean){requireActive();review.select(item,value)}
+    @Synchronized fun select(item:PhotoReviewPolicy.Item,value:Boolean){requireActive();check(activeStage==null){"Photo review already staged"};review.select(item,value)}
     @Synchronized fun selectedCount():Int{requireActive();return review.selectedCount()}
     @Synchronized fun stage(destination:PhotoReviewPolicy.Destination):StagedDeviceTransfer {
         requireWorker();requireActive()
+        check(activeStage==null){"Photo review already staged"}
         val plan=review.consume(destination)
         val chosen=plan.items().map { item ->
             val row=rows[item]?:error("Photo selection unavailable")
