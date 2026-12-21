@@ -186,9 +186,11 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
             }
         }
     }
-    fun readOnce() {
+    fun readSelected() {
         val exact = title.trim()
-        if (!owner() || busy || state != TaskAssistantLocalReview.State.ASK || exact.isBlank()) return
+        val prior = state
+        if (!owner() || busy || prior !in setOf(TaskAssistantLocalReview.State.ASK,
+                TaskAssistantLocalReview.State.HOUR, TaskAssistantLocalReview.State.ALWAYS) || exact.isBlank()) return
         retire()
         busy = true
         val generation = epoch.get()
@@ -196,7 +198,10 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
         fun live() = epoch.get() == generation && owner() && controller.captureReadEpoch() == readEpoch
         scope.launch {
             val checked = withContext(Dispatchers.IO) {
-                controller.readExact(exact, true, readEpoch, ::live)?.takeIf { live() && controller.resultCurrent(it) }
+                val found = if (prior == TaskAssistantLocalReview.State.ASK)
+                    controller.readExact(exact, true, readEpoch, ::live)
+                else controller.readGranted(exact, true, readEpoch, ::live)
+                found?.takeIf { live() && controller.resultCurrent(it) }
             }
             withContext(Dispatchers.Main.immediate) {
                 if (epoch.get() != generation || !owner()) return@withContext
@@ -207,6 +212,19 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
                         if (result == null) message = "Access could not be confirmed. No task is displayed."
                     }
                 }
+            }
+        }
+    }
+    LaunchedEffect(resumed, state) {
+        if (state != TaskAssistantLocalReview.State.HOUR) return@LaunchedEffect
+        while (owner() && state == TaskAssistantLocalReview.State.HOUR) {
+            delay(5_000)
+            if (busy || !owner()) continue
+            val generation = epoch.get()
+            val checked = withContext(Dispatchers.IO) { controller.state() }
+            if (checked != TaskAssistantLocalReview.State.HOUR && owner() && epoch.get() == generation) {
+                retire()
+                state = checked
             }
         }
     }
@@ -230,7 +248,7 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
         title = { Text("Local Tasks permission") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This Primary-only review supports one exact task title lookup. Conversational Assistant Briefing and Find remain blocked. Nothing is sent, added to chat or saved from this lookup.")
+                Text("Primary-only local exact task title lookup. A duration grants only this built-in Tasks review, never background, conversation, history or provider access. Each lookup requires you to be here, authenticated, and deliberately select a title. Nothing is sent or added to chat.")
                 message?.let { Text(it) }
                 if (!resumed || !owner()) Text("Authenticate and return to review local access.")
                 else when (state) {
@@ -247,15 +265,22 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
                         Text("Don’t allow. The independent local restriction is verified.")
                         OutlinedButton(enabled = !busy, onClick = { decide { controller.resetToAsk(true, it) } }) { Text("Reset to Ask every time") }
                     }
-                    TaskAssistantLocalReview.State.ASK -> {
-                        Text("Ask every time. This is eligibility for review, not permission to read any task.")
+                    TaskAssistantLocalReview.State.ASK, TaskAssistantLocalReview.State.HOUR, TaskAssistantLocalReview.State.ALWAYS -> {
+                        Text(when (state) {
+                            TaskAssistantLocalReview.State.HOUR -> "Allow for one hour on this authenticated local Tasks scope. Reboot ends access; an unavailable device clock blocks access."
+                            TaskAssistantLocalReview.State.ALWAYS -> "Always allow on this local Tasks scope only, while you are authenticated. You can revoke at any time."
+                            else -> "Ask every time. Each exact lookup requires permission."
+                        })
                         if (result == null) {
                             OutlinedTextField(title, { title = it.take(200) }, label = { Text("Exact task title") },
                                 enabled = !busy, singleLine = true, modifier = Modifier.testTag("task-local-exact-title"))
-                            OutlinedButton(enabled = !busy && title.isNotBlank(), onClick = ::readOnce,
-                                modifier = Modifier.testTag("task-local-allow-once")) { Text("Allow this exact read once") }
+                            OutlinedButton(enabled = !busy && title.isNotBlank(), onClick = ::readSelected,
+                                modifier = Modifier.testTag(if (state == TaskAssistantLocalReview.State.ASK)
+                                    "task-local-allow-once" else "task-local-granted-read")) {
+                                Text(if (state == TaskAssistantLocalReview.State.ASK) "Allow this exact read once" else "Read exact title")
+                            }
                         } else {
-                            Text("One-time local result · clears in one minute or when you leave.")
+                            Text("Local result · clears in one minute, at grant expiry, or when you leave.")
                             val shown = result
                             if (shown?.rows.isNullOrEmpty()) Text("No exact match.")
                             else shown?.rows?.forEach { row ->
@@ -264,8 +289,28 @@ private fun PrimaryTaskLocalReviewDialog(space: SpaceContext, onDismiss: () -> U
                             }
                             TextButton(onClick = { retire() }) { Text("Hide result") }
                         }
+                        if (state == TaskAssistantLocalReview.State.ASK && result == null) {
+                            OutlinedButton(enabled = !busy, onClick = {
+                                decide { controller.grantDuration(NovaTaskLocalDurableConsent.Mode.HOUR, true, it) }
+                            }, modifier = Modifier.testTag("task-local-allow-hour")) { Text("Allow local Tasks for 1 hour") }
+                            OutlinedButton(enabled = !busy, onClick = {
+                                decide { controller.grantDuration(NovaTaskLocalDurableConsent.Mode.ALWAYS, true, it) }
+                            }, modifier = Modifier.testTag("task-local-allow-always")) { Text("Always allow local Tasks") }
+                        }
+                        if (state != TaskAssistantLocalReview.State.ASK) {
+                            OutlinedButton(enabled = !busy, onClick = { decide { controller.returnDurationToAsk(true, it) } }) {
+                                Text("Ask every time instead")
+                            }
+                        }
                         OutlinedButton(enabled = !busy, onClick = { decide { controller.revoke(true, it) } },
                             modifier = Modifier.testTag("task-local-revoke")) { Text("Don’t allow — revoke local review") }
+                    }
+                    TaskAssistantLocalReview.State.HOUR_EXPIRED -> {
+                        Text("The hour expired, the device rebooted, or the monotonic clock could not be verified. No lookup is permitted.")
+                        OutlinedButton(enabled = !busy, onClick = { decide { controller.returnDurationToAsk(true, it) } }) {
+                            Text("Reset to Ask every time")
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { decide { controller.revoke(true, it) } }) { Text("Don’t allow") }
                     }
                     TaskAssistantLocalReview.State.UNAVAILABLE -> Text("Restriction or witness is unavailable. No read is permitted. Corrupt or replayed state is not reset.")
                 }

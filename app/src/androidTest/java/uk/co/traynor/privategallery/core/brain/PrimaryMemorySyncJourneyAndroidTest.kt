@@ -40,9 +40,15 @@ class PrimaryMemorySyncJourneyAndroidTest {
         val marker = "SYNTHETIC individual reviewed task"
         val config = NovaBrainConfiguration("https://synthetic.invalid", "x".repeat(40))
         val connection = PrimaryMemorySyncJourney.Connection(config, null)
+        val wrongToken = PrimaryMemorySyncJourney.Connection(NovaBrainConfiguration(config.origin, "y".repeat(40)), null)
+        val wrongOrigin = PrimaryMemorySyncJourney.Connection(NovaBrainConfiguration("https://different.invalid", config.token), null)
+        var configured: PrimaryMemorySyncJourney.Connection? = connection
         var stored: JSONObject? = null
+        var calls = 0
         var posts = 0
-        val transport = PrimaryMemorySyncTransport { _, path, body, _ ->
+        val transport = PrimaryMemorySyncTransport { configuration, path, body, _ ->
+            calls++
+            assertEquals(config, configuration)
             val response = if (path == "/memory/status") {
                 assertNull(body)
                 JSONObject().put("status", "authenticated").put("service", "nova-memory-sync").put("protocol", 1)
@@ -75,25 +81,47 @@ class PrimaryMemorySyncJourneyAndroidTest {
             BrainResponse(200, response.toString().encodeToByteArray())
         }
         try {
-            val journey = PrimaryMemorySyncJourney.syntheticFixture(space, { connection }, transport, keys)
+            val journey = PrimaryMemorySyncJourney.syntheticFixture(space, { configured }, transport, keys)
             assertNull(PrimaryMemorySyncJourney.production(space))
             assertFalse(journey.queueFirst(PrimaryMemoryPolicy.Kind.OWNER_TASK, marker, false) { true })
             assertFalse(journey.queueFirst(PrimaryMemoryPolicy.Kind.CREDENTIAL, marker, true) { true })
+            configured = null
+            assertFalse(journey.queueFirst(PrimaryMemoryPolicy.Kind.OWNER_TASK, marker, true) { true })
+            configured = connection
             assertTrue(journey.queueFirst(PrimaryMemoryPolicy.Kind.OWNER_TASK, marker, true) { true })
             assertEquals(0, posts)
             assertEquals(PrimaryMemorySyncJourney.Phase.PENDING, journey.phase { true })
             assertNull(journey.reviewText(false) { true })
             assertEquals(marker, journey.reviewText(true) { true })
             SpaceContext(context, access).use { next ->
-                val reopened = PrimaryMemorySyncJourney.syntheticFixture(next, { connection }, transport, keys)
+                val reopened = PrimaryMemorySyncJourney.syntheticFixture(next, { configured }, transport, keys)
                 assertFalse(reopened.send(false) { true }); assertEquals(0, posts)
+                configured = wrongOrigin
+                assertFalse(reopened.send(true) { true })
+                configured = wrongToken
+                assertFalse(reopened.send(true) { true })
+                assertEquals(0, calls)
+                configured = connection
                 assertTrue(reopened.send(true) { true }); assertEquals(1, posts)
                 assertEquals(PrimaryMemorySyncJourney.Phase.ACKNOWLEDGED, reopened.phase { true })
+                val beforeReview = calls
+                configured = wrongToken
+                assertNull(reopened.reviewText(true) { true })
+                assertEquals(beforeReview, calls)
+                configured = connection
                 assertEquals(marker, reopened.reviewText(true) { true })
+                configured = null // local consent can always be retired offline
                 assertTrue(reopened.revokeLocal(true) { true }); assertEquals(2, posts)
                 assertEquals(PrimaryMemorySyncJourney.Phase.REVOKED, reopened.phase { true })
                 assertNull(reopened.reviewText(true) { true })
                 assertFalse(reopened.send(true) { true })
+                val beforeRevoke = calls
+                configured = wrongOrigin
+                assertFalse(reopened.revokeRemote(true) { true })
+                configured = wrongToken
+                assertFalse(reopened.revokeRemote(true) { true })
+                assertEquals(beforeRevoke, calls)
+                configured = connection
                 assertTrue(reopened.revokeRemote(true) { true }); assertEquals(3, posts)
                 assertNull(stored)
                 assertFalse(reopened.revokeRemote(true) { false }); assertEquals(3, posts)

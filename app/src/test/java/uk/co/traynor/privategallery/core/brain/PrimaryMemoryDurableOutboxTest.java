@@ -158,11 +158,61 @@ public class PrimaryMemoryDurableOutboxTest {
         f.disk.value=secondPending;
         check(f.outbox().pending(finalSession,3,true)==null);
     }
+    @Test public void exactRouteBindingSurvivesReopenAcknowledgementAndRevocation() {
+        Fixture f = new Fixture();
+        String origin = "https://synthetic.invalid", bearer = "fixture-".repeat(7);
+        String binding = PrimaryMemoryRouteBinding.digest(f.stream, origin, bearer);
+        check(binding != null && binding.length() == 64);
+        check(PrimaryMemoryRouteBinding.matches(f.stream, origin, bearer, binding));
+        check(!PrimaryMemoryRouteBinding.matches(f.stream, origin, bearer + "changed", binding));
+        check(!PrimaryMemoryRouteBinding.matches(f.stream, "https://other.invalid", bearer, binding));
+        check(!PrimaryMemoryRouteBinding.matches(UUID.randomUUID(), origin, bearer, binding));
+        check(!PrimaryMemoryRouteBinding.matches(f.stream, origin, bearer, null));
+        var reviewed = f.reviewed(f.authority,0,2);
+        var sealed = reviewed.retry(f.authority,2);
+        check(!f.outbox().stage(f.authority,reviewed,2,true,"invalid"));
+        check(f.outbox().stage(f.authority,reviewed,2,true,binding));
+        var first = f.disk.value;
+        String stored = new String(first.payload(),java.nio.charset.StandardCharsets.ISO_8859_1);
+        check(!stored.contains(origin) && !stored.contains(bearer));
+        check(f.outbox().reviewContext(true).routeBinding().equals(binding));
+        check(!f.outbox().stage(f.authority,reviewed,2,true,null));
+        check(!f.outbox().stage(f.authority,reviewed,2,true,PrimaryMemoryRouteBinding.digest(f.stream,origin,bearer+"changed")));
+        check(f.disk.value.exact(first));
+        var next = f.authority();
+        check(f.outbox().acknowledge(next,2,new PrimaryMemorySyncPolicy.Receipt(sealed.cursor(),sealed.digest(),"active"),true));
+        check(f.outbox().reviewContext(true).routeBinding().equals(binding));
+        check(f.outbox().revoke(next,true));
+        check(f.outbox().reviewContext(true).routeBinding().equals(binding));
+        check(f.outbox().revocationCandidate(next,true).equals(f.stream));
+        f.disk.value = first;
+        check(f.outbox().reviewContext(true) == null);
+    }
+    @Test public void legacyUnboundOutboxCannotAcquireNewRouteIdentity() {
+        Fixture f = new Fixture();
+        var session = f.reviewed(f.authority,0,2);
+        check(f.outbox().stage(f.authority,session,2,true));
+        byte[] modern = f.disk.value.payload();
+        // v1 pre-route format has the same fields but no trailing null route field.
+        byte[] legacy = Arrays.copyOf(modern,modern.length-4);
+        java.nio.ByteBuffer.wrap(legacy).putInt(1);
+        f.keys.keys.clear(); f.disk.value = null;
+        check(f.open().initialize(legacy,true) != null);
+        var context = f.outbox().reviewContext(true);
+        check(context != null && context.routeBinding() == null);
+        String binding = PrimaryMemoryRouteBinding.digest(f.stream,"https://synthetic.invalid","x".repeat(40));
+        check(!f.outbox().stage(f.authority,session,2,true,binding));
+        check(f.outbox().revoke(f.authority,true));
+        check(f.outbox().reviewContext(true).routeBinding() == null);
+        Arrays.fill(modern,(byte)0); Arrays.fill(legacy,(byte)0);
+    }
     public static void main(String[] args) {
         var test = new PrimaryMemoryDurableOutboxTest();
         test.currentIndependentMarkerRetiresReplayedAndMissingAppFilesAcrossFreshObjects();
         test.crashWindowsQuarantineInsteadOfRevivingAnOlderApproval();
         test.explicitPendingRetryReceiptAndTerminalMetadataSurviveReopen();
+        test.exactRouteBindingSurvivesReopenAcknowledgementAndRevocation();
+        test.legacyUnboundOutboxCannotAcquireNewRouteIdentity();
         System.out.println(checks+" durable memory outbox checks passed");
     }
 }

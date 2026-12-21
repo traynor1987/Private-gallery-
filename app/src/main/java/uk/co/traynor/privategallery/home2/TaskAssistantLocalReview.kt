@@ -9,19 +9,19 @@ import uk.co.traynor.privategallery.core.permissions.CapabilityDenialStore
 import uk.co.traynor.privategallery.core.permissions.TaskAssistantDenialReview
 
 /** Exact local owner-mediated integration read. The old conversational reader remains denied.
- * The independent witness stores Deny/Ask eligibility, never authorization to read a task.
+ * The independent witness stores exact scoped consent; a fresh owner-mediated read is still mandatory.
  */
 internal class TaskAssistantLocalReview(
     private val space: SpaceContext,
     private val legacy: TaskAssistantDenialReview,
     private val foreground: () -> Boolean,
 ) : AutoCloseable {
-    enum class State { LEGACY_DENY_REQUIRED, MIGRATION_REQUIRED, DENY, ASK, UNAVAILABLE }
+    enum class State { LEGACY_DENY_REQUIRED, MIGRATION_REQUIRED, DENY, ASK, HOUR, ALWAYS, HOUR_EXPIRED, UNAVAILABLE }
     data class TaskSummary(val title: String, val due: String?, val completed: Boolean) {
         override fun toString() = "TaskLocalSummary(redacted)"
     }
     class Result internal constructor(internal val owner: Any, internal val epoch: Long,
-                                      internal val token: NovaTaskExactReadGate.Token, val rows: List<TaskSummary>) {
+                                      internal val token: NovaTaskExactReadGate.Token, internal val permissionState: State, val rows: List<TaskSummary>) {
         override fun toString() = "TaskExactLocalResult(redacted)"
     }
 
@@ -57,6 +57,9 @@ internal class TaskAssistantLocalReview(
                 NovaTaskLocalDurableConsent.Status.NO_SAVED_GRANT -> State.MIGRATION_REQUIRED
                 NovaTaskLocalDurableConsent.Status.DENY -> State.DENY
                 NovaTaskLocalDurableConsent.Status.ASK_ELIGIBLE -> State.ASK
+                NovaTaskLocalDurableConsent.Status.HOUR_ALLOWED -> State.HOUR
+                NovaTaskLocalDurableConsent.Status.ALWAYS_ALLOWED -> State.ALWAYS
+                NovaTaskLocalDurableConsent.Status.HOUR_EXPIRED -> State.HOUR_EXPIRED
                 else -> State.UNAVAILABLE
             }
         }.getOrDefault(State.UNAVAILABLE)
@@ -92,29 +95,78 @@ internal class TaskAssistantLocalReview(
         change(State.MIGRATION_REQUIRED, false, explicit, actionCurrent)
     fun resetToAsk(explicit: Boolean, actionCurrent: () -> Boolean) =
         change(State.DENY, true, explicit, actionCurrent)
-    fun revoke(explicit: Boolean, actionCurrent: () -> Boolean) =
-        change(State.ASK, false, explicit, actionCurrent)
+    fun revoke(explicit: Boolean, actionCurrent: () -> Boolean): Boolean {
+        offMain()
+        retireView()
+        val prior = state()
+        if (prior !in setOf(State.ASK, State.HOUR, State.ALWAYS, State.HOUR_EXPIRED)) return false
+        return change(prior, false, explicit, actionCurrent)
+    }
+
+    /** A duration must be explicitly selected from verified Ask. No provider dispatch is granted. */
+    fun grantDuration(mode: NovaTaskLocalDurableConsent.Mode, explicit: Boolean, actionCurrent: () -> Boolean): Boolean {
+        offMain()
+        retireView()
+        val operationEpoch = epoch.get()
+        val target = when (mode) {
+            NovaTaskLocalDurableConsent.Mode.HOUR -> State.HOUR
+            NovaTaskLocalDurableConsent.Mode.ALWAYS -> State.ALWAYS
+            else -> return false
+        }
+        if (!explicit || !current() || !actionCurrent() || state() != State.ASK) return false
+        return runCatching {
+            val scope = binding() ?: return@runCatching false
+            fun live() = epoch.get() == operationEpoch && current() && actionCurrent() && binding() == scope &&
+                legacy.status() == CapabilityDenialStore.Status.RECORDED_DENY
+            witness().grant(scope, mode, true, ::live) && live() && state() == target
+        }.getOrDefault(false)
+    }
+
+    fun returnDurationToAsk(explicit: Boolean, actionCurrent: () -> Boolean): Boolean {
+        offMain()
+        retireView()
+        val operationEpoch = epoch.get()
+        if (!explicit || !current() || !actionCurrent() || state() !in setOf(State.HOUR, State.ALWAYS, State.HOUR_EXPIRED)) return false
+        return runCatching {
+            val scope = binding() ?: return@runCatching false
+            fun live() = epoch.get() == operationEpoch && current() && actionCurrent() && binding() == scope &&
+                legacy.status() == CapabilityDenialStore.Status.RECORDED_DENY
+            witness().clearDurationToAsk(scope, true, ::live) && live() && state() == State.ASK
+        }.getOrDefault(false)
+    }
 
     /** Invoked only after the exact title is displayed and the owner clicks Allow this time.
      * The result is not an IntelligenceExchange, never enters history or a provider payload.
      */
     fun captureReadEpoch(): Long = epoch.get()
 
-    fun readExact(title: String, explicit: Boolean, operationEpoch: Long, actionCurrent: () -> Boolean): Result? {
+    fun readExact(title: String, explicit: Boolean, operationEpoch: Long, actionCurrent: () -> Boolean): Result? =
+        read(title, explicit, operationEpoch, State.ASK, actionCurrent)
+
+    /** Active grant removes the repeated permission prompt, not the owner/title/read action. */
+    fun readGranted(title: String, explicit: Boolean, operationEpoch: Long, actionCurrent: () -> Boolean): Result? {
+        offMain()
+        val granted = state()
+        if (granted != State.HOUR && granted != State.ALWAYS) return null
+        return read(title, explicit, operationEpoch, granted, actionCurrent)
+    }
+
+    private fun read(title: String, explicit: Boolean, operationEpoch: Long, permission: State,
+                     actionCurrent: () -> Boolean): Result? {
         offMain()
         fun owner() = current() && actionCurrent() && epoch.get() == operationEpoch
-        if (!explicit || !owner() || state() != State.ASK) return null
+        if (!explicit || !owner() || state() != permission) return null
         val token = gate.issue(title, SystemClock.elapsedRealtime(), owner(), true, true) ?: return null
-        if (!gate.claim(token, title, SystemClock.elapsedRealtime(), owner(), state() == State.ASK)) return null
+        if (!gate.claim(token, title, SystemClock.elapsedRealtime(), owner(), state() == permission)) return null
         return runCatching {
             fun reading() = gate.reading(token, SystemClock.elapsedRealtime(), owner(), true)
-            check(reading() && state() == State.ASK)
+            check(reading() && state() == permission)
             check(reading())
             val matches = NovaTaskLibrary(space).read().tasks.asSequence()
                 .filter { check(reading()); it.title == title }.take(4)
                 .map { check(reading()); TaskSummary(it.title, it.due?.toString(), it.completed) }.toList()
-            check(gate.finish(token, SystemClock.elapsedRealtime(), owner(), state() == State.ASK))
-            Result(route, operationEpoch, token, matches)
+            check(gate.finish(token, SystemClock.elapsedRealtime(), owner(), state() == permission))
+            Result(route, operationEpoch, token, permission, matches)
         }.getOrElse { if (epoch.get() == operationEpoch) retireView(); null }
     }
 
@@ -122,7 +174,7 @@ internal class TaskAssistantLocalReview(
         offMain()
         fun owner() = result.owner === route && result.epoch == epoch.get() && current()
         if (!gate.displayed(result.token, SystemClock.elapsedRealtime(), owner(), true)) return false
-        return gate.displayed(result.token, SystemClock.elapsedRealtime(), owner(), state() == State.ASK)
+        return gate.displayed(result.token, SystemClock.elapsedRealtime(), owner(), state() == result.permissionState)
     }
 
     /** Immediate in-memory retirement for hide, pause, revoke, lock and disposal. */

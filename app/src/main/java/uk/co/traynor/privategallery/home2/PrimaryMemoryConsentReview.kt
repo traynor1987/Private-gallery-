@@ -121,6 +121,7 @@ private fun PrimaryMemorySyncJourneyPanel(space: SpaceContext, journey: PrimaryM
     }
     val enabled = !busy && attached.get() && foreground.get() && space.current()
     Text("Only an individually reviewed preference, task or conversation summary. No raw messages, media, health, journal or credentials. Same-device review only; no automatic restoration.")
+    Text("Queueing requires your saved Nova Brain connection but does not contact it. Later send, remote review and remote revoke require the same saved server and credentials; a connection change never transfers the record. Local revocation remains available offline.")
     Text(when (phase) {
         PrimaryMemorySyncJourney.Phase.NONE_OR_UNAVAILABLE -> "No active verified memory record."
         PrimaryMemorySyncJourney.Phase.PENDING -> "Approved encrypted memory is waiting locally."

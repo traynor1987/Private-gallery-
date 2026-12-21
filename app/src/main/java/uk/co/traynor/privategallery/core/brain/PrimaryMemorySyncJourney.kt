@@ -46,13 +46,23 @@ internal class PrimaryMemorySyncJourney private constructor(
         }
     }.getOrDefault(Phase.NONE_OR_UNAVAILABLE)
 
-    /** Owner-entered individual approved preference/task/summary. Never reads messages, notes or other stores. */
+    private fun matchesRoute(context: PrimaryMemoryDurableOutbox.ReviewContext, connection: Connection) =
+        PrimaryMemoryRouteBinding.matches(context.cursor().stream(), connection.configuration.origin,
+            connection.configuration.token, context.routeBinding())
+
+    /** Owner-entered individual approved preference/task/summary. Never reads messages, notes or other stores.
+     * A locally saved exact route is required; it does not need to be online.
+     */
     fun queueFirst(kind: PrimaryMemoryPolicy.Kind, exactText: String, explicitlyReviewed: Boolean,
         allowed: () -> Boolean): Boolean = runCatching {
         if (!explicitlyReviewed || !current(allowed)) return@runCatching false
-        val out = outbox(allowed)
-        if (out.reviewContext(true) != null) return@runCatching false
+        val initial = connection() ?: return@runCatching false
+        fun live() = current(allowed) && connection() == initial
+        val out = outbox(::live)
+        if (!live() || out.reviewContext(true) != null) return@runCatching false
         val stream = UUID.randomUUID()
+        val route = PrimaryMemoryRouteBinding.digest(stream, initial.configuration.origin, initial.configuration.token)
+            ?: return@runCatching false
         val auth = PrimaryMemoryPolicy.Authority(UUID.randomUUID(), PrimaryMemoryPolicy.Space.PRIMARY, 1L,
             UUID.randomUUID(), UUID.randomUUID(), true)
         // Stable snapshot record identifier is the random stream ID, not a contact/message identity.
@@ -60,15 +70,15 @@ internal class PrimaryMemorySyncJourney private constructor(
             PrimaryMemoryPolicy.Operation.UPSERT, exactText)
         val result = PrimaryMemoryPolicy.apply(PrimaryMemoryPolicy.empty(auth.owner()), auth, entry,
             PrimaryMemoryPolicy.Review(auth, entry, true))
-        if (result.status() != PrimaryMemoryPolicy.Status.APPLIED || !current(allowed)) return@runCatching false
+        if (result.status() != PrimaryMemoryPolicy.Status.APPLIED || !live()) return@runCatching false
         val key = keys.create(stream) ?: return@runCatching false
         val cursor = PrimaryMemorySyncPolicy.Cursor(stream, 1L, 0L)
         val reviewed = PrimaryMemorySyncPolicy.Session(auth, cursor)
         try {
-            if (!current(allowed) || !reviewed.stage(auth, result.state(), 1L,
+            if (!live() || !reviewed.stage(auth, result.state(), 1L,
                     PrimaryMemorySyncPolicy.Review(auth, result.state(), 1L, cursor, true), key))
                 return@runCatching false
-            current(allowed) && out.stage(auth, reviewed, 1L, true)
+            live() && out.stage(auth, reviewed, 1L, true, route)
         } finally { reviewed.retire() }
     }.getOrDefault(false)
 
@@ -80,6 +90,7 @@ internal class PrimaryMemorySyncJourney private constructor(
         val out = outbox(::live)
         val context = out.reviewContext(true)?.takeIf { it.phase() == PrimaryMemoryDurableOutbox.Phase.PENDING }
             ?: return@runCatching false
+        if (!matchesRoute(context, initial) || !live()) return@runCatching false
         val auth = authority(context)
         val pending = out.pending(auth, context.localRevision(), true) ?: return@runCatching false
         val receipt = transport.upload(initial.configuration, pending, ::live) ?: return@runCatching false
@@ -101,6 +112,7 @@ internal class PrimaryMemorySyncJourney private constructor(
             }
             PrimaryMemoryDurableOutbox.Phase.ACKNOWLEDGED -> {
                 val initial = connection() ?: return@runCatching null
+                if (!matchesRoute(context, initial)) return@runCatching null
                 expectedConnection = initial
                 fun live() = current(allowed) && connection() == initial
                 val remote = transport.read(initial.configuration, context, ::live) ?: return@runCatching null
@@ -135,6 +147,7 @@ internal class PrimaryMemorySyncJourney private constructor(
         val out = outbox(::live)
         val context = out.reviewContext(true)?.takeIf { it.phase() == PrimaryMemoryDurableOutbox.Phase.REVOKED }
             ?: return@runCatching false
+        if (!matchesRoute(context, initial) || !live()) return@runCatching false
         val stream = out.revocationCandidate(authority(context), true) ?: return@runCatching false
         live() && transport.revoke(initial.configuration, stream, ::live) && live()
     }.getOrDefault(false)

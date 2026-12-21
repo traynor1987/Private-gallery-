@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.home2
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
@@ -53,31 +55,56 @@ internal class AndroidTaskLocalDurableConsent(private val space: SpaceContext) {
             check(space.current())
             val fields = prefs.all
             if (fields.isEmpty()) return null
-            require(fields.keys == setOf("marker", "revision", "scope", "ask", "proof"))
+            val common = setOf("marker", "revision", "scope", "ask", "proof")
+            val duration = fields.keys == common + setOf("mode", "boot", "issued")
+            require(fields.keys == common || duration)
             val encoded = fields["proof"] as String
             require(encoded.length == 44)
             val proof = Base64.getDecoder().decode(encoded)
             try {
                 require(proof.size == 32 && Base64.getEncoder().encodeToString(proof) == encoded)
-                return NovaTaskLocalDurableConsent.Record(parseMarker(fields["marker"] as String),
-                    fields["revision"] as Long, fields["scope"] as String, fields["ask"] as Boolean, proof)
+                val marker = parseMarker(fields["marker"] as String)
+                val revision = fields["revision"] as Long
+                val scope = fields["scope"] as String
+                val allow = fields["ask"] as Boolean
+                if (!duration) return NovaTaskLocalDurableConsent.Record(marker, revision, scope, allow, proof)
+                val mode = NovaTaskLocalDurableConsent.Mode.valueOf(fields["mode"] as String)
+                require(mode == NovaTaskLocalDurableConsent.Mode.HOUR || mode == NovaTaskLocalDurableConsent.Mode.ALWAYS)
+                return NovaTaskLocalDurableConsent.Record(marker, revision, scope, allow, proof, mode,
+                    fields["boot"] as Int, fields["issued"] as Long)
             } finally { proof.fill(0) }
         }
         override fun write(record: NovaTaskLocalDurableConsent.Record): Boolean {
             check(space.current())
             val proof = record.proof()
             try {
-                return prefs.edit().putString("marker", record.marker().toString())
+                val edit = prefs.edit().putString("marker", record.marker().toString())
                     .putLong("revision", record.revision()).putString("scope", record.scopeSha())
                     .putBoolean("ask", record.allow()).putString("proof", Base64.getEncoder().encodeToString(proof))
-                    .commit() && space.current()
+                if (record.mode() == NovaTaskLocalDurableConsent.Mode.HOUR || record.mode() == NovaTaskLocalDurableConsent.Mode.ALWAYS)
+                    edit.putString("mode", record.mode().name).putInt("boot", record.bootCount()).putLong("issued", record.issuedElapsed())
+                else edit.remove("mode").remove("boot").remove("issued")
+                return edit.commit() && space.current()
             } finally { proof.fill(0) }
         }
     }
     private val witness = NovaTaskLocalDurableConsent(keys, disk) { space.current() }
-    fun status(scope: String?): NovaTaskLocalDurableConsent.Status = witness.status(scope)
+    /** BOOT_COUNT is platform-controlled, elapsedRealtime survives process restart but not reboot.
+     * If reading the platform clock is denied or inconsistent, the hour grant cannot be used. */
+    private fun clock(): NovaTaskLocalDurableConsent.Clock? = runCatching {
+        check(space.current())
+        val boot = Settings.Global.getInt(space.baseContext.contentResolver, Settings.Global.BOOT_COUNT)
+        val elapsed = SystemClock.elapsedRealtime()
+        check(space.current() && Settings.Global.getInt(space.baseContext.contentResolver, Settings.Global.BOOT_COUNT) == boot)
+        NovaTaskLocalDurableConsent.Clock(boot, elapsed)
+    }.getOrNull()
+    fun status(scope: String?): NovaTaskLocalDurableConsent.Status = witness.status(scope, clock())
     fun decide(scope: String?, allow: Boolean, explicit: Boolean, reviewCurrent: () -> Boolean): Boolean =
         witness.decide(scope, allow, explicit) { reviewCurrent() }
+    fun grant(scope: String?, mode: NovaTaskLocalDurableConsent.Mode, explicit: Boolean, reviewCurrent: () -> Boolean): Boolean =
+        witness.grant(scope, mode, if (mode == NovaTaskLocalDurableConsent.Mode.HOUR) clock() else null, explicit) { reviewCurrent() }
+    fun clearDurationToAsk(scope: String?, explicit: Boolean, reviewCurrent: () -> Boolean): Boolean =
+        witness.clearDurationToAsk(scope, explicit) { reviewCurrent() }
 
     companion object {
         internal const val NAMESPACE = "nova-task-exact-local-consent-v1"
