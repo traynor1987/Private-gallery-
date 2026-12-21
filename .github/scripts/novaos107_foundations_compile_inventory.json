@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "scope": "c02-consent-and-f03-replay-witness-compile-only",
+  "source": "5a73591072c20eec1451d30be021112bb94d1007",
+  "tree": "c3be5b89aabb5a936da86905715c7ae72d51e9f0",
+  "parent": "2f3753daa3978f7377404c613eae7369c814e707",
+  "parent_tree": "0f07f5c713ded6fcdbbccee89aa9fe12bdb2ab60",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryConsentReviewUiTest.kt",
+      "old": null,
+      "new": {
+        "sha": "a6af5a91023c53dbea299db4c50d330d60aeb8a2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStoreTest.kt",
+      "old": {
+        "sha": "4f46286d775f0f4510399f45c4ff83565e6c8c0f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "1916d4fefae357aac8080f3830f2390ae61c9927",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStore.kt",
+      "old": {
+        "sha": "fde01a4c2e7d237cffa9880433bb8894b3cf9f59",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "1c91e8bf2c920a8726d2095e199a03a9377eaa15",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryRuntimeAnchor.java",
+      "old": {
+        "sha": "6f5f15e81eef6ae3fa54f99bcedb7e0f65f14475",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "676f7b05713d4e0a15977bf5ef0dff7fd76db267",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PreviewUi.kt",
+      "old": {
+        "sha": "cc940a8ea1df0b567b8c3b7a91e45fffcf05f33c",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "a89b7b65bf3e2728cdd4cfca14995bce571038a8",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PrimaryMemoryConsentReview.kt",
+      "old": null,
+      "new": {
+        "sha": "aa970ac4cf36305ac21166627e408b413c230e29",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/PrivateWorkspaceDashboard.kt",
+      "old": {
+        "sha": "ae04bb7642108879a5fdaa718e21e24f4e354879",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "9a71525013648b08e7324fcefaf930dd4bf00ef5",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryRuntimeAnchorTest.java",
+      "old": {
+        "sha": "d878fd0a08e2040d72f5c0c0ad601cb50dd3db98",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "24574c5bfee58c55f90653999347a6a75647ee76",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/C02_CONSENT_REVIEW_OBSERVATION.md",
+      "old": null,
+      "new": {
+        "sha": "98777a0e21a4604b77bb06943b22744466c9cc5d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryPolicyTest": [
+      "noImplicitAuthorityOrApproval",
+      "boundedAndExplicitRecordKindsOnly",
+      "deterministicVersionsAndTombstones",
+      "capacityAndResetDoNotImplicitlyReviveOldAuthority"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.LocalCapabilityPolicyTest": [
+      "defaultAskExplicitOptInAndExactIdentity",
+      "prohibitedCapabilitiesCannotBeGranted",
+      "existingGatesRemainRequiredAtClaimAndConsumption",
+      "onceIsSingleUseAndCancellationRetires",
+      "scopedAllowsDistinctSequentialTicketsButCannotReuse",
+      "expiryOverflowRollbackAndRestartFailClosed",
+      "revokeResetDenyAndNewDecisionInvalidateQueuedTickets",
+      "lockOrIdentitySwitchDestroysRulesAndSpaceHistory",
+      "auditIsBoundedAndRedacted",
+      "concurrentClaimsAndRevocationHaveOneLogicalWinner",
+      "ambiguousIdentityAndRuleCapacityFailClosed"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryStorageCodecTest": [
+      "exactRoundTripPreservesTombstonesAndCanonicalOrdering",
+      "corruptTruncatedUnknownAndDuplicateRowsRefuse",
+      "resetGenerationAndExactCapacityRoundTrip"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityPermissionReviewTest": [
+      "explicitChoiceAndSingleReviewNeverCreateGrant",
+      "identityRevisionAndAllRemoteOrUnsafeCapabilitiesRefused",
+      "androidAndSecurityStatusSeparateAndRestrictiveChoicesRemainAvailable",
+      "challengeReplacementCancellationAndExpiryAreFailClosed",
+      "foreignOwnerSpaceAndRetiredSessionDoNotRevive",
+      "missingScopeAndClockRollbackAndResolverFailureRefuse",
+      "opaqueReviewAndSnapshotAreRedacted"
+    ],
+    "uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicyTest": [
+      "temporaryMediaOnlySessionFailsClosed",
+      "durationAndPauseNeverExpandAuthority",
+      "staleNotificationCommandsNeverMatchCurrentSession"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityRestrictionEnvelopeTest": [
+      "onlyRestrictiveDecisionsAndFreshOwnerReviewAreRepresentable",
+      "wrongSpaceProfileApplicationAccountProviderCapabilityNeverReopens",
+      "exactGenerationAndRevisionRejectOldAskAfterDenyOrReset",
+      "missingMalformedTamperedAndUnknownRecordsFailClosed",
+      "authorityCheckedBeforeAndAfterCipherAndRead",
+      "randomizedEnvelopesAndOpaqueBindingsCarryNoDisplayIdentifiers",
+      "nonLocalAndSensitiveScopesCannotEnterPersistentCodec"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryRuntimeAnchorTest": [
+      "observedSnapshotRejectsReplayDeletionAndSubstitution",
+      "uncertainCommitAndRevocationRemainFailClosed",
+      "boundedScopesNeverEvictObservedWatermarks",
+      "malformedObservedStorageCannotBeDeletedAndReinitialized"
+    ],
+    "uk.co.traynor.privategallery.novaos2.OwnerEvidence107Test": [
+      "legacyNumericStatusesRoundTripWithoutInventingContextOrOutcomes",
+      "metadataDoesNotSetResultAndCannotFollowChangedStatus",
+      "ignoreMalformedForeignOrStaleObservationWhilePreservingKnownOutcomes",
+      "markdownExplicitlySeparateOwnerContextFromIndependentCertification",
+      "fullRecordFitsExistingEncryptedStoreWithoutChangingStableReportSchemas"
+    ],
+    "uk.co.traynor.privategallery.novaos2.OwnerAcceptanceTest": [
+      "originalIndicesStayBoundToExactOwnerChecks",
+      "filteredViewNeverChangesPersistedIndices",
+      "build107ChecksAppendStableIdsAndDefaultToUntested",
+      "resetUntestedRemovesOnlyTheSelectedSavedOutcome",
+      "completeReportIncludesEachStableIdAndNeverInventsPass"
+    ]
+  },
+  "predecessor": "29529d169be162c659818528a3a9208de18e96c5",
+  "predecessor_tree": "0b7db21ad4c7e2e71de3026f64ddcae6fbd5fbf2",
+  "predecessor_delta": [
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexStore.java",
+      "old": {
+        "sha": "ec119b94ae5633ce7a8b030adf2cf3ea951d7e93",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "3231be22737ffbb55523ecf1a5c49e477db7c853",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/F03_process_replay_witness.md",
+      "old": null,
+      "new": {
+        "sha": "1d8aa6717794a029439f5d9ddb7663699d05deea",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "scripts/tests/PhotoIndexStoreTest.java",
+      "old": {
+        "sha": "e07764c9b0bdf76b6aff2f146303e7d02b15d4d7",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "e270278e878720fee691e565f65706e5c0e285bb",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ]
+}
