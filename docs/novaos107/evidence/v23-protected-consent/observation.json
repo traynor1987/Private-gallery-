@@ -1,0 +1,20 @@
+{
+  "artifact": 17487820366,
+  "zip_sha256": "2a7fb5da523ca6dceda785787757ec6ed20306ce6725752326f760eaa24ebd90",
+  "members": {
+    "provenance.txt": "a36eb31a030dacb1ddcec27d9cd222a8f58bfa9ba4ea965238ef6bfe6bb83d3f",
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "debug-package.json": "f933a30bdfd255cc7afb7e78fe7a629b00976a062005fdbf086d684fbdf55a49",
+    "debug-app-signer.txt": "03ba531a89d607e00f09ce31b019e023fa57f23b8d84a5e93bdf5d1054837f13",
+    "debug-test-signer.txt": "03ba531a89d607e00f09ce31b019e023fa57f23b8d84a5e93bdf5d1054837f13",
+    "debug-apk-sha256.txt": "ce5e112adb4fd4a6f669587f700dcf0e0c8fb5d7689502084ef5329f8f27e140",
+    "index-proof.json": "48ce0a0b6179ad1a6a35aeef0267ac02cf3a8bc9e031814a259977203059b6bd",
+    "emulator-cleanup.txt": "0bab8e0742a91a6ab78459016efe45e8dc580d3c8c4e727e22592102cdf3ffd6",
+    "cleanup.txt": "a4067c1aa95be4f29537c5a9e79fd83222475dca5663cec40c04f558cc08b237"
+  },
+  "scope": "v23-protected-consent-ONLY_NOT_CERTIFICATION",
+  "run": 50912847552,
+  "conclusion": "success",
+  "note": "One exact protected consent UI journey passed; not full eight-shard admission."
+}

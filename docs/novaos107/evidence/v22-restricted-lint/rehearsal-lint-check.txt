@@ -1,0 +1,13 @@
+Restricted Test Edition component: NotificationPermission (CompanionOutsideService.kt)
+Restricted Test Edition component: NotificationPermission (GuardianNotificationListener.kt)
+Restricted Test Edition component: NotificationPermission (GuardianSafeNotifications.kt)
+Restricted Test Edition component: NotificationPermission (GuardianSafeNotifications.kt)
+Restricted Test Edition component: NotificationPermission (GuardianSafeNotifications.kt)
+Restricted Test Edition component: NotificationPermission (NativeSmsQuickReplyService.kt)
+Restricted Test Edition component: NotificationPermission (NovaReminderReceiver.kt)
+Restricted Test Edition component: NotificationPermission (NovaReminderReceiver.kt)
+Restricted Test Edition component: ForegroundServiceType (CompanionOutsideService.kt)
+Restricted Test Edition component: ForegroundServiceType (HiddenTorIsolationService.kt)
+Restricted Test Edition component: ForegroundServiceType (SanctuaryGuardianService.kt)
+Restricted Test Edition component: ProtectedPermissions (AndroidManifest.xml)
+Test Edition lint contains only the reviewed isolation findings.

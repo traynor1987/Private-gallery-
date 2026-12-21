@@ -1,0 +1,20 @@
+{
+  "artifact": 17487170837,
+  "zip_sha256": "0190261530c8e53614996438f97e385de87d36411590a5121f46cfdc7a764b00",
+  "members": {
+    "provenance.txt": "4e192586fe4fcbdd2266c290d80acfcbce5e8c0d873bf799654e12cd94202389",
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+    "rehearsal-package.json": "98292313dda33efcc4beaee9fe29755cadd579ce0ee86a2fbc389cb7143d2fd3",
+    "rehearsal-unsigned.txt": "6c159094f8d923da9ce2558eb702ada3e07fcdaa8c6f4d622d35a718eff1e0a5",
+    "rehearsal-effective-manifest.xml": "e65fc89aa8cc348b1387e4107874b3c393feeec30de88e549edf496be312f45e",
+    "rehearsal-manifest-check.txt": "9af7c0b1849fa35d9a3fcf7730a73f73fbc2ed4e5b0886f35789da8a9b7cd8da",
+    "rehearsal-lint-check.txt": "26bce1c65ec7c011802a5e5ef4743a6a5c09c5927dbba115aa7e341151023fe2",
+    "lint-scope.txt": "2fdf4063cca6af57288449484a7f13a682ce1f2a622b325ae9c6774a4988e90c"
+  },
+  "scope": "v22-restricted-lint-ONLY_NOT_CERTIFICATION",
+  "run": 50911489228,
+  "conclusion": "failure",
+  "note": "Pinned patched Java, unsigned restricted APK and strict lint passed; release manifest failed raw AAR authentication. No admission or APK retention claim."
+}
