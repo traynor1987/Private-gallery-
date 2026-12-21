@@ -40,7 +40,7 @@ class PrimaryMemoryLocalStoreTest {
         }
     }
 
-    @Test fun primary_only_explicit_storage_reopens_and_rejects_stale_writes() = Fixture().use { f ->
+    @Test fun primary_only_explicit_storage_reopens_and_rejects_stale_writes(): Unit = Fixture().use { f ->
         val store = PrimaryMemoryLocalStore(f.space)
         val a = f.authority()
         val marker = "SYNTHETIC-memory-marker-choice"
@@ -100,6 +100,7 @@ class PrimaryMemoryLocalStoreTest {
                 assertThrows(IllegalArgumentException::class.java) { PrimaryMemoryLocalStore(hidden) }
             }
         }
+        Unit
     }
 
     @Test fun malformed_encrypted_snapshot_is_not_reinitialized_or_overwritten() = Fixture().use { f ->
