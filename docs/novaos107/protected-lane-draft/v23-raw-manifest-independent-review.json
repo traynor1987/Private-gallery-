@@ -1,0 +1,17 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_RAW_MANIFEST_ONLY",
+  "product": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+  "tree": "26d23deb7f6bae282ef942ae458c528e7f7ebfdd",
+  "candidate": "6c79863dc3030acebaa8dfea7eef59c6aedfd91a",
+  "qualification": "000e8ca3c3b00bb40856491759219ba0b2953029",
+  "wrapper": "43c668ef85f6da328a8a3ec96183140076b4b161",
+  "run": 50925198627,
+  "job": 157203502523,
+  "artifact": 17489589289,
+  "artifact_sha256": "ea54910e53fd1442dd2e619ed6b62b1102e810ee81b7f4432763667d6202c0eb",
+  "manifest_sha256": "5ebf9e8d2ceea24c8d5bd6bf6b2722ce8ad0113c630b30f64b36a5889728bfa3",
+  "ordered_receipt_sha256": "370736982f1741536196f37fd9945e1d3c1ad7eb7c377383db34a198dd9104d7",
+  "merge_receipt_sha256": "de46b207384b01723c2687ddb7f3ac00e05679b558436bf3dc884c4f8c08c24e",
+  "source_declarations": 74,
+  "review": "Independent read-only review confirmed all source declarations, private components, disabled SMS-role components, backup disabled, exact producer/manifest identity, no critical or important manifest boundary findings. Raw manifest approved only; decoded manifest independent review still required. No signing or publication."
+}
