@@ -1,0 +1,75 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decision
+import uk.co.traynor.privategallery.ui.BrowserViewportRule
+
+class LauncherUnreadBadge107UiTest {
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rules = RuleChain.outerRule(BrowserViewportRule {
+        if (it.startsWith("inner")) 820 to 920 else 375 to 850
+    }).around(compose)
+    private val messages = LauncherBuiltIn.WHATS_UP.app("example.nova")
+    private val other = LauncherApp("example.other/.Main", "example.other", "Other")
+    private val apps = listOf(messages, other).associateBy(LauncherApp::component)
+
+    @Test fun coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch() = verifyTileAndDock()
+
+    @Test fun innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch() = verifyTileAndDock()
+
+    private fun verifyTileAndDock() {
+        val counts = mutableStateOf(mapOf(messages.component to 12))
+        val decisions = mutableStateOf(emptyMap<String, Decision>())
+        val folder = LauncherItem.Folder("Inbox", listOf(messages.component, other.component))
+        val smart = LauncherItem.SmartFolder(LauncherCategory.RECENTLY_USED)
+        var opened: LauncherItem? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalLauncherUnreadCounts provides counts.value) {
+                Column {
+                    Box(Modifier.width(96.dp)) {
+                        LauncherTile(folder, LauncherAppearance(), apps, decisions.value, { opened = folder })
+                    }
+                    Box(Modifier.width(96.dp)) {
+                        LauncherTile(smart, LauncherAppearance(), apps, decisions.value, { opened = smart },
+                            smartMembers = { listOf(messages, messages, other) })
+                    }
+                    val gestures = remember { LauncherIconGestures(false) { null } }
+                    LauncherSharedDock(listOf(LauncherItem.App(messages.component), LauncherItem.App(other.component)),
+                        LauncherAppearance(), LauncherDockOptions(), apps, decisions.value, compact = false, gestures = gestures,
+                        open = { opened = it }, visible = { true }, smartMembers = { emptyList() }, active = true)
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Inbox, 12 unread carrier messages").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(folder, opened) }
+        compose.onNodeWithContentDescription("${smart.name}, 12 unread carrier messages").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-shared-dock").assertIsDisplayed()
+        compose.onNodeWithContentDescription("What’s Up, 12 unread carrier messages").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(LauncherItem.App(messages.component), opened) }
+        compose.onNodeWithContentDescription("Other").assertIsDisplayed()
+        compose.runOnIdle { decisions.value = mapOf(messages.component to Decision.UNAPPROVED, messages.packageName to Decision.UNAPPROVED) }
+        compose.onNodeWithContentDescription("Inbox, 12 unread carrier messages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("${smart.name}, 12 unread carrier messages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("What’s Up, 12 unread carrier messages").assertDoesNotExist()
+        compose.runOnIdle { decisions.value = emptyMap(); counts.value = emptyMap() }
+        compose.onNodeWithContentDescription("Inbox").assertIsDisplayed()
+        compose.onNodeWithContentDescription("What’s Up").assertIsDisplayed()
+    }
+}

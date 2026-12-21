@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -627,7 +628,10 @@ private fun LauncherRuntime(
             }
         }
 
-        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications) {
+        val unreadCounts = rememberLauncherUnreadCounts(surface == LauncherSurface.HOME && !launcherProtected &&
+            sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
+            !intelligenceSelected && !librarySelected && !lensArmed && folder == null && homeFolder == null)
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
@@ -1471,6 +1475,14 @@ internal fun LauncherHome(
                             Spacer(Modifier.width(6.dp))
                             Text("Apps")
                         }
+                        val notificationAction = LocalNotificationSwipe.current
+                        if (notificationAction != null && !atLibrary && !atGuardian && !normalControlsPaused &&
+                            gestures.drag == null && gestures.menu == null) {
+                            IconButton(onClick = notificationAction,
+                                modifier = Modifier.align(Alignment.CenterStart).testTag("launcher-open-notifications")) {
+                                Icon(Icons.Default.Notifications, "Open Notifications", tint = Color.White)
+                            }
+                        }
                         if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
                             pager.currentPage in firstHome until libraryIndex) {
                             NovaLensHoldControl(exiting = false, allowed = lensHoldAllowed, onToggle = onLensHold,
@@ -1763,6 +1775,15 @@ internal fun LauncherTile(
         is LauncherItem.SmartFolder -> item.name
         LauncherItem.Workspace -> "Open NovaOS"
     }
+    val unreadCounts = LocalLauncherUnreadCounts.current
+    val unreadMembers = when (item) {
+        is LauncherItem.App -> listOfNotNull(app)
+        is LauncherItem.Folder -> if (unreadCounts.isEmpty()) emptyList() else folderMembers(item)
+        is LauncherItem.SmartFolder -> if (unreadCounts.isEmpty()) emptyList() else smartMembers(item)
+        LauncherItem.Workspace -> emptyList()
+    }
+    val unread = if (blocked || unreadCounts.isEmpty()) 0 else LauncherUnreadBadgePolicy.forMembers(
+        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false }.map(LauncherApp::component), unreadCounts)
     val haptics = LocalHapticFeedback.current
     val registration = remember(origin) { Any() }
     val bounds = if (interactive && gestures != null) {
@@ -1774,7 +1795,7 @@ internal fun LauncherTile(
             .then(if (app != null) Modifier.testTag("launcher-app-${app.component}") else Modifier)
             .semantics {
                 val described = app?.profileLabel?.let { "$label, $it" } ?: label
-                contentDescription = if (blocked) "$described, blocked by Sanctuary" else described
+                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread carrier messages" else described
                 if (interactive && gestures != null) {
                     onLongClick(label = "Options for $label") { gestures.showMenu(registration); true }
                 }
@@ -1813,46 +1834,56 @@ internal fun LauncherTile(
                 appearance.christmasPalette != LauncherChristmasPalette.OFF
             val background = folderVisual?.background ?: if (frostedFolder) ChristmasFrost else
                 launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
-            Box(
-                Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)
-                    .then(folderVisual?.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
-                    .then(folderPrefs?.let {
-                        Modifier.testTag("launcher-folder-tile-${it.tileShape.name}-${it.tileFinish.name}")
-                    } ?: Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (item) {
-                    is LauncherItem.App -> LauncherAppIcon(
-                        checkNotNull(app),
-                        Modifier.size(if (nativeArtwork) size else size * .69f)
-                            .testTag("launcher-app-artwork-${item.component}"),
-                    )
-                    is LauncherItem.Folder -> {
-                        val members = folderMembers(item)
-                        val previewDensity = appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO
-                        val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
-                            appearance.studio.look == LauncherLook.FLOATING || previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
-                        if (members.isEmpty() || !showMembers) {
-                            Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = folderVisual?.foreground ?: Color.White)
-                        } else {
-                            val previewSize = LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .88f).dp
-                            LauncherFolderPreview(members, Modifier.size(previewSize), decisions,
-                                appearance = appearance, density = previewDensity)
+            Box(Modifier.size(size)) {
+                Box(
+                    Modifier.fillMaxSize().then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)
+                        .then(folderVisual?.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+                        .then(folderPrefs?.let {
+                            Modifier.testTag("launcher-folder-tile-${it.tileShape.name}-${it.tileFinish.name}")
+                        } ?: Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (item) {
+                        is LauncherItem.App -> LauncherAppIcon(
+                            checkNotNull(app),
+                            Modifier.size(if (nativeArtwork) size else size * .69f)
+                                .testTag("launcher-app-artwork-${item.component}"),
+                        )
+                        is LauncherItem.Folder -> {
+                            val members = folderMembers(item)
+                            val previewDensity = appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO
+                            val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
+                                appearance.studio.look == LauncherLook.FLOATING || previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
+                            if (members.isEmpty() || !showMembers) {
+                                Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = folderVisual?.foreground ?: Color.White)
+                            } else {
+                                val previewSize = LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .88f).dp
+                                LauncherFolderPreview(members, Modifier.size(previewSize), decisions,
+                                    appearance = appearance, density = previewDensity)
+                            }
                         }
+                        is LauncherItem.SmartFolder -> LauncherFolderPreview(
+                            smartMembers(item), Modifier.size(LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .8f).dp),
+                            decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
+                            emptyTint = (folderVisual?.foreground ?: Color.White).copy(alpha = .82f),
+                        )
+                        LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
                     }
-                    is LauncherItem.SmartFolder -> LauncherFolderPreview(
-                        smartMembers(item), Modifier.size(LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .8f).dp),
-                        decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
-                        emptyTint = (folderVisual?.foreground ?: Color.White).copy(alpha = .82f),
-                    )
-                    LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
+                    if (blocked) {
+                        Box(Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = .4f)))
+                        Surface(
+                            Modifier.align(Alignment.BottomStart).padding(2.dp), shape = CircleShape,
+                            color = Color(0xFF273550), contentColor = Color.White,
+                        ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
+                    }
                 }
-                if (blocked) {
-                    Box(Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = .4f)))
-                    Surface(
-                        Modifier.align(Alignment.BottomStart).padding(2.dp), shape = CircleShape,
-                        color = Color(0xFF273550), contentColor = Color.White,
-                    ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
+                if (unread > 0) {
+                    Surface(Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread")
+                        .clearAndSetSemantics { }, shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF8D192A), contentColor = Color.White) {
+                        Text(if (unread > 99) "99+" else unread.toString(), Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
             }
         }
