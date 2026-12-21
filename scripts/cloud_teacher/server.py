@@ -402,7 +402,7 @@ def configure(server, *, staging):
     server.memory_limiter = None
     # Separate explicit deployment authorization, never implied by funding or
     # provider credentials. Staging and ordinary existing deployments stay off.
-    if not staging and os.environ.get("NOVA_CLOUD_MEMORY_SYNC_APPROVED") == "true":
+    if not staging and server.model != "staging" and os.environ.get("NOVA_CLOUD_MEMORY_SYNC_APPROVED") == "true":
         server.memory_store = MemorySyncStore(Path(os.environ["NOVA_CLOUD_MEMORY_SYNC_DB"]))
         server.memory_limiter = RequestLimiter(limit=12, window=60)
 

@@ -103,7 +103,13 @@ public class PhotoIndexDurableStoreTest {
             catalogue.put(BINDING,image(),0.25);
             var stale=new PhotoIndexRecordCipher.Binding(PhotoIndexRecordCipher.Space.PRIMARY,"fixture",
                 "b".repeat(64)+":8",PIN,PIN,PIN,1);
-            deny(()->catalogue.lookup(stale));
+            // Authenticated durable catalogue may report an exact changed
+            // binding as a miss; old embeddings must never be delivered.
+            assertNull(catalogue.lookup(stale));
+            catalogue.put(stale,image(),0.75);
+            assertNull(catalogue.lookup(BINDING));
+            try(var fresh=catalogue.lookup(stale)){assertNotNull(fresh);assertEquals(0.75,fresh.sensitiveScore(),0);}
+            catalogue.put(BINDING,image(),0.25);
             try(var lent=catalogue.lookup(BINDING)){
                 assertTrue(catalogue.remove("fixture",1));
                 deny(lent::sensitiveScore);

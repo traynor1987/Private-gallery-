@@ -28,6 +28,10 @@ class CompanionReminderSource107Test {
             assertNull(suggest(allowed = false))
             assertNull(suggest(body = "Can you collect my parcel?"))
             assertEquals("collect my parcel tomorrow", suggest()?.excerpt())
+            // A locally visible fixture is not sufficient authority for automatic analysis.
+            assertNull(store.companionReminderSuggestion(row.id, message, thread, 7, now, automatic = true) { true })
+            assertFalse(store.automaticCompanionReminderSourceCurrent(row.id, thread, 7, now) { true })
+            assertFalse(store.automaticCompanionReminderSourceCurrent(row.id, thread, 7, now) { false })
             store.setWhatsUpConversationConcealed(thread, setOf(row.id), true)
             assertNull(suggest())
             store.setWhatsUpConversationConcealed(thread, setOf(row.id), false)

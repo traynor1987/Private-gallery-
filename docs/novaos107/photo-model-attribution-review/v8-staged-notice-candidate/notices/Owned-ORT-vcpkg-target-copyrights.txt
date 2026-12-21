@@ -1,5 +1,5 @@
-NovaOS owned ONNX Runtime - candidate exact target-port copyright supplement
-V5 dual-ABI artifact evidence; V6 repeat source diagnostics. Review only.
+NovaOS-owned ONNX Runtime - exact target-port copyright supplement
+Build 107 qualification runtime, V5 dual-ABI artifact evidence and V6 repeat source diagnostics.
 Each section is verbatim installed target port copyright bytes; duplicate texts
 are mapped to all matching components. Installed does not mean linked/shipped.
 Pthreadpool historical adjacent text, specific Eigen COPYING files, ORT omnibus,

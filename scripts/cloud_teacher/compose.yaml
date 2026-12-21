@@ -11,12 +11,14 @@ services:
     environment:
       NOVA_CLOUD_BIND: 0.0.0.0
       NOVA_CLOUD_BUDGET_DB: /state/budget.db
+      NOVA_CLOUD_MEMORY_SYNC_DB: /memory-state/primary-memory.db
       NOVA_CLOUD_TEACHER_TOKEN_FILE: /run/secrets/owner-token
       OPENAI_API_KEY_FILE: /run/secrets/openai-key
     ports:
       - "127.0.0.1:${NOVA_HOST_PORT:-8787}:8787"
     volumes:
       - state:/state
+      - memory-state:/memory-state
       - type: bind
         source: ${NOVA_CONFIG_DIR:-/etc/nova-cloud-teacher}/secrets
         target: /run/secrets
@@ -37,3 +39,4 @@ services:
       driver: "none"
 volumes:
   state:
+  memory-state:

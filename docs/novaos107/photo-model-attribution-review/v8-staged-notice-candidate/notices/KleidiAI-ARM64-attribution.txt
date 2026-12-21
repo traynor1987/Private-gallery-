@@ -1,9 +1,9 @@
-NovaOS ONNX Runtime built candidate — ARM64 KleidiAI attribution
-STAGED CANDIDATE — review pending; does not establish complete native attribution or approval.
+NovaOS-owned ONNX Runtime — ARM64 KleidiAI attribution
+Exact Build 107 qualification runtime attribution; preserve the accompanying source and license notices.
 
 KleidiAI v1.4.0
 Copyright Arm Limited and/or its affiliates, 2024–2025 (as observed in the ten extracted source files; copyright years vary by file).
 Licensed under the Apache License, Version 2.0; see KleidiAI-v1.4.0-Apache-2.0.txt.
 Pinned upstream source: https://github.com/ARM-software/kleidiai/tree/a2ad941a8e6fd362878071144bbe229e59e306d8 .
 Ten ARM64 extracted objects map to those immutable source files. This attribution is additional to the original per-file/source notices and ONNXRuntime-ThirdPartyNotices.txt; the BSD template is not included as actual attribution.
-NovaOS changes: rebuilt ORT into a deterministic two-ABI Android AAR; no change to KleidiAI source itself is asserted. Independent check of final source changes, relevant copied headers and generated material still required. Build-only tools or SDK inventory components are not asserted to be shipped.
+NovaOS changes: rebuilt ORT into a deterministic two-ABI Android AAR; no change to KleidiAI source itself is asserted. This attribution covers the exact linked ARM64 evidence and pinned upstream sources; it is not a claim that every historical generated object or copied header was independently inspected. Build-only tools or SDK inventory components are not asserted to be shipped.

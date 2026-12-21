@@ -31,7 +31,7 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
     private final TinyClipAsciiTokenizer tokenizer;
     private final FloatBuffer semanticBuffer=floats(3*224*224), sensitiveBuffer=floats(3*384*384);
     private final LongBuffer tokenBuffer=longs(2*77), maskBuffer=longs(2*77);
-    private boolean closed;
+    private boolean closed,indexParityChecked;
 
     private AndroidPhotoOnnxEngine(OrtEnvironment env, OrtSession semantic,
                                    OrtSession sensitive,OrtSession.SessionOptions options,TinyClipAsciiTokenizer tokenizer){
@@ -133,6 +133,38 @@ final class AndroidPhotoOnnxEngine implements PhotoInferenceSession.Engine {
             wipe(semanticBuffer);wipe(tokenBuffer);wipe(maskBuffer);
             wipeRows(image);wipeRows(text);
         }
+    }
+    /** Candidate-only text reuse: exact pinned graph has no cross-modal input
+     * dependencies on Linux CPU. Before any indexed use, require matching
+     * native Android results across distinct synthetic inputs in this engine.
+     * One neutral tensor still enters the combined graph for each new query;
+     * no owner image is decoded or recomputed for a cached record. */
+    @Override public synchronized float[] indexTextEmbedding(String query){
+        requireOpen();
+        if(!indexParityChecked){
+            float[] neutral=new float[3*224*224],other=new float[3*224*224];
+            Arrays.fill(other,0.5f);
+            PhotoInferenceSession.Embeddings a=null,b=null,c=null;
+            try{
+                a=semantic(neutral,"a photo of a blue square");
+                b=semantic(other,"a photo of a blue square");
+                c=semantic(neutral,"a photo of a red circle");
+                if(!Arrays.equals(a.text(),b.text())||!Arrays.equals(a.image(),c.image())||
+                   Arrays.equals(a.image(),b.image())||Arrays.equals(a.text(),c.text()))
+                    throw new SecurityException("Indexed model parity unavailable");
+                indexParityChecked=true;
+            }finally{wipe(neutral);wipe(other);wipeEmbeddings(a);wipeEmbeddings(b);wipeEmbeddings(c);}
+        }
+        float[] neutral=new float[3*224*224];
+        PhotoInferenceSession.Embeddings result=null;
+        try{
+            result=semantic(neutral,query);
+            return result.text().clone();
+        }finally{wipe(neutral);wipeEmbeddings(result);}
+    }
+    private static void wipe(float[] data){if(data!=null)Arrays.fill(data,0f);}
+    private static void wipeEmbeddings(PhotoInferenceSession.Embeddings result){
+        if(result!=null){wipe(result.image());wipe(result.text());}
     }
     private static float[][] rows(OrtSession.Result result,String name,int count,int width)throws OrtException{
         Object value=result.get(name).orElseThrow().getValue();

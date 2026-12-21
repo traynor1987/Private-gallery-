@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.HiddenSession
 import uk.co.traynor.privategallery.core.hidden.PrimaryCopyAccess
@@ -161,5 +162,84 @@ class PhotoVaultScanSourceTest {
             }
             assertEquals(item.id,primary.items().single().id)
         }finally{key.fill(0)}
+    }
+    @Test fun exactModelIndexedHiddenReviewRejectsTamperedOriginalOnReuse()=fixture{context,_,hidden,auth,bytes->
+        val repository=HiddenRepository(context,hidden)
+        val item=bytes.inputStream().use{repository.importMedia("synthetic.png","image/png",it)}
+        val authority={hidden.isAuthorityCurrent(auth)}
+        val keys=AndroidPhotoIndexDurableKeys(PhotoIndexRecordCipher.Space.HIDDEN,"fixture-"+UUID.randomUUID(),java.util.function.BooleanSupplier{authority()})
+        val payload=File(context.noBackupFilesDir,"hidden-media-v1/media-${item.id}.enc")
+        val originalCiphertext=payload.readBytes()
+        fun review(enroll:Boolean,query:String,expectRecord:Boolean):PhotoReviewPolicy.Match? {
+            EvidenceAccess.hidden(context,hidden,authority).use{access->
+                val consent=PhotoIndexConsent.confirmedIndexing(PhotoIndexRecordCipher.Space.HIDDEN,1,
+                    PhotoModelAssets.SEMANTIC_SHA,PhotoModelAssets.SENSITIVE_SHA,PhotoModelAssets.TOKENIZER_SHA,java.util.function.BooleanSupplier{authority()})
+                PhotoProtectedIndex(access,consent,PhotoIndexDurableWitness(keys,enroll)).use{index->
+                    val row=index.source.snapshot().rows.single()
+                    PhotoVaultReviewSession.open(context,authority,{false},{true},query).use{session->
+                        val result=runCatching{session.scanIndexed(index,row)}
+                        if(expectRecord){
+                            assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,result.getOrThrow())
+                            return session.results().single()
+                        }
+                        assertTrue(result.isFailure||result.getOrNull()!=PhotoVaultReviewSession.ScanResult.RECORDED)
+                        assertTrue(session.results().isEmpty())
+                    }
+                }
+            }
+            return null
+        }
+        try{
+            val first=checkNotNull(review(true,"a photo of a blue square",true))
+            assertEquals(item.id,first.item().id())
+            val reused=checkNotNull(review(false,"a photo of a blue square",true))
+            assertEquals(first.sensitiveScore(),reused.sensitiveScore(),0.0)
+            assertEquals(first.semanticScore(),reused.semanticScore(),0.0)
+            assertArrayEquals(originalCiphertext,payload.readBytes())
+            val changed=originalCiphertext.clone()
+            try{changed[changed.lastIndex]=(changed.last().toInt() xor 1).toByte();payload.writeBytes(changed)}
+            finally{changed.fill(0)}
+            assertNull(review(false,"a photo of a blue square",false))
+            payload.writeBytes(originalCiphertext)
+            repository.verify(item.id)
+        }finally{
+            payload.writeBytes(originalCiphertext);originalCiphertext.fill(0)
+            keys.markers().forEach{keys.delete(it)}
+        }
+    }
+    @Test fun exactModelIndexedScopeRetirementInvalidatesRetainedReview()=fixture{context,_,hidden,auth,bytes->
+        val repository=HiddenRepository(context,hidden)
+        bytes.inputStream().use{repository.importMedia("synthetic.png","image/png",it)}
+        val authority={hidden.isAuthorityCurrent(auth)}
+        val keys=AndroidPhotoIndexDurableKeys(PhotoIndexRecordCipher.Space.HIDDEN,"retire-"+UUID.randomUUID(),java.util.function.BooleanSupplier{authority()})
+        try{
+            // Separate in-memory review consent stays true in both cases.
+            for(finish in listOf(false,true)){
+                EvidenceAccess.hidden(context,hidden,authority).use{access->
+                    val consent=PhotoIndexConsent.confirmedIndexing(PhotoIndexRecordCipher.Space.HIDDEN,1,
+                        PhotoModelAssets.SEMANTIC_SHA,PhotoModelAssets.SENSITIVE_SHA,PhotoModelAssets.TOKENIZER_SHA,java.util.function.BooleanSupplier{authority()})
+                    PhotoProtectedIndex(access,consent,PhotoIndexDurableWitness(keys,!finish)).use{index->
+                        val row=index.source.snapshot().rows.single()
+                        PhotoVaultReviewSession.open(context,authority,{false},{true},"a photo of a blue square").use{session->
+                            assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,session.scanIndexed(index,row))
+                            assertEquals(row.item,session.results().single().item())
+                            if(finish){
+                                session.finishScan()
+                                val other=PhotoVaultScanSource.hidden(repository,authority)
+                                assertTrue(runCatching{session.protectedPreview(other,row)}.isFailure)
+                                val valid=session.protectedPreview(index.source,row)
+                                try{assertEquals(Color.BLUE,valid.getPixel(30,30))}
+                                finally{valid.eraseColor(Color.BLACK);valid.recycle()}
+                            }
+                            consent.close()
+                            assertTrue(authority());assertTrue(access.current())
+                            assertTrue(runCatching{session.results()}.isFailure)
+                            assertTrue(runCatching{session.finishScan()}.isFailure)
+                            assertTrue(runCatching{session.protectedPreview(index.source,row)}.isFailure)
+                        }
+                    }
+                }
+            }
+        }finally{keys.markers().forEach{keys.delete(it)}}
     }
 }

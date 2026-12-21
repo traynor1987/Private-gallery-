@@ -6,14 +6,15 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 import uk.co.traynor.privategallery.core.vault.VaultItemState
 
-/** Uncalled bridge to actual captured Space authority.
- * The future host must explicitly enable indexing, pin models and a trusted generation.
- * No repository reads until explicitly requested through lookup or put. */
+/** Candidate-only indexed review scope tied to the actual captured Space.
+ * Production callsites remain disabled until real Android independent-witness
+ * qualification, trusted enrollment/generation and owner opt-in are admitted. */
 internal class PhotoProtectedIndex(
     private val access: EvidenceAccess,
     // Construct only after explicit owner confirmation. Durable trusted state
     // is still required before a product callsite can activate this bridge.
     private val consent: PhotoIndexConsent,
+    durable:PhotoIndexDurableWitness,
 ) : AutoCloseable {
     private val space=when(access.owner) {
         EvidenceCatalog.Owner.PRIMARY -> PhotoIndexRecordCipher.Space.PRIMARY
@@ -51,12 +52,22 @@ internal class PhotoProtectedIndex(
                 override fun close()=lease.close()
             }
         }
-    })
+    },durable)
+    /** No alternate source can be supplied to an indexed review: same access
+     * root, owner, lease and consent drive source verification and catalogue. */
+    val source=PhotoVaultScanSource.indexed(access){current()}
+    fun binding(row:PhotoVaultScanSource.Row):PhotoIndexRecordCipher.Binding {
+        check(current()&&row.item.source()==source.kind)
+        return consent.bindingFor(row.item.id(),row.item.revision())
+    }
     init {
         val registration=access.onRetire {close()}
         retirement.set(registration)
         if(!consent.current())close()
     }
+    /** Callback is only a retirement signal, never an authority or resource
+     * disposal callback under the originating commit monitor. */
+    fun onRetire(action:()->Unit):AutoCloseable=consent.onRetire{action()}
     fun lookup(binding:PhotoIndexRecordCipher.Binding):PhotoIndexRecordCipher.Record? = store.lookup(binding)
     fun put(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.put(binding,image,sensitive)
     fun remove(itemId:String,generation:Long):Boolean {

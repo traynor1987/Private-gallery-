@@ -21,4 +21,21 @@ public final class AndroidPhotoModelDiagnosticTest {
             assertTrue(Double.isFinite(PhotoModelMath.cosine(result.image(),result.text())));
         }
     }
+    @Test public void exactAndroidCandidateUsesIndependentEphemeralTextEmbedding(){
+        var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try(var engine=AndroidPhotoOnnxEngine.open(context.getAssets())){
+            float[] image=new float[3*224*224];java.util.Arrays.fill(image,0.75f);
+            String query="a synthetic striped shape";
+            var direct=engine.semantic(image,query);
+            float[] indexedText=engine.indexTextEmbedding(query);
+            try{
+                assertArrayEquals(direct.text(),indexedText,0f);
+                assertEquals(PhotoModelMath.cosine(direct.image(),direct.text()),
+                    PhotoModelMath.cosine(direct.image(),indexedText),0.0);
+            }finally{
+                java.util.Arrays.fill(image,0f);java.util.Arrays.fill(indexedText,0f);
+                java.util.Arrays.fill(direct.image(),0f);java.util.Arrays.fill(direct.text(),0f);
+            }
+        }
+    }
 }

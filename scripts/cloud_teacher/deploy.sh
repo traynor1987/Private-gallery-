@@ -2,14 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 tag=$(git rev-parse HEAD)
-[[ -z "$(git status --porcelain -- Dockerfile compose.yaml server.py budget.py protocol.py)" ]]
+[[ -z "$(git status --porcelain -- Dockerfile compose.yaml server.py budget.py protocol.py memory_sync.py nginx-brain.conf deploy.sh)" ]]
 export NOVA_IMAGE_TAG="$tag"
 config=${NOVA_CONFIG_DIR:-/etc/nova-cloud-teacher}
-# Staging on the current host is loopback-only and must not enable API spending.
-if grep -Eq '^[[:space:]]*(export[[:space:]]+)?NOVA_CLOUD_CREDIT_CYCLE[[:space:]]*=' "$config/settings.env"; then
+# Unsupported hosts remain loopback-only. Neither funding nor memory approval
+# can bypass the supported-host gate; conservative assignment detection (even
+# false/quoted values) avoids interpreting settings.env as executable shell.
+if grep -Eq '^[[:space:]]*(export[[:space:]]+)?NOVA_CLOUD_(CREDIT_CYCLE|MEMORY_SYNC_APPROVED)[[:space:]]*=' "$config/settings.env"; then
     . /etc/os-release
     [[ "${ID:-}:${VERSION_ID:-}" == ubuntu:24.04 || "${ID:-}:${VERSION_ID:-}" == ubuntu:26.04 ]] || {
-        echo 'Migrate to supported Ubuntu LTS before enabling cloud analysis.' >&2
+        echo 'Migrate to supported Ubuntu LTS before cloud analysis or memory deployment.' >&2
         exit 1
     }
 fi
