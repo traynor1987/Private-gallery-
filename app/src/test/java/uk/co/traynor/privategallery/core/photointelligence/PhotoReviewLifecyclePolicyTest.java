@@ -61,6 +61,23 @@ public final class PhotoReviewLifecyclePolicyTest {
     idleAuth.set(true);
     check(idle.retireIfRevoked(idleClear::incrementAndGet)&&idleClear.get()==1);
     check(!idle.publish(()->idleClear.set(9))&&idleClear.get()==1);
+    // One exact staged Device attempt only. Copy/revision checks can continue
+    // while live, but a second selection or stage is refused before dispatch.
+    AtomicBoolean transferAuth=new AtomicBoolean(true);
+    AtomicInteger terminalClear=new AtomicInteger();
+    var transfer=new PhotoReviewLifecyclePolicy(transferAuth::get);
+    check(!transfer.sealTransfer());
+    transfer.scanEnded();
+    check(transfer.canStage(Set.of(item),Set.of(item),PhotoReviewPolicy.Destination.HIDDEN,false));
+    check(transfer.sealTransfer()&&transfer.active());
+    check(!transfer.canSelect()&&!transfer.sealTransfer());
+    check(!transfer.canStage(Set.of(item),Set.of(item),PhotoReviewPolicy.Destination.HIDDEN,false));
+    check(transfer.publish(()->terminalClear.set(1))&&terminalClear.get()==1);
+    transferAuth.set(false);
+    check(transfer.retireIfRevoked(()->terminalClear.set(0))&&terminalClear.get()==0);
+    transferAuth.set(true);
+    check(!transfer.active()&&!transfer.canSelect()&&!transfer.sealTransfer());
+    check(!transfer.publish(()->terminalClear.set(2))&&terminalClear.get()==0);
     System.out.println(passed+" assertions passed");
   }
 }

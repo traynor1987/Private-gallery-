@@ -57,6 +57,7 @@ internal fun PhotoDeviceReviewHost(
     var busy by remember{mutableStateOf(false)}
     var previewRequest by remember{mutableStateOf(0L)}
     var status by remember{mutableStateOf("")}
+    var finished by remember{mutableStateOf<String?>(null)}
     fun clearPreview(){
         previewRequest++
         val old=preview;preview=null
@@ -65,7 +66,15 @@ internal fun PhotoDeviceReviewHost(
     fun close(){
         if(!closeStarted.compareAndSet(false,true))return
         consent.set(false);controller?.close();controller=null
-        query="";status="";busy=false;clearPreview();onClose()
+        query="";status="";finished=null;busy=false;clearPreview();onClose()
+    }
+    // A completed attempt retires the exact scan and all its private review
+    // data. A denied deletion or copy-only outcome never revives the old rows;
+    // another attempt must start from a newly consented review.
+    fun finish(active:PhotoDeviceReviewController,message:String){
+        if(closeStarted.get()||!authorityCurrent()||!consent.get()||controller!==active)return
+        consent.set(false);active.close();controller=null
+        query="";status="";busy=false;clearPreview();finished=message
     }
     DisposableEffect(lifecycle){
         val protection=owner?.beginProtectedPage()
@@ -75,12 +84,20 @@ internal fun PhotoDeviceReviewHost(
         lifecycle.addObserver(observer)
         onDispose{
             lifecycle.removeObserver(observer)
-            closeStarted.set(true);consent.set(false);controller?.close();query="";clearPreview()
+            closeStarted.set(true);consent.set(false);controller?.close();controller=null;query="";status="";finished=null;clearPreview()
             if(protection!=null)owner?.endProtectedPage(protection)
         }
     }
     PhotoReviewHostAuthorityEffect(Unit,authorityCurrent,{close()})
     if(closeStarted.get()||!authorityCurrent())return
+    finished?.let{result->
+        PhotoProtectedDialog(onClose={close()}){
+            Text(result)
+            Text("Start a new review to scan current photos again.")
+            TextButton(onClick={close()}){Text("Close")}
+        }
+        return
+    }
     val active=controller
     if(active==null){
         PhotoProtectedDialog(onClose={close()}){
@@ -147,9 +164,9 @@ internal fun PhotoDeviceReviewHost(
                                 check(rows.size==stage.items.size && authorityCurrent()&&consent.get())
                                 onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},
                                     {done,total->if(authorityCurrent()&&consent.get()&&controller===active)status="Processing $done of $total"},
-                                    {message->if(authorityCurrent()&&consent.get()&&controller===active){busy=false;status=message}})
+                                    {message->finish(active,message)})
                             }catch(cancelled:CancellationException){throw cancelled}
-                            catch(_:Exception){if(authorityCurrent()&&consent.get()&&controller===active){busy=false;status="Selection changed or unavailable. Originals retained."}}
+                            catch(_:Exception){finish(active,"Review expired or transfer interrupted. Verified copies and remaining originals retained. Review again.")}
                         }
                     }
                 },

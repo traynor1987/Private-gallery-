@@ -25,6 +25,19 @@ public final class CompanionReminderPolicyTest {
         }
     }
 
+    @org.junit.Test public void staleAndContradictoryDeliveryNeverEnableSnooze() { verifyDelivery(); }
+    public static void verifyDelivery() {
+        for (boolean matches : new boolean[] {false, true})
+            for (boolean outstanding : new boolean[] {false, true})
+                for (boolean snoozed : new boolean[] {false, true}) {
+                    CompanionReminderPolicy.DeliveryState expected = !matches || (outstanding && snoozed)
+                        ? CompanionReminderPolicy.DeliveryState.UNAVAILABLE : outstanding
+                        ? CompanionReminderPolicy.DeliveryState.DUE : snoozed
+                        ? CompanionReminderPolicy.DeliveryState.SNOOZED : CompanionReminderPolicy.DeliveryState.SCHEDULED;
+                    require(CompanionReminderPolicy.deliveryState(matches, outstanding, snoozed) == expected);
+                }
+    }
+
     public static void verify() {
         require(CompanionReminderPolicy.mayOpenDraft(true,true,true,true,false,false));
         for (int missing = 0; missing < 4; missing++)
@@ -74,5 +87,5 @@ public final class CompanionReminderPolicyTest {
         require(CompanionReminderPolicy.quickDraft("Remind me to buy bread",zone,null).isEmpty());
     }
     private static void require(boolean condition) { if (!condition) throw new AssertionError("Reminder owner gate failed"); }
-    public static void main(String[] args) { verify(); verifyNotifications(); verifyQuickDraft(); System.out.println("Reminder gate, notification and quick-draft assertions passed"); }
+    public static void main(String[] args) { verify(); verifyNotifications(); verifyQuickDraft(); verifyDelivery(); System.out.println("Reminder gate, notification, delivery and quick-draft assertions passed"); }
 }

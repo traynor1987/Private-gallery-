@@ -1,0 +1,5 @@
+# D04 exact local source review journey
+
+On V9 the local confirmation showed excerpts but their exact evidence labels/dates were only in the cloud payload. Preserve the existing exact source body/authorization recheck and no-cloud local branch; bind local labels and dates to the exact included source rows, not model-generated text. Local cues now cite the corresponding E label. Reopening reviewed sources shows dates only after the existing fresh source authorization; ambiguous duplicate capture IDs are refused before consent. No new persistence, sender identity or cloud dispatch. Auth lock retires the reader and source review.
+
+Focused Android test `localSelectionReviewKeepsExactSourceDateAndRetiresOnLock`: fictional exact one-of-many selection, no held or other wording in payload, UK date at confirmation and source review, explicit local approve, lock retirement. Existing source-body assertions retained. No new Android result claimed before actual execution. Full physical range/selection and live provider acceptance remain separate.

@@ -8,6 +8,7 @@ import android.app.usage.StorageStatsManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.Build
 import android.os.PersistableBundle
 import android.content.Context
 import android.content.pm.PackageManager
@@ -84,6 +85,15 @@ private fun readNovaPrivacy(context: Context): NovaPrivacySnapshot {
         backupSchedule = runCatching { BackupSchedule.status(context) }.getOrDefault("Schedule unavailable"),
         storage = storage,
         lockScreenNotifications = GuardianSafeNotifications.lockScreen(context).label,
+        calendar = status { granted(Manifest.permission.READ_CALENDAR) },
+        media = runCatching {
+            val api = Build.VERSION.SDK_INT
+            NovaPrivacyMedia.from(api,
+                if (api >= 33) granted(Manifest.permission.READ_MEDIA_IMAGES) else null,
+                if (api >= 33) granted(Manifest.permission.READ_MEDIA_VIDEO) else null,
+                if (api >= 34) granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else null,
+                if (api < 33) granted(Manifest.permission.READ_EXTERNAL_STORAGE) else null)
+        }.getOrDefault(NovaPrivacyMedia.UNAVAILABLE),
         defaultMessagingRole = runCatching {
             context.getSystemService(RoleManager::class.java)
                 ?.takeIf { it.isRoleAvailable(RoleManager.ROLE_SMS) }
@@ -117,7 +127,10 @@ internal fun NovaPrivacyDashboard(host: NovaSystemHost, permissionsOnly: Boolean
     }
     if (permissionsOnly) {
         NovaPermissionsContent(snapshot, message, reload, settings, onHealth = { host.open(NovaSystemId.HEALTH) },
-            openAppLock = host.actions.openAppLockSettings)
+            openAppLock = host.actions.openAppLockSettings, openWorkspace = {
+                if (host.foregroundAllowed()) host.actions.openWorkspace()
+                else message = "Return to NovaOS Home to open the workspace."
+            })
         return
     }
     NovaPrivacyContent(snapshot, host.wide, message, onRefresh = reload, onSettings = settings, openWorkspace = {
@@ -137,11 +150,12 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
             NovaPrivacyRow("Microphone", snapshot?.microphone?.label)
             NovaPrivacyRow("Location", snapshot?.location?.label)
             NovaPrivacyRow("Contacts", snapshot?.contacts?.label)
+            NovaPrivacyRow("Calendar", snapshot?.calendar?.label)
+            NovaPrivacyRow("Photos and videos", snapshot?.media?.label)
             NovaPrivacyRow("Post notifications", snapshot?.notifications?.label)
             NovaPrivacyRow("NovaOS lock-screen notification policy", snapshot?.lockScreenNotifications)
             PrivacySettingsButton("Open NovaOS notification settings", Settings.ACTION_APP_NOTIFICATION_SETTINGS, onSettings)
-            Text("Android’s privacy dashboard shows recent camera, microphone and location access across apps.",
-                style = MaterialTheme.typography.bodySmall)
+            Text("These are grants, not proof of use or disclosure.", style = MaterialTheme.typography.bodySmall)
             PrivacySettingsButton("Open Android privacy settings", Settings.ACTION_PRIVACY_SETTINGS, onSettings)
             PrivacySettingsButton("Manage NovaOS permissions and storage", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, onSettings)
         }
@@ -172,6 +186,7 @@ internal fun NovaPrivacyContent(snapshot: NovaPrivacySnapshot?, wide: Boolean, m
             PrivacySettingsButton("Open Android VPN settings", Settings.ACTION_VPN_SETTINGS, onSettings)
         }
         NovaSystemSection("Data and consent") {
+            PrivacyActivityStatus(onSettings)
             NovaPrivacyRow("Cloud Teacher manual review consent", snapshot?.manualCloudConsent?.label)
             NovaPrivacyRow("NovaOS app data including cache", snapshot?.storage?.appDataBytes?.let { Formatter.formatFileSize(context, it) })
             NovaPrivacyRow("NovaOS cache", snapshot?.storage?.cacheBytes?.let { Formatter.formatFileSize(context, it) })
@@ -226,6 +241,7 @@ internal fun NovaPermissionsContent(
     onSettings: (String) -> Unit,
     onHealth: () -> Unit,
     openAppLock: (() -> Unit)? = null,
+    openWorkspace: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
         .testTag("nova-permissions-access"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -236,6 +252,8 @@ internal fun NovaPermissionsContent(
             NovaPrivacyRow("Microphone", snapshot?.microphone?.label)
             NovaPrivacyRow("Location", snapshot?.location?.label)
             NovaPrivacyRow("Contacts", snapshot?.contacts?.label)
+            NovaPrivacyRow("Calendar", snapshot?.calendar?.label)
+            NovaPrivacyRow("Photos and videos", snapshot?.media?.label)
             NovaPrivacyRow("Post notifications", snapshot?.notifications?.label)
             PrivacySettingsButton("Manage NovaOS Android permissions", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, onSettings)
             NovaPrivacyRow("Android messaging role", snapshot?.defaultMessagingRole?.let {
@@ -254,13 +272,28 @@ internal fun NovaPermissionsContent(
             PrivacySettingsButton("Manage usage access", Settings.ACTION_USAGE_ACCESS_SETTINGS, onSettings)
             PrivacySettingsButton("Manage display over other apps", Settings.ACTION_MANAGE_OVERLAY_PERMISSION, onSettings)
         }
+        NovaSystemSection("Activity and scope") {
+            PrivacyActivityStatus(onSettings)
+            NovaPrivacyRow("Cloud Teacher manual review preference", snapshot?.manualCloudConsent?.label)
+            NovaPrivacyRow("Nova Tasks local assistant access", "Blocked. An authenticated owner can review and record a local Deny inside Nova Tasks.")
+            openWorkspace?.let { TextButton(onClick = it) { Text("Open workspace to review Nova Tasks") } }
+        }
         NovaSystemSection("NovaOS confirmations") {
             openAppLock?.let { TextButton(onClick = it) { Text("App Lock") } }
             NovaPrivacyRow("Messaging", "Review and confirm each send.")
             NovaPrivacyRow("AI and cloud providers", "Review saved manual restrictions in AI provider settings. Every external question still requires the selected provider and exact content to be reviewed before sending.")
-            NovaPrivacyRow("Files, calendar and clipboard", "Use the controls in the relevant NovaOS app to choose data and confirm sharing.")
+            NovaPrivacyRow("Contacts and calendar", "Android grants are separate from NovaOS access. Review the originating app and account before reading or sharing data.")
+            NovaPrivacyRow("Files, clipboard and Share Hub", "A media grant is not a document selection or consent to share. Use the relevant app and confirm the selected content.")
         }
     }
+}
+
+@Composable
+private fun PrivacyActivityStatus(onSettings: (String) -> Unit) {
+    Text("Android’s access history is separate from current permission grants. NovaOS does not claim to have a complete access log.",
+        style = MaterialTheme.typography.bodySmall)
+    PrivacySettingsButton("Review Android access history", Settings.ACTION_PRIVACY_SETTINGS, onSettings)
+    Text("Private workspace consent records stay in their originating authenticated Space.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

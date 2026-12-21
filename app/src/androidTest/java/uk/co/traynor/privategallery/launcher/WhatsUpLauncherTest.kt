@@ -54,7 +54,9 @@ class WhatsUpLauncherTest {
             method == "novaModeRequiresExplicitConsentAndRetainsReader" ||
             method == "webLinkConsentNeverOpensHiddenOrCoolingMessage" ||
             method == "novaTextGesturesSelectOnlyReadableMessages" ||
-            method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled") 398 to 880 else null
+            method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled" ||
+            method == "coverSearchFilterReturnAndLockRetireNavigation" ||
+            method == "localSelectionReviewKeepsExactSourceDateAndRetiresOnLock") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -926,6 +928,75 @@ class WhatsUpLauncherTest {
             waitFor("Avery West")
             compose.onAllNodesWithTag("whats-up-unread-count", useUnmergedTree = true).assertCountEquals(2)
             assertSecureInbox()
+        }
+    }
+
+    @Test fun coverSearchFilterReturnAndLockRetireNavigation() = fixture {
+        val now = System.currentTimeMillis()
+        seed("shortcut:journey", "Fictional journey", now - 2, "A synthetic note.", now,
+            witness = GuardianWhatsUpIdentity(true, groupName = "Fictional journey"))
+        seed("shortcut:other", "Unrelated fixture", now - 1, "Another synthetic note.", now)
+        ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+            waitForLockScreen()
+            unlock()
+            waitFor("Fictional journey")
+            compose.onNodeWithContentDescription("Search conversations").performClick()
+            compose.onNodeWithTag("whats-up-search").performTextInput("journey")
+            compose.onNodeWithTag("whats-up-filter").performClick()
+            compose.onNodeWithTag("whats-up-filter-GROUPS").performClick()
+            compose.onNodeWithText("Unrelated fixture").assertDoesNotExist()
+            selectConversation("Fictional journey")
+            backToConversations()
+            compose.onNodeWithTag("whats-up-search").assertTextContains("journey")
+            compose.onNodeWithTag("whats-up-filter").assertTextContains("Groups")
+            compose.onNodeWithText("Unrelated fixture").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick().assertIsSelected()
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
+            waitFor("Unrelated fixture")
+            compose.onNodeWithContentDescription("Search conversations").performClick()
+            compose.onNodeWithTag("whats-up-search").performTextInput("journey")
+            assertLosesReaderWhenSystemShadeTakesFocus()
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+            unlock()
+            waitFor("Unrelated fixture")
+            compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+        }
+    }
+
+    @Test fun localSelectionReviewKeepsExactSourceDateAndRetiresOnLock() = fixture {
+        val providers = AssistantProviderSelection(context)
+        val previous = providers.current()
+        assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
+        try {
+            val now = System.currentTimeMillis()
+            val body = "Good morning. Exact source fixture."
+            val first = seed("shortcut:source-review", "Source review fixture", now - 2, body, now)
+            seed("shortcut:source-review", "Source review fixture", now - 1, "Other fictional wording.", now)
+            val held = seed("shortcut:source-review", "Source review fixture", now, "After everything I have done for you.", now)
+            assertEquals(GuardianInboxSection.COOLING, held.section)
+            val date = NovaCapturedDateRangePolicy.label(java.time.Instant.ofEpochMilli(now - 2)
+                .atZone(ZoneId.systemDefault()).toLocalDate())
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                selectConversation("Source review fixture")
+                compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).performClick()
+                compose.onNodeWithTag("whats-up-nova-review").performScrollTo().performClick()
+                compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
+                compose.onNodeWithTag("whats-up-nova-source-dates").assertTextEquals("[E1] $date")
+                compose.onNodeWithTag("whats-up-nova-approve").performClick()
+                waitFor("On-device wording review")
+                compose.onNodeWithText("Review 1 source excerpts").performScrollTo().performClick()
+                compose.onNodeWithTag("whats-up-nova-source-date-1").assertTextEquals(date)
+                compose.onNodeWithText("[E1] $body").assertIsDisplayed()
+                assertLosesReaderWhenSystemShadeTakesFocus()
+                compose.onNodeWithTag("whats-up-nova-source-date-1").assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
+            }
+        } finally {
+            assertTrue(providers.select(previous))
         }
     }
 

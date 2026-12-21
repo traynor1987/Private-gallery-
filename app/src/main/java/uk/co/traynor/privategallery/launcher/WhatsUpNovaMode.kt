@@ -76,6 +76,7 @@ internal data class NovaPrivateTurn(
     val onDevice: Boolean = false,
     val providerChoice: AssistantProviderChoice? = null,
     val reviewedExcerpts: Map<String, String> = evidence,
+    val reviewedDates: Map<String, LocalDate> = emptyMap(),
 ) {
     override fun toString() = "NovaPrivateTurn(redacted)"
 }
@@ -86,14 +87,15 @@ internal class NovaConsent(
     // Keep complete current source values for the access recheck, and the exact
     // approved subset separately for interpretation and evidence presentation.
     val reviewedExcerpts: Map<String, String> = excerpts,
+    val reviewedDates: Map<String, LocalDate> = emptyMap(),
 ) {
     val analysis: Boolean get() = excerpts.isNotEmpty()
 }
 
 internal fun novaLocalWordingReview(consent: NovaConsent): NovaPrivateTurn {
-    val matched = consent.reviewedExcerpts.values.mapNotNull { excerpt ->
+    val matched = consent.reviewedExcerpts.entries.mapIndexedNotNull { index, (_, excerpt) ->
         val cues = recogniseNovaBrainPatterns(excerpt)
-        if (cues.isEmpty()) null else excerpt to cues
+        if (cues.isEmpty()) null else Triple(index + 1, excerpt, cues)
     }
     val signal = when {
         consent.reviewedExcerpts.isEmpty() -> "insufficient"
@@ -103,21 +105,21 @@ internal fun novaLocalWordingReview(consent: NovaConsent): NovaPrivateTurn {
     }
     val reply = buildString {
         appendLine("Behaviour signal: $signal")
-        if (matched.any { NovaBrainPattern.THREAT in it.second }) {
+        if (matched.any { NovaBrainPattern.THREAT in it.third }) {
             appendLine("Safety: Threat-like wording appears in the selection. The excerpts do not establish whether danger is immediate.")
         }
         if (matched.isEmpty()) {
             appendLine("No matching wording was found. This on-device review can miss indirect pressure or context.")
         } else {
-            matched.take(4).forEach { (excerpt, cues) ->
-                appendLine(cues.joinToString { it.label } + " · “$excerpt”")
+            matched.take(4).forEach { (label, excerpt, cues) ->
+                appendLine("[E$label] " + cues.joinToString { it.label } + " · “$excerpt”")
             }
             appendLine("These wording cues may have a different meaning in a quote, sarcasm or a longer exchange. The sender’s intent is uncertain.")
         }
         append("You can take time and decide what boundaries you want. There is no obligation to reply.")
     }
     return NovaPrivateTurn(consent.question, reply, analysis = true, evidence = consent.excerpts, onDevice = true,
-        providerChoice = consent.providerChoice, reviewedExcerpts = consent.reviewedExcerpts)
+        providerChoice = consent.providerChoice, reviewedExcerpts = consent.reviewedExcerpts, reviewedDates = consent.reviewedDates)
 }
 
 private const val ANALYSIS_INSTRUCTIONS = """
@@ -137,12 +139,16 @@ internal fun novaAnalysisConsent(
 ): NovaConsent? {
     val prefix = ANALYSIS_INSTRUCTIONS.trim() + "\n\nOwner question: " + question + "\n\nCaptured excerpts:\n"
     var remaining = ASSISTANT_CONTEXT_LIMIT - prefix.length
+    // Ambiguous capture identities cannot be assigned a reliable source label.
+    if (rows.map { it.id }.toSet().size != rows.size) return null
     val included = linkedMapOf<String, String>()
     val reviewed = linkedMapOf<String, String>()
+    val dates = linkedMapOf<String, LocalDate>()
     val lines = mutableListOf<String>()
     for (row in rows.asReversed()) {
         val body = bodies[row.id]?.takeIf(String::isNotBlank) ?: continue
-        val header = "[E${included.size + 1}] " + Instant.ofEpochMilli(row.time).atZone(zone).toLocalDate().toString() + " · "
+        val date = Instant.ofEpochMilli(row.time).atZone(zone).toLocalDate()
+        val header = "[E${included.size + 1}] $date · "
         if (remaining - header.length < 24) break
         val safeLength = minOf(480, remaining - header.length - 3)
         val text = body.take(safeLength).trimEnd(Char::isHighSurrogate)
@@ -150,11 +156,12 @@ internal fun novaAnalysisConsent(
         lines += line
         included[row.id] = body
         reviewed[row.id] = text
+        dates[row.id] = date
         remaining -= line.length
     }
     if (included.isEmpty()) return null
     return NovaConsent(question, prefix + lines.joinToString(""), included, rows.size - included.size, providerChoice,
-        reviewedExcerpts = reviewed)
+        reviewedExcerpts = reviewed, reviewedDates = dates)
 }
 
 internal class WhatsUpNovaState {
@@ -281,6 +288,12 @@ internal fun WhatsUpNovaComposer(
                     Text("${consent.omitted} messages are omitted because they are protected, unavailable or exceed the request limit.",
                         style = MaterialTheme.typography.bodySmall)
                 }
+                if (onDevice && consent.reviewedDates.isNotEmpty()) {
+                    Text(consent.reviewedExcerpts.keys.mapIndexedNotNull { index, id ->
+                        consent.reviewedDates[id]?.let { "[E${index + 1}] ${NovaCapturedDateRangePolicy.label(it)}" }
+                    }.joinToString(" · "), Modifier.testTag("whats-up-nova-source-dates"),
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 Text(if (onDevice) consent.reviewedExcerpts.values.joinToString("\n\n") else consent.payload,
                     Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()).testTag("whats-up-nova-payload"),
                     style = MaterialTheme.typography.bodySmall)
@@ -319,7 +332,7 @@ internal fun WhatsUpNovaComposer(
                                 if (request.active && canUse() && providers.choice() == choice) {
                                     if (answer.cloud) {
                                         state.addTurn(NovaPrivateTurn(answer.question, answer.answer, consent.analysis, consent.excerpts,
-                                            providerChoice = choice, reviewedExcerpts = consent.reviewedExcerpts))
+                                            providerChoice = choice, reviewedExcerpts = consent.reviewedExcerpts, reviewedDates = consent.reviewedDates))
                                     } else state.error = answer.answer
                                 }
                             } catch (cancelled: CancellationException) {
@@ -657,7 +670,11 @@ internal fun WhatsUpNovaReply(
                 }) {
                     Text(if (showSources) "Hide reviewed sources" else "Review ${turn.reviewedExcerpts.size} source excerpts")
                 }
-                if (showSources) turn.reviewedExcerpts.values.forEachIndexed { index, excerpt ->
+                if (showSources) turn.reviewedExcerpts.entries.forEachIndexed { index, (id, excerpt) ->
+                    turn.reviewedDates[id]?.let { date ->
+                        Text(NovaCapturedDateRangePolicy.label(date), Modifier.testTag("whats-up-nova-source-date-${index + 1}"),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
                     Text("[E${index + 1}] $excerpt", style = MaterialTheme.typography.bodySmall)
                 }
             }

@@ -107,6 +107,7 @@ internal class PhotoDeviceReviewController(
                         currentCoroutineContext().ensureActive();requireActive()
                         when(command){
                         is Command.Selection -> {
+                            if(!lifecycle.canSelect())continue
                             val available=owned.results().mapTo(HashSet()){it.item()}
                             if(!available.containsAll(command.items))continue
                             for(item in command.items){
@@ -123,6 +124,7 @@ internal class PhotoDeviceReviewController(
                             }
                             try{
                                 val staged=owned.stage(command.destination)
+                                check(lifecycle.sealTransfer()){"Photo review authorization ended"}
                                 selected.clear();publish(true)
                                 command.result.complete(staged)
                             }catch(failure:Exception){

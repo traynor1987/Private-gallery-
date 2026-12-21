@@ -197,4 +197,46 @@ class LauncherThemesStudioTest {
         }
         assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
     }
+
+    @Test fun independentFolderTileStylePersistsLocallyAndPresetsWithoutChangingLayouts() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false,
+            tileShape = LauncherFolderTileShape.CIRCLE, tileFinish = LauncherFolderTileFinish.GLASS, tileColor = 0x7044CC)
+        val appearance = LauncherAppearance(iconShape = LauncherIconShape.ROUNDED,
+            studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(configured = true, appearance = appearance,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.Folder("Work", listOf("example.notes/.Main"))))))
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(appearance)))
+        val legacy = state.copy(appearance = appearance.copy(studio = appearance.studio.copy(folder = folder.copy(
+            tileShape = LauncherFolderTileShape.MATCH_HOME, tileFinish = LauncherFolderTileFinish.MATCH_THEME, tileColor = null))))
+        assertEquals(LauncherLayoutCodec.encode(legacy, true), LauncherLayoutCodec.encode(state, true))
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(state).decodeToString())
+        val restored = LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, true), true)
+        assertEquals(legacy.appearance, restored.appearance)
+        assertEquals(state.cover, restored.cover)
+        val visual = launcherFolderTileVisual(appearance, folder)
+        assertEquals(.50f, visual.cornerFraction, .001f)
+        assertEquals(.20f, visual.background.alpha, .005f)
+        assertEquals(.26f, visual.border!!.alpha, .005f)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, launcherFolderTileVisual(appearance,
+            folder.copy(tileFinish = LauncherFolderTileFinish.SOLID, tileColor = 0xffffff)).foreground)
+    }
+
+    @Test fun invalidFolderTileFieldsRecoverLocallyAndRejectStrictPreset() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false,
+            tileShape = LauncherFolderTileShape.CIRCLE, tileColor = 0x000000)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(appearance = appearance)
+        val badLocal = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder")
+                .put("tileColor", -1).put("tileFinish", "UNKNOWN")
+        }
+        val recovered = LauncherLayoutCodec.decode(badLocal.toString(), false).appearance
+        assertEquals(appearance.copy(studio = appearance.studio.copy(folder = folder.copy(tileColor = null))), recovered)
+        val preset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", 0x1000000)
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+    }
 }

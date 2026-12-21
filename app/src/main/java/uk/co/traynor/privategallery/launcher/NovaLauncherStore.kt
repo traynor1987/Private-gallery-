@@ -293,6 +293,11 @@ internal object LauncherLayoutCodec {
                             folder.iconSize?.let { put("iconSize", it.name) }
                             if (includeLocalAppearanceOptions && folder.previewDensity != LauncherFolderPreviewDensity.TWO_BY_TWO)
                                 put("previewDensity", folder.previewDensity.name)
+                            if (includeLocalAppearanceOptions) {
+                                if (folder.tileShape != LauncherFolderTileShape.MATCH_HOME) put("tileShape", folder.tileShape.name)
+                                if (folder.tileFinish != LauncherFolderTileFinish.MATCH_THEME) put("tileFinish", folder.tileFinish.name)
+                                folder.tileColor?.let { put("tileColor", it) }
+                            }
                         }) }
                 })
         }
@@ -351,12 +356,19 @@ internal object LauncherLayoutCodec {
             } else null,
             folder = if (style.has("folder")) style.getJSONObject("folder").let {
                 val keys = setOf("mode", "labels", "opaque")
-                it.requireKeys(keys + setOf("iconSize", "previewDensity").filter(it::has))
+                it.requireKeys(keys + setOf("iconSize", "previewDensity", "tileShape", "tileFinish", "tileColor").filter(it::has))
                 LauncherFolderAppearance(
                     mode = LauncherFolderMode.valueOf(it.string("mode")),
                     iconSize = if (it.has("iconSize")) LauncherIconSize.valueOf(it.string("iconSize")) else null,
                     labels = it.boolean("labels"), opaque = it.boolean("opaque"),
                     previewDensity = readSeasonalValue(it, "previewDensity", LauncherFolderPreviewDensity.TWO_BY_TWO, recoverOptional),
+                    tileShape = readSeasonalValue(it, "tileShape", LauncherFolderTileShape.MATCH_HOME, recoverOptional),
+                    tileFinish = readSeasonalValue(it, "tileFinish", LauncherFolderTileFinish.MATCH_THEME, recoverOptional),
+                    tileColor = when {
+                        !it.has("tileColor") -> null
+                        recoverOptional -> runCatching { it.number("tileColor").also { n -> require(n in 0..0xffffff) } }.getOrNull()
+                        else -> it.number("tileColor").also { n -> require(n in 0..0xffffff) }
+                    },
                 )
             } else null,
         )

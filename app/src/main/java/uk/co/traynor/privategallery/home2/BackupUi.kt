@@ -55,8 +55,8 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
- var exportProgress by remember(owner){mutableStateOf<MutableStateFlow<BackupExportStage?>?>(null)}
- var exportStage by remember(owner){mutableStateOf<BackupExportStage?>(null)}
+ var exportProgress by remember(owner){mutableStateOf<MutableStateFlow<BackupProgress?>?>(null)}
+ var exportStage by remember(owner){mutableStateOf<BackupProgress?>(null)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
  var history by remember(owner){mutableStateOf<BackupCoordinator.HistorySnapshot?>(null)}
  var storage by remember(owner){mutableStateOf<Long?>(null)}
@@ -68,7 +68,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  fun clearProgress(){exportProgress=null;exportStage=null}
  fun retire(){clearProgress();job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
- fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,progress:MutableStateFlow<BackupExportStage?>?=null,block:suspend (BackupCoordinator)->String){
+ fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,progress:MutableStateFlow<BackupProgress?>?=null,block:suspend (BackupCoordinator)->String){
   val captured=active?:return;if(busy)return;busy=true;notice=null;clearProgress();exportProgress=progress
   job=scope.launch {
    try{
@@ -173,10 +173,20 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
    Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("nova-backup"),horizontalAlignment=Alignment.CenterHorizontally){
     BackupTopBar(busy,onClose={dismiss()})
     if(busy){
-     LinearProgressIndicator(Modifier.fillMaxWidth().testTag("backup-progress"))
-     val stage=exportStage
-     Text(if(stage==null)"Working securely…" else "Step ${stage.ordinal+1} of ${BackupExportStage.entries.size} · ${backupStageLabel(stage)}",
+     val progress=exportStage
+     val fraction=progress?.fraction
+     if(fraction==null)LinearProgressIndicator(Modifier.fillMaxWidth().testTag("backup-progress"))
+     else LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth().testTag("backup-progress"))
+     Text(progress?.let{if(it.stage.ordinal<BackupExportStage.entries.size)"Step ${it.stage.ordinal+1} of ${BackupExportStage.entries.size} · ${backupStageLabel(it.stage)}" else backupStageLabel(it.stage)}?:"Working securely…",
       Modifier.padding(6.dp).testTag("backup-progress-stage"),style=MaterialTheme.typography.labelMedium)
+     if(progress!=null){
+      val bytes=progress.bytesDone
+      val total=progress.totalBytes
+      if(bytes!=null) Text(if(total==null)"$bytes bytes read" else "$bytes / $total bytes · ${(bytes*100/total)}% of this step",
+       Modifier.testTag("backup-progress-bytes"),style=MaterialTheme.typography.bodySmall)
+      if(progress.filesDone!=null) Text("${progress.filesDone} / ${progress.totalFiles} media payloads processed",Modifier.testTag("backup-progress-files"),style=MaterialTheme.typography.bodySmall)
+     }
+     Text("Cancel stops further work. Check history before retrying an interrupted restore.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(4.dp))
     }
     Column(
      Modifier.widthIn(max=840.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(top=8.dp,bottom=20.dp),
@@ -195,8 +205,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         OutlinedTextField(recovery,{recovery=it.take(1024)},label={Text("Recovery key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         Button(enabled=!busy&&recovery.isNotBlank(),onClick={
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
-         operation(secret){captured->
-          val candidate=captured.preview(SafBackupProvider(context,uri,captured.access),secret)
+         val progress=MutableStateFlow<BackupProgress?>(null)
+         operation(secret,progress=progress){captured->
+          val candidate=captured.preview(SafBackupProvider(context,uri,captured.access),secret,onProgress={progress.value=it})
           withContext(Dispatchers.Main.immediate){
            if(active===captured&&captured.access.publishIfCurrent{plan=candidate})Unit else candidate.close()
           }
@@ -218,10 +229,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
          val withHealth = coordinator.owner == "primary" && includeHealth
          includeHealth = false
-         val progress=MutableStateFlow<BackupExportStage?>(null)
+         val progress=MutableStateFlow<BackupProgress?>(null)
          operation(secret,progress=progress){captured->
-          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,
-           onStage={progress.value=it})
+          val receipt=captured.exportWithProgress(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,
+           onProgress={progress.value=it})
           "Destination verified · ${receipt.items} media items · ${backupSizeDisplay(receipt.bytes)}\nSHA-256 ${receipt.sha256}"
          }
         }){Text("Encrypt and verify destination")}
@@ -358,8 +369,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
    confirmButton={TextButton(onClick={
     confirmFull=false
     val candidate=plan?:return@TextButton
-    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null){captured->
-     val result=captured.restoreAll(candidate,restoreFavourite)
+    val progress=MutableStateFlow<BackupProgress?>(null)
+    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null,progress=progress){captured->
+     val result=captured.restoreAll(candidate,restoreFavourite,onProgress={progress.value=it})
      val remindersReady=!result.settingsRestored||captured.owner!="primary"||runCatching {
       NovaReminders.syncTasks(captured.space,NovaTaskLibrary(captured.space).read().tasks)
       NovaReminders.syncCalendar(captured.space,NovaCalendarLibrary(captured.space).read().events)
@@ -409,13 +421,12 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     TextButton(onClick={
      confirmSettings=false
      val candidate=plan?:return@TextButton
-     operation{captured->
+     operation(afterSuccess={dismiss();onSettingsRestored()}){captured->
       captured.restoreSettings(candidate)
       val remindersRestored = captured.owner != "primary" || runCatching {
        NovaReminders.syncTasks(captured.space, NovaTaskLibrary(captured.space).read().tasks)
        NovaReminders.syncCalendar(captured.space, NovaCalendarLibrary(captured.space).read().events)
       }.isSuccess
-      withContext(Dispatchers.Main.immediate){dismiss();onSettingsRestored()}
       if (remindersRestored) "Supported settings restored."
       else "Settings restored. Reopen Tasks and Calendar to restore Android reminders."
      }
@@ -427,11 +438,18 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  }
 }
 
-private fun backupStageLabel(stage:BackupExportStage)=when(stage){
- BackupExportStage.PREPARING->"Preparing backup"
- BackupExportStage.ENCRYPTING->"Encrypting archive"
- BackupExportStage.HASHING->"Checking encrypted archive"
- BackupExportStage.WRITING->"Writing encrypted destination"
- BackupExportStage.VERIFYING->"Authenticating destination"
- BackupExportStage.RECORDING->"Saving verification receipt"
+private fun backupStageLabel(stage:BackupWorkStage)=when(stage){
+ BackupWorkStage.PREPARING->"Preparing backup"
+ BackupWorkStage.ENCRYPTING->"Encrypting archive"
+ BackupWorkStage.HASHING->"Checking encrypted archive"
+ BackupWorkStage.WRITING->"Writing encrypted destination"
+ BackupWorkStage.VERIFYING->"Authenticating destination"
+ BackupWorkStage.RECORDING->"Saving verification receipt"
+ BackupWorkStage.READING_ARCHIVE->"Reading selected encrypted archive"
+ BackupWorkStage.AUTHENTICATING_ARCHIVE->"Authenticating archive and preview"
+ BackupWorkStage.RESTORING_APPS->"Restoring saved app definitions"
+ BackupWorkStage.RESTORING_SETTINGS->"Replacing supported settings"
+ BackupWorkStage.RESTORING_LAUNCHER->"Restoring Nova Home layouts"
+ BackupWorkStage.RESTORING_DESKTOP->"Restoring Desktop layouts"
+ BackupWorkStage.RESTORING_MEDIA->"Adding media and collections"
 }

@@ -54,8 +54,11 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
  }
  private val plans=java.util.concurrent.ConcurrentHashMap.newKeySet<RestorePlan>()
  private val retirement=access.onRetire{close()}
- fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onStage:(BackupExportStage)->Unit={}):Receipt=credential(secret){key->
-  fun stage(value:BackupExportStage){checkCurrent();onStage(value);checkCurrent()}
+ fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onStage:(BackupExportStage)->Unit={}):Receipt=
+  exportWithProgress(provider,secret,includeHealth,onProgress={},onStage=onStage)
+ fun exportWithProgress(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onProgress:(BackupProgress)->Unit,onStage:(BackupExportStage)->Unit={}):Receipt=credential(secret){key->
+  fun publish(progress:BackupProgress){checkCurrent();onProgress(progress);checkCurrent()}
+  fun stage(value:BackupExportStage){checkCurrent();onStage(value);publish(BackupProgress(BackupWorkStage.valueOf(value.name)));checkCurrent()}
   checkCurrent();record("Unverified","Backup started",0)
   val archive=File(stageRoot,"backup-${UUID.randomUUID()}.enc")
   var values:Map<String,ByteArray> = emptyMap()
@@ -76,22 +79,32 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    val collections=BackupMedia.collections(state);metadata+=manifest;metadata+=collections;require(collections.size<=8*1024*1024){"Collection metadata exceeds portable archive limit"};BackupMedia.merge(VaultIndexSnapshot(emptyList()),emptyList(),items.associate{it.id to it.id},collections)
    fun entry(category:String,body:ByteArray,name:String?=null):PortableArchive.Entry {val json=JSONObject().put("category",category);if(name!=null)json.put("name",name);return PortableArchive.Entry(json.toString().encodeToByteArray().also{metadata+=it}){it.write(body)}}
    val entries=mutableListOf(entry("manifest",manifest))
-   items.forEach{item->val descriptor=BackupMedia.metadata(item);BackupMedia.item(descriptor);entries+=PortableArchive.Entry(descriptor.toString().encodeToByteArray().also{metadata+=it}){out->media(item,out)}}
+   var mediaDone=0
+   items.forEach{item->val descriptor=BackupMedia.metadata(item);BackupMedia.item(descriptor);entries+=PortableArchive.Entry(descriptor.toString().encodeToByteArray().also{metadata+=it}){out->media(item,out);publish(BackupProgress(BackupWorkStage.ENCRYPTING,filesDone=++mediaDone,totalFiles=items.size))}}
    entries+=entry("collections",collections)
    values.forEach{(name,bytes)->entries+=entry("settings",bytes,name)}
    launcher?.let{entries+=entry(BackupPolicy.LAUNCHER_LAYOUT_ENTRY,it)}
    desktop?.let{entries+=entry(BackupPolicy.DESKTOP_LAYOUT_ENTRY,it)}
    val catalogue=BackupApps(context,access).snapshot();metadata+=catalogue;entries+=entry("apps",catalogue)
    stage(BackupExportStage.ENCRYPTING)
+   publish(BackupProgress(BackupWorkStage.ENCRYPTING,filesDone=0,totalFiles=items.size))
    FileOutputStream(archive).use{out->PortableArchive.write(out,key.copyOf(),entries,::current);out.fd.sync()}
    stage(BackupExportStage.HASHING)
-   checkCurrent();val expected=hash(archive)
+   val archiveBytes=archive.length();require(archiveBytes>0)
+   fun meter(stage:BackupWorkStage)=BackupByteMeter{done->publish(BackupProgress(stage,done,archiveBytes))}
+   publish(BackupProgress(BackupWorkStage.HASHING,0,archiveBytes))
+   val hashing=meter(BackupWorkStage.HASHING)
+   checkCurrent();val expected=hash(archive,hashing);hashing.flush()
    stage(BackupExportStage.WRITING)
-   provider.write().use{out->FileInputStream(archive).use{input->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024)}}
+   publish(BackupProgress(BackupWorkStage.WRITING,0,archiveBytes))
+   val writing=meter(BackupWorkStage.WRITING)
+   provider.write().use{out->FileInputStream(archive).use{input->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024,writing)}};writing.flush()
    // The actual provider bytes must authenticate AND match the complete local artifact.
    stage(BackupExportStage.VERIFYING)
    val digest=MessageDigest.getInstance("SHA-256")
-   provider.read().use {raw->java.security.DigestInputStream(raw,digest).use{input->PortableArchive.read(input,key.copyOf(),::current){_,_->}}}
+   publish(BackupProgress(BackupWorkStage.VERIFYING,0,archiveBytes))
+   val verifying=meter(BackupWorkStage.VERIFYING)
+   provider.read().use {raw->java.security.DigestInputStream(BackupMeteredInput(raw,verifying),digest).use{input->PortableArchive.read(input,key.copyOf(),::current){_,_->}}};verifying.flush()
    require(MessageDigest.isEqual(expected,digest.digest())){"Destination differs from verified archive"};checkCurrent()
    stage(BackupExportStage.RECORDING)
    val receipt=Receipt(archive.length(),expected.joinToString(""){"%02x".format(it)},items.size)
@@ -99,14 +112,20 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   }catch(failure:Throwable){if(current())runCatching{record("Failed","Destination not verified; keep your originals",0)};throw failure}
   finally{values.values.forEach{it.fill(0)};metadata.forEach{it.fill(0)};archive.delete()}
  }
- fun preview(provider:BackupProvider,secret:CharArray):RestorePlan=credential(secret){key->
+ fun preview(provider:BackupProvider,secret:CharArray,onProgress:(BackupProgress)->Unit={}):RestorePlan=credential(secret){key->
+  fun publish(progress:BackupProgress){checkCurrent();onProgress(progress);checkCurrent()}
   checkCurrent();val file=File(stageRoot,"restore-${UUID.randomUUID()}.enc")
   try {
-   provider.read().use{input->FileOutputStream(file).use{out->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024);out.fd.sync()}}
+   publish(BackupProgress(BackupWorkStage.READING_ARCHIVE,0))
+   val reading=BackupByteMeter{done->publish(BackupProgress(BackupWorkStage.READING_ARCHIVE,done))}
+   provider.read().use{input->FileOutputStream(file).use{out->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024,reading);out.fd.sync()}};reading.flush()
    var manifestSeen=false;var minimumReader=1;var collectionSeen=false;var count=0;var bytes=0L;var created=0L;var apps=0;var appsSeen=false;var collectionCount=0;var launcherSeen=false;var desktopSeen=false;var launcherWidgets=emptyList<PortableLauncherWorkspace.WidgetPlacement>()
    val names=mutableListOf<String>();val ids=hashSetOf<String>();val values=linkedMapOf<String,ByteArray>()
    try {
-    FileInputStream(file).use{input->PortableArchive.read(input,key.copyOf(),::current){meta,payload->
+    val bytesToAuthenticate=file.length();require(bytesToAuthenticate>0)
+    publish(BackupProgress(BackupWorkStage.AUTHENTICATING_ARCHIVE,0,bytesToAuthenticate))
+    val authenticating=BackupByteMeter{done->publish(BackupProgress(BackupWorkStage.AUTHENTICATING_ARCHIVE,done,bytesToAuthenticate))}
+    FileInputStream(file).use{raw->PortableArchive.read(BackupMeteredInput(raw,authenticating),key.copyOf(),::current){meta,payload->
      val json=JSONObject(meta.decodeToString());val category=json.getString("category")
      if(!manifestSeen){require(category=="manifest");val manifest=JSONObject(readBounded(payload,65536).decodeToString());minimumReader=manifest.getInt("minReader");require(minimumReader in 1..BackupPolicy.MAX_CURRENT_READER&&manifest.getInt("schema")==BackupPolicy.manifestSchema(minimumReader)&&manifest.getInt("maxReader")>=minimumReader);BackupPolicy.requireOwner(manifest.getString("owner"),owner);require(manifest.getString("minNovaVersion")==BackupPolicy.minimumVersion(minimumReader)&&manifest.getString("maxNovaVersion")==BackupPolicy.maximumVersion(minimumReader));created=manifest.getLong("created");manifestSeen=true}
      else when(category){
@@ -127,6 +146,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
       else->error("Unsupported archive category")
      }
     }}
+    authenticating.flush()
     val sections=values.keys+listOfNotNull(
      BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf{launcherSeen}, BackupPolicy.DESKTOP_LAYOUT_ENTRY.takeIf{desktopSeen},
     )
@@ -138,14 +158,15 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
  data class FullRestoreResult(val mediaCopies:Int,val appDefinitions:Int,val settingsRestored:Boolean,val launcherRestored:Boolean)
 
  /** Each section retains its own verification, commit and history entry. Media is added last. */
- fun restoreAll(plan:RestorePlan,restoreFavourite:Boolean=false):FullRestoreResult {
+ fun restoreAll(plan:RestorePlan,restoreFavourite:Boolean=false,onProgress:(BackupProgress)->Unit={}):FullRestoreResult {
   require(plans.contains(plan)){"Restore preview belongs to a different or retired operation"}
   plan.requireOpen();checkCurrent()
-  val apps=if(plan.apps>0)restoreApps(plan)else 0
-  if(plan.settings>0)restoreSettings(plan)
-  if(plan.includesLauncher)restoreLauncher(plan)
-  if(plan.includesDesktop)restoreDesktop(plan)
-  val media=if(plan.media>0||plan.collections>0)restoreMedia(plan,restoreFavourite)else 0
+  fun stage(stage:BackupWorkStage){checkCurrent();onProgress(BackupProgress(stage));checkCurrent()}
+  val apps=if(plan.apps>0){stage(BackupWorkStage.RESTORING_APPS);restoreApps(plan)}else 0
+  if(plan.settings>0){stage(BackupWorkStage.RESTORING_SETTINGS);restoreSettings(plan)}
+  if(plan.includesLauncher){stage(BackupWorkStage.RESTORING_LAUNCHER);restoreLauncher(plan)}
+  if(plan.includesDesktop){stage(BackupWorkStage.RESTORING_DESKTOP);restoreDesktop(plan)}
+  val media=if(plan.media>0||plan.collections>0){stage(BackupWorkStage.RESTORING_MEDIA);restoreMedia(plan,restoreFavourite)}else 0
   return FullRestoreResult(media,apps,plan.settings>0,plan.includesLauncher)
  }
  /** Media and settings are separate explicit restore actions, each with its own atomic commit. */
@@ -272,8 +293,8 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   check(editor.commit())
  }
  fun storageBytes():Long {checkCurrent();return snapshot().items.sumOf{it.plaintextSize}}
- private fun hash(file:File):ByteArray {val digest=MessageDigest.getInstance("SHA-256");FileInputStream(file).use{input->java.security.DigestInputStream(input,digest).use{copy(it,OutputStream.nullOutputStream(),PortableArchive.MAX_TOTAL+64L*1024*1024)}};return digest.digest()}
- private fun copy(input:InputStream,out:OutputStream,limit:Long):Long {val buffer=ByteArray(65536);var count=0L;try{while(true){checkCurrent();val read=input.read(buffer);if(read<0)break;require(read>0);count=Math.addExact(count,read.toLong());require(count<=limit);out.write(buffer,0,read)};checkCurrent();return count}finally{buffer.fill(0)}}
+ private fun hash(file:File,meter:BackupByteMeter?=null):ByteArray {val digest=MessageDigest.getInstance("SHA-256");FileInputStream(file).use{input->java.security.DigestInputStream(input,digest).use{copy(it,OutputStream.nullOutputStream(),PortableArchive.MAX_TOTAL+64L*1024*1024,meter)}};return digest.digest()}
+ private fun copy(input:InputStream,out:OutputStream,limit:Long,meter:BackupByteMeter?=null):Long {val buffer=ByteArray(65536);var count=0L;try{while(true){checkCurrent();val read=input.read(buffer);if(read<0)break;require(read>0);count=Math.addExact(count,read.toLong());require(count<=limit);out.write(buffer,0,read);meter?.add(read)};checkCurrent();return count}finally{buffer.fill(0)}}
  private fun readBounded(input:InputStream,limit:Int):ByteArray {val out=object:ByteArrayOutputStream(){fun wipe(){buf.fill(0)}};return try{copy(input,out,limit.toLong());out.toByteArray()}finally{out.wipe()}}
  override fun close(){if(closed.compareAndSet(false,true)){secrets.toTypedArray().forEach{it.fill('\u0000')};secrets.clear();plans.toTypedArray().forEach{it.close()};plans.clear();space.close();if(ownsAccess)access.close();stageRoot.deleteRecursively()}}
  companion object {

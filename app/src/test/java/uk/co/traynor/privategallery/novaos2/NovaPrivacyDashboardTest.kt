@@ -17,6 +17,19 @@ class NovaPrivacyDashboardTest {
         assertEquals(NovaPrivacyLocation.PRECISE, NovaPrivacyLocation.from(true, true))
     }
 
+    @Test fun mediaGrantsDistinguishLegacySelectedAndFullWithoutInferringActivity() {
+        assertEquals(NovaPrivacyMedia.LEGACY, NovaPrivacyMedia.from(32, null, null, null, true))
+        assertEquals(NovaPrivacyMedia.OFF, NovaPrivacyMedia.from(32, null, null, null, false))
+        assertEquals(NovaPrivacyMedia.UNAVAILABLE, NovaPrivacyMedia.from(32, null, null, null, null))
+        assertEquals(NovaPrivacyMedia.IMAGES, NovaPrivacyMedia.from(33, true, false, true, null))
+        assertEquals(NovaPrivacyMedia.OFF, NovaPrivacyMedia.from(33, false, false, true, null))
+        assertEquals(NovaPrivacyMedia.SELECTED, NovaPrivacyMedia.from(34, false, false, true, null))
+        assertEquals(NovaPrivacyMedia.IMAGES_SELECTED, NovaPrivacyMedia.from(34, true, false, true, null))
+        assertEquals(NovaPrivacyMedia.VIDEOS_SELECTED, NovaPrivacyMedia.from(34, false, true, true, null))
+        assertEquals(NovaPrivacyMedia.FULL, NovaPrivacyMedia.from(37, true, true, false, null))
+        assertEquals(NovaPrivacyMedia.UNAVAILABLE, NovaPrivacyMedia.from(37, true, false, null, null))
+    }
+
     @Test fun missingSystemReportsRemainUnavailable() {
         assertEquals(NovaPrivacyAccess.UNAVAILABLE, NovaPrivacyAccess.from(null))
         assertEquals(NovaPrivacyVpn.UNAVAILABLE, NovaPrivacyVpn.from(null))

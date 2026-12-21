@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
  * external authority at render and every real transfer boundary. */
 public final class PhotoReviewLifecyclePolicy {
     private final BooleanSupplier authority;
-    private boolean closed, stop, ended;
+    private boolean closed, stop, ended, transferSealed;
     private boolean fullCoverage=true;
     public PhotoReviewLifecyclePolicy(BooleanSupplier authority){this.authority=Objects.requireNonNull(authority);}
     public synchronized boolean active(){return !closed&&authority.getAsBoolean();}
@@ -29,7 +29,15 @@ public final class PhotoReviewLifecyclePolicy {
         if(!active())throw new IllegalStateException("Photo review ended");
         ended=true;
     }
-    public synchronized boolean canSelect(){return ended&&active();}
+    public synchronized boolean canSelect(){return ended&&!transferSealed&&active();}
+    /** A Device review may dispatch only one staged transfer. Keep its exact
+     * source-verification authority alive until completion or revocation, but
+     * never accept a second selection or stage in that same review. */
+    public synchronized boolean sealTransfer(){
+        if(!canSelect())return false;
+        transferSealed=true;
+        return true;
+    }
     public synchronized boolean canStage(Set<PhotoReviewPolicy.Item> expected,
             Set<PhotoReviewPolicy.Item> current,PhotoReviewPolicy.Destination destination,boolean primaryCurrent){
         if(!canSelect()||expected==null||current==null||destination==null||

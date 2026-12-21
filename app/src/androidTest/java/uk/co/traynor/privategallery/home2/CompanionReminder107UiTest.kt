@@ -32,6 +32,9 @@ import uk.co.traynor.privategallery.ACTION_OPEN_TASK_REMINDER_DRAFT
 import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
+import uk.co.traynor.privategallery.core.home2.NovaCoreApp
+import uk.co.traynor.privategallery.privateCoreAppEntryIntent
 import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 
 class CompanionReminder107UiTest {
@@ -48,9 +51,67 @@ class CompanionReminder107UiTest {
         assertEquals(compose.activity.packageName, request.component?.packageName)
     }
 
+    @Test fun persistentNotificationReviewIsExactAuthenticatedTasksRouteWithoutPayload() {
+        val request = NovaReminders.persistentReviewIntent(compose.activity)
+        val expected = privateCoreAppEntryIntent(compose.activity, NovaCoreApp.TASKS)
+        assertTrue(expected.filterEquals(request))
+        assertEquals(expected.flags, request.flags)
+        assertNull(request.extras)
+        assertNull(request.data)
+        assertNull(request.clipData)
+        assertNull(request.selector)
+        assertTrue(request.categories.isNullOrEmpty())
+    }
+
     @Test fun authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore() = verifyDraft(false)
 
     @Test fun companionBreadPhraseRequiresExplicitApplyAndOneDurableTask() = verifyDraft(true)
+
+    @Test fun dueReminderSnoozeAndCompleteThroughActualTasksUi() {
+        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(base.cacheDir, "companion-due-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 41 } }, Any()).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    val task = NovaTask(UUID.randomUUID().toString(), "Synthetic due reminder",
+                        due = LocalDate.now().minusDays(1), remindAt = LocalTime.NOON, persistentReminder = true)
+                    val library = NovaTaskLibrary(space)
+                    checkNotNull(library.save(library.read(), listOf(task)))
+                    compose.setContent { NovaTasksScreen(space, onBack = {}) }
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithTag("task-reminder-snooze", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertEquals(CompanionReminderPolicy.DeliveryState.DUE,
+                        NovaReminders.taskDeliveryStates(space, listOf(task))[task.id])
+                    val snooze = compose.onNodeWithTag("task-reminder-snooze", useUnmergedTree = true).assertIsEnabled()
+                    snooze.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithText("Reminder snoozed for 15 minutes").fetchSemanticsNodes().isNotEmpty() &&
+                            compose.onAllNodesWithTag("task-reminder-snooze", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+                    }
+                    assertEquals(task, library.read().tasks.single())
+                    assertEquals(CompanionReminderPolicy.DeliveryState.SNOOZED,
+                        NovaReminders.taskDeliveryStates(space, listOf(task))[task.id])
+                    assertTrue(NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) != null)
+                    compose.onNodeWithTag("task-completion", useUnmergedTree = true).assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                    compose.waitUntil(10_000) {
+                        library.read().tasks.singleOrNull()?.completed == true &&
+                            NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == null
+                    }
+                    assertTrue(NovaReminders.taskDeliveryStates(space, library.read().tasks).isEmpty())
+                    assertEquals(1, library.read().tasks.size)
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
 
     private fun verifyDraft(quickPhrase: Boolean) {
         // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
@@ -149,11 +210,17 @@ class CompanionReminder107UiTest {
                     compose.waitUntil(10_000) { NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == expected }
                     assertEquals(expected, NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
                     val library = NovaTaskLibrary(space)
-                    val beforeCompletion = library.read()
-                    val completed = requireNotNull(library.save(beforeCompletion,
-                        completeNovaTask(beforeCompletion.tasks, saved.id, true)))
-                    NovaReminders.syncTasks(space, completed.tasks)
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithTag("task-completion", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val complete = compose.onNodeWithTag("task-completion", useUnmergedTree = true).assertIsEnabled()
+                    complete.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                    compose.waitUntil(10_000) {
+                        library.read().tasks.singleOrNull()?.completed == true &&
+                            NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == null
+                    }
                     assertTrue(library.read().tasks.single().completed)
+                    assertEquals(1, library.read().tasks.size)
                     assertNull(NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
                 }
             }

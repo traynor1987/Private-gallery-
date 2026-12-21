@@ -59,6 +59,27 @@ class WhatsUpConversationsTest {
             consent.excerpts + (excluded.id to "Unapproved"), true))
     }
 
+    @Test fun exactSourceLabelsDatesAndDuplicateRefusal() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val earlier = row("earlier", java.time.Instant.parse("2026-12-19T23:00:00Z").toEpochMilli(),
+            GuardianInboxSection.READY, main)
+        val later = row("later", java.time.Instant.parse("2026-12-20T10:00:00Z").toEpochMilli(),
+            GuardianInboxSection.READY, main)
+        val bodies = linkedMapOf("earlier" to "After everything I have done for you.", "later" to "I will hurt you.")
+        val consent = checkNotNull(novaAnalysisConsent("Review", listOf(earlier, later), bodies, zone))
+        assertEquals(listOf("later", "earlier"), consent.reviewedExcerpts.keys.toList())
+        assertEquals(listOf("later", "earlier"), consent.reviewedDates.keys.toList())
+        assertEquals(java.time.LocalDate.of(2026, 12, 20), consent.reviewedDates["later"])
+        assertEquals(java.time.LocalDate.of(2026, 12, 19), consent.reviewedDates["earlier"])
+        assertTrue(consent.payload.contains("[E1] 2026-12-20"))
+        assertTrue(consent.payload.contains("[E2] 2026-12-19"))
+        val reply = novaLocalWordingReview(consent)
+        assertEquals(consent.reviewedDates, reply.reviewedDates)
+        assertTrue(reply.reply.contains("[E1] Threat"))
+        assertTrue(reply.reply.contains("[E2] Guilt-tripping"))
+        assertNull(novaAnalysisConsent("Review", listOf(earlier, earlier.copy(time = later.time)), bodies, zone))
+    }
+
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
     private val dual = main.copy(profile = 2L)
 

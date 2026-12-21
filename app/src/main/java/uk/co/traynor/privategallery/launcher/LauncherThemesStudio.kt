@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -348,7 +349,7 @@ private fun ThemeAccentPicker(rgb: Int?, onApply: (Int) -> Unit) {
 }
 
 @Composable
-private fun LauncherThemePreview(
+internal fun LauncherThemePreview(
     appearance: LauncherAppearance,
     folder: LauncherFolderAppearance,
     apps: List<LauncherApp>,
@@ -404,19 +405,21 @@ private fun LauncherThemePreview(
                     ) {
                         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = if (folder.opaque) MaterialTheme.colorScheme.surfaceContainerHigh
-                                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .73f), shape = RoundedCornerShape(12.dp)) {
-                                val densePreview = folder.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
-                                val folderIconSize = ((if (densePreview) 56 else 32) * (folder.iconSize ?: appearance.iconSize).previewScale).dp
-                                Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
-                                    val folderApps = if (densePreview) apps.distinctBy(LauncherApp::component).take(9) else shown
-                                    if ((floating || densePreview) && folderApps.isNotEmpty()) {
-                                        LauncherFolderPreview(folderApps, Modifier.size(folderIconSize), appearance = appearance,
-                                            density = folder.previewDensity)
-                                    } else {
-                                        Icon(Icons.Default.Folder, "Folder preview", Modifier.size(folderIconSize),
-                                            tint = MaterialTheme.colorScheme.primary)
-                                    }
+                            val densePreview = folder.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
+                            val folderSize = ((if (densePreview) 68 else 56) * appearance.iconSize.previewScale).dp
+                            val visual = launcherFolderTileVisual(appearance, folder)
+                            val shape = RoundedCornerShape(folderSize * visual.cornerFraction)
+                            Box(Modifier.size(folderSize).clip(shape).background(visual.background)
+                                .then(visual.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+                                .testTag("launcher-folder-studio-${folder.tileShape.name}-${folder.tileFinish.name}"),
+                                contentAlignment = Alignment.Center) {
+                                val folderApps = if (densePreview) apps.distinctBy(LauncherApp::component).take(9) else shown
+                                if ((appearance.iconStyle == LauncherIconStyle.FULL_ICONS || floating || densePreview) && folderApps.isNotEmpty()) {
+                                    val previewSize = LauncherFolderPreviewGeometry.fit(folderSize.value, visual.cornerFraction, .88f).dp
+                                    LauncherFolderPreview(folderApps, Modifier.size(previewSize), appearance = appearance,
+                                        density = folder.previewDensity)
+                                } else {
+                                    Icon(Icons.Default.Folder, "Folder preview", Modifier.size(folderSize * .53f), tint = visual.foreground)
                                 }
                             }
                             if (folder.labels) Text(folder.mode.label, color = Color.White, style = MaterialTheme.typography.labelMedium)
