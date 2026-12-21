@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.photointelligence;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,6 +35,19 @@ final class PhotoIndexStore {
     private static final int FORMAT=0x4e504931;
     private static final class Slot {
         final AtomicReference<Object> epoch=new AtomicReference<>(new Object());
+        // In-process observation only: null = never observed, empty = known absent,
+        // 32 bytes = last authenticated catalogue (keyed digest, never row data).
+        byte[] witness;
+        void retire() { epoch.set(new Object()); }
+        void observe(byte[] candidate) {
+            if(witness==null) {witness=candidate.clone();return;}
+            if(!MessageDigest.isEqual(witness,candidate))
+                throw new SecurityException("Index catalogue changed outside authorized commit");
+        }
+        void promoted(byte[] candidate) {
+            wipe(witness);
+            witness=candidate; // prepared before the commit gate; caller relinquishes ownership
+        }
     }
     private static final ConcurrentHashMap<String,Slot> LOCKS=new ConcurrentHashMap<>();
     private final PhotoIndexRecordCipher.Space space;
@@ -74,27 +88,49 @@ final class PhotoIndexStore {
     private static void wipe(byte[] a) { if(a!=null)Arrays.fill(a,(byte)0); }
     private void requireLease(Lease lease) { require(lease.current()&&authority.current()); }
 
+    /** Witness authenticates the complete canonical plaintext of a successfully
+     * authenticated catalogue, including its inner encrypted record envelopes.
+     * Storage/file existence is remembered only in this process, never durable. */
+    private static byte[] witness(byte[] catalogueKey,byte[] plaintext)throws Exception {
+        Mac mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(catalogueKey,"HmacSHA256"));
+        mac.update("private-gallery:photo-index:process-witness:v1:".getBytes(StandardCharsets.US_ASCII));
+        return mac.doFinal(plaintext);
+    }
+
     private Map<String,byte[]> load(Lease lease,byte[] catalogueKey,long generation)throws Exception {
-        requireLease(lease);
-        if(!records.file("metadata",recordId).exists()) return new TreeMap<>();
-        byte[] plain=records.read("metadata",recordId,catalogueKey);
+        byte[] plain=null,observed=null;
         Map<String,byte[]> rows=new TreeMap<>();
         boolean success=false;
-        try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(plain))) {
-            if(in.readInt()!=FORMAT || in.readLong()!=generation)throw new SecurityException("Index generation unavailable");
-            int count=in.readInt();
-            if(count<0||count>MAX_ROWS)throw new SecurityException("Invalid index catalogue");
-            for(int i=0;i<count;i++) {
-                String id=in.readUTF();
-                if(!id.matches("[A-Za-z0-9_-]{1,200}")||rows.containsKey(id))throw new SecurityException("Invalid index entry");
-                byte[] envelope=new byte[ENVELOPE]; rows.put(id,envelope);
-                in.readFully(envelope);
-                if(envelope[0]!=1)throw new SecurityException("Invalid index envelope");
+        try {
+            requireLease(lease);
+            if(!records.file("metadata",recordId).exists()) {
+                requireLease(lease); lock.observe(new byte[0]);
+                success=true; return rows;
             }
-            if(in.read()!=-1)throw new SecurityException("Invalid index catalogue");
-            requireLease(lease); success=true; return rows;
+            plain=records.read("metadata",recordId,catalogueKey);
+            try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(plain))) {
+                if(in.readInt()!=FORMAT || in.readLong()!=generation)throw new SecurityException("Index generation unavailable");
+                int count=in.readInt();
+                if(count<0||count>MAX_ROWS)throw new SecurityException("Invalid index catalogue");
+                for(int i=0;i<count;i++) {
+                    String id=in.readUTF();
+                    if(!id.matches("[A-Za-z0-9_-]{1,200}")||rows.containsKey(id))throw new SecurityException("Invalid index entry");
+                    byte[] envelope=new byte[ENVELOPE]; rows.put(id,envelope);
+                    in.readFully(envelope);
+                    if(envelope[0]!=1)throw new SecurityException("Invalid index envelope");
+                }
+                if(in.read()!=-1)throw new SecurityException("Invalid index catalogue");
+            }
+            observed=witness(catalogueKey,plain);
+            requireLease(lease);lock.observe(observed);
+            success=true;return rows;
         } finally {
-            wipe(plain); if(!success) wipeRows(rows);
+            wipe(plain);wipe(observed);
+            if(!success) {
+                lock.retire();
+                wipeRows(rows);
+            }
         }
     }
     private static void wipeRows(Map<String,byte[]> rows) { if(rows!=null) {rows.values().forEach(PhotoIndexStore::wipe); rows.clear();} }
@@ -138,7 +174,7 @@ final class PhotoIndexStore {
         Objects.requireNonNull(b);require(current(b));
         synchronized(lock) {
             byte[] catalogueKey=null,entryKey=null,encoded=null;
-            Map<String,byte[]> rows=null;File stage=null;
+            Map<String,byte[]> rows=null;File stage=null;byte[] preparedWitness=null;
             try(Lease lease=authority.acquire()) {
                 requireLease(lease);catalogueKey=derive(lease,"catalogue");entryKey=derive(lease,"entry");
                 records.clearStaging();rows=load(lease,catalogueKey,b.generation());
@@ -146,18 +182,20 @@ final class PhotoIndexStore {
                 byte[] entry=PhotoIndexRecordCipher.seal(b,new SecretKeySpec(entryKey,"AES"),
                     ()->lease.current()&&current(b),image,sensitive);
                 wipe(rows.put(b.itemId(),entry));encoded=encode(rows,b.generation());
+                preparedWitness=witness(catalogueKey,encoded);
                 stage=records.stage("metadata",recordId,encoded,catalogueKey);
                 require(current(b)); requireLease(lease);
-                File pending=stage;
+                File pending=stage;byte[] nextWitness=preparedWitness;
                 lease.commit(()->{
                     requireLease(lease);require(authority.bindingCurrent(b));
-                    lock.epoch.set(new Object());
+                    lock.retire();
                     records.promote(pending,"metadata",recordId);
+                    lock.promoted(nextWitness);
                 });
                 records.syncPromotions();
                 requireLease(lease);require(current(b));
             } catch(Exception e){throw new SecurityException("Index write unavailable; reread before retry");}
-            finally {wipeRows(rows);wipe(catalogueKey);wipe(entryKey);wipe(encoded);if(stage!=null)stage.delete();}
+            finally {wipeRows(rows);wipe(catalogueKey);wipe(entryKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();}
         }
     }
     /** Explicit removal can clean up a missing/changed original without opening it.
@@ -183,7 +221,7 @@ final class PhotoIndexStore {
         require(maintenanceCurrent(removeId,from,to));
         synchronized(lock) {
             byte[] catalogueKey=null,encoded=null;
-            Map<String,byte[]> rows=null;File stage=null;
+            Map<String,byte[]> rows=null;File stage=null;byte[] preparedWitness=null;
             try(Lease lease=authority.acquire()) {
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
                 catalogueKey=derive(lease,"catalogue");
@@ -197,19 +235,21 @@ final class PhotoIndexStore {
                     wipe(removed);
                 } else wipeRows(rows);
                 encoded=encode(rows,to);
+                preparedWitness=witness(catalogueKey,encoded);
                 stage=records.stage("metadata",recordId,encoded,catalogueKey);
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
-                File pending=stage;
+                File pending=stage;byte[] nextWitness=preparedWitness;
                 lease.commit(()->{
                     requireLease(lease);require(maintenanceCurrent(removeId,from,to));
-                    lock.epoch.set(new Object());
+                    lock.retire();
                     records.promote(pending,"metadata",recordId);
+                    lock.promoted(nextWitness);
                 });
                 records.syncPromotions();
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
                 return true;
             }catch(Exception e){throw new SecurityException("Index maintenance unavailable; reread before retry");}
-            finally {wipeRows(rows);wipe(catalogueKey);wipe(encoded);if(stage!=null)stage.delete();}
+            finally {wipeRows(rows);wipe(catalogueKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();}
         }
     }
 }
