@@ -24,7 +24,8 @@ internal class NovaNoteLocalSummaryRequest(
         return runCatching {
             val notes = NovaNotesLibrary(space)
             val snapshot = notes.read()
-            snapshot.notes.singleOrNull { it.id == expectedNote.id } == expectedNote &&
+            snapshot.revision != null && // Exclude the unsaved legacy-draft fallback.
+                snapshot.notes.singleOrNull { it.id == expectedNote.id } == expectedNote &&
                 snapshot.requiredProtection(expectedNote).isEmpty() &&
                 notes.readDraft().note == null && active()
         }.getOrDefault(false)

@@ -286,4 +286,46 @@ class NovaNotesPresentation107Test {
             }
         }
     }
+
+    @Test fun localSummaryDismissesWhenSavedSourceChangesWhileVisible() =
+        assertLocalSummaryRetires { _, notes, note ->
+            checkNotNull(notes.save(notes.read(), listOf(note.copy(body = "Replaced exact text"))))
+        }
+
+    @Test fun localSummaryDismissesWhenNotebookProtectionChangesWhileVisible() =
+        assertLocalSummaryRetires { _, notes, note ->
+            checkNotNull(notes.setNotebookProtected(notes.read(), note.notebook, true))
+        }
+
+    @Test fun localSummaryDismissesWhenDraftAppearsWhileVisible() =
+        assertLocalSummaryRetires { _, notes, note ->
+            checkNotNull(notes.writeDraft(notes.readDraft(), note, note.copy(body = "Unpublished edit")))
+        }
+
+    @Test fun localSummaryDismissesWhenSpaceRetiresWhileVisible() =
+        assertLocalSummaryRetires { fixture, _, _ -> fixture.access.close() }
+
+    private fun assertLocalSummaryRetires(change: (SpaceFixture, NovaNotesLibrary, NovaNote) -> Unit) {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val note = NovaNote("summary-retire", "Visible local note", "Exact private passage.", notebook = "Ordinary")
+                val notes = NovaNotesLibrary(space)
+                checkNotNull(notes.save(notes.read(), listOf(note)))
+                compose.setContent { MaterialTheme { Box(Modifier.fillMaxSize()) { NovaNotesDraft(space, onBack = {}) } } }
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(note.title).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(note.title).performClick()
+                compose.onNodeWithTag("note-local-summary").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("note-summary-passage-0").assertTextEquals("Exact private passage.")
+                // Separate writer/Space wrapper: the original composable's remembered snapshot
+                // stays unchanged, so the visible summary must recheck the durable source.
+                SpaceContext(f.context, f.access).use { writer ->
+                    change(f, NovaNotesLibrary(writer), note)
+                }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isEmpty() }
+                compose.onNodeWithText("Local extractive summary").assertDoesNotExist()
+            }
+        }
+    }
 }

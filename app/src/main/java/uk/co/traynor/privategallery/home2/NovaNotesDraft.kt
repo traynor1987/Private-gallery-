@@ -128,8 +128,9 @@ internal fun NovaNotesDraft(
                 current.attachments.any { it == request.attachment } } == true
 
     fun summaryAllowed(request: NovaNoteLocalSummaryRequest): Boolean =
-        request.active() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        request.active() && !busy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
             editor?.let { current -> request.matches(current) && draft?.note == null &&
+                snapshot?.notes?.singleOrNull { it.id == current.id } == current &&
                 snapshot?.requiredProtection(current)?.isEmpty() == true } == true
 
     LaunchedEffect(space, reload, openNoteId) {
@@ -583,20 +584,50 @@ internal fun NovaNotesDraft(
             passages = null
             if (summaryRequest === request) summaryRequest = null
         }
+        DisposableEffect(request) {
+            val retirement = space.onRetire {
+                request.retire()
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (summaryRequest === request) dismiss()
+                }
+            }
+            onDispose {
+                request.retire()
+                retirement.close()
+            }
+        }
         LaunchedEffect(request) {
             if (!summaryAllowed(request)) { dismiss(); return@LaunchedEffect }
+            // Extraction revalidates the encrypted source immediately before returning.
             val extracted = withContext(Dispatchers.IO) { request.extract() }
-            if (!summaryAllowed(request) || summaryRequest !== request || extracted == null) {
-                if (summaryRequest === request) {
+            val published = withContext(Dispatchers.Main.immediate) {
+                var accepted = false
+                if (extracted != null && summaryRequest === request && summaryAllowed(request)) {
+                    space.publishIfCurrent {
+                        if (summaryRequest === request && summaryAllowed(request)) {
+                            passages = extracted
+                            accepted = true
+                        }
+                    }
+                }
+                if (!accepted && summaryRequest === request) {
                     dismiss()
                     if (space.current()) status = "Local summary unavailable. The saved note is unchanged."
                 }
-                return@LaunchedEffect
+                accepted
             }
-            passages = extracted
+            if (!published) return@LaunchedEffect
             while (summaryRequest === request) {
                 delay(200)
-                if (!summaryAllowed(request)) { dismiss(); break }
+                // UI snapshots alone cannot detect saves, notebook protection or drafts
+                // written through another Notes library/Space wrapper.
+                val current = withContext(Dispatchers.IO) { request.sourceStillCurrent() }
+                val keep = withContext(Dispatchers.Main.immediate) {
+                    val allowed = current && summaryRequest === request && summaryAllowed(request)
+                    if (!allowed && summaryRequest === request) dismiss()
+                    allowed
+                }
+                if (!keep) break
             }
         }
         if (summaryAllowed(request)) {
