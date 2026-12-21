@@ -1,0 +1,95 @@
+# INACTIVE on review ref. Owner activation: exact child of 0956a666554351879ed20dd4b60801c3f6f2872e, remove only false &&.
+name: NovaOS 107 integrated synthetic instrumentation diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos107-v10-synthetic-journeys-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-v10-synthetic-journeys-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  ORG_GRADLE_PROJECT_novaosSynthetic107: 'true'
+jobs:
+  synthetic:
+    if: >-
+      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v10-synthetic-journeys-once' &&
+          github.run_attempt == '1' && github.event.before == '0956a666554351879ed20dd4b60801c3f6f2872e' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Exact source and first owner activation guard
+        run: bash .github/scripts/novaos107_synthetic_probe_guard.sh
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Existing host identity and model exclusion gates
+        run: |
+          (cd scripts && python3 -B -m unittest -v run_novaos107_test_edition_test verify_novaos107_test_edition_test run_novaos107_synthetic_probe_test)
+          (cd scripts/photointelligence && python3 -B -m unittest -v stage_packaged_models_test verify_packaged_models_test)
+      - name: Pinned compiler and disposable SDK preparation
+        run: |
+          sudo chmod 666 /dev/kvm
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -PnovaosSynthetic107=true
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova107-synthetic-sdk.json"
+      - name: Build model-free syntheticProbe and run exact synthetic cases
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: |
+            mkdir -m 700 "$RUNNER_TEMP/nova107-synthetic-device"
+            bash scripts/verify_android17_device.sh "$RUNNER_TEMP/nova107-synthetic-device"
+            bash scripts/prepare_novaos107_synthetic_probe.sh
+      - name: Verify sanitized receipt only
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          from pathlib import Path
+          import json,os,re
+          from run_novaos107_synthetic_probe import CASES, PACKAGE
+          root=Path(os.environ["RUNNER_TEMP"])/"nova107-synthetic-receipt"
+          assert sorted(p.name for p in root.iterdir())==["receipt.json"]
+          p=root/"receipt.json"; assert p.is_file() and not p.is_symlink()
+          x=json.loads(p.read_text())
+          assert set(x)=={"scope","source","app_sha256","test_sha256","signer_sha256","package","cases","decision"}
+          assert x["source"]==os.environ["GITHUB_SHA"] and x["package"]==PACKAGE and x["scope"]=="MODEL_FREE_SYNTHETIC_INSTRUMENTATION_DIAGNOSTIC_NOT_CERTIFICATION" and x["decision"]=="PASS"
+          assert x["cases"]==[{"method":case,"decision":"PASS"} for case in CASES]
+          for k in ("app_sha256","test_sha256","signer_sha256"): assert re.fullmatch("[0-9a-f]{64}",x[k])
+          PY
+      - name: Retain sanitized synthetic result text only
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-v10-synthetic-journeys-not-certification
+          path: ${{ runner.temp }}/nova107-synthetic-receipt/receipt.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Always clean diagnostic APK outputs and text
+        if: always()
+        run: |
+          [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
+          rm -rf -- "$RUNNER_TEMP"/nova107-synthetic-sign.* "$RUNNER_TEMP/nova107-synthetic-receipt" "$RUNNER_TEMP/nova107-synthetic-device" "$RUNNER_TEMP/nova107-synthetic-sdk.json" "$RUNNER_TEMP/nova107-synthetic-tasks.txt" app/build/outputs/apk/syntheticProbe app/build/outputs/apk/androidTest/syntheticProbe
