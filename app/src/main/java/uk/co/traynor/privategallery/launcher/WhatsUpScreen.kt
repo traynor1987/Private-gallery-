@@ -111,6 +111,7 @@ internal fun WhatsUpScreen(
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)? = null,
+    onAdaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean, () -> Boolean) -> Boolean)? = null,
     canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)? = null,
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
@@ -230,6 +231,7 @@ internal fun WhatsUpScreen(
                     onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
                     prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
                     onAdaptiveAction = onAdaptiveAction,
+                    onAdaptiveDismissal = onAdaptiveDismissal,
                     canReviewReminderSuggestion = canReviewReminderSuggestion,
                     prepareReminderSuggestion = prepareReminderSuggestion,
                     openReminderSuggestion = openReminderSuggestion,
@@ -775,6 +777,7 @@ private fun WhatsUpThread(
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUseNova: () -> Boolean,
     onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)?,
+    onAdaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean, () -> Boolean) -> Boolean)?,
     canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)?,
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
@@ -786,6 +789,9 @@ private fun WhatsUpThread(
     val latestConcealed by rememberUpdatedState(concealed)
     val latestNovaAccess by rememberUpdatedState(canUseNova)
     val latestAction by rememberUpdatedState(onAdaptiveAction)
+    val latestDismissal by rememberUpdatedState(onAdaptiveDismissal)
+    val latestVisible by rememberUpdatedState(visible)
+    val latestAdaptiveSettings by rememberUpdatedState(adaptiveSettings)
     val latestCanReviewReminder by rememberUpdatedState(canReviewReminderSuggestion)
     val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
     val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
@@ -962,6 +968,14 @@ private fun WhatsUpThread(
                             adaptiveAllowed = ::adaptiveStillAllowed,
                             adaptiveDispatch = if (onAdaptiveAction != null) ({ permit, action ->
                                 latestAction?.let { it(permit, action, ::adaptiveStillAllowed) }
+                            }) else null,
+                            adaptiveDismissal = if (onAdaptiveDismissal != null) ({ proposed, dismiss ->
+                                fun allowed() = adaptiveStillAllowed() && latestVisible.any { current ->
+                                    current.id == proposed.source().messageId() &&
+                                        current.adaptiveRecommendation(latestAdaptiveSettings, true,
+                                            adaptiveGuardianMainProfile(adaptiveContext), System.currentTimeMillis()) == proposed
+                                }
+                                latestDismissal?.invoke(proposed, dismiss, ::allowed) == true
                             }) else null)
                     }
                     val date = dateOf(row.time)
@@ -1009,6 +1023,7 @@ private fun MessageBubble(
     recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
     adaptiveAllowed: () -> Boolean = { false },
     adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
+    adaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean) -> Boolean)? = null,
     onOpenLink: ((String, String) -> Unit)? = null,
     reminderReview: (@Composable (String) -> Unit)? = null,
 ) {
@@ -1117,7 +1132,13 @@ private fun MessageBubble(
                     row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
                     row.assessment == GuardianAssessment.UNCERTAIN, reason))
                 recommendation?.let { proposed ->
-                    GuardianAdaptiveRecommendationCard(proposed, adaptiveAllowed, adaptiveDispatch)
+                    key(proposed) {
+                        val persist: (suspend (Boolean) -> Boolean)? = if (adaptiveDismissal == null) null
+                            else { dismiss -> adaptiveDismissal(proposed, dismiss) }
+                        GuardianAdaptiveRecommendationCard(proposed, adaptiveAllowed,
+                            savedDismissal = row.adaptiveDismissedKey == AdaptiveGuardianActionPolicy.presentationKey(proposed),
+                            persistDismissal = persist, dispatch = adaptiveDispatch)
+                    }
                 }
             }
             if (revealed != null) {

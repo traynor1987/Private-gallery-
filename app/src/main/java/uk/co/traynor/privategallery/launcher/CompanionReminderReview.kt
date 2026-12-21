@@ -30,13 +30,21 @@ internal fun CompanionReminderReview(
     var busy by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var revision by remember { mutableLongStateOf(0L) }
+    fun retire() {
+        revision++
+        request?.cancel()
+        request = null
+        suggestion = null
+        status = null
+        busy = false
+    }
+    DisposableEffect(Unit) { onDispose { request?.cancel() } }
     // Retire a displayed excerpt as soon as live authority or visibility is withdrawn.
     LaunchedEffect(suggestion, busy) {
         while (suggestion != null || busy) {
             if (!currentAllowed()) {
-                request?.cancel()
-                suggestion = null
-                status = null
+                retire()
                 break
             }
             delay(750)
@@ -44,11 +52,7 @@ internal fun CompanionReminderReview(
     }
     val allowedNow = canReview()
     LaunchedEffect(allowedNow) {
-        if (!allowedNow) {
-            request?.cancel()
-            suggestion = null
-            status = null
-        }
+        if (!allowedNow) retire()
     }
     if (!allowedNow) return
     val shown = suggestion
@@ -58,14 +62,15 @@ internal fun CompanionReminderReview(
                 if (!currentAllowed() || busy) return@TextButton
                 busy = true
                 status = null
+                val started = ++revision
                 request = scope.launch {
                     try {
                         val result = currentPrepare()
-                        if (currentAllowed()) {
+                        if (started == revision && currentAllowed()) {
                             suggestion = result
                             status = if (result == null) "No clear reminder suggestion from this message." else null
                         }
-                    } finally { busy = false }
+                    } finally { if (started == revision) busy = false }
                 }
             }, modifier = Modifier.testTag("companion-review-reminder")) { Text("Suggest reminder") }
         } else {
@@ -76,15 +81,18 @@ internal fun CompanionReminderReview(
             OutlinedButton(enabled = !busy, onClick = {
                 if (!currentAllowed() || busy || suggestion !== shown) return@OutlinedButton
                 busy = true
-                scope.launch {
+                val started = ++revision
+                request = scope.launch {
                     try {
                         val opened = currentOpen(shown.excerpt())
-                        suggestion = null
-                        if (!opened && currentAllowed()) status = "The source or access changed. Review again."
-                    } finally { busy = false }
+                        if (started == revision && currentAllowed()) {
+                            suggestion = null
+                            if (!opened) status = "The source or access changed. Review again."
+                        }
+                    } finally { if (started == revision) busy = false }
                 }
             }, modifier = Modifier.testTag("companion-open-blank-reminder")) { Text("Open blank reminder") }
-            TextButton(enabled = !busy, onClick = { suggestion = null; status = null }) { Text("Dismiss suggestion") }
+            TextButton(enabled = !busy, onClick = { retire() }) { Text("Dismiss suggestion") }
         }
         status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }

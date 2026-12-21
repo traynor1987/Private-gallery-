@@ -85,18 +85,50 @@ private fun GuardianAdaptiveActionUi(
         modifier = Modifier.testTag("guardian-adaptive-action-result")) }
 }
 
-/** Explicit temporary presentation feedback. Cannot adjust any stored assessment or protection. */
+/** Explicit presentation feedback, optionally saved by the encrypted owner-authorized caller. It never changes assessment or protection. */
 @Composable
 internal fun GuardianAdaptiveRecommendationCard(
     recommendation: AdaptiveGuardianPolicy.Recommendation,
     allowed: () -> Boolean,
+    savedDismissal: Boolean = false,
+    persistDismissal: (suspend (Boolean) -> Boolean)? = null,
     dispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)?,
 ) {
-    var dismissed by remember(recommendation) { mutableStateOf(false) }
+    val coroutine = rememberCoroutineScope()
+    val latestAllowed by rememberUpdatedState(allowed)
+    val latestRecommendation by rememberUpdatedState(recommendation)
+    val latestPersist by rememberUpdatedState(persistDismissal)
+    var dismissed by remember(recommendation, savedDismissal) { mutableStateOf(savedDismissal) }
+    var saving by remember(recommendation) { mutableStateOf(false) }
+    var failed by remember(recommendation) { mutableStateOf(false) }
+    fun update(value: Boolean) {
+        if (!latestAllowed() || saving || latestRecommendation != recommendation) return
+        val persist = latestPersist
+        if (persist == null) { dismissed = value; return }
+        saving = true
+        failed = false
+        coroutine.launch {
+            try {
+                if (!latestAllowed() || latestRecommendation != recommendation) return@launch
+                val saved = persist(value)
+                if (latestAllowed() && latestRecommendation == recommendation) {
+                    if (saved) dismissed = value else failed = true
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (latestAllowed() && latestRecommendation == recommendation) failed = true
+            } finally { saving = false }
+        }
+    }
+    if (failed) Text("Could not save this suggestion choice. Review it again.",
+        style = MaterialTheme.typography.bodySmall)
     if (dismissed) {
-        Text("Suggestion dismissed for this view. Protection and automatic settings are unchanged.",
+        Text(if (persistDismissal != null)
+            "Suggestion dismissed for this message. Protection and automatic settings are unchanged."
+            else "Suggestion dismissed for this view. Protection and automatic settings are unchanged.",
             style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { if (allowed()) dismissed = false },
+        TextButton(enabled = !saving, onClick = { update(false) },
             modifier = Modifier.testTag("guardian-adaptive-restore")) { Text("Show suggestion again") }
         return
     }
@@ -109,9 +141,9 @@ internal fun GuardianAdaptiveRecommendationCard(
         modifier = Modifier.testTag("whats-up-nova-recommendation-${recommendation.source().messageId()}"),
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (dispatch != null) {
-        GuardianAdaptiveActionUi(recommendation, allowed, onDismiss = { dismissed = true }, dispatch = dispatch)
+        GuardianAdaptiveActionUi(recommendation, { allowed() && !saving }, onDismiss = { update(true) }, dispatch = dispatch)
     } else {
-        TextButton(onClick = { if (allowed()) dismissed = true },
+        TextButton(enabled = !saving, onClick = { update(true) },
             modifier = Modifier.testTag("guardian-adaptive-dismiss")) { Text("Dismiss suggestion") }
     }
 }

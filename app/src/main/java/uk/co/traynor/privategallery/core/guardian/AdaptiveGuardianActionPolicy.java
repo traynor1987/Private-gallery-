@@ -62,6 +62,19 @@ public final class AdaptiveGuardianActionPolicy {
                 permit.action == action && compatible(current, action) && permit.recommendation.equals(current);
     }
 
+    /** Redacted, per-row presentation preference, never a grant or assessment. */
+    public static String presentationKey(AdaptiveGuardianPolicy.Recommendation recommendation) {
+        if (!compatible(recommendation, Action.HOLD_EXACT_MESSAGE)
+                && !compatible(recommendation, Action.REVIEW_SANCTUARY_CONTROLS)) return null;
+        return "v1:" + recommendation.scope().name() + ":" + recommendation.minutes();
+    }
+
+    /** Require exact current evidence before saving or restoring a presentation preference. */
+    public static boolean presentationFeedbackAllowed(AdaptiveGuardianPolicy.Recommendation expected,
+            AdaptiveGuardianPolicy.Recommendation current, boolean authorized) {
+        return authorized && presentationKey(expected) != null && expected.equals(current);
+    }
+
     /** Never refresh, shorten or extend previous protection or re-hold an explicitly reviewed message. */
     public static int newHoldMinutes(AdaptiveGuardianPolicy.Recommendation recommendation,
             boolean priorHold, long remaining, boolean priorReview) {
