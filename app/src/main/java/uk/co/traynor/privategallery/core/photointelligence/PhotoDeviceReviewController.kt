@@ -44,7 +44,9 @@ internal class PhotoDeviceReviewController(
                          val result:CompletableDeferred<PhotoDeviceReviewSession.StagedDeviceTransfer>):Command
     }
     @Volatile private var activeQuery:String?=query
-    private val lifecycle=PhotoReviewLifecyclePolicy { hiddenCurrent()&&scanConsented() }
+    private val app=context.applicationContext
+    private val permissionScope=PhotoReviewPermissionScope<PhotoDeviceScanSource.Coverage?> { PhotoDeviceScanSource.currentCoverage(app) }
+    private val lifecycle=PhotoReviewLifecyclePolicy { hiddenCurrent()&&scanConsented()&&permissionScope.active() }
     private val commands=Channel<Command>(16)
     private val mutableState=MutableStateFlow<State>(State.Opening)
     val state:StateFlow<State> = mutableState.asStateFlow()
@@ -55,7 +57,7 @@ internal class PhotoDeviceReviewController(
         var exhausted=false;var stopped=false
         try{
             requireActive()
-            val owned=PhotoDeviceReviewSession.open(context.applicationContext,{active()},primaryCurrent,scanConsented)
+            val owned=PhotoDeviceReviewSession.open(app,{active()},primaryCurrent,scanConsented)
             session=owned
             fun publish(ended:Boolean) {
                 requireActive()
@@ -92,43 +94,52 @@ internal class PhotoDeviceReviewController(
             activeQuery=null
             lifecycle.scanEnded()
             publish(true)
-            for(command in commands){
-                try {
-                    currentCoroutineContext().ensureActive();requireActive()
-                    when(command){
-                    is Command.Selection -> {
-                        val available=owned.results().mapTo(HashSet()){it.item()}
-                        if(!available.containsAll(command.items))continue
-                        for(item in command.items){
-                            owned.select(item,command.value)
-                            if(command.value)selected.add(item)else selected.remove(item)
-                        }
-                        publish(true)
-                    }
-                    is Command.Stage -> {
-                        if(!command.result.isActive)continue
-                        if(!lifecycle.canStage(command.expected,selected,command.destination,primaryCurrent())){
-                            command.result.completeExceptionally(IllegalStateException("Photo selection changed or unavailable"))
-                            continue
-                        }
-                        try{
-                            val staged=owned.stage(command.destination)
-                            selected.clear();publish(true)
-                            command.result.complete(staged)
-                        }catch(failure:Exception){
-                            // Stage may consume selections before source revalidation.
-                            // Clear both policy/UI selections if still authorized.
-                            selected.forEach { item -> if(active())runCatching{owned.select(item,false)} }
-                            selected.clear()
-                            command.result.completeExceptionally(IllegalStateException("Photo selection changed or unavailable"))
-                            if(active())publish(true)
-                        }
-                    }
-                    }
-                } finally {
-                    if(command is Command.Stage && !command.result.isCompleted)command.result.cancel()
-                }
+            // Match Vault idle retirement without touching the media provider.
+            // Closing the command channel wakes the worker even if the host
+            // receives no lifecycle/permission callback and no command arrives.
+            val idleRetirement=launch {
+                awaitPhotoReviewRetirement(lifecycle){mutableState.value=State.Closed}
+                commands.close()
             }
+            try {
+                for(command in commands){
+                    try {
+                        currentCoroutineContext().ensureActive();requireActive()
+                        when(command){
+                        is Command.Selection -> {
+                            val available=owned.results().mapTo(HashSet()){it.item()}
+                            if(!available.containsAll(command.items))continue
+                            for(item in command.items){
+                                owned.select(item,command.value)
+                                if(command.value)selected.add(item)else selected.remove(item)
+                            }
+                            publish(true)
+                        }
+                        is Command.Stage -> {
+                            if(!command.result.isActive)continue
+                            if(!lifecycle.canStage(command.expected,selected,command.destination,primaryCurrent())){
+                                command.result.completeExceptionally(IllegalStateException("Photo selection changed or unavailable"))
+                                continue
+                            }
+                            try{
+                                val staged=owned.stage(command.destination)
+                                selected.clear();publish(true)
+                                command.result.complete(staged)
+                            }catch(failure:Exception){
+                                // Stage may consume selections before source revalidation.
+                                // Clear both policy/UI selections if still authorized.
+                                selected.forEach { item -> if(active())runCatching{owned.select(item,false)} }
+                                selected.clear()
+                                command.result.completeExceptionally(IllegalStateException("Photo selection changed or unavailable"))
+                                if(active())publish(true)
+                            }
+                        }
+                        }
+                    } finally {
+                        if(command is Command.Stage && !command.result.isCompleted)command.result.cancel()
+                    }
+                }
+            }finally{idleRetirement.cancel()}
         }catch(cancelled:CancellationException){
             lifecycle.close { mutableState.value=State.Closed }
             throw cancelled

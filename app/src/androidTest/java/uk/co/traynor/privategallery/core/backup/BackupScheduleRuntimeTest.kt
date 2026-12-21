@@ -21,9 +21,9 @@ class BackupScheduleRuntimeTest {
   val previous=scheduler.getPendingJob(171162)
   fun snapshot()=listOf(context.filesDir,context.noBackupFilesDir).flatMap{root->root.walkTopDown().filter{it.isFile}.map{it.path to it.readBytes()}.toList()}.toMap()
   try{
-   BackupSchedule.configure(context,1,true,true);var job=checkNotNull(scheduler.getPendingJob(171162))
+   BackupSchedule.configure(context,1,true,true,510);assertEquals(510,BackupSchedule.preferredMinute(context));var job=checkNotNull(scheduler.getPendingJob(171162))
    assertTrue(job.isPersisted);assertTrue(job.isRequireCharging);assertEquals(86400000L,job.intervalMillis);assertTrue(job.requiredNetwork!!.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));assertTrue(job.extras.isEmpty);assertTrue(job.transientExtras.isEmpty);assertNull(job.clipData)
-   BackupSchedule.configure(context,7,false,false);job=checkNotNull(scheduler.getPendingJob(171162));assertFalse(job.isRequireCharging);assertNull(job.requiredNetwork);assertEquals(604800000L,job.intervalMillis)
+   BackupSchedule.configure(context,7,false,false);assertNull(BackupSchedule.preferredMinute(context));job=checkNotNull(scheduler.getPendingJob(171162));assertFalse(job.isRequireCharging);assertNull(job.requiredNetwork);assertEquals(604800000L,job.intervalMillis)
    prefs.edit().putLong("configured",System.currentTimeMillis()-604800001L).commit()
    val originals=snapshot()
    val output=instrumentation.uiAutomation.executeShellCommand("cmd jobscheduler run -f ${context.packageName} 171162").use{android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().decodeToString()}

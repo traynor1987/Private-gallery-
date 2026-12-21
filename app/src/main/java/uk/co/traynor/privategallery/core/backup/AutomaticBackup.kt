@@ -22,7 +22,9 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
 /** Schedule credentials live only in current-Primary encrypted storage, excluded from portable data. */
 internal object AutomaticBackupSettings {
  const val NAME="nova_backup_automatic_v1"
- class Config(val tree:Uri,val recovery:CharArray,val days:Int,val charging:Boolean,val wifi:Boolean):AutoCloseable {
+ // Separate encrypted scheduling-only namespace preserves the exact Build 106 credential schema.
+ internal const val CLOCK_NAME="nova_backup_automatic_clock_v1"
+ class Config(val tree:Uri,val recovery:CharArray,val days:Int,val charging:Boolean,val wifi:Boolean,val preferredMinute:Int?=null):AutoCloseable {
   override fun close(){recovery.fill('\u0000')}
  }
  fun read(space:SpaceContext):Config? {
@@ -32,23 +34,41 @@ internal object AutomaticBackupSettings {
   require(values.keys==setOf("schema","armed","tree","recovery","days","charging","wifi"))
   require(values["schema"]==1&&values["armed"]==true&&values["days"] in setOf(1,7)&&values["charging"] is Boolean&&values["wifi"] is Boolean)
   val tree=Uri.parse(values["tree"] as String);require(tree.scheme=="content"&&DocumentsContract.isTreeUri(tree))
+  val preferredMinute=readPreferredMinute(space)
   val key=(values["recovery"] as String).toCharArray()
-  try{require(key.size in 32..1024);check(space.current());return Config(tree,key,values["days"] as Int,values["charging"] as Boolean,values["wifi"] as Boolean)}catch(error:Throwable){key.fill('\u0000');throw error}
+  try{require(key.size in 32..1024);check(space.current());return Config(tree,key,values["days"] as Int,values["charging"] as Boolean,values["wifi"] as Boolean,preferredMinute)}catch(error:Throwable){key.fill('\u0000');throw error}
+ }
+ private fun readPreferredMinute(space:SpaceContext):Int? {
+  val values=space.getSharedPreferences(CLOCK_NAME,0).all
+  if(values.isEmpty())return null
+  require(values.keys==setOf("schema","minute")&&values["schema"]==1)
+  val minute=values["minute"] as? Int?:error("Invalid preferred backup time")
+  require(AutomaticBackupPolicy.validPreferredMinute(minute))
+  return minute
  }
  fun armed(space:SpaceContext):Boolean=read(space)?.use{true}?:false
- fun arm(context:Context,space:SpaceContext,tree:Uri,recovery:CharArray,days:Int,charging:Boolean,wifi:Boolean){
+ fun arm(context:Context,space:SpaceContext,tree:Uri,recovery:CharArray,days:Int,charging:Boolean,wifi:Boolean,preferredMinute:Int?=null){
   try {
-   check(space.spaceId=="primary"&&space.current());require(days==1||days==7);require(recovery.size in 32..1024&&tree.scheme=="content"&&DocumentsContract.isTreeUri(tree))
+   check(space.spaceId=="primary"&&space.current());require(days==1||days==7);require(preferredMinute==null||AutomaticBackupPolicy.validPreferredMinute(preferredMinute));require(recovery.size in 32..1024&&tree.scheme=="content"&&DocumentsContract.isTreeUri(tree))
    context.contentResolver.takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
    val prefs=space.getSharedPreferences(NAME,0)
    check(prefs.edit().clear().putInt("schema",1).putBoolean("armed",false).putString("tree",tree.toString()).putString("recovery",recovery.concatToString()).putInt("days",days).putBoolean("charging",charging).putBoolean("wifi",wifi).commit())
+   val clock=space.getSharedPreferences(CLOCK_NAME,0)
    try {
-    BackupSchedule.configure(context,days,charging,wifi)
-    check(prefs.edit().putBoolean("armed",true).commit());read(space)?.use{check(it.tree==tree&&it.recovery.contentEquals(recovery))}?:error("Schedule readback failed")
-   }catch(failure:Throwable){runCatching{prefs.edit().clear().commit()};runCatching{BackupSchedule.configure(context,0,charging,wifi)};throw failure}
+    val edit=clock.edit().clear()
+    if(preferredMinute!=null)edit.putInt("schema",1).putInt("minute",preferredMinute)
+    check(edit.commit())
+    BackupSchedule.configure(context,days,charging,wifi,preferredMinute)
+    check(prefs.edit().putBoolean("armed",true).commit());read(space)?.use{check(it.tree==tree&&it.recovery.contentEquals(recovery)&&it.preferredMinute==preferredMinute&&BackupSchedule.preferredMinute(context)==preferredMinute)}?:error("Schedule readback failed")
+   }catch(failure:Throwable){runCatching{prefs.edit().clear().commit()};runCatching{clock.edit().clear().commit()};runCatching{BackupSchedule.configure(context,0,charging,wifi)};throw failure}
   }finally{recovery.fill('\u0000')}
  }
- fun disable(context:Context,space:SpaceContext){check(space.spaceId=="primary"&&space.current());check(space.getSharedPreferences(NAME,0).edit().clear().commit());BackupSchedule.configure(context,0,false,false)}
+ fun disable(context:Context,space:SpaceContext){
+  check(space.spaceId=="primary"&&space.current())
+  check(space.getSharedPreferences(NAME,0).edit().clear().commit())
+  try{check(space.getSharedPreferences(CLOCK_NAME,0).edit().clear().commit())}
+  finally{BackupSchedule.configure(context,0,false,false)}
+ }
 }
 
 /** Only a foreground Home owns this controller. Pause/retirement closes active provider IO. */
@@ -64,7 +84,10 @@ internal class AutomaticBackupController(private val context:Context,private val
   try {
    val prefs=context.getSharedPreferences("nova-backup-due",0);val now=System.currentTimeMillis();val days=prefs.getInt("days",0)
    if(days !in setOf(1,7))return false
-   val due=prefs.getLong("due",0).takeIf{it>0}?: (prefs.getLong("configured",now)+days*86400000L).takeIf{it<=now}?:return false
+   val configured=prefs.getLong("configured",now)
+   if(configured<=0||configured>now)return false
+   val elapsedDue=Math.addExact(configured,days*86400000L)
+   val due=prefs.getLong("due",0).takeIf{it>0}?: elapsedDue.takeIf{it<=now}?:return false
    val child=origin.primaryChild{foreground.get()};access=child;active.set(child)
    // Publication and pause can race: recheck after registering the child so pause cannot miss it.
    if(!foreground.get()||!origin.current()){child.close();return false}
@@ -73,6 +96,10 @@ internal class AutomaticBackupController(private val context:Context,private val
     val wipe=child.onRetire{config.close()}
     try {config.use{
      require(it.days==days)
+     if(it.preferredMinute!=BackupSchedule.preferredMinute(context))return false
+     // JobService may post a delayed due marker; keep the original elapsed due anchor.
+     val clockDue=if(elapsedDue in 1..due)elapsedDue else due
+     if(!AutomaticBackupPolicy.preferredReached(clockDue,now,it.preferredMinute,java.time.ZoneId.systemDefault()))return false
      val battery=context.getSystemService(BatteryManager::class.java)
      val connectivity=context.getSystemService(ConnectivityManager::class.java)
      val wifi=connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.let{it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}==true
@@ -89,6 +116,8 @@ internal class AutomaticBackupController(private val context:Context,private val
       if(network!=null){connectivity.registerDefaultNetworkCallback(network);networkRegistered=true}
       val currentWifi=connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.let{caps->caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}==true
       if((it.charging&&!battery.isCharging)||(it.wifi&&!currentWifi)){child.close();return false}
+      if(it.preferredMinute!=BackupSchedule.preferredMinute(context)||
+       !AutomaticBackupPolicy.preferredReached(clockDue,System.currentTimeMillis(),it.preferredMinute,java.time.ZoneId.systemDefault())){child.close();return false}
       coordinator.export(TreeDestination(context,it.tree,child),it.recovery.copyOf())
       return true
      }finally{if(receiverRegistered)runCatching{context.unregisterReceiver(receiver)};if(networkRegistered)runCatching{connectivity.unregisterNetworkCallback(network!!)}}
