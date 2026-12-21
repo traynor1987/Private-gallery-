@@ -1,0 +1,41 @@
+"""Host-only fail-closed effective manifest fixtures; never package or activate a role."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from run_novaos107_synthetic_probe import verify_manifest,PACKAGE
+def manifest(test=False, extra="", components="", protection="signature"):
+    package=PACKAGE+(".test" if test else "")
+    permission=package+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    instrumentation=('<instrumentation android:name="androidx.test.runner.AndroidJUnitRunner" android:targetPackage="'+PACKAGE+'"/>') if test else ""
+    harness="" if test else '<activity android:name="androidx.activity.ComponentActivity" android:exported="false"/>'
+    return f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="107" android:versionName="2.6.0-Synthetic-Only">
+    <permission android:name="{permission}" android:protectionLevel="{protection}"/>
+    <uses-permission android:name="{permission}"/>
+    {extra}{instrumentation}<application android:allowBackup="false" android:debuggable="true">{harness}{components}</application></manifest>'''
+class SyntheticManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"manifest.xml"
+    def check(self,text,test=False):
+        self.path.write_text(text);verify_manifest(self.path,test)
+    def test_minimal_and_signature_permission(self):
+        for level in ("signature","0x2","0x00000002","2"):
+            self.check(manifest(protection=level));self.check(manifest(True,protection=level),True)
+        for level in ("normal","dangerous","signatureOrSystem","0x12"):
+            with self.assertRaises(ValueError):self.check(manifest(protection=level))
+        with self.assertRaises(ValueError):self.check(manifest(extra='<uses-permission android:name="android.permission.INTERNET"/>'))
+        with self.assertRaises(ValueError):self.check(manifest().replace('<permission android:name="'+PACKAGE+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature"/>',''))
+    def test_unknown_and_implicit_export_refused(self):
+        for test in (False,True):
+            for c in ('<provider android:name=".Fixture" android:exported="true" android:authorities="'+PACKAGE+'.fixture"/>',
+                      '<activity android:name=".Fixture" android:exported="true"/>','<activity android:name=".Fixture"><intent-filter><action android:name="android.intent.action.MAIN"/></intent-filter></activity>',
+                      '<service android:name=".NativeSmsQuickReplyService" android:exported="false"/>','<receiver android:name=".Fixture" android:exported="yes"/>'):
+                with self.assertRaises(ValueError):self.check(manifest(test,components=c),test)
+    def test_exact_upstream_harness_only(self):
+        for suffix in ("BootstrapActivity","EmptyActivity","EmptyFloatingActivity"):
+            c='<activity android:name="androidx.test.core.app.InstrumentationActivityInvoker$'+suffix+'" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/></intent-filter></activity>'
+            self.check(manifest(True,components=c),True)
+            for bad in (c.replace("android.intent.action.MAIN","android.intent.action.VIEW"),c.replace('</intent-filter>','<data android:scheme="https"/></intent-filter>')):
+                with self.assertRaises(ValueError):self.check(manifest(True,components=bad),True)
+            with self.assertRaises(ValueError):self.check(manifest(components=c))
+if __name__=="__main__":unittest.main()

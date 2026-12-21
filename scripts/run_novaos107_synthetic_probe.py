@@ -48,9 +48,18 @@ def verify_manifest(path, test=False):
     root=ET.parse(path).getroot()
     package=PACKAGE+(".test" if test else "")
     require(root.get("package")==package and not root.get(A+"sharedUserId"),"Wrong isolated package")
-    for permission in (node for node in root if node.tag.startswith("uses-permission")):
-        require(permission.get(A+"name")==PACKAGE+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" or
-                permission.get(A+"name")==package+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION","Unexpected permission")
+    dynamic=package+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    app_dynamic=PACKAGE+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    permitted={dynamic,app_dynamic} if test else {dynamic}
+    requested=[p.get(A+"name") for p in root if p.tag.startswith("uses-permission")]
+    require(set(requested)<=permitted and len(requested)==len(set(requested)),"Unexpected or duplicate permission")
+    declarations=root.findall("permission")
+    require(not root.findall("permission-tree") and not root.findall("permission-group"),"Unexpected permission declaration")
+    require(len(declarations)<=1,"Unexpected duplicate declaration")
+    for declaration in declarations:
+        require(declaration.get(A+"name")==dynamic and declaration.get(A+"protectionLevel") in {"signature","0x2","0x00000002","2"},"Dynamic permission is not exact signature protection")
+    if dynamic in requested or not test:
+        require(len(declarations)==1,"Missing own signature permission declaration")
     app=root.find("application")
     require(app is not None,"Missing application")
     if test:
@@ -63,18 +72,31 @@ def verify_manifest(path, test=False):
     denied={"android.intent.category.HOME","android.intent.category.LAUNCHER","android.service.notification.NotificationListenerService",
             "android.accessibilityservice.AccessibilityService","android.telecom.CallScreeningService","android.net.VpnService",
             "android.provider.Telephony.SMS_DELIVER","android.provider.Telephony.WAP_PUSH_DELIVER","android.intent.action.RESPOND_VIA_MESSAGE"}
+    omitted={"NativeSmsEntryActivity","NativeSmsQuickReplyService","NativeSmsDeliveryReceiver","NativeMmsNoticeReceiver","NativeMessagingRoleChangeReceiver",
+            "NativeMmsPduProvider","LauncherActivity","NovaShareTargetActivity","HiddenVpnBrowserActivity","HealthConnectPermissionUsage",
+            "GuardianPhoneScreeningService","GuardianNotificationListener","GuardianCloudJob","CompanionOutsideService","SanctuaryGuardianService",
+            "SanctuaryAccessibilityService","BackupDueJob","HiddenTorIsolationService","HiddenTorService","VpnOwnershipService","GoBackend$VpnService",
+            "GuardianReviewLaterReceiver","SanctuaryDndCleanupReceiver","SanctuaryBootReceiver","NovaReminderReceiver","TestEditionLauncherActivity","CiAccessibilityService178"}
+    harness={"androidx.test.core.app.InstrumentationActivityInvoker$"+suffix for suffix in ("BootstrapActivity","EmptyActivity","EmptyFloatingActivity")}
+    seen=set()
     for node in app:
         if node.tag not in {"activity","activity-alias","service","receiver","provider"}: continue
         name=node.get(A+"name","")
+        require(name and name not in seen and name.split(".")[-1] not in omitted,"Unexpected or duplicate component")
+        seen.add(name)
+        filters=node.findall("intent-filter")
         require(not any(x.get(A+"name") in denied for x in node.findall(".//intent-filter/*")),"Device-role or launcher filter")
-        if not test and node.get(A+"exported")=="true":
-            require(node.tag=="receiver" and name=="androidx.profileinstaller.ProfileInstallReceiver" and node.get(A+"permission")=="android.permission.DUMP","Unexpected app export")
-            filters=node.findall("intent-filter")
-            require(all(len(f)==1 and f[0].tag=="action" for f in filters) and sorted(f[0].get(A+"name") for f in filters)==sorted("androidx.profileinstaller.action."+x for x in ("INSTALL_PROFILE","SKIP_FILE","SAVE_PROFILE","BENCHMARK_OPERATION")),"Unexpected profile receiver filters")
-        if not test and node.tag=="provider":
-            require(node.get(A+"exported")=="false" and all(x.startswith(PACKAGE+".") for x in node.get(A+"authorities","").split(";")),"Unexpected provider")
+        exported=node.get(A+"exported")
+        require(exported in {"true","false"} or (exported is None and not filters and node.tag!="provider"),"Unknown or implicit filtered export")
+        if node.tag=="provider":
+            require(exported=="false" and all(x.startswith(package+".") for x in node.get(A+"authorities","").split(";")),"Unexpected provider")
+        if exported!="true": continue
         if test:
-            require(node.tag not in {"service","receiver"} or node.get(A+"exported")!="true","Unexpected exported test service/receiver")
+            require(node.tag=="activity" and name in harness and len(filters)==1 and len(filters[0])==1 and filters[0][0].tag=="action" and filters[0][0].get(A+"name")=="android.intent.action.MAIN","Unexpected exported test component")
+        else:
+            require(node.tag=="receiver" and name=="androidx.profileinstaller.ProfileInstallReceiver" and node.get(A+"permission")=="android.permission.DUMP","Unexpected app export")
+            require(node.get(A+"enabled")=="true" and node.get(A+"directBootAware")=="false","Unexpected profile receiver lifecycle")
+            require(all(len(f)==1 and f[0].tag=="action" for f in filters) and sorted(f[0].get(A+"name") for f in filters)==sorted("androidx.profileinstaller.action."+x for x in ("INSTALL_PROFILE","SKIP_FILE","SAVE_PROFILE","BENCHMARK_OPERATION")),"Unexpected profile receiver filters")
     if not test:
         activities=[x for x in app.findall("activity") if x.get(A+"name")=="androidx.activity.ComponentActivity"]
         require(len(activities)==1 and activities[0].get(A+"exported")=="false","Unrestricted Compose harness")
@@ -126,8 +148,8 @@ def main(apk, tests, output):
                 require(result.returncode==0,"Instrumentation failed: "+case)
                 verify_result(combined,case)
             except (ValueError,AssertionError):
-                print("Instrumentation status codes:",re.findall(r"(?m)^INSTRUMENTATION_(?:STATUS_)?CODE: -?\\d+\\s*$",combined),flush=True)
-                print("Instrumentation exception classes:",sorted(set(re.findall(r"(?m)^(?:INSTRUMENTATION_STATUS: stack=|Caused by: )([\\w.$]+(?:Exception|Error))\\b",combined))),flush=True)
+                print("Instrumentation status codes:",re.findall(r"(?m)^INSTRUMENTATION_(?:STATUS_)?CODE: -?\d+\s*$",combined),flush=True)
+                print("Instrumentation exception classes:",sorted(set(re.findall(r"(?m)^(?:INSTRUMENTATION_STATUS: stack=|Caused by: )([\w.$]+(?:Exception|Error))\b",combined))),flush=True)
                 raise
             no_crashes()
             for pkg in (PACKAGE+".test",PACKAGE): clean(pkg)
