@@ -56,14 +56,28 @@ public final class PhotoIndexRecordCipher {
         @Override public String toString() { return "Photo index binding (redacted)"; }
     }
 
+    /** Keyed identity tag stays inside the authenticated encrypted catalogue.
+     * A valid outer freshness witness can distinguish a superseded binding
+     * from an unauthenticated inner entry without retaining raw metadata. */
+    static byte[] bindingTag(Binding binding,byte[] key)throws GeneralSecurityException {
+        if(key==null||key.length!=32)throw new GeneralSecurityException("Invalid index key");
+        javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(key,"HmacSHA256"));
+        mac.update("NovaOS:F03:encrypted-binding-tag:v1".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        byte[] identity=binding.aad();
+        try{return mac.doFinal(identity);}finally{Arrays.fill(identity,(byte)0);}
+    }
+
     /** Caller owns returned arrays and must wipe copies after use. */
     public static final class Record implements AutoCloseable {
+        private final Space owner;
         private final float[] image;
         private final BooleanSupplier authorized;
         private double sensitive;
         private boolean closed;
-        private Record(float[] image, double sensitive, BooleanSupplier authorized) {
+        private Record(Space owner,float[] image, double sensitive, BooleanSupplier authorized) {
             validate(image, sensitive);
+            this.owner=Objects.requireNonNull(owner);
             this.image = image.clone();
             this.sensitive = sensitive;
             this.authorized = authorized;
@@ -73,6 +87,7 @@ public final class PhotoIndexRecordCipher {
             try { current(authorized); }
             catch (RuntimeException e) { close(); throw e; }
         }
+        synchronized boolean belongsTo(Space expected){requireCurrent();return owner==expected;}
         public synchronized float[] imageCopy() {
             requireCurrent();
             float[] copy = image.clone();
@@ -177,7 +192,7 @@ public final class PhotoIndexRecordCipher {
             ByteBuffer in = ByteBuffer.wrap(plain);
             double score = in.getDouble();
             for (int i=0; i<DIM; i++) image[i] = in.getFloat();
-            result = new Record(image, score, authorized);
+            result = new Record(binding.space(),image, score, authorized);
             current(authorized);
             Record delivered = result; result = null;
             return delivered;

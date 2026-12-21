@@ -19,6 +19,7 @@ internal class PhotoVaultReviewSession private constructor(
     private val scanLifetime=PhotoScanLifetime(inference,query)
     private var closed=false
     private var primarySeen=false
+    private val indexedScopes=mutableSetOf<PhotoProtectedIndex>()
     private val review=PhotoReviewPolicy({active()},{primaryCurrent()})
     private fun active()=!closed&&hiddenCurrent()&&consent()&&(!primarySeen||primaryCurrent())
     private fun requireActive(){
@@ -41,6 +42,44 @@ internal class PhotoVaultReviewSession private constructor(
         }
         return ScanResult.RECORDED
     }
+    /** Actual indexed-review candidate path. A caller must supply a fresh
+     * explicitly opted-in exact owner scope with a qualified independent
+     * keyring. No production callsite is admitted by this method itself.
+     * Authentication/consent failures are not silently converted to misses. */
+    @Synchronized fun scanIndexed(index:PhotoProtectedIndex,row:PhotoVaultScanSource.Row):ScanResult {
+        requireActive();scanLifetime.requireScanning()
+        val source=index.source
+        check(source.isAuthorized()&&row.item.source()==source.kind)
+        indexedScopes.add(index)
+        if(!source.isCurrent(row))return ScanResult.SKIPPED
+        val binding=index.binding(row)
+        val cached=index.lookup(binding)
+        if(cached!=null){
+            cached.use{
+                try{source.verifyOriginal(row)}
+                catch(_:IOException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
+                requireActive()
+                return acceptIndexed(source,row,scanLifetime.evaluateCached(source.kind,it))
+            }
+        }
+        val pixels=try{source.pixels(row)}
+        catch(_:IOException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
+        catch(_:IllegalArgumentException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
+        pixels.use{
+            requireActive()
+            val result=scanLifetime.evaluateAndCapture(source.kind,it.semantic,it.sensitive){image,sensitive->
+                requireActive();check(source.isAuthorized());index.put(binding,image,sensitive);requireActive()
+            }
+            return acceptIndexed(source,row,result)
+        }
+    }
+    private fun acceptIndexed(source:PhotoVaultScanSource,row:PhotoVaultScanSource.Row,result:PhotoInferenceSession.Scores):ScanResult {
+        requireActive();check(source.isAuthorized())
+        if(!source.isCurrent(row))return ScanResult.SKIPPED
+        if(!review.record(row.item,result.sensitiveScore(),result.semanticScore()))return ScanResult.FULL
+        if(source.kind==PhotoReviewPolicy.Source.PRIMARY){primarySeen=true;requireActive()}
+        return ScanResult.RECORDED
+    }
     @Synchronized fun finishScan(){requireActive();scanLifetime.finish();requireActive()}
     @Synchronized fun results():List<PhotoReviewPolicy.Match>{requireActive();return review.results()}
     @Synchronized fun protectedPreview(source:PhotoVaultScanSource,row:PhotoVaultScanSource.Row):Bitmap{
@@ -52,7 +91,10 @@ internal class PhotoVaultReviewSession private constructor(
     }
     @Synchronized override fun close(){
         if(closed)return
-        closed=true;review.close();scanLifetime.close()
+        closed=true
+        try{review.close();scanLifetime.close()}finally{
+            indexedScopes.forEach{runCatching{it.close()}};indexedScopes.clear()
+        }
     }
     companion object {
         fun open(context:Context,hiddenCurrent:()->Boolean,primaryCurrent:()->Boolean,

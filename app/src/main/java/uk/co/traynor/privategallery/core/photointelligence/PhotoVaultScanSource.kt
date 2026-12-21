@@ -14,6 +14,8 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
 import uk.co.traynor.privategallery.core.hidden.PrimaryCopyAccess
 import uk.co.traynor.privategallery.core.vault.VaultItem
@@ -110,6 +112,22 @@ internal class PhotoVaultScanSource private constructor(
             return checkNotNull(decoded).also{decoded=null}
         }finally{decoded?.let { wipe(it) }}
     }
+    /** Cache reuse never trusts catalogue metadata alone. Authenticate the
+     * bounded original to EOF using its exact originating repository/key,
+     * compare plaintext digest and size, then recheck current row identity.
+     * No pixel decode, image-model call, persisted cache or owner egress. */
+    fun verifyOriginal(expected:Row) {
+        requireCurrent()
+        if(expected.item.source()!=kind||!isCurrent(expected))throw StaleVaultPhoto()
+        withOriginal(expected.item.id()){item,input->
+            requireCurrent()
+            if(row(item)!=expected)throw StaleVaultPhoto()
+            PhotoOriginalIntegrity.verify(input,expected.bytes,item.plaintextSha256) { current() }
+            requireCurrent()
+        }
+        requireCurrent()
+        if(!isCurrent(expected))throw StaleVaultPhoto()
+    }
     fun pixels(expected:Row):PhotoDeviceScanSource.Pixels {
         val original=protectedPreview(expected)
         var semantic:IntArray?=null;var sensitive:IntArray?=null
@@ -142,6 +160,18 @@ internal class PhotoVaultScanSource private constructor(
         private const val MAX_ROWS=10_000
         internal const val MAX_COMPRESSED_BYTES=16*1024*1024
         private fun wipe(bitmap:Bitmap){if(bitmap.isMutable)bitmap.eraseColor(Color.BLACK);bitmap.recycle()}
+        /** Indexed review source derives from the very same captured
+         * EvidenceAccess as its encrypted catalogue, never a generic Context
+         * or a second owner authority. Consent retirement ends this source. */
+        internal fun indexed(access:EvidenceAccess,consentCurrent:()->Boolean):PhotoVaultScanSource {
+            val kind=when(access.owner){
+                EvidenceCatalog.Owner.PRIMARY->PhotoReviewPolicy.Source.PRIMARY
+                EvidenceCatalog.Owner.HIDDEN->PhotoReviewPolicy.Source.HIDDEN
+            }
+            val current={access.current()&&consentCurrent()}
+            return PhotoVaultScanSource(kind,current,{access.sources.list().map{it.item}},
+                {id,consume->access.reader{!current()}.readVerified(id){original,input->consume(original.item,input)}})
+        }
         /** Caller supplies exact authenticated Hidden operation/session epoch. */
         fun hidden(repository:HiddenRepository,hiddenCurrent:()->Boolean):PhotoVaultScanSource =
             PhotoVaultScanSource(PhotoReviewPolicy.Source.HIDDEN,hiddenCurrent,repository::items,

@@ -64,6 +64,14 @@ public final class PhotoIndexConsent implements AutoCloseable {
         if(!allowed){close();return false;}
         return state.get()!=State.CLOSED;
     }
+    /** Create only the exact confirmed owner/model/generation binding. The
+     * captured original revision must still be revalidated by its authority. */
+    PhotoIndexRecordCipher.Binding bindingFor(String itemId,String revision){
+        if(kind!=Kind.INDEX||!current())throw new SecurityException("Indexing consent unavailable");
+        var binding=new PhotoIndexRecordCipher.Binding(owner,itemId,revision,semantic,sensitive,tokenizer,from);
+        if(!bindingAllowed(binding))throw new SecurityException("Indexing consent retired");
+        return binding;
+    }
     boolean bindingAllowed(PhotoIndexRecordCipher.Binding b) {
         return kind==Kind.INDEX&&current()&&b!=null&&b.space()==owner&&b.generation()==from&&
             semantic.equals(b.semanticPin())&&sensitive.equals(b.sensitivePin())&&tokenizer.equals(b.tokenizerPin())&&current();
