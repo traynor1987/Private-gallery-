@@ -1,4 +1,4 @@
-# INACTIVE on review ref. Owner activation: exact child of 2b002fe2ae969cb5919fb3fee11db8ce4c41693d, remove only false &&.
+# ACTIVE one-shot: exact reviewed inactive wrapper parent; nonforce owner push only.
 name: NovaOS 107 V12 witness and contact trace synthetic diagnostic
 on:
   push:
@@ -14,10 +14,10 @@ env:
 jobs:
   synthetic:
     if: >-
-      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
           github.repository_id == '1374324372' && github.actor_id == '16270479' &&
           github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v12-synthetic-contact-trace-once' &&
-          github.run_attempt == '1' && github.event.before == '2b002fe2ae969cb5919fb3fee11db8ce4c41693d' &&
+          github.run_attempt == '1' && github.event.before == 'aabe112107ba653e7bb2bdf06afefe61a5855c26' &&
           !github.event.created && !github.event.deleted && !github.event.forced }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
