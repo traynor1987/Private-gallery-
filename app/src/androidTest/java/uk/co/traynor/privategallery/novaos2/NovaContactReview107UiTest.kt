@@ -46,9 +46,11 @@ class NovaContactReview107UiTest {
     private class Source(initialPermission: Boolean) : NovaContactsSource {
         val permitted = AtomicBoolean(initialPermission)
         val reads = AtomicInteger()
+        val lastTerm = java.util.concurrent.atomic.AtomicReference<String?>(null)
         override fun permitted(context: Context) = permitted.get()
         override fun query(context: Context, term: String, signal: CancellationSignal, current: () -> Boolean): NovaContactsResult? {
             check(current() && !signal.isCanceled)
+            lastTerm.set(term)
             reads.incrementAndGet()
             return NovaContactsResult(listOf(NovaPhoneEntry(1, "Synthetic contact", "0123456789")), false)
         }
@@ -94,6 +96,24 @@ class NovaContactReview107UiTest {
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
         compose.onNodeWithText("Contacts require the authenticated Primary Workspace.").assertExists()
         compose.runOnIdle { assertEquals(0, source.reads.get()) }
+    }
+
+    @Test fun oneExactSearchIsExplicitAndCannotBeRetargeted() = Fixture().use { f ->
+        val source = Source(true)
+        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
+        compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
+        compose.onNodeWithText("Exact search for one-time access").performTextInput("Synthetic")
+        compose.runOnIdle { assertEquals(0, source.reads.get()) }
+        compose.onNodeWithText("Allow once — exact search").performClick()
+        compose.waitUntil(5000) { source.reads.get() == 1 }
+        compose.onNodeWithText("Synthetic contact").assertExists()
+        compose.onNodeWithText("Search names or numbers").assertDoesNotExist()
+        compose.onNodeWithText("One-time exact search: Synthetic").assertExists()
+        compose.runOnIdle { assertEquals("Synthetic", source.lastTerm.get()) }
+        compose.onNodeWithText("Hide contacts and end review").performClick()
+        compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, source.reads.get()) }
+        compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
     }
 
     @Test fun noAndroidGrantCannotRead() = Fixture().use { f ->

@@ -28,6 +28,44 @@ class GuardianWhatsUpPauseController107Test {
     private val context = instrumentation.targetContext
     private val pause = GuardianWhatsUpPause
 
+    @Test fun durablePresentationDismissalAndRestorePreserveProtectionAndRejectStaleAuthority() = withFixture {
+        val archive = GuardianCaptureStore(context)
+        val now = guardianInboxClock(context)
+        val days = GuardianCapture.retention(context)
+        // Existing withFixture admits only disposable API 37 debug emulator. Never clear
+        // another fixture's data or accept an archive left populated by another case.
+        check(archive.inboxRows(days, now).isEmpty())
+        val profile = adaptiveGuardianMainProfile(context)
+        check(profile >= 0)
+        val event = GuardianCaptureEvent(profile, "shortcut:adaptive-dismissal-fixture", now.wall,
+            listOf(GuardianCaptureEntry(now.wall, "synthetic", "I will hit you.")),
+            captureAccount = "MAIN_WHATSAPP")
+        try {
+            assertTrue(archive.append(event, days, now.wall, assess = false, clock = now).allDurable)
+            archive.assessCaptured(event, days, now, classifyWithoutExamples = true)
+            val original = archive.whatsUpRows(days, now).single()
+            val settings = GuardianAdaptiveSettings.read(context)
+            val proposed = checkNotNull(original.adaptiveRecommendation(settings, true, profile, now.wall))
+            assertEquals(GuardianInboxSection.COOLING, original.section)
+            assertFalse(archive.setAdaptiveSuggestionDismissed(proposed, true, days) { false })
+            assertNull(GuardianCaptureStore(context).whatsUpRows(days, now).single().adaptiveDismissedKey)
+            assertTrue(archive.setAdaptiveSuggestionDismissed(proposed, true, days) { true })
+            val reopened = GuardianCaptureStore(context).whatsUpRows(days, now).single()
+            assertEquals(original.copy(adaptiveDismissedKey = AdaptiveGuardianActionPolicy.presentationKey(proposed)), reopened)
+            assertNull(pause.current(context))
+            assertNull(SanctuaryStore.get(context).current.value)
+            assertFalse(archive.setAdaptiveSuggestionDismissed(AdaptiveGuardianPolicy.Recommendation(proposed.source(), proposed.scope(), proposed.minutes() - 1), false, days) { true })
+            val permit = checkNotNull(AdaptiveGuardianActionPolicy.approve(proposed,
+                AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS, true, true, SystemClock.elapsedRealtime()))
+            assertEquals(GuardianAdaptiveActionResult.REJECTED, archive.dispatchAdaptiveAction(permit,
+                AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS, days) { true })
+            assertTrue(archive.setAdaptiveSuggestionDismissed(proposed, false, days) { true })
+            assertEquals(original, GuardianCaptureStore(context).whatsUpRows(days, now).single())
+            assertNull(pause.current(context))
+            assertNull(SanctuaryStore.get(context).current.value)
+        } finally { archive.clear() }
+    }
+
     @Test fun exactOwnerConsentAndLaunchBoundaryKeepFriendsAndPhoneAvailable() = withFixture {
         assertFalse(pause.arm(context, false, restrictNovaLaunch = true, quietNovaNotices = true))
         assertTrue(pause.arm(context, true, restrictNovaLaunch = true, quietNovaNotices = true))

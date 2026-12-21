@@ -1461,6 +1461,9 @@ class GuardianInboxActivity : ComponentActivity() {
                                             "Approval expired. Review again."
                                         } else dispatchWhatsUpAdaptiveAction(thread, permit, action, stillEnabled)
                                     },
+                                    onAdaptiveDismissal = { recommendation, dismissed, stillEnabled ->
+                                        thread?.let { saveWhatsUpAdaptiveDismissal(it, recommendation, dismissed, stillEnabled) } == true
+                                    },
                                     canReviewReminderSuggestion = { row, source ->
                                         thread?.let { canReviewCompanionWhatsUp(it, row, source) } == true
                                     },
@@ -1514,6 +1517,32 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun saveWhatsUpAdaptiveDismissal(
+        thread: WhatsUpConversationEntry,
+        recommendation: AdaptiveGuardianPolicy.Recommendation,
+        dismissed: Boolean,
+        stillEnabled: () -> Boolean,
+    ): Boolean {
+        fun allowed() = runCatching {
+            stillEnabled() && canUseWhatsUpNova(thread, withExcerpts = true) && !diagnostic &&
+                LauncherEnvironment.current(this) == LauncherEnvironment.NORMAL &&
+                recommendation.source().messageId() in thread.sourceIds && whatsUpSanctuary.current.value == null
+        }.getOrDefault(false)
+        if (!allowed()) return false
+        val result = withContext(Dispatchers.IO) {
+            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+            runCatching {
+                GuardianCaptureStore(applicationContext).setAdaptiveSuggestionDismissed(
+                    recommendation, dismissed, GuardianCapture.retention(applicationContext),
+                    mayCommit = { job?.isActive == true && allowed() },
+                )
+            }.getOrDefault(false)
+        }
+        if (!allowed()) return false
+        if (result) updateWhatsUp()
+        return result
+    }
+
     private suspend fun dispatchWhatsUpAdaptiveAction(
         thread: WhatsUpConversationEntry,
         permit: AdaptiveGuardianActionPolicy.Permit,
@@ -1548,7 +1577,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 updateWhatsUp()
                 "Message cooldown applied."
             }
-            GuardianAdaptiveActionResult.ALREADY_PROTECTED -> "This message already has protection. Its existing timer was not changed."
+            GuardianAdaptiveActionResult.ALREADY_PROTECTED -> "This message already has a protection decision. Nova did not change it."
             GuardianAdaptiveActionResult.REVIEW_CONTROLS -> {
                 // Existing no-payload workspace entry retires old authentication. No
                 // session, preset, app rule, timer or DND change is made by this route.

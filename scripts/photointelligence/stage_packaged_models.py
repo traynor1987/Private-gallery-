@@ -18,16 +18,26 @@ MODEL_PINS = {
 }
 NOTICE_NAMES = frozenset({
     "CLIP-tokenizer-MIT.txt",
+    "CoFiPruning-MIT-observed.txt",
     "Eigen-COPYING.APACHE.txt",
     "Eigen-COPYING.BSD.txt",
     "Eigen-COPYING.MINPACK.txt",
     "Eigen-COPYING.MPL2.txt",
     "Eigen-COPYING.README.txt",
     "Eigen-Source-Availability.txt",
+    "KleidiAI-ARM64-attribution.txt",
+    "KleidiAI-v1.4.0-Apache-2.0.txt",
     "Marqo-Apache-2.0.txt",
     "Model-Provenance.txt",
+    "Model-export-tool-attribution.txt",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt",
+    "NDK-r28-NOTICE.toolchain.txt",
+    "NDK-r28-root-NOTICE.txt",
+    "NDK-r28-sysroot-NOTICE.txt",
     "ONNXRuntime-LICENSE.txt",
     "ONNXRuntime-ThirdPartyNotices.txt",
+    "OpenCLIP-MIT-observed.txt",
+    "Owned-ORT-vcpkg-target-copyrights.txt",
     "TinyCLIP-MIT.txt",
     "cxxopts-LICENSE.txt",
     "fp16-LICENSE.txt",
@@ -36,7 +46,7 @@ NOTICE_NAMES = frozenset({
     "optional-lite-LICENSE.txt",
     "psimd-LICENSE.txt",
     "pthreadpool-observed-later-LICENSE.txt",
-    "utf8-range-LICENSE.txt"
+    "utf8-range-LICENSE.txt",
 })
 
 
