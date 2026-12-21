@@ -1,0 +1,86 @@
+name: NovaOS 107 F03 exact semantic synthetic CPU parity
+on:
+  push:
+    branches: [diagnostic/novaos107-f03-semantic-parity-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-f03-semantic-parity-once
+  cancel-in-progress: false
+jobs:
+  parity:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-f03-semantic-parity-once' &&
+          github.run_attempt == '1' && github.event.before == '56f6631dabb3e15b032d89dc00cb15e27c8e12c3' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Guard exact V12 source and semantic recipe
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PYTHONOPTIMIZE
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = 56f6631dabb3e15b032d89dc00cb15e27c8e12c3
+          test "$(git rev-parse HEAD^^{tree})" = 476d837ad08cce973487f070e31a72a4e754f349
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' '.github/scripts/novaos107_semantic_parity.py' '.github/scripts/test_novaos107_semantic_parity.py' '.github/workflows/novaos107-f03-semantic-parity.yml' | sort)"
+          test -z "$(git status --porcelain)"
+          test "$(git hash-object scripts/photointelligence/rebuilt-test-model-recipes/semantic.py)" = 30a5e328e95ad0d84bf14ed4fd24ab29529fc6f7
+          python3 - <<'PY'
+          import json
+          a=json.load(open("docs/novaos107/photo-model-release-admission.json"))
+          if a["status"]!="pending" or a["approval"] is not None: raise ValueError("Unexpected canonical admission change")
+          PY
+          printf 'release_admitted=false\nsource=%s\nwrapper=%s\nrun=%s\nattempt=%s\n' '56f6631dabb3e15b032d89dc00cb15e27c8e12c3' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Reuse pinned V8 semantic-only recipe and synthetic parity checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset PYTHONOPTIMIZE
+          umask 077
+          work="$RUNNER_TEMP/nova107-f03-semantic-parity"
+          test ! -e "$work"
+          mkdir -p "$work/source-export/source"
+          trap 'rm -rf -- "$work"' EXIT
+          export HF_HOME="$work/hf-cache" TORCH_HOME="$work/torch-cache" XDG_CACHE_HOME="$work/cache"
+          python3 -m venv "$work/venv"
+          pip="$work/venv/bin/pip"
+          py="$work/venv/bin/python"
+          "$pip" install --only-binary=:all: --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.7.1+cpu'
+          "$pip" install --only-binary=:all: --no-cache-dir transformers==4.51.3 numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.0 safetensors==0.5.3
+          "$pip" freeze
+          (cd .github/scripts; "$py" -B -m unittest -v test_novaos107_semantic_parity.py; "$py" -B -O -m unittest -v test_novaos107_semantic_parity.py)
+          root="$work/source-export"
+          src=https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/resolve/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c
+          ref=https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/resolve/9463a9c508a344c837ffefe9d724f3827bf2dc79/onnx
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 93812468 "$src/model.safetensors" -o "$root/source/model.safetensors"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 200000 "$src/config.json" -o "$root/source/config.json"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 94071688 "$ref/model.onnx" -o "$root/reference-fp.onnx"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 24281512 "$ref/model_uint8.onnx" -o "$root/reference-uint.onnx"
+          printf '%s  %s\n' c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca "$root/source/config.json" | sha256sum --check --status
+          HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 "$py" scripts/photointelligence/rebuilt-test-model-recipes/semantic.py "$root" > "$work/recipe-metadata.json"
+          "$py" - "$work/recipe-metadata.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          if not (r["release_admitted"] is False and r["same_run_repeat_uint8"] is True and r["independent_fp32_rebuild_matches_v1"] is True and r["parameter_count"]==222 and r["parameter_elements"]==23446017 and len(r["exports"])==2):
+              raise ValueError("Exact existing V8 semantic recipe failed")
+          for item in r["exports"]:
+              if item["uint8"]["sha256"]!="6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9" or item["uint8"]["bytes"]!=24775439:
+                  raise ValueError("Semantic candidate pin mismatch")
+          print("Exact V8 semantic rebuild repeated; no model admission.")
+          PY
+          "$py" .github/scripts/novaos107_semantic_parity.py "$root/candidate-1-uint8.onnx"
+      - name: Discard all ephemeral models and dependency scratch
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/nova107-f03-semantic-parity"
