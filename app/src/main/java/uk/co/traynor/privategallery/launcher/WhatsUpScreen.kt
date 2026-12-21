@@ -120,6 +120,7 @@ internal fun WhatsUpScreen(
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
     automaticReminderAllowed: () -> Boolean = { false },
+    automaticSourceReady: (String) -> Boolean = { false },
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)? = null,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
@@ -244,6 +245,7 @@ internal fun WhatsUpScreen(
                     prepareReminderSuggestion = prepareReminderSuggestion,
                     openReminderSuggestion = openReminderSuggestion,
                     automaticReminderAllowed = automaticReminderAllowed,
+                    automaticSourceReady = automaticSourceReady,
                     prepareAutomaticReminder = prepareAutomaticReminder,
                     recheckAutomaticReminder = recheckAutomaticReminder,
                     openAutomaticReminder = openAutomaticReminder,
@@ -794,6 +796,7 @@ private fun WhatsUpThread(
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
     automaticReminderAllowed: () -> Boolean,
+    automaticSourceReady: (String) -> Boolean,
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
@@ -812,6 +815,7 @@ private fun WhatsUpThread(
     val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
     val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
     val latestAutomaticAllowed by rememberUpdatedState(automaticReminderAllowed)
+    val latestAutomaticSourceReady by rememberUpdatedState(automaticSourceReady)
     val latestAutoPrepare by rememberUpdatedState(prepareAutomaticReminder)
     val latestAutoRecheck by rememberUpdatedState(recheckAutomaticReminder)
     val latestAutoOpen by rememberUpdatedState(openAutomaticReminder)
@@ -821,6 +825,7 @@ private fun WhatsUpThread(
     fun sessionAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && latestAutomaticAllowed()
     fun autoAllowed(row: GuardianInboxRow, source: String): Boolean = autoReminders && sessionAllowed() &&
+        latestAutomaticSourceReady(row.id) &&
         list.layoutInfo.visibleItemsInfo.any { it.key == "message-${row.id}" } &&
         latestCanReviewReminder?.invoke(row, source) == true
     DisposableEffect(thread.key, lifecycle) {

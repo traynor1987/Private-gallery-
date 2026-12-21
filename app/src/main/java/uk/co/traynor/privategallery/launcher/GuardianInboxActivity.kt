@@ -1474,6 +1474,9 @@ class GuardianInboxActivity : ComponentActivity() {
                                     },
                                     automaticReminderAllowed = { companionReminderAuthority() && GuardianCapture.isEnabled(applicationContext) &&
                                         GuardianNotificationListener.hasAccess(applicationContext) },
+                                    // Wait for the exact archive row acknowledgement. The thread's merged/read
+                                    // badge may already be optimistic while its durable write is still in flight.
+                                    automaticSourceReady = { id -> rows.companionAutomaticSourceReady(id) },
                                     prepareAutomaticReminder = { row, source, stillVisible ->
                                         thread?.let { currentCompanionSuggestion(row, source, it.stableId, automatic = true) {
                                             stillVisible() && canReviewCompanionWhatsUp(it, row, source) &&
