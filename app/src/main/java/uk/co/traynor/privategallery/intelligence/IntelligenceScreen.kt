@@ -495,11 +495,11 @@ private fun IntelligenceContent(
                     requirePrivate(question, message)
                 } else {
                     runWork("Could not read the private agenda.", work = {
-                        checkNotNull(workspace).agenda(command.day, command.day.plusDays(1), now.zone, command.day == today)
+                        checkNotNull(workspace).assistantAgenda(command.day, command.day.plusDays(1), now.zone, command.day == today)
                     }) { brief ->
                         respond(question, listOfNotNull(message.takeIf(String::isNotEmpty),
-                            agendaLine("Tasks", brief.tasks), agendaLine("Calendar", brief.events),
-                            agendaLine("Reminders", brief.reminders)).joinToString("\n"))
+                            "Tasks · assistant read access is blocked; open Nova Tasks for your tasks.", agendaLine("Calendar", brief.events),
+                            agendaLine("Calendar reminders", brief.reminders)).joinToString("\n"))
                     }
                 }
             }
@@ -551,7 +551,8 @@ private fun IntelligenceContent(
                 runWork("The local search could not finish.", work = { checkNotNull(workspace).find(command.query) }) { matches ->
                     respond(question, matches.joinToString("\n") { (area, title) ->
                         "${area.name.lowercase().replaceFirstChar { it.titlecase() }} · $title"
-                    }.ifEmpty { "No matching records. Protected notebooks can be searched in Nova Notes." })
+                    }.ifEmpty { "No matching notes or calendar records. Protected notebooks can be searched in Nova Notes." } +
+                        "\nTasks were not searched: assistant task read access is blocked. Open Nova Tasks.")
                 }
             }
             IntelligenceCommand.LatestHeldEvidence -> {

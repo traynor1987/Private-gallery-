@@ -33,7 +33,7 @@ internal fun TaskAssistantDenialDialog(space: SpaceContext, onDismiss: () -> Uni
         title = { Text("Assistant access to Nova Tasks") },
         text = {
             Text(
-                "Assistant/integration task reads are blocked in this Space. No assistant task reader is connected in this build. " +
+                "Assistant/integration task reads are blocked in this Space. Local assistant briefings and Find exclude Tasks. Direct authenticated Nova Tasks and your owner agenda remain available. " +
                 "Recording Deny saves a local restriction for future built-in integration review, not permission to read or share tasks. " +
                 when {
                     saving -> "Saving the restriction…"

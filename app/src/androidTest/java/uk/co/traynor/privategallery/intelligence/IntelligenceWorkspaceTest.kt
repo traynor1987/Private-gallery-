@@ -12,6 +12,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.core.home2.NovaCoreApp
+import uk.co.traynor.privategallery.core.permissions.CapabilityDenialStore
 import uk.co.traynor.privategallery.home2.NovaCalendarEvent
 import uk.co.traynor.privategallery.home2.NovaCalendarLibrary
 import uk.co.traynor.privategallery.home2.NovaEventRepeat
@@ -54,11 +56,28 @@ class IntelligenceWorkspaceTest {
                     assertNotNull(notes.save(current, current.notes + privateNote))
                     assertNotNull(notes.setNotebookProtected(notes.read(), "Private", true))
                     assertEquals("Fixture task", NovaTaskLibrary(space).read().tasks.single().title)
-                    assertEquals(listOf("Fixture note", "Fixture task", "Fixture appointment"), workspace.find("Fixture").map { it.second })
+                    assertEquals(listOf("Fixture note", "Fixture appointment"), workspace.find("Fixture").map { it.second })
                     val tomorrow = workspace.agenda(day.plusDays(1), day.plusDays(2), zone, false)
                     assertTrue(tomorrow.tasks.single().contains("Fixture task"))
                     assertTrue(tomorrow.events.single().contains("Fixture appointment"))
                     assertTrue(tomorrow.reminders.single().contains("Fixture appointment"))
+                    val assistant = workspace.assistantAgenda(day.plusDays(1), day.plusDays(2), zone, false)
+                    assertTrue(assistant.tasks.isEmpty())
+                    assertEquals(tomorrow.events, assistant.events)
+                    assertEquals(tomorrow.reminders, assistant.reminders)
+                    // Break the Tasks document deliberately: denied assistant routes must not even open it,
+                    // whether an old restrictive receipt is absent/unavailable or explicitly recorded.
+                    val taskPrefs = space.getSharedPreferences(NovaCoreApp.TASKS.namespace, Context.MODE_PRIVATE)
+                    assertTrue(taskPrefs.edit().putString("library", "invalid-task-document").commit())
+                    assertTrue(runCatching { workspace.agenda(day.plusDays(1), day.plusDays(2), zone, false) }.isFailure)
+                    assertTrue(workspace.assistantAgenda(day.plusDays(1), day.plusDays(2), zone, false).tasks.isEmpty())
+                    assertEquals(listOf("Fixture note", "Fixture appointment"), workspace.find("Fixture").map { it.second })
+                    space.taskAssistantDenialReview().use { denial ->
+                        assertEquals(CapabilityDenialStore.Status.UNAVAILABLE_DENY, denial.status())
+                        assertEquals(CapabilityDenialStore.Status.RECORDED_DENY, denial.recordExplicitDeny())
+                    }
+                    assertTrue(IntelligenceWorkspace(space).assistantAgenda(day.plusDays(1), day.plusDays(2), zone, false).tasks.isEmpty())
+                    assertEquals(listOf("Fixture note", "Fixture appointment"), IntelligenceWorkspace(space).find("Fixture").map { it.second })
                     workspace.saveMemory(memory)
                     assertTrue(runCatching { IntelligenceWorkspace(space) { false }.createTask(id, "Blocked", day) }.isFailure)
                 }

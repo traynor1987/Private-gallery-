@@ -113,17 +113,29 @@ internal val disconnectedIntelligenceEmail = IntelligenceEmailProvider { null }
 internal data class IntelligenceAgenda(val tasks: List<String>, val events: List<String>, val reminders: List<String>)
 
 internal class IntelligenceWorkspace(private val space: SpaceContext, private val foreground: () -> Boolean = { true }) {
-    private val tasks = NovaTaskLibrary(space)
+    // The denied conversational reader must not open Tasks storage at all.
+    private val tasks by lazy { NovaTaskLibrary(space) }
     private val calendar = NovaCalendarLibrary(space)
     private val notes = NovaNotesLibrary(space)
 
     fun permitted() = space.spaceId == "primary" && foreground() && space.current() && intelligencePrivateAllowed(space.baseContext)
     private fun verify() = check(permitted()) { "The private briefing is locked or paused by Sanctuary." }
 
-    fun agenda(from: LocalDate, until: LocalDate, zone: ZoneId, includeOverdue: Boolean): IntelligenceAgenda {
+    /** Existing authenticated owner-visible agenda card. Never dispatch this result into assistant chat. */
+    fun agenda(from: LocalDate, until: LocalDate, zone: ZoneId, includeOverdue: Boolean): IntelligenceAgenda =
+        readAgenda(from, until, zone, includeOverdue, ownerDirect = true)
+
+    /** Built-in assistant Tasks read is currently restrictive for every legacy denial state.
+     * Do not open the Tasks library in this route, even on missing/unknown/replayed denial. Calendar
+     * is the independent existing local read. Explicit owner Task writes remain separate. */
+    fun assistantAgenda(from: LocalDate, until: LocalDate, zone: ZoneId, includeOverdue: Boolean): IntelligenceAgenda =
+        readAgenda(from, until, zone, includeOverdue, ownerDirect = false)
+
+    private fun readAgenda(from: LocalDate, until: LocalDate, zone: ZoneId, includeOverdue: Boolean,
+                           ownerDirect: Boolean): IntelligenceAgenda {
         verify()
         require(until.isAfter(from) && until.toEpochDay() - from.toEpochDay() <= 7)
-        val openTasks = tasks.read().tasks.asSequence().filter {
+        val openTasks = (if (ownerDirect) tasks.read().tasks else emptyList()).asSequence().filter {
             val due = it.due
             !it.completed && due != null && due < until && (includeOverdue || due >= from)
         }.sortedBy { it.due }.toList()
@@ -164,6 +176,8 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
         checkNotNull(notes.save(snapshot, snapshot.notes + NovaNote(id, title, body)))
     }
 
+    /** Conversational local Find: no Tasks library reads while the scoped integration is denied.
+     * Direct owner Tasks UI is unaffected; notes and calendar retain their own existing checks. */
     fun find(query: String): List<Pair<IntelligenceDestination, String>> {
         verify()
         require(query.isNotBlank())
@@ -171,8 +185,6 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
         val matches = (notebook.notes.asSequence().filter {
             !notebook.isProtected(it) && it.title.contains(query, ignoreCase = true)
         }.take(4).map { IntelligenceDestination.NOTES to it.title } +
-            tasks.read().tasks.asSequence().filter { it.title.contains(query, ignoreCase = true) }
-                .take(4).map { IntelligenceDestination.TASKS to it.title } +
             calendar.read().events.asSequence().filter { it.title.contains(query, ignoreCase = true) }
                 .take(4).map { IntelligenceDestination.CALENDAR to it.title }).toList()
         verify()
