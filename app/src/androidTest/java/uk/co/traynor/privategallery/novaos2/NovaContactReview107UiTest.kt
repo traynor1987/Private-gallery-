@@ -56,7 +56,7 @@ class NovaContactReview107UiTest {
         }
     }
 
-    @Test fun androidGrantDoesNotReadUntilExplicitReviewAndHideRevokes() = Fixture().use { f ->
+    @Test fun androidGrantDoesNotReadUntilExplicitReviewAndHideRevokes(): Unit = Fixture().use { f ->
         val source = Source(true)
         val host = AtomicBoolean(true)
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, host::get, source) } }
@@ -77,7 +77,7 @@ class NovaContactReview107UiTest {
         compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
     }
 
-    @Test fun revokedRuntimeAndSpaceRetireExistingDirectory() = Fixture().use { f ->
+    @Test fun revokedRuntimeAndSpaceRetireExistingDirectory(): Unit = Fixture().use { f ->
         val source = Source(true)
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
         compose.onNodeWithText("Review contacts in this foreground session").performClick()
@@ -91,14 +91,14 @@ class NovaContactReview107UiTest {
         compose.onNodeWithText("Request Android contacts permission").assertDoesNotExist()
     }
 
-    @Test fun hiddenSpaceCannotOfferOrReadDeviceContacts() = Fixture(true).use { f ->
+    @Test fun hiddenSpaceCannotOfferOrReadDeviceContacts(): Unit = Fixture(true).use { f ->
         val source = Source(true)
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
         compose.onNodeWithText("Contacts require the authenticated Primary Workspace.").assertExists()
         compose.runOnIdle { assertEquals(0, source.reads.get()) }
     }
 
-    @Test fun oneExactSearchIsExplicitAndCannotBeRetargeted() = Fixture().use { f ->
+    @Test fun oneExactSearchIsExplicitAndCannotBeRetargeted(): Unit = Fixture().use { f ->
         val source = Source(true)
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
         compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
@@ -116,7 +116,7 @@ class NovaContactReview107UiTest {
         compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
     }
 
-    @Test fun noAndroidGrantCannotRead() = Fixture().use { f ->
+    @Test fun noAndroidGrantCannotRead(): Unit = Fixture().use { f ->
         val source = Source(false)
         compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
         compose.onNodeWithText("Request Android contacts permission").assertExists()
