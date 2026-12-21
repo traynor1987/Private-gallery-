@@ -25,6 +25,15 @@ public final class CompanionReminderPolicy {
         return allowPost ? NotificationAction.POST : NotificationAction.NONE;
     }
 
+    /** Display state only: a missing, changed or inconsistent index row never grants Snooze. */
+    public enum DeliveryState { SCHEDULED, DUE, SNOOZED, UNAVAILABLE }
+    public static DeliveryState deliveryState(boolean entryMatches, boolean outstanding, boolean snoozed) {
+        if (!entryMatches || (outstanding && snoozed)) return DeliveryState.UNAVAILABLE;
+        if (outstanding) return DeliveryState.DUE;
+        if (snoozed) return DeliveryState.SNOOZED;
+        return DeliveryState.SCHEDULED;
+    }
+
     /** Typed only in authenticated Primary Tasks. Do not log or transfer this ephemeral draft. */
     public static final class QuickDraft {
         private final String title;

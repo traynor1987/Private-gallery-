@@ -31,6 +31,7 @@ import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.intelligence.IntelligenceBriefings
+import uk.co.traynor.privategallery.privateCoreAppEntryIntent
 
 internal object NovaReminders {
     private const val CHANNEL = "nova-core-reminders"
@@ -39,13 +40,16 @@ internal object NovaReminders {
     private const val KEY = "novaos-core-reminder-local-v1"
     private val lateWindow = Duration.ofHours(12)
     private val lock = Any()
-    private const val PERSISTENT_CHANNEL = "nova-core-persistent-reminders"
+    internal const val PERSISTENT_CHANNEL = "nova-core-persistent-reminders"
     private const val PERSISTENT_NOTIFICATION_ID = 81002
 
     fun canNotify(context: Context): Boolean =
         !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
             context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    fun canNotifyPersistent(context: Context): Boolean = canNotify(context) &&
+        context.getSystemService(NotificationManager::class.java).getNotificationChannel(PERSISTENT_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
     fun syncTasks(space: SpaceContext, tasks: List<NovaTask>) = update(space, NovaCoreApp.TASKS,
         tasks.mapNotNull { task -> taskReminderSchedule(task)?.let { task.id to it } }.toMap())
@@ -94,6 +98,23 @@ internal object NovaReminders {
         }
         if (shouldNotify && recent && canNotify(context)) post(context)
     }
+
+    /** Actual encrypted delivery state, scoped to the currently authenticated Primary task snapshot. */
+    fun taskDeliveryStates(space: SpaceContext, tasks: List<NovaTask>): Map<String, CompanionReminderPolicy.DeliveryState> = synchronized(lock) {
+        check(space.spaceId == "primary" && space.current())
+        val records = read(space.baseContext.applicationContext)
+        val states = tasks.filter { it.persistentReminder && !it.completed }.associate { task ->
+            val schedule = taskReminderSchedule(task)
+            val entry = records["${NovaCoreApp.TASKS.storageId}:${task.id}"]?.takeIf { it.schedule == schedule }
+            task.id to CompanionReminderPolicy.deliveryState(entry != null,
+                entry?.outstanding == true, entry?.snoozedUntil != null)
+        }
+        check(space.current())
+        states
+    }
+
+    /** Generic explicit navigation only. The existing private entry retires old authority and requires authentication. */
+    internal fun persistentReviewIntent(context: Context): Intent = privateCoreAppEntryIntent(context, NovaCoreApp.TASKS)
 
     /** Explicit authenticated task action; no private contents or task ID in the notification. */
     fun snoozeTask(space: SpaceContext, displayed: NovaTask, minutes: Int): Boolean = synchronized(lock) {
@@ -163,7 +184,8 @@ internal object NovaReminders {
         manager.notify(NOTIFICATION_ID, builder.build())
     }
 
-    // This notification has no task ID, title, contents, deep link or completion action.
+    // No task ID, title, contents or completion authority crosses the notification.
+    // Its generic Review action opens the existing fresh-authenticated Tasks route.
     // The actual task remains in authenticated storage; Android may still permit dismissing
     // ongoing notifications. Reconcile it on task sync and reminder/boot/time events.
     @SuppressLint("MissingPermission")
@@ -173,7 +195,7 @@ internal object NovaReminders {
         val pending = records.any { (id, entry) ->
             id.startsWith("${NovaCoreApp.TASKS.storageId}:") && entry.outstanding
         }
-        when (CompanionReminderPolicy.notificationAction(pending, pending && canNotify(context), allowPost)) {
+        when (CompanionReminderPolicy.notificationAction(pending, pending && canNotifyPersistent(context), allowPost)) {
             CompanionReminderPolicy.NotificationAction.CANCEL -> {
                 manager.cancel(PERSISTENT_NOTIFICATION_ID)
                 return
@@ -186,14 +208,15 @@ internal object NovaReminders {
         val builder = Notification.Builder(context, PERSISTENT_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("NovaOS reminder")
-            .setContentText("Open NovaOS to review an unfinished reminder.")
+            .setContentText("Open Tasks to complete or snooze an unfinished reminder.")
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            builder.setContentIntent(PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE))
-        }
+        val review = PendingIntent.getActivity(context, PERSISTENT_NOTIFICATION_ID,
+            persistentReviewIntent(context), PendingIntent.FLAG_IMMUTABLE)
+        builder.setContentIntent(review)
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_agenda, "Review in Tasks", review).build())
         manager.notify(PERSISTENT_NOTIFICATION_ID, builder.build())
     }
 

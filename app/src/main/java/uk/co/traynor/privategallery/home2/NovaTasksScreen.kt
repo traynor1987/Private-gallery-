@@ -22,6 +22,9 @@ import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
@@ -69,6 +72,23 @@ internal fun NovaTasksScreen(
     var reviewAssistantRead by remember(space) { mutableStateOf(false) }
     var reload by remember(space) { mutableIntStateOf(0) }
     var confirmation by remember(space) { mutableStateOf<TaskConfirmation?>(null) }
+    var deliveryStates by remember(space, snapshot) { mutableStateOf<Map<String, CompanionReminderPolicy.DeliveryState>>(emptyMap()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Delivery changes independently of task text (alarm dispatch and snooze); never infer it from wall time.
+    LaunchedEffect(space, snapshot, lifecycle, loading) {
+        val saved = snapshot ?: return@LaunchedEffect
+        if (loading || hidden || saved.tasks.none { it.persistentReminder && !it.completed }) return@LaunchedEffect
+        while (space.current()) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { NovaReminders.taskDeliveryStates(space, saved.tasks) }
+                }
+                if (!space.current() || snapshot !== saved) return@LaunchedEffect
+                deliveryStates = result.getOrDefault(emptyMap())
+            } else deliveryStates = emptyMap()
+            delay(3_000)
+        }
+    }
     LaunchedEffect(space, reload, openTaskId, initialReminderDraft) {
         loading = true
         val result = withContext(Dispatchers.IO) {
@@ -213,7 +233,7 @@ internal fun NovaTasksScreen(
                             Checkbox(task.completed, onCheckedChange = { completed ->
                                 persist(completeNovaTask(savedTasks, task.id, completed),
                                     if (completed) "Task completed" else "Task reopened")
-                            }, enabled = !loading)
+                            }, enabled = !loading, modifier = Modifier.testTag("task-completion"))
                             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                                 Text(task.title, style = MaterialTheme.typography.titleMedium,
                                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None)
@@ -228,27 +248,38 @@ internal fun NovaTasksScreen(
                                 )
                                 if (details.isNotEmpty()) Text(details.joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium)
-                                val reminderSchedule = taskReminderSchedule(task)
-                                val dueReminder = reminderSchedule?.takeIf { it.persistentUntilDone }?.let {
-                                    it.date.atTime(it.time).atZone(it.zone ?: ZoneId.systemDefault()).toInstant() <= Instant.now()
-                                } == true
-                                if (!hidden && dueReminder) {
-                                    TextButton(enabled = !loading, onClick = {
-                                        if (!space.current() || loading) return@TextButton
-                                        loading = true
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                runCatching { NovaReminders.snoozeTask(space, task, 15) }
+                                if (!hidden && task.persistentReminder && !task.completed) {
+                                    val delivery = deliveryStates[task.id]
+                                    Text(when (delivery) {
+                                        CompanionReminderPolicy.DeliveryState.DUE -> "Reminder due"
+                                        CompanionReminderPolicy.DeliveryState.SNOOZED -> "Reminder snoozed"
+                                        CompanionReminderPolicy.DeliveryState.SCHEDULED -> "Reminder scheduled"
+                                        else -> "Reminder status unavailable"
+                                    }, style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.testTag("task-reminder-delivery-state"))
+                                    if (delivery == CompanionReminderPolicy.DeliveryState.DUE) {
+                                        TextButton(enabled = !loading, onClick = {
+                                            if (!space.current() || loading) return@TextButton
+                                            loading = true
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    runCatching { NovaReminders.snoozeTask(space, task, 15) }
+                                                }
+                                                if (!space.current()) return@launch
+                                                val refreshed = withContext(Dispatchers.IO) {
+                                                    runCatching { NovaReminders.taskDeliveryStates(space, savedTasks) }
+                                                }
+                                                if (!space.current() || snapshot?.tasks != savedTasks) return@launch
+                                                deliveryStates = refreshed.getOrDefault(emptyMap())
+                                                status = when {
+                                                    result.isFailure -> "Reminder could not be snoozed. Reopen Tasks to refresh."
+                                                    result.getOrNull() == true -> "Reminder snoozed for 15 minutes"
+                                                    else -> "No current outstanding reminder to snooze."
+                                                }
+                                                loading = false
                                             }
-                                            if (!space.current()) return@launch
-                                            status = when {
-                                                result.isFailure -> "Reminder could not be snoozed. Reopen Tasks to refresh."
-                                                result.getOrNull() == true -> "Reminder snoozed for 15 minutes"
-                                                else -> "No current outstanding reminder to snooze."
-                                            }
-                                            loading = false
-                                        }
-                                    }, modifier = Modifier.testTag("task-reminder-snooze")) { Text("Snooze reminder 15 min") }
+                                        }, modifier = Modifier.testTag("task-reminder-snooze")) { Text("Snooze reminder 15 min") }
+                                    }
                                 }
                                 if (onOpenLink != null) {
                                     task.noteId?.let { id ->
@@ -320,7 +351,7 @@ internal fun NovaTasksScreen(
                 if (reminder != null) {
                     if (hidden) Text("Due reminders appear in Hidden Space.")
                     else {
-                        NovaReminderPermission(space, !loading)
+                        NovaReminderPermission(space, !loading, persistent = task.persistentReminder)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(task.persistentReminder, onCheckedChange = { checked ->
                                 editor = current.copy(task = task.copy(persistentReminder = checked))

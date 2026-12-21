@@ -15,6 +15,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
@@ -48,6 +49,7 @@ class NovaTaskReminderRestart107Test {
                     NovaReminders.syncTasks(space,saved.tasks)
                     // Overdue persistent task is pending rather than re-armed for a past instant.
                     assertNull(NovaReminders.nextScheduledAt(first,zone))
+                    assertEquals(CompanionReminderPolicy.DeliveryState.DUE, NovaReminders.taskDeliveryStates(space, listOf(current))[taskId])
                     val before=Instant.now()
                     assertTrue(NovaReminders.snoozeTask(space,current,15))
                     val after=Instant.now()
@@ -56,6 +58,7 @@ class NovaTaskReminderRestart107Test {
                     assertFalse(next.isAfter(after.plusSeconds(15*60)))
                     snoozedAt=next
                     assertFalse(NovaReminders.snoozeTask(space,current,15))
+                    assertEquals(CompanionReminderPolicy.DeliveryState.SNOOZED, NovaReminders.taskDeliveryStates(space, listOf(current))[taskId])
                     assertEquals(current,library.read().tasks.single())
                 }
             }
@@ -81,6 +84,8 @@ class NovaTaskReminderRestart107Test {
                     NovaReminders.syncTasks(space,reopened.tasks)
                     assertEquals(persistedSnooze,NovaReminders.nextScheduledAt(second,zone))
                     assertArrayEquals(persistedIndex,index.readBytes())
+                    assertEquals(CompanionReminderPolicy.DeliveryState.SNOOZED, NovaReminders.taskDeliveryStates(space, listOf(current))[taskId])
+                    assertEquals(CompanionReminderPolicy.DeliveryState.UNAVAILABLE, NovaReminders.taskDeliveryStates(space, listOf(current.copy(remindAt=LocalTime.MIDNIGHT)))[taskId])
                     // Reopen/sync cannot reset the snooze or grant a duplicate one.
                     assertFalse(NovaReminders.snoozeTask(space,current,15))
                     val completed=checkNotNull(library.save(reopened,completeNovaTask(reopened.tasks,taskId,true)))
@@ -92,6 +97,7 @@ class NovaTaskReminderRestart107Test {
                     assertTrue(old.nextCreated)
                     assertFalse(next.completed)
                     assertTrue(next.persistentReminder)
+                    assertEquals(mapOf(next.id to CompanionReminderPolicy.DeliveryState.SCHEDULED), NovaReminders.taskDeliveryStates(space, completed.tasks))
                     assertEquals(date.plusWeeks(1),next.due)
                     assertEquals(time,next.remindAt)
                     val expected=date.plusWeeks(1).atTime(time).atZone(zone).toInstant()
