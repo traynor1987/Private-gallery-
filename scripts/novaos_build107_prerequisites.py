@@ -162,5 +162,12 @@ def authenticate_precertification(api,collector,owner,repo,scope,local):
     require(prior["scope"]=="V19_FOCUSED_JVM_PRIOR_EVIDENCE_ONLY" and
             prior["full_security_prerequisite_satisfied"] is False and prior["focused_jvm_cases"]==13,
             "Wrong focused JVM prior evidence")
+    from novaos107_domain_semantics import derive, verify_reviewed
+    from novaos_build100_intake import git
+    expected=derive(repo,scope,local["facts"],result,members,release,release_members,admission,
+                    (repo/ENGINEERING).read_bytes(),(repo/RUNTIME).read_bytes(),git)
+    domains=verify_reviewed(expected,local["evidence"])
+    require(domains["full_security_prerequisite_satisfied"] is False,"Bounded domain proof cannot admit")
     # Prior focused V19 identities do not satisfy full V20 JVM or remaining domain semantics.
-    raise ValueError("Build 107 full prerequisite awaits full exact-source JVM and remaining boundary semantic receipts")
+    raise ValueError("Build 107 full prerequisite awaits full exact-source JVM and remaining boundary semantic receipts: "+
+                     ", ".join(domains["pending_domains"]))
