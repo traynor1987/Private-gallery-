@@ -47,11 +47,25 @@ public final class NovaShareReviewGateTest {
         check(g.issue(ANDROID_CHOOSER," ","",5,true)==null);
         check(g.issue(ANDROID_CHOOSER,"x".repeat(8001),"",5,true)==null);
     }
+    @org.junit.Test public void clipboardReviewBindsExactTextProtectionAndDestination(){
+        var g=new NovaShareReviewGate();
+        var t=g.issue(ANDROID_CLIPBOARD,TEXT,"android-clipboard:protected",10,true);
+        check(t!=null && !g.consume(t,ANDROID_CLIPBOARD,TEXT,"android-clipboard:plain",11,true));
+        t=g.issue(ANDROID_CLIPBOARD,"x".repeat(16000),"android-clipboard:protected",10,true);
+        check(t!=null && g.consume(t,ANDROID_CLIPBOARD,"x".repeat(16000),"android-clipboard:protected",11,true));
+        check(g.issue(ANDROID_CLIPBOARD,"x".repeat(16001),"android-clipboard:plain",10,true)==null);
+        check(g.issue(ANDROID_CLIPBOARD,TEXT,"content://fixture/1",10,true)==null);
+        t=g.issue(ANDROID_CLIPBOARD,TEXT,"android-clipboard:plain",10,true);g.revoke();
+        check(!g.consume(t,ANDROID_CLIPBOARD,TEXT,"android-clipboard:plain",11,true));
+        t=g.issue(ANDROID_CLIPBOARD,TEXT,"android-clipboard:plain",10,true);
+        check(!g.consume(t,ANDROID_CHOOSER,TEXT,"",11,true));
+    }
     public static void main(String[] args){
         var t=new NovaShareReviewGateTest();
         t.exactTextAndDestinationAreSingleUse();
         t.expiryRevocationAndForegroundLossFailClosed();
         t.replacementAndFreshSessionCannotReuseOldApproval();
-        System.out.println("3 NovaShareReviewGate tests passed");
+        t.clipboardReviewBindsExactTextProtectionAndDestination();
+        System.out.println("4 NovaShareReviewGate tests passed");
     }
 }

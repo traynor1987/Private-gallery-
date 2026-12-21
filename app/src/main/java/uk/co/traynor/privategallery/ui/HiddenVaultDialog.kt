@@ -329,8 +329,9 @@ private fun HiddenVaultContent(
                                     restoreRequest=runCatching {uk.co.traynor.privategallery.core.hidden.HiddenRestoreAccess(context,session) to ids}.getOrNull()
                                 },
                                 onCopyFromPrimary={
+                                    primaryCopy?.close()
                                     primaryCopy=runCatching {createPrimaryCopy?.invoke(session)}.getOrNull()
-                                    if(primaryCopy==null) error="Unlock Primary and Hidden before copying."
+                                    if(primaryCopy==null) error="Unlock Primary and Hidden before transferring."
                                 },
                             )}
                         }
@@ -385,7 +386,7 @@ private fun HiddenVaultContent(
                 restoreRequest=null;error=message;revision++;refreshFavourite()
             }}
             primaryCopy?.let {access -> PrimaryCopyDialog(access,
-                onClose={primaryCopy=null;revision++;refreshFavourite();error="Copy closed. Completed items remain in Hidden; Primary originals unchanged."}, onComplete={message ->primaryCopy=null;error=message;revision++;refreshFavourite()}) }
+                onClose={if(primaryCopy===access){primaryCopy=null;revision++;refreshFavourite();error="Transfer closed. Check transfer history for verified copies and moved or retained originals."}}, onComplete={message ->if(primaryCopy===access){primaryCopy=null;error=message;revision++;refreshFavourite()}}) }
             proposedFavourite?.let { reference ->
                 AlertDialog(
                     onDismissRequest = { if(!savingFavourite) proposedFavourite = null },

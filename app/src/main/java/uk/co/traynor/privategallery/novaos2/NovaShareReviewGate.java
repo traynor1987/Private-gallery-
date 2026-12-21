@@ -4,7 +4,7 @@ package uk.co.traynor.privategallery.novaos2;
  * No persistent allow, no dispatch authority, and no payload in logs. */
 public final class NovaShareReviewGate {
     public static final long REVIEW_MILLIS = 60_000L;
-    public enum Operation { ANDROID_CHOOSER, DOCUMENT_WRITE }
+    public enum Operation { ANDROID_CHOOSER, DOCUMENT_WRITE, ANDROID_CLIPBOARD }
     public static final class Token {
         private Token() {}
         @Override public String toString() { return "NovaShareReviewToken(redacted)"; }
@@ -18,10 +18,12 @@ public final class NovaShareReviewGate {
             long elapsedNow, boolean foregroundPrimary) {
         revoke();
         if (!foregroundPrimary || elapsedNow < 0 || kind == null ||
-                exactText == null || exactText.isBlank() || exactText.length() > 8000 ||
+                exactText == null || exactText.isBlank() || exactText.length() > (kind == Operation.ANDROID_CLIPBOARD ? 16000 : 8000) ||
                 exactDestination == null || exactDestination.length() > 4096 ||
                 (kind == Operation.ANDROID_CHOOSER && !exactDestination.isEmpty()) ||
-                (kind == Operation.DOCUMENT_WRITE && !exactDestination.startsWith("content://"))) return null;
+                (kind == Operation.DOCUMENT_WRITE && !exactDestination.startsWith("content://")) ||
+                (kind == Operation.ANDROID_CLIPBOARD && !exactDestination.equals("android-clipboard:protected") &&
+                        !exactDestination.equals("android-clipboard:plain"))) return null;
         active = new Token();
         operation = kind;
         text = exactText;

@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwnerEvidence107Test {
+    @Test fun localNextChecksNeverInventOutcomesOrRepeatPassedRows() {
+        val record = OwnerAcceptanceRecord(mapOf(0 to OwnerResult.PASS, 1 to OwnerResult.PARTIAL,
+            2 to OwnerResult.FAIL, 3 to OwnerResult.BLOCKED, 4 to OwnerResult.SKIP),
+            mapOf(2 to OwnerObservation.FOLD_COVER))
+        val report = ownerNextChecksReport(107, record)
+        assertTrue(report.indexOf("owner-3 ·") < report.indexOf("owner-2 ·"))
+        assertTrue(report.indexOf("owner-2 ·") < report.indexOf("owner-4 ·"))
+        assertTrue(report.contains("Recorded context: Physical Fold cover display"))
+        assertFalse(report.contains("owner-1 ·"))
+        assertTrue(report.contains("Untested 79"))
+        assertTrue(report.contains("73 additional incomplete checks"))
+        val allPass = OwnerAcceptanceRecord(ownerAcceptanceChecks.associate { it.index to OwnerResult.PASS })
+        assertTrue(ownerNextChecksReport(107, allPass).contains("Independent certification is still separate"))
+        assertEquals(5, record.results.size)
+    }
+
+
     @Test fun legacyNumericStatusesRoundTripWithoutInventingContextOrOutcomes() {
         val old = """{"0":"PASS","51":"FAIL","75":"PARTIAL","83":"BLOCKED"}"""
         val saved = readOwnerAcceptanceRecord(old)
