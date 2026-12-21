@@ -158,4 +158,43 @@ class LauncherThemesStudioTest {
         assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonalLegacy).decodeToString(),
             uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonal).decodeToString())
     }
+
+    @Test fun denseFolderPreviewIsLocalAndPortableLayoutKeepsLegacyFolderKeys() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.EXPANDED, labels = false, opaque = false,
+            iconSize = LauncherIconSize.LARGE, previewDensity = LauncherFolderPreviewDensity.THREE_BY_THREE)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(configured = true, appearance = appearance,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App("example.notes/.Main")))))
+        val legacy = state.copy(appearance = appearance.copy(studio = appearance.studio.copy(
+            folder = folder.copy(previewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO))))
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(appearance)))
+        val portable = LauncherLayoutCodec.encode(state, true)
+        assertEquals(LauncherLayoutCodec.encode(legacy, true), portable)
+        val keys = JSONObject(portable).getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").keys().asSequence().toSet()
+        assertEquals(setOf("mode", "labels", "opaque", "iconSize"), keys)
+        val restored = LauncherLayoutCodec.decode(portable, true)
+        assertEquals(legacy.appearance, restored.appearance)
+        assertEquals(state.cover, restored.cover)
+        assertEquals(state.inner, restored.inner)
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(state).decodeToString())
+    }
+
+    @Test fun malformedDensePreferenceFallsBackLocallyWithoutLosingOtherFolderSettings() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false, opaque = false,
+            previewDensity = LauncherFolderPreviewDensity.THREE_BY_THREE)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder, look = LauncherLook.FLOATING))
+        val state = NovaLauncherState(appearance = appearance)
+        val local = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("previewDensity", "UNKNOWN")
+        }
+        val recovered = LauncherLayoutCodec.decode(local.toString(), false).appearance
+        assertEquals(appearance.copy(studio = appearance.studio.copy(folder =
+            folder.copy(previewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO))), recovered)
+        val preset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("previewDensity", "UNKNOWN")
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+    }
 }

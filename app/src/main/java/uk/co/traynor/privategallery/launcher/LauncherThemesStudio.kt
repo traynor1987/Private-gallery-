@@ -406,10 +406,13 @@ private fun LauncherThemePreview(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(color = if (folder.opaque) MaterialTheme.colorScheme.surfaceContainerHigh
                                 else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .73f), shape = RoundedCornerShape(12.dp)) {
-                                val folderIconSize = (32 * (folder.iconSize ?: appearance.iconSize).previewScale).dp
+                                val densePreview = folder.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
+                                val folderIconSize = ((if (densePreview) 56 else 32) * (folder.iconSize ?: appearance.iconSize).previewScale).dp
                                 Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
-                                    if (floating && shown.isNotEmpty()) {
-                                        LauncherFolderPreview(shown, Modifier.size(folderIconSize), appearance = appearance)
+                                    val folderApps = if (densePreview) apps.distinctBy(LauncherApp::component).take(9) else shown
+                                    if ((floating || densePreview) && folderApps.isNotEmpty()) {
+                                        LauncherFolderPreview(folderApps, Modifier.size(folderIconSize), appearance = appearance,
+                                            density = folder.previewDensity)
                                     } else {
                                         Icon(Icons.Default.Folder, "Folder preview", Modifier.size(folderIconSize),
                                             tint = MaterialTheme.colorScheme.primary)

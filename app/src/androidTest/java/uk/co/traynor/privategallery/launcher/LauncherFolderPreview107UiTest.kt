@@ -4,6 +4,7 @@ import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,7 +32,7 @@ class LauncherFolderPreview107UiTest {
 
     // Distinct fixture components ensure exact profile badges remain visible even
     // when PackageManager cannot supply artwork and LauncherAppIcon uses fallback.
-    private val members = (1..4).map { index ->
+    private val denseMembers = (1..9).map { index ->
         val packageName = "example.folderpreview$index"
         val serial = 424200L + index
         LauncherApp(
@@ -42,11 +43,26 @@ class LauncherFolderPreview107UiTest {
         )
     }
 
-    @Test fun coverFolderPreviewKeepsEveryBadgeWithinTheOuterMask() = checkMasks()
+    private val members = denseMembers.take(4)
 
-    @Test fun innerFolderPreviewKeepsEveryBadgeWithinTheOuterMask() = checkMasks()
+    @Test fun coverFolderPreviewKeepsEveryBadgeWithinTheOuterMask() = checkMasks(members, LauncherFolderPreviewDensity.TWO_BY_TWO)
 
-    private fun checkMasks() {
+    @Test fun innerFolderPreviewKeepsEveryBadgeWithinTheOuterMask() = checkMasks(members, LauncherFolderPreviewDensity.TWO_BY_TWO)
+
+    @Test fun coverDenseFolderPreviewKeepsNineBadgesWithinEveryMask() = checkMasks(denseMembers, LauncherFolderPreviewDensity.THREE_BY_THREE)
+
+    @Test fun innerDenseFolderPreviewKeepsNineBadgesWithinEveryMask() = checkMasks(denseMembers, LauncherFolderPreviewDensity.THREE_BY_THREE)
+
+    @Test fun coverTinyDensePreviewFallsBackToTwoByTwo() {
+        compose.setContent {
+            LauncherFolderPreview(denseMembers, Modifier.size(24.dp), density = LauncherFolderPreviewDensity.THREE_BY_THREE)
+        }
+        compose.onNodeWithTag("launcher-folder-preview-grid-2", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-profile-badge-${denseMembers[3].component}", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-profile-badge-${denseMembers[4].component}", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun checkMasks(members: List<LauncherApp>, density: LauncherFolderPreviewDensity) {
         val folder = LauncherItem.Folder("Work", members.map(LauncherApp::component))
         val map = members.associateBy(LauncherApp::component)
         val shape = mutableStateOf(LauncherIconShape.CIRCLE)
@@ -54,7 +70,8 @@ class LauncherFolderPreview107UiTest {
         compose.setContent {
             Box(Modifier.width(96.dp)) {
                 LauncherTile(
-                    folder, LauncherAppearance(iconSize = LauncherIconSize.LARGE, iconShape = shape.value),
+                    folder, LauncherAppearance(iconSize = LauncherIconSize.LARGE, iconShape = shape.value,
+                        studio = LauncherStudioStyle(folder = LauncherFolderAppearance(previewDensity = density))),
                     map, emptyMap(), { opened++ },
                     modifier = Modifier.testTag("folder-preview-fixture"),
                     showLabel = false,
@@ -63,6 +80,7 @@ class LauncherFolderPreview107UiTest {
         }
         for (mask in LauncherIconShape.entries) {
             compose.runOnIdle { shape.value = mask }
+            compose.onNodeWithTag("launcher-folder-preview-grid-${density.columns}", useUnmergedTree = true).assertIsDisplayed()
             val tile = compose.onNodeWithTag("folder-preview-fixture", useUnmergedTree = true)
                 .assertIsDisplayed().fetchSemanticsNode()
             val center = tile.positionInRoot + Offset(tile.size.width / 2f, tile.size.height / 2f)

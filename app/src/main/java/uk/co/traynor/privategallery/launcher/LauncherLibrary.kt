@@ -526,6 +526,7 @@ internal fun LauncherFolderPreview(
     modifier: Modifier = Modifier,
     decisions: Map<String, Decision> = emptyMap(),
     appearance: LauncherAppearance = LauncherAppearance(),
+    density: LauncherFolderPreviewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val size = minOf(maxWidth, maxHeight)
@@ -535,11 +536,14 @@ internal fun LauncherFolderPreview(
                 Modifier.size(size * .64f), tint = Color.White.copy(alpha = .82f),
             )
         } else {
-            val spacing = size * .08f
-            val cell = (size - spacing) / 2
-            val artwork = cell * appearance.iconSize.previewScale
-            Column(Modifier.size(size), verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically)) {
-                apps.take(4).chunked(2).forEach { row ->
+            val scale = appearance.iconSize.previewScale
+            val columns = LauncherFolderPreviewGeometry.columns(size.value, density.columns, scale)
+            val spacing = LauncherFolderPreviewGeometry.gap(size.value, columns).dp
+            val cell = LauncherFolderPreviewGeometry.cell(size.value, columns).dp
+            val artwork = cell * scale
+            Column(Modifier.size(size).testTag("launcher-folder-preview-grid-$columns"),
+                verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically)) {
+                apps.take(columns * columns).chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally)) {
                         row.forEach { app ->
                             key(app.component) {

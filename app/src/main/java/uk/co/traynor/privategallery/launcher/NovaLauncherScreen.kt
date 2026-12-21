@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.traynor.privategallery.R
@@ -1822,24 +1821,20 @@ internal fun LauncherTile(
                     )
                     is LauncherItem.Folder -> {
                         val members = folderMembers(item)
+                        val previewDensity = appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO
                         val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
-                            appearance.studio.look == LauncherLook.FLOATING
+                            appearance.studio.look == LauncherLook.FLOATING || previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
                         if (members.isEmpty() || !showMembers) {
                             Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = Color.White)
                         } else {
-                            val requestedPreviewSize = size * .88f
-                            // Keep the centred preview square inside the rounded outer mask, with
-                            // one dp on either side for layout rounding. Compact/full-tile previews
-                            // retain their existing sizing until their geometry is tested separately.
-                            val previewSize = if (!compact && !fullTileIcon) minOf(
-                                requestedPreviewSize,
-                                (size * (1f - cornerFraction * (2f - sqrt(2f))) - 2.dp).coerceAtLeast(0.dp),
-                            ) else requestedPreviewSize
-                            LauncherFolderPreview(members, Modifier.size(previewSize), decisions, appearance = appearance)
+                            val previewSize = LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .88f).dp
+                            LauncherFolderPreview(members, Modifier.size(previewSize), decisions,
+                                appearance = appearance, density = previewDensity)
                         }
                     }
                     is LauncherItem.SmartFolder -> LauncherFolderPreview(
-                        smartMembers(item), Modifier.size(size * .8f), decisions, appearance,
+                        smartMembers(item), Modifier.size(LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .8f).dp),
+                        decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
                     )
                     LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
                 }
