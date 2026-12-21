@@ -15,12 +15,21 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.CancellationException
 import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianActionPolicy
 import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianPolicy
+import uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy
 
 /** An inline second tap explicitly approves this one action. Nothing is remembered across rows or sessions. */
 @Composable
 internal fun GuardianAdaptiveActionUi(
     recommendation: AdaptiveGuardianPolicy.Recommendation,
     allowed: () -> Boolean,
+    dispatch: suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?,
+) = GuardianAdaptiveActionUi(recommendation, allowed, null, dispatch)
+
+@Composable
+private fun GuardianAdaptiveActionUi(
+    recommendation: AdaptiveGuardianPolicy.Recommendation,
+    allowed: () -> Boolean,
+    onDismiss: (() -> Unit)?,
     dispatch: suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?,
 ) {
     val coroutine = rememberCoroutineScope()
@@ -35,6 +44,8 @@ internal fun GuardianAdaptiveActionUi(
     if (!confirming) {
         TextButton(onClick = { if (allowed()) confirming = true }, enabled = !pending,
             modifier = Modifier.testTag("guardian-adaptive-review")) { Text(label) }
+        if (onDismiss != null) TextButton(enabled = !pending, onClick = { if (allowed()) onDismiss() },
+            modifier = Modifier.testTag("guardian-adaptive-dismiss")) { Text("Dismiss suggestion") }
     } else {
         val explanation = if (action == AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE)
             "Allow one cooldown for only this captured message, up to ${recommendation.minutes()} minutes. Existing holds cannot be changed."
@@ -72,4 +83,50 @@ internal fun GuardianAdaptiveActionUi(
     }
     result?.let { Text(it, style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.testTag("guardian-adaptive-action-result")) }
+}
+
+/** Explicit temporary presentation feedback. Cannot adjust any stored assessment or protection. */
+@Composable
+internal fun GuardianAdaptiveRecommendationCard(
+    recommendation: AdaptiveGuardianPolicy.Recommendation,
+    allowed: () -> Boolean,
+    dispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)?,
+) {
+    var dismissed by remember(recommendation) { mutableStateOf(false) }
+    if (dismissed) {
+        Text("Suggestion dismissed for this view. Protection and automatic settings are unchanged.",
+            style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { if (allowed()) dismissed = false },
+            modifier = Modifier.testTag("guardian-adaptive-restore")) { Text("Show suggestion again") }
+        return
+    }
+    val scope = when (recommendation.scope()) {
+        AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY -> "message cooldown"
+        AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP -> "message cooldown and Main WhatsApp restriction"
+        AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW -> "Adaptive Sanctuary review"
+    }
+    Text("Nova suggestion · Consider $scope for up to ${recommendation.minutes()} min. No changes applied.",
+        modifier = Modifier.testTag("whats-up-nova-recommendation-${recommendation.source().messageId()}"),
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (dispatch != null) {
+        GuardianAdaptiveActionUi(recommendation, allowed, onDismiss = { dismissed = true }, dispatch = dispatch)
+    } else {
+        TextButton(onClick = { if (allowed()) dismissed = true },
+            modifier = Modifier.testTag("guardian-adaptive-dismiss")) { Text("Dismiss suggestion") }
+    }
+}
+
+/** Read-only evidence explanation; no text, source identifier, or confidence probability. */
+@Composable
+internal fun GuardianTagEvidenceUi(basis: GuardianTagEvidencePolicy.Basis) {
+    var expanded by remember(basis) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("guardian-tag-evidence-toggle")) {
+        Text(if (expanded) "Hide tag explanation" else "Why this tag?")
+    }
+    if (expanded) {
+        Text(basis.description(), modifier = Modifier.testTag("guardian-tag-evidence-basis"),
+            style = MaterialTheme.typography.bodySmall)
+        Text("Local rule-based evidence, not a calibrated confidence score or guarantee of safety.",
+            style = MaterialTheme.typography.bodySmall)
+    }
 }
