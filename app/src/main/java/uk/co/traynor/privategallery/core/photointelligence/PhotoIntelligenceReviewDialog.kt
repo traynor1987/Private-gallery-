@@ -67,6 +67,7 @@ internal fun PhotoIntelligenceReviewDialog(
     transferStatus:String="",
     readOnly:Boolean=false,
     initialCategory:PhotoReviewDisplayPolicy.Category=PhotoReviewDisplayPolicy.Category.SENSITIVE,
+    primaryDestinationAvailable:Boolean=primaryCurrent,
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
@@ -85,7 +86,7 @@ internal fun PhotoIntelligenceReviewDialog(
     val count=selected.size
     val outside=remember(visible,selected){PhotoReviewDisplayPolicy.selectedOutside(visible,selected)}
     val canMove=outside==0&&!readOnly&&!transferBusy&&selected.none { it.source()==PhotoReviewPolicy.Source.HIDDEN }&&PhotoReviewDisplayPolicy.canReviewTransfer(authorityCurrent,state.scanEnded,count)
-    val canChoosePrimary=primaryCurrent && selected.none { it.source()==PhotoReviewPolicy.Source.PRIMARY }
+    val canChoosePrimary=remember(primaryDestinationAvailable,state.matches,selected){primaryDestinationAvailable && PhotoReviewPolicy.primaryDestinationAllowed(state.matches,selected)}
     val status=PhotoReviewDisplayPolicy.scanStatus(state.scanned,state.skipped,
         state.allSourcesExhausted,state.fullPermission,state.stoppedEarly||state.scanEnded&&!state.allSourcesExhausted)
     // A change in selection or destination authority invalidates pending confirmation.
@@ -184,6 +185,7 @@ internal fun PhotoIntelligenceReviewDialog(
                 if(!readOnly && confirmation==null){
                     Button(modifier=Modifier.fillMaxWidth(),enabled=canMove,
                         onClick={confirmation=PhotoReviewPolicy.Destination.HIDDEN to selected.toSet()}){Text("Review move to Hidden Vault")}
+                    if(primaryDestinationAvailable && count>0 && !canChoosePrimary)Text("Primary is for ordinary Device photos only. Sensitive suggestions belong in Hidden; verify photos yourself.",style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=canMove&&canChoosePrimary,
                         onClick={confirmation=PhotoReviewPolicy.Destination.PRIMARY to selected.toSet()}){Text("Review move to Primary Vault")}
                 }else if(!readOnly){
@@ -191,6 +193,7 @@ internal fun PhotoIntelligenceReviewDialog(
                     val destination=pending.first
                     Text("Move $count selected photos to " +
                         (if(destination==PhotoReviewPolicy.Destination.HIDDEN)"Hidden Vault?" else "Primary Vault?"))
+                    if(destination==PhotoReviewPolicy.Destination.PRIMARY)Text("Confirm that these are ordinary photos. You must enter your independent Primary PIN for this transfer only. A low sensitive score is not proof.",style=MaterialTheme.typography.bodySmall)
                     Text(if(selected.all{it.source()==PhotoReviewPolicy.Source.PRIMARY})
                         "After encrypted copies are verified, Primary originals move to Recently Deleted. Failed or interrupted originals stay in Primary."
                         else "Existing transfer checks must verify encrypted copies before asking to delete originals. A denied deletion leaves the source intact.",

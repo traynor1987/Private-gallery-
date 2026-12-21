@@ -302,18 +302,18 @@ private fun NovaAppUsage(
     val lifecycle by ownerLifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     var days by rememberSaveable { mutableIntStateOf(initialDays) }
-    var permission by remember(space, context) { mutableStateOf(SanctuaryGuardian.hasUsageAccess(context)) }
-    var request by remember(space, context) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
-    var report by remember(space, context) { mutableStateOf<ScreenTimeSummary?>(null) }
-    var reportRequest by remember(space, context) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
-    var loading by remember(space, context) { mutableStateOf(false) }
-    var failed by remember(space, context) { mutableStateOf(false) }
-    var message by remember(space, context) { mutableStateOf<String?>(null) }
+    var permission by remember(space, context, ownerLifecycle) { mutableStateOf(SanctuaryGuardian.hasUsageAccess(context)) }
+    var request by remember(space, context, ownerLifecycle) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
+    var report by remember(space, context, ownerLifecycle) { mutableStateOf<ScreenTimeSummary?>(null) }
+    var reportRequest by remember(space, context, ownerLifecycle) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
+    var loading by remember(space, context, ownerLifecycle) { mutableStateOf(false) }
+    var failed by remember(space, context, ownerLifecycle) { mutableStateOf(false) }
+    var message by remember(space, context, ownerLifecycle) { mutableStateOf<String?>(null) }
     val showDetails = resumed && space.spaceId == "primary" && space.current() && canUse()
     val liveCanUse by rememberUpdatedState(canUse)
     val liveResumed by rememberUpdatedState(resumed)
     val liveApps by rememberUpdatedState(apps)
-    val routeLive = remember(space, context) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val routeLive = remember(space, context, ownerLifecycle) { java.util.concurrent.atomic.AtomicBoolean(true) }
     fun retire() {
         request = null
         report = null

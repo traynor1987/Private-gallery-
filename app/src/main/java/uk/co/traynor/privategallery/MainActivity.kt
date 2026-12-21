@@ -4208,10 +4208,23 @@ class MainActivity : FragmentActivity() {
         review?.let { current->
             uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceReviewHost(
                 authorityCurrent=current,
-                onTransfer={uris,revision,progress,done->
+                onTransfer={uris,revision,primaryGrant,sizes,progress,done->
                     if(!current())done("Photo review expired. Originals retained.")
-                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision)
-                },onClose={review=null})
+                    else transferDeviceMediaChecked(uris,true,progress,done,current,revision,primaryGrant,sizes)
+                },authorizePrimary=if(!keys.isConfigured)null else ({pin,reviewConsent->
+                    try {
+                        // Independent credential; never install the key in Primary session state.
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        val previous=privateAppPinAttemptAt.get()
+                        check(current()&&reviewConsent()&&(previous<0||now-previous>=1_000)&&privateAppPinAttemptAt.compareAndSet(previous,now))
+                        val key=keys.unlock(pin)
+                        try {
+                            check(current()&&reviewConsent())
+                            uk.co.traynor.privategallery.core.photointelligence.PhotoPrimaryDestinationGrant(
+                                key,android.os.SystemClock::elapsedRealtime,{current()&&reviewConsent()})
+                        }finally{key.fill(0)}
+                    }catch(_:Exception){null}finally{pin.fill('\u0000')}
+                }),onClose={review=null})
         }
     }
     private data class VaultPhotoEntry(
@@ -4298,7 +4311,14 @@ class MainActivity : FragmentActivity() {
         onComplete: (String) -> Unit,
         reviewAuthority: (() -> Boolean)?,
         sourceCurrent: ((Uri) -> Boolean)?,
+        primaryGrant: uk.co.traynor.privategallery.core.photointelligence.PhotoPrimaryDestinationGrant? = null,
+        reviewedSizes: Map<Uri,Long>? = null,
     ) {
+        if(primaryGrant!=null && (sourceCurrent==null || !primaryGrant.unclaimed() ||
+            reviewedSizes==null || reviewedSizes.keys!=uris.toSet() ||
+            reviewedSizes.values.any{!uk.co.traynor.privategallery.core.photointelligence.ReviewedPhotoInputStream.validSize(it)})){
+            onComplete("Primary destination unavailable. Originals retained.");return
+        }
         if(sourceCurrent!=null && (reviewAuthority?.invoke()!=true || !retained.hidden.selected ||
             !retained.hidden.authenticated || retained.primaryGallery || !move)){
             onComplete("Photo review unavailable. Originals retained.");return
@@ -4315,8 +4335,13 @@ class MainActivity : FragmentActivity() {
         val hidden = retained.hidden.session
         val operation = if (hiddenSelected) runCatching { hidden.beginOperation() }.getOrNull() else null
         if (hiddenSelected && operation == null) { onComplete("Unlock Hidden first. Originals retained."); return }
-        val key = if(hiddenSelected)null else checkNotNull(owner).copyOf()
-        val current = { (reviewAuthority?.invoke()!=false) && phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
+        // Keep the authenticated Hidden presentation and its operation scope
+        // while routing the write to the independently authorized Primary key.
+        val targetHidden=hiddenSelected&&primaryGrant==null
+        val key=if(primaryGrant!=null)runCatching{primaryGrant.claim()}.getOrElse {
+            operation?.close();onComplete("Primary destination unavailable. Originals retained.");return
+        } else if(hiddenSelected)null else checkNotNull(owner).copyOf()
+        val current = { (primaryGrant?.current()!=false) && (reviewAuthority?.invoke()!=false) && phoneTransferGeneration==generation && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !hideGate && (hiddenSelected || (sessionKey === owner && session.isUnlocked)) &&
             route==Route.GALLERY && !(retained.hidden.selected && retained.primaryGallery) && !retained.hidden.visible && retained.hidden.selected == hiddenSelected && (!hiddenSelected || hidden.isCurrent(operation)) }
         phoneMoveBusy = true
         lifecycleScope.launch(Dispatchers.IO) {
@@ -4325,7 +4350,7 @@ class MainActivity : FragmentActivity() {
             try {
                 var guardedUri:Uri?=null
                 fun sourceApproved(uri:Uri)=sourceCurrent?.invoke(uri)!=false
-                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(hiddenSelected)hidden else null, publish={commit -> synchronized(phoneTransferGate) {
+                val transfer=uk.co.traynor.privategallery.core.vault.PhoneVaultTransfer(applicationContext,key,if(targetHidden)hidden else null, publish={commit -> synchronized(phoneTransferGate) {
                     check(current())
                     guardedUri?.let {check(sourceApproved(it))}
                     commit()
@@ -4336,7 +4361,8 @@ class MainActivity : FragmentActivity() {
                     try {
                         guardedUri=if(sourceCurrent!=null)uri else null
                         check(sourceApproved(uri))
-                        val item=transfer.copy(uri)
+                        val item=if(primaryGrant!=null)transfer.copyReviewedPhoto(uri,checkNotNull(reviewedSizes?.get(uri))){sourceApproved(uri)}
+                            else transfer.copy(uri)
                         verified++
                         if (move && sourceApproved(uri)) transfer.deletionSource(uri,item)?.let { deletion->
                             if(sourceApproved(deletion))sources+=deletion
@@ -4378,6 +4404,9 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             } finally { key?.fill(0);operation?.close();if(pendingSourceDeletion.isEmpty())phoneMoveBusy=false }
+        }.invokeOnCompletion {
+            // A cancelled lifecycle coroutine might never enter its finally body.
+            key?.fill(0);operation?.close()
         }
     }
 

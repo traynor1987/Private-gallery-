@@ -1,0 +1,5 @@
+# Reviewed F02 integration
+
+Independent review passed exact successor 3e9226f9caeb476436beb300e860d544d505b2cf on 987d83d6. Both commits integrated cumulatively with 12 exact path changes and no old blob conflicts. Standard protected PIN keypad and shared sensitive PIN cadence; exact staged byte length and 128MiB bound, live read authority and revision before/EOF/commit; existing encrypted read-back then native deletion retained. New 19 bounded stream checks and 37 grant checks pass; actual Android and model-equipped execution pending. User scope F03 persistent catalogue remains fail-closed due missing durable rollback witness. No camera, model admission, signing, publication or paid AI authorization changed. E07 additionally binds route lifetime to exact lifecycle owner, not only space/context.
+
+Earlier corrected compiler 50783563130 app+instrumentation compiled and 171/172 JVM passed; one folder local malformed-value fixture failed. Candidate remains development-only pending focused correction and consolidated verification.

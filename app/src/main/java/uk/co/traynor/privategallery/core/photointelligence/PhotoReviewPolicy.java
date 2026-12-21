@@ -30,6 +30,8 @@ public final class PhotoReviewPolicy implements AutoCloseable {
     }
     private record Key(Source source, String id) {}
     private static final int MAX_RESULTS = 10_000;
+    // Equal to the default sensitive suggestion threshold; this is a conservative destination rule.
+    public static final double PRIMARY_SENSITIVE_LIMIT = 0.65;
     private final BooleanSupplier hidden;
     private final BooleanSupplier primary;
     private final LinkedHashMap<Key, Match> matches = new LinkedHashMap<>();
@@ -85,6 +87,25 @@ public final class PhotoReviewPolicy implements AutoCloseable {
         requireActive();
         return selected.size();
     }
+    /** Conservative Primary destination screening, not a classifier guarantee.
+     * Only explicit, reviewed Device selections below the default sensitive
+     * suggestion score may enter Primary. The owner must additionally confirm
+     * these are ordinary photos. No inference can authorize a transfer. */
+    public static boolean primaryDestinationAllowed(List<Match> results, java.util.Set<Item> selected) {
+        if (results == null || selected == null || selected.isEmpty() || selected.size() > MAX_RESULTS || results.size() > MAX_RESULTS) return false;
+        var eligible = new java.util.HashSet<Item>();
+        var seen = new java.util.HashSet<Key>();
+        for (Match match : results) {
+            if (match == null || match.item() == null ||
+                !seen.add(new Key(match.item().source(), match.item().id())) ||
+                !Double.isFinite(match.sensitiveScore()) || match.sensitiveScore() < 0 || match.sensitiveScore() > 1)
+                return false;
+            if (match.item().source() == Source.DEVICE &&
+                match.sensitiveScore() < PRIMARY_SENSITIVE_LIMIT)
+                eligible.add(match.item());
+        }
+        return eligible.containsAll(selected);
+    }
     public synchronized Plan consume(Destination destination) {
         requireActive();
         Objects.requireNonNull(destination);
@@ -99,6 +120,8 @@ public final class PhotoReviewPolicy implements AutoCloseable {
                 throw new IllegalArgumentException("Already in Primary Vault");
             items.add(matches.get(key).item());
         }
+        if (destination == Destination.PRIMARY && !primaryDestinationAllowed(results(), new java.util.HashSet<>(items)))
+            throw new IllegalArgumentException("Only ordinary reviewed Device photos may enter Primary");
         selected.clear();
         return new Plan(destination, items);
     }
