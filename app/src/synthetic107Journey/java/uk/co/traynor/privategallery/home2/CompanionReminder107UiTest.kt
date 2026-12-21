@@ -1,0 +1,162 @@
+package uk.co.traynor.privategallery.home2
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.ACTION_OPEN_TASK_REMINDER_DRAFT
+import uk.co.traynor.privategallery.BuildConfig
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
+import uk.co.traynor.privategallery.core.home2.SpaceContext
+import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
+
+class CompanionReminder107UiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun routeCarriesNoPrivatePayload() {
+        val request = privateTaskReminderDraftIntent(compose.activity)
+        assertEquals(ACTION_OPEN_TASK_REMINDER_DRAFT, request.action)
+        assertNull(request.extras)
+        assertNull(request.data)
+        assertNull(request.clipData)
+        assertNull(request.selector)
+        assertTrue(request.categories.isNullOrEmpty())
+        assertEquals(compose.activity.packageName, request.component?.packageName)
+    }
+
+    @Test fun authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore() = verifyDraft(false)
+
+    @Test fun companionBreadPhraseRequiresExplicitApplyAndOneDurableTask() = verifyDraft(true)
+
+    private fun verifyDraft(quickPhrase: Boolean) {
+        // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
+        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "companion-reminder-${UUID.randomUUID()}")
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
+        }
+        val owner = Any()
+        val gate = Any()
+        try {
+            EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 41 } }, gate).use { lease ->
+                SpaceContext(isolated, lease).use { space ->
+                    val navigation = NovaTaskNavigation()
+                    val date = LocalDate.now().plusDays(1)
+                    val time = LocalTime.NOON
+                    compose.setContent {
+                        NovaTasksScreen(space, onBack = {}, navigation = navigation, initialReminderDraft = true)
+                    }
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodesWithTag("companion-reminder-draft").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithTag("companion-reminder-draft").assertIsDisplayed()
+                    compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
+                    assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    // Replace each value atomically; assert the editable value before proceeding.
+                    val titleField = compose.onNodeWithText("Title")
+                    val expectedTitle = if (quickPhrase) "buy bread" else "Synthetic reminder test"
+                    val dueField = compose.onNodeWithText("Due date (YYYY-MM-DD)")
+                    val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
+                    if (quickPhrase) {
+                        val phrase = "Remind me to buy bread tomorrow at 12:00"
+                        titleField.performScrollTo().performTextReplacement(phrase)
+                        titleField.assertTextContains(phrase, substring = false)
+                        compose.onNodeWithTag("companion-quick-reminder-preview").performScrollTo().assertIsDisplayed()
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
+                        val apply = compose.onNodeWithTag("companion-quick-reminder-apply").performScrollTo().assertIsEnabled()
+                        apply.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    } else {
+                        titleField.performScrollTo().performTextReplacement(expectedTitle)
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        dueField.performScrollTo().performTextReplacement(date.toString())
+                        dueField.assertTextContains(date.toString(), substring = false)
+                        timeField.performScrollTo().performTextReplacement(time.toString())
+                        timeField.assertTextContains(time.toString(), substring = false)
+                    }
+                    titleField.assertTextContains(expectedTitle, substring = false)
+                    dueField.assertTextContains(date.toString(), substring = false)
+                    timeField.assertTextContains(time.toString(), substring = false)
+                    // Atomic SetText does not require opening or closing Android's keyboard.
+                    // Deliver the explicit owner Save via the real button's semantic action,
+                    // rather than relying on touch coordinates inside two nested scrollables.
+                    compose.onNodeWithText("Discard unsaved changes?").assertDoesNotExist()
+                    assertTrue(space.current())
+                    assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    val save = compose.onNodeWithText("Save reminder").assertIsEnabled()
+                    save.performSemanticsAction(SemanticsActions.OnClick) { click ->
+                        assertTrue("Enabled Save reminder semantic action must be handled", click())
+                    }
+                    val failureMessages = listOf(
+                        "Tasks changed elsewhere. Return to the list and reload.",
+                        "Tasks could not be saved. Encrypted storage may be full or unavailable.",
+                        "Choose an unambiguous future reminder time while Primary Space is unlocked.",
+                        "Discard unsaved changes?",
+                    )
+                    fun visibleFailure(): String? = failureMessages.firstOrNull { message ->
+                        compose.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    try {
+                        compose.waitUntil(10_000) {
+                            !space.current() || NovaTaskLibrary(space).read().tasks.isNotEmpty() || visibleFailure() != null
+                        }
+                    } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                        throw AssertionError(
+                            "Save action handled but no durable task or failure; draft still visible=" +
+                                compose.onAllNodesWithTag("companion-reminder-draft").fetchSemanticsNodes().isNotEmpty() +
+                                "; saved status=" +
+                                compose.onAllNodesWithText("Reminder saved", substring = true).fetchSemanticsNodes().isNotEmpty() +
+                                "; current authority=" + space.current(), timeout)
+                    }
+                    assertTrue("Primary fixture authority must remain current after Save", space.current())
+                    assertNull("The real task editor rejected Save", visibleFailure())
+                    assertEquals(1, NovaTaskLibrary(space).read().tasks.size)
+                    val saved = NovaTaskLibrary(space).read().tasks.single()
+                    assertEquals(expectedTitle, saved.title)
+                    assertEquals(date, saved.due)
+                    assertEquals(time, saved.remindAt)
+                    assertTrue(saved.persistentReminder)
+                    val expected = saved.due?.atTime(time)?.atZone(ZoneId.systemDefault())?.toInstant()
+                    compose.waitUntil(10_000) { NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()) == expected }
+                    assertEquals(expected, NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
+                    val library = NovaTaskLibrary(space)
+                    val beforeCompletion = library.read()
+                    val completed = requireNotNull(library.save(beforeCompletion,
+                        completeNovaTask(beforeCompletion.tasks, saved.id, true)))
+                    NovaReminders.syncTasks(space, completed.tasks)
+                    assertTrue(library.read().tasks.single().completed)
+                    assertNull(NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+}

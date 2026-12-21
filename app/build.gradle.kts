@@ -12,6 +12,11 @@ plugins {
 val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").map(String::toBoolean).orElse(false)
 val novaosVersionCode = 107
 val novaosVersionName = "2.6.0"
+// Disposable integrated-source diagnostic derivative; never merge.
+check(providers.gradleProperty("novaosSynthetic107").orNull == "true") { "Only synthetic107 diagnostic builds are allowed in this derivative" }
+for (forbidden in listOf("novaPhotoModelApprovedAssets","novaPhotoOwnedRuntimeAar","novaPhotoModelDiagnostic","novaosTestEditionJourney","novaosJourneyVariant","novaosBuild102Preview","novaos106OwnerInterfaceReview","novaGuardianProbe","PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS","PRIVATE_GALLERY_STORE_FILE","PRIVATE_GALLERY_STORE_PASSWORD","PRIVATE_GALLERY_KEY_ALIAS","PRIVATE_GALLERY_KEY_PASSWORD")) {
+  check(!providers.gradleProperty(forbidden).isPresent) { "Incompatible diagnostic property: $forbidden" }
+}
 
 // Build-supplied, independently admitted assets only. Never fetch model bytes in
 // Gradle or on a device, and never allow the debug-only diagnostic route into a
@@ -203,6 +208,8 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
+  testBuildType = "syntheticProbe"
+  sourceSets.named("androidTest") { setRoot("src/synthetic107Journey") }
   approvedPhotoAssets?.let { approvedRoot -> sourceSets.named("main") { assets.srcDir(approvedRoot) } }
   // Opt-in debug-only photo model smoke assets; never fetched by the app or release.
   if (providers.gradleProperty("novaPhotoModelDiagnostic").orNull == "true") {
@@ -245,6 +252,17 @@ android {
     }
   }
   buildTypes {
+    create("syntheticProbe") {
+      applicationIdSuffix = ".synthetic107"
+      versionNameSuffix = "-Synthetic-Only"
+      resValue("string", "app_name", "NovaOS Synthetic 107")
+      buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
+      buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
+      isDebuggable = true
+      // This diagnostic is signed only by the isolated post-build ephemeral test signer.
+      signingConfig = null
+      matchingFallbacks += listOf("debug")
+    }
     create("rehearsalEdition") {
       applicationIdSuffix = ".testedition"
       versionNameSuffix = "-Test-Edition"
@@ -299,6 +317,7 @@ android {
 
 // The Build 102 preview has its own opt-in identity. Historical upgrade fixtures still use debug build 71.
 androidComponents {
+  beforeVariants { variant -> variant.enable = variant.buildType == "syntheticProbe" }
   onVariants(selector().withBuildType("debug")) { variant ->
     variant.outputs.forEach { output ->
       output.versionCode.set(novaosBuild102Preview.map { if (it) novaosVersionCode else 71 })
@@ -349,6 +368,7 @@ dependencies {
   implementation("org.json:json:20240303")
   debugImplementation(libs.compose.tooling)
   debugImplementation("androidx.compose.ui:ui-test-manifest")
+  add("syntheticProbeImplementation", "androidx.compose.ui:ui-test-manifest")
   testImplementation(libs.junit)
   androidTestImplementation(platform(libs.compose.bom))
   androidTestImplementation("androidx.compose.ui:ui-test-junit4")
@@ -371,9 +391,4 @@ val prepareEvidence179Model by tasks.registering(PrepareEvidence179ModelTask::cl
   outputs.upToDateWhen { false }
   commandLine("bash", rootProject.file("scripts/prepare_evidence179_model.sh"), model.get().asFile)
 }
-androidComponents.onVariants { variant ->
-  variant.sources.assets?.addGeneratedSourceDirectory(
-    prepareEvidence179Model, PrepareEvidence179ModelTask::assetsDirectory
-  )
-}
-tasks.named("preBuild").configure { dependsOn(prepareEvidence179Model) }
+// Deliberately no OCR model generation or inclusion for this disposable derivative.
