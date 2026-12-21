@@ -73,7 +73,8 @@ def link_boundary_only(raw, scope, evidence_bytes):
     return None
 
 def parse_preview_pin(raw, scope):
-    extra = (*PREVIEW_DIGESTS, *PREVIEW_IDS, *PREVIEW_TEXT, "attempt", "required_steps")
+    extra = (*PREVIEW_DIGESTS, *PREVIEW_IDS, *PREVIEW_TEXT, "attempt", "required_steps",
+             "wrapper_source", "wrapper_tree", "wrapper_blobs")
     record = linked_record(raw, scope, "preview_review_sha256", extra)
     require(type(record["attempt"]) is int and record["attempt"] == 1, "Original preview attempt only")
     require(all(type(record[k]) is int and 0 < record[k] < 2**63 for k in PREVIEW_IDS),
@@ -87,6 +88,14 @@ def parse_preview_pin(raw, scope):
     require(path.parts[:2] == (".github","workflows") and len(path.parts) == 3
             and path.suffix in (".yml",".yaml") and str(path) == record["workflow_path"]
             and record["branch"] != "main", "Unexpected focused workflow location")
+    require(hex_value(record["wrapper_source"],HEX40) and hex_value(record["wrapper_tree"],HEX40)
+            and record["wrapper_source"]!=record["product_source"]
+            and record["wrapper_tree"]!=record["product_tree"], "Expected distinct reviewed preview wrapper")
+    blobs=record["wrapper_blobs"]
+    allowed={record["workflow_path"], ".github/scripts/novaos107_qualified_focused_preview.sh",
+             "scripts/prepare_novaos107_rebuilt_private_test_inputs.sh"}
+    require(type(blobs) is dict and set(blobs)==allowed
+            and all(hex_value(v,HEX40) for v in blobs.values()),"Wrong reviewed preview wrapper blob inventory")
     steps = record["required_steps"]
     require(type(steps) is list and all(type(s) is str and 0 < len(s) <= 200 for s in steps)
             and steps == sorted(set(steps)) and record["upload_step"] in steps and len(steps) >= 2,
@@ -102,8 +111,31 @@ def authenticate_preview_origin_only(api, collector, owner, raw, scope, *, revie
     """
     pin = parse_preview_pin(raw, scope)
     require(type(reviewed_step_floor) is frozenset and len(reviewed_step_floor) >= 2
-            and reviewed_step_floor <= set(pin["required_steps"]), "Independent required preview steps absent")
-    run = collector.owner_run(api, pin["run_id"], pin["product_source"], pin["product_tree"],
+            and reviewed_step_floor == set(pin["required_steps"]), "Independent required preview steps absent")
+    # The workflow executes at a one-child wrapper, not the product commit.
+    # Verify both hosted Git objects, sole parent, and the exact reviewed wrapper
+    # additions. This binds the product without treating a different tree as it.
+    product=api.get(f"git/commits/{pin['product_source']}")
+    wrapper=api.get(f"git/commits/{pin['wrapper_source']}")
+    require(product.get("sha")==pin["product_source"] and product.get("tree",{}).get("sha")==pin["product_tree"],
+            "Hosted product Git identity differs")
+    require(wrapper.get("sha")==pin["wrapper_source"] and wrapper.get("tree",{}).get("sha")==pin["wrapper_tree"]
+            and [p.get("sha") for p in wrapper.get("parents",[])]==[pin["product_source"]],
+            "Hosted preview wrapper must have exact single product parent")
+    delta=api.get(f"compare/{pin['product_source']}...{pin['wrapper_source']}")
+    require(delta.get("status")=="ahead" and delta.get("ahead_by")==1 and delta.get("behind_by")==0
+            and delta.get("total_commits")==1,
+            "Preview wrapper comparison is not one child")
+    files=delta.get("files")
+    require(type(files) is list and len(files)==len(pin["wrapper_blobs"]),"Incomplete wrapper delta")
+    observed_blobs={}
+    for row in files:
+        name=row.get("filename")
+        require(type(name) is str and name not in observed_blobs and row.get("status")=="added"
+                and not row.get("previous_filename"),"Preview wrapper changed unexpected source path")
+        observed_blobs[name]=row.get("sha")
+    require(observed_blobs==pin["wrapper_blobs"],"Hosted wrapper additions differ from exact reviewed blobs")
+    run = collector.owner_run(api, pin["run_id"], pin["wrapper_source"], pin["wrapper_tree"],
                               pin["branch"], pin["workflow_path"], completed=True)
     require(run["workflow_id"] == pin["workflow_id"] and run["run_attempt"] == 1
             and all(owner(run.get(k)) for k in ("actor", "triggering_actor")),
@@ -122,5 +154,54 @@ def authenticate_preview_origin_only(api, collector, owner, raw, scope, *, revie
     require(api.get(f"actions/runs/{run['id']}") == run, "Preview changed during authentication")
     return payload
 
+
+def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
+                                         reviewed_step_floor, admission_raw,
+                                         engineering_receipt, runtime_pin):
+    """Bind independently pinned focused preview content to its actual origin.
+
+    The two remaining mandatory preview digests (JVM inventory, unsigned
+    release-equivalent preview) are intentionally NOT authenticated by this
+    partial artifact. This result cannot satisfy scope or collector admission.
+    """
+    import qualified_preview_metadata as content
+    pin = parse_preview_pin(raw, scope)
+    require(type(admission_raw) is bytes
+            and sha256(admission_raw).hexdigest()==scope["model_admission_sha256"],
+            "Canonical model admission differs from exact scope")
+    admission=content.parse(admission_raw)
+    require(runtime_pin.get("aar_sha256")==scope["runtime_aar_sha256"],
+            "Runtime supplied differs from exact scope")
+    payload=authenticate_preview_origin_only(
+        api,collector,owner,raw,scope,reviewed_step_floor=reviewed_step_floor)
+    result=content.verify_partial(
+        payload,source=pin["product_source"],tree=pin["product_tree"],
+        wrapper=pin["wrapper_source"],run=pin["run_id"],admission=admission,
+        engineering_receipt=engineering_receipt,runtime_pin=runtime_pin,
+        expected_artifact_sha256=pin["artifact_sha256"])
+    members=content.archive(payload)
+    checksums=members["debug-apk-sha256.txt"].decode().splitlines()
+    expected={
+       pin["app_sha256"]+"  app/build/outputs/apk/debug/app-debug.apk",
+       pin["instrumentation_sha256"]+"  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"}
+    require(len(checksums)==2 and set(checksums)==expected,
+            "Exact preview application/instrumentation APK checksums differ")
+    # The independently reviewed model package digest means the raw actual
+    # debug-package.json receipt; rehearsal is verified in verify_partial.
+    for field,name in (("model_package_receipt_sha256","debug-package.json"),
+                       ("android_inventory_sha256","android-inventory.json")):
+        require(sha256(members[name]).hexdigest()==pin[field],
+                "Exact preview member digest differs: "+name)
+    require(result["scope"]=="PARTIAL_QUALIFICATION_CONTENT_ONLY"
+            and result["full_security_prerequisite_satisfied"] is False,
+            "Focused preview must never admit the protected lane")
+    return result
+
+def authenticate_complete_preview(*args,**kwargs):
+    """Refuse until all genuine reviewed release/JVM evidence is available."""
+    authenticate_partial_preview_content(*args,**kwargs)
+    raise ValueError("Full protected prerequisite still requires authentic release-equivalent, JVM inventory and boundary semantic validation")
+
 if __name__ == "__main__":
     raise SystemExit("INACTIVE: authentic final receipts and semantic validation required")
+
