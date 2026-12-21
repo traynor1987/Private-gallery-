@@ -1,0 +1,69 @@
+# INACTIVE on review ref. Exact owner activation: sole child of 991474d4c24d9f8fe60475fd21a199db9531e686, remove only false &&.
+name: NovaOS 107 Eigen installed header source comparison (review only)
+on:
+  push:
+    branches: [diagnostic/novaos107-eigen-header-checked-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-eigen-header-checked-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  eigen:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-eigen-header-checked-once' &&
+          github.run_attempt == '1' && github.event.before == '991474d4c24d9f8fe60475fd21a199db9531e686' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Exact owner push and pending-admission guard
+        run: bash .github/scripts/novaos107_eigen_header_guard.sh
+      - name: Comparator fixtures (normal and optimized)
+        run: |
+          cd diagnostics/novaos107/eigen-header-review
+          python3 -B -m unittest -v
+          python3 -B -O -m unittest -v
+      - name: Reconstruct only the exact Eigen header port for two ABIs
+        run: bash diagnostics/novaos107/eigen-header-review/run_eigen_headers.sh
+      - name: Verify sanitized receipt and disposal
+        run: |
+          python3 -B - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          temp=Path(os.environ["RUNNER_TEMP"])
+          assert not (temp/"nova107-ort").exists()
+          root=temp/"nova107-eigen-receipt"
+          assert sorted(p.name for p in root.iterdir())==["eigen-header-report.json"]
+          p=root/"eigen-header-report.json"
+          assert p.is_file() and not p.is_symlink() and p.stat().st_size < 5000000
+          x=json.loads(p.read_text())
+          assert x["scope"]=="RECONSTRUCTED_EIGEN_ONLY_HEADER_COMPARISON_NOT_BINARY_OR_ADMISSION_ATTESTATION" and x["release_admitted"] is False
+          assert x["wrapper_sha"]==os.environ["GITHUB_SHA"] and x["prior_v8_run"]==50649159461
+          assert set(x["triplets"])=={"x64-android","arm64-android"} and x["decision"] in {"UNCHANGED_INSTALLED_HEADERS","DIFFERENCES_REQUIRE_REVIEW"}
+          for result in x["triplets"].values():
+              assert set(result)=={"unique_installed_paths","conventional_file_count","eigen3_file_count","unchanged_both_copies","eigen3_inventory_sha256","differences","vcpkg_abi_sha256"}
+              assert result["unique_installed_paths"]>500 and result["unchanged_both_copies"]+len(result["differences"])==result["unique_installed_paths"]
+              for row in result["differences"]:
+                  assert set(row)=={"path","upstream_sha256","conventional_sha256","eigen3_sha256"}
+                  assert all(v is None or re.fullmatch("[0-9a-f]{64}",v) for k,v in row.items() if k!="path")
+          PY
+      - name: Retain text-only header comparison, not admission
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-eigen-header-review-not-admission
+          path: ${{ runner.temp }}/nova107-eigen-receipt/eigen-header-report.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Always remove all source, package, and temporary receipt data
+        if: always()
+        run: |
+          [[ "$RUNNER_TEMP" == /* && "$RUNNER_TEMP" != / ]]
+          rm -rf -- "$RUNNER_TEMP/nova107-ort" "$RUNNER_TEMP/nova107-eigen-receipt"
