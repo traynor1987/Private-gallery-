@@ -9,6 +9,22 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CompanionOutsideAdmissionTest {
+    @Test fun incomingSignalPreferenceIsSeparateAndDefaultsOff() {
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="signal-opt-in-fixture-${java.util.UUID.randomUUID()}"
+        val context=object:android.content.ContextWrapper(base){
+            override fun getSharedPreferences(key:String,mode:Int)=base.getSharedPreferences(name,mode)
+        }
+        try{
+            assertFalse(CompanionIncomingSignal.optedIn(context))
+            context.getSharedPreferences(name,0).edit().putBoolean("enabled",true).commit()
+            assertFalse(CompanionIncomingSignal.optedIn(context))
+            context.getSharedPreferences(name,0).edit().putBoolean(CompanionIncomingSignal.PREF,true).commit()
+            assertTrue(CompanionIncomingSignal.optedIn(context))
+            context.getSharedPreferences(name,0).edit().remove(CompanionIncomingSignal.PREF).commit()
+            assertFalse(CompanionIncomingSignal.optedIn(context))
+        }finally{base.deleteSharedPreferences(name)}
+    }
     @Test fun outsideCompanionRequiresNormalHomeEnvironment() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val environment=uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context)

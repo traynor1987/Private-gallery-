@@ -23,6 +23,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal
+import uk.co.traynor.privategallery.core.companion.CompanionIncomingSignalPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +93,8 @@ internal fun NovaCompanion(
     onBubblePositioned: (LayoutCoordinates?) -> Unit = {},
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
     panelMaxHeight: Dp = 440.dp,
+    signalSurfaceAllowed: () -> Boolean = { false },
+    onSignalReview: (() -> Boolean)? = null,
 ) {
     if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     var expanded by remember { mutableStateOf(false) }
@@ -129,6 +139,41 @@ internal fun NovaCompanion(
             onBubblePositioned(null)
         }
     }
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current
+    val liveSignalSurface by rememberUpdatedState(signalSurfaceAllowed)
+    val liveSignalReview by rememberUpdatedState(onSignalReview)
+    val signalScope = rememberCoroutineScope()
+    val signalPrefs = remember(context) { context.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE) }
+    var optedIn by remember(context) { mutableStateOf(CompanionIncomingSignal.optedIn(context)) }
+    var lease by remember { mutableStateOf<CompanionIncomingSignalPolicy.Lease?>(null) }
+    var signal by remember { mutableStateOf(false) }
+    fun visibleSignalSurface() = attached && optedIn && window.isWindowFocused && liveSignalReview != null && liveSignalSurface()
+    DisposableEffect(Unit) { onDispose { CompanionIncomingSignal.close(lease); signal = false } }
+    LaunchedEffect(context, optedIn, window.isWindowFocused) {
+        try {
+            while (attached) {
+                if (!visibleSignalSurface() || !CompanionIncomingSignal.allowed(context)) {
+                    CompanionIncomingSignal.close(lease); lease = null; signal = false
+                } else {
+                    if (!CompanionIncomingSignal.current(lease)) lease = CompanionIncomingSignal.arm(context, ::visibleSignalSurface)
+                    signal = CompanionIncomingSignal.check(context, lease, ::visibleSignalSurface)
+                }
+                delay(500)
+            }
+        } finally { CompanionIncomingSignal.close(lease); lease = null; signal = false }
+    }
+    val signalShown = signal && CompanionIncomingSignal.current(lease) && visibleSignalSurface() && CompanionIncomingSignal.allowed(context)
+    fun reviewSignal() {
+        val expected = lease
+        signalScope.launch {
+            if (CompanionIncomingSignal.check(context, expected, ::visibleSignalSurface, consume = true) &&
+                visibleSignalSurface()) {
+                signal = false
+                if (liveSignalReview?.invoke() == true) collapse()
+            } else signal = false
+        }
+    }
     Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expanded) {
@@ -166,6 +211,24 @@ internal fun NovaCompanion(
                             }
                         }
                     }
+                    if (liveSignalReview != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Incoming notification marker", style = MaterialTheme.typography.labelMedium)
+                                Text("Off by default. Reveals only that a new eligible captured notification arrived while Nova is visible; never its content, source or count.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked = optedIn, enabled = attached && liveSignalSurface(),
+                                onCheckedChange = { enabled ->
+                                    if (attached && liveSignalSurface() &&
+                                        runCatching { signalPrefs.edit().putBoolean(CompanionIncomingSignal.PREF,enabled).commit() }.getOrDefault(false)) {
+                                        optedIn = enabled
+                                        if (!enabled) { CompanionIncomingSignal.revoke(); signal = false }
+                                    }
+                                }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
+                        }
+                        if (signalShown) OutlinedButton(onClick = ::reviewSignal) { Text("Review captured notification") }
+                    }
                     if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
                     Text("Open the existing Nova tool to review, create or approve actions.",
                         style = MaterialTheme.typography.bodySmall)
@@ -173,12 +236,12 @@ internal fun NovaCompanion(
                 }
             }
         }
-        FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
+        FloatingActionButton(onClick = { if (expanded) collapse() else if (signalShown) reviewSignal() else expanded = true },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (signalShown) "Review captured notification" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -191,7 +254,8 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            NovaCompanionCharacter(Modifier.size(48.dp))
+            if (signalShown && !expanded) Text("Review", style = MaterialTheme.typography.labelSmall)
+            else NovaCompanionCharacter(Modifier.size(48.dp))
         }
     }
 }

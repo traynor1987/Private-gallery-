@@ -36,6 +36,8 @@ class CompanionOutsideService : Service() {
     private var monitor:Job?=null
     private var permit:Permit?=null
     private var window:LinearLayout?=null
+    private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
+    private var signalButton:Button?=null
     private var foreground:String?=null
     private var observedAt=-1L
     private var receiverRegistered=false
@@ -94,6 +96,7 @@ class CompanionOutsideService : Service() {
                     foreground=app;observedAt=SystemClock.elapsedRealtime()
                     if(CompanionOutsidePolicy.canShow(after,grant.apps,app)){
                         if(window==null||changed){hide();show(false)}
+                        refreshIncomingSignal()
                     }else hide()
                     delay(350)
                 }
@@ -130,6 +133,20 @@ class CompanionOutsideService : Service() {
         permit=null;sessionState.value=null;foreground=null;observedAt=-1L
         hide();stopSelf()
     }
+    private fun signalSurfaceAllowed()=window!=null&&permitted()
+
+    private suspend fun refreshIncomingSignal(){
+        if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
+            CompanionIncomingSignal.close(signalLease);signalLease=null
+            signalButton?.visibility=android.view.View.GONE
+            return
+        }
+        if(!CompanionIncomingSignal.current(signalLease))
+            signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
+        val shown=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
+        signalButton?.visibility=if(shown)android.view.View.VISIBLE else android.view.View.GONE
+    }
+
     private fun show(open:Boolean){
         if(!permitted())return
         val wm=getSystemService(WindowManager::class.java)?:return
@@ -137,13 +154,15 @@ class CompanionOutsideService : Service() {
             orientation=LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(16,38,66))
         }
-        fun action(label:String,invoke:()->Unit){
-            content.addView(Button(this).apply{
+        fun action(label:String,invoke:()->Unit):Button{
+            val button=Button(this).apply{
                 text=label;isAllCaps=false
                 setTextColor(Color.WHITE)
                 background=GradientDrawable().apply{setColor(Color.rgb(16,38,66));cornerRadius=dp(18).toFloat()}
                 setOnClickListener{if(permitted())invoke()else hide()}
-            },LinearLayout.LayoutParams(if(open)dp(160) else dp(60),dp(48)))
+            }
+            content.addView(button,LinearLayout.LayoutParams(if(open)dp(160) else dp(60),dp(48)))
+            return button
         }
         if(open){
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
@@ -153,11 +172,22 @@ class CompanionOutsideService : Service() {
             action("Pause floating"){session.value?.let{changePause(it,true)}}
             action("Stop floating"){endSession()}
         }else action("Nova"){hide();show(true)}
+        val marker=action(if(open)"Review captured notification" else "Review"){
+            val expected=signalLease
+            scope.launch {
+                if(CompanionIncomingSignal.check(this@CompanionOutsideService,expected,::signalSurfaceAllowed,consume=true) &&
+                    signalSurfaceAllowed()) openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService)}
+                else signalButton?.visibility=android.view.View.GONE
+            }
+        }.apply{
+            contentDescription="Review captured notification"
+            visibility=android.view.View.GONE
+        }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{gravity=Gravity.END or Gravity.CENTER_VERTICAL;x=dp(8)}
-        try{wm.addView(content,params);window=content}catch(_:Exception){endSession()}
+        try{wm.addView(content,params);window=content;signalButton=marker}catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent){
         if(!permitted())return
@@ -166,6 +196,7 @@ class CompanionOutsideService : Service() {
         runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
     }
     private fun hide(){
+        CompanionIncomingSignal.close(signalLease);signalLease=null;signalButton=null
         val old=window;window=null
         if(old!=null)runCatching{getSystemService(WindowManager::class.java)?.removeViewImmediate(old)}
     }

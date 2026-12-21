@@ -352,6 +352,10 @@ class NovaLauncherActivity : ComponentActivity() {
             openReminderDraft = {
                 novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.TASKS.app(packageName).component, reminderDraft = true)
             },
+            openNotificationReminderReview = {
+                novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(packageName).component,
+                    notificationReminderReview = true)
+            },
         )
         val systems = LauncherNovaSystemsActions(
             foregroundAllowed = ::novaSystemForegroundAllowed,
@@ -738,9 +742,12 @@ class NovaLauncherActivity : ComponentActivity() {
         placement: DesktopPlacement? = null,
         authenticated: LauncherAppLockKey? = null,
         reminderDraft: Boolean = false,
+        notificationReminderReview: Boolean = false,
     ): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
+        if (notificationReminderReview && (builtIn != LauncherBuiltIn.SAFE_NOTIFICATIONS || placement != null ||
+                !novaSystemForegroundAllowed() || !uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.allowed(this))) return false
         if (reminderDraft && (builtIn != LauncherBuiltIn.TASKS || placement != null || !novaSystemForegroundAllowed())) return false
         if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
             message("Device-wide controls are disabled in Test Edition.")
@@ -770,7 +777,8 @@ class NovaLauncherActivity : ComponentActivity() {
         if (builtIn != null) {
             when (builtIn) {
                 LauncherBuiltIn.SANCTUARY -> openSanctuary()
-                LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(GuardianInboxActivity.safeNotificationsIntent(this))
+                LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(if (notificationReminderReview)
+                    GuardianInboxActivity.companionNotificationReviewIntent(this) else GuardianInboxActivity.safeNotificationsIntent(this))
                 LauncherBuiltIn.WHATS_UP -> startActivity(GuardianInboxActivity.whatsUpIntent(this))
                 LauncherBuiltIn.PRIMARY_GALLERY -> startActivity(privateWorkspaceEntryIntent(this, primaryGallery = true))
                 else -> {
