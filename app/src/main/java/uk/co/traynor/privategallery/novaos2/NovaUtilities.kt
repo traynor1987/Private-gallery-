@@ -313,6 +313,7 @@ private fun NovaAppUsage(
     val liveCanUse by rememberUpdatedState(canUse)
     val liveResumed by rememberUpdatedState(resumed)
     val liveApps by rememberUpdatedState(apps)
+    val routeLive = remember(space, context) { java.util.concurrent.atomic.AtomicBoolean(true) }
     fun retire() {
         request = null
         report = null
@@ -321,7 +322,7 @@ private fun NovaAppUsage(
         failed = false
     }
     fun stillCurrent(issued: NovaUsageReadPolicy.Request?): Boolean =
-        issued != null && request === issued && NovaUsageReadPolicy.matches(
+        routeLive.get() && issued != null && request === issued && NovaUsageReadPolicy.matches(
             issued, days, liveApps.keys, SanctuaryGuardian.hasUsageAccess(context),
             space.spaceId == "primary" && space.current() && liveResumed && ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && liveCanUse()
         )
@@ -332,6 +333,7 @@ private fun NovaAppUsage(
         }
     }
     DisposableEffect(space, context, ownerLifecycle) {
+        routeLive.set(true)
         val active = java.util.concurrent.atomic.AtomicBoolean(true)
         val handler = Handler(Looper.getMainLooper())
         val appOps = context.getSystemService(AppOpsManager::class.java)
@@ -356,6 +358,7 @@ private fun NovaAppUsage(
         }
         ownerLifecycle.addObserver(observer)
         onDispose {
+            routeLive.set(false)
             active.set(false)
             ownerLifecycle.removeObserver(observer)
             if (watching) runCatching { appOps?.stopWatchingMode(listener) }
