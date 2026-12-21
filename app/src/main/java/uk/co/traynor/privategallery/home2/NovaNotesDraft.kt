@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.home2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -34,15 +37,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.home2.NovaNoteAttachment
+import uk.co.traynor.privategallery.core.home2.NovaNoteAttachmentPreview
 import uk.co.traynor.privategallery.core.home2.NovaNoteColor
 
 private enum class NotesConfirmation { DELETE, DISCARD }
 
 private data class NotebookRequest(val name: String, val protect: Boolean? = null)
+private data class NoteAttachmentPreviewRequest(val noteId: String, val attachment: NovaNoteAttachment)
 
 @Composable
 internal fun NovaNotesDraft(
@@ -71,7 +77,7 @@ internal fun NovaNotesDraft(
     val redo = remember(space) { mutableStateListOf<NovaNote>() }
     var query by remember(space) { mutableStateOf("") }
     var status by remember(space) { mutableStateOf<String?>(null) }
-    var attachmentPreview by remember(space) { mutableStateOf<NovaNoteAttachment?>(null) }
+    var attachmentPreview by remember(space) { mutableStateOf<NoteAttachmentPreviewRequest?>(null) }
     var showSnippets by remember(space) { mutableStateOf(false) }
     var showLinks by remember(space) { mutableStateOf(false) }
     var resolveConflict by remember(space) { mutableStateOf(false) }
@@ -83,6 +89,7 @@ internal fun NovaNotesDraft(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(space, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) attachmentPreview = null
             if (event == Lifecycle.Event.ON_STOP) {
                 unlockedNotebooks = emptySet()
                 notebookRequest = null
@@ -103,6 +110,10 @@ internal fun NovaNotesDraft(
         snapshot?.requiredProtection(note)?.firstOrNull { it !in unlockedNotebooks }
 
     fun canSee(note: NovaNote): Boolean = lockedNotebook(note) == null
+    fun attachmentAllowed(request: NoteAttachmentPreviewRequest): Boolean =
+        space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            editor?.let { current -> current.id == request.noteId && canSee(current) &&
+                current.attachments.any { it == request.attachment } } == true
 
     LaunchedEffect(space, reload, openNoteId) {
         busy = true
@@ -384,18 +395,34 @@ internal fun NovaNotesDraft(
                 }
                 TextButton(enabled = canEdit, onClick = { showSnippets = true }) { Text("Insert saved snippet") }
                 Text("Attachments", style = MaterialTheme.typography.titleSmall)
+                Text("${note.attachments.size} of ${NovaNoteAttachment.MAX_COUNT} files · up to ${NovaNoteAttachment.MAX_BYTES / 1024} KiB each",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("note-attachment-limit"))
+                if (note.attachments.size >= NovaNoteAttachment.MAX_COUNT) {
+                    Text("Attachment limit reached. Remove a file before adding another.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 note.attachments.forEach { attachment ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = !busy, onClick = { attachmentPreview = attachment },
+                        val request = NoteAttachmentPreviewRequest(note.id, attachment)
+                        TextButton(enabled = !busy && space.current(), onClick = {
+                            if (!busy && attachmentAllowed(request)) attachmentPreview = request
+                        },
                             modifier = Modifier.weight(1f)) { Text(attachment.name) }
-                        TextButton(enabled = canEdit, onClick = {
-                            edit(note.copy(attachments = note.attachments.filterNot { it.id == attachment.id }))
+                        TextButton(enabled = canEdit && space.current(), onClick = {
+                            val current = editor
+                            if (current != null && !busy && attachmentAllowed(request)) {
+                                attachmentPreview = null
+                                edit(current.copy(attachments = current.attachments.filterNot { it.id == attachment.id }))
+                            }
                         }) { Text("Remove") }
                     }
                 }
                 if (chooseAttachment != null) {
-                    TextButton(enabled = canEdit && note.attachments.size < NovaNoteAttachment.MAX_COUNT, onClick = {
-                        if (checkpoint(note) != null) chooseAttachment(note.id)
+                    TextButton(enabled = canEdit && space.current() && note.attachments.size < NovaNoteAttachment.MAX_COUNT, onClick = {
+                        val current = editor
+                        if (current != null && current.id == note.id && !busy && space.current() &&
+                            canSee(current) && current.attachments.size < NovaNoteAttachment.MAX_COUNT &&
+                            checkpoint(current) != null && space.current()) chooseAttachment(current.id)
                     }) { Text("Attach file (up to 24 KiB)") }
                 }
                 if (openFiles != null) {
@@ -436,33 +463,81 @@ internal fun NovaNotesDraft(
         }
     }
 
-    attachmentPreview?.let { attachment ->
-        val bytes = remember(attachment) {
-            if (attachment.mime.startsWith("text/")) attachment.readBytes().let { bytes ->
-                try { bytes.decodeToString() } finally { bytes.fill(0) }
-            } else null
+    attachmentPreview?.let { request ->
+        LaunchedEffect(request, editor, unlockedNotebooks) {
+            while (attachmentPreview == request) {
+                if (!attachmentAllowed(request)) {
+                    attachmentPreview = null
+                    break
+                }
+                delay(120)
+            }
         }
-        AlertDialog(
-            onDismissRequest = { attachmentPreview = null },
-            title = { Text(attachment.name) },
-            text = {
-                Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                    Text(bytes ?: "${attachment.mime}. An encrypted copy is stored with this note.")
-                }
-            },
-            confirmButton = { TextButton(onClick = { attachmentPreview = null }) { Text("Close") } },
-            dismissButton = {
-                val note = editor
-                if (note != null && snapshot?.requiredProtection(note)?.isEmpty() == true && exportAttachment != null) {
-                    TextButton(enabled = !busy && draft != null, onClick = {
-                        if (checkpoint(note) != null) {
-                            attachmentPreview = null
-                            exportAttachment(note.id, attachment)
+        if (attachmentAllowed(request)) {
+            val attachment = request.attachment
+            val textPreview = remember(request) {
+                if (attachment.mime.startsWith("text/")) runCatching {
+                    attachment.readBytes().let { bytes ->
+                        try { bytes.decodeToString() } finally { bytes.fill(0) }
+                    }
+                }.getOrNull() else null
+            }
+            var bitmap by remember(request) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var finished by remember(request) { mutableStateOf(false) }
+            val imageSupported = NovaNoteAttachmentPreview.supports(attachment.mime)
+            DisposableEffect(bitmap) {
+                val owned = bitmap
+                onDispose { owned?.recycle() }
+            }
+            LaunchedEffect(request) {
+                if (!imageSupported || !attachmentAllowed(request)) return@LaunchedEffect
+                var owned: android.graphics.Bitmap? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (space.current()) owned = runCatching { NovaNoteAttachmentPreview.decode(attachment) }.getOrNull()
+                    }
+                    if (attachmentAllowed(request) && attachmentPreview == request) {
+                        bitmap = owned
+                        owned = null
+                        finished = true
+                    }
+                } finally { owned?.recycle() }
+            }
+            AlertDialog(
+                onDismissRequest = { attachmentPreview = null },
+                properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                title = { Text(attachment.name) },
+                text = {
+                    Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                        val image = bitmap
+                        when {
+                            image != null -> Image(image.asImageBitmap(), "Attached image preview",
+                                Modifier.fillMaxWidth().heightIn(max = 220.dp).testTag("note-attachment-image-preview"),
+                                contentScale = ContentScale.Fit)
+                            imageSupported && !finished -> Text("Loading local image preview…")
+                            imageSupported -> Text("Image preview unavailable. The encrypted attachment is unchanged.")
+                            textPreview != null -> Text(textPreview)
+                            else -> Text("${attachment.mime}. An encrypted copy is stored with this note.")
                         }
-                    }) { Text("Save a copy outside NovaOS") }
-                }
-            },
-        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { attachmentPreview = null }) { Text("Close") } },
+                dismissButton = {
+                    val note = editor
+                    if (note != null && snapshot?.requiredProtection(note)?.isEmpty() == true && exportAttachment != null) {
+                        TextButton(enabled = !busy && draft != null, onClick = {
+                            val current = editor
+                            if (current != null && !busy && attachmentAllowed(request) &&
+                                snapshot?.requiredProtection(current)?.isEmpty() == true &&
+                                checkpoint(current) != null && space.current()) {
+                                attachmentPreview = null
+                                exportAttachment(current.id, attachment)
+                            }
+                        }) { Text("Save a copy outside NovaOS") }
+                    }
+                },
+            )
+        }
     }
     val linkedNote = editor
     if (showLinks && linkedNote != null && canSee(linkedNote) && onOpenLink != null) {
