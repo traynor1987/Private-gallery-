@@ -1,0 +1,80 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 107 V22 exact manifest and restricted lint diagnostic qualification
+on:
+  push:
+    branches: [diagnostic/novaos107-v22-manifest-only-witness-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-v22-manifest-only-witness-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  manifest:
+    name: Exact admitted manifest and restricted lint qualification
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v22-manifest-only-witness-once' &&
+          github.run_attempt == '1' && github.event.before == '0d6eb3a5825597feaa9ac4e3fb565efa79494144' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos107_v22_manifest_only.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos107_v22_manifest_only.sh toolchain
+      - name: Retrieve exact independently reviewed admitted producer artifact
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos107_v22_manifest_only.sh inputs
+      - name: Separately assess unsigned release-equivalent manifest using the same inputs
+        run: bash .github/scripts/novaos107_v22_manifest_only.sh preflight
+      - name: Verify restricted unsigned package and existing strict rehearsal lint
+        if: ${{ !cancelled() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        run: bash .github/scripts/novaos107_v22_manifest_only.sh restricted
+      - name: Dispose of runner-local admitted binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- app/build/outputs/apk "$root/nova107-manifest-only-inputs" "$root"/nova107-manifest-proof.* "$root"/nova107-guard-diagnostic.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-manifest-only-evidence/cleanup.txt"
+      - name: Retain exact bounded manifest and restricted lint text evidence
+        if: ${{ always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-v22-manifest-and-restricted-lint-metadata-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-manifest-only-evidence/manifest-input-receipt.json
+            ${{ runner.temp }}/nova107-manifest-only-evidence/candidate-merge-receipt.json
+            ${{ runner.temp }}/nova107-manifest-only-evidence/candidate-merged-manifest.xml
+            ${{ runner.temp }}/nova107-manifest-only-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-manifest-only-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-manifest-only-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-manifest-only-evidence/cleanup.txt
+            ${{ runner.temp }}/nova107-manifest-only-evidence/rehearsal-package.json
+            ${{ runner.temp }}/nova107-manifest-only-evidence/rehearsal-unsigned.txt
+            ${{ runner.temp }}/nova107-manifest-only-evidence/rehearsal-effective-manifest.xml
+            ${{ runner.temp }}/nova107-manifest-only-evidence/rehearsal-manifest-check.txt
+            ${{ runner.temp }}/nova107-manifest-only-evidence/rehearsal-lint-check.txt
+            ${{ runner.temp }}/nova107-manifest-only-evidence/lint-scope.txt
+          if-no-files-found: error
+          retention-days: 7
