@@ -29,6 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.time.Instant
+import java.time.LocalDate
+import uk.co.traynor.privategallery.BuildConfig
 import java.time.ZoneId
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -46,7 +48,7 @@ class HealthConnectRationaleActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("Health Connect in NovaOS", style = MaterialTheme.typography.headlineSmall)
-                        Text("Nova Health & Mind can show today’s steps, exercise, sleep or average heart rate when you select a measurement. Each permission is optional and you can revoke access in Health Connect.")
+                        Text("Nova Health & Mind can show selected-day totals or averages for steps, exercise duration, sleep, heart rate and resting heart rate when you explicitly request a measurement. Each permission is optional and you can revoke access in Health Connect.")
                         Text("The result is shown only in your unlocked Primary workspace. NovaOS never writes to Health Connect, stores the imported value, or shares it with Guardian or another service.")
                         TextButton(onClick = ::finish) { Text("Close") }
                     }
@@ -82,38 +84,71 @@ internal sealed interface HealthReadResult {
 }
 
 internal fun metricPermissionGranted(context: Context, metric: ConnectedMetric): Boolean =
-    context.checkSelfPermission(metric.permission) == PackageManager.PERMISSION_GRANTED
+    runCatching { context.checkSelfPermission(metric.permission) == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+
+internal data class HealthConnectSelection(val metric: ConnectedMetric, val date: LocalDate, val zone: ZoneId) {
+    fun policyKey() = HealthConnectReadPolicy.Selection(metric.name, date, zone)
+}
+internal data class HealthConnectReceipt(val selection: HealthConnectSelection, val result: HealthReadResult)
 
 internal suspend fun readHealthMetric(
     context: Context,
     metric: ConnectedMetric,
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    date: LocalDate = now.atZone(zone).toLocalDate(),
+    stillAuthorized: () -> Boolean = { false },
 ): HealthReadResult = suspendCancellableCoroutine { continuation ->
     if (!metricPermissionGranted(context, metric)) {
         continuation.resume(HealthReadResult.PermissionDenied)
         return@suspendCancellableCoroutine
     }
-    val manager = context.getSystemService(HealthConnectManager::class.java)
-    val start = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
-    if (manager == null || start >= now) {
-        continuation.resume(if (manager == null) HealthReadResult.Unavailable else HealthReadResult.None)
+    if (BuildConfig.NOVAOS_TEST_EDITION || !stillAuthorized()) {
+        continuation.resume(HealthReadResult.Unavailable)
         return@suspendCancellableCoroutine
     }
-    val filter = TimeInstantRangeFilter.Builder().setStartTime(start).setEndTime(now).build()
-    val request = AggregateRecordsRequest.Builder<Long>(filter).addAggregationType(metric.aggregation).build()
+    val window = HealthConnectReadPolicy.window(date, now, zone)
+    if (window == null) {
+        continuation.resume(HealthReadResult.Unavailable)
+        return@suspendCancellableCoroutine
+    }
+    if (window.start() == window.end()) {
+        continuation.resume(HealthReadResult.None)
+        return@suspendCancellableCoroutine
+    }
+    val manager = runCatching { context.getSystemService(HealthConnectManager::class.java) }.getOrNull()
+    if (manager == null) {
+        continuation.resume(HealthReadResult.Unavailable)
+        return@suspendCancellableCoroutine
+    }
+    if (!stillAuthorized() || !metricPermissionGranted(context, metric)) {
+        continuation.resume(HealthReadResult.PermissionDenied)
+        return@suspendCancellableCoroutine
+    }
     try {
+        val filter = TimeInstantRangeFilter.Builder().setStartTime(window.start()).setEndTime(window.end()).build()
+        val request = AggregateRecordsRequest.Builder<Long>(filter).addAggregationType(metric.aggregation).build()
         manager.aggregate(request, context.mainExecutor, object : OutcomeReceiver<AggregateRecordsResponse<Long>, HealthConnectException> {
             override fun onResult(result: AggregateRecordsResponse<Long>) {
                 if (!continuation.isActive) return
-                val value = result.get(metric.aggregation)
-                continuation.resume(if (!metricPermissionGranted(context, metric)) HealthReadResult.PermissionDenied
-                else value?.takeIf { it >= 0 }?.let { HealthReadResult.Available(it) } ?: HealthReadResult.None)
+                val response = when {
+                    !stillAuthorized() -> HealthReadResult.Unavailable
+                    !metricPermissionGranted(context, metric) -> HealthReadResult.PermissionDenied
+                    else -> runCatching {
+                        val value = result.get(metric.aggregation)
+                        when {
+                            value == null -> HealthReadResult.None
+                            value < 0 -> HealthReadResult.Unavailable
+                            else -> HealthReadResult.Available(value)
+                        }
+                    }.getOrDefault(HealthReadResult.Unavailable)
+                }
+                if (continuation.isActive) continuation.resume(response)
             }
 
             override fun onError(error: HealthConnectException) {
                 if (continuation.isActive) continuation.resume(
-                    if (metricPermissionGranted(context, metric)) HealthReadResult.Unavailable else HealthReadResult.PermissionDenied,
+                    if (!stillAuthorized() || metricPermissionGranted(context, metric)) HealthReadResult.Unavailable else HealthReadResult.PermissionDenied,
                 )
             }
         })
