@@ -33,6 +33,20 @@ public final class CompanionMessageReminderPolicyTest {
         }
     }
 
+    @org.junit.Test public void ownerInputIsExplicitAndSeparatelyGated() {
+        for (int denied = 0; denied < 5; denied++) {
+            require(CompanionMessageReminderPolicy.suggestOwnerInput(denied != 0, denied != 1,
+                denied != 2, denied != 3, denied == 4,
+                () -> { throw new AssertionError("Denied owner text was read"); }).isEmpty());
+        }
+        require(CompanionMessageReminderPolicy.suggestOwnerInput(true, true, true, true, false,
+            () -> "Can you buy bread?").orElseThrow().excerpt().equals("buy bread"));
+        for (String unsupported : new String[] {"Can you not buy bread?", "Please buy bread and call Dad", "hello"}) {
+            require(CompanionMessageReminderPolicy.suggestOwnerInput(true, true, true, true, false,
+                () -> unsupported).isEmpty());
+        }
+    }
+
     private static void expect(String message, String expected) {
         var suggestion = CompanionMessageReminderPolicy.suggest(ALLOWED, () -> message).orElseThrow();
         require(expected.equals(suggestion.excerpt()));
@@ -45,5 +59,6 @@ public final class CompanionMessageReminderPolicyTest {
         var test = new CompanionMessageReminderPolicyTest();
         test.explicitGatePrecedesMessageRead();
         test.literalBoundedSuggestionIsNotAParsedDueDate();
+        test.ownerInputIsExplicitAndSeparatelyGated();
     }
 }

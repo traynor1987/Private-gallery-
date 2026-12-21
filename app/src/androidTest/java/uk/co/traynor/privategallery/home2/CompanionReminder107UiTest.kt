@@ -67,6 +67,8 @@ class CompanionReminder107UiTest {
 
     @Test fun companionBreadPhraseRequiresExplicitApplyAndOneDurableTask() = verifyDraft(true)
 
+    @Test fun ownerEnteredMessageRequiresReviewApplyAndOneDurableTask() = verifyDraft(false, ownerText = true)
+
     @Test fun dueReminderSnoozeAndCompleteThroughActualTasksUi() {
         assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val base = InstrumentationRegistry.getInstrumentation().targetContext
@@ -113,7 +115,7 @@ class CompanionReminder107UiTest {
         } finally { root.deleteRecursively() }
     }
 
-    private fun verifyDraft(quickPhrase: Boolean) {
+    private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false) {
         // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
         assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -142,10 +144,35 @@ class CompanionReminder107UiTest {
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                     // Replace each value atomically; assert the editable value before proceeding.
                     val titleField = compose.onNodeWithText("Title")
-                    val expectedTitle = if (quickPhrase) "buy bread" else "Synthetic reminder test"
+                    val expectedTitle = if (quickPhrase || ownerText) "buy bread" else "Synthetic reminder test"
                     val dueField = compose.onNodeWithText("Due date (YYYY-MM-DD)")
                     val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
-                    if (quickPhrase) {
+                    if (ownerText) {
+                        compose.waitUntil(10_000) {
+                            compose.onAllNodesWithTag("companion-owner-text-open").fetchSemanticsNodes().isNotEmpty()
+                        }
+                        fun click(tag: String) = compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+                            .performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
+                        click("companion-owner-text-open")
+                        val input = compose.onNodeWithTag("companion-owner-text-input")
+                        input.performScrollTo().performTextReplacement("Can you buy bread?")
+                        compose.onNodeWithTag("companion-owner-text-apply").assertDoesNotExist()
+                        click("companion-owner-text-review")
+                        compose.onNodeWithTag("companion-owner-text-suggestion").performScrollTo()
+                            .assertTextContains("Suggested title: buy bread", substring = false)
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        // Editing the source invalidates the previous review, even before Save.
+                        input.performScrollTo().performTextReplacement("Please buy bread.")
+                        compose.onNodeWithTag("companion-owner-text-apply").assertDoesNotExist()
+                        click("companion-owner-text-review")
+                        click("companion-owner-text-apply")
+                        compose.onNodeWithTag("companion-owner-text-input").assertDoesNotExist()
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
+                        dueField.performScrollTo().performTextReplacement(date.toString())
+                        timeField.performScrollTo().performTextReplacement(time.toString())
+                    } else if (quickPhrase) {
                         val phrase = "Remind me to buy bread tomorrow at 12:00"
                         titleField.performScrollTo().performTextReplacement(phrase)
                         titleField.assertTextContains(phrase, substring = false)
@@ -203,6 +230,7 @@ class CompanionReminder107UiTest {
                     assertEquals(1, NovaTaskLibrary(space).read().tasks.size)
                     val saved = NovaTaskLibrary(space).read().tasks.single()
                     assertEquals(expectedTitle, saved.title)
+                    if (ownerText) assertTrue(saved.description.isBlank())
                     assertEquals(date, saved.due)
                     assertEquals(time, saved.remindAt)
                     assertTrue(saved.persistentReminder)
