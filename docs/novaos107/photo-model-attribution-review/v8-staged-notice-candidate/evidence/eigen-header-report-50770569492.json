@@ -1,0 +1,33 @@
+{
+  "archive_sha256": "c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f",
+  "archive_sha512": "26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d",
+  "decision": "UNCHANGED_INSTALLED_HEADERS",
+  "portfile_sha256": "fb2304afbb8f71650c255926732de8aa6f55f7dba9abcf3a318b741f794fd402",
+  "prior_v8_native_artifact_sha256": "c0b48a9ced0dbd985bb54491bc172a4665a4c61576cf2209f6d5de6fb70b45fe",
+  "prior_v8_run": 50649159461,
+  "release_admitted": false,
+  "scope": "RECONSTRUCTED_EIGEN_ONLY_HEADER_COMPARISON_NOT_BINARY_OR_ADMISSION_ATTESTATION",
+  "source_ref": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+  "triplets": {
+    "arm64-android": {
+      "conventional_file_count": 591,
+      "differences": [],
+      "eigen3_file_count": 591,
+      "eigen3_inventory_sha256": "da5852604ad854dbcdfc61ea60549bdb6b484044cf16a0b0cc534b8e53f4d6e9",
+      "unchanged_both_copies": 591,
+      "unique_installed_paths": 591,
+      "vcpkg_abi_sha256": "9a2d11f691ae03e085dd84f4ffe51ddac18a6a84ededc7d0970082faf0138c7a"
+    },
+    "x64-android": {
+      "conventional_file_count": 591,
+      "differences": [],
+      "eigen3_file_count": 591,
+      "eigen3_inventory_sha256": "da5852604ad854dbcdfc61ea60549bdb6b484044cf16a0b0cc534b8e53f4d6e9",
+      "unchanged_both_copies": 591,
+      "unique_installed_paths": 591,
+      "vcpkg_abi_sha256": "616a64cab8fd907bbfc54e140b5f0659670abc35267406f35763bb8a25968da2"
+    }
+  },
+  "vcpkg_tool_sha256": "d76b8c880b8999ae64d9adb9c3bc8217a7e9b08644a3a60e628e9e42a47ade5f",
+  "wrapper_sha": "5451201925cdbf9edd66fa632acb435510adca33"
+}

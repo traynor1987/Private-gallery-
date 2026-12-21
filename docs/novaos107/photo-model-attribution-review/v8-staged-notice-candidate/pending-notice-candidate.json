@@ -9,7 +9,7 @@
   "release_admitted": false,
   "active_pin_files_created": false,
   "source_commit": "6ce93944aadca79ce2adb176bd0ee47f6af89f10",
-  "review_parent": "d08f5c4b1debc06cbc9f3869a30c3d1bd431b93d",
+  "review_parent": "c8e3950b4d7988866b87271c256558bd467537c6",
   "build107_runtime_evidence_run": 50649159461,
   "notices_directory": "notices",
   "notice_count": 30,
@@ -88,10 +88,10 @@
     },
     {
       "name": "Eigen-Source-Availability.txt",
-      "sha256": "43f913c4d3953996ce7b968eb2619431288cef61fd51d3c3db908bafa5cf3db8",
-      "bytes": 3388,
-      "git_blob": "bddcfd4294a2adc185082ddcbb377e953639a0ba",
-      "scope": "new_review_pending_draft"
+      "sha256": "23d0a4e6b1957f72e976bf65b71745de564153e0e0571abd86d53188cb241818",
+      "bytes": 4360,
+      "git_blob": "e811040c1675e07c27d5282127f37eeba6f7a408",
+      "scope": "updated_source_evidence_review_pending_draft"
     },
     {
       "name": "fp16-LICENSE.txt",
@@ -145,10 +145,10 @@
     },
     {
       "name": "Model-Provenance.txt",
-      "sha256": "ba92017bee2099ba61c77076656aa2807b2c836e32fa2099cff6189476b297c0",
-      "bytes": 8564,
-      "git_blob": "45ee9e3091b195222458403ac98edd1bcec4f5c2",
-      "scope": "new_review_pending_draft"
+      "sha256": "5a527cdbf761f2974ee6ce6150ecbecd12f66fb72008154198b4b4aabcac1ef3",
+      "bytes": 9022,
+      "git_blob": "7a7a1700f6e4da681e25e7b40cd02d69ca50be0a",
+      "scope": "updated_source_evidence_review_pending_draft"
     },
     {
       "name": "ms-gsl-LICENSE.txt",
@@ -284,8 +284,60 @@
     "Historical publisher Model-Provenance.txt and Eigen-Source-Availability.txt (replaced)"
   ],
   "remaining": [
-    "Independent rights reviewer to review scope/model lineage/native embedded material and finalize candidate notices.",
-    "Independently verify exact corresponding source coverage, covered modifications and user-recipient-accessible primary and fallback paths or alternative contact; finalize operative source notice.",
-    "Guarded exact set migration only after actual review; strict equality required. No active configuration or gates changed."
-  ]
+    "Independent rights reviewer disposition of known exact grants and remaining model lineage; actual notice/native/tool scope including whether conservative set suffices.",
+    "Use the verified existing public source archive and reachable exact mirror tree as source-access candidate. Confirm actual covered source scope/modifications and practical recipient route/fallback; no private repository is required.",
+    "After approval, exact notice-set migration from 20 to reviewed 30 or exact alternate final map; existing guard, producer and package exact equality preserved. No active inputs created."
+  ],
+  "eigen_verified_reconstruction": {
+    "run_id": 50770569492,
+    "job_id": 156671945068,
+    "source_ref": "991474d4c24d9f8fe60475fd21a199db9531e686",
+    "wrapper": "5451201925cdbf9edd66fa632acb435510adca33",
+    "artifact_id": 17423937783,
+    "artifact_sha256": "e3570593d4481f9e39aad8d7a271514212dc0d95e96838592bd6d5067da944dd",
+    "artifact_bytes": 971,
+    "exact_receipt": "evidence/eigen-header-report-50770569492.json",
+    "receipt_sha256": "79248f2c755b965e0577a2a6ba712ddbc24c228122ae3ac70f1f46786e51cf65",
+    "receipt_bytes": 1649,
+    "source_route": {
+      "primary_public_archive_verified_by_runner": true,
+      "alternate_public_repository": "eigenteam/eigen-git-mirror",
+      "alternate_git_commit": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+      "alternate_git_tree": "3de9ea2629ae2b4833ef3fb3844cd7a2e32f7020",
+      "alternate_tree_entries": 2029,
+      "alternate_tree_blobs": 1891,
+      "alternate_tree_dirs": 138,
+      "alternate_tree_truncated": false,
+      "license_blobs": [
+        {
+          "name": "COPYING.APACHE",
+          "git_blob": "61e948d2aaa3f7cd1db246b874d3b8ad1e8204fb",
+          "bytes": 11362
+        },
+        {
+          "name": "COPYING.BSD",
+          "git_blob": "8964ddfdd0effc65e8dd90ea1d8c411efb30e5fd",
+          "bytes": 1517
+        },
+        {
+          "name": "COPYING.MINPACK",
+          "git_blob": "132cc3f33fa7fd4169a92b05241db59c8428a7ab",
+          "bytes": 2193
+        },
+        {
+          "name": "COPYING.MPL2",
+          "git_blob": "ee6256cdb62a765749a71aae3abea32884301cd1",
+          "bytes": 16727
+        },
+        {
+          "name": "COPYING.README",
+          "git_blob": "11af93ca790a55f1a2acdc71bb36acd80874d378",
+          "bytes": 264
+        }
+      ],
+      "actual_end_recipient_access_verified": false,
+      "alternate_archive_full_content_hash_verified": false
+    },
+    "scope": "positive exact reconstruction; not retroactive actual V8 header attestation or admission"
+  }
 }
