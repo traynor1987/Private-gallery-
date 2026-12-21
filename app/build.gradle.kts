@@ -279,6 +279,10 @@ android {
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
     }
   }
+  // Native-message reminders belong only to the standard variants. The restricted
+  // Test Edition compiles its own inert implementation without notification APIs.
+  sourceSets.named("debug") { kotlin.directories += "src/nativeMessaging/java" }
+  sourceSets.named("release") { kotlin.directories += "src/nativeMessaging/java" }
   tasks.configureEach {
     if (novaosVersionCode >= 107 && name in setOf(
         "mergeReleaseAssets","packageRelease","assembleRelease","bundleRelease","packageReleaseBundle","signReleaseBundle",
