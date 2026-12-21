@@ -13,9 +13,12 @@ public final class PhotoScanLimits {
         if(terminal!=Stop.NONE)return terminal;
         if(stopped)return terminal=Stop.OWNER;
         if(!safeThermal)return terminal=Stop.THERMAL;
+        // A resume observed at or after the deadline cannot erase a terminal timeout
+        // just because the worker's next cooperative poll also observes "not paused".
+        if(pausedAt>=0&&(elapsed<pausedAt||elapsed-pausedAt>=MAX_PAUSE_MS))
+            return terminal=Stop.PAUSE_TIMEOUT;
         if(paused){
             if(pausedAt<0)pausedAt=elapsed;
-            if(elapsed<pausedAt||elapsed-pausedAt>=MAX_PAUSE_MS)return terminal=Stop.PAUSE_TIMEOUT;
         }else pausedAt=-1;
         return Stop.NONE;
     }

@@ -21,6 +21,14 @@ public final class PhotoScanLimitsTest {
         check(limits.boundary(false,true,true,30_999)==PhotoScanLimits.Stop.NONE);
         check(limits.boundary(false,true,true,31_000)==PhotoScanLimits.Stop.PAUSE_TIMEOUT);
         check(limits.boundary(false,true,false,31_000)==PhotoScanLimits.Stop.PAUSE_TIMEOUT&&!limits.beginAttempt());
+        var lateResume=new PhotoScanLimits();
+        check(lateResume.boundary(false,true,true,1000)==PhotoScanLimits.Stop.NONE);
+        check(lateResume.boundary(false,true,false,31_000)==PhotoScanLimits.Stop.PAUSE_TIMEOUT);
+        check(!lateResume.beginAttempt());
+        var rollbackResume=new PhotoScanLimits();
+        check(rollbackResume.boundary(false,true,true,1000)==PhotoScanLimits.Stop.NONE);
+        check(rollbackResume.boundary(false,true,false,999)==PhotoScanLimits.Stop.PAUSE_TIMEOUT);
+        check(!rollbackResume.beginAttempt());
         var resumed=new PhotoScanLimits();
         check(resumed.boundary(false,true,true,1000)==PhotoScanLimits.Stop.NONE);
         check(resumed.boundary(false,true,false,30_999)==PhotoScanLimits.Stop.NONE);
