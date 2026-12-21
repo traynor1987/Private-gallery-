@@ -1,0 +1,118 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 107 admitted focused qualification preview V20 reused exact inputs
+on:
+  push:
+    branches: [diagnostic/novaos107-qualified-focused-preview-v20-reuse-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-qualified-focused-preview-v20-reuse-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  preview:
+    name: Exact admitted focused qualification preview
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-qualified-focused-preview-v20-reuse-once' &&
+          github.run_attempt == '1' && github.event.before == 'aa51b3ae8709ebbb1d8a100d296e1c18a390d39a' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh toolchain
+      - name: Retrieve exact independently reviewed admitted producer artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh inputs
+      - name: Separately assess unsigned release-equivalent manifest using the same inputs
+        continue-on-error: true
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh preflight
+      - name: Build exact model-equipped debug pair and verify approved bytes
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh build
+      - name: Run twenty-one exact model vault backup external-return and owner permission journeys
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash .github/scripts/novaos107_qualified_focused_preview.sh android
+      - name: Check unsigned restricted model-equipped archive and scoped lint
+        run: bash .github/scripts/novaos107_qualified_focused_preview.sh restricted
+      - name: Dispose of runner-local APKs models native and source inputs
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- "$root/nova107-focused-preview-inputs" "$root/nova107-reviewed-runtime.aar" "$root/nova107-reviewed-runtime-evidence" "$root/nova107-ort" "$root/nova107-owned-repeat" app/build/outputs/apk
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-focused-preview-evidence/cleanup.txt"
+      - name: Retain only exact preview text metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        with:
+          name: novaos107-qualified-focused-preview-metadata-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-focused-preview-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/runtime-evidence.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/semantic.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/sensitive.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/semantic.python-versions.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/sensitive.python-versions.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/model-host.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/no-secret-scan.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/manifest-input-receipt.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/candidate-merge-receipt.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/candidate-merged-manifest.xml
+            ${{ runner.temp }}/nova107-focused-preview-evidence/debug-package.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/debug-apk-sha256.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/debug-app-signer.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/debug-test-signer.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/android-inventory.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/jvm-inventory.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/jvm-TEST-uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest.xml
+            ${{ runner.temp }}/nova107-focused-preview-evidence/jvm-TEST-uk.co.traynor.privategallery.home2.NovaNoteLocalExtractTest.xml
+            ${{ runner.temp }}/nova107-focused-preview-evidence/jvm-TEST-uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest.xml
+            ${{ runner.temp }}/nova107-focused-preview-evidence/home-health.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/device/sdk.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/device/android-release.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/device/build-fingerprint.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/rehearsal-package.json
+            ${{ runner.temp }}/nova107-focused-preview-evidence/rehearsal-unsigned.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/rehearsal-effective-manifest.xml
+            ${{ runner.temp }}/nova107-focused-preview-evidence/rehearsal-manifest-check.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/rehearsal-lint-check.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/lint-scope.txt
+            ${{ runner.temp }}/nova107-focused-preview-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
+
