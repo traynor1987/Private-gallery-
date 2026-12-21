@@ -88,14 +88,14 @@ def verify_manifest(path, test=False):
         require(name and name not in seen and name.split(".")[-1] not in omitted,"Unexpected or duplicate component")
         seen.add(name)
         filters=node.findall("intent-filter")
-        require(not any(x.get(A+"name") in denied for x in node.findall(".//intent-filter/*")),"Device-role or launcher filter")
+        require(not any(x.get(A+"name") in denied for x in node.findall(".//intent-filter/*")),"Device-role or launcher filter: "+name)
         exported=node.get(A+"exported")
         require(exported in {"true","false"} or (exported is None and not filters and node.tag!="provider"),"Unknown or implicit filtered export")
         if node.tag=="provider":
             require(exported=="false" and all(x.startswith(package+".") for x in node.get(A+"authorities","").split(";")),"Unexpected provider")
         if exported!="true": continue
         if test:
-            require(node.tag=="activity" and name in harness and len(filters)==1 and len(filters[0])==1 and filters[0][0].tag=="action" and filters[0][0].get(A+"name")=="android.intent.action.MAIN","Unexpected exported test component")
+            require(node.tag=="activity" and name in harness and not filters and node.get(A+"permission") is None,"Unexpected exported test component")
         else:
             require(node.tag=="receiver" and name=="androidx.profileinstaller.ProfileInstallReceiver" and node.get(A+"permission")=="android.permission.DUMP","Unexpected app export")
             require(node.get(A+"enabled")=="true" and node.get(A+"directBootAware")=="false","Unexpected profile receiver lifecycle")
@@ -134,6 +134,7 @@ def main(apk, tests, output):
         root=ET.parse(path).getroot()
         print("Actual manifest package:",root.get("package"),"permissions:",sorted(str(x.get(A+"name")) for x in root if x.tag.startswith("uses-permission")),flush=True)
         print("Actual exported components:",[(x.tag,x.get(A+"name"),x.get(A+"permission")) for x in root.find("application") if x.get(A+"exported")=="true"],flush=True)
+        print("Actual component intent filters:",[(x.tag,x.get(A+"name"),[[(y.tag,y.get(A+"name")) for y in filt] for filt in x.findall("intent-filter")]) for x in root.find("application") if x.findall("intent-filter")],flush=True)
         verify_manifest(path, bool(label)); path.unlink()
     expected=os.environ.get("NOVA_SYNTHETIC_EXPECTED_SIGNER","")
     require(re.fullmatch("[0-9a-f]{64}",expected) and signers==[expected,expected],"Mismatched disposable debug signers")

@@ -31,9 +31,19 @@ class SyntheticManifestTests(unittest.TestCase):
         overlay=ET.parse(root/"app/src/synthetic107Journey/AndroidManifest.xml").getroot()
         a="{http://schemas.android.com/apk/res/android}"
         tools="{http://schemas.android.com/tools}"
-        self.assertEqual(len(overlay),1)
+        self.assertEqual(len(overlay),2)
         self.assertEqual(overlay[0].tag,"uses-permission")
         self.assertEqual(overlay[0].attrib,{a+"name":"android.permission.REORDER_TASKS",tools+"node":"remove"})
+        app=overlay.find("application")
+        self.assertEqual(app.attrib,{})
+        self.assertEqual(len(app),3)
+        self.assertEqual({c.get(a+"name") for c in app},{"androidx.test.core.app.InstrumentationActivityInvoker$"+x for x in ("BootstrapActivity","EmptyActivity","EmptyFloatingActivity")})
+        for node in app:
+            self.assertEqual(node.tag,"activity")
+            self.assertEqual(node.attrib,{a+"name":node.get(a+"name"),tools+"node":"merge"})
+            self.assertEqual(len(node),1)
+            self.assertEqual(node[0].tag,"intent-filter")
+            self.assertEqual(node[0].attrib,{tools+"node":"removeAll"})
         gradle=(root/"app/build.gradle.kts").read_text()
         self.assertIn('manifest.srcFile("src/synthetic107Journey/AndroidManifest.xml")',gradle)
         for test in (False,True):
@@ -52,9 +62,14 @@ class SyntheticManifestTests(unittest.TestCase):
                 with self.assertRaises(ValueError):self.check(manifest(test,components=c),test)
     def test_exact_upstream_harness_only(self):
         for suffix in ("BootstrapActivity","EmptyActivity","EmptyFloatingActivity"):
-            c='<activity android:name="androidx.test.core.app.InstrumentationActivityInvoker$'+suffix+'" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/></intent-filter></activity>'
+            c='<activity android:name="androidx.test.core.app.InstrumentationActivityInvoker$'+suffix+'" android:exported="true"/>'
             self.check(manifest(True,components=c),True)
-            for bad in (c.replace("android.intent.action.MAIN","android.intent.action.VIEW"),c.replace('</intent-filter>','<data android:scheme="https"/></intent-filter>')):
+            for contents in ('<action android:name="android.intent.action.MAIN"/>',
+                             '<action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>',
+                             '<action android:name="android.intent.action.VIEW"/>',
+                             '<data android:scheme="https"/>'):
+                bad=c.replace('/>','><intent-filter>'+contents+'</intent-filter></activity>')
                 with self.assertRaises(ValueError):self.check(manifest(True,components=bad),True)
             with self.assertRaises(ValueError):self.check(manifest(components=c))
+            with self.assertRaises(ValueError):self.check(manifest(True,components=c.replace('/>',' android:permission="android.permission.DUMP"/>')),True)
 if __name__=="__main__":unittest.main()
