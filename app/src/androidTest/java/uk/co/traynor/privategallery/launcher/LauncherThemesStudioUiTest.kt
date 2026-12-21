@@ -144,11 +144,15 @@ class LauncherThemesStudioUiTest {
         showHome(apps, snapshot, reducedWindow)
         compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
         compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
         compose.runOnIdle {
             state.value = state.value.copy(appearance = state.value.appearance.withSnowfall(LauncherSnowfall.MEDIUM))
         }
         compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertIsDisplayed()
         compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(LauncherWallpaper.DEVICE, state.value.appearance.wallpaper)
             state.value = state.value.copy(appearance = state.value.appearance.copy(
@@ -156,6 +160,13 @@ class LauncherThemesStudioUiTest {
         }
         compose.onNodeWithTag("launcher-christmas-village").assertIsDisplayed()
         compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.withSnowfall(LauncherSnowfall.OFF))
+        }
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
         compose.runOnIdle {
             state.value = state.value.copy(appearance = state.value.appearance.copy(
                 christmasPalette = LauncherChristmasPalette.OFF).withSnowfall(LauncherSnowfall.OFF))
@@ -163,6 +174,8 @@ class LauncherThemesStudioUiTest {
         }
         compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
         compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun previewApps(): List<LauncherApp> = listOf(
