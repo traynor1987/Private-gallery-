@@ -177,7 +177,9 @@ internal fun NovaAndroidCalendarRange(
     space: SpaceContext, dates: List<LocalDate>, zone: ZoneId,
     source: NovaCalendarReadSource = AndroidNovaCalendarReadSource,
 ): AndroidCalendarPresentation {
-    if (BuildConfig.NOVAOS_TEST_EDITION || space.spaceId != "primary")
+    // Synthetic-probe derivative only: injected fixture source has no real provider access.
+    // The real production-source path remains hidden in Test Edition and its own provider guard stays intact.
+    if ((BuildConfig.NOVAOS_TEST_EDITION && source === AndroidNovaCalendarReadSource) || space.spaceId != "primary")
         return AndroidCalendarPresentation(NovaAndroidCalendarRangePolicy.Availability.HIDDEN)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
