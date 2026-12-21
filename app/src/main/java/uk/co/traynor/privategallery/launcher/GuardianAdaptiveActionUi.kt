@@ -33,28 +33,38 @@ private fun GuardianAdaptiveActionUi(
     dispatch: suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?,
 ) {
     val coroutine = rememberCoroutineScope()
-    val action = if (recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY)
+    val baseAction = if (recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY)
         AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE
     else AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS
-    var confirming by remember(recommendation) { mutableStateOf(false) }
+    val pauseMinutes = AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(recommendation)
+    var confirmation by remember(recommendation) { mutableStateOf<AdaptiveGuardianActionPolicy.Action?>(null) }
     var pending by remember(recommendation) { mutableStateOf(false) }
     var result by remember(recommendation) { mutableStateOf<String?>(null) }
-    val label = if (action == AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE)
+    val label = if (baseAction == AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE)
         "Review message cooldown" else "Review Sanctuary controls"
-    if (!confirming) {
-        TextButton(onClick = { if (allowed()) confirming = true }, enabled = !pending,
+    val action = confirmation
+    if (action == null) {
+        TextButton(onClick = { if (allowed()) confirmation = baseAction }, enabled = !pending,
             modifier = Modifier.testTag("guardian-adaptive-review")) { Text(label) }
+        if (pauseMinutes > 0) TextButton(enabled = !pending, onClick = {
+            if (allowed()) confirmation = AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS
+        }, modifier = Modifier.testTag("guardian-adaptive-pause-main")) { Text("Review pausing Main in What’s Up") }
         if (onDismiss != null) TextButton(enabled = !pending, onClick = { if (allowed()) onDismiss() },
             modifier = Modifier.testTag("guardian-adaptive-dismiss")) { Text("Dismiss suggestion") }
     } else {
-        val explanation = if (action == AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE)
-            "Allow one cooldown for only this captured message, up to ${recommendation.minutes()} minutes. Existing holds cannot be changed."
-        else "Open authenticated NovaOS to review Sanctuary manually. No app is blocked and no session is started; current presets may affect other apps."
+        val explanation = when (action) {
+            AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE ->
+                "Allow one cooldown for only this captured message, up to ${recommendation.minutes()} minutes. Existing holds cannot be changed."
+            AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS ->
+                "Open authenticated NovaOS to review Sanctuary manually. No app is blocked and no session is started; current presets may affect other apps."
+            AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS ->
+                "Pause verified personal Main WhatsApp rows in What’s Up now for up to $pauseMinutes minutes. Friends, original WhatsApp, Android notifications, DND, and existing Guardian holds stay unchanged. Cancel from What’s Up; no automatic extension."
+        }
         Text(explanation, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { confirming = false }) { Text("Cancel") }
+            TextButton(onClick = { confirmation = null }) { Text("Cancel") }
             OutlinedButton(onClick = {
-                confirming = false
+                confirmation = null
                 val permit = AdaptiveGuardianActionPolicy.approve(recommendation, action, true, allowed(),
                     SystemClock.elapsedRealtime())
                 if (permit == null) {
@@ -76,8 +86,11 @@ private fun GuardianAdaptiveActionUi(
                     }
                 }
             }, modifier = Modifier.testTag("guardian-adaptive-allow-once")) {
-                Text(if (action == AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE)
-                    "Allow once" else "Open NovaOS")
+                Text(when (action) {
+                    AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE -> "Allow once"
+                    AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS -> "Open NovaOS"
+                    AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS -> "Pause once now"
+                })
             }
         }
     }
@@ -146,7 +159,7 @@ internal fun GuardianAdaptiveRecommendationCard(
     }
     val scope = when (recommendation.scope()) {
         AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY -> "message cooldown"
-        AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP -> "message cooldown and Main WhatsApp restriction"
+        AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP -> "message cooldown and verified Main WhatsApp display pause"
         AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW -> "Adaptive Sanctuary review"
     }
     Text("Nova suggestion · Consider $scope for up to ${recommendation.minutes()} min. No changes applied.",

@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
  * external authority at render and every real transfer boundary. */
 public final class PhotoReviewLifecyclePolicy {
     private final BooleanSupplier authority;
-    private boolean closed, stop, ended, transferSealed;
+    private boolean closed, stop, ended, transferSealed, pause;
     private boolean fullCoverage=true;
     public PhotoReviewLifecyclePolicy(BooleanSupplier authority){this.authority=Objects.requireNonNull(authority);}
     public synchronized boolean active(){return !closed&&authority.getAsBoolean();}
@@ -23,11 +23,14 @@ public final class PhotoReviewLifecyclePolicy {
         fullCoverage=fullCoverage&&full;
         return fullCoverage;
     }
-    public synchronized void stopScan(){if(active()&&!ended)stop=true;}
+    public synchronized void stopScan(){if(active()&&!ended){stop=true;pause=false;}}
+    public synchronized void pauseScan(){if(active()&&!ended&&!stop)pause=true;}
+    public synchronized void resumeScan(){if(active()&&!ended&&!stop)pause=false;}
+    public synchronized boolean pauseRequested(){return pause&&!stop&&!ended&&!closed;}
     public synchronized boolean stopRequested(){return stop;}
     public synchronized void scanEnded(){
         if(!active())throw new IllegalStateException("Photo review ended");
-        ended=true;
+        ended=true;pause=false;
     }
     public synchronized boolean canSelect(){return ended&&!transferSealed&&active();}
     /** A Device review may dispatch only one staged transfer. Keep its exact
@@ -56,6 +59,6 @@ public final class PhotoReviewLifecyclePolicy {
         return true;
     }
     public synchronized boolean close(Runnable clear){
-        boolean first=!closed;closed=true;stop=true;clear.run();return first;
+        boolean first=!closed;closed=true;stop=true;pause=false;clear.run();return first;
     }
 }

@@ -44,6 +44,8 @@ internal data class PhotoIntelligenceReviewState(
     val allSourcesExhausted: Boolean,
     val fullPermission: Boolean,
     val stoppedEarly: Boolean,
+    val paused:Boolean=false,
+    val stopReason:PhotoScanLimits.Stop=PhotoScanLimits.Stop.NONE,
 )
 
 /**
@@ -68,6 +70,8 @@ internal fun PhotoIntelligenceReviewDialog(
     readOnly:Boolean=false,
     initialCategory:PhotoReviewDisplayPolicy.Category=PhotoReviewDisplayPolicy.Category.SENSITIVE,
     primaryDestinationAvailable:Boolean=primaryCurrent,
+    onPauseScan:(()->Unit)?=null,
+    onResumeScan:(()->Unit)?=null,
 ) {
     val primaryRequired=state.matches.any { it.item().source()==PhotoReviewPolicy.Source.PRIMARY }
     if(!authorityCurrent || primaryRequired&&!primaryCurrent){
@@ -110,11 +114,21 @@ internal fun PhotoIntelligenceReviewDialog(
                     style=MaterialTheme.typography.bodyMedium)
                 when(status){
                     PhotoReviewDisplayPolicy.ScanStatus.SCANNING->{
-                        LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
-                        TextButton(onClick=onStopScan){Text("Stop scanning")}
+                        if(state.paused)Text("Scan paused. Resume within 30 seconds to continue.")
+                        else LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+                        Row {
+                            if(state.paused)onResumeScan?.let{TextButton(onClick=it){Text("Resume scan")}}
+                            else onPauseScan?.let{TextButton(onClick=it){Text("Pause scan")}}
+                            TextButton(onClick=onStopScan){Text("Stop scanning")}
+                        }
                     }
                     PhotoReviewDisplayPolicy.ScanStatus.PARTIAL->Text(
-                        "Partial review. Some photos were not scanned.",color=MaterialTheme.colorScheme.error)
+                        when(state.stopReason){
+                            PhotoScanLimits.Stop.THERMAL -> "Partial review. Device thermal status is too high or unavailable."
+                            PhotoScanLimits.Stop.ATTEMPT_LIMIT -> "Partial review. The 10,000-photo scan limit was reached."
+                            PhotoScanLimits.Stop.PAUSE_TIMEOUT -> "Partial review. The pause expired; start a new scan to continue."
+                            else -> "Partial review. Some photos were not scanned."
+                        },color=MaterialTheme.colorScheme.error)
                     PhotoReviewDisplayPolicy.ScanStatus.COMPLETE->Text("Available photos scanned")
                 }
                 Text(if(readOnly)"Read-only suggestions may be wrong; preview to verify." else "Suggestions may be wrong. Preview and select photos before moving.",

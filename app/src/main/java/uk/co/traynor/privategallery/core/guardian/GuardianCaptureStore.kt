@@ -82,7 +82,7 @@ internal fun guardianDiagnosticRows(rows: List<GuardianInboxRow>): List<Guardian
     rows.mapIndexed { index, row -> GuardianInboxRow("preview-$index", 0, row.section, 0) }
 
 internal enum class GuardianInboxAction { READY, HOLD, ARCHIVE, RESTORE, DELETE }
-internal enum class GuardianAdaptiveActionResult { HELD, ALREADY_PROTECTED, REVIEW_CONTROLS, REJECTED }
+internal enum class GuardianAdaptiveActionResult { HELD, ALREADY_PROTECTED, REVIEW_CONTROLS, MAIN_ROWS_PAUSED, REJECTED }
 
 internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
     System.currentTimeMillis(), SystemClock.elapsedRealtime(),
@@ -1033,7 +1033,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     }
 
     /** Apply a fresh, exact one-shot approval under the same lock as the encrypted archive.
-     * Broader recommendations can only return an authenticated manual-controls handoff. */
+     * Broader recommendations may return the authenticated controls handoff or, only after
+     * distinct owner approval, pause exact verified Main display rows without changing any hold. */
     internal fun dispatchAdaptiveAction(
         permit: AdaptiveGuardianActionPolicy.Permit,
         action: AdaptiveGuardianActionPolicy.Action,
@@ -1064,6 +1065,12 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             if (!stillCurrentAtCommit()) return@synchronized GuardianAdaptiveActionResult.REJECTED
             if (action == AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS) {
                 return@synchronized GuardianAdaptiveActionResult.REVIEW_CONTROLS
+            }
+            if (action == AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS) {
+                val paused = GuardianWhatsUpPause.startMainRowsReviewed(context, settings,
+                    current, permit, ::stillCurrentAtCommit)
+                return@synchronized if (paused) GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED
+                    else GuardianAdaptiveActionResult.REJECTED
             }
             if (metadata.remainingMillis > 0L || stored.has("hold"))
                 return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED

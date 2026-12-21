@@ -71,6 +71,33 @@ public final class AdaptiveGuardianActionPolicyTest {
         require(AdaptiveGuardianActionPolicy.approve(message, AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE,
             false, true, NOW) == null);
     }
+    @org.junit.Test public void immediateMainPauseRequiresSeparatePermitAndCaps() { verifyImmediatePause(); }
+    public static void verifyImmediatePause() {
+        var narrow = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15);
+        var high = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60);
+        var severe = rec(AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW, 120);
+        var pause = AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS;
+        var handoff = AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS;
+        require(AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(narrow) == 0);
+        require(AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(high) == 60);
+        require(AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(severe) == 60);
+        require(AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(rec(AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 61)) == 0);
+        require(AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(rec(AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW, 121)) == 0);
+        require(AdaptiveGuardianActionPolicy.approve(narrow, pause, true, true, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(high, pause, false, true, NOW) == null);
+        require(AdaptiveGuardianActionPolicy.approve(high, pause, true, false, NOW) == null);
+        var wrong = AdaptiveGuardianActionPolicy.approve(high, handoff, true, true, NOW);
+        require(!AdaptiveGuardianActionPolicy.consume(wrong, high, pause, true, NOW + 1));
+        var once = AdaptiveGuardianActionPolicy.approve(severe, pause, true, true, NOW);
+        require(once != null && AdaptiveGuardianActionPolicy.consume(once, severe, pause, true, NOW + 1));
+        require(!AdaptiveGuardianActionPolicy.consume(once, severe, pause, true, NOW + 2));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, severe, handoff, true, NOW + 3));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, severe, pause, false, NOW + 3));
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, severe, pause, true, NOW + 30_001L));
+        require(AdaptiveGuardianActionPolicy.validAtCommit(once, severe, pause, true, NOW + 3));
+        AdaptiveGuardianActionPolicy.retire(once);
+        require(!AdaptiveGuardianActionPolicy.validAtCommit(once, severe, pause, true, NOW + 4));
+    }
     private static void require(boolean value) { if (!value) throw new AssertionError("Adaptive Guardian action policy failed"); }
-    public static void main(String[] args) { verify(); verifyFeedback(); }
+    public static void main(String[] args) { verify(); verifyFeedback(); verifyImmediatePause(); }
 }
