@@ -21,6 +21,8 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.home2.NovaNote
 import uk.co.traynor.privategallery.home2.NovaNotesDraft
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
+import uk.co.traynor.privategallery.home2.NovaNoteLinkedTaskRequest
+import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 
 class NovaNotesPresentation107Test {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -148,6 +150,82 @@ class NovaNotesPresentation107Test {
                 compose.onNodeWithTag("notes-library-grid").assertExists()
                 compose.onNodeWithText("Protected synthetic title").assertDoesNotExist()
                 assertEquals(NovaNoteColor.BLUE, library.read().notes.find { it.id == visible.id }?.color)
+            }
+        }
+    }
+
+    @Test fun linkedTaskRequiresExactSavedOrdinarySourceAndSingleCurrentRequest() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val notes = NovaNotesLibrary(space)
+                val ordinary = NovaNote("ordinary-note", "Synthetic note", "Private synthetic body")
+                val protected = NovaNote("protected-note", "Protected title", "Protected body", notebook = "Locked")
+                val saved = checkNotNull(notes.save(notes.read(), listOf(ordinary, protected)))
+                checkNotNull(notes.setNotebookProtected(saved, "Locked", true))
+                assertNull(NovaNoteLinkedTaskRequest(space, protected).create("No access"))
+                val spoiled = NovaNoteLinkedTaskRequest(space, ordinary)
+                spoiled.retire()
+                assertNull(spoiled.create("No access"))
+                assertNull(NovaNoteLinkedTaskRequest(space, ordinary).create("   "))
+                assertNull(NovaNoteLinkedTaskRequest(space, ordinary).create("x".repeat(201)))
+                val stale = NovaNoteLinkedTaskRequest(space, ordinary)
+                val changed = ordinary.copy(body = "New synthetic body")
+                checkNotNull(notes.save(notes.read(), listOf(changed, protected)))
+                assertNull(stale.create("No access"))
+                assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                val draft = checkNotNull(notes.writeDraft(notes.readDraft(), changed, changed.copy(title = "Unsaved")))
+                assertNull(NovaNoteLinkedTaskRequest(space, changed).create("No access"))
+                checkNotNull(notes.discardDraft(draft))
+                val request = NovaNoteLinkedTaskRequest(space, changed)
+                val link = checkNotNull(request.create(" Owner entered title "))
+                assertEquals(NovaCoreApp.TASKS, link.app)
+                assertNull(request.create("Duplicate"))
+                val task = NovaTaskLibrary(space).read().tasks.single()
+                assertEquals(link.id, task.id)
+                assertEquals(changed.id, task.noteId)
+                assertEquals("Owner entered title", task.title)
+                assertEquals("", task.description)
+                assertEquals("", task.tags)
+                assertNull(task.due)
+                assertNull(task.remindAt)
+                assertFalse(task.persistentReminder)
+                assertEquals(changed, notes.read().notes.first())
+                assertNull(notes.readDraft().note)
+            }
+            SpaceContext(f.context, f.access).use { space ->
+                assertEquals("Owner entered title", NovaTaskLibrary(space).read().tasks.single().title)
+            }
+        }
+    }
+
+    @Test fun linkedTaskDialogRequiresOwnerEntryAndPersistsOnlyAfterConfirmation() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val notes = NovaNotesLibrary(space)
+                val note = NovaNote("ordinary-note", "Visible synthetic note", "Do not copy synthetic contents")
+                checkNotNull(notes.save(notes.read(), listOf(note)))
+                compose.setContent { MaterialTheme { Box(Modifier.fillMaxSize()) { NovaNotesDraft(space, onBack = {}) } } }
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(note.title).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(note.title).performClick()
+                val action = compose.onNodeWithTag("note-create-task").performScrollTo().assertIsEnabled()
+                action.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                compose.onNodeWithTag("note-linked-task-title").assertExists()
+                compose.onNodeWithTag("note-linked-task-confirm").assertIsNotEnabled()
+                compose.onNodeWithTag("note-linked-task-title").performTextInput("Owner local action")
+                assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                compose.onNodeWithText("Cancel").performClick()
+                assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                compose.onNodeWithTag("note-create-task").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                compose.onNodeWithTag("note-linked-task-title").performTextInput("Owner local action")
+                compose.onNodeWithTag("note-linked-task-confirm").assertIsEnabled().performClick()
+                compose.waitUntil(10_000) { NovaTaskLibrary(space).read().tasks.size == 1 }
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Linked task created").fetchSemanticsNodes().isNotEmpty() }
+                val task = NovaTaskLibrary(space).read().tasks.single()
+                assertEquals("Owner local action", task.title)
+                assertEquals(note.id, task.noteId)
+                assertEquals("", task.description)
+                assertEquals(note, notes.read().notes.single())
             }
         }
     }
