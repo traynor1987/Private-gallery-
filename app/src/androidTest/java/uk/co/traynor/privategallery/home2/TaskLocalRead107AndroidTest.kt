@@ -104,4 +104,74 @@ class TaskLocalRead107AndroidTest {
         assertFalse(BackupPolicy.allowed(AndroidTaskLocalDurableConsent.NAMESPACE, "hidden"))
         Unit
     }
+
+    @Test fun durableHourAndAlwaysRequireForegroundExactReadsAndRevokeAcrossReopen() = Fixture().use { f ->
+        val library = NovaTaskLibrary(f.space)
+        assertNotNull(library.save(library.read(), listOf(
+            NovaTask(UUID.randomUUID().toString(), "Fixture bread"),
+            NovaTask(UUID.randomUUID().toString(), "Fixture other"),
+        )))
+        val foreground = java.util.concurrent.atomic.AtomicBoolean(true)
+        f.space.taskAssistantDenialReview().use { legacy ->
+            TaskAssistantLocalReview(f.space, legacy, foreground::get).use { review ->
+                assertTrue(review.recordLegacyDeny(true) { true })
+                assertTrue(review.migrateDeny(true) { true })
+                assertTrue(review.resetToAsk(true) { true })
+                val hour = NovaTaskLocalDurableConsent.Mode.HOUR
+                assertFalse(review.grantDuration(hour, false) { true })
+                assertTrue(review.grantDuration(hour, true) { true })
+                assertEquals(HOUR, review.state())
+                assertNull(review.readExact("Fixture bread", true, review.captureReadEpoch()) { true })
+                assertNull(review.readGranted("Fixture bread", false, review.captureReadEpoch()) { true })
+                val first = checkNotNull(review.readGranted("Fixture bread", true, review.captureReadEpoch()) { true })
+                assertEquals(listOf("Fixture bread"), first.rows.map { it.title })
+                foreground.set(false)
+                assertFalse(review.resultCurrent(first))
+                assertNull(review.readGranted("Fixture bread", true, review.captureReadEpoch()) { true })
+                foreground.set(true)
+                review.retireView()
+                assertFalse(review.resultCurrent(first))
+            }
+        }
+        SpaceContext(f.context, f.access).use { sameBoot ->
+            sameBoot.taskAssistantDenialReview().use { legacy ->
+                TaskAssistantLocalReview(sameBoot, legacy) { true }.use { review ->
+                    assertEquals(HOUR, review.state())
+                    assertTrue(review.returnDurationToAsk(true) { true })
+                    assertEquals(ASK, review.state())
+                    assertTrue(review.grantDuration(NovaTaskLocalDurableConsent.Mode.ALWAYS, true) { true })
+                    assertEquals(ALWAYS, review.state())
+                }
+            }
+        }
+        val oldGrant = f.file().readBytes()
+        try {
+            SpaceContext(f.context, f.access).use { reopened ->
+                reopened.taskAssistantDenialReview().use { legacy ->
+                    TaskAssistantLocalReview(reopened, legacy) { true }.use { review ->
+                        assertEquals(ALWAYS, review.state())
+                        assertNull(review.readGranted("Fixture bread", false, review.captureReadEpoch()) { true })
+                        val first = checkNotNull(review.readGranted("Fixture bread", true, review.captureReadEpoch()) { true })
+                        val second = checkNotNull(review.readGranted("Fixture other", true, review.captureReadEpoch()) { true })
+                        assertFalse(review.resultCurrent(first))
+                        assertEquals(listOf("Fixture other"), second.rows.map { it.title })
+                        assertTrue(review.resultCurrent(second))
+                        assertTrue(review.revoke(true) { true })
+                        assertEquals(DENY, review.state())
+                        assertFalse(review.resultCurrent(second))
+                        assertNull(review.readGranted("Fixture bread", true, review.captureReadEpoch()) { true })
+                        val denied = f.file().readBytes()
+                        try {
+                            f.file().writeBytes(oldGrant)
+                            assertEquals(UNAVAILABLE, review.state())
+                            assertNull(review.readGranted("Fixture bread", true, review.captureReadEpoch()) { true })
+                            f.file().writeBytes(denied)
+                        } finally { denied.fill(0) }
+                    }
+                }
+            }
+        } finally { oldGrant.fill(0) }
+        assertEquals(2, library.read().tasks.size)
+        Unit
+    }
 }

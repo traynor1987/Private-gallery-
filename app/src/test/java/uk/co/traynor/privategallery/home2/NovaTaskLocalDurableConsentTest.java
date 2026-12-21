@@ -108,11 +108,79 @@ public final class NovaTaskLocalDurableConsentTest {
         check(!gate.claim(v, "bread", 69_999, true, true));
         check(!gate.claim(v, "bread", 70_001, true, true));
     }
+    @Test public void hourGrantExactScopeClockExpiryAndReplayFailClosed() {
+        var f = new Fixture();
+        var hour = NovaTaskLocalDurableConsent.Mode.HOUR;
+        var clock = new NovaTaskLocalDurableConsent.Clock(4, 10);
+        check(!f.open().grant(A, hour, clock, true, () -> true));
+        check(f.open().decide(A, false, true, () -> true));
+        check(!f.open().grant(A, hour, clock, true, () -> true));
+        check(f.open().decide(A, true, true, () -> true));
+        var oldAsk = f.disk;
+        check(!f.open().grant(A, hour, null, true, () -> true));
+        check(!f.open().grant(B, hour, clock, true, () -> true));
+        check(!f.open().grant(A, hour, clock, false, () -> true));
+        check(f.open().grant(A, hour, clock, true, () -> true));
+        var granted = f.disk;
+        check(f.open().status(A, clock) == HOUR_ALLOWED);
+        check(f.open().status(B, clock) == UNAVAILABLE);
+        check(f.open().status(A) == HOUR_EXPIRED);
+        check(f.open().status(A, new NovaTaskLocalDurableConsent.Clock(4, 9)) == HOUR_EXPIRED);
+        check(f.open().status(A, new NovaTaskLocalDurableConsent.Clock(5, 10)) == HOUR_EXPIRED);
+        check(f.open().status(A, new NovaTaskLocalDurableConsent.Clock(4, 3_600_009)) == HOUR_ALLOWED);
+        check(f.open().status(A, new NovaTaskLocalDurableConsent.Clock(4, 3_600_010)) == HOUR_EXPIRED);
+        check(!f.open().grant(A, hour, clock, true, () -> true));
+        check(!f.open().decide(A, true, true, () -> true));
+        f.disk = oldAsk;
+        check(f.open().status(A, clock) == UNAVAILABLE);
+        f.disk = new NovaTaskLocalDurableConsent.Record(granted.marker(), granted.revision(), A, true,
+                granted.proof(), hour, 4, 11);
+        check(f.open().status(A, clock) == UNAVAILABLE);
+        f.disk = granted;
+        check(!f.open().clearDurationToAsk(A, false, () -> true));
+        check(f.open().clearDurationToAsk(A, true, () -> true));
+        check(f.open().status(A, clock) == ASK_ELIGIBLE);
+        f.disk = granted;
+        check(f.open().status(A, clock) == UNAVAILABLE);
+    }
+    @Test public void alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness() {
+        var f = new Fixture();
+        var always = NovaTaskLocalDurableConsent.Mode.ALWAYS;
+        check(!f.open().grant(A, always, null, true, () -> true));
+        check(f.open().decide(A, false, true, () -> true));
+        check(f.open().decide(A, true, true, () -> true));
+        check(!f.open().grant(A, always, null, false, () -> true));
+        check(f.open().grant(A, always, null, true, () -> true));
+        var old = f.disk;
+        check(f.open().status(A) == ALWAYS_ALLOWED);
+        check(f.open().status(B) == UNAVAILABLE);
+        f.owner = false;
+        check(f.open().status(A) == UNAVAILABLE);
+        f.owner = true;
+        check(f.open().status(A) == ALWAYS_ALLOWED);
+        // Relabelling a duration as legacy Ask cannot verify its different HMAC transcript.
+        f.disk = new NovaTaskLocalDurableConsent.Record(old.marker(), old.revision(), A, true, old.proof());
+        check(f.open().status(A) == UNAVAILABLE);
+        f.disk = old;
+        check(f.open().decide(A, false, true, () -> true));
+        var revoked = f.disk;
+        check(f.open().status(A) == DENY);
+        f.disk = old;
+        check(f.open().status(A) == UNAVAILABLE);
+        f.disk = revoked;
+        check(f.open().decide(A, true, true, () -> true));
+        check(f.open().status(A) == ASK_ELIGIBLE);
+        f.refuseWrite = true;
+        check(!f.open().grant(A, always, null, true, () -> true));
+        check(f.open().status(A) == UNAVAILABLE);
+    }
     public static void main(String[] args) {
         var t = new NovaTaskLocalDurableConsentTest();
         t.onlyRestrictiveEnrollmentThenExactExplicitAskAndRevoke();
         t.missingCorruptAndInterruptedStatesNeverReset();
         t.oneExactDispatchExpiresRevokesAndCannotSurviveRestart();
-        System.out.println("3 Tasks migration/witness/exact read gate host tests passed");
+        t.hourGrantExactScopeClockExpiryAndReplayFailClosed();
+        t.alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness();
+        System.out.println("5 Tasks migration/witness/exact read gate host tests passed");
     }
 }
