@@ -58,6 +58,54 @@ class GuardianAdaptiveActionUiTest {
         compose.onNodeWithTag("guardian-adaptive-restore").assertDoesNotExist()
     }
 
+    @Test fun existingMessageProtectionNeverOffersSecondCooldownButWiderManualReviewRemains() {
+        val current = mutableStateOf(AdaptiveGuardianPolicy.Recommendation(source,
+            AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15))
+        val active = mutableStateOf(true)
+        var calls = 0
+        compose.setContent {
+            GuardianAdaptiveRecommendationCard(current.value, { true },
+                priorMessageProtection = true, activeMessageCooldown = active.value) { _, _ -> calls++; null }
+        }
+        compose.onNodeWithText("This message already has a cooldown. Its timer will not be changed.").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-adaptive-review").assertDoesNotExist()
+        compose.onNodeWithTag("guardian-adaptive-allow-once").assertDoesNotExist()
+        compose.runOnIdle { active.value = false }
+        compose.onNodeWithText("This message already has a protection decision. Nova will not change it.").assertIsDisplayed()
+        compose.runOnIdle {
+            current.value = AdaptiveGuardianPolicy.Recommendation(source,
+                AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60)
+            assertEquals(0, calls)
+        }
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, calls) }
+    }
+
+    @Test fun persistedDismissalRequiresSuccessfulWriteAndSurvivesRecomposition() {
+        val recommendation = AdaptiveGuardianPolicy.Recommendation(source,
+            AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15)
+        val saved = mutableStateOf(false)
+        val fail = mutableStateOf(true)
+        var calls = 0
+        compose.setContent {
+            GuardianAdaptiveRecommendationCard(recommendation, { true },
+                savedDismissal = saved.value, persistDismissal = { dismissed ->
+                    calls++
+                    if (fail.value) false else { saved.value = dismissed; true }
+                }) { _, _ -> error("Presentation feedback must not dispatch") }
+        }
+        compose.onNodeWithTag("guardian-adaptive-dismiss").performClick()
+        compose.onNodeWithText("Could not save this suggestion choice. Review it again.").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.runOnIdle { fail.value = false }
+        compose.onNodeWithTag("guardian-adaptive-dismiss").performClick()
+        compose.onNodeWithText("Suggestion dismissed for this message. Protection and automatic settings are unchanged.").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(true, saved.value); assertEquals(2, calls) }
+        compose.onNodeWithTag("guardian-adaptive-restore").performClick()
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(false, saved.value); assertEquals(3, calls) }
+    }
+
     @Test fun explanationShowsBasisOnlyWhenRequested() {
         val basis=mutableStateOf(uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy.Basis.UNCERTAIN)
         compose.setContent { GuardianTagEvidenceUi(basis.value) }

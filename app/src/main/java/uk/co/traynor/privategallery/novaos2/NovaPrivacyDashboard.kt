@@ -282,7 +282,7 @@ internal fun NovaPermissionsContent(
             openAppLock?.let { TextButton(onClick = it) { Text("App Lock") } }
             NovaPrivacyRow("Messaging", "Review and confirm each send.")
             NovaPrivacyRow("AI and cloud providers", "Review saved manual restrictions in AI provider settings. Every external question still requires the selected provider and exact content to be reviewed before sending.")
-            NovaPrivacyRow("Contacts and calendar", "Android grants are separate from NovaOS access. Review the originating app and account before reading or sharing data.")
+            NovaPrivacyRow("Contacts and calendar", "Android grants are separate from NovaOS access. Nova Contacts offers one exact foreground search or the existing 15-minute foreground review. Neither grants assistant or background access. Calendar retains its own review controls. No durable allow is available.")
             NovaPrivacyRow("Files, clipboard and Share Hub", "A media grant is not a document selection or consent to share. Use the relevant app and confirm the selected content.")
         }
     }

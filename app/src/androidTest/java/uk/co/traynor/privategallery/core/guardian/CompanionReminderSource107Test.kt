@@ -48,12 +48,20 @@ class CompanionReminderSource107Test {
 
     @Test fun metadataGateRejectsUnknownPartialPreviouslyProtectedAndHistory() {
         val row = GuardianInboxRow("synthetic", 0, GuardianInboxSection.READY, 0,
-            GuardianAssessment.LOW_RISK, originalAssessment = GuardianAssessment.LOW_RISK)
+            GuardianAssessment.LOW_RISK, originalAssessment = GuardianAssessment.LOW_RISK,
+            partialCapture = false, localModelVersion = 2, patterns = emptySet(),
+            assessmentReason = GuardianAssessmentReason.ROUTINE)
         assertTrue(row.companionReminderEligible())
         assertFalse(row.copy(assessment = GuardianAssessment.UNCERTAIN).companionReminderEligible())
         assertFalse(row.copy(originalAssessment = GuardianAssessment.UPSETTING).companionReminderEligible())
         assertFalse(row.copy(ownerLabel = GuardianAssessment.UNCERTAIN).companionReminderEligible())
         assertFalse(row.copy(partialCapture = true).companionReminderEligible())
+        assertFalse(row.copy(partialCapture = null).companionReminderEligible())
+        assertFalse(row.copy(localModelVersion = 1).companionReminderEligible())
+        assertFalse(row.copy(localModelVersion = null).companionReminderEligible())
+        assertFalse(row.copy(patterns = null).companionReminderEligible())
+        assertFalse(row.copy(assessmentReason = null).companionReminderEligible())
+        assertFalse(row.copy(assessmentReason = GuardianAssessmentReason.INSUFFICIENT_CONTEXT).companionReminderEligible())
         assertFalse(row.copy(whatsUpHeld = true).companionReminderEligible())
         assertFalse(row.copy(section = GuardianInboxSection.HISTORY).companionReminderEligible())
     }

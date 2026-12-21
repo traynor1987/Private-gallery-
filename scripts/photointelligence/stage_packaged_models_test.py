@@ -22,8 +22,8 @@ class StageTest(unittest.TestCase):
             },
             "required_notices":{name:"b"*64 for name in NOTICE_NAMES}
         }
-        self.assertEqual(len(NOTICE_NAMES),20)
-        self.assertEqual(len(admission_pins(manifest)),23)
+        self.assertEqual(len(NOTICE_NAMES),30)
+        self.assertEqual(len(admission_pins(manifest)),33)
         for key, wrong in {"revision":"9463a9c508a344c837ffefe9d724f3827bf2dc79","sha256":"10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
                            "source_checkpoint_sha256":"a"*64,"source_config_sha256":"c"*64,
                            "export_recipe_commit":"d"*40,"export_recipe_path":"other.py","size_bytes":24281512}.items():
@@ -40,10 +40,15 @@ class StageTest(unittest.TestCase):
             sensitive[key]=wrong
             with self.assertRaises(ValueError): admission_pins(manifest)
             sensitive[key]=original
-        for name in ["pthreadpool-observed-later-LICENSE.txt","Eigen-Source-Availability.txt","fxdiv-LICENSE.txt"]:
+        for name in NOTICE_NAMES:
             old=manifest["required_notices"].pop(name)
             with self.assertRaises(ValueError): admission_pins(manifest)
             manifest["required_notices"][name]=old
+        manifest["required_notices"]["unexpected.txt"] = "c"*64
+        with self.assertRaises(ValueError): admission_pins(manifest)
+        manifest["required_notices"].pop("unexpected.txt")
+        manifest["required_notices"]["Eigen-Source-Availability.txt"] = None
+        with self.assertRaises(ValueError): admission_pins(manifest)
 
     def test_verified_copy_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as td:

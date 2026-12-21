@@ -70,6 +70,7 @@ internal data class GuardianInboxRow(
     val whatsUpRepost: String? = null,
     val whatsUpRead: Boolean = false,
     val whatsUpHeld: Boolean = false,
+    val adaptiveDismissedKey: String? = null,
 )
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
@@ -996,6 +997,41 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             true
         }
 
+    /** Save only a per-message presentation choice. No raw text, teaching, hold or automation
+     * preference is changed. Re-check the exact recommendation and active owner at commit. */
+    fun setAdaptiveSuggestionDismissed(
+        expected: AdaptiveGuardianPolicy.Recommendation, dismissed: Boolean, days: Int,
+        mayCommit: () -> Boolean,
+    ): Boolean = synchronized(lock) {
+        val key = AdaptiveGuardianActionPolicy.presentationKey(expected) ?: return@synchronized false
+        val rows = retainedRows(days, guardianInboxClock(context).wall)
+        val stored = rows.firstOrNull { it.optString("id") == expected.source().messageId() &&
+            !it.optBoolean("deleted") } ?: return@synchronized false
+        val settings = GuardianAdaptiveSettings.read(context)
+        val profile = adaptiveGuardianMainProfile(context)
+        fun guard(): Boolean = runCatching {
+            val now = guardianInboxClock(context)
+            val live = inboxRow(stored, now, days).adaptiveRecommendation(settings, true, profile, now.wall)
+            AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(expected, live,
+                mayCommit() && GuardianCapture.isEnabled(context) && GuardianCapture.includesMain(context) &&
+                    uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context) ==
+                        uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL &&
+                    GuardianNotificationListener.hasConnectedAccess(context) &&
+                    GuardianAdaptiveSettings.read(context) == settings && adaptiveGuardianMainProfile(context) == profile)
+        }.getOrDefault(false)
+        if (!guard()) return@synchronized false
+        val old = stored.opt("adaptiveDismissed") as? String
+        if (dismissed) {
+            if (old == key) return@synchronized guard()
+            stored.put("adaptiveDismissed", key)
+        } else {
+            // A stale restore cannot erase a dismissal of a different recommendation.
+            if (old != key) return@synchronized false
+            stored.remove("adaptiveDismissed")
+        }
+        fits(rows) && writeAdaptiveGuarded(rows, ::guard)
+    }
+
     /** Apply a fresh, exact one-shot approval under the same lock as the encrypted archive.
      * Broader recommendations can only return an authenticated manual-controls handoff. */
     internal fun dispatchAdaptiveAction(
@@ -1017,7 +1053,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                     GuardianAdaptiveSettings.read(context) == settings && adaptiveGuardianMainProfile(context) == profile
             }.getOrDefault(false)
             if (!AdaptiveGuardianActionPolicy.consume(permit, current, action, authorized(), SystemClock.elapsedRealtime()) ||
-                !authorized() || metadata == null || stored == null || current == null) {
+                !authorized() || metadata == null || stored == null || current == null ||
+                metadata.adaptiveDismissedKey == AdaptiveGuardianActionPolicy.presentationKey(current)) {
                 return@synchronized GuardianAdaptiveActionResult.REJECTED
             }
             fun stillCurrentAtCommit() = AdaptiveGuardianActionPolicy.validAtCommit(
@@ -1028,7 +1065,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             if (action == AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS) {
                 return@synchronized GuardianAdaptiveActionResult.REVIEW_CONTROLS
             }
-            if (metadata.remainingMillis > 0L) return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
+            if (metadata.remainingMillis > 0L || stored.has("hold"))
+                return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
             val minutes = AdaptiveGuardianActionPolicy.newHoldMinutes(current, stored.has("hold"), metadata.remainingMillis,
                 metadata.reviewed || stored.optBoolean("holdReviewed"))
             if (minutes <= 0) return@synchronized GuardianAdaptiveActionResult.REJECTED
@@ -1124,7 +1162,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             cloudState(row, now.wall), row.optString("captureAccount").takeIf(String::isNotBlank),
             if (row.has("partialCapture")) row.optBoolean("partialCapture") else null,
             row.optJSONArray("learningHistory")?.length() ?: 0,
-            row.optInt("assessmentVersion").takeIf { it > 0 }, reason)
+            row.optInt("assessmentVersion").takeIf { it > 0 }, reason,
+            adaptiveDismissedKey = (row.opt("adaptiveDismissed") as? String)?.takeIf { it.length <= 64 })
     }
 
     private fun rowConversation(row: JSONObject) = GuardianConversationKey(

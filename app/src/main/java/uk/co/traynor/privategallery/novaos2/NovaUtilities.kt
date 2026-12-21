@@ -1,5 +1,8 @@
 package uk.co.traynor.privategallery.novaos2
 
+import android.app.AppOpsManager
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -32,12 +35,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import java.time.LocalDate
@@ -292,56 +298,132 @@ private fun NovaAppUsage(
     canUse: () -> Boolean, initialDays: Int = 1,
 ) {
     val context = LocalContext.current
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val ownerLifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle by ownerLifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     var days by rememberSaveable { mutableIntStateOf(initialDays) }
-    var permission by remember { mutableStateOf(SanctuaryGuardian.hasUsageAccess(context)) }
-    var request by remember { mutableIntStateOf(0) }
-    var report by remember { mutableStateOf<ScreenTimeSummary?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val showDetails = resumed && canUse()
-    LaunchedEffect(resumed) {
-        if (resumed) permission = SanctuaryGuardian.hasUsageAccess(context)
-        else { report = null; request = 0; failed = false }
-    }
-    LaunchedEffect(request, days, showDetails, permission) {
+    var permission by remember(space, context, ownerLifecycle) { mutableStateOf(SanctuaryGuardian.hasUsageAccess(context)) }
+    var request by remember(space, context, ownerLifecycle) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
+    var report by remember(space, context, ownerLifecycle) { mutableStateOf<ScreenTimeSummary?>(null) }
+    var reportRequest by remember(space, context, ownerLifecycle) { mutableStateOf<NovaUsageReadPolicy.Request?>(null) }
+    var loading by remember(space, context, ownerLifecycle) { mutableStateOf(false) }
+    var failed by remember(space, context, ownerLifecycle) { mutableStateOf(false) }
+    var message by remember(space, context, ownerLifecycle) { mutableStateOf<String?>(null) }
+    val showDetails = resumed && space.spaceId == "primary" && space.current() && canUse()
+    val liveCanUse by rememberUpdatedState(canUse)
+    val liveResumed by rememberUpdatedState(resumed)
+    val liveApps by rememberUpdatedState(apps)
+    val routeLive = remember(space, context, ownerLifecycle) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    fun retire() {
+        request = null
         report = null
+        reportRequest = null
+        loading = false
         failed = false
-        if (!showDetails || request == 0) return@LaunchedEffect
+    }
+    fun stillCurrent(issued: NovaUsageReadPolicy.Request?): Boolean =
+        routeLive.get() && issued != null && request === issued && NovaUsageReadPolicy.matches(
+            issued, days, liveApps.keys, SanctuaryGuardian.hasUsageAccess(context),
+            space.spaceId == "primary" && space.current() && liveResumed && ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && liveCanUse()
+        )
+    fun choosePeriod(value: Int) {
+        if (days != value) {
+            retire()
+            days = value
+        }
+    }
+    DisposableEffect(space, context, ownerLifecycle) {
+        routeLive.set(true)
+        val active = java.util.concurrent.atomic.AtomicBoolean(true)
+        val handler = Handler(Looper.getMainLooper())
+        val appOps = context.getSystemService(AppOpsManager::class.java)
+        val listener = AppOpsManager.OnOpChangedListener { op, pkg ->
+            if (op == AppOpsManager.OPSTR_GET_USAGE_STATS && pkg == context.packageName) {
+                handler.post {
+                    if (active.get()) {
+                        retire()
+                        permission = SanctuaryGuardian.hasUsageAccess(context)
+                    }
+                }
+            }
+        }
+        val watching = runCatching {
+            if (appOps == null) false else {
+                appOps.startWatchingMode(AppOpsManager.OPSTR_GET_USAGE_STATS, context.packageName, listener)
+                true
+            }
+        }.getOrDefault(false)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) retire()
+        }
+        ownerLifecycle.addObserver(observer)
+        onDispose {
+            routeLive.set(false)
+            active.set(false)
+            ownerLifecycle.removeObserver(observer)
+            if (watching) runCatching { appOps?.stopWatchingMode(listener) }
+        }
+    }
+    // No new read on returning from Android Settings, permission change, period selection,
+    // activity pause or loss of the authenticated space. A new explicit press is required.
+    LaunchedEffect(space, context, resumed, apps, showDetails) {
+        if (!showDetails || !resumed) {
+            retire()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val granted = SanctuaryGuardian.hasUsageAccess(context)
+            if (permission != granted || !liveCanUse() ||
+                (request != null && !stillCurrent(request))) retire()
+            permission = granted
+            if (!space.current() || !liveCanUse()) break
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    LaunchedEffect(space, context, request, days, showDetails, permission, apps) {
+        val issued = request ?: return@LaunchedEffect
+        if (!stillCurrent(issued)) { retire(); return@LaunchedEffect }
+        val selectedApps = apps.toMap()
+        report = null
+        reportRequest = null
+        failed = false
         loading = true
         try {
             val snapshot = withContext(Dispatchers.IO) {
                 runCatching {
+                    if (!stillCurrent(issued)) return@runCatching null
                     val zone = ZoneId.systemDefault()
                     val end = System.currentTimeMillis()
                     val start = Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
-                        .minusDays(days - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
+                        .minusDays(issued.days() - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
                     val sessions = SanctuaryStore.get(context).history().filter { it.startedAt < end && it.endedAt > start }
                     val time = sessions.sumOf { (minOf(end, it.endedAt) - maxOf(start, it.startedAt)).coerceAtLeast(0L) }
                     val exclusions = sessions.map { NovaUsageExclusion(it.startedAt, it.endedAt) }
-                    val usage = if (permission && apps.isNotEmpty()) {
-                        queryNovaUsage(context, start, end, apps.keys, zone, exclusions)
+                    val usage = if (issued.permission() && selectedApps.isNotEmpty() && stillCurrent(issued)) {
+                        queryNovaUsage(context, start, end, selectedApps.keys, zone, exclusions) { stillCurrent(issued) }
                     } else null
-                    val lastShift = if (workingEnabled) runCatching {
+                    val lastShift = if (workingEnabled && stillCurrent(issued)) runCatching {
                         novaLastShiftMillis(NovaSystemConfig(context, "working-mode").read())
                     }.getOrNull() else null
-                    val appsToReview = novaUsageReviewApps(apps, usage, days, start) { packageName ->
+                    val appsToReview = if (stillCurrent(issued)) novaUsageReviewApps(selectedApps, usage, issued.days(), start) { packageName ->
                         runCatching {
                             context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
                                 .firstInstallTime
                         }.getOrNull()
-                    }
+                    } else emptyList()
                     ScreenTimeSummary(usage, sessions.size, time, lastShift, appsToReview)
                 }.getOrNull()
             }
-            if (canUse()) {
-                report = snapshot
-                failed = snapshot == null
+            if (stillCurrent(issued)) space.publishIfCurrent {
+                if (request === issued && liveResumed) {
+                    report = snapshot
+                    reportRequest = issued
+                    failed = snapshot == null
+                }
             }
-        } finally { loading = false }
+        } finally { if (request === issued) loading = false }
     }
+    val currentReport = report?.takeIf { showDetails && stillCurrent(reportRequest) }
 
     NovaUtilityWorkspaceSurface("Nova App Usage", true, onBack, Modifier.testTag("nova-app-usage")) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -351,29 +433,42 @@ private fun NovaAppUsage(
                 Text("Read Android foreground events on request. You can save daily totals to Primary Space.")
                 if (LocalNovaPremium.current) {
                     NovaSegments(if (days == 1) "Today" else "Last 7 days", listOf(
-                        NovaSegment("Today", Icons.Default.DateRange, { days = 1 }),
-                        NovaSegment("Last 7 days", Icons.Default.DateRange, { days = 7 }),
+                        NovaSegment("Today", Icons.Default.DateRange, { choosePeriod(1) }),
+                        NovaSegment("Last 7 days", Icons.Default.DateRange, { choosePeriod(7) }),
                     ))
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = days == 1, onClick = { days = 1 }, label = { Text("Today") })
-                        FilterChip(selected = days == 7, onClick = { days = 7 }, label = { Text("Last 7 days") })
+                        FilterChip(selected = days == 1, onClick = { choosePeriod(1) }, label = { Text("Today") })
+                        FilterChip(selected = days == 7, onClick = { choosePeriod(7) }, label = { Text("Last 7 days") })
                     }
                 }
-                if (!permission) OutlinedButton(enabled = showDetails, onClick = {
+                Text(if (permission) "Android Usage Access is on." else "Android Usage Access is off.", modifier = Modifier.testTag("nova-usage-permission-status"))
+                OutlinedButton(enabled = showDetails, onClick = {
+                    if (!space.current() || !liveResumed || !liveCanUse()) return@OutlinedButton
+                    retire()
                     if (runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.isFailure) {
                         message = "Android Usage Access settings are unavailable."
                     } else message = null
-                }) { Text("Open Usage Access settings") }
-                Button(onClick = { if (showDetails && canUse()) request++ }, enabled = showDetails && !loading) {
-                    Text(if (report == null) "Read activity for this period" else "Refresh this period")
+                }) { Text(if (permission) "Manage or revoke Usage Access" else "Open Usage Access settings") }
+                Button(onClick = {
+                    if (space.current() && liveResumed && liveCanUse()) {
+                        retire()
+                        val granted = SanctuaryGuardian.hasUsageAccess(context)
+                        permission = granted
+                        request = NovaUsageReadPolicy.Request(days, liveApps.keys, granted)
+                    }
+                }, enabled = showDetails && !loading) {
+                    Text(if (currentReport == null) "Read activity for this period" else "Refresh this period")
                 }
                 if (loading) Text("Reading activity…")
+                if (request != null) TextButton(onClick = { retire() }, modifier = Modifier.testTag("nova-usage-clear-review")) { Text("Clear review") }
                 if (failed) Text("Activity could not be read.")
                 message?.let { Text(it) }
             }
-            if (showDetails) SavedUsageTotals(space, report?.usage?.dailyMillis.orEmpty(), canUse)
-            report?.takeIf { showDetails }?.let { snapshot ->
+            if (showDetails) SavedUsageTotals(space, currentReport?.usage?.dailyMillis.orEmpty(), { space.current() && liveResumed && liveCanUse() }, reportRequest) { issued ->
+                reportRequest === issued && stillCurrent(issued) && issued?.permission() == true
+            }
+            currentReport?.let { snapshot ->
                 NovaSystemSection("Screen time") {
                     when {
                         !permission -> Text("Android Usage Access is off.")
@@ -405,7 +500,8 @@ private fun NovaAppUsage(
                         Text(app.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                         NovaPanelAction("Open app settings", Icons.Default.Settings, onClick = {
-                            if (!canUse() || !SanctuaryGuardian.hasUsageAccess(context)) return@NovaPanelAction
+                            if (!stillCurrent(reportRequest) || !SanctuaryGuardian.hasUsageAccess(context)) return@NovaPanelAction
+                            retire()
                             val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 Uri.fromParts("package", app.packageName, null))
                             message = if (runCatching { context.startActivity(settings) }.isSuccess) null
@@ -426,7 +522,7 @@ private fun NovaAppUsage(
 }
 
 @Composable
-private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, canUse: () -> Boolean) {
+private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, canUse: () -> Boolean, review: NovaUsageReadPolicy.Request?, allowSave: (NovaUsageReadPolicy.Request?) -> Boolean) {
     val scope = rememberCoroutineScope()
     var history by remember(space) { mutableStateOf<Map<LocalDate, Long>?>(null) }
     var busy by remember(space) { mutableStateOf(true) }
@@ -434,14 +530,16 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
     var message by remember(space) { mutableStateOf<String?>(null) }
     LaunchedEffect(space) {
         val result = withContext(Dispatchers.IO) { runCatching { NovaUsageHistory.read(space) } }
-        if (canUse()) {
+        if (canUse()) space.publishIfCurrent {
             history = result.getOrNull()
             if (result.isFailure) message = "Saved activity history is unavailable."
             busy = false
         }
     }
     fun update(clear: Boolean) {
-        if (busy || !canUse()) return
+        val selectedReview = review
+        val selectedDaily = daily.toMap()
+        if (busy || !canUse() || (!clear && !allowSave(selectedReview))) return
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching {
@@ -449,12 +547,12 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
                     NovaUsageHistory.clear(space, canUse)
                     emptyMap()
                 } else {
-                    NovaUsageHistory.save(space, daily, allowed = {
-                        canUse() && SanctuaryGuardian.hasUsageAccess(space.baseContext)
+                    NovaUsageHistory.save(space, selectedDaily, allowed = {
+                        canUse() && allowSave(selectedReview) && SanctuaryGuardian.hasUsageAccess(space.baseContext)
                     })
                 }
             } }
-            if (canUse()) {
+            if (canUse()) space.publishIfCurrent {
                 result.onSuccess { history = it }
                 message = when {
                     result.isFailure -> "Saved activity history could not be updated."
@@ -467,7 +565,7 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
     }
     NovaSystemSection("Saved daily totals") {
         Text("Save up to 31 observed dates on this device. Saving again replaces the totals for those dates.")
-        OutlinedButton(onClick = { update(false) }, enabled = !busy && history != null && daily.isNotEmpty()) {
+        OutlinedButton(onClick = { update(false) }, enabled = !busy && history != null && daily.isNotEmpty() && allowSave(review)) {
             Text("Save observed totals")
         }
         history?.entries?.sortedByDescending { it.key }?.forEach { (day, millis) ->

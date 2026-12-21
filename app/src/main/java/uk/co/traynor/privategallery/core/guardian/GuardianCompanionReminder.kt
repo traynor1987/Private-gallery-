@@ -6,4 +6,6 @@ internal fun GuardianInboxRow.companionReminderEligible(): Boolean =
     section == GuardianInboxSection.READY && assessment == GuardianAssessment.LOW_RISK &&
         originalAssessment == GuardianAssessment.LOW_RISK &&
         (ownerLabel == null || ownerLabel == GuardianAssessment.LOW_RISK) &&
-        partialCapture != true && patterns.orEmpty().isEmpty() && mayShowWhatsUpBody()
+        partialCapture == false && localModelVersion == 2 && patterns?.isEmpty() == true &&
+        (assessmentReason == GuardianAssessmentReason.ROUTINE || assessmentReason == GuardianAssessmentReason.OWNER_EXAMPLES) &&
+        mayShowWhatsUpBody()

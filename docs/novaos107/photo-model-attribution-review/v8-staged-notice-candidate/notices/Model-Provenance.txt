@@ -1,0 +1,112 @@
+NovaOS offline photo intelligence — candidate third-party attribution
+STAGED ATTRIBUTION CANDIDATE — REVIEW PENDING. No distribution permitted by this draft.
+No user media, model weights, tokenizer data or native binaries are included.
+
+Semantic classification: TinyCLIP ViT-8M/16 Text-3M YFCC15M, TinyCLIP authors
+(Microsoft Research; TinyCLIP, ICCV 2023). MIT license declaration.
+Original implementation: https://github.com/microsoft/Cream/tree/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP
+Pinned original safe checkpoint: https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M/tree/a2a8c6eaa2549ad66eb7c31b85022bf58273a26c
+model.safetensors SHA-256 9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc.
+config.json SHA-256 c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca.
+NovaOS deterministic private source export v2 used the built-in CLIP implementation,
+ONNX opset 17 and UINT8 dynamic quantization of MatMul, Gemm and Gather.
+Exact reproducible recipe: 380d0f6263940f1d00e42f401ef714fb71b46ad0:.github/scripts/novaos107_tinyclip_source_export_v2.py.
+The exported learned parameters were matched directly to the pinned safe weights.
+Packaged name semantic-uint8.onnx; 24,775,439 bytes;
+SHA-256 6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9.
+Private CPU reproducibility (50620809259) and Android x86_64 synthetic tests
+(50621424684) passed; physical ARM64 accuracy is not established.
+The earlier community export revision 9463a9c508a344c837ffefe9d724f3827bf2dc79 was used as a comparison graph only; its graph is not packaged. Its tokenizer JSON remains selected (see below).
+Change statement: NovaOS converted the original checkpoint to ONNX and dynamically quantized the specified operators; it did not retrain the checkpoint.
+Preserve TinyCLIP-MIT.txt and the referenced CLIP attribution.
+The published TinyCLIP paper documents OpenCLIP-based weight inheritance/distillation
+and a LAION-2B B/32 teacher; the exact earlier teacher checkpoint is not attested.
+Observed CoFiPruning and OpenCLIP MIT notices are supplementary candidates,
+not evidence that training code or datasets are packaged.
+
+Tokenizer: original CLIP BPE vocabulary and merges, copyright (c) 2021 OpenAI,
+MIT license. https://github.com/openai/CLIP/tree/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6
+Canonical compressed BPE file Git blob 7b5088a527f720063f044eb928eee315f63b2fc0;
+SHA-256 924691ac288e54409236115652ad4aa250f48203de50a9e4722a6ecd48d6804a.
+Export tokenizer JSON from the previously tested TinyCLIP ONNX revision
+9463a9c508a344c837ffefe9d724f3827bf2dc79, 3,642,073 bytes,
+SHA-256 6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35.
+Verification: all three original CLIP, observed TinyCLIP upstream, and ONNX export
+BPE tables match all 49,408 vocabulary IDs and 48,894 ordered merge pairs.
+This proves only table equivalence, not tokenizer configuration identity or weight provenance.
+Preserve CLIP-tokenizer-MIT.txt.
+
+Sensitive-content suggestions: original Marqo/nsfw-image-detection-384 model.
+https://huggingface.co/Marqo/nsfw-image-detection-384/tree/0c26ec22111b83f106d72a55f611ec35962bcb65
+Original model declaration: Apache License, Version 2.0.
+Fine-tuned from timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k (Apache 2.0);
+https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k/tree/04f38f7a725adc1d53a71a943395bd47041f66ce
+Original Vision Transformer trained by the paper authors in JAX (Google Research);
+PyTorch model port by Ross Wightman. Original repository:
+https://github.com/google-research/vision_transformer
+NovaOS private source reconstruction uses pinned Marqo safe checkpoint:
+model.safetensors SHA-256 6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce.
+config.json SHA-256 ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4.
+Exact export recipe: 566c30d28cbc60806fbbafe78fc6c1eb6d0e490d:.github/scripts/novaos107_sensitive_source_export.py.
+Change statement: NovaOS converted the original checkpoint to ONNX using a strict built-in timm ViT state load, ONNX opset 17 and QInt8 dynamic quantization of MatMul/Gemm; patch embedding remains floating point. NovaOS did not retrain the checkpoint. All 152 source tensors
+and 5,597,762 elements matched exactly. Independently reproduced candidate in runs
+50626669689 and 50627141260. Synthetic Android x86_64 inference passed in 50627141260.
+Packaged name sensitive.onnx; 6,637,319 bytes; SHA-256 8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507.
+Earlier community conversion by kasimtmc was retained only as a comparison graph:
+https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx/tree/8a2d1b7d93d38688c6f9a38767c16acd7de4280b
+Source filename nsfw_vit_tiny_384_int8.onnx, 6,661,897 bytes;
+SHA-256 20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d. The earlier fine-tune lineage and training-rights disposition
+remain open. Physical ARM64 and broader user-reviewed accuracy not established.
+No independently modified training weights claimed. Results are suggestions, not definitive labels.
+Preserve full Apache License Version 2.0 (Marqo-Apache-2.0.txt); this standard text
+came from Google Research Vision Transformer LICENSE at immutable commit
+64801f1b3b367b3611cc27a3d45cc22870a36fb3 (Git blob a90877c740b53b21e725a41dab5dff2615b755ac).
+The tested exact HF repository inventories contain no standalone LICENSE or NOTICE
+files. This does not prove absence of all upstream attribution obligations.
+
+Runtime: candidate NovaOS-owned reproducible build of Microsoft ONNX Runtime
+Android 1.22.0, MIT, upstream immutable commit f217402897f40ebba457e2421bc0a4702771968e.
+https://github.com/microsoft/onnxruntime/tree/f217402897f40ebba457e2421bc0a4702771968e
+Pinned vcpkg tool b02e341c927f16d991edbd915d8ea43eac52096c, registry baseline
+a29711cc86340a43c054cd37b8bd2871332a01e9, NDK 28.0.13004108.
+Candidate deterministic merged AAR: 41,165,668 bytes, SHA-256
+8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e.
+17 canonical entries; 59 Java class entries; actual four native entries verified
+inside an ephemeral Android debug APK against both ABIs' owned-build hashes.
+This differs from historical publisher AAR SHA-256
+04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2.
+No publisher native-equivalence claim is made. Native binary build and packaging
+evidence does not prove ARM64 device execution.
+Preserve candidate ORT LICENSE and ThirdPartyNotices, exact installed-target
+copyright supplement, and independently reviewed native, NDK, KleidiAI and
+Eigen license/source notices. Final notice scope and recipient route remain pending.
+The precise reviewed source archive of the Eigen component is commit
+1d8b82b0740839c0de7f1242a3585e3390ff5f33, SHA-256
+c8adb6532fbfacd2ec1418c66404159b00c34d855bdc19cefa1f0db0e5e0aa5f.
+See staged Eigen-Source-Availability.txt for exact source retrieval and public fallback instructions. Reconstruction run 50770569492 found all 591 installed header paths equal to the upstream archive in both include copies on both ABI-pinned packages, zero differences, with inventory SHA-256 da5852604ad854dbcdfc61ea60549bdb6b484044cf16a0b0cc534b8e53f4d6e9. Exact public GitHub mirror commit and complete corresponding tree/license inventory were independently retrieved; actual end-recipient access and final independent source/rights disposition are still pending. Reconstruction is not retroactive attestation of the disposed V8 source tree.
+
+Immutable owned-runtime receipt: 50649159461, source
+91c04d03490fb61e4737d01f58ba9dd05d8bf8a8, wrapper
+ce30264194aead8f01bd90e85fa52bf37c11693e, native artifact 17380758887
+SHA-256 c0b48a9ced0dbd985bb54491bc172a4665a4c61576cf2209f6d5de6fb70b45fe,
+Android artifact 17380489789 SHA-256
+8cc94fb3a8708655d5c0eb2ee340b6aebc2c11d6fc5b65e35d0143c7b0c34ce3.
+All three exact model/tokenizer bytes and four owned native hashes matched;
+four synthetic Android API 37 x86_64 tests passed. No binary retained.
+
+Immutable diagnostic receipts:
+50527603663: CPU graph compatibility; 50533760247: Android model/tokenizer parity
+and native static inspection; 50537692356: exact HF model metadata;
+50541560172: all BPE vocabulary IDs and ordered merges matched, artifact
+17331366989 SHA-256 839ab53d494ff816249c0886be636e74f9a241429e93c82d7cdc562c35b79491.
+50537989757 artifact 17330485697 SHA-256
+f3e891be2576ffea34173d1efba146382d4c5bd86548a0f64cda76e0184e7495:
+exact APK/AAR notice inventory, compile/native/JVM pass, Android stale-revision
+test failed in old gate; separate corrected diagnostic initiated.
+
+Distribution remains PENDING: independent exact attribution and native component review,
+both model source/export/tool attribution and training-rights disposition,
+earlier checkpoint identities, recipient source availability and independently
+verified exact notice allowlist, final release packaging, physical Fold runtime
+and owner photo review.
+No production signing, publication or paid AI authorization is implied.

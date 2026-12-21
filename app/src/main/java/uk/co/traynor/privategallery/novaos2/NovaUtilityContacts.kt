@@ -113,6 +113,7 @@ internal fun NovaContactDirectory(
     var retired by remember(space) { mutableStateOf(false) }
     var permission by remember(space, context, source) { mutableStateOf(space.spaceId == "primary" && space.current() && source.permitted(context)) }
     var query by remember(gate) { mutableStateOf("") }
+    var pendingOnceTerm by remember(gate) { mutableStateOf("") }
     var results by remember(gate) { mutableStateOf<NovaContactsResult?>(null) }
     var error by remember(gate) { mutableStateOf<String?>(null) }
     var activeSignal by remember(gate) { mutableStateOf<CancellationSignal?>(null) }
@@ -128,6 +129,7 @@ internal fun NovaContactDirectory(
         activeSignal = null
         review = null
         query = ""
+        pendingOnceTerm = ""
         results = null
         error = null
     }
@@ -183,16 +185,30 @@ internal fun NovaContactDirectory(
         if (query.isNotEmpty()) delay(180)
         if (!current(token)) return@LaunchedEffect
         val term = query.trim()
+        val permit = gate.beginQuery(token, term, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
+            ?: return@LaunchedEffect
         val signal = CancellationSignal()
         runCatching { activeSignal?.cancel() }
         activeSignal = signal
         val observed = withContext(Dispatchers.IO) {
-            runCatching { source.query(context, term, signal) { current(token) } }.getOrNull()
+            runCatching {
+                if (signal.isCanceled || !gate.reading(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) null
+                else source.query(context, term, signal) {
+                    !signal.isCanceled && gate.reading(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
+                }
+            }.getOrNull()
         }
-        if (activeSignal === signal && review === token && query.trim() == term && current(token) && !signal.isCanceled) {
-            activeSignal = null
-            results = observed
-            if (observed == null) error = "Android Contacts is unavailable."
+        if (activeSignal === signal && review === token && query.trim() == term && !signal.isCanceled &&
+            gate.finish(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) {
+            // The originating vault's short Main-only publication fence prevents a retired workspace
+            // from receiving a result. Provider and gate checks above stay outside that fence.
+            space.publishIfCurrent {
+                if (foreground.get() && activeSignal === signal && review === token && !signal.isCanceled) {
+                    activeSignal = null
+                    results = observed
+                    if (observed == null) error = "Android Contacts is unavailable."
+                }
+            }
         }
     }
     LazyColumn(
@@ -216,17 +232,33 @@ internal fun NovaContactDirectory(
                             request.launch(Manifest.permission.READ_CONTACTS)
                         }, enabled = resumed && ownerCurrent()) { Text("Request Android contacts permission") }
                     } else {
+                        OutlinedTextField(pendingOnceTerm, { pendingOnceTerm = it.take(100) },
+                            label = { Text("Exact search for one-time access") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            enabled = resumed && ownerCurrent())
                         Button(onClick = {
                             if (!resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
+                            val exact = pendingOnceTerm.trim()
+                            val next = gate.openOnce(exact, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent()) ?: return@Button
+                            query = exact
+                            pendingOnceTerm = ""
+                            review = next
+                        }, enabled = resumed && ownerCurrent() && pendingOnceTerm.isNotBlank()) { Text("Allow once — exact search") }
+                        Button(onClick = {
+                            if (!resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
+                            pendingOnceTerm = ""
+                            query = ""
                             review = gate.open(SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
                         }, enabled = resumed && ownerCurrent()) { Text("Review contacts in this foreground session") }
                     }
-                    Text("A review ends when you hide contacts, leave NovaOS, or after 15 minutes.")
+                    Text("Allow once uses one exact Android Contacts search and ends within one minute. Foreground review ends when you hide contacts, leave NovaOS, or after 15 minutes. Neither grants assistant or background access.")
                 }
             }
         } else if (resumed && current(review)) {
             item {
-                OutlinedTextField(query, { value -> runCatching { activeSignal?.cancel() }; results = null; query = value.take(100) }, label = { Text("Search names or numbers") },
+                if (review?.once() == true) {
+                    Text("One-time exact search: $query")
+                    Text("One search only. End this review to choose another search.")
+                } else OutlinedTextField(query, { value -> runCatching { activeSignal?.cancel() }; results = null; query = value.take(100) }, label = { Text("Search names or numbers") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             item {

@@ -238,5 +238,32 @@ class LauncherThemesStudioTest {
             getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", 0x1000000)
         }
         assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+
+        // Local optional recovery accepts only the well-formed negative decimal tileColor token.
+        val localText = badLocal.toString()
+        listOf("--1", "-01", "-1.0", "-1e1", "-0", "-").forEach { invalid ->
+            val malformed = localText.replace("\"tileColor\":-1", "\"tileColor\":$invalid")
+            assertNotEquals(localText, malformed)
+            assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(malformed, false) }
+        }
+        val duplicate = localText.replace("\"tileColor\":-1", "\"tileColor\":-1,\"tileColor\":-2")
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(duplicate, false) }
+        val wrongPath = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").apply {
+                remove("folder")
+                put("other", JSONObject().put("tileColor", -1))
+            }
+        }
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(wrongPath.toString(), false) }
+        val negativeSchema = JSONObject(LauncherLayoutCodec.encode(state, false)).put("schema", -1)
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(negativeSchema.toString(), false) }
+        val negativePortable = JSONObject(LauncherLayoutCodec.encode(state, true)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", -1)
+        }
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(negativePortable.toString(), true) }
+        val negativePreset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", -1)
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(negativePreset.toString().encodeToByteArray()) }
     }
 }

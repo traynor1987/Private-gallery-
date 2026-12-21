@@ -31,17 +31,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import uk.co.traynor.privategallery.MainActivity
 
-/** The caller exposes this only on an authenticated foreground Hidden Device Gallery route.
- * Primary destinations intentionally remain unavailable until the separate dual-authority
- * transfer adapter is reviewed. */
+/** Hidden foreground review. Primary destination obtains an independent, one-shot PIN grant;
+ * the host never opens a Primary session or retains the destination key in UI state. */
 @Composable
 internal fun PhotoDeviceReviewHost(
     authorityCurrent:()->Boolean,
-    onTransfer:(List<Uri>,(Uri)->Boolean, (Int,Int)->Unit,(String)->Unit)->Unit,
+    onTransfer:(List<Uri>,(Uri)->Boolean, PhotoPrimaryDestinationGrant?,Map<Uri,Long>,(Int,Int)->Unit,(String)->Unit)->Unit,
+    authorizePrimary:((CharArray,()->Boolean)->PhotoPrimaryDestinationGrant?)?=null,
     onClose:()->Unit,
 ){
     val context=LocalContext.current
@@ -50,6 +52,9 @@ internal fun PhotoDeviceReviewHost(
     val scope=rememberCoroutineScope()
     val consent=remember{AtomicBoolean(false)}
     val closeStarted=remember{AtomicBoolean(false)}
+    val primaryGrant=remember{AtomicReference<PhotoPrimaryDestinationGrant?>(null)}
+    var pendingPrimary by remember{mutableStateOf<Set<PhotoReviewPolicy.Item>?>(null)}
+    fun retirePrimary(){primaryGrant.getAndSet(null)?.close();pendingPrimary=null}
     var controller by remember{mutableStateOf<PhotoDeviceReviewController?>(null)}
     var query by remember{mutableStateOf("")}
     var initialCategory by remember{mutableStateOf(PhotoReviewDisplayPolicy.Category.SENSITIVE)}
@@ -65,7 +70,7 @@ internal fun PhotoDeviceReviewHost(
     }
     fun close(){
         if(!closeStarted.compareAndSet(false,true))return
-        consent.set(false);controller?.close();controller=null
+        consent.set(false);retirePrimary();controller?.close();controller=null
         query="";status="";finished=null;busy=false;clearPreview();onClose()
     }
     // A completed attempt retires the exact scan and all its private review
@@ -73,7 +78,7 @@ internal fun PhotoDeviceReviewHost(
     // another attempt must start from a newly consented review.
     fun finish(active:PhotoDeviceReviewController,message:String){
         if(closeStarted.get()||!authorityCurrent()||!consent.get()||controller!==active)return
-        consent.set(false);active.close();controller=null
+        consent.set(false);retirePrimary();active.close();controller=null
         query="";status="";busy=false;clearPreview();finished=message
     }
     DisposableEffect(lifecycle){
@@ -84,7 +89,7 @@ internal fun PhotoDeviceReviewHost(
         lifecycle.addObserver(observer)
         onDispose{
             lifecycle.removeObserver(observer)
-            closeStarted.set(true);consent.set(false);controller?.close();controller=null;query="";status="";finished=null;clearPreview()
+            closeStarted.set(true);consent.set(false);retirePrimary();controller?.close();controller=null;query="";status="";finished=null;clearPreview()
             if(protection!=null)owner?.endProtectedPage(protection)
         }
     }
@@ -113,12 +118,19 @@ internal fun PhotoDeviceReviewHost(
                     initialCategory=PhotoReviewDisplayPolicy.initialCategory(query)
                     val text=query.trim().ifEmpty{"a photograph"}
                     query=""
-                    controller=PhotoDeviceReviewController(context,scope,authorityCurrent,{false},consent::get,text)
+                    controller=PhotoDeviceReviewController(context,scope,authorityCurrent,{primaryGrant.get()?.current()==true},consent::get,text)
                 }
             }){Text("Scan permitted photos")}
             TextButton(onClick={close()}){Text("Cancel")}
         }
         return
+    }
+    LaunchedEffect(active,busy){
+        val grant=if(busy)primaryGrant.get() else null
+        if(grant!=null){
+            while(grant.current())delay(250L)
+            if(primaryGrant.get()===grant)finish(active,"Primary authorization ended. Verified copies and remaining originals retained. Review again.")
+        }
     }
     val state by active.state.collectAsState()
     when(val current=state){
@@ -132,12 +144,32 @@ internal fun PhotoDeviceReviewHost(
             TextButton(onClick={close()}){Text("Close")}
         }
         is PhotoDeviceReviewController.State.Review -> {
+            fun dispatch(destination:PhotoReviewPolicy.Destination,expected:Set<PhotoReviewPolicy.Item>){
+                if(busy||!authorityCurrent()||!consent.get()||controller!==active)return
+                val grant=if(destination==PhotoReviewPolicy.Destination.PRIMARY)primaryGrant.get() else null
+                if(destination==PhotoReviewPolicy.Destination.PRIMARY && grant?.unclaimed()!=true){
+                    retirePrimary();return
+                }
+                busy=true;clearPreview();status="Checking selected photo revisions…"
+                scope.launch{
+                    try{
+                        val stage=active.stage(destination,expected)
+                        val rows=stage.items.associateBy {active.verifiedTransferUri(stage,it)}
+                        check(rows.size==stage.items.size && authorityCurrent()&&consent.get())
+                        check(grant?.unclaimed()!=false)
+                        onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},grant,rows.mapValues{it.value.size},
+                            {done,total->if(authorityCurrent()&&consent.get()&&controller===active)status="Processing $done of $total"},
+                            {message->finish(active,message)})
+                    }catch(cancelled:CancellationException){retirePrimary();throw cancelled}
+                    catch(_:Exception){finish(active,"Review expired or transfer interrupted. Verified copies and remaining originals retained. Review again.")}
+                }
+            }
             PhotoIntelligenceReviewDialog(
-                sessionGeneration=1L,authorityCurrent=authorityCurrent(),primaryCurrent=false,
+                sessionGeneration=1L,authorityCurrent=authorityCurrent(),primaryCurrent=primaryGrant.get()?.current()==true,
                 state=current.presentation,
-                onSelection={items,selected->if(!busy){active.select(items,selected)}},
+                onSelection={items,selected->if(!busy&&pendingPrimary==null){active.select(items,selected)}},
                 onProtectedPreview={item->
-                    if(!busy){
+                    if(!busy&&pendingPrimary==null){
                         clearPreview()
                         val request=previewRequest
                         scope.launch {
@@ -155,23 +187,36 @@ internal fun PhotoDeviceReviewHost(
                 },
                 onStopScan=active::stopScan,
                 onConfirmMove={destination,expected->
-                    if(!busy&&authorityCurrent()&&destination==PhotoReviewPolicy.Destination.HIDDEN){
-                        busy=true;clearPreview();status="Checking selected photo revisions…"
-                        scope.launch{
-                            try{
-                                val stage=active.stage(destination,expected)
-                                val rows=stage.items.associateBy {active.verifiedTransferUri(stage,it)}
-                                check(rows.size==stage.items.size && authorityCurrent()&&consent.get())
-                                onTransfer(rows.keys.toList(),{uri->rows[uri]?.let{active.transferCurrent(stage,it,uri)}==true},
-                                    {done,total->if(authorityCurrent()&&consent.get()&&controller===active)status="Processing $done of $total"},
-                                    {message->finish(active,message)})
-                            }catch(cancelled:CancellationException){throw cancelled}
-                            catch(_:Exception){finish(active,"Review expired or transfer interrupted. Verified copies and remaining originals retained. Review again.")}
+                    if(!busy&&pendingPrimary==null&&authorityCurrent()&&consent.get()){
+                        if(destination==PhotoReviewPolicy.Destination.HIDDEN)dispatch(destination,expected)
+                        else if(authorizePrimary!=null&&PhotoReviewPolicy.primaryDestinationAllowed(current.presentation.matches,expected)){
+                            clearPreview();pendingPrimary=expected.toSet()
                         }
                     }
                 },
-                onClose={close()},transferBusy=busy,transferStatus=status,initialCategory=initialCategory,
+                onClose={close()},transferBusy=busy||pendingPrimary!=null,transferStatus=status,
+                initialCategory=initialCategory,primaryDestinationAvailable=authorizePrimary!=null,
             )
+            pendingPrimary?.let { expected->
+                PhotoPrimaryPinDialog(onCancel={pendingPrimary=null},onConfirm={pin->
+                    val authorizer=authorizePrimary
+                    if(authorizer==null||busy||!authorityCurrent()||!consent.get()||controller!==active||
+                        pendingPrimary!==expected){
+                        pin.fill('\u0000');false
+                    }else{
+                        val grant=try{authorizer(pin){authorityCurrent()&&consent.get()&&!closeStarted.get()}}finally{pin.fill('\u0000')}
+                        if(grant==null)false
+                        else if(!authorityCurrent()||!consent.get()||controller!==active||!grant.unclaimed()){
+                            grant.close();false
+                        }else{
+                            primaryGrant.getAndSet(grant)?.close()
+                            pendingPrimary=null
+                            dispatch(PhotoReviewPolicy.Destination.PRIMARY,expected)
+                            true
+                        }
+                    }
+                })
+            }
             preview?.let { image->
                 PhotoProtectedDialog(onClose={clearPreview()}){
                     Image(image.asImageBitmap(),contentDescription="Protected photo preview",
@@ -180,6 +225,33 @@ internal fun PhotoDeviceReviewHost(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun PhotoPrimaryPinDialog(onCancel:()->Unit,onConfirm:(CharArray)->Boolean){
+    var pin by remember{mutableStateOf("")}
+    var failed by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}
+    val owner=LocalActivity.current as? MainActivity
+    DisposableEffect(Unit){onDispose{pin=""}}
+    Dialog(onDismissRequest=onCancel,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)){
+        BindPhotoPanicWindow()
+        uk.co.traynor.privategallery.ui.PasscodeKeypad(pin=pin,onPinChange={
+            owner?.beginPasscodeEntry();pin=it;failed=false
+        },appTitle="Authorize Primary destination",action="Authenticate and move",enabled=!busy,
+            message=if(failed)"Authentication unavailable. Check your PIN or try again." else null,
+            onSubmit={
+                if(!busy&&pin.isNotEmpty()){
+                    busy=true;owner?.beginPasscodeEntry()
+                    val attempt=pin.toCharArray();pin=""
+                    try{failed=!onConfirm(attempt)}finally{attempt.fill('\u0000');busy=false}
+                }
+            },secondary={
+                Text("Use your independent Primary PIN for this selected move only. Primary Space will not open.",
+                    style=MaterialTheme.typography.bodySmall)
+                TextButton(enabled=!busy,onClick=onCancel){Text("Cancel")}
+            })
     }
 }
 

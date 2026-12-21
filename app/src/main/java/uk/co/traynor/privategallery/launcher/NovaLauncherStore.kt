@@ -179,7 +179,7 @@ internal object LauncherLayoutCodec {
 
     fun decode(raw: String, portable: Boolean): NovaLauncherState {
         require(raw.length in 1..MAX_LAUNCHER_BACKUP_BYTES)
-        checkDepth(raw)
+        val hasNegativeLocalFolderTileColor = checkDepth(raw, recoverLocalFolderTileColor = !portable)
         val reader = JSONTokener(raw)
         val root = reader.nextValue() as? JSONObject ?: error("Invalid launcher file")
         require(reader.nextClean() == '\u0000')
@@ -189,6 +189,12 @@ internal object LauncherLayoutCodec {
         require(root.string("type") == TYPE && root.number("schema") == SCHEMA)
 
         val appearance = root.getJSONObject("appearance")
+        if (hasNegativeLocalFolderTileColor) {
+            // Anchor the one permitted negative integer to the actual local appearance field.
+            // No other object can borrow the optional RGB recovery exception.
+            val negativeRgb = appearance.getJSONObject("studio").getJSONObject("folder").get("tileColor")
+            require(negativeRgb is Int && negativeRgb < 0)
+        }
         val drawer = root.getJSONObject("drawer")
         drawer.requireKeys(setOf("orientation", "search", "sort", "folders", "frequent", "shortcutSearch"))
 
@@ -533,11 +539,12 @@ internal object LauncherLayoutCodec {
     private fun JSONObject.number(key: String): Int = get(key) as Int
 
     /** Bound nesting before asking the platform JSON reader to descend into an imported document. */
-    internal fun checkDepth(raw: String) {
+    internal fun checkDepth(raw: String, recoverLocalFolderTileColor: Boolean = false): Boolean {
         var inString = false
         var escaped = false
         var depth = 0
-        for (character in raw) {
+        var negativeLocalFolderTileColor = false
+        for ((index, character) in raw.withIndex()) {
             if (inString) {
                 require(character >= ' ')
                 if (escaped) escaped = false
@@ -547,9 +554,38 @@ internal object LauncherLayoutCodec {
                 '"' -> inString = true
                 '{', '[' -> require(++depth <= 8)
                 '}', ']' -> require(--depth >= 0)
+                '-' -> {
+                    require(recoverLocalFolderTileColor && !negativeLocalFolderTileColor && depth == 4 &&
+                        isNegativeLocalFolderTileColor(raw, index))
+                    negativeLocalFolderTileColor = true
+                }
                 else -> require(character in " \t\r\n:,0123456789truefalsn")
             }
         }
         require(!inString && depth == 0)
+        return negativeLocalFolderTileColor
+    }
+
+    /** Local recovery may drop a malformed, negative optional folder RGB without losing other settings.
+     * Permit only an actual negative decimal integer for the literal tileColor field at folder depth.
+     * Structural values and portable layout/theme parsing retain the original lexical guard. */
+    private fun isNegativeLocalFolderTileColor(raw: String, sign: Int): Boolean {
+        val whitespace = " \t\r\n"
+        var colon = sign - 1
+        while (colon >= 0 && raw[colon] in whitespace) colon--
+        if (colon < 0 || raw[colon] != ':') return false
+        var keyEnd = colon - 1
+        while (keyEnd >= 0 && raw[keyEnd] in whitespace) keyEnd--
+        val key = "\"tileColor\""
+        val keyStart = keyEnd - key.length + 1
+        if (keyStart < 0 || raw.substring(keyStart, keyEnd + 1) != key) return false
+        var beforeKey = keyStart - 1
+        while (beforeKey >= 0 && raw[beforeKey] in whitespace) beforeKey--
+        if (beforeKey < 0 || raw[beforeKey] !in "{,") return false
+        var end = sign + 1
+        if (end >= raw.length || raw[end] !in '1'..'9') return false
+        while (end < raw.length && raw[end] in '0'..'9') end++
+        while (end < raw.length && raw[end] in whitespace) end++
+        return end < raw.length && raw[end] in ",}"
     }
 }

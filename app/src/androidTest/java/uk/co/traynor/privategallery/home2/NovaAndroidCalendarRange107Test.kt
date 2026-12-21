@@ -26,9 +26,9 @@ class NovaAndroidCalendarRange107Test {
         val allDay = dates.associateWith { calendarDayWindow(it, ZoneOffset.UTC) }
         fun epoch(value: String) = Instant.parse(value).toEpochMilli()
         fun fixture() = MatrixCursor(arrayOf("begin", "end", "allDay", "title")).apply {
-            addRow(arrayOf(epoch("2027-03-27T00:00:00Z"), epoch("2027-03-29T00:00:00Z"), 1, "Synthetic all day"))
-            addRow(arrayOf(epoch("2027-03-27T23:30:00Z"), epoch("2027-03-28T00:30:00Z"), 0, "Synthetic overnight"))
-            addRow(arrayOf(epoch("2027-03-29T00:00:00Z"), epoch("2027-03-29T00:00:00Z"), 0, "Synthetic point"))
+            addRow(arrayOf<Any>(epoch("2027-03-27T00:00:00Z"), epoch("2027-03-29T00:00:00Z"), 1, "Synthetic all day"))
+            addRow(arrayOf<Any>(epoch("2027-03-27T23:30:00Z"), epoch("2027-03-28T00:30:00Z"), 0, "Synthetic overnight"))
+            addRow(arrayOf<Any>(epoch("2027-03-29T00:00:00Z"), epoch("2027-03-29T00:00:00Z"), 0, "Synthetic point"))
         }
         val range = fixture().use { androidCalendarRangeRows(it, timed, allDay, zone) { true } }
         assertFalse(range.incomplete)
@@ -48,7 +48,7 @@ class NovaAndroidCalendarRange107Test {
         }
         MatrixCursor(arrayOf("begin", "end", "allDay", "title")).use { cursor ->
             repeat(NovaAndroidCalendarRangePolicy.MAX_ROWS + 1) {
-                cursor.addRow(arrayOf(epoch("2027-03-27T00:00:00Z"), epoch("2027-03-28T00:00:00Z"), 1, "Synthetic cap"))
+                cursor.addRow(arrayOf<Any>(epoch("2027-03-27T00:00:00Z"), epoch("2027-03-28T00:00:00Z"), 1, "Synthetic cap"))
             }
             val capped = androidCalendarRangeRows(cursor, timed, allDay, zone) { true }
             assertTrue(capped.incomplete)

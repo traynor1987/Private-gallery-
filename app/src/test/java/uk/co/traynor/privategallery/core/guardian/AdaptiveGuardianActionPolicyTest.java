@@ -50,6 +50,27 @@ public final class AdaptiveGuardianActionPolicyTest {
         require(AdaptiveGuardianActionPolicy.newHoldMinutes(message,false,0,true) == 0);
         require(AdaptiveGuardianActionPolicy.newHoldMinutes(broad,false,0,false) == 0);
     }
+    @org.junit.Test public void presentationFeedbackCannotAuthorizeOrBroadenProtection() { verifyFeedback(); }
+    public static void verifyFeedback() {
+        var message = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15);
+        var changed = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 14);
+        var broad = rec(AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60);
+        require("v1:MESSAGE_ONLY:15".equals(AdaptiveGuardianActionPolicy.presentationKey(message)));
+        require(!AdaptiveGuardianActionPolicy.presentationKey(message).contains("fixture"));
+        require(AdaptiveGuardianActionPolicy.presentationKey(rec(AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 16)) == null);
+        require(AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message, message, true));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message, message, false));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message, changed, true));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message, broad, true));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message, null, true));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(null, message, true));
+        require(!AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(message,
+            new AdaptiveGuardianPolicy.Recommendation(new AdaptiveGuardianPolicy.Source(
+                "b".repeat(64), "com.whatsapp", "MAIN_WHATSAPP", 42, "person-key:fixture"), message.scope(), 15), true));
+        // Feedback does not manufacture an action permit.
+        require(AdaptiveGuardianActionPolicy.approve(message, AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE,
+            false, true, NOW) == null);
+    }
     private static void require(boolean value) { if (!value) throw new AssertionError("Adaptive Guardian action policy failed"); }
-    public static void main(String[] args) { verify(); }
+    public static void main(String[] args) { verify(); verifyFeedback(); }
 }
