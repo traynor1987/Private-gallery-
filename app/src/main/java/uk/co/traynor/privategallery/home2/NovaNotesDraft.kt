@@ -482,12 +482,13 @@ internal fun NovaNotesDraft(
                     }
                 }.getOrNull() else null
             }
-            var bitmap by remember(request) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            val bitmapState = remember(request) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var bitmap by bitmapState
             var finished by remember(request) { mutableStateOf(false) }
             val imageSupported = NovaNoteAttachmentPreview.supports(attachment.mime)
-            DisposableEffect(bitmap) {
-                val owned = bitmap
-                onDispose { owned?.recycle() }
+            DisposableEffect(request) {
+                // Read the latest owned value even if a just-finished decode was never rendered.
+                onDispose { bitmapState.value?.recycle() }
             }
             LaunchedEffect(request) {
                 if (!imageSupported || !attachmentAllowed(request)) return@LaunchedEffect
