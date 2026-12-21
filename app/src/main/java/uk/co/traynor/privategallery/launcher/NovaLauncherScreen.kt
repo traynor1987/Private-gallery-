@@ -220,6 +220,7 @@ private fun LauncherRuntime(
         onDispose { lifecycle.removeObserver(observer); intelligenceConversation.clear() }
     }
     val guardianContext = LocalContext.current
+    val reminderWidgetOptedIn = LauncherReminderWidgetPreference.observe(guardianContext)
     val companionPreferences = remember(guardianContext) {
         guardianContext.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE)
     }
@@ -589,6 +590,29 @@ private fun LauncherRuntime(
                 companionUnlocked() && intelligencePrivateAllowed(guardianContext) &&
                 novaSystems?.foregroundAllowed() == true
         }.getOrDefault(false)
+        val reminderTasksComponent = LauncherBuiltIn.TASKS.app(guardianContext.packageName).component
+        fun reminderWidgetUnprotected() = !launcherProtected && sanctuaryStatus == null && runCatching {
+            !uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.launcherProtectionActive(guardianContext)
+        }.getOrDefault(false)
+        fun reminderWidgetNormal() = environment == LauncherEnvironment.NORMAL && runCatching {
+            LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL
+        }.getOrDefault(false)
+        fun reminderWidgetTasksAvailable() = appsByComponent[reminderTasksComponent]?.let { app ->
+            !launcherProtected && (decisions.forLauncherApp(app)?.canLaunch != false)
+        } == true
+        fun reminderWidgetSettingAllowed() =
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION &&
+                !state.homeOptions.layoutLocked && companionForegroundAllowed() &&
+                reminderWidgetNormal() && reminderWidgetUnprotected() && reminderWidgetTasksAvailable()
+        fun reminderWidgetCanOpen() = LauncherReminderWidgetPolicy.canUse(
+            LauncherReminderWidgetPreference.enabled(guardianContext),
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
+            companionForegroundAllowed(), reminderWidgetNormal(), reminderWidgetUnprotected(),
+            homeVisible && currentPage == layout.startPage && companionPagerGate?.invoke() == true,
+            folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
+                editingFolder == null && categoryEditor == null && !lensArmed && updateWelcome == null,
+            reminderWidgetTasksAvailable(),
+        )
         fun companionState() = CompanionPolicy.State(
             !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
             companionUnlocked(),
@@ -733,6 +757,9 @@ private fun LauncherRuntime(
                             }
                         },
                         lensHoldAllowed = { !lensArmed && repeatLensLiveEligible() },
+                        reminderWidgetVisible = reminderWidgetOptedIn && reminderWidgetCanOpen(),
+                        reminderWidgetAllowed = ::reminderWidgetCanOpen,
+                        reminderWidgetOpen = { actions.launchApp(reminderTasksComponent) },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
                                 // The adjacent page has no shortcuts, launch authority or private data to load.
@@ -908,6 +935,11 @@ private fun LauncherRuntime(
                                 runCatching { companionPreferences.edit().putBoolean("enabled", enabled).commit() }.getOrDefault(false)) {
                                 companionEnabled = enabled
                             }
+                        },
+                        reminderWidgetEnabled = reminderWidgetOptedIn.takeIf { !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION },
+                        reminderWidgetAvailable = reminderWidgetSettingAllowed(),
+                        onReminderWidgetEnabled = { enabled ->
+                            LauncherReminderWidgetPreference.set(guardianContext, enabled, ::reminderWidgetSettingAllowed)
                         },
                         wide = wide,
                     )
@@ -1121,6 +1153,9 @@ internal fun LauncherHome(
     showLensHold: Boolean = false,
     onLensHold: () -> Unit = {},
     lensHoldAllowed: () -> Boolean = { false },
+    reminderWidgetVisible: Boolean = false,
+    reminderWidgetAllowed: () -> Boolean = { false },
+    reminderWidgetOpen: () -> Unit = {},
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -1283,6 +1318,15 @@ internal fun LauncherHome(
                                 Spacer(Modifier.width(8.dp))
                                 Text("Search apps")
                             }
+                        }
+                        fun reminderWidgetPageAllowed() = index == layout.startPage &&
+                            pager.currentPage == page && pager.settledPage == page && !pager.isScrollInProgress &&
+                            !protectedBySanctuary && !normalControlsPaused && !homeMenu
+                        if (reminderWidgetVisible && reminderWidgetPageAllowed()) {
+                            LauncherReminderHomeWidget(
+                                allowed = { reminderWidgetPageAllowed() && reminderWidgetAllowed() },
+                                open = reminderWidgetOpen,
+                            )
                         }
                         val pageScroll = rememberScrollState()
                         val widgetTouch = remember { WidgetTouchOrigin() }
