@@ -414,11 +414,13 @@ private fun NovaAppUsage(
                     ScreenTimeSummary(usage, sessions.size, time, lastShift, appsToReview)
                 }.getOrNull()
             }
-            if (stillCurrent(issued)) space.publishIfCurrent {
-                if (request === issued && liveResumed) {
-                    report = snapshot
-                    reportRequest = issued
-                    failed = snapshot == null
+            withContext(Dispatchers.Main.immediate) {
+                if (stillCurrent(issued)) space.publishIfCurrent {
+                    if (request === issued && liveResumed) {
+                        report = snapshot
+                        reportRequest = issued
+                        failed = snapshot == null
+                    }
                 }
             }
         } finally { if (request === issued) loading = false }
@@ -530,10 +532,14 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
     var message by remember(space) { mutableStateOf<String?>(null) }
     LaunchedEffect(space) {
         val result = withContext(Dispatchers.IO) { runCatching { NovaUsageHistory.read(space) } }
-        if (canUse()) space.publishIfCurrent {
-            history = result.getOrNull()
-            if (result.isFailure) message = "Saved activity history is unavailable."
-            busy = false
+        // Compose test/application coroutine contexts need not resume on the Android main looper.
+        // The EvidenceAccess publication fence still requires Main and rechecks live authority.
+        withContext(Dispatchers.Main.immediate) {
+            if (canUse()) space.publishIfCurrent {
+                history = result.getOrNull()
+                if (result.isFailure) message = "Saved activity history is unavailable."
+                busy = false
+            }
         }
     }
     fun update(clear: Boolean) {
@@ -552,14 +558,16 @@ private fun SavedUsageTotals(space: SpaceContext, daily: Map<LocalDate, Long>, c
                     })
                 }
             } }
-            if (canUse()) space.publishIfCurrent {
-                result.onSuccess { history = it }
-                message = when {
-                    result.isFailure -> "Saved activity history could not be updated."
-                    clear -> "Saved totals deleted."
-                    else -> "Daily totals saved."
+            withContext(Dispatchers.Main.immediate) {
+                if (canUse()) space.publishIfCurrent {
+                    result.onSuccess { history = it }
+                    message = when {
+                        result.isFailure -> "Saved activity history could not be updated."
+                        clear -> "Saved totals deleted."
+                        else -> "Daily totals saved."
+                    }
+                    busy = false
                 }
-                busy = false
             }
         }
     }
