@@ -5,6 +5,8 @@ import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.os.CancellationSignal
+import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.CalendarContract.Instances
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,8 +69,8 @@ private fun SpaceContext.calendarPermitted() =
         checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
 private fun readAndroidCalendarRange(space: SpaceContext, dates: List<LocalDate>, zone: ZoneId,
-    signal: CancellationSignal): DeviceCalendarRange {
-    check(space.calendarPermitted())
+    signal: CancellationSignal, authorized: () -> Boolean): DeviceCalendarRange {
+    check(authorized() && space.calendarPermitted())
     require(NovaAndroidCalendarRangePolicy.validDates(dates))
     val timed = dates.associateWith { calendarDayWindow(it, zone) }
     // Android all-day boundaries are UTC midnight, including west/east of UTC.
@@ -78,15 +80,17 @@ private fun readAndroidCalendarRange(space: SpaceContext, dates: List<LocalDate>
         ContentUris.appendId(it, maxOf(timed.getValue(dates.last()).end, allDay.getValue(dates.last()).end))
     }.build()
     val projection = arrayOf(Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.TITLE)
+    signal.throwIfCanceled()
+    check(authorized() && space.calendarPermitted())
     val result = checkNotNull(space.contentResolver.query(uri, projection, "${Instances.VISIBLE} = ?", arrayOf("1"),
         "${Instances.BEGIN} ASC", signal)).use { rows ->
         androidCalendarRangeRows(rows, timed, allDay, zone) {
             signal.throwIfCanceled()
-            space.calendarPermitted()
+            authorized() && space.calendarPermitted()
         }
     }
     signal.throwIfCanceled()
-    check(space.calendarPermitted())
+    check(authorized() && space.calendarPermitted())
     return result
 }
 
@@ -153,112 +157,222 @@ internal object AndroidCalendarVisibility {
     }
 }
 
-/** Only the preference persists. Rows are retained for one live range/read lease and never written. */
+/** Internal provider seam for synthetic acceptance; production only uses actual Android permission and rows. */
+internal interface NovaCalendarReadSource {
+    fun androidGranted(space: SpaceContext): Boolean
+    fun read(space: SpaceContext, dates: List<LocalDate>, zone: ZoneId, signal: CancellationSignal,
+        authorized: () -> Boolean): DeviceCalendarRange
+}
+private object AndroidNovaCalendarReadSource : NovaCalendarReadSource {
+    override fun androidGranted(space: SpaceContext) =
+        space.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+    override fun read(space: SpaceContext, dates: List<LocalDate>, zone: ZoneId, signal: CancellationSignal,
+        authorized: () -> Boolean) = readAndroidCalendarRange(space, dates, zone, signal, authorized)
+}
+
+/** The persisted Show preference is not a grant. Every provider access uses volatile owner review. */
 @Composable
-internal fun NovaAndroidCalendarRange(space: SpaceContext, dates: List<LocalDate>, zone: ZoneId): AndroidCalendarPresentation {
+internal fun NovaAndroidCalendarRange(
+    space: SpaceContext, dates: List<LocalDate>, zone: ZoneId,
+    source: NovaCalendarReadSource = AndroidNovaCalendarReadSource,
+): AndroidCalendarPresentation {
     if (BuildConfig.NOVAOS_TEST_EDITION || space.spaceId != "primary")
         return AndroidCalendarPresentation(NovaAndroidCalendarRangePolicy.Availability.HIDDEN)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val scope = rememberCoroutineScope()
-    var requested by remember(space) { mutableStateOf<Boolean?>(null) }
-    var message by remember(space, dates, zone) { mutableStateOf<String?>(null) }
-    var saving by remember(space) { mutableStateOf(false) }
-    var hideFailed by remember(space) { mutableStateOf(false) }
-    var refresh by remember(space) { mutableStateOf(0) }
-    var allowed by remember(space) { mutableStateOf(space.calendarPermitted()) }
-    val permitted = allowed && resumed && space.calendarPermitted()
-    val shouldRead = requested == true && permitted && !saving && !hideFailed
-    val signal = remember(space, dates, zone, shouldRead, refresh) { CancellationSignal() }
+    val gate = remember(space, lifecycle, source) { NovaCalendarLocalConsent() }
+    val routeLive = remember(gate) { AtomicBoolean(true) }
+    val range = remember(dates, zone) { runCatching { NovaCalendarLocalConsent.Range(dates, zone) }.getOrNull() }
+    val liveRange by rememberUpdatedState(range)
+    fun foregroundOwner() = routeLive.get() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        space.spaceId == "primary" && space.current() && intelligencePrivateAllowed(space.baseContext.applicationContext)
+    fun androidGranted() = runCatching { source.androidGranted(space) }.getOrDefault(false)
+    var token by remember(gate) { mutableStateOf<NovaCalendarLocalConsent.Token?>(null) }
+    var requested by remember(gate) { mutableStateOf<Boolean?>(null) }
+    var reviewOpen by remember(gate) { mutableStateOf(false) }
+    var message by remember(gate) { mutableStateOf<String?>(null) }
+    var saving by remember(gate) { mutableStateOf(false) }
+    var pendingChoice by remember(gate) { mutableStateOf<Any?>(null) }
+    var hideFailed by remember(gate) { mutableStateOf(false) }
+    var refresh by remember(gate) { mutableStateOf(0) }
+    var permission by remember(gate) { mutableStateOf(androidGranted()) }
+    fun current(issued: NovaCalendarLocalConsent.Token?) =
+        gate.current(issued, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())
+    val permitted = permission && resumed && foregroundOwner() && androidGranted()
+    val shouldRead = requested == true && permitted && !saving && !hideFailed && token != null && current(token)
+    val signal = remember(gate, range, shouldRead, token, refresh) { CancellationSignal() }
     var report by remember(signal) { mutableStateOf<DeviceCalendarRange?>(null) }
-    fun setVisible(show: Boolean) {
-        if (saving || !space.current() || space.spaceId != "primary") return
-        if (show && !space.calendarPermitted()) return
-        // Immediately retire rows before writing the preference; failure cannot expose old rows.
+
+    fun retire() {
+        gate.revoke()
+        pendingChoice = null
+        token = null
         signal.cancel()
-        saving = true
         report = null
+        reviewOpen = requested == true
+    }
+
+    fun recordChoice(choice: NovaCalendarLocalConsent.Choice) {
+        if (saving || !foregroundOwner()) return
+        val capturedRange = range
+        val allow = choice != NovaCalendarLocalConsent.Choice.ASK && choice != NovaCalendarLocalConsent.Choice.DENY
+        if (allow && (capturedRange == null || !androidGranted())) return
+        // Restrictive choices retire immediately, before encrypted preference IO. The preference
+        // records desired on-screen visibility only, never a positive authorization.
+        retire()
+        val attempt = Any()
+        pendingChoice = attempt
+        saving = true
         message = null
+        val show = choice != NovaCalendarLocalConsent.Choice.DENY
         scope.launch {
             val persisted = withContext(Dispatchers.IO) { AndroidCalendarVisibility.write(space, show) }
-            if (space.current()) {
-                if (persisted) {
-                    requested = show
-                    hideFailed = false
-                    refresh++
-                } else {
-                    if (show) requested = false else hideFailed = true
-                    message = "Calendar visibility could not be saved. Try again."
+            val sameReview = pendingChoice === attempt && capturedRange == liveRange
+            val fresh = foregroundOwner()
+            val granted = androidGranted()
+            val issued = if (persisted && allow && sameReview && fresh && granted)
+                gate.decide(choice, capturedRange, SystemClock.elapsedRealtime(), true, fresh, granted) else null
+            // Preference IO may finish during a pause, but that must never mint/restore a grant.
+            // The short owner fence publishes state only, with no provider access inside.
+            var adopted = false
+            space.publishIfCurrent {
+                if (routeLive.get()) {
+                    val stillPending = pendingChoice === attempt
+                    pendingChoice = null
+                    saving = false
+                    if (persisted) {
+                        requested = show
+                        hideFailed = false
+                        reviewOpen = show
+                        refresh++
+                        if (issued != null && stillPending) {
+                            token = issued
+                            adopted = true
+                        } else if (allow) message = "Calendar scope, permission or review changed. Review again."
+                        else if (show) message = "Ask each time selected. No Calendar read is authorized."
+                    } else {
+                        if (show) requested = false else hideFailed = true
+                        message = "Calendar visibility could not be saved. Access remains blocked; try again."
+                    }
                 }
-                saving = false
+            }
+            if (!adopted) gate.revoke()
+        }
+    }
+    LaunchedEffect(gate) {
+        val saved = withContext(Dispatchers.IO) { AndroidCalendarVisibility.read(space) }
+        space.publishIfCurrent { requested = saved; reviewOpen = saved }
+    }
+    val retireOnPause by rememberUpdatedState(newValue = {
+        retire()
+        permission = false
+        message = null
+    })
+    val latestSignal by rememberUpdatedState(signal)
+    DisposableEffect(signal) { onDispose { signal.cancel() } }
+    DisposableEffect(gate) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP ||
+                event == Lifecycle.Event.ON_DESTROY) retireOnPause()
+            else if (event == Lifecycle.Event.ON_RESUME) permission = androidGranted()
+        }
+        lifecycle.addObserver(observer)
+        val retirement = space.onRetire { routeLive.set(false); gate.revoke(); latestSignal.cancel() }
+        onDispose {
+            routeLive.set(false)
+            gate.revoke()
+            retirement.close()
+            lifecycle.removeObserver(observer)
+        }
+    }
+    LaunchedEffect(gate, token, range, resumed) {
+        while (resumed && routeLive.get() && space.current()) {
+            val granted = androidGranted()
+            val live = foregroundOwner()
+            if (token != null && (!granted || !live || !current(token))) {
+                retire()
+                message = "Calendar review ended. Choose a new local review to continue."
+            }
+            permission = granted
+            delay(250)
+        }
+    }
+    val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        retire()
+        permission = androidGranted()
+        reviewOpen = true
+        message = if (granted && permission) "Android permission granted. Choose a NovaOS local review."
+            else "Calendar access was declined. Local events remain available."
+    }
+    LaunchedEffect(gate, range, signal, shouldRead) {
+        val issued = token ?: return@LaunchedEffect
+        val selected = range ?: return@LaunchedEffect
+        if (!shouldRead || signal.isCanceled) return@LaunchedEffect
+        val claim = gate.begin(issued, selected, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())
+            ?: return@LaunchedEffect
+        message = null
+        fun reading() = !signal.isCanceled && gate.reading(claim, liveRange, SystemClock.elapsedRealtime(),
+            foregroundOwner(), androidGranted())
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                check(reading())
+                source.read(space, selected.dates(), selected.zone(), signal, ::reading)
+            }
+        }
+        if (!reading() || !gate.finish(claim, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())) return@LaunchedEffect
+        space.publishIfCurrent {
+            if (routeLive.get() && !signal.isCanceled && token === issued && liveRange == selected) {
+                report = loaded.getOrNull()
+                if (report == null) message = "Android Calendar could not be read. Begin a new review if needed."
             }
         }
     }
-    LaunchedEffect(space) {
-        requested = withContext(Dispatchers.IO) { AndroidCalendarVisibility.read(space) }
-    }
-    val pauseRead by rememberUpdatedState(newValue = {
-        signal.cancel()
-        report = null
-        allowed = false
-    })
-    DisposableEffect(signal) { onDispose { signal.cancel() } }
-    DisposableEffect(lifecycle, space) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) pauseRead()
-            else if (event == Lifecycle.Event.ON_RESUME) refresh++
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(space, resumed) {
-        while (resumed && space.current()) {
-            allowed = space.calendarPermitted()
-            delay(500)
-        }
-        allowed = false
-    }
-    val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) message = "Calendar access was declined. Local events are still available."
-        else setVisible(true)
-    }
-    LaunchedEffect(space, dates, zone, signal, shouldRead) {
-        if (!shouldRead || signal.isCanceled) return@LaunchedEffect
-        message = null
-        val loaded = withContext(Dispatchers.IO) { runCatching { readAndroidCalendarRange(space, dates, zone, signal) } }
-        if (signal.isCanceled || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-            !space.current() || !space.calendarPermitted()) return@LaunchedEffect
-        report = loaded.getOrNull()
-        if (report == null) message = "Android Calendar could not be read."
-    }
-    val canPresent = space.spaceId == "primary" && resumed && space.current() &&
-        intelligencePrivateAllowed(space.baseContext.applicationContext)
-    val visibleReport = report?.takeIf { canPresent && shouldRead && !signal.isCanceled && space.calendarPermitted() }
+    val canPresent = resumed && foregroundOwner()
+    val visibleReport = report?.takeIf { canPresent && shouldRead && !signal.isCanceled && current(token) }
     if (canPresent) {
         Column {
             Text("Android Calendar")
             when {
                 requested == null -> Text("Loading calendar preference…")
                 saving -> Text("Saving calendar preference…")
-                hideFailed -> TextButton(onClick = { setVisible(false) }) { Text("Retry hiding Android Calendar") }
-                requested != true -> OutlinedButton(onClick = {
+                hideFailed -> TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.DENY) }) { Text("Retry denying Android Calendar") }
+                token != null && shouldRead -> {
+                    val choice = token?.choice()
+                    Text(when (choice) {
+                        NovaCalendarLocalConsent.Choice.ONCE -> "Allow once: current dates only"
+                        NovaCalendarLocalConsent.Choice.HOUR -> "Allow for 1 hour: this foreground Calendar view"
+                        else -> "Always in this authenticated Calendar view"
+                    })
+                    TextButton(onClick = { retire() }) { Text("End Calendar review") }
+                    TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.DENY) }) { Text("Deny and hide Android Calendar") }
+                    if (visibleReport == null && message == null) Text("Reading visible calendars…")
+                    if (visibleReport?.incomplete == true) Text("Android Calendar range limit reached; results are incomplete.")
+                    if (visibleReport?.days?.values?.any { it.truncated } == true)
+                        Text("Some dates have more than 32 visible Android events; results are incomplete.")
+                    if (choice != NovaCalendarLocalConsent.Choice.ONCE)
+                        TextButton(onClick = { refresh++ }) { Text("Refresh Android Calendar") }
+                }
+                requested == false && !reviewOpen -> OutlinedButton(onClick = {
+                    reviewOpen = true
                     message = null
-                    if (space.calendarPermitted()) setVisible(true)
-                    else grant.launch(Manifest.permission.READ_CALENDAR)
                 }) { Text("Show Android Calendar") }
                 else -> {
-                    TextButton(onClick = { setVisible(false) }) { Text("Hide Android Calendar") }
-                    if (!permitted) {
-                        Text("Calendar permission is required to show Android events.")
-                        TextButton(onClick = { grant.launch(Manifest.permission.READ_CALENDAR) }) { Text("Allow Calendar access") }
-                    } else {
-                        if (visibleReport == null && message == null) Text("Reading visible calendars…")
-                        if (visibleReport?.incomplete == true) Text("Android Calendar range limit reached; results are incomplete.")
-                        if (visibleReport?.days?.values?.any { it.truncated } == true)
-                            Text("Some dates have more than 32 visible Android events; results are incomplete.")
-                        if (visibleReport == null && message != null) TextButton(onClick = { message = null; refresh++ }) { Text("Try again") }
-                        if (visibleReport != null) TextButton(onClick = { refresh++ }) { Text("Refresh Android Calendar") }
+                    Text("Review read-only events from this Android profile's visible calendars. Nothing is stored or shared; Android permission is separate.")
+                    if (!permission) {
+                        Text("Android Calendar permission is required before any local read.")
+                        OutlinedButton(onClick = {
+                            if (foregroundOwner()) grant.launch(Manifest.permission.READ_CALENDAR)
+                        }) { Text("Allow Android Calendar access") }
                     }
+                    if (permission && range != null) {
+                        OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ONCE) }) { Text("Allow once — current dates") }
+                        OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.HOUR) }) { Text("Allow for 1 hour") }
+                        OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.VIEW) }) { Text("Always in this Calendar view") }
+                    }
+                    TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ASK) }) { Text("Ask every time") }
+                    TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.DENY) }) { Text("Deny and hide Android Calendar") }
+                    Text("Every grant ends on lock, pause, leaving this view, Android revoke or restart. A one-time read also ends when dates change or after 15 minutes. Always is not a persisted permission.")
                 }
             }
             message?.let { Text(it) }
