@@ -1,0 +1,41 @@
+{
+  "scope": "PARTIAL_V21_DIAGNOSTIC_ONLY_NOT_CERTIFICATION",
+  "run": 50899804396,
+  "job": 157117081695,
+  "artifact": 17481381537,
+  "artifact_sha256": "36a90d43ced81de728402315307544d2060bc0b20a6243f93dae6615369a2be1",
+  "source": "5e9892c0d5831af2a39bc5b1fa7ae2788a73ee3b",
+  "wrapper": "2ecc73d33919dcb8636b1415a28e5f3bef60a258",
+  "conclusion": "failure",
+  "passed": [
+    "exact producer reuse",
+    "API 37.1 toolchain",
+    "assembleRehearsalEdition",
+    "packaged admitted asset and native digest check",
+    "unsigned package verification",
+    "restricted effective manifest checks",
+    "cleanup"
+  ],
+  "failed": [
+    "manifest preflight exact-java-version",
+    "restricted lint PermissionImpliesUnsupportedChromeOsHardware"
+  ],
+  "not_run": [
+    "Android focused tests",
+    "JVM focused tests",
+    "normal eight-shard certification"
+  ],
+  "members": {
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "provenance.txt": "3e9c7b089a609f8f46efe943a4c33d5679ffef56d71209103c1f6009c55b5dc5",
+    "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+    "rehearsal-package.json": "7ef1f82f62b3883d8e8e9d276212f76d1b3be1662fa4801be057861aec32dbba",
+    "rehearsal-unsigned.txt": "6c159094f8d923da9ce2558eb702ada3e07fcdaa8c6f4d622d35a718eff1e0a5",
+    "rehearsal-effective-manifest.xml": "9a1d7d9df0c0c66a5b27d93b69907e1d0ccf605c8a2797fd785b12cb9e8323aa",
+    "rehearsal-manifest-check.txt": "9af7c0b1849fa35d9a3fcf7730a73f73fbc2ed4e5b0886f35789da8a9b7cd8da",
+    "rehearsal-lint-check.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "prior_focused_evidence": "0a417ee32d870b8949dbf86922e647d8f90a2a47",
+  "note": "Empty lint check file is not a pass. Original APK was disposed; package SHA does not prove availability. Source successor needs exact qualification."
+}

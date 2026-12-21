@@ -1,0 +1,156 @@
+{
+  "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "apk_sha256": "9c6bb9bffa988b45f7c8ad3568cd6725790c07163530ad5bb6371b6140d77f51",
+  "assets": {
+    "licenses/CLIP-tokenizer-MIT.txt": {
+      "bytes": 1064,
+      "sha256": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db"
+    },
+    "licenses/CoFiPruning-MIT-observed.txt": {
+      "bytes": 1094,
+      "sha256": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc"
+    },
+    "licenses/Eigen-COPYING.APACHE.txt": {
+      "bytes": 11362,
+      "sha256": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7"
+    },
+    "licenses/Eigen-COPYING.BSD.txt": {
+      "bytes": 1517,
+      "sha256": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb"
+    },
+    "licenses/Eigen-COPYING.MINPACK.txt": {
+      "bytes": 2193,
+      "sha256": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0"
+    },
+    "licenses/Eigen-COPYING.MPL2.txt": {
+      "bytes": 16727,
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
+    },
+    "licenses/Eigen-COPYING.README.txt": {
+      "bytes": 264,
+      "sha256": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644"
+    },
+    "licenses/Eigen-Source-Availability.txt": {
+      "bytes": 5204,
+      "sha256": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a"
+    },
+    "licenses/KleidiAI-ARM64-attribution.txt": {
+      "bytes": 1127,
+      "sha256": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194"
+    },
+    "licenses/KleidiAI-v1.4.0-Apache-2.0.txt": {
+      "bytes": 10280,
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+    },
+    "licenses/Marqo-Apache-2.0.txt": {
+      "bytes": 11357,
+      "sha256": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2"
+    },
+    "licenses/Model-Provenance.txt": {
+      "bytes": 9975,
+      "sha256": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59"
+    },
+    "licenses/Model-export-tool-attribution.txt": {
+      "bytes": 4018,
+      "sha256": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675"
+    },
+    "licenses/NDK-r28-LLVM-prebuilt-NOTICE.txt": {
+      "bytes": 130424,
+      "sha256": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1"
+    },
+    "licenses/NDK-r28-NOTICE.toolchain.txt": {
+      "bytes": 800392,
+      "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a"
+    },
+    "licenses/NDK-r28-root-NOTICE.txt": {
+      "bytes": 517191,
+      "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32"
+    },
+    "licenses/NDK-r28-sysroot-NOTICE.txt": {
+      "bytes": 495674,
+      "sha256": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5"
+    },
+    "licenses/ONNXRuntime-LICENSE.txt": {
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+    },
+    "licenses/ONNXRuntime-ThirdPartyNotices.txt": {
+      "bytes": 326866,
+      "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
+    },
+    "licenses/OpenCLIP-MIT-observed.txt": {
+      "bytes": 1229,
+      "sha256": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55"
+    },
+    "licenses/Owned-ORT-vcpkg-target-copyrights.txt": {
+      "bytes": 56163,
+      "sha256": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de"
+    },
+    "licenses/TinyCLIP-MIT.txt": {
+      "bytes": 1769,
+      "sha256": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6"
+    },
+    "licenses/cxxopts-LICENSE.txt": {
+      "bytes": 1055,
+      "sha256": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c"
+    },
+    "licenses/fp16-LICENSE.txt": {
+      "bytes": 1157,
+      "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf"
+    },
+    "licenses/fxdiv-LICENSE.txt": {
+      "bytes": 1117,
+      "sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3"
+    },
+    "licenses/ms-gsl-LICENSE.txt": {
+      "bytes": 1157,
+      "sha256": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555"
+    },
+    "licenses/optional-lite-LICENSE.txt": {
+      "bytes": 1338,
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    "licenses/psimd-LICENSE.txt": {
+      "bytes": 1162,
+      "sha256": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2"
+    },
+    "licenses/pthreadpool-observed-later-LICENSE.txt": {
+      "bytes": 1378,
+      "sha256": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a"
+    },
+    "licenses/utf8-range-LICENSE.txt": {
+      "bytes": 1091,
+      "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
+    },
+    "semantic-uint8.onnx": {
+      "bytes": 24775439,
+      "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9"
+    },
+    "sensitive.onnx": {
+      "bytes": 6637319,
+      "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507"
+    },
+    "tokenizer.json": {
+      "bytes": 3642073,
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"
+    }
+  },
+  "native": {
+    "arm64-v8a/libonnxruntime.so": {
+      "bytes": 18226400,
+      "sha256": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab"
+    },
+    "arm64-v8a/libonnxruntime4j_jni.so": {
+      "bytes": 100632,
+      "sha256": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2"
+    },
+    "x86_64/libonnxruntime.so": {
+      "bytes": 21892080,
+      "sha256": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501"
+    },
+    "x86_64/libonnxruntime4j_jni.so": {
+      "bytes": 90712,
+      "sha256": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+    }
+  }
+}
