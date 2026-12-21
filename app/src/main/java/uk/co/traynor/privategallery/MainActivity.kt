@@ -459,9 +459,12 @@ class MainActivity : FragmentActivity() {
         externalTicket=ticket
         if(!externalCurrent(ticket))externalTicket=null
     }
-    /** A launch is not a return. Capture the actual authentication lifetime, not only vault kind. */
+    private enum class ExternalReturnContract { EDITOR, PICKER, EXPORT, DELETE }
+    private fun externalReturnOutstanding()=externalEditorOwner!=null||externalPickerOwner!=null||externalExportOwner!=null||externalDeleteOwner!=null
+    /** A launch is not a return. Capture the actual authentication lifetime, not only vault kind.
+     * A previous contract owns its slot until its callback; explicit reopening never frees it. */
     private fun beginExternalReturn(ticket:ExternalTicket) {
-        check(externalCurrent(ticket))
+        check(externalCurrent(ticket)&&!externalReturnOutstanding())
         val hidden=ticket.hidden
         ticket.returnAuthority=if(hidden!=null){
             val authentication=hidden.authentication()
@@ -474,6 +477,20 @@ class MainActivity : FragmentActivity() {
             current
         }
         ticket.returnReceived=false;ticket.resumePending=true;ticket.presentationRequested=false
+    }
+    private fun launchExternalReturn(ticket:ExternalTicket,contract:ExternalReturnContract,launch:()->Unit,onFailure:()->Unit) {
+        if(!externalCurrent(ticket))return
+        if(externalReturnOutstanding()){ticket.status="An earlier external request is still outstanding. Return from it before starting another.";return}
+        var assigned=false
+        fun setOwner(owner:ExternalTicket?) {when(contract){
+            ExternalReturnContract.EDITOR->externalEditorOwner=owner
+            ExternalReturnContract.PICKER->externalPickerOwner=owner
+            ExternalReturnContract.EXPORT->externalExportOwner=owner
+            ExternalReturnContract.DELETE->externalDeleteOwner=owner
+        }}
+        runCatching {
+            persistExternalReceipt(ticket);beginExternalReturn(ticket);setOwner(ticket);assigned=true;launch()
+        }.onFailure {if(assigned)setOwner(null);failExternalReturn(ticket);onFailure()}
     }
     private fun cancelExternalReturn(ticket:ExternalTicket) {
         ticket.returnAuthority=null;ticket.returnReceived=false;ticket.resumePending=false
@@ -541,10 +558,9 @@ class MainActivity : FragmentActivity() {
         if(selected==null){ticket.editors=editors;ticket.status="That editor is no longer available. Choose an available editor.";return}
         ticket.editors=emptyList()
         val target=uk.co.traynor.privategallery.core.media.ExternalEditorIntents.editorFor(uri,selected.component)
-        runCatching {
-            persistExternalReceipt(ticket);beginExternalReturn(ticket);externalEditorOwner=ticket
-            externalEditorLauncher.launch(target)
-        }.onFailure {failExternalReturn(ticket);externalEditorOwner=null;ticket.fallback=true;ticket.status="The selected editor could not open this private copy. Export a copy to Gallery instead."}
+        launchExternalReturn(ticket,ExternalReturnContract.EDITOR,{externalEditorLauncher.launch(target)}) {
+            ticket.fallback=true;ticket.status="The selected editor could not open this private copy. Export a copy to Gallery instead."
+        }
     }
     private fun launchSamsungEditor(ticket:ExternalTicket) {
         if(!externalCurrent(ticket))return
@@ -581,8 +597,9 @@ class MainActivity : FragmentActivity() {
         val uri=ticket.exportDestination ?: return
         val target=uk.co.traynor.privategallery.core.media.ExternalEditorIntents.samsungGallery(uri)
         if(target.resolveActivity(packageManager)==null){ticket.status="Open Samsung Gallery, edit the exported copy, then import it here.";return}
-        runCatching {persistExternalReceipt(ticket);beginExternalReturn(ticket);externalEditorOwner=ticket;externalEditorLauncher.launch(target)}
-            .onFailure {failExternalReturn(ticket);externalEditorOwner=null;ticket.status="Open Samsung Gallery, edit the exported copy, then import it here."}
+        launchExternalReturn(ticket,ExternalReturnContract.EDITOR,{externalEditorLauncher.launch(target)}) {
+            ticket.status="Open Samsung Gallery, edit the exported copy, then import it here."
+        }
     }
     private fun exportExternalGallery(ticket:ExternalTicket) {
         if(ticket.working||!externalCurrent(ticket))return
@@ -659,10 +676,9 @@ class MainActivity : FragmentActivity() {
         if(!externalCurrent(ticket))return
         val uris=knownExternalUris(ticket)
         val media=uris.filter {it.authority==android.provider.MediaStore.AUTHORITY}
-        if(media.isNotEmpty())runCatching {
-            persistExternalReceipt(ticket);beginExternalReturn(ticket);externalDeleteOwner=ticket
+        if(media.isNotEmpty())launchExternalReturn(ticket,ExternalReturnContract.DELETE,{
             externalDeleteLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(android.provider.MediaStore.createDeleteRequest(contentResolver,media).intentSender).build())
-        }.onFailure {failExternalReturn(ticket);externalDeleteOwner=null;ticket.status="Android could not request deletion. Remove public copies manually in Samsung Gallery."}
+        }) {ticket.status="Android could not request deletion. Remove public copies manually in Samsung Gallery."}
         if(uris.any {it !in media})ticket.status="Some selected copies are document-provider URIs. Delete those manually in their chosen location. Samsung caches/cloud copies are not covered."
         if(uris.isEmpty())ticket.status="No public URI is known. Check Samsung Gallery for copies it created; caches/cloud copies cannot be inspected here."
     }
@@ -682,8 +698,8 @@ class MainActivity : FragmentActivity() {
         }
         if(!ticket.presentationRequested||!externalCurrent(ticket))return
         uk.co.traynor.privategallery.ui.ExternalEditingDialog(if(ticket.hidden==null)"Primary Space" else "Hidden Space",ticket.file!=null,ticket.result,ticket.saved,ticket.status,ticket.exportDestination!=null,
-            prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);beginExternalReturn(ticket);externalExportOwner=ticket;externalExportPicker.launch("edited-copy.png")}.onFailure {failExternalReturn(ticket);externalExportOwner=null;ticket.status="Could not open export picker. Unlock this vault and retry."}},writeExport={writeExternalExport(ticket)},
-            pick={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);beginExternalReturn(ticket);externalPickerOwner=ticket;externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {failExternalReturn(ticket);externalPickerOwner=null;ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
+            prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={launchExternalReturn(ticket,ExternalReturnContract.EXPORT,{externalExportPicker.launch("edited-copy.png")}){ticket.status="Could not open export picker. Unlock this vault and retry."}},writeExport={writeExternalExport(ticket)},
+            pick={launchExternalReturn(ticket,ExternalReturnContract.PICKER,{externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
     }
 
     private var vaultCamera by mutableStateOf<uk.co.traynor.privategallery.core.camera.VaultCameraController?>(null)

@@ -135,7 +135,14 @@ class ExternalEditingLifecycle176Test {
     returned(a,t)
     assertFalse("A new Primary authentication must not inherit an old editor prompt",resume(a,t));assertFalse(requested(t))
     a.openExternalEdit("synthetic-return-origin");assertTrue(requested(checkNotNull(ticket(a))))
-    val again=checkNotNull(ticket(a));pending(a,again);setRoute(a,Route.BROWSER);returned(a,again)
+    val again=checkNotNull(ticket(a));pending(a,again);MainActivity::class.java.getDeclaredField("externalEditorOwner").apply{isAccessible=true}.set(a,again)
+    a.openExternalEdit("synthetic-return-origin");assertSame(again,ticket(a))
+    assertTrue("An explicit reopen cannot consume the pending contract slot",runCatching{pending(a,again)}.isFailure)
+    invoke(a,"cancelExternalReturn",again);setRoute(a,Route.BROWSER)
+    result(a,0,android.net.Uri.parse("content://external-editor.test/delayed.png"))
+    assertFalse("Delayed callback must not reopen the old prompt",resume(a,again))
+    setRoute(a,Route.VAULT);a.openExternalEdit("synthetic-return-origin")
+    pending(a,again);setRoute(a,Route.BROWSER);returned(a,again)
     assertFalse(resume(a,again));setRoute(a,Route.VAULT);assertFalse(resume(a,again));assertFalse(requested(again))
    }finally{invoke(a,"clearExternalEdit");s.key?.fill(0);s.key=null;s.session.lock()}
   }}
