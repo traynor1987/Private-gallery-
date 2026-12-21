@@ -25,6 +25,7 @@ internal fun CompanionReminderReview(
     automaticAllowed: () -> Boolean = { false },
     prepareAutomatic: (suspend () -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     openAutomatic: (suspend (String) -> Boolean)? = null,
+    recheckAutomatic: (suspend () -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
@@ -32,6 +33,7 @@ internal fun CompanionReminderReview(
     val currentAutoAllowed by rememberUpdatedState(automaticAllowed)
     val currentAutoPrepare by rememberUpdatedState(prepareAutomatic)
     val currentAutoOpen by rememberUpdatedState(openAutomatic)
+    val currentAutoRecheck by rememberUpdatedState(recheckAutomatic)
     val currentAutoOffer by rememberUpdatedState(automaticOffer)
     val scope = rememberCoroutineScope()
     var suggestion by remember { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
@@ -41,6 +43,13 @@ internal fun CompanionReminderReview(
     var revision by remember { mutableLongStateOf(0L) }
     var automaticOrigin by remember { mutableStateOf(false) }
     fun liveAllowed(): Boolean = currentAllowed() && (!automaticOrigin || (currentAutoOffer && currentAutoAllowed()))
+    suspend fun sourceStillAllowed(): Boolean {
+        if (!automaticOrigin || !liveAllowed()) return false
+        val check = currentAutoRecheck ?: return false
+        val allowed = try { check() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { false }
+        return allowed && liveAllowed()
+    }
     fun retire() {
         revision++
         request?.cancel()
@@ -52,7 +61,7 @@ internal fun CompanionReminderReview(
     }
     fun startReview(automatic: Boolean) {
         if (!currentAllowed() || busy || suggestion != null ||
-            (automatic && (!currentAutoOffer || !currentAutoAllowed() || currentAutoPrepare == null))) return
+            (automatic && (!currentAutoOffer || !currentAutoAllowed() || currentAutoPrepare == null || currentAutoRecheck == null))) return
         automaticOrigin = automatic
         busy = true
         status = null
@@ -60,6 +69,8 @@ internal fun CompanionReminderReview(
         request = scope.launch {
             try {
                 val result = if (automatic) currentAutoPrepare?.invoke() else currentPrepare()
+                if (started != revision || !liveAllowed()) return@launch
+                if (automatic && result != null && !sourceStillAllowed()) return@launch
                 if (started == revision && liveAllowed()) {
                     suggestion = result
                     status = if (result == null && !automatic) "No clear reminder suggestion from this message." else null
@@ -76,6 +87,19 @@ internal fun CompanionReminderReview(
                 break
             }
             delay(250)
+        }
+    }
+    // The visible suggestion is derived from a live per-source grant, not just the global
+    // toggle. The host suspends for read-only archive metadata and current consent on IO.
+    LaunchedEffect(suggestion, automaticOrigin) {
+        val shown = suggestion ?: return@LaunchedEffect
+        if (!automaticOrigin) return@LaunchedEffect
+        while (suggestion === shown && automaticOrigin) {
+            if (!sourceStillAllowed()) {
+                if (suggestion === shown && automaticOrigin) retire()
+                break
+            }
+            delay(750)
         }
     }
     val allowedNow = canReview()

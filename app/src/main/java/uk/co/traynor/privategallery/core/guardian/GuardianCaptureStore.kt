@@ -948,6 +948,22 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (metadata.section == GuardianInboxSection.COOLING || metadata.assessment == null) null else row.getString("text")
     }
 
+    /** Read-only current per-source eligibility for an already displayed automatic offer.
+     * No new message body is returned or analysed, and no capture or state mutation is performed. */
+    fun automaticCompanionReminderSourceCurrent(
+        id: String, threadStableId: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): Boolean = synchronized(lock) {
+        if (!allowed()) return@synchronized false
+        val stored = retainedRows(days, now.wall).firstOrNull {
+            it.getString("id") == id && !it.optBoolean("deleted")
+        } ?: return@synchronized false
+        val row = inboxRow(stored, now, days)
+        if (stored.has("hold") || !row.companionReminderEligible() || !row.whatsUpRead) return@synchronized false
+        val concealed = whatsUpConcealedConversations()
+        if (threadStableId in concealed || concealed.values.any { id in it }) return@synchronized false
+        allowed() && GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts()) && allowed()
+    }
+
     /** Fresh metadata and exact owner-visible body must agree in a single archive read.
      * Never reclassifies, reveals, writes, or forwards a message for the companion. */
     fun companionReminderSuggestion(

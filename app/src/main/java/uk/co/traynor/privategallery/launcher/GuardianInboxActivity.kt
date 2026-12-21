@@ -1480,6 +1480,12 @@ class GuardianInboxActivity : ComponentActivity() {
                                                 GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)
                                         } }
                                     },
+                                    recheckAutomaticReminder = { row, source, stillVisible ->
+                                        thread?.let { currentAutomaticCompanionSource(row, it.stableId) {
+                                            stillVisible() && canReviewCompanionWhatsUp(it, row, source) &&
+                                                GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)
+                                        } } == true
+                                    },
                                     openAutomaticReminder = { row, source, excerpt, stillVisible ->
                                         thread?.let { openCompanionSuggestion(row, source, excerpt, it.stableId, automatic = true) {
                                             stillVisible() && canReviewCompanionWhatsUp(it, row, source) &&
@@ -1637,6 +1643,22 @@ class GuardianInboxActivity : ComponentActivity() {
             }.getOrNull()
         }
         return result.takeIf { allowed() }
+    }
+
+    private suspend fun currentAutomaticCompanionSource(
+        row: GuardianInboxRow, threadStableId: String, allowed: () -> Boolean,
+    ): Boolean {
+        if (!allowed()) return false
+        val current = withContext(Dispatchers.IO) {
+            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+            runCatching {
+                GuardianCaptureStore(applicationContext).automaticCompanionReminderSourceCurrent(
+                    row.id, threadStableId, GuardianCapture.retention(applicationContext),
+                    guardianInboxClock(applicationContext), allowed = { job?.isActive == true && allowed() },
+                )
+            }.getOrDefault(false)
+        }
+        return current && allowed()
     }
 
     private suspend fun openCompanionSuggestion(
