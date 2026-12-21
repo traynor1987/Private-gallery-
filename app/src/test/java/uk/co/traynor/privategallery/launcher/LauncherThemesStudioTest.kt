@@ -116,4 +116,46 @@ class LauncherThemesStudioTest {
         }
         assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
     }
+
+    @Test fun legacyPortableLayoutAndBackupOmitOnlyIndependentSnowOptIn() {
+        val selected = LauncherAppearance(wallpaper = LauncherWallpaper.DEVICE,
+            snowfall = LauncherSnowfall.HEAVY, snowOnOwnerWallpaper = true)
+        val original = NovaLauncherState(configured = true, appearance = selected,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App("example.notes/.Main")))))
+        val legacyProjection = original.copy(appearance = selected.copy(snowOnOwnerWallpaper = false))
+        val portable = LauncherLayoutCodec.encode(original, portable = true)
+        assertEquals(LauncherLayoutCodec.encode(legacyProjection, portable = true), portable)
+        val appearance = JSONObject(portable).getJSONObject("appearance")
+        // Exact Build 106 optional appearance key inventory, in addition to required keys.
+        val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
+        val legacyAllowed = required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has)
+        assertEquals(legacyAllowed, appearance.keys().asSequence().toSet())
+        assertFalse(appearance.has("snowOnOwnerWallpaper"))
+        assertEquals("HEAVY", appearance.getString("snowfall"))
+        val restored = LauncherLayoutCodec.decode(portable, portable = true)
+        assertEquals(legacyProjection.appearance, restored.appearance)
+        assertEquals(original.cover, restored.cover)
+        assertEquals(original.inner, restored.inner)
+        assertEquals(LauncherSnowfall.OFF, restored.appearance.effectiveSnowfall())
+        assertEquals(selected, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(original, false), false).appearance)
+        assertEquals(selected, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(selected)))
+
+        val archive = uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(original)
+        val legacyArchive = uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacyProjection)
+        assertEquals(legacyArchive.decodeToString(), archive.decodeToString())
+        assertEquals(portable, JSONObject(archive.decodeToString()).getJSONObject("layout").toString())
+        assertFalse(JSONObject(archive.decodeToString()).getJSONObject("layout").getJSONObject("appearance").has("snowOnOwnerWallpaper"))
+
+        val seasonal = original.copy(appearance = selected.copy(christmasPalette = LauncherChristmasPalette.WINTER_WHITE))
+        val seasonalLegacy = seasonal.copy(appearance = seasonal.appearance.copy(snowOnOwnerWallpaper = false))
+        val seasonalPortable = LauncherLayoutCodec.encode(seasonal, portable = true)
+        assertEquals(LauncherLayoutCodec.encode(seasonalLegacy, portable = true), seasonalPortable)
+        val seasonalRestored = LauncherLayoutCodec.decode(seasonalPortable, portable = true)
+        assertEquals(LauncherChristmasPalette.WINTER_WHITE, seasonalRestored.appearance.christmasPalette)
+        assertEquals(LauncherSnowfall.HEAVY, seasonalRestored.appearance.effectiveSnowfall())
+        assertEquals(seasonal.appearance, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(seasonal, false), false).appearance)
+        assertEquals(seasonal.appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(seasonal.appearance)))
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonalLegacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonal).decodeToString())
+    }
 }

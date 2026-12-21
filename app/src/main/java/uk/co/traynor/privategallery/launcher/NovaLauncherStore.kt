@@ -122,7 +122,7 @@ internal object LauncherLayoutCodec {
             .put("separateDisplays", state.separateDisplays)
             .put("cover", layout(state.cover))
             .put("inner", layout(state.inner))
-            .put("appearance", appearanceJson(appearance))
+            .put("appearance", appearanceJson(appearance, includeIndependentSnowfall = !portable))
             .put("drawer", JSONObject()
                 .put("orientation", drawer.orientation.name)
                 .put("search", drawer.search.name)
@@ -261,7 +261,9 @@ internal object LauncherLayoutCodec {
         return if (!portable && !root.has("dockOptions")) state.withoutRedundantSmartFolderPages() else state
     }
 
-    internal fun appearanceJson(appearance: LauncherAppearance): JSONObject = JSONObject()
+    // Portable layout/archive schema 1 still advertises the Build 106 reader. The
+    // new local-only opt-in must not introduce an unknown field in that payload.
+    internal fun appearanceJson(appearance: LauncherAppearance, includeIndependentSnowfall: Boolean = true): JSONObject = JSONObject()
         .put("wallpaper", appearance.wallpaper.name)
         .put("theme", appearance.theme.name)
         .put("accent", appearance.accent.name)
@@ -274,7 +276,7 @@ internal object LauncherLayoutCodec {
         .apply {
             if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
             if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
-            if (appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
+            if (includeIndependentSnowfall && appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)

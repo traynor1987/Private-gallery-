@@ -162,6 +162,9 @@ internal fun LauncherThemesStudio(
         if (draft.christmasPalette == LauncherChristmasPalette.OFF) {
             Text("Snowfall overlays your selected wallpaper without replacing it.",
                 style = MaterialTheme.typography.bodySmall)
+            if (draft.snowOnOwnerWallpaper) Text(
+                "This independent snowfall choice is saved locally and in theme presets. Compatible layout and backup exports do not carry the opt-in; select snowfall again after restoring.",
+                style = MaterialTheme.typography.bodySmall)
         }
         LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
         if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
