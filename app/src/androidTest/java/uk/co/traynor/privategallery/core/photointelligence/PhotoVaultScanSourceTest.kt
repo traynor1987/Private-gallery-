@@ -76,6 +76,15 @@ class PhotoVaultScanSourceTest {
         PhotoVaultReviewSession.open(context,authority,{false},{true},"a photo of a blue square").use{review->
             assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,review.scan(source,row))
             assertEquals(row.item,review.results().single().item())
+            // Scored rows can be displayed progressively, but preview authority
+            // is deliberately unavailable until terminal inference retirement.
+            val premature=runCatching{review.protectedPreview(source,row)}.onSuccess{
+                it.eraseColor(Color.BLACK);it.recycle()
+            }.exceptionOrNull()
+            assertTrue("Preview must remain unavailable during scanning",premature is IllegalStateException)
+            assertEquals("Photo review unavailable",premature?.message)
+            review.finishScan()
+            assertTrue(runCatching{review.scan(source,row)}.isFailure)
             val preview=review.protectedPreview(source,row)
             try{assertEquals(96,preview.width);assertEquals(Color.BLUE,preview.getPixel(30,30))}
             finally{preview.eraseColor(Color.BLACK);preview.recycle()}
