@@ -1,0 +1,116 @@
+// Read-only manifest input witness. No Android task action is invoked or changed.
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.nio.file.Files
+import java.util.zip.ZipFile
+import org.gradle.api.attributes.Attribute
+
+def require = { boolean ok, String why -> if (!ok) throw new GradleException(why) }
+def shaBytes = { byte[] bytes -> MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+def shaFile = { File file ->
+    require(file.isFile() && !Files.isSymbolicLink(file.toPath()), 'Expected non-symlink file')
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int count
+        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+    }
+    digest.digest().encodeHex().toString()
+}
+def copyManifest = { File source, File dest ->
+    require(source.isFile() && !Files.isSymbolicLink(source.toPath()) && source.length() in 1L..1000000L,
+        'Invalid manifest input')
+    Files.copy(source.toPath(), dest.toPath())
+    require(shaFile(source) == shaFile(dest), 'Manifest input changed')
+    [file: dest.name, sha256: shaFile(dest), bytes: dest.length()]
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def root = gradle.rootProject
+    def exact = '45bfd6d3bd332e8a409dfa043df01da1d93296b7'
+    def keys = ['PRIVATE_GALLERY_STORE_FILE','PRIVATE_GALLERY_STORE_PASSWORD',
+                'PRIVATE_GALLERY_KEY_ALIAS','PRIVATE_GALLERY_KEY_PASSWORD']
+    require(System.getenv('NOVAOS_MANIFEST_EVIDENCE_APPROVED') == exact, 'Exact product evidence activation absent')
+    require(keys.every { !app.hasProperty(it) && System.getenv(it) == null &&
+        System.getenv("ORG_GRADLE_PROJECT_${it}") == null }, 'Signing material must be absent')
+    require(['novaPhotoModelDiagnostic', 'novaPhotoModelDiagnosticAssets', 'novaosTestEditionJourney',
+             'novaosJourneyVariant', 'novaos106OwnerInterfaceReview', 'novaGuardianProbe',
+             'novaosBuild102Preview', 'PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS',
+             'novaosUnsignedProductionCandidate'].every { !app.hasProperty(it) }, 'Variant override forbidden')
+    require(app.hasProperty('novaPhotoModelApprovedAssets') && app.hasProperty('novaPhotoOwnedRuntimeAar'),
+        'Approved model and runtime paths required')
+    def head = root.providers.exec { commandLine('git','rev-parse','HEAD'); workingDir(root.projectDir) }
+        .standardOutput.asText.get().trim()
+    require(head == exact, 'Evidence source differs from exact frozen V23')
+    def output = new File(System.getenv('NOVAOS_MANIFEST_EVIDENCE_DIR') ?: '')
+    def scratch = new File(System.getenv('RUNNER_TEMP') ?: '')
+    require(output.isDirectory() && scratch.isDirectory() && !Files.isSymbolicLink(output.toPath()) &&
+        output.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile != scratch.canonicalFile && output.list().length == 0, 'Protected empty evidence directory required')
+    def taskPath = ':app:captureFrozenManifestEvidence'
+    app.tasks.register('captureFrozenManifestEvidence') {
+        dependsOn(app.tasks.named('verifyReleasePhotoModelAdmission'))
+        outputs.upToDateWhen { false }
+        doLast {
+            // Configuration/input access ONLY. Do not add any dependency on this task or call its action.
+            def configured = app.tasks.named('processReleaseMainManifest').get()
+            require(configured.class.name.startsWith('com.android.build.gradle.tasks.ProcessApplicationManifest'),
+                'Unexpected AGP configured manifest task type')
+            def primary = configured.mainManifest.get().canonicalFile
+            def overlays = configured.manifestOverlayFilePaths.get().findAll { it.isFile() }.collect { it.canonicalFile }
+            require(primary == app.file('src/main/AndroidManifest.xml').canonicalFile &&
+                    overlays == [app.file('src/release/AndroidManifest.xml').canonicalFile],
+                    'Unexpected main or ordered release overlay')
+            require(configured.applicationId.get() == 'uk.co.traynor.privategallery' &&
+                configured.packageOverride.get() == 'uk.co.traynor.privategallery' &&
+                configured.namespace.get() == 'uk.co.traynor.privategallery' &&
+                configured.versionCode.get() == 107 && configured.versionName.get() == '2.6.0' &&
+                configured.minSdkVersion.get() == '37' && configured.targetSdkVersion.get() == '37' &&
+                configured.compileSdk.get() == 37 && !configured.testOnly.get() && !configured.profileable.get(),
+                'Configured release identity mismatch')
+            def featureFlags = configured.optionalFeatures.get().collect { it.name() }.sort()
+            require(featureFlags.every { !it.contains('DEBUG') && !it.contains('TEST_ONLY') && !it.contains('PROFILING') },
+                'Unexpected debug/test/profiling merge feature')
+            require(!configured.featureName.isPresent() && !configured.addLocaleConfigAttribute.get() &&
+                (configured.getFeatureManifests()?.files ?: []).empty &&
+                (configured.navigationJsons?.files ?: []).findAll { it.isFile() }.empty,
+                'Feature, locale, navigation input requires additional review')
+            def placeholders = configured.manifestPlaceholders.get()
+            require(placeholders.every { k,v -> k in ['applicationId','packageName'] &&
+                v == 'uk.co.traynor.privategallery' }, 'Unreviewed manifest placeholder')
+
+            def extraction = app.tasks.named('extractDeepLinksRelease').get()
+            require(extraction.class.name.startsWith('com.android.build.gradle.tasks.ExtractDeepLinksTask'), 'Unexpected Release deep-link producer')
+            def navFolders = extraction.navFilesFolders
+            if (navFolders instanceof org.gradle.api.provider.Provider) navFolders = navFolders.get()
+            require(navFolders instanceof Collection, 'Unknown deep-link source collection type')
+            navFolders.each { entry ->
+                File dir = entry instanceof File ? entry : entry.asFile
+                require(dir.name == 'navigation' && !Files.isSymbolicLink(dir.toPath()) &&
+                    (!dir.exists() || (dir.isDirectory() && dir.listFiles() != null && dir.listFiles().length == 0)),
+                    'Release navigation source is nonempty or unreviewable')
+            }
+            println('RELEASE_NAVIGATION_SOURCES_EMPTY ' + JsonOutput.toJson([folders:navFolders.size()]))
+            // Reuse the exact independently validated successful 92-manifest capture, not a new resolution.
+            def retainedPath = System.getenv('NOVAOS_RETAINED_MANIFEST_RECEIPT')
+            require(retainedPath != null, 'Exact retained manifest receipt absent')
+            File retained = new File(retainedPath)
+            require(retained.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+                shaFile(retained) == '370736982f1741536196f37fd9945e1d3c1ad7eb7c377383db34a198dd9104d7', 'Retained manifest receipt digest mismatch')
+            def previous = new groovy.json.JsonSlurper().parse(retained)
+            require(previous.product_commit == exact && previous.gradle == gradle.gradleVersion &&
+                previous.ordered_dependency_manifests.size() == 92 &&
+                previous.source.sha256 == shaFile(primary) &&
+                previous.overlays.collect { it.sha256 } == overlays.collect { shaFile(it) }, 'Retained exact source witness differs')
+            Files.copy(retained.toPath(), new File(output,'manifest-input-receipt.json').toPath())
+            println('REUSED_EXACT_AUTHENTICATED_92_MANIFEST_RECEIPT')
+
+        }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        require(graph.allTasks*.path.toSet() == ([taskPath, ':app:verifyReleasePhotoModelAdmission'] as Set),
+            'Unexpected task graph; no Android, Release, signing or packaging task permitted')
+    }
+}
+
