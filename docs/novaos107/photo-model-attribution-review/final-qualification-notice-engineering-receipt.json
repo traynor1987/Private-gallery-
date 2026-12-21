@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "scope": "EXACT_CONDITIONAL_PUBLIC_REPOSITORY_QUALIFICATION_NOTICE_SET_ENGINEERING_REVIEW_ONLY",
+  "product_source": "56f6631dabb3e15b032d89dc00cb15e27c8e12c3",
+  "review_basis": "d679bf68d0baab7a76e54bb38dae10c1e777457b",
+  "notice_source_commit": "5ce6aa14fba4f9ab45e5257e3c417d0783423725",
+  "notice_path": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/",
+  "notice_count": 30,
+  "unmodified_upstream_notice_count": 25,
+  "changed_attribution_count": 5,
+  "notice_inventory": [
+    {
+      "name": "CLIP-tokenizer-MIT.txt",
+      "git_blob": "4e97f0b45803b7c04ae89548934af4f257a97501",
+      "sha256": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+      "size_bytes": 1064,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "CoFiPruning-MIT-observed.txt",
+      "git_blob": "61d8849400b84a681fb5a80c91469506c3874ffb",
+      "sha256": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+      "size_bytes": 1094,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "cxxopts-LICENSE.txt",
+      "git_blob": "324a203585bf5dd897e28dd999ccf9dfcdcaed3b",
+      "sha256": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+      "size_bytes": 1055,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-COPYING.APACHE.txt",
+      "git_blob": "61e948d2aaa3f7cd1db246b874d3b8ad1e8204fb",
+      "sha256": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+      "size_bytes": 11362,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-COPYING.BSD.txt",
+      "git_blob": "8964ddfdd0effc65e8dd90ea1d8c411efb30e5fd",
+      "sha256": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+      "size_bytes": 1517,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-COPYING.MINPACK.txt",
+      "git_blob": "132cc3f33fa7fd4169a92b05241db59c8428a7ab",
+      "sha256": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+      "size_bytes": 2193,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-COPYING.MPL2.txt",
+      "git_blob": "ee6256cdb62a765749a71aae3abea32884301cd1",
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "size_bytes": 16727,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-COPYING.README.txt",
+      "git_blob": "11af93ca790a55f1a2acdc71bb36acd80874d378",
+      "sha256": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+      "size_bytes": 264,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Eigen-Source-Availability.txt",
+      "git_blob": "bd7597dc9402f63fe3e5507585e23a3ea4e9ecc2",
+      "sha256": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a",
+      "size_bytes": 5204,
+      "changed_from_prior_candidate": true
+    },
+    {
+      "name": "fp16-LICENSE.txt",
+      "git_blob": "eabec6c86a3c7117090954b3756012b37b7c3786",
+      "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+      "size_bytes": 1157,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "fxdiv-LICENSE.txt",
+      "git_blob": "f25bb419286df488daf0b7a5dc0bdb804d42afc4",
+      "sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+      "size_bytes": 1117,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "KleidiAI-ARM64-attribution.txt",
+      "git_blob": "58f960ffd64c0945731c5ad8f632459dc89ecc38",
+      "sha256": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194",
+      "size_bytes": 1127,
+      "changed_from_prior_candidate": true
+    },
+    {
+      "name": "KleidiAI-v1.4.0-Apache-2.0.txt",
+      "git_blob": "137069b823873b8bcf42979bcf8e9371052d26a2",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+      "size_bytes": 10280,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Marqo-Apache-2.0.txt",
+      "git_blob": "a90877c740b53b21e725a41dab5dff2615b755ac",
+      "sha256": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+      "size_bytes": 11357,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Model-export-tool-attribution.txt",
+      "git_blob": "d3e6c5b1efa7a6cb28379b5d93279e4a96d8c8ab",
+      "sha256": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675",
+      "size_bytes": 4018,
+      "changed_from_prior_candidate": true
+    },
+    {
+      "name": "Model-Provenance.txt",
+      "git_blob": "761f2a1c244208fc5ce8b70536372d21073b457b",
+      "sha256": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59",
+      "size_bytes": 9975,
+      "changed_from_prior_candidate": true
+    },
+    {
+      "name": "ms-gsl-LICENSE.txt",
+      "git_blob": "aa58667a3fd3784b0dfa11bf17f05f5e8dbd7d02",
+      "sha256": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+      "size_bytes": 1157,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "NDK-r28-LLVM-prebuilt-NOTICE.txt",
+      "git_blob": "b051002f8a69f553700ee907ccd3c56d9a2c6c8e",
+      "sha256": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+      "size_bytes": 130424,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "NDK-r28-NOTICE.toolchain.txt",
+      "git_blob": "14b1429dfd1ee50554bf25a316be71f4739a7318",
+      "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+      "size_bytes": 800392,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "NDK-r28-root-NOTICE.txt",
+      "git_blob": "4689406f536ebb08a992d12b8a3837d400ed2415",
+      "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+      "size_bytes": 517191,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "NDK-r28-sysroot-NOTICE.txt",
+      "git_blob": "ceaaebff2af4ea5e90a5f6ae1adee4e3b2d2ace5",
+      "sha256": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+      "size_bytes": 495674,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "ONNXRuntime-LICENSE.txt",
+      "git_blob": "48bc6bb4996ac924359e8e28b9ae88970e5ed3fc",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "size_bytes": 1073,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "ONNXRuntime-ThirdPartyNotices.txt",
+      "git_blob": "7b2bbdd2094d14e40338c7645b25a78ae8cd5364",
+      "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+      "size_bytes": 326866,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "OpenCLIP-MIT-observed.txt",
+      "git_blob": "5bfbf6c09daad743dbf9a98d303c0402e4099a27",
+      "sha256": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+      "size_bytes": 1229,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "optional-lite-LICENSE.txt",
+      "git_blob": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "size_bytes": 1338,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "Owned-ORT-vcpkg-target-copyrights.txt",
+      "git_blob": "8ed16eeb74ef5c1559008e99310ddd74f73010af",
+      "sha256": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de",
+      "size_bytes": 56163,
+      "changed_from_prior_candidate": true
+    },
+    {
+      "name": "psimd-LICENSE.txt",
+      "git_blob": "0a117cb6df979fa54425efac9e4e90e171fb5639",
+      "sha256": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+      "size_bytes": 1162,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "pthreadpool-observed-later-LICENSE.txt",
+      "git_blob": "27aa856e421b97959e3454523ce7108601f31677",
+      "sha256": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+      "size_bytes": 1378,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "TinyCLIP-MIT.txt",
+      "git_blob": "bbceba1a86b146ee2cc7c10d5a7a38b9cbee3b3e",
+      "sha256": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+      "size_bytes": 1769,
+      "changed_from_prior_candidate": false
+    },
+    {
+      "name": "utf8-range-LICENSE.txt",
+      "git_blob": "e59f14fa55de789cc2aa634e9788e0514be74611",
+      "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+      "size_bytes": 1091,
+      "changed_from_prior_candidate": false
+    }
+  ],
+  "owned_supplement_verbatim_body_bytes": 55688,
+  "models": {
+    "semantic": {
+      "license": "MIT",
+      "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+      "export": "NovaOS reproducible source export v2",
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "asset": "semantic-uint8.onnx",
+      "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+      "license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+      "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+      "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+      "size_bytes": 24775439
+    },
+    "sensitive": {
+      "license": "Apache-2.0",
+      "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+      "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "export": "NovaOS reproducible sensitive source export v1",
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "asset": "sensitive.onnx",
+      "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+      "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "source_checkpoint_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "source_config_sha256": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+      "export_recipe_commit": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+      "export_recipe_path": ".github/scripts/novaos107_sensitive_source_export.py",
+      "size_bytes": 6637319
+    },
+    "tokenizer": {
+      "asset": "tokenizer.json",
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+      "size_bytes": 3642073,
+      "original_clip_vocab_blob": "7b5088a527f720063f044eb928eee315f63b2fc0"
+    }
+  },
+  "owned_runtime": {
+    "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "aar_size": 41165668,
+    "native_sha256": {
+      "arm64-v8a/libonnxruntime.so": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+      "arm64-v8a/libonnxruntime4j_jni.so": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2",
+      "x86_64/libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+      "x86_64/libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+    },
+    "canonical_classes_jar": {
+      "sha256": "933c0be53d56cd88948f6b47e52f5686e30f3044c099827df65f2c855daad134",
+      "size": 235402
+    },
+    "v6_run": 50632685075,
+    "v6_wrapper": "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2",
+    "v6_artifact_id": 17372871454,
+    "v6_artifact_sha256": "078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c",
+    "v5_artifacts": {
+      "arm64-v8a": {
+        "id": 17367879241,
+        "sha256": "10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce"
+      },
+      "x86_64": {
+        "id": 17368430888,
+        "sha256": "4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722"
+      }
+    },
+    "v8_run": 50649159461,
+    "v8_native_artifact_id": 17380758887,
+    "v8_native_artifact_sha256": "c0b48a9ced0dbd985bb54491bc172a4665a4c61576cf2209f6d5de6fb70b45fe",
+    "v8_android_artifact_id": 17380489789,
+    "v8_android_artifact_sha256": "8cc94fb3a8708655d5c0eb2ee340b6aebc2c11d6fc5b65e35d0143c7b0c34ce3"
+  },
+  "source_route": {
+    "run_id": 50790822402,
+    "artifact_id": 17433386234,
+    "artifact_sha256": "29297354e894ef53568c472e0be08d584a503d629454393d5f38caed38442e8c",
+    "matched_files": 1891,
+    "exact_manifest_sha256": "3178736c04685b6f3eb00b5a631e72d5648ed8237fb1bc22a4ddb8f6aa5d6009",
+    "request_channel": "https://github.com/traynor1987/Private-gallery-/issues",
+    "existing_issue_read_verified": 132,
+    "individual_device_retrieval": false
+  },
+  "engineering_disposition": "Ordinary reliance on explicit MIT and Apache-2.0 model-weight declarations for exact self-exported graphs; exact 30 notices cover reviewed linked native/archive evidence and conservative supplemental obligations; earlier teacher/base checkpoint and complete training-data rights not independently warranted, no conflicting model-weight restriction identified. Not a legal warranty or expanded rights. The staged source offer wording becomes operative only if owner accepts fallback for all public qualification recipients and this Issues route; no factual claim of broader acceptance before recorded response.",
+  "owner_all_public_qualification_recipients_commitment": "pending_not_recorded",
+  "canonical_approval": "pending_unchanged",
+  "production_signing": false,
+  "publication": false,
+  "paid_ai": false,
+  "shared_apk_upload": false,
+  "arm64_physical_execution_verified": false
+}
