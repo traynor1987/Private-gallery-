@@ -1,0 +1,78 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+  <uses-permission android:name="android.permission.SET_WALLPAPER" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_MMS" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_CELL_BROADCASTS" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+  <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />
+  <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" tools:node="remove" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+  <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+  <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
+  <uses-permission android:name="android.permission.health.READ_EXERCISE" tools:node="remove" />
+  <uses-permission android:name="android.permission.health.READ_HEART_RATE" tools:node="remove" />
+  <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" tools:node="remove" />
+  <uses-permission android:name="android.permission.health.READ_SLEEP" tools:node="remove" />
+  <uses-permission android:name="android.permission.health.READ_STEPS" tools:node="remove" />
+  <uses-feature android:name="android.hardware.telephony" android:required="false" />
+  <application>
+    <activity android:name=".launcher.NativeSmsEntryActivity" tools:node="remove" />
+    <service android:name=".core.messaging.NativeSmsQuickReplyService" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeSmsDeliveryReceiver" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeMmsNoticeReceiver" tools:node="remove" />
+    <receiver android:name=".core.messaging.NativeMessagingRoleChangeReceiver" tools:node="remove" />
+    <provider android:name=".core.messaging.NativeMmsPduProvider" tools:node="remove" />
+    <activity android:name=".LauncherActivity" tools:node="remove" />
+    <activity android:name=".novaos2.NovaShareTargetActivity" tools:node="remove" />
+    <activity android:name=".core.browser.hidden.HiddenVpnBrowserActivity" tools:node="remove" />
+    <activity-alias android:name=".novaos2.HealthConnectPermissionUsage" tools:node="remove" />
+    <service android:name=".core.guardian.GuardianPhoneScreeningService" tools:node="remove" />
+    <service android:name=".core.guardian.GuardianNotificationListener" tools:node="remove" />
+    <service android:name=".core.guardian.GuardianCloudJob" tools:node="remove" />
+    <service android:name=".core.companion.CompanionOutsideService" tools:node="remove" />
+    <service android:name=".core.sanctuary.SanctuaryGuardianService" tools:node="remove" />
+    <service android:name=".core.sanctuary.SanctuaryAccessibilityService" tools:node="remove" />
+    <service android:name=".core.backup.BackupDueJob" tools:node="remove" />
+    <service android:name=".core.browser.hidden.HiddenTorIsolationService" tools:node="remove" />
+    <service android:name=".core.browser.hidden.HiddenTorService" tools:node="remove" />
+    <service android:name=".VpnOwnershipService" tools:node="remove" />
+    <service android:name="com.wireguard.android.backend.GoBackend$VpnService" tools:node="remove" />
+    <receiver android:name=".launcher.GuardianReviewLaterReceiver" tools:node="remove" />
+    <receiver android:name=".core.sanctuary.SanctuaryDndCleanupReceiver" tools:node="remove" />
+    <receiver android:name=".core.sanctuary.SanctuaryBootReceiver" tools:node="remove" />
+    <receiver android:name=".home2.NovaReminderReceiver" tools:node="remove" />
+    <activity
+        android:name=".launcher.NovaLauncherActivity"
+        android:label="@string/app_name"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:launchMode="singleTask"
+        android:taskAffinity="${applicationId}.novalauncher"
+        tools:node="replace" />
+    <activity android:name="androidx.activity.ComponentActivity" android:exported="false" tools:replace="android:exported" />
+  </application>
+</manifest>
