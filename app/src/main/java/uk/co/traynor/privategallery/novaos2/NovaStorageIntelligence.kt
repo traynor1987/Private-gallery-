@@ -27,6 +27,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,12 +41,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
@@ -56,12 +62,14 @@ import uk.co.traynor.privategallery.ui.novaPanel
 private const val MIB = 1_048_576L
 private const val SCAN_ENTRIES = 2_000
 private const val MAX_DEPTH = 12
-private const val MAX_HASH_BYTES = 128 * MIB
+private const val MAX_COMPARE_BYTES = 128 * MIB
 private const val OLD_ARCHIVE_MS = 30 * 24 * 60 * 60 * 1_000L
 private const val LOCAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 private val excludedFolders = setOf("android", "termux", ".termux", "hidden vault", "hiddenvault", "novaos", "privategallery")
 
 private data class LocalStorageReport(
+    val tree: Uri,
+    val selectionRevision: Long?,
     val folder: String,
     val count: Int,
     val categories: Map<String, Long>,
@@ -70,7 +78,9 @@ private data class LocalStorageReport(
     val duplicateLimited: Boolean,
 )
 
-private data class StorageRecommendation(val file: NovaFile, val directory: String, val reasons: List<StorageFinding>)
+private data class StorageRecommendation(
+    val file: NovaFile, val directory: String, val reasons: List<StorageFinding>, val counterpart: StorageEntry?,
+)
 private data class StorageEntry(val file: NovaFile, val directory: String)
 private data class StorageDirectory(val file: NovaFile, val path: String, val depth: Int)
 private data class StorageCapacity(val total: Long, val used: Long, val available: Long)
@@ -108,7 +118,8 @@ private fun digestDocument(
         input.use {
             while (true) {
                 check(allowed())
-                val count = it.read(buffer)
+                val count = it.read(buffer, 0, minOf(buffer.size.toLong(), expectedBytes - readBytes + 1).toInt())
+                check(allowed())
                 if (count < 0) break
                 if (count == 0 || readBytes + count > expectedBytes) return null
                 readBytes += count
@@ -124,6 +135,7 @@ private fun digestDocument(
 private fun scanLocalStorage(
     resolver: ContentResolver,
     tree: Uri,
+    selectionRevision: Long?,
     allowed: () -> Boolean,
     now: Long,
 ): LocalStorageReport {
@@ -151,13 +163,13 @@ private fun scanLocalStorage(
     }
     listingLimited = listingLimited || queue.isNotEmpty()
 
-    val duplicates = mutableSetOf<String>()
-    var hashBudget = MAX_HASH_BYTES
+    val duplicates = mutableMapOf<String, StorageEntry>()
+    var hashBudget = MAX_COMPARE_BYTES
     var duplicateLimited = false
     files.filter { (it.file.bytes ?: 0) > 0 }
         .groupBy { it.file.bytes }.filterValues { it.size > 1 }.forEach { (size, group) ->
             val length = checkNotNull(size)
-            val hashes = mutableSetOf<String>()
+            val hashes = mutableMapOf<String, StorageEntry>()
             group.sortedWith(compareBy({ it.directory }, { it.file.name }, { it.file.id })).forEach compare@{ entry ->
                 check(allowed())
                 if (length > hashBudget) {
@@ -166,12 +178,44 @@ private fun scanLocalStorage(
                 }
                 hashBudget -= length
                 val hash = try {
-                    digestDocument(resolver, access.authorizedFileUri(entry.file), length, allowed)
+                    digestDocument(resolver, access.authorizedFileUri(entry.file), length, allowed)?.also {
+                        access.authorizedFileUri(entry.file) // Reject metadata changes across the digest read.
+                    }
                 } catch (_: java.io.IOException) {
                     null
                 }
-                if (hash == null) duplicateLimited = true
-                else if (!hashes.add(hash)) duplicates.add(entry.file.id)
+                if (hash == null) {
+                    duplicateLimited = true
+                    return@compare
+                }
+                val keeper = hashes[hash]
+                if (keeper == null) {
+                    hashes[hash] = entry
+                    return@compare
+                }
+                // A hash is only a shortlist. Budget the second read of both documents.
+                if (length > hashBudget / 2) {
+                    duplicateLimited = true
+                    return@compare
+                }
+                hashBudget -= length * 2
+                val equal = try {
+                    val first = access.authorizedFileUri(keeper.file)
+                    val second = access.authorizedFileUri(entry.file)
+                    resolver.openInputStream(first)?.use { left ->
+                        resolver.openInputStream(second)?.use { right ->
+                            StorageByteCheck.equal(left, right, length) { allowed() }
+                        }
+                    } == true && run {
+                        access.authorizedFileUri(keeper.file)
+                        access.authorizedFileUri(entry.file)
+                        true
+                    }
+                } catch (_: java.io.IOException) {
+                    false
+                }
+                if (equal) duplicates[entry.file.id] = keeper
+                else duplicateLimited = true
             }
         }
     check(allowed())
@@ -186,10 +230,10 @@ private fun scanLocalStorage(
                 directory.split('/').any { it.equals("Download", ignoreCase = true) || it.equals("Downloads", ignoreCase = true) }
             ) add(StorageFinding.MEDIA)
         }
-        if (reasons.isEmpty()) null else StorageRecommendation(file, directory, reasons)
+        if (reasons.isEmpty()) null else StorageRecommendation(file, directory, reasons, duplicates[file.id])
     }.sortedByDescending { it.file.bytes ?: 0L }
     val categories = files.groupBy { it.file.category() }.mapValues { (_, entries) -> entries.sumOf { it.file.bytes ?: 0L } }
-    return LocalStorageReport(root.name, files.size, categories, recommendations, listingLimited, duplicateLimited)
+    return LocalStorageReport(tree, selectionRevision, root.name, files.size, categories, recommendations, listingLimited, duplicateLimited)
 }
 
 @Composable
@@ -198,8 +242,12 @@ internal fun NovaStorageIntelligence(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && canUse()
+    val ownerLifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle by ownerLifecycle.currentStateAsState()
+    val currentUse by rememberUpdatedState(canUse)
+    val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && space.spaceId == "primary" && currentUse() && space.current()
+    val epoch = remember(space) { AtomicLong() }
+    var reviewJob by remember(space) { mutableStateOf<Job?>(null) }
     var capacity by remember { mutableStateOf<StorageCapacity?>(null) }
     var report by remember { mutableStateOf<LocalStorageReport?>(null) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -209,6 +257,49 @@ internal fun NovaStorageIntelligence(
     var storageAnswer by remember { mutableStateOf<String?>(null) }
     var cloudAdvice by remember { mutableStateOf<String?>(null) }
     fun format(bytes: Long) = Formatter.formatFileSize(context, bytes)
+    fun foreground(): Boolean = ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        space.spaceId == "primary" && currentUse() && space.current()
+    fun hasGrant(tree: Uri): Boolean = context.contentResolver.persistedUriPermissions.any {
+        it.uri == tree && it.isReadPermission
+    }
+    fun retireReview() {
+        epoch.incrementAndGet()
+        reviewJob?.cancel()
+        reviewJob = null
+        busy = false
+        report = null
+        selected = emptySet()
+        storageQuestion = ""
+        storageAnswer = null
+        cloudAdvice = null
+        message = null
+    }
+    DisposableEffect(ownerLifecycle, space) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) retireReview()
+        }
+        ownerLifecycle.addObserver(observer)
+        onDispose {
+            ownerLifecycle.removeObserver(observer)
+            retireReview()
+        }
+    }
+    // A revoke while a report is showing retires all its derived state; never auto-rescan.
+    LaunchedEffect(active, report) {
+        val observed = report ?: return@LaunchedEffect
+        while (active) {
+            val current = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (!foreground() || !hasGrant(observed.tree)) false else {
+                        val choice = NovaFilesSelection(space).read()
+                        choice.tree == observed.tree && choice.revision == observed.selectionRevision
+                    }
+                }.getOrDefault(false)
+            }
+            if (!current) { retireReview(); break }
+            delay(1_000)
+        }
+    }
     LaunchedEffect(active) {
         if (active) capacity = withContext(Dispatchers.IO) {
             runCatching {
@@ -216,11 +307,8 @@ internal fun NovaStorageIntelligence(
                 StorageCapacity(stats.totalBytes, stats.totalBytes - stats.freeBytes, stats.availableBytes)
             }.getOrNull()
         } else {
-            report = null
-            selected = emptySet()
-            storageQuestion = ""
-            storageAnswer = null
-            cloudAdvice = null
+            capacity = null
+            retireReview()
         }
     }
     NovaUtilityWorkspaceSurface("Nova Storage Intelligence", active, onBack) {
@@ -233,18 +321,18 @@ internal fun NovaStorageIntelligence(
                 NovaSystemOverview("Storage at a glance", "Review device capacity and permitted local files.",
                     androidx.compose.material.icons.Icons.Default.Storage)
                 NovaSystemSection("Device storage") {
-                    capacity?.let {
+                    capacity?.takeIf { active }?.let {
                         NovaSystemMetricBar("Storage used", "${format(it.used)} of ${format(it.total)}",
                             it.used, it.total)
                         Text("${format(it.available)} available to apps", style = MaterialTheme.typography.bodyMedium)
                     } ?: Text("Storage totals unavailable.")
                     OutlinedButton(enabled = active, onClick = {
-                        if (!canUse()) return@OutlinedButton
+                        if (!foreground()) return@OutlinedButton
                         message = if (runCatching {
                             context.startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
                         }.isSuccess) null else "Android storage settings could not be opened."
                     }) { Text("Open Android storage settings") }
-                    OutlinedButton(enabled = active && !busy, onClick = { if (canUse()) onReviewApps() },
+                    OutlinedButton(enabled = active && !busy, onClick = { if (foreground()) onReviewApps() },
                         modifier = Modifier.testTag("storage-review-apps")) { Text("Review app usage") }
                 }
             }
@@ -259,7 +347,8 @@ internal fun NovaStorageIntelligence(
                         singleLine = true,
                     )
                     OutlinedButton(enabled = storageQuestion.isNotBlank() && !busy, onClick = {
-                        if (!canUse()) return@OutlinedButton
+                        if (!foreground()) return@OutlinedButton
+                        if (report?.let { !hasGrant(it.tree) } == true) { retireReview(); return@OutlinedButton }
                         val topic = storageAdviceTopic(storageQuestion)
                         val recommendations = report?.recommendations.orEmpty()
                         val selectedBytes = recommendations.filter { it.file.id in selected }.sumOf { it.file.bytes ?: 0L }
@@ -278,43 +367,53 @@ internal fun NovaStorageIntelligence(
                         cloudAdvice = topic?.let { storageCloudPrompt(it, snapshot) }
                     }) { Text("Ask locally") }
                     storageAnswer?.let { Text(it) }
-                    cloudAdvice?.let { StorageCloudAdvice(it, canUse) }
+                    cloudAdvice?.let { StorageCloudAdvice(it) { foreground() && (report?.let { hasGrant(it.tree) } != false) } }
                 }
             }
             item {
                 NovaSystemSection("Local file review") {
                     Text("Scan a local folder already granted in Nova Files. Private app folders, cloud providers and protected NovaOS data are outside this review.")
                     Button(enabled = active && !busy, onClick = {
-                        if (!canUse()) return@Button
+                        if (!foreground()) return@Button
                         busy = true
                         selected = emptySet()
                         report = null
                         message = null
                         storageAnswer = null
                         cloudAdvice = null
-                        scope.launch {
+                        val ticket = epoch.incrementAndGet()
+                        reviewJob = scope.launch {
+                            fun permitted(): Boolean = epoch.get() == ticket && foreground()
                             try {
                                 val result = withContext(Dispatchers.IO) {
-                                    val tree = NovaFilesSelection(space).read().tree
-                                    tree?.takeIf(::localTree)?.let {
-                                        scanLocalStorage(context.contentResolver, it, canUse, System.currentTimeMillis())
+                                    check(permitted())
+                                    val selection = NovaFilesSelection(space).read()
+                                    selection.tree?.takeIf(::localTree)?.let { tree ->
+                                        val result = scanLocalStorage(context.contentResolver, tree, selection.revision,
+                                            { permitted() && hasGrant(tree) }, System.currentTimeMillis())
+                                        check(permitted() && hasGrant(tree))
+                                        val latest = NovaFilesSelection(space).read()
+                                        check(latest.tree == tree && latest.revision == selection.revision)
+                                        result
                                     }
                                 }
-                                if (canUse()) {
+                                if (permitted() && (result == null || hasGrant(result.tree))) {
                                     report = result
                                     if (result == null) message = "Choose a local folder in Nova Files first."
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                if (canUse()) message = "This folder could not be reviewed. Check its access in Nova Files."
+                                if (permitted()) message = "This folder could not be reviewed. Check its access in Nova Files."
                             } finally {
-                                busy = false
+                                if (epoch.get() == ticket) { busy = false; reviewJob = null }
                             }
                         }
                     }) { Text(if (busy) "Reviewing folder…" else "Review Nova Files folder") }
-                    message?.let { Text(it) }
-                    report?.let { result ->
+                    if (active && (busy || report != null)) OutlinedButton(onClick = { retireReview() },
+                        modifier = Modifier.testTag("storage-retire-review")) { Text(if (busy) "Cancel review" else "Clear folder review") }
+                    if (active) message?.let { Text(it) }
+                    report?.takeIf { active }?.let { result ->
                         Text("${result.folder} · ${result.count} files reviewed")
                         result.categories.forEach { (category, bytes) -> Text("$category · ${format(bytes)}") }
                         if (result.listingLimited) Text("The folder review reached its size or depth limit.")
@@ -322,9 +421,9 @@ internal fun NovaStorageIntelligence(
                         if (result.recommendations.isEmpty()) Text("No matching cleanup suggestions in this scan.")
                         val selectedBytes = result.recommendations.filter { it.file.id in selected }.sumOf { it.file.bytes ?: 0L }
                         if (selected.isNotEmpty()) Text("${selected.size} selected · up to ${format(selectedBytes)} recoverable")
-                        Text("Selections are for review. Use Nova Files to remove files you no longer need.")
+                        Text("Byte matches reflect this scan, not future file changes. Keep one usable copy of each match and recheck before removing anything. Selections never remove files.")
                         OutlinedButton(enabled = active, onClick = {
-                            if (!canUse()) return@OutlinedButton
+                            if (!foreground()) return@OutlinedButton
                             runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
                                 .onFailure { message = "Android Downloads could not be opened." }
                         }) { Text("Open Android Downloads") }
@@ -339,6 +438,10 @@ internal fun NovaStorageIntelligence(
                         Checkbox(
                             checked = entry.file.id in selected,
                             onCheckedChange = { checked ->
+                                if (!foreground() || report?.let { hasGrant(it.tree) } != true) {
+                                    retireReview()
+                                    return@Checkbox
+                                }
                                 selected = if (checked) selected + entry.file.id else selected - entry.file.id
                                 storageAnswer = null
                                 cloudAdvice = null
@@ -348,6 +451,10 @@ internal fun NovaStorageIntelligence(
                             Text(entry.file.name, style = MaterialTheme.typography.titleMedium)
                             Text(entry.directory + (entry.file.bytes?.let { " · ${format(it)}" } ?: ""))
                             Text(entry.reasons.joinToString(" · ") { it.label }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            entry.counterpart?.let { keeper ->
+                                Text("Matching copy to keep: ${keeper.directory}/${keeper.file.name}",
+                                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("storage-duplicate-counterpart"))
+                            }
                         }
                     }
                 }
