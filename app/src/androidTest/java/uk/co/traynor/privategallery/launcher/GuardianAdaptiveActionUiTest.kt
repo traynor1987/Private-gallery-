@@ -58,6 +58,29 @@ class GuardianAdaptiveActionUiTest {
         compose.onNodeWithTag("guardian-adaptive-restore").assertDoesNotExist()
     }
 
+    @Test fun existingMessageProtectionNeverOffersSecondCooldownButWiderManualReviewRemains() {
+        val current = mutableStateOf(AdaptiveGuardianPolicy.Recommendation(source,
+            AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15))
+        val active = mutableStateOf(true)
+        var calls = 0
+        compose.setContent {
+            GuardianAdaptiveRecommendationCard(current.value, { true },
+                priorMessageProtection = true, activeMessageCooldown = active.value) { _, _ -> calls++; null }
+        }
+        compose.onNodeWithText("This message already has a cooldown. Its timer will not be changed.").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-adaptive-review").assertDoesNotExist()
+        compose.onNodeWithTag("guardian-adaptive-allow-once").assertDoesNotExist()
+        compose.runOnIdle { active.value = false }
+        compose.onNodeWithText("This message already has a protection decision. Nova will not change it.").assertIsDisplayed()
+        compose.runOnIdle {
+            current.value = AdaptiveGuardianPolicy.Recommendation(source,
+                AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60)
+            assertEquals(0, calls)
+        }
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, calls) }
+    }
+
     @Test fun persistedDismissalRequiresSuccessfulWriteAndSurvivesRecomposition() {
         val recommendation = AdaptiveGuardianPolicy.Recommendation(source,
             AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY, 15)

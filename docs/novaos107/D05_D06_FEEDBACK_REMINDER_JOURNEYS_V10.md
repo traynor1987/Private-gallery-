@@ -44,3 +44,9 @@ not executed by this commit. A model-equipped compile, physical Fold and Android
 journey acceptance remain required. Persistent notification and automatic
 Sanctuary prior implementation and all existing gates remain unchanged.
 No production signing, publication, paid AI or Build 106 modification.
+
+A message-only suggestion now explicitly acknowledges an existing active cooldown or prior
+protection decision instead of offering a second cooldown. Wider recommendations still
+provide the existing separately authorized manual Sanctuary review handoff. Underlying
+enforcement never extends/reuses a stored hold, including when its timer expired.
+Android UI fixture covers the active, prior and wider-scope states; it remains unexecuted.

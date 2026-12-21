@@ -1577,7 +1577,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 updateWhatsUp()
                 "Message cooldown applied."
             }
-            GuardianAdaptiveActionResult.ALREADY_PROTECTED -> "This message already has protection. Its existing timer was not changed."
+            GuardianAdaptiveActionResult.ALREADY_PROTECTED -> "This message already has a protection decision. Nova did not change it."
             GuardianAdaptiveActionResult.REVIEW_CONTROLS -> {
                 // Existing no-payload workspace entry retires old authentication. No
                 // session, preset, app rule, timer or DND change is made by this route.

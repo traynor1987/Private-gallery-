@@ -1065,7 +1065,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             if (action == AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS) {
                 return@synchronized GuardianAdaptiveActionResult.REVIEW_CONTROLS
             }
-            if (metadata.remainingMillis > 0L) return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
+            if (metadata.remainingMillis > 0L || stored.has("hold"))
+                return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
             val minutes = AdaptiveGuardianActionPolicy.newHoldMinutes(current, stored.has("hold"), metadata.remainingMillis,
                 metadata.reviewed || stored.optBoolean("holdReviewed"))
             if (minutes <= 0) return@synchronized GuardianAdaptiveActionResult.REJECTED

@@ -90,6 +90,8 @@ private fun GuardianAdaptiveActionUi(
 internal fun GuardianAdaptiveRecommendationCard(
     recommendation: AdaptiveGuardianPolicy.Recommendation,
     allowed: () -> Boolean,
+    priorMessageProtection: Boolean = false,
+    activeMessageCooldown: Boolean = false,
     savedDismissal: Boolean = false,
     persistDismissal: (suspend (Boolean) -> Boolean)? = null,
     dispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)?,
@@ -130,6 +132,16 @@ internal fun GuardianAdaptiveRecommendationCard(
             style = MaterialTheme.typography.bodySmall)
         TextButton(enabled = !saving, onClick = { update(false) },
             modifier = Modifier.testTag("guardian-adaptive-restore")) { Text("Show suggestion again") }
+        return
+    }
+    if (recommendation.scope() == AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY &&
+        (priorMessageProtection || activeMessageCooldown)) {
+        Text(if (activeMessageCooldown) "This message already has a cooldown. Its timer will not be changed."
+            else "This message already has a protection decision. Nova will not change it.",
+            modifier = Modifier.testTag("whats-up-nova-recommendation-${recommendation.source().messageId()}"),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(enabled = !saving, onClick = { update(true) },
+            modifier = Modifier.testTag("guardian-adaptive-dismiss")) { Text("Dismiss suggestion") }
         return
     }
     val scope = when (recommendation.scope()) {

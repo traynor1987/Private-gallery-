@@ -1136,6 +1136,8 @@ private fun MessageBubble(
                         val persist: (suspend (Boolean) -> Boolean)? = if (adaptiveDismissal == null) null
                             else { dismiss -> adaptiveDismissal(proposed, dismiss) }
                         GuardianAdaptiveRecommendationCard(proposed, adaptiveAllowed,
+                            priorMessageProtection = row.whatsUpHeld || row.section == GuardianInboxSection.PROTECTED,
+                            activeMessageCooldown = row.remainingMillis > 0L,
                             savedDismissal = row.adaptiveDismissedKey == AdaptiveGuardianActionPolicy.presentationKey(proposed),
                             persistDismissal = persist, dispatch = adaptiveDispatch)
                     }
