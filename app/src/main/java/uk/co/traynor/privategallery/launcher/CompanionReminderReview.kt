@@ -21,16 +21,26 @@ internal fun CompanionReminderReview(
     canReview: () -> Boolean,
     prepare: suspend () -> CompanionMessageReminderPolicy.Suggestion?,
     openApproved: suspend (String) -> Boolean,
+    automaticOffer: Boolean = false,
+    automaticAllowed: () -> Boolean = { false },
+    prepareAutomatic: (suspend () -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    openAutomatic: (suspend (String) -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(openApproved)
+    val currentAutoAllowed by rememberUpdatedState(automaticAllowed)
+    val currentAutoPrepare by rememberUpdatedState(prepareAutomatic)
+    val currentAutoOpen by rememberUpdatedState(openAutomatic)
+    val currentAutoOffer by rememberUpdatedState(automaticOffer)
     val scope = rememberCoroutineScope()
     var suggestion by remember { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
     var busy by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var revision by remember { mutableLongStateOf(0L) }
+    var automaticOrigin by remember { mutableStateOf(false) }
+    fun liveAllowed(): Boolean = currentAllowed() && (!automaticOrigin || (currentAutoOffer && currentAutoAllowed()))
     fun retire() {
         revision++
         request?.cancel()
@@ -38,54 +48,66 @@ internal fun CompanionReminderReview(
         suggestion = null
         status = null
         busy = false
+        automaticOrigin = false
     }
-    DisposableEffect(Unit) { onDispose { request?.cancel() } }
+    fun startReview(automatic: Boolean) {
+        if (!currentAllowed() || busy || suggestion != null ||
+            (automatic && (!currentAutoOffer || !currentAutoAllowed() || currentAutoPrepare == null))) return
+        automaticOrigin = automatic
+        busy = true
+        status = null
+        val started = ++revision
+        request = scope.launch {
+            try {
+                val result = if (automatic) currentAutoPrepare?.invoke() else currentPrepare()
+                if (started == revision && liveAllowed()) {
+                    suggestion = result
+                    status = if (result == null && !automatic) "No clear reminder suggestion from this message." else null
+                }
+            } finally { if (started == revision) busy = false }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { revision++; request?.cancel() } }
     // Retire a displayed excerpt as soon as live authority or visibility is withdrawn.
     LaunchedEffect(suggestion, busy) {
         while (suggestion != null || busy) {
-            if (!currentAllowed()) {
+            if (!liveAllowed()) {
                 retire()
                 break
             }
-            delay(750)
+            delay(250)
         }
     }
     val allowedNow = canReview()
     LaunchedEffect(allowedNow) {
         if (!allowedNow) retire()
     }
+    val autoNow = allowedNow && automaticOffer && automaticAllowed()
+    LaunchedEffect(autoNow) {
+        if (autoNow) startReview(true)
+        else if (automaticOrigin) retire()
+    }
     if (!allowedNow) return
-    val shown = suggestion
+    val shown = suggestion.takeIf { !automaticOrigin || autoNow }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (shown == null) {
             TextButton(enabled = !busy, onClick = {
-                if (!currentAllowed() || busy) return@TextButton
-                busy = true
-                status = null
-                val started = ++revision
-                request = scope.launch {
-                    try {
-                        val result = currentPrepare()
-                        if (started == revision && currentAllowed()) {
-                            suggestion = result
-                            status = if (result == null) "No clear reminder suggestion from this message." else null
-                        }
-                    } finally { if (started == revision) busy = false }
-                }
+                startReview(false)
             }, modifier = Modifier.testTag("companion-review-reminder")) { Text("Suggest reminder") }
         } else {
-            Text("Possible reminder", style = MaterialTheme.typography.labelLarge)
+            Text(if (automaticOrigin) "Nova Companion found a possible reminder" else "Possible reminder", style = MaterialTheme.typography.labelLarge)
             Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
             Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then review and choose a reminder time.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy, onClick = {
-                if (!currentAllowed() || busy || suggestion !== shown) return@OutlinedButton
+                if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton
+                val fromAutomatic = automaticOrigin
                 busy = true
                 val started = ++revision
                 request = scope.launch {
                     try {
-                        val opened = currentOpen(shown.excerpt())
-                        if (started == revision && currentAllowed()) {
+                        val opened = if (fromAutomatic) currentAutoOpen?.invoke(shown.excerpt()) == true else currentOpen(shown.excerpt())
+                        if (started == revision && liveAllowed()) {
                             suggestion = null
                             if (!opened) status = "The source or access changed. Review again."
                         }

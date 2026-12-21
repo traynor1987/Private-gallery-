@@ -173,6 +173,30 @@ internal object GuardianCapture {
         }
     }
 
+    /** Recheck current source consent for automatic offers from already captured records.
+     * Unknown account/profile or possible excluded alias is not admitted. No capture occurs. */
+    fun automaticReminderSourceAllowed(context: Context, row: GuardianInboxRow, contacts: List<GuardianContact>): Boolean {
+        if (!isEnabled(context) || !GuardianNotificationListener.hasAccess(context)) return false
+        val key = row.conversation ?: return false
+        val personal = runCatching {
+            context.getSystemService(UserManager::class.java)?.getSerialNumberForUser(Process.myUserHandle())
+        }.getOrNull()?.takeIf { it >= 0L } ?: return false
+        val settings = prefs(context)
+        val account = row.captureAccount ?: return false
+        val approvedAccount = when (account) {
+            "MAIN_WHATSAPP" -> key.app == GUARDIAN_WHATSAPP && key.profile == personal && includesMain(context)
+            "DUAL_MESSENGER" -> key.app == GUARDIAN_WHATSAPP && key.profile != personal && friendsConsentProfile(context) == key.profile
+            else -> key.profile == personal && guardianServiceCaptureOptedIn(account, key.app,
+                settings.getBoolean(MESSENGER_CAPTURE, false), settings.getString(PHONE_CAPTURE_PACKAGE, null), defaultPhonePackage(context))
+        }
+        if (!approvedAccount) return false
+        val rule = contacts.singleOrNull { it.key == key }
+        val excluded = contacts.filter { it.key.app == key.app && it.key.profile == key.profile && (!it.enabled || !it.retain || it.quietCollection) }
+        if (excluded.any { it.key.conversation == key.conversation || it.key.conversation in row.whatsUpIdentity?.directAliases.orEmpty() } ||
+            (rule == null && excluded.isNotEmpty())) return false
+        return rule == null || (rule.enabled && rule.retain && !rule.quietCollection)
+    }
+
     fun setRetention(context: Context, days: Int) {
         require(days in GuardianRetention89.choices)
         generation.incrementAndGet()

@@ -36,6 +36,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -115,6 +119,9 @@ internal fun WhatsUpScreen(
     canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)? = null,
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
+    automaticReminderAllowed: () -> Boolean = { false },
+    prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
@@ -235,6 +242,9 @@ internal fun WhatsUpScreen(
                     canReviewReminderSuggestion = canReviewReminderSuggestion,
                     prepareReminderSuggestion = prepareReminderSuggestion,
                     openReminderSuggestion = openReminderSuggestion,
+                    automaticReminderAllowed = automaticReminderAllowed,
+                    prepareAutomaticReminder = prepareAutomaticReminder,
+                    openAutomaticReminder = openAutomaticReminder,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -781,6 +791,9 @@ private fun WhatsUpThread(
     canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)?,
     prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
+    automaticReminderAllowed: () -> Boolean,
+    prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
+    openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -795,6 +808,32 @@ private fun WhatsUpThread(
     val latestCanReviewReminder by rememberUpdatedState(canReviewReminderSuggestion)
     val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
     val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
+    val latestAutomaticAllowed by rememberUpdatedState(automaticReminderAllowed)
+    val latestAutoPrepare by rememberUpdatedState(prepareAutomaticReminder)
+    val latestAutoOpen by rememberUpdatedState(openAutomaticReminder)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window = LocalWindowInfo.current
+    var autoReminders by remember(thread.key) { mutableStateOf(false) }
+    fun sessionAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && latestAutomaticAllowed()
+    fun autoAllowed(row: GuardianInboxRow, source: String): Boolean = autoReminders && sessionAllowed() &&
+        list.layoutInfo.visibleItemsInfo.any { it.key == "message-${row.id}" } &&
+        latestCanReviewReminder?.invoke(row, source) == true
+    DisposableEffect(thread.key, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY)
+                autoReminders = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { autoReminders = false; lifecycle.removeObserver(observer) }
+    }
+    val sessionNow = sessionAllowed()
+    LaunchedEffect(sessionNow, autoReminders) {
+        while (autoReminders) {
+            if (!sessionAllowed()) { autoReminders = false; break }
+            delay(250L)
+        }
+    }
     fun adaptiveStillAllowed() = nova.enabled && !latestConcealed && latestNovaAccess()
     var adaptiveNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val adaptiveAuthorized = nova.enabled && !concealed && adaptiveSettings.enabled && canUseNova()
@@ -874,7 +913,7 @@ private fun WhatsUpThread(
             }
             FilterChip(selected = nova.enabled, onClick = {
                 nova.enabled = !nova.enabled
-                if (!nova.enabled) nova.dismiss()
+                if (!nova.enabled) { autoReminders = false; nova.dismiss() }
             }, label = { Text(if (nova.enabled) "Nova on" else "Nova off", maxLines = 1) },
                 modifier = Modifier.testTag("whats-up-nova-mode"))
             Spacer(Modifier.weight(1f))
@@ -904,7 +943,7 @@ private fun WhatsUpThread(
                     DropdownMenuItem(
                         text = { Text("Conceal all") }, enabled = canConceal,
                         leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
-                        onClick = { showVisibility = false; onConcealThread(true) },
+                        onClick = { showVisibility = false; autoReminders = false; onConcealThread(true) },
                     )
                     if (trusted) DropdownMenuItem(
                         text = { Text("Reassess saved messages on device") },
@@ -912,6 +951,15 @@ private fun WhatsUpThread(
                     )
                 }
             }
+        }
+        if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = autoReminders, onClick = {
+                    if (sessionAllowed()) autoReminders = !autoReminders else autoReminders = false
+                }, label = { Text("Companion reminder offers") }, modifier = Modifier.testTag("whats-up-companion-auto"))
+            }
+            if (autoReminders) Text("On-device, in this open conversation only. Nova checks visible, safe messages for possible reminders. Nothing is saved automatically.",
+                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         }
         val guarded = thread.messages.filter { !it.mayOpenInWhatsUpThread() && it.id != revealed?.first }
         if (guarded.isNotEmpty()) {
@@ -952,6 +1000,10 @@ private fun WhatsUpThread(
                                         canReview = { !latestConcealed && latestNovaAccess() && latestCanReviewReminder?.invoke(row, source) == true },
                                         prepare = { latestPrepareReminder?.invoke(row, source) },
                                         openApproved = { excerpt -> latestOpenReminder?.invoke(row, source, excerpt) == true },
+                                        automaticOffer = autoReminders,
+                                        automaticAllowed = { autoAllowed(row, source) },
+                                        prepareAutomatic = { latestAutoPrepare?.invoke(row, source) { autoAllowed(row, source) } },
+                                        openAutomatic = { excerpt -> latestAutoOpen?.invoke(row, source, excerpt) { autoAllowed(row, source) } == true },
                                     )
                                 }
                             }) else null,
