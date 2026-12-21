@@ -92,6 +92,26 @@ class VaultCaptureAccessTest {
         access.journal.seal(ticket,true,0)
         assertTrue(runCatching {access.import(ticket)}.isFailure);ticket.close();session.lock()
     }
+    @Test fun primaryMismatchedExistingCaptureKeepsAuthenticatedJournal()=fixture {context->
+        val key=ByteArray(32){6}
+        val access=VaultCaptureAccess(context,null,{key.copyOf()},{true})
+        access.create("image/jpeg",false).use {ticket->
+            val source=jpeg()
+            ticket.plain.writeBytes(source)
+            access.journal.seal(ticket,true,0)
+            val reference="capture:v1|${ticket.id}|${ticket.timestamp}|${ticket.duration}|${ticket.audio}"
+            // A synthetic conflicting destination reference must not retire the
+            // recoverable original even when the other item's own AEAD is valid.
+            val other=source+byteArrayOf(1)
+            val repo=AndroidVaultRepository(context,key)
+            repo.importVerified(uk.co.traynor.privategallery.core.vault.VaultImportSource(
+                "conflict.jpg","image/jpeg",{ByteArrayInputStream(other)},
+                sourceReference=reference,createDistinctCopy=true))
+            assertTrue(runCatching {access.import(ticket)}.isFailure)
+            assertEquals(listOf(ticket.id),access.journal.entries())
+            access.journal.reader(ticket).use {it.verify();assertArrayEquals(source,it.stream().readBytes())}
+        }
+    }
     @Test fun cameraVideoValidationRejectsTruncation()=fixture {context->
         val bytes=InstrumentationRegistry.getInstrumentation().context.assets.open("browser-media/valid.mp4").use{it.readBytes()}
         val file=File(context.noBackupFilesDir,"truncated.mp4");file.writeBytes(bytes.copyOf(bytes.size/2))

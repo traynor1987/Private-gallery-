@@ -101,14 +101,19 @@ internal class VaultCaptureAccess(
                     repo.importMedia(name, ticket.mime, it, createDistinctCopy=true, sourceReference=reference, capturedAtEpochMillis=ticket.timestamp)
                 }).also { repo.verify(it.id) }
             } else withKey { key ->
-                val repo = AndroidVaultRepository(app, key)
+                val repo = AndroidVaultRepository(app, key, authorized=::allowed)
                 val existing = repo.items().singleOrNull { it.sourceUri == reference }
-                if(existing != null) { repo.verifyTransferDestination(existing) { !allowed() }; existing }
-                else when(val result = VaultImportCoordinator(repo).acquire(VaultImportSource(name,ticket.mime,{reader.stream()},
-                    sourceReference=reference, createDistinctCopy=true, isCancelled={!allowed()}, capturedAtEpochMillis=ticket.timestamp))) {
+                val candidate=existing ?: when(val result = VaultImportCoordinator(repo).acquire(VaultImportSource(name,ticket.mime,{reader.stream()},
+                    sourceReference=reference, createDistinctCopy=true, isCancelled={!allowed()},
+                    capturedAtEpochMillis=ticket.timestamp,publishIfAllowed={commit->checkAllowed();commit()}))) {
                     is ImportResult.Imported -> result.item
                     is ImportResult.Duplicate -> result.existing
                 }
+                // The journal is the recovery owner. Verify the persisted current
+                // destination and authenticated payload, including a new import,
+                // before its own verified hash/size agreement can retire it.
+                repo.verifyTransferDestination(candidate){!allowed()}
+                candidate
             }
         }
         checkAllowed()
