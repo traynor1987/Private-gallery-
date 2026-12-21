@@ -106,6 +106,33 @@ class CompanionReminderReview107UiTest {
         compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
     }
 
+    @Test fun incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle() {
+        val archiveRead = mutableStateOf(false)
+        var reads = 0
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source not selected") }, openApproved = { false },
+                automaticOffer = true, automaticAllowed = { archiveRead.value },
+                prepareAutomatic = {
+                    reads++
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Can you buy bread?" }.orElse(null)
+                }, openAutomatic = { transfers++; true },
+                recheckAutomatic = { archiveRead.value },
+            )
+        }
+        // The visible body already exists; do not consume the offer attempt on unread metadata.
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, reads); archiveRead.value = true }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers); archiveRead.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers) }
+    }
+
     @Test fun perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent() {
         val sourceAllowed = java.util.concurrent.atomic.AtomicBoolean(true)
         var transfers = 0

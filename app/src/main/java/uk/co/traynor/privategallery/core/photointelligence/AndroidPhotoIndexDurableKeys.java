@@ -12,18 +12,18 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 
 /**
- * Candidate independent keyring for synthetic F03 ordinary-app-file replay
- * diagnostics only. No StrongBox/whole-system rollback claims, no automatic
- * enrollment, no migration and no product callsite.
+ * Candidate independent keyring for ordinary-app-file replay. Product
+ * enrollment remains hard-gated on exact independent qualification.
+ * No StrongBox/whole-system rollback claims, automatic enrollment or migration.
  */
 final class AndroidPhotoIndexDurableKeys implements PhotoIndexDurableWitness.Keys {
     private static final String PREFIX="nova_f03_index_witness_v1_";
     private final String prefix;
     private final BooleanSupplier current;
-    AndroidPhotoIndexDurableKeys(PhotoIndexRecordCipher.Space space,String syntheticScope,BooleanSupplier current)throws Exception{
-        java.util.Objects.requireNonNull(space);java.util.Objects.requireNonNull(syntheticScope);
-        if(syntheticScope.isBlank())throw new SecurityException("Missing index witness scope");
-        byte[] digest=MessageDigest.getInstance("SHA-256").digest((space.name()+":"+syntheticScope).getBytes(StandardCharsets.UTF_8));
+    AndroidPhotoIndexDurableKeys(PhotoIndexRecordCipher.Space space,String protectedScope,BooleanSupplier current)throws Exception{
+        java.util.Objects.requireNonNull(space);java.util.Objects.requireNonNull(protectedScope);
+        if(protectedScope.isBlank())throw new SecurityException("Missing index witness scope");
+        byte[] digest=MessageDigest.getInstance("SHA-256").digest((space.name()+":"+protectedScope).getBytes(StandardCharsets.UTF_8));
         StringBuilder hex=new StringBuilder(64);for(byte b:digest)hex.append(String.format(Locale.ROOT,"%02x",b&0xff));
         prefix=PREFIX+hex+"_";
         this.current=Objects.requireNonNull(current);check();

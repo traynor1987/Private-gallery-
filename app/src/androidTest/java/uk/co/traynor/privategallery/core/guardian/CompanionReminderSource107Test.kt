@@ -56,6 +56,14 @@ class CompanionReminderSource107Test {
             partialCapture = false, localModelVersion = 2, patterns = emptySet(),
             assessmentReason = GuardianAssessmentReason.ROUTINE)
         assertTrue(row.companionReminderEligible())
+        // Exact persisted row, not an optimistic display badge or another merged copy.
+        val unread = row.copy(whatsUpRead = false)
+        val read = row.copy(whatsUpRead = true)
+        assertFalse(listOf(unread).companionAutomaticSourceReady(row.id))
+        assertFalse(listOf(unread, read.copy(id = "other-copy")).companionAutomaticSourceReady(row.id))
+        assertTrue(listOf(read).companionAutomaticSourceReady(row.id))
+        assertFalse(listOf(read, unread).companionAutomaticSourceReady(row.id))
+        assertFalse(listOf(read.copy(whatsUpHeld = true)).companionAutomaticSourceReady(row.id))
         assertFalse(row.copy(assessment = GuardianAssessment.UNCERTAIN).companionReminderEligible())
         assertFalse(row.copy(originalAssessment = GuardianAssessment.UPSETTING).companionReminderEligible())
         assertFalse(row.copy(ownerLabel = GuardianAssessment.UNCERTAIN).companionReminderEligible())

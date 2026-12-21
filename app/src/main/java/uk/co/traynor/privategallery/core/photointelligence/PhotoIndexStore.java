@@ -35,6 +35,7 @@ final class PhotoIndexStore {
     private static final int FORMAT=0x4e504931,DURABLE_FORMAT=0x4e504932,BINDING_TAG=32;
     private static final class Slot {
         final AtomicReference<Object> epoch=new AtomicReference<>(new Object());
+        final AtomicReference<Object> enrollment=new AtomicReference<>();
         // In-process observation only: null = never observed, empty = known absent,
         // 32 bytes = last authenticated catalogue (keyed digest, never row data).
         byte[] witness;
@@ -75,6 +76,52 @@ final class PhotoIndexStore {
         } catch(IOException e) { throw new SecurityException("Index storage unavailable"); }
         recordId=space==PhotoIndexRecordCipher.Space.PRIMARY?
             "00000000-0000-4000-8000-000000107031":"00000000-0000-4000-8000-000000107032";
+    }
+
+    /** Exclusive foreground enrollment token. Generation is read only from
+     * a witnessed authenticated catalogue or explicit new-empty enrollment.
+     * Cheap live check is suitable for the existing lease commit fence. */
+    static final class GenerationTicket implements AutoCloseable {
+        private final Slot slot;private final Object token;private final long generation;
+        private GenerationTicket(Slot slot,Object token,long generation){this.slot=slot;this.token=token;this.generation=generation;}
+        long generation(){if(!current())throw new SecurityException("Index enrollment ended");return generation;}
+        boolean current(){return slot.enrollment.get()==token;}
+        @Override public void close(){slot.enrollment.compareAndSet(token,null);}
+    }
+    GenerationTicket claimGeneration(boolean createOnly){
+        require(durable!=null&&authority.current());
+        synchronized(lock){
+            require(lock.enrollment.get()==null);
+            byte[] catalogueKey=null,wrapped=null,plain=null;
+            Map<String,byte[]> rows=null;Object token=null;
+            try(Lease lease=authority.acquire()){
+                requireLease(lease);
+                catalogueKey=derive(lease,"catalogue");
+                boolean exists=records.file("metadata",recordId).exists();
+                require(createOnly!=exists);
+                long generation;
+                if(!exists){
+                    // Both independent marker and catalogue must be absent.
+                    // Caller has explicitly chosen creation, not implicit reuse.
+                    durable.observeAbsent();lock.observe(new byte[0]);generation=1;
+                }else{
+                    wrapped=records.read("metadata",recordId,catalogueKey);plain=durable.open(wrapped);
+                    java.nio.ByteBuffer header=java.nio.ByteBuffer.wrap(plain);
+                    require(header.remaining()>=16&&header.getInt()==format());
+                    generation=header.getLong();require(generation>0);
+                    // Full canonical row validation and process witness, not a
+                    // generation value from unverified metadata.
+                    rows=load(lease,catalogueKey,generation);
+                }
+                requireLease(lease);
+                token=new Object();require(lock.enrollment.compareAndSet(null,token));
+                return new GenerationTicket(lock,token,generation);
+            }catch(Exception unavailable){
+                if(token!=null)lock.enrollment.compareAndSet(token,null);
+                throw new SecurityException("Index enrollment unavailable");
+            }
+            finally{wipeRows(rows);wipe(catalogueKey);wipe(wrapped);wipe(plain);}
+        }
     }
 
     private static void require(boolean value) { if(!value)throw new SecurityException("Index authority or identity ended"); }

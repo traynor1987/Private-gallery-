@@ -4233,6 +4233,7 @@ class MainActivity : FragmentActivity() {
         val primaryCurrent:()->Boolean,
         val close:()->Unit,
         val move:(suspend (List<uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy.Item>,()->Boolean,(Int,Int)->Unit)->String)?=null,
+        val indexAccess:(()->uk.co.traynor.privategallery.core.evidence.EvidenceAccess?)?=null,
     )
 
     /** Vault review is available solely inside the already authenticated
@@ -4268,7 +4269,16 @@ class MainActivity : FragmentActivity() {
                         access.authorize(owner)
                         check(primaryCurrent()&&access.isPhotoReviewAuthorized())
                         val source=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource.primary(access,hiddenCurrent,primaryCurrent)
-                        entry=VaultPhotoEntry(source,hiddenCurrent,primaryCurrent,access::close,move={items,cancelled,progress->
+                        // A separate exact Primary EvidenceAccess is minted only when the
+                        // protected owner explicitly chooses qualified encrypted indexing.
+                        val primaryAuthentication=session.captureAuthenticationEpoch()
+                        val indexAllowed={primaryCurrent()&&session.isAuthenticationCurrent(primaryAuthentication)&&access.isPhotoReviewAuthorized()}
+                        val indexFactory={
+                            if(indexAllowed())uk.co.traynor.privategallery.core.evidence.EvidenceAccess.primary(
+                                applicationContext,owner,{sessionKey},indexAllowed,{checkNotNull(sessionKey).copyOf()},phoneTransferGate)
+                            else null
+                        }
+                        entry=VaultPhotoEntry(source,hiddenCurrent,primaryCurrent,access::close,indexAccess=indexFactory,move={items,cancelled,progress->
                             if(primaryHiddenTransferBusy||!primaryCurrent()||cancelled())"Transfer unavailable. Originals retained."
                             else {
                                 primaryHiddenTransferBusy=true
@@ -4286,14 +4296,18 @@ class MainActivity : FragmentActivity() {
                 }else{
                     val repository=uk.co.traynor.privategallery.core.hidden.HiddenRepository(applicationContext,hidden)
                     val source=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultScanSource.hidden(repository,hiddenCurrent)
-                    entry=VaultPhotoEntry(source,hiddenCurrent,{false},{})
+                    val indexFactory={
+                        if(hiddenCurrent())uk.co.traynor.privategallery.core.evidence.EvidenceAccess.hidden(applicationContext,hidden,hiddenCurrent)
+                        else null
+                    }
+                    entry=VaultPhotoEntry(source,hiddenCurrent,{false},{},indexAccess=indexFactory)
                 }
             }
         }){Text(if(primary)"Review Primary Vault photos" else "Review Hidden Vault photos")}
         entry?.let{current->
             DisposableEffect(current){onDispose{current.close()}}
             uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReviewHost(
-                current.source,current.hiddenCurrent,current.primaryCurrent,onClose={entry=null;current.close()},onMove=current.move)
+                current.source,current.hiddenCurrent,current.primaryCurrent,onClose={entry=null;current.close()},onMove=current.move,indexAccess=current.indexAccess)
         }
     }
 

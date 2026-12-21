@@ -22,7 +22,10 @@ internal class PhotoProtectedIndex(
     }
     private val retirement=AtomicReference<AutoCloseable?>()
     init {require(consent.owner()==space&&consent.attach())}
-    private fun current()=Looper.myLooper()!=Looper.getMainLooper()&&access.current()&&consent.current()
+    /** Cheap owner/consent check also used by the protected UI publication fence.
+     * All actual store/source IO still requires the existing worker boundary. */
+    fun authorityCurrent()=access.current()&&consent.current()
+    private fun current()=Looper.myLooper()!=Looper.getMainLooper()&&authorityCurrent()
     private val store=PhotoIndexStore(access.root,space,object:PhotoIndexStore.Authority {
         override fun current()=this@PhotoProtectedIndex.current()
         override fun bindingCurrent(binding:PhotoIndexRecordCipher.Binding)=
@@ -55,7 +58,7 @@ internal class PhotoProtectedIndex(
     },durable)
     /** No alternate source can be supplied to an indexed review: same access
      * root, owner, lease and consent drive source verification and catalogue. */
-    val source=PhotoVaultScanSource.indexed(access){current()}
+    val source=PhotoVaultScanSource.indexed(access){authorityCurrent()}
     fun binding(row:PhotoVaultScanSource.Row):PhotoIndexRecordCipher.Binding {
         check(current()&&row.item.source()==source.kind)
         return consent.bindingFor(row.item.id(),row.item.revision())
