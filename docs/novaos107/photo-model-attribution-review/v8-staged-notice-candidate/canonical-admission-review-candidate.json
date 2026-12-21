@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "status": "pending",
+  "approval": null,
+  "model_sources": {
+    "semantic": {
+      "license": "MIT",
+      "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+      "export": "NovaOS reproducible source export v2",
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "asset": "semantic-uint8.onnx",
+      "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+      "license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+      "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+      "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+      "size_bytes": 24775439
+    },
+    "sensitive": {
+      "license": "Apache-2.0",
+      "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+      "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "export": "NovaOS reproducible sensitive source export v1",
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "asset": "sensitive.onnx",
+      "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+      "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "source_checkpoint_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "source_config_sha256": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+      "export_recipe_commit": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+      "export_recipe_path": ".github/scripts/novaos107_sensitive_source_export.py",
+      "size_bytes": 6637319
+    },
+    "tokenizer": {
+      "asset": "tokenizer.json",
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+      "size_bytes": 3642073,
+      "original_clip_vocab_blob": "7b5088a527f720063f044eb928eee315f63b2fc0"
+    }
+  },
+  "required_notices": {
+    "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "CoFiPruning-MIT-observed.txt": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+    "cxxopts-LICENSE.txt": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+    "Eigen-COPYING.APACHE.txt": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+    "Eigen-COPYING.BSD.txt": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+    "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+    "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+    "Eigen-Source-Availability.txt": "23d0a4e6b1957f72e976bf65b71745de564153e0e0571abd86d53188cb241818",
+    "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+    "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+    "KleidiAI-ARM64-attribution.txt": "ca56df71ebe84aa60939df22d592499d19808f51778202755a86f964b4343261",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+    "Model-export-tool-attribution.txt": "0dedf9c6450847f35d3e35a76047914d41a394105c3ddae83da472dbac07e9ec",
+    "Model-Provenance.txt": "5a527cdbf761f2974ee6ce6150ecbecd12f66fb72008154198b4b4aabcac1ef3",
+    "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+    "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+    "NDK-r28-root-NOTICE.txt": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+    "NDK-r28-sysroot-NOTICE.txt": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+    "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "OpenCLIP-MIT-observed.txt": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+    "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "8b13977ec5e22b1fdafd317270a6d53b702dd990d92592614a0b67ef0c16eb10",
+    "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+    "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+    "utf8-range-LICENSE.txt": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
+  },
+  "verified_diagnostics": [
+    "50537692356",
+    "50620809259",
+    "50627141260",
+    "50649159461",
+    "50645387743",
+    "50770569492"
+  ],
+  "runtime": {
+    "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+    "license": "MIT",
+    "upstream_commit": "f217402897f40ebba457e2421bc0a4702771968e",
+    "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "owned_source": {
+      "kind": "novaos-owned-two-abi-v6-reviewed",
+      "review_record_sha256": null
+    }
+  },
+  "candidate_scope": "REVIEW ONLY; exact engineering hashes are not approved admission. Do not install this as canonical gate file.",
+  "candidate_review_source": "3693d0b94a002b00ea74d37ad9fcff9451b72470",
+  "notice_source_root": "notices",
+  "owned_runtime_candidate": "owned-runtime-pin-review-candidate.json",
+  "engineering_source_evidence": {
+    "run_id": 50770569492,
+    "job_id": 156671945068,
+    "source_ref": "991474d4c24d9f8fe60475fd21a199db9531e686",
+    "wrapper": "5451201925cdbf9edd66fa632acb435510adca33",
+    "artifact_id": 17423937783,
+    "artifact_sha256": "e3570593d4481f9e39aad8d7a271514212dc0d95e96838592bd6d5067da944dd",
+    "artifact_bytes": 971,
+    "exact_receipt": "evidence/eigen-header-report-50770569492.json",
+    "receipt_sha256": "79248f2c755b965e0577a2a6ba712ddbc24c228122ae3ac70f1f46786e51cf65",
+    "receipt_bytes": 1649,
+    "source_route": {
+      "primary_public_archive_verified_by_runner": true,
+      "alternate_public_repository": "eigenteam/eigen-git-mirror",
+      "alternate_git_commit": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+      "alternate_git_tree": "3de9ea2629ae2b4833ef3fb3844cd7a2e32f7020",
+      "alternate_tree_entries": 2029,
+      "alternate_tree_blobs": 1891,
+      "alternate_tree_dirs": 138,
+      "alternate_tree_truncated": false,
+      "license_blobs": [
+        {
+          "name": "COPYING.APACHE",
+          "git_blob": "61e948d2aaa3f7cd1db246b874d3b8ad1e8204fb",
+          "bytes": 11362
+        },
+        {
+          "name": "COPYING.BSD",
+          "git_blob": "8964ddfdd0effc65e8dd90ea1d8c411efb30e5fd",
+          "bytes": 1517
+        },
+        {
+          "name": "COPYING.MINPACK",
+          "git_blob": "132cc3f33fa7fd4169a92b05241db59c8428a7ab",
+          "bytes": 2193
+        },
+        {
+          "name": "COPYING.MPL2",
+          "git_blob": "ee6256cdb62a765749a71aae3abea32884301cd1",
+          "bytes": 16727
+        },
+        {
+          "name": "COPYING.README",
+          "git_blob": "11af93ca790a55f1a2acdc71bb36acd80874d378",
+          "bytes": 264
+        }
+      ],
+      "actual_end_recipient_access_verified": false,
+      "alternate_archive_full_content_hash_verified": false
+    },
+    "scope": "positive exact reconstruction; not retroactive actual V8 header attestation or admission"
+  },
+  "remaining": [
+    "Actual named independent disposition and exact final source_commit/review_receipt; approval stays null until supplied.",
+    "Review exact final notice bytes (currently 30; active gate is 20 names), actual applicable source and scope including linked headers, generated graphs and training-lineage uncertainty.",
+    "Establish practical end-recipient source route using verified public upstream and mirror; final operative source instructions.",
+    "Existing physical Fold ARM64/owner acceptance and final exact package validation; no production signing/publication permission."
+  ]
+}
