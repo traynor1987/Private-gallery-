@@ -114,8 +114,8 @@ internal fun NovaUtilities(host: NovaSystemHost) {
         UtilityItem(app.label, caption) { host.openCoreApp(app) }
     } + listOf(
         UtilityItem("Nova Contacts", "Search and dial device contacts") {
-            host.foregroundAllowed() && openNovaPrimaryPresentation(context) { _, back, canUse ->
-                NovaContactDirectory(back, canUse)
+            host.foregroundAllowed() && openNovaPrimaryPresentation(context) { space, back, canUse ->
+                NovaContactDirectory(space, back, canUse)
             }
         },
         UtilityItem("Nova Share Hub", "Save or share text you review") {

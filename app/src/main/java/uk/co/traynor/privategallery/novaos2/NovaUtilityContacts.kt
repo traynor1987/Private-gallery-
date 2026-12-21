@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.CancellationSignal
+import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +41,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
+import uk.co.traynor.privategallery.core.home2.SpaceContext
 
 internal fun normalizeNovaDialNumber(raw: String): String? {
     if (raw.length !in 1..80) return null
@@ -51,55 +57,142 @@ internal fun normalizeNovaDialNumber(raw: String): String? {
     return value.takeIf { number.length in 1..24 && number.all { digit -> digit in '0'..'9' } }
 }
 
-private data class NovaPhoneEntry(val id: Long, val name: String, val number: String)
-private data class NovaContactsResult(val entries: List<NovaPhoneEntry>, val truncated: Boolean)
+internal data class NovaPhoneEntry(val id: Long, val name: String, val number: String)
+internal data class NovaContactsResult(val entries: List<NovaPhoneEntry>, val truncated: Boolean)
 private const val CONTACT_PAGE_SIZE = 200
+private const val CONTACT_SCAN_LIMIT = 400
 
 private fun contactsAllowed(context: Context): Boolean =
     context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-private fun novaContactNumbers(context: Context, filter: String): NovaContactsResult? {
-    if (!contactsAllowed(context)) return null
+private fun novaContactNumbers(
+    context: Context, filter: String, signal: CancellationSignal, current: () -> Boolean,
+): NovaContactsResult? {
+    if (!current() || !contactsAllowed(context)) return null
     val uri = if (filter.isEmpty()) Phone.CONTENT_URI else Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(filter))
     return context.contentResolver.query(uri, arrayOf(Phone._ID, Phone.DISPLAY_NAME, Phone.NUMBER), null, null,
-        "${Phone.SORT_KEY_PRIMARY} ASC, ${Phone._ID} ASC")?.use { cursor ->
+        "${Phone.SORT_KEY_PRIMARY} ASC, ${Phone._ID} ASC", signal)?.use { cursor ->
+        var scanned = 0
         val result = buildList {
-            while (size < CONTACT_PAGE_SIZE && cursor.moveToNext()) {
-                val number = cursor.getString(2)?.takeIf { it.isNotBlank() } ?: continue
-                val name = cursor.getString(1)?.takeIf { it.isNotBlank() } ?: "Unnamed contact"
+            while (size < CONTACT_PAGE_SIZE && scanned < CONTACT_SCAN_LIMIT && cursor.moveToNext()) {
+                check(current() && !signal.isCanceled && contactsAllowed(context))
+                scanned++
+                val number = cursor.getString(2)?.takeIf { it.isNotBlank() && it.length <= 80 } ?: continue
+                val name = cursor.getString(1)?.takeIf { it.isNotBlank() }?.take(200) ?: "Unnamed contact"
                 add(NovaPhoneEntry(cursor.getLong(0), name, number))
             }
         }
-        NovaContactsResult(result, cursor.moveToNext())
+        check(current() && !signal.isCanceled && contactsAllowed(context))
+        NovaContactsResult(result, scanned == CONTACT_SCAN_LIMIT || (result.size == CONTACT_PAGE_SIZE && cursor.moveToNext()))
     }
 }
 
+internal interface NovaContactsSource {
+    fun permitted(context: Context): Boolean
+    fun query(context: Context, term: String, signal: CancellationSignal, current: () -> Boolean): NovaContactsResult?
+}
+private object AndroidNovaContactsSource : NovaContactsSource {
+    override fun permitted(context: Context) = contactsAllowed(context)
+    override fun query(context: Context, term: String, signal: CancellationSignal, current: () -> Boolean) =
+        novaContactNumbers(context, term, signal, current)
+}
+
 @Composable
-internal fun NovaContactDirectory(onBack: () -> Unit, canUse: () -> Boolean) {
+internal fun NovaContactDirectory(
+    space: SpaceContext, onBack: () -> Unit, canUse: () -> Boolean, source: NovaContactsSource = AndroidNovaContactsSource,
+) {
     val context = LocalContext.current
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val ownerLifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle by ownerLifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    var opened by remember { mutableStateOf(false) }
-    var permission by remember { mutableStateOf(contactsAllowed(context)) }
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<NovaContactsResult?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        permission = contactsAllowed(context)
+    val gate = remember(space, context, source) { NovaContactReviewGate() }
+    val foreground = remember(space, context, ownerLifecycle) {
+        AtomicBoolean(ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    LaunchedEffect(resumed) { if (resumed) permission = contactsAllowed(context) }
-    LaunchedEffect(resumed, opened, permission, query) {
+    var review by remember(gate) { mutableStateOf<NovaContactReviewGate.Token?>(null) }
+    var retired by remember(space) { mutableStateOf(false) }
+    var permission by remember(space, context, source) { mutableStateOf(space.spaceId == "primary" && space.current() && source.permitted(context)) }
+    var query by remember(gate) { mutableStateOf("") }
+    var results by remember(gate) { mutableStateOf<NovaContactsResult?>(null) }
+    var error by remember(gate) { mutableStateOf<String?>(null) }
+    var activeSignal by remember(gate) { mutableStateOf<CancellationSignal?>(null) }
+
+    fun ownerCurrent() = space.spaceId == "primary" && space.current() && runCatching(canUse).getOrDefault(false)
+    fun permissionCurrent() = space.spaceId == "primary" && space.current() && runCatching { source.permitted(context) }.getOrDefault(false)
+    fun current(token: NovaContactReviewGate.Token?) = gate.current(
+        token, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent(),
+    )
+    fun retire() {
+        gate.revoke()
+        runCatching { activeSignal?.cancel() }
+        activeSignal = null
+        review = null
+        query = ""
         results = null
         error = null
-        if (resumed && canUse() && opened && permission) {
-            if (query.isNotEmpty()) delay(180)
-            val observed = withContext(Dispatchers.IO) {
-                runCatching { novaContactNumbers(context, query.trim()) }.getOrNull()
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        retire()
+        permission = permissionCurrent()
+    }
+    DisposableEffect(gate, ownerLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                foreground.set(!retired)
+                permission = permissionCurrent()
             }
-            if (canUse() && contactsAllowed(context)) {
-                results = observed
-                if (observed == null) error = "Android Contacts is unavailable."
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                foreground.set(false)
+                retire()
             }
+        }
+        ownerLifecycle.addObserver(observer)
+        val disposed = AtomicBoolean(false)
+        val retirement = space.onRetire {
+            foreground.set(false)
+            gate.revoke()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (!disposed.get()) { retired = true; retire(); permission = false }
+            }
+        }
+        onDispose {
+            disposed.set(true)
+            retirement.close()
+            foreground.set(false)
+            gate.revoke()
+            runCatching { activeSignal?.cancel() }
+            ownerLifecycle.removeObserver(observer)
+        }
+    }
+    // Revalidate actual runtime/host authority during this deliberately short-lived
+    // foreground view. No provider queries are performed by this monitor.
+    LaunchedEffect(review) {
+        val token = review ?: return@LaunchedEffect
+        while (current(token)) delay(250)
+        if (review === token) {
+            retire()
+            permission = permissionCurrent()
+            error = "The contact review ended. Open it again to continue."
+        }
+    }
+    LaunchedEffect(resumed, review, query) {
+        val token = review ?: return@LaunchedEffect
+        results = null
+        error = null
+        if (!resumed || !current(token)) return@LaunchedEffect
+        if (query.isNotEmpty()) delay(180)
+        if (!current(token)) return@LaunchedEffect
+        val term = query.trim()
+        val signal = CancellationSignal()
+        runCatching { activeSignal?.cancel() }
+        activeSignal = signal
+        val observed = withContext(Dispatchers.IO) {
+            runCatching { source.query(context, term, signal) { current(token) } }.getOrNull()
+        }
+        if (activeSignal === signal && review === token && query.trim() == term && current(token) && !signal.isCanceled) {
+            activeSignal = null
+            results = observed
+            if (observed == null) error = "Android Contacts is unavailable."
         }
     }
     LazyColumn(
@@ -108,30 +201,40 @@ internal fun NovaContactDirectory(onBack: () -> Unit, canUse: () -> Boolean) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { CoreWorkspaceHeader("Nova Contacts", true, onBack) }
-        if (!opened || !permission) {
+        if (retired || space.spaceId != "primary" || !space.current()) {
+            item { Text("Contacts require the authenticated Primary Workspace.") }
+        } else if (review == null || !permission) {
             item {
                 NovaSystemSection("Phone contacts") {
-                    Text("Search device contacts when you choose to open them. Names and numbers stay in Android Contacts.")
-                    if (opened && !permission) Text("Contacts permission is unavailable.")
-                    Button(onClick = {
-                        if (!resumed || !canUse()) return@Button
-                        opened = true
-                        if (!contactsAllowed(context)) request.launch(Manifest.permission.READ_CONTACTS)
-                        else permission = true
-                    }, enabled = resumed && canUse()) { Text(if (permission) "Show contacts" else "Allow contacts access") }
+                    Text("Android permission and a foreground Nova Contacts review are separate. No contact data is saved by this directory.")
+                    Text(if (permission) "Android Contacts permission granted." else "Android Contacts permission not granted.")
+                    error?.let { Text(it) }
+                    if (!permission) {
+                        Button(onClick = {
+                            if (!resumed || !ownerCurrent()) return@Button
+                            retire()
+                            request.launch(Manifest.permission.READ_CONTACTS)
+                        }, enabled = resumed && ownerCurrent()) { Text("Request Android contacts permission") }
+                    } else {
+                        Button(onClick = {
+                            if (!resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
+                            review = gate.open(SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
+                        }, enabled = resumed && ownerCurrent()) { Text("Review contacts in this foreground session") }
+                    }
+                    Text("A review ends when you hide contacts, leave NovaOS, or after 15 minutes.")
                 }
             }
-        } else if (resumed && canUse()) {
+        } else if (resumed && current(review)) {
             item {
-                OutlinedTextField(query, { query = it.take(100) }, label = { Text("Search names or numbers") },
+                OutlinedTextField(query, { value -> runCatching { activeSignal?.cancel() }; results = null; query = value.take(100) }, label = { Text("Search names or numbers") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             item {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text(results?.let { if (it.truncated) "Showing the first $CONTACT_PAGE_SIZE numbers" else "${it.entries.size} numbers" }
+                    Text(results?.let { if (it.truncated) "Results limited to ${it.entries.size} numbers; refine your search" else "${it.entries.size} numbers" }
                         ?: error ?: "Reading contacts…", style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f).padding(top = 12.dp))
-                    TextButton(onClick = { opened = false; query = ""; results = null }) { Text("Hide contacts") }
+                    TextButton(onClick = ::retire) { Text("Hide contacts and end review") }
                 }
             }
             items(results?.entries.orEmpty(), key = NovaPhoneEntry::id) { contact ->
@@ -144,10 +247,11 @@ internal fun NovaContactDirectory(onBack: () -> Unit, canUse: () -> Boolean) {
                     }
                     val number = normalizeNovaDialNumber(contact.number)
                     if (number != null) TextButton(onClick = {
-                        if (canUse() && contactsAllowed(context)) {
-                            val dial = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
-                            if (runCatching { context.startActivity(dial) }.isFailure) error = "The Android dialler is unavailable."
-                        }
+                        if (!current(review) || results?.entries?.none { it.id == contact.id && it.number == contact.number } != false) return@TextButton
+                        val dial = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+                        retire()
+                        if (!foreground.get() || !permissionCurrent() || !ownerCurrent()) return@TextButton
+                        if (runCatching { context.startActivity(dial) }.isFailure) error = "The Android dialler is unavailable."
                     }) { Text("Dial") }
                 }
                 HorizontalDivider()
