@@ -1,0 +1,1 @@
+{"cases": ["uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceIndexQualificationGateTest#deviceQualificationRemainsIndependentAndDisabled", "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentGateTest#sessionOnlyAndDeviceDenyWithoutCallingOwnerFactory"], "decision": "PASS", "scope": "EXACT_PROTECTED_INDEX_FOCUSED_JVM_ONLY"}

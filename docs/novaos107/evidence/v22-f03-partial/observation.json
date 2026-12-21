@@ -1,0 +1,35 @@
+{
+  "scope": "V22_F03_PARTIAL_ONLY_NOT_CERTIFICATION",
+  "source": "0d6eb3a5825597feaa9ac4e3fb565efa79494144",
+  "wrapper": "f95128fa1ffd156c45d8f2601f0f5fb336b71c8d",
+  "run": 50909723448,
+  "job": 157150989237,
+  "artifact": 17486635128,
+  "zip_sha256": "19906cc361a884eb40cd629ff1d54b5279be9eec53dd4aeef71f4ca898862704",
+  "members": {
+    "provenance.txt": "caec7aec221d684a7ffff3665295494cf8f0df76e0dc4b6492fc8d1ac5ca20e7",
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "debug-package.json": "56384fb6320efd5983e5eb9651541ab0521e31e203250d20b3884b4b1370c56c",
+    "debug-app-signer.txt": "adddae2f55eac9b0baaadb731f0e47d401029ef3d890fc4b6fa84038ec44ebd5",
+    "debug-test-signer.txt": "adddae2f55eac9b0baaadb731f0e47d401029ef3d890fc4b6fa84038ec44ebd5",
+    "debug-apk-sha256.txt": "7a3ba3d699cea63639392254842636b655a60d0e47ed56301fac2c276957d1c7",
+    "jvm-index-proof.json": "fb2323d2a8e36e23f0cf4ff43ebf9c617d8da4515c3c6f09f55505aee3782523",
+    "cleanup.txt": "a4067c1aa95be4f29537c5a9e79fd83222475dca5663cec40c04f558cc08b237"
+  },
+  "workflow_conclusion": "failure",
+  "jvm_cases": [
+    "uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceIndexQualificationGateTest#deviceQualificationRemainsIndependentAndDisabled",
+    "uk.co.traynor.privategallery.core.photointelligence.PhotoIndexEnrollmentGateTest#sessionOnlyAndDeviceDenyWithoutCallingOwnerFactory"
+  ],
+  "android_log_observation": "4 tests started; 3/4 completed, 0 skipped, 0 failed before final consent UI failure; no per-case passing XML retained",
+  "failed_android_case": "PhotoIndexHostConsentUiTest#protectedRoutesRequireExplicitSelectionAndClearConfirmation",
+  "failure": "Semantic Node has no parent layout with a Scroll SemanticsAction at line 53",
+  "not_claimed": [
+    "full F03 proof",
+    "final admission",
+    "physical restart/restore",
+    "device persistence",
+    "certification"
+  ]
+}

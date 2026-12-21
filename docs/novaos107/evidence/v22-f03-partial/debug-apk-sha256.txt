@@ -1,0 +1,2 @@
+ea6009db6eb2235d75dfda75717e8069b9273d8cb7d5873b0b8b8642a1ea7aec  app/build/outputs/apk/debug/app-debug.apk
+df21562643582f46b3dde3fa8cc42a53d06ea2a6607bb0d6b928a56bbf2e5ae3  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
