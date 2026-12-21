@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,6 +18,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import uk.co.traynor.privategallery.core.companion.CompanionOutsideService
@@ -35,6 +41,23 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
     var selected by remember(enabled){mutableStateOf(emptySet<String>())}
     var ready by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
+    var reviewed by remember{mutableStateOf<CompanionOutsidePolicy.StartSelection?>(null)}
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var attached by remember{mutableStateOf(true)}
+    DisposableEffect(lifecycle){
+        attached=true
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_PAUSE||event==Lifecycle.Event.ON_STOP)reviewed=null
+        }
+        lifecycle.addObserver(observer)
+        onDispose{attached=false;reviewed=null;lifecycle.removeObserver(observer)}
+    }
+    fun canReviewNow()=attached&&enabled&&available&&ready&&!active&&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)&&CompanionOutsideService.available(context)
+    LaunchedEffect(reviewed,enabled,available,ready,active,selected,minutes){
+        val current=reviewed
+        if(current!=null&&(!canReviewNow()||current.apps()!=selected||current.minutes()!=minutes))reviewed=null
+    }
     LaunchedEffect(enabled,available){
         while(true){ready=enabled&&available&&CompanionOutsideService.available(context);delay(1_000)}
     }
@@ -85,11 +108,57 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
                     Text("$duration minutes")
                 }
             }
-            OutlinedButton(enabled=ready&&selected.isNotEmpty(),onClick={
-                failed=!CompanionOutsideService.start(context,selected,minutes)
-                if(!failed)selected=emptySet()
-            }){Text("Start floating session · $minutes min")}
+            OutlinedButton(enabled=ready&&enabled&&available&&selected.isNotEmpty()&&reviewed==null,onClick={
+                if(canReviewNow())reviewed=CompanionOutsidePolicy.reviewSelection(selected,minutes)
+            },modifier=Modifier.testTag("companion-outside-review-start")){Text("Review floating session · $minutes min")}
+            reviewed?.let{review->
+                CompanionOutsideStartReview(review,
+                    allowed={reviewed===review&&canReviewNow()&&review.apps()==selected&&review.minutes()==minutes},
+                    onDismiss={reviewed=null},
+                    onConfirm={
+                        if(reviewed===review&&canReviewNow()&&review.apps()==selected&&review.minutes()==minutes){
+                            reviewed=null
+                            failed=!CompanionOutsideService.startReviewed(context,review,selected,minutes)
+                            if(!failed)selected=emptySet()
+                        }
+                    })
+            }
             if(failed)Text("Session unavailable. Check permissions and try again.",color=MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** Displays only known media-app labels and exact duration; no grant until the owner confirms. */
+@Composable internal fun CompanionOutsideStartReview(
+    reviewed:CompanionOutsidePolicy.StartSelection,
+    allowed:()->Boolean,
+    onDismiss:()->Unit,
+    onConfirm:()->Unit,
+){
+    val liveReview by rememberUpdatedState(reviewed)
+    val liveAllowed by rememberUpdatedState(allowed)
+    val liveConfirm by rememberUpdatedState(onConfirm)
+    val liveDismiss by rememberUpdatedState(onDismiss)
+    var attached by remember(reviewed){mutableStateOf(true)}
+    DisposableEffect(reviewed){
+        attached=true
+        onDispose{attached=false}
+    }
+    val labels=listOf("YouTube" to "com.google.android.youtube","YouTube Music" to "com.google.android.apps.youtube.music")
+        .filter{it.second in reviewed.apps()}.joinToString(", "){it.first}
+    // Inline review preserves the Home activity's normal foreground and authority checks.
+    Card(Modifier.fillMaxWidth().testTag("companion-outside-start-review")){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("Confirm floating session",style=MaterialTheme.typography.titleSmall)
+            Text("Apps: $labels",modifier=Modifier.testTag("companion-start-reviewed-apps"))
+            Text("Duration: ${reviewed.minutes()} minutes",modifier=Modifier.testTag("companion-start-reviewed-duration"))
+            Text("Only these media apps. The floating shortcut stops at lock, Driving/Desktop Mode, Sanctuary, permission loss or expiry. It does not read the screen or grant a private session.",style=MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                TextButton(onClick={if(attached&&liveReview===reviewed)liveDismiss()}){Text("Cancel")}
+                OutlinedButton(enabled=attached&&allowed(),
+                    onClick={if(attached&&liveReview===reviewed&&liveAllowed())liveConfirm()},
+                    modifier=Modifier.testTag("companion-outside-confirm-start")){Text("Start floating session")}
+            }
         }
     }
 }

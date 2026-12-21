@@ -70,6 +70,37 @@ public final class CompanionOutsidePolicyTest {
         check(!CompanionOutsidePolicy.matchesPauseCommand("one",0,0,"one",0,0));
         check(!CompanionOutsidePolicy.matchesPauseCommand("one",10000,-1,"one",10000,-1));
     }
+    @org.junit.Test public void confirmationRequiresExactCurrentScopeAndAllGates(){verifyStartReview();}
+    public static void verifyStartReview(){
+        var apps=new java.util.HashSet<String>();
+        apps.add("com.google.android.youtube");
+        var reviewed=CompanionOutsidePolicy.reviewSelection(apps,15);
+        check(reviewed!=null);
+        apps.add("com.google.android.apps.youtube.music");
+        check(reviewed.apps().size()==1);
+        var selected=Set.of("com.google.android.youtube");
+        var state=new CompanionOutsidePolicy.State(true,true,true,true,true,true,true,901000,1000);
+        check(CompanionOutsidePolicy.canConfirmStart(state,reviewed,selected,15,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(state,reviewed,apps,15,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(state,reviewed,selected,30,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(state,reviewed,selected,15,false));
+        check(!CompanionOutsidePolicy.canConfirmStart(state,null,selected,15,true));
+        check(CompanionOutsidePolicy.reviewSelection(Set.of("com.whatsapp"),15)==null);
+        check(CompanionOutsidePolicy.reviewSelection(Set.of(),15)==null);
+        check(CompanionOutsidePolicy.reviewSelection(selected,61)==null);
+        check(CompanionOutsidePolicy.reviewSelection(null,15)==null);
+        var malformed=new java.util.HashSet<String>();malformed.add(null);
+        check(CompanionOutsidePolicy.reviewSelection(malformed,15)==null);
+        for(int missing=0;missing<7;missing++){
+            var denied=new CompanionOutsidePolicy.State(missing!=0,missing!=1,missing!=2,missing!=3,
+                missing!=4,missing!=5,missing!=6,901000,1000);
+            check(!CompanionOutsidePolicy.canConfirmStart(denied,reviewed,selected,15,true));
+        }
+        check(!CompanionOutsidePolicy.canConfirmStart(new CompanionOutsidePolicy.State(
+            true,true,true,true,true,true,true,1000,1000),reviewed,selected,15,true));
+        check(!CompanionOutsidePolicy.canConfirmStart(new CompanionOutsidePolicy.State(
+            true,true,true,true,true,true,true,901000,1000,true),reviewed,selected,15,true));
+    }
     private static void check(boolean value){if(!value)throw new AssertionError("Outside Companion policy");}
-    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();System.out.println("74 outside Companion assertions passed");}
+    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();verifyStartReview();System.out.println("95 outside Companion assertions passed");}
 }

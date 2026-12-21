@@ -20,6 +20,9 @@ class CompanionOutsideAdmissionTest {
                 if(!normal){
                     assertFalse(CompanionOutsideService.available(context))
                     assertFalse(CompanionOutsideService.start(context,setOf("com.google.android.apps.youtube.music")))
+                    val selected=setOf("com.google.android.apps.youtube.music")
+                    val reviewed=checkNotNull(CompanionOutsidePolicy.reviewSelection(selected,15))
+                    assertFalse(CompanionOutsideService.startReviewed(context,reviewed,selected,15))
                     assertFalse(CompanionOutsideService.active.value)
                 }
             }
@@ -61,6 +64,9 @@ class CompanionOutsideAdmissionTest {
             assertTrue(prefs.edit().putBoolean("enabled", false).commit())
             assertFalse(CompanionOutsideService.available(context))
             assertFalse(CompanionOutsideService.start(context, setOf("com.google.android.youtube")))
+            val selected=setOf("com.google.android.youtube")
+            val reviewed=checkNotNull(CompanionOutsidePolicy.reviewSelection(selected,15))
+            assertFalse(CompanionOutsideService.startReviewed(context,reviewed,selected,15))
             assertFalse(CompanionOutsideService.active.value)
         } finally {
             val editor = prefs.edit()
