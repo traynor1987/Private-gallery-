@@ -157,5 +157,10 @@ def authenticate_precertification(api,collector,owner,repo,scope,local):
     release_pin,release_members=authenticate(api,collector,owner,local["release_origin"],scope,pin["release_origin_sha256"])
     release=verify_links(release_pin,release_members,pin,members,local["expected_decoded"],scope,verify_unsigned_candidate)
     require(release["scope"]=="AUTHENTICATED_UNSIGNED_PACKAGE_ONLY","Wrong release sidecar scope")
-    # No release/preview result can substitute for missing JVM and boundary semantic receipts.
-    raise ValueError("Build 107 full prerequisite awaits authenticated JVM and remaining boundary semantic receipts")
+    from novaos107_v19_jvm_prior import authenticate as authenticate_prior_jvm
+    prior=authenticate_prior_jvm(api,collector,owner,scope)
+    require(prior["scope"]=="V19_FOCUSED_JVM_PRIOR_EVIDENCE_ONLY" and
+            prior["full_security_prerequisite_satisfied"] is False and prior["focused_jvm_cases"]==13,
+            "Wrong focused JVM prior evidence")
+    # Prior focused V19 identities do not satisfy full V20 JVM or remaining domain semantics.
+    raise ValueError("Build 107 full prerequisite awaits full exact-source JVM and remaining boundary semantic receipts")
