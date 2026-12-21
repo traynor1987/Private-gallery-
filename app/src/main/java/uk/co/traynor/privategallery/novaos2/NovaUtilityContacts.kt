@@ -198,15 +198,19 @@ internal fun NovaContactDirectory(
                 }
             }.getOrNull()
         }
-        if (activeSignal === signal && review === token && query.trim() == term && !signal.isCanceled &&
-            gate.finish(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) {
-            // The originating vault's short Main-only publication fence prevents a retired workspace
-            // from receiving a result. Provider and gate checks above stay outside that fence.
-            space.publishIfCurrent {
-                if (foreground.get() && activeSignal === signal && review === token && !signal.isCanceled) {
-                    activeSignal = null
-                    results = observed
-                    if (observed == null) error = "Android Contacts is unavailable."
+        // A Compose effect may run on a non-Android-Main test dispatcher. Explicitly
+        // return to the Android Main Looper before revalidating and publishing.
+        withContext(Dispatchers.Main.immediate) {
+            if (activeSignal === signal && review === token && query.trim() == term && !signal.isCanceled &&
+                gate.finish(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) {
+                // The originating vault's short Main-only publication fence prevents a retired workspace
+                // from receiving a result. Provider and gate checks above stay outside that fence.
+                space.publishIfCurrent {
+                    if (foreground.get() && activeSignal === signal && review === token && !signal.isCanceled) {
+                        activeSignal = null
+                        results = observed
+                        if (observed == null) error = "Android Contacts is unavailable."
+                    }
                 }
             }
         }
