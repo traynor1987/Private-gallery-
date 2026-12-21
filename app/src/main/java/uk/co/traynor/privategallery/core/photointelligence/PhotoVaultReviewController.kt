@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 
 /** Foreground session; stages only exact Primary review rows. Worker clears on revocation
  * and retains exact authenticated source rows only until closure. */
@@ -26,6 +27,8 @@ internal class PhotoVaultReviewController(
     private val primaryCurrent:()->Boolean,
     private val consent:()->Boolean,
     query:String,
+    private val indexMode:PhotoIndexMode=PhotoIndexMode.SESSION_ONLY,
+    private val indexAccess:(()->EvidenceAccess?)?=null,
 ):AutoCloseable {
     sealed interface State {
         data object Opening:State
@@ -36,7 +39,10 @@ internal class PhotoVaultReviewController(
     @Volatile private var activeQuery:String?=query
     @Volatile private var session:PhotoVaultReviewSession?=null
     @Volatile private var rows:Map<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row> = emptyMap()
-    private val gate=PhotoReviewLifecyclePolicy {hiddenCurrent()&&source.isAuthorized()&&consent()}
+    @Volatile private var enrollment:PhotoIndexEnrollment?=null
+    @Volatile private var reviewSource:PhotoVaultScanSource=source
+    private val foreground={hiddenCurrent()&&source.isAuthorized()&&consent()}
+    private val gate=PhotoReviewLifecyclePolicy {foreground()&&enrollment?.current()!=false}
     private val boundary=PhotoScanBoundary(context,gate)
     private val mutableState=MutableStateFlow<State>(State.Opening)
     val state=mutableState.asStateFlow()
@@ -48,12 +54,19 @@ internal class PhotoVaultReviewController(
                 gate.publish{mutableState.value=State.Failed("Photo review paused: device thermal status is too high or unavailable. Try again later.")}
                 return@launch
             }
+            if(indexMode!=PhotoIndexMode.SESSION_ONLY){
+                enrollment=PhotoIndexEnrollment.open(checkNotNull(indexAccess),indexMode,foreground)
+                reviewSource=checkNotNull(enrollment).index.source
+                requireActive()
+            }
             val owned=PhotoVaultReviewSession.open(context.applicationContext,{gate.active()},primaryCurrent,consent,checkNotNull(activeQuery))
             session=owned;activeQuery=null
             // Scope the raw candidate snapshot to scan work, not the idle review.
             // Only successfully scored rows may survive the terminal handoff.
             suspend fun scanToReview() {
-                val snapshot=source.snapshot()
+                val scanSource=reviewSource
+                val index=enrollment?.index
+                val snapshot=scanSource.snapshot()
                 val reviewedRows=LinkedHashMap<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row>()
                 var scanned=0;var skipped=snapshot.unsupported;var stopped=false;var paused=false
                 var stopReason=PhotoScanLimits.Stop.NONE
@@ -70,7 +83,8 @@ internal class PhotoVaultReviewController(
                     paused=false
                     if(stopReason!=PhotoScanLimits.Stop.NONE){stopped=true;break}
                     if(!boundary.beginAttempt()){stopped=true;stopReason=PhotoScanLimits.Stop.ATTEMPT_LIMIT;break}
-                    when(owned.scan(source,row)){
+                    val outcome=if(index==null)owned.scan(scanSource,row) else owned.scanIndexed(index,row)
+                    when(outcome){
                         PhotoVaultReviewSession.ScanResult.RECORDED->{scanned++;reviewedRows[row.item]=row}
                         PhotoVaultReviewSession.ScanResult.SKIPPED->skipped++
                         PhotoVaultReviewSession.ScanResult.FULL->{stopped=true;break}
@@ -89,13 +103,23 @@ internal class PhotoVaultReviewController(
         }catch(cancelled:CancellationException){
             gate.close{mutableState.value=State.Closed};throw cancelled
         }catch(_:Exception){
-            if(!gate.publish{mutableState.value=State.Failed("Vault photo review unavailable. Originals unchanged.")})
+            if(!gate.publish{mutableState.value=State.Failed(if(indexMode==PhotoIndexMode.SESSION_ONLY)
+                "Vault photo review unavailable. Originals unchanged."
+                else "Encrypted index unavailable. Originals unchanged. Close and choose session-only review or the correct index operation.")})
                 gate.close{mutableState.value=State.Closed}
         }finally{
             val owned=session;session=null;runCatching{owned?.close()};rows=emptyMap();activeQuery=null
-            if(!gate.active())gate.close{mutableState.value=State.Closed}
+            // Close the publication gate before dropping the enrolled scope;
+            // removing it must never make a revoked controller live again.
+            val enrolled=enrollment
+            if(enrolled!=null){
+                val failed=mutableState.value is State.Failed
+                gate.close{if(!failed)mutableState.value=State.Closed}
+                runCatching{enrolled.close()};enrollment=null;reviewSource=source
+            }else if(!gate.active())gate.close{mutableState.value=State.Closed}
         }
     }
+    fun authorityCurrent()=gate.active()
     fun stopScan(){gate.stopScan()}
     fun pauseScan(){gate.pauseScan()}
     fun resumeScan(){gate.resumeScan()}
@@ -106,7 +130,7 @@ internal class PhotoVaultReviewController(
                 requireActive()
                 check((state.value as? State.Review)?.presentation?.scanEnded==true)
                 val row=checkNotNull(rows[item])
-                result.set(checkNotNull(session).protectedPreview(source,row))
+                result.set(checkNotNull(session).protectedPreview(reviewSource,row))
                 requireActive()
             }
             requireActive()
@@ -128,7 +152,7 @@ internal class PhotoVaultReviewController(
         PhotoVaultRevision.primaryMove(ordered)
         for(item in ordered){
             requireActive()
-            check(source.isCurrent(checkNotNull(rows[item])))
+            check(reviewSource.isCurrent(checkNotNull(rows[item])))
         }
         requireActive();check(primaryCurrent())
         ordered
