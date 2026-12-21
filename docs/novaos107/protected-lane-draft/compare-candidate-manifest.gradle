@@ -1,0 +1,104 @@
+// Manifest-only candidate check. No Release task dependency/action is ever used.
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.nio.file.Files
+
+def require = { boolean ok, String why -> if (!ok) throw new GradleException(why) }
+def shaFile = { File file ->
+    require(file.isFile() && !Files.isSymbolicLink(file.toPath()), 'Expected non-symlink evidence input')
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]; int count
+        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def product = '6f97eb53994339287e51e3f408729922fde52cb3'
+    def derivative = 'b5052091b14cd7ab7663c2fcdb65f443245fb16d'
+    require(System.getenv('NOVAOS_MANIFEST_EVIDENCE_APPROVED') == product &&
+        System.getenv('NOVAOS_UNSIGNED_CANDIDATE_APPROVED') == derivative &&
+        app.findProperty('novaosUnsignedProductionCandidate') == 'true', 'Exact manifest-only authority absent')
+    def scratch = new File(System.getenv('RUNNER_TEMP') ?: '')
+    def receipt = new File(System.getenv('NOVAOS_MANIFEST_RECEIPT') ?: '')
+    def output = new File(System.getenv('NOVAOS_MANIFEST_CANDIDATE_DIR') ?: '')
+    require(scratch.isDirectory() && receipt.isFile() && output.isDirectory() &&
+        receipt.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile != scratch.canonicalFile && !Files.isSymbolicLink(output.toPath()) &&
+        !Files.isSymbolicLink(receipt.toPath()) && output.list().length == 0,
+        'Protected separate evidence paths required')
+    def expected = new JsonSlurper().parse(receipt)
+    require(expected.schema == 1 && expected.status == 'ordered-inputs-only-not-merged' &&
+        expected.product_commit == product && expected.agp == '9.3.3' &&
+        expected.gradle == gradle.gradleVersion, 'Input witness not bound to this product/toolchain')
+    def taskName = 'processUnsignedProductionCandidateMainManifest'
+    app.tasks.named(taskName).configure { configured ->
+        configured.doFirst {
+            require(configured.class.name.startsWith('com.android.build.gradle.tasks.ProcessApplicationManifest'),
+                'Unexpected candidate manifest task type')
+            require(shaFile(configured.mainManifest.get()) == expected.source.sha256 &&
+                configured.manifestOverlayFilePaths.get().findAll { it.isFile() }.collect { shaFile(it) } ==
+                expected.overlays.collect { it.sha256 }, 'Main/release overlay bytes differ')
+            require(!configured.featureName.isPresent() && !configured.addLocaleConfigAttribute.get() &&
+                (configured.getFeatureManifests()?.files ?: []).empty &&
+                (configured.navigationJsons?.files ?: []).findAll { it.isFile() }.empty,
+                'Feature, locale or navigation inputs require separate review')
+            def properties = [applicationId: configured.applicationId.get(), namespace: configured.namespace.get(),
+                packageOverride: configured.packageOverride.get(), versionCode: configured.versionCode.get(),
+                versionName: configured.versionName.get(), minSdkVersion: configured.minSdkVersion.get(),
+                targetSdkVersion: configured.targetSdkVersion.get(), compileSdk: configured.compileSdk.get(),
+                maxSdkVersion: configured.maxSdkVersion.orNull, profileable: configured.profileable.get(),
+                testOnly: configured.testOnly.get(), extractNativeLibs: configured.jniLibsUseLegacyPackaging.get(),
+                warningsAsErrors: configured.warningsAsErrors.get(),
+                optionalFeatures: configured.optionalFeatures.get().collect { it.name() }.sort(),
+                disallowSdkVersionsInUsesSdkInManifest: configured.disallowSdkVersionsInUsesSdkInManifest.get(),
+                placeholders: configured.manifestPlaceholders.get()]
+            require(properties == expected.properties, 'Candidate and configured Release merge properties differ')
+            def ordered = configured.getManifests().files.collect { shaFile(it) }
+            require(ordered == expected.ordered_dependency_manifests.collect { it.sha256 },
+                'Candidate manifest dependency priority or bytes differ')
+            def config = app.configurations.getByName('unsignedProductionCandidateRuntimeClasspath')
+            def runtime = config.incoming.artifacts.artifacts.toList().collect {
+                [id: it.id.componentIdentifier.displayName, file: it.file.name, sha256: shaFile(it.file),
+                 bytes: it.file.length()]
+            }
+            // Paths of file dependencies can contain differing checkout roots; reviewed exact bytes,
+            // order and file names still must match. Module component identities must also match.
+            require(runtime.collect { [it.file,it.sha256,it.bytes] } ==
+                expected.runtime_artifacts.collect { [it.file,it.sha256,it.bytes] }, 'Candidate runtime files differ')
+            def tool = app.rootProject.buildscript.configurations.getByName('classpath')
+            def tools = tool.incoming.artifacts.artifacts.toList().collect {
+                [id: it.id.componentIdentifier.displayName, file: it.file.name, sha256: shaFile(it.file),
+                 bytes: it.file.length()]
+            }
+            require(tools == expected.merger_toolchain_artifacts, 'Pinned merger toolchain bytes/order differ')
+        }
+        configured.doLast {
+            def actual = configured.mergedManifest.get().asFile
+            def copy = new File(output, 'candidate-merged-manifest.xml')
+            Files.copy(actual.toPath(), copy.toPath())
+            require(shaFile(copy) == shaFile(actual), 'Manifest changed during collection')
+            def report = [schema:1, status:'manifest-only-review-required-not-packaged', product_commit:product,
+                candidate_commit:derivative, release_input_receipt_sha256:shaFile(receipt),
+                merged_manifest_sha256:shaFile(copy), manifest_bytes:copy.length(), apk_generated:false]
+            new File(output,'candidate-merge-receipt.json').text = JsonOutput.prettyPrint(JsonOutput.toJson(report)) + '\n'
+            println("Manifest-only candidate preflight produced reviewed-input XML; independent review required")
+        }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        require(graph.allTasks*.path.contains(":app:${taskName}"), 'Candidate manifest task missing')
+        for (task in graph.allTasks) {
+            def name = task.name
+            if (name in ['verifyReleasePhotoModelAdmission','verifyUnsignedProductionCandidateAdmission','preBuild','prepareEvidence179Model']) continue
+            require(name.contains('UnsignedProductionCandidate'), 'Other-variant or unexpected task in manifest-only graph')
+            def rest = name.replace('UnsignedProductionCandidate','').toLowerCase(Locale.ROOT)
+            require(!['sign','package','assemble','bundle','install','publish','upload','compile','dex','lint'].any { rest.contains(it) },
+                'Non-manifest task in preflight graph')
+        }
+    }
+}
+
