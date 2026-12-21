@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "scope": "c02-c03-c05-e10-foundations-compile-only",
+  "source": "29529d169be162c659818528a3a9208de18e96c5",
+  "tree": "0b7db21ad4c7e2e71de3026f64ddcae6fbd5fbf2",
+  "parent": "c5375ad0700d336de4cab4bcb46b87852b93c609",
+  "parent_tree": "54872150f5010d42947d3cdb08ee7e07287faf08",
+  "delta": [
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStoreTest.kt",
+      "old": {
+        "sha": "30fb512c8af435a45fdc6fc7587d2f997a03934f",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "4f46286d775f0f4510399f45c4ff83565e6c8c0f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideAdmissionTest.kt",
+      "old": {
+        "sha": "6ee319c8d1991f4568a6e712fccc92c61dbde5f0",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "ed163af2ff30a8f06ada431debed49f5334f184c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryLocalStore.kt",
+      "old": {
+        "sha": "c2a19238ec3eb6628ec121e75be600f7d5b196f4",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "fde01a4c2e7d237cffa9880433bb8894b3cf9f59",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryRuntimeAnchor.java",
+      "old": null,
+      "new": {
+        "sha": "6f5f15e81eef6ae3fa54f99bcedb7e0f65f14475",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicy.java",
+      "old": {
+        "sha": "1fcfd0eeb69f67c9f379aa9c3b97020073728d60",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "3440d6e15eed4d6e29db7e5ecacb11ba2b07556a",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionOutsideService.kt",
+      "old": {
+        "sha": "b3dd57727429ce7ccc3994312ff5c697f4fcd2c9",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "848f2e2a3b33fa96ddbe6acf32d170531610b97f",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/home2/SpacePreferences.kt",
+      "old": {
+        "sha": "0fbd5a949b52c2527b8df5cbfaa902949a3839be",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "0191e4379b77510b805f28b33fdb138bcb3844de",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/permissions/CapabilityRestrictionEnvelope.java",
+      "old": null,
+      "new": {
+        "sha": "82b6cc4dcba51f82093d41b41cc8cb84abe2923d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaDiscover.kt",
+      "old": {
+        "sha": "63fd73bdabad616581fd7fa94bee6be5841326ea",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "b9864ad146618700c88dc9c8410f0fdaaced0433",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/OwnerAcceptance.kt",
+      "old": {
+        "sha": "a0f5e77edbca353ba370eece385d0d191b2d20ec",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "4774fdaacd7c1a8fdb7b6033c0bb77bf4cd6e17c",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/brain/PrimaryMemoryRuntimeAnchorTest.java",
+      "old": null,
+      "new": {
+        "sha": "d878fd0a08e2040d72f5c0c0ad601cb50dd3db98",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicyTest.java",
+      "old": {
+        "sha": "c71d9c2f0d89588300a0875509ca1859a638f704",
+        "mode": "100644",
+        "type": "blob"
+      },
+      "new": {
+        "sha": "d4d8659c63bce26727c9cbc8ecad44a88b261e9d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/core/permissions/CapabilityRestrictionEnvelopeTest.java",
+      "old": null,
+      "new": {
+        "sha": "35545f665d8d057c26ee76762316c4a5c034ba1b",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "app/src/test/java/uk/co/traynor/privategallery/novaos2/OwnerEvidence107Test.kt",
+      "old": null,
+      "new": {
+        "sha": "0a26c6a640d260e4dfdf219de73441321b32b0e2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/C02_RUNTIME_REPLAY_WATERMARK.md",
+      "old": null,
+      "new": {
+        "sha": "1c6ee21fe7d473b6e209ee7d6c1d9acbabb62dd2",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/COMPANION_NOTIFICATION_SESSION_CONTROLS.md",
+      "old": null,
+      "new": {
+        "sha": "93dcc21df562962d9100aa7e8a90e309e96dd66d",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/E10_LOCAL_OBSERVATION_REPORT.md",
+      "old": null,
+      "new": {
+        "sha": "4572e199431251b70a9fb6256cd48dfee56f02a9",
+        "mode": "100644",
+        "type": "blob"
+      }
+    },
+    {
+      "path": "docs/novaos107/c03-encrypted-restriction-envelope.md",
+      "old": null,
+      "new": {
+        "sha": "6af406de679637fa1719eacefec471be2db196fd",
+        "mode": "100644",
+        "type": "blob"
+      }
+    }
+  ],
+  "jvm": {
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryPolicyTest": [
+      "noImplicitAuthorityOrApproval",
+      "boundedAndExplicitRecordKindsOnly",
+      "deterministicVersionsAndTombstones",
+      "capacityAndResetDoNotImplicitlyReviveOldAuthority"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.LocalCapabilityPolicyTest": [
+      "defaultAskExplicitOptInAndExactIdentity",
+      "prohibitedCapabilitiesCannotBeGranted",
+      "existingGatesRemainRequiredAtClaimAndConsumption",
+      "onceIsSingleUseAndCancellationRetires",
+      "scopedAllowsDistinctSequentialTicketsButCannotReuse",
+      "expiryOverflowRollbackAndRestartFailClosed",
+      "revokeResetDenyAndNewDecisionInvalidateQueuedTickets",
+      "lockOrIdentitySwitchDestroysRulesAndSpaceHistory",
+      "auditIsBoundedAndRedacted",
+      "concurrentClaimsAndRevocationHaveOneLogicalWinner",
+      "ambiguousIdentityAndRuleCapacityFailClosed"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryStorageCodecTest": [
+      "exactRoundTripPreservesTombstonesAndCanonicalOrdering",
+      "corruptTruncatedUnknownAndDuplicateRowsRefuse",
+      "resetGenerationAndExactCapacityRoundTrip"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityPermissionReviewTest": [
+      "explicitChoiceAndSingleReviewNeverCreateGrant",
+      "identityRevisionAndAllRemoteOrUnsafeCapabilitiesRefused",
+      "androidAndSecurityStatusSeparateAndRestrictiveChoicesRemainAvailable",
+      "challengeReplacementCancellationAndExpiryAreFailClosed",
+      "foreignOwnerSpaceAndRetiredSessionDoNotRevive",
+      "missingScopeAndClockRollbackAndResolverFailureRefuse",
+      "opaqueReviewAndSnapshotAreRedacted"
+    ],
+    "uk.co.traynor.privategallery.core.companion.CompanionOutsidePolicyTest": [
+      "temporaryMediaOnlySessionFailsClosed",
+      "durationAndPauseNeverExpandAuthority",
+      "staleNotificationCommandsNeverMatchCurrentSession"
+    ],
+    "uk.co.traynor.privategallery.core.permissions.CapabilityRestrictionEnvelopeTest": [
+      "onlyRestrictiveDecisionsAndFreshOwnerReviewAreRepresentable",
+      "wrongSpaceProfileApplicationAccountProviderCapabilityNeverReopens",
+      "exactGenerationAndRevisionRejectOldAskAfterDenyOrReset",
+      "missingMalformedTamperedAndUnknownRecordsFailClosed",
+      "authorityCheckedBeforeAndAfterCipherAndRead",
+      "randomizedEnvelopesAndOpaqueBindingsCarryNoDisplayIdentifiers",
+      "nonLocalAndSensitiveScopesCannotEnterPersistentCodec"
+    ],
+    "uk.co.traynor.privategallery.core.brain.PrimaryMemoryRuntimeAnchorTest": [
+      "observedSnapshotRejectsReplayDeletionAndSubstitution",
+      "uncertainCommitAndRevocationRemainFailClosed",
+      "boundedScopesNeverEvictObservedWatermarks"
+    ],
+    "uk.co.traynor.privategallery.novaos2.OwnerEvidence107Test": [
+      "legacyNumericStatusesRoundTripWithoutInventingContextOrOutcomes",
+      "metadataDoesNotSetResultAndCannotFollowChangedStatus",
+      "ignoreMalformedForeignOrStaleObservationWhilePreservingKnownOutcomes",
+      "markdownExplicitlySeparateOwnerContextFromIndependentCertification",
+      "fullRecordFitsExistingEncryptedStoreWithoutChangingStableReportSchemas"
+    ],
+    "uk.co.traynor.privategallery.novaos2.OwnerAcceptanceTest": [
+      "originalIndicesStayBoundToExactOwnerChecks",
+      "filteredViewNeverChangesPersistedIndices",
+      "build107ChecksAppendStableIdsAndDefaultToUntested",
+      "resetUntestedRemovesOnlyTheSelectedSavedOutcome",
+      "completeReportIncludesEachStableIdAndNeverInventsPass"
+    ]
+  }
+}
