@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.photointelligence
 
 import android.os.Looper
+import java.util.concurrent.atomic.AtomicReference
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 import uk.co.traynor.privategallery.core.vault.VaultItemState
@@ -10,22 +11,23 @@ import uk.co.traynor.privategallery.core.vault.VaultItemState
  * No repository reads until explicitly requested through lookup or put. */
 internal class PhotoProtectedIndex(
     private val access: EvidenceAccess,
-    private val optedIn: () -> Boolean,
-    // Both policies must be live nonblocking checks of captured, trusted state.
-    private val liveModelGeneration: (PhotoIndexRecordCipher.Binding) -> Boolean,
-    private val confirmedMaintenance: (String?, Long, Long) -> Boolean,
-) {
+    // Construct only after explicit owner confirmation. Durable trusted state
+    // is still required before a product callsite can activate this bridge.
+    private val consent: PhotoIndexConsent,
+) : AutoCloseable {
     private val space=when(access.owner) {
         EvidenceCatalog.Owner.PRIMARY -> PhotoIndexRecordCipher.Space.PRIMARY
         EvidenceCatalog.Owner.HIDDEN -> PhotoIndexRecordCipher.Space.HIDDEN
     }
-    private fun current()=Looper.myLooper()!=Looper.getMainLooper()&&access.current()
+    private val retirement=AtomicReference<AutoCloseable?>()
+    init {require(consent.owner()==space&&consent.attach())}
+    private fun current()=Looper.myLooper()!=Looper.getMainLooper()&&access.current()&&consent.current()
     private val store=PhotoIndexStore(access.root,space,object:PhotoIndexStore.Authority {
         override fun current()=this@PhotoProtectedIndex.current()
         override fun bindingCurrent(binding:PhotoIndexRecordCipher.Binding)=
-            current()&&binding.space()==space&&optedIn()&&liveModelGeneration(binding)
+            current()&&consent.bindingAllowed(binding)
         override fun maintenanceAllowed(removeId:String?,fromGeneration:Long,toGeneration:Long)=
-            current()&&confirmedMaintenance(removeId,fromGeneration,toGeneration)
+            current()&&consent.maintenanceAllowed(removeId,fromGeneration,toGeneration)
         override fun revisionCurrent(binding:PhotoIndexRecordCipher.Binding):Boolean {
             if (!bindingCurrent(binding)) return false
             return runCatching {
@@ -42,14 +44,31 @@ internal class PhotoProtectedIndex(
                 override fun key()=lease.key()
                 override fun current()=lease.current()&&this@PhotoProtectedIndex.current()
                 override fun commit(action:PhotoIndexStore.Commit) {
-                    lease.commit {check(current());action.run();check(current())}
+                    lease.commit {
+                        consent.commitIfCurrent{check(current());action.run();check(current())}
+                    }
                 }
                 override fun close()=lease.close()
             }
         }
     })
+    init {
+        val registration=access.onRetire {close()}
+        retirement.set(registration)
+        if(!consent.current())close()
+    }
     fun lookup(binding:PhotoIndexRecordCipher.Binding):PhotoIndexRecordCipher.Record? = store.lookup(binding)
     fun put(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.put(binding,image,sensitive)
-    fun remove(itemId:String,generation:Long)=store.remove(itemId,generation)
-    fun reset(fromGeneration:Long,toGeneration:Long)=store.reset(fromGeneration,toGeneration)
+    fun remove(itemId:String,generation:Long):Boolean {
+        check(current()&&consent.claimMaintenance(itemId,generation,generation))
+        return try{store.remove(itemId,generation)}finally{close()}
+    }
+    fun reset(fromGeneration:Long,toGeneration:Long) {
+        check(current()&&consent.claimMaintenance(null,fromGeneration,toGeneration))
+        try{store.reset(fromGeneration,toGeneration)}finally{close()}
+    }
+    override fun close() {
+        consent.close()
+        retirement.getAndSet(null)?.close()
+    }
 }
