@@ -1,0 +1,3 @@
+# E10 local owner check review
+
+The Test Centre now has an explicitly local, rule-based next-check review using only the existing fixed 84 owner check identities and source-bound per-build recorded status/context. It orders Fail, Partial, Blocked, Skip and Untested, excludes Pass, notes remaining count, and gives status-specific next actions. It opens the existing report review with explicit copy/cancel, changes no test status, invents no outcome and makes no network or AI request. This is a functional offline review, not a claim of a new AI capability, independent certification or optional sync. Existing JSON, Markdown, PDF and versioned persistence remain unchanged. New JVM triage and standalone Android UI tests authored; not executed yet.

@@ -271,6 +271,9 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                     OutlinedButton(onClick = { copyReport(ownerReportJson(BuildConfig.VERSION_CODE, results)) },
                         enabled = canAct) { Text("Copy JSON") }
                     TextButton(onClick = {
+                        if (canAct && foregroundAllowed()) report = ownerNextChecksReport(BuildConfig.VERSION_CODE, recorded)
+                    }, enabled = canAct) { Text("Review next checks (local)") }
+                    TextButton(onClick = {
                         if (canAct && foregroundAllowed()) report = ownerReportPlain(BuildConfig.VERSION_CODE, results)
                     }, enabled = canAct) { Text("Preview diagnostic report") }
                     TextButton(onClick = {

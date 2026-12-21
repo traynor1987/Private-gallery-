@@ -108,6 +108,35 @@ internal fun ownerResultUpdate(previous: Map<Int, OwnerResult>, index: Int, resu
     return if (result == OwnerResult.UNTESTED) previous - index else previous + (index to result)
 }
 
+/** Local triage of owner-recorded results; never generates results or sends a provider request. */
+internal fun ownerNextChecksReport(build: Int, record: OwnerAcceptanceRecord): String = buildString {
+    val priority = listOf(OwnerResult.FAIL, OwnerResult.PARTIAL, OwnerResult.BLOCKED, OwnerResult.SKIP, OwnerResult.UNTESTED)
+    val ordered = priority.flatMap { result ->
+        ownerAcceptanceChecks.filter { (record.results[it.index] ?: OwnerResult.UNTESTED) == result }.map { it to result }
+    }
+    appendLine("NovaOS Build $build · next owner checks")
+    appendLine("Local review of recorded outcomes only. Not independent certification. No AI or network request.")
+    appendLine(priority.joinToString(" · ") { result -> "${result.label} ${ordered.count { it.second == result }}" })
+    if (ordered.isEmpty()) {
+        appendLine("No incomplete owner outcomes are recorded. Independent certification is still separate.")
+    } else {
+        ordered.take(10).forEach { (check, result) ->
+            val action = when (result) {
+                OwnerResult.FAIL -> "Reproduce and record the observed failure."
+                OwnerResult.PARTIAL -> "Retest the incomplete part."
+                OwnerResult.BLOCKED -> "Identify the missing prerequisite before retesting."
+                OwnerResult.SKIP -> "Review why it was skipped; a skip is not a pass."
+                OwnerResult.UNTESTED -> "Run the check and record the actual result."
+                OwnerResult.PASS -> error("Passed outcomes cannot be queued.")
+            }
+            appendLine("owner-${check.index + 1} · ${check.title} · ${result.label}")
+            record.observations[check.index]?.let { appendLine("Recorded context: ${it.label}") }
+            appendLine(action)
+        }
+        if (ordered.size > 10) appendLine("${ordered.size - 10} additional incomplete checks remain in the full list.")
+    }
+}
+
 internal fun ownerReportPlain(build: Int, results: Map<Int, OwnerResult>): String = buildString {
     appendLine("NovaOS Build $build · owner test results")
     appendLine("Owner-recorded outcomes only. Untested is not a pass.")
