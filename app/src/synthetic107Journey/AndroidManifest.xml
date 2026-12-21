@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The exact synthetic API37 cases never reorder Android tasks. Refuse this
+         transitive AndroidX Test Core permission in the effective test APK. -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" tools:node="remove" />
+</manifest>

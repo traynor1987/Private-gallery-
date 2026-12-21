@@ -209,7 +209,10 @@ android {
   }
   buildFeatures { compose = true; buildConfig = true; resValues = true }
   testBuildType = "syntheticProbe"
-  sourceSets.named("androidTest") { setRoot("src/synthetic107Journey") }
+  sourceSets.named("androidTest") {
+    setRoot("src/synthetic107Journey")
+    manifest.srcFile("src/synthetic107Journey/AndroidManifest.xml")
+  }
   approvedPhotoAssets?.let { approvedRoot -> sourceSets.named("main") { assets.srcDir(approvedRoot) } }
   // Opt-in debug-only photo model smoke assets; never fetched by the app or release.
   if (providers.gradleProperty("novaPhotoModelDiagnostic").orNull == "true") {

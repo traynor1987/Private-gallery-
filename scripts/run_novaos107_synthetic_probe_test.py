@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree as ET
 from run_novaos107_synthetic_probe import verify_manifest,PACKAGE
 def manifest(test=False, extra="", components="", protection="signature"):
     package=PACKAGE+(".test" if test else "")
@@ -25,6 +26,24 @@ class SyntheticManifestTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.check(manifest(protection=level))
         with self.assertRaises(ValueError):self.check(manifest(extra='<uses-permission android:name="android.permission.INTERNET"/>'))
         with self.assertRaises(ValueError):self.check(manifest().replace('<permission android:name="'+PACKAGE+'.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature"/>',''))
+    def test_reorder_tasks_removed_and_never_admitted(self):
+        root=Path(__file__).resolve().parents[1]
+        overlay=ET.parse(root/"app/src/synthetic107Journey/AndroidManifest.xml").getroot()
+        a="{http://schemas.android.com/apk/res/android}"
+        tools="{http://schemas.android.com/tools}"
+        self.assertEqual(len(overlay),1)
+        self.assertEqual(overlay[0].tag,"uses-permission")
+        self.assertEqual(overlay[0].attrib,{a+"name":"android.permission.REORDER_TASKS",tools+"node":"remove"})
+        gradle=(root/"app/build.gradle.kts").read_text()
+        self.assertIn('manifest.srcFile("src/synthetic107Journey/AndroidManifest.xml")',gradle)
+        for test in (False,True):
+            with self.assertRaises(ValueError):
+                self.check(manifest(test,extra='<uses-permission android:name="android.permission.REORDER_TASKS"/>'),test)
+        # Actual V2 test APK had no dynamic declaration/permission; a permissionless
+        # test APK with the same exact instrumentation is accepted.
+        dynamic=PACKAGE+".test.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        permissionless=manifest(True).replace('<permission android:name="'+dynamic+'" android:protectionLevel="signature"/>','').replace('<uses-permission android:name="'+dynamic+'"/>','')
+        self.check(permissionless,True)
     def test_unknown_and_implicit_export_refused(self):
         for test in (False,True):
             for c in ('<provider android:name=".Fixture" android:exported="true" android:authorities="'+PACKAGE+'.fixture"/>',

@@ -2,7 +2,7 @@
 set -euo pipefail
 unset PYTHONOPTIMIZE GH_TOKEN GITHUB_TOKEN
 umask 077
-[[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 && "${GITHUB_ACTOR_ID:-}" == 16270479 && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-synthetic-integrated-v6-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+[[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 && "${GITHUB_ACTOR_ID:-}" == 16270479 && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-synthetic-integrated-v6-permission-checked-once && "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
 [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
 [[ -z "${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_FILE:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_STORE_PASSWORD:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_ALIAS:-}${ORG_GRADLE_PROJECT_PRIVATE_GALLERY_KEY_PASSWORD:-}${PRIVATE_GALLERY_STORE_FILE:-}${PRIVATE_GALLERY_STORE_PASSWORD:-}${PRIVATE_GALLERY_KEY_ALIAS:-}${PRIVATE_GALLERY_KEY_PASSWORD:-}" ]]
 [[ ! -e app/build/outputs/apk/syntheticProbe && ! -e app/build/outputs/apk/androidTest/syntheticProbe ]]
