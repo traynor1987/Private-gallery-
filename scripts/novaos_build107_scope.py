@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 
 # No approval, review or preview currently binds a frozen admitted product.
 REVIEW_SHA256 = "UNBOUND"
@@ -95,7 +96,8 @@ def verify_runtime_scope(record, admission, pin_raw, product_pin_raw, canonical_
             "Scope, admission and exact runtime AAR pins differ")
 
 
-def scope_pin(repo, source, tree, *, collector_context=False):
+def _local_scope_records(repo, source, tree):
+    """Validate frozen Git/receipt bytes; never authenticate an external artifact."""
     readiness()
     from novaos_build100_intake import git
     # Canonical verifier imports its sibling as a top-level module; use the
@@ -137,10 +139,44 @@ def scope_pin(repo, source, tree, *, collector_context=False):
             "Retained inventory changed")
     from novaos_build107_prerequisites import local_scope_receipts
     local = local_scope_receipts(repo, record, git)
-    # Only the collector can authenticate original external artifacts. A direct
-    # shell scope invocation remains fail-closed pending full semantic evidence.
-    require(collector_context, "Build 107 direct scope remains inactive pending independently authenticated full prerequisites")
-    return record, local
+    # This canonical shape is shared by collector, plan, package verifier and
+    # every recipient. The additional values are derived from checked-out Git
+    # and the independently pinned scope bytes; no caller-supplied overrides.
+    canonical = {**record, "sha256": sha256(raw).hexdigest(), "source": source, "tree": tree}
+    return canonical, local
+
+
+def check_local_authenticated_receipt(canonical, path):
+    """Local consistency only, AFTER the collector authenticated origin.
+
+    This does not establish external origin: the standard prepare collector
+    and each input recipient must independently authenticate the complete
+    prerequisite before this function is used. A partial preview is never
+    accepted as full qualification.
+    """
+    path = Path(path)
+    require(path.is_file() and not path.is_symlink(), "Missing collector prerequisite receipt")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 5_000_000,
+                "Invalid collector receipt size")
+        raw = stream.read(info.st_size + 1)
+        require(len(raw) == info.st_size, "Collector receipt changed while reading")
+    receipt = json.loads(raw, object_pairs_hook=unique)
+    require(type(receipt) is dict and receipt.get("full_security_prerequisite_satisfied") is True,
+            "Collector prerequisite is not complete")
+    # JSON canonicalization also distinguishes booleans from integer fields.
+    encode = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    require(encode(receipt.get("protected_scope")) == encode(canonical),
+            "Collector receipt scope differs from frozen scope")
+    return canonical
+
+
+def scope_pin(repo, source, tree, *, authenticated_preview):
+    """Local-only check of frozen scope and the preceding collector receipt."""
+    canonical, _ = _local_scope_records(repo, source, tree)
+    return check_local_authenticated_receipt(canonical, authenticated_preview)
 
 
 def authenticate_scope(api, repo, run, source, tree, event):
@@ -154,7 +190,7 @@ def authenticate_scope(api, repo, run, source, tree, event):
     observed = api.get(f"git/commits/{source}")
     require(observed.get("sha") == source and observed.get("tree", {}).get("sha") == tree,
             "Hosted final identity differs")
-    return scope_pin(repo, source, tree, collector_context=True)
+    return _local_scope_records(repo, source, tree)
 
 
 if __name__ == "__main__":
@@ -162,4 +198,5 @@ if __name__ == "__main__":
     from novaos_build100_intake import git
     repo = Path.cwd()
     source, tree = git(repo, "rev-parse", "HEAD", "HEAD^{tree}").decode().splitlines()
-    print(json.dumps(scope_pin(repo, source, tree), sort_keys=True))
+    canonical = scope_pin(repo, source, tree, authenticated_preview=repo / "app/build/full99/focused-preview.json")
+    print(json.dumps({"scope": "LOCAL_STATIC_CONSISTENCY_ONLY", "protected_scope": canonical}, sort_keys=True))

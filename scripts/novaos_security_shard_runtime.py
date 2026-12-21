@@ -235,9 +235,8 @@ def plan_directory(root, source, tree, run):
     if build == 107:
         from novaos_build107_scope import scope_pin
         from verify_novaos107_retained_inventory import RECORD, verify_candidate
-        scope = scope_pin(REPO, source, tree)
-        focus = read_json(root / OUT / "focused-preview.json")
-        require(focus["protected_scope"] == scope, "Build 107 plan has different protected scope")
+        scope = scope_pin(REPO, source, tree,
+                          authenticated_preview=root / OUT / "focused-preview.json")
         verify_candidate(RECORD.read_bytes(), json.dumps(plan).encode(), source, tree, int(run))
         from novaos_build107_package_receipt import from_reviewed_checkout
         receipt = root / OUT / "photo-package-verification.json"

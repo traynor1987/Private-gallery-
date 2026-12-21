@@ -14,7 +14,9 @@ from pathlib import Path
 from stage_packaged_models import admission_pins
 admission_pins(json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_bytes()))
 PY
-# Both independent native producer gate and exact-source boundary are mandatory.
+# Both independent native producer gate and local consistency with the
+# preceding collector-authenticated full prerequisite are mandatory. The local
+# scope CLI never grants external origin or approval.
 python3 -B scripts/verify_novaos107_owned_runtime.py gate >/dev/null
 python3 -B scripts/novaos_build107_scope.py >/dev/null
 if [[ "$1" == check ]]; then exit 0; fi

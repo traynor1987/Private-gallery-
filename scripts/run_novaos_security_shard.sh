@@ -85,6 +85,7 @@ host_checks() {
       if [[ "$GITHUB_REF" == refs/heads/review/novaos-build106-final-recovery-security ]]; then
           python3 -B scripts/novaos_build106_scope.py
       elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build107-certified-security ]]; then
+          # Recheck frozen scope against the already authenticated collector receipt.
           python3 -B scripts/novaos_build107_scope.py
           PYTHONPATH=scripts python3 -m unittest discover -s scripts -p verify_novaos107_retained_inventory_test.py
       else
