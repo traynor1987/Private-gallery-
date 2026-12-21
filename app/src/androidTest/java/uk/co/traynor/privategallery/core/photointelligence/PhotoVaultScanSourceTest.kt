@@ -207,4 +207,39 @@ class PhotoVaultScanSourceTest {
             keys.markers().forEach{keys.delete(it)}
         }
     }
+    @Test fun exactModelIndexedScopeRetirementInvalidatesRetainedReview()=fixture{context,_,hidden,auth,bytes->
+        val repository=HiddenRepository(context,hidden)
+        bytes.inputStream().use{repository.importMedia("synthetic.png","image/png",it)}
+        val authority={hidden.isAuthorityCurrent(auth)}
+        val keys=AndroidPhotoIndexDurableKeys(PhotoIndexRecordCipher.Space.HIDDEN,"retire-"+UUID.randomUUID(),java.util.function.BooleanSupplier{authority()})
+        try{
+            // Separate in-memory review consent stays true in both cases.
+            for(finish in listOf(false,true)){
+                EvidenceAccess.hidden(context,hidden,authority).use{access->
+                    val consent=PhotoIndexConsent.confirmedIndexing(PhotoIndexRecordCipher.Space.HIDDEN,1,
+                        PhotoModelAssets.SEMANTIC_SHA,PhotoModelAssets.SENSITIVE_SHA,PhotoModelAssets.TOKENIZER_SHA,java.util.function.BooleanSupplier{authority()})
+                    PhotoProtectedIndex(access,consent,PhotoIndexDurableWitness(keys,!finish)).use{index->
+                        val row=index.source.snapshot().rows.single()
+                        PhotoVaultReviewSession.open(context,authority,{false},{true},"a photo of a blue square").use{session->
+                            assertEquals(PhotoVaultReviewSession.ScanResult.RECORDED,session.scanIndexed(index,row))
+                            assertEquals(row.item,session.results().single().item())
+                            if(finish){
+                                session.finishScan()
+                                val other=PhotoVaultScanSource.hidden(repository,authority)
+                                assertTrue(runCatching{session.protectedPreview(other,row)}.isFailure)
+                                val valid=session.protectedPreview(index.source,row)
+                                try{assertEquals(Color.BLUE,valid.getPixel(30,30))}
+                                finally{valid.eraseColor(Color.BLACK);valid.recycle()}
+                            }
+                            consent.close()
+                            assertTrue(authority());assertTrue(access.current())
+                            assertTrue(runCatching{session.results()}.isFailure)
+                            assertTrue(runCatching{session.finishScan()}.isFailure)
+                            assertTrue(runCatching{session.protectedPreview(index.source,row)}.isFailure)
+                        }
+                    }
+                }
+            }
+        }finally{keys.markers().forEach{keys.delete(it)}}
+    }
 }

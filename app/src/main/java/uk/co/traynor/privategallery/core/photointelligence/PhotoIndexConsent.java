@@ -24,6 +24,17 @@ public final class PhotoIndexConsent implements AutoCloseable {
     private final AtomicReference<State> state=new AtomicReference<>(State.READY);
     private final Object commitGate=new Object();
     private final AtomicBoolean attached=new AtomicBoolean();
+    private final java.util.concurrent.CopyOnWriteArrayList<Runnable> retirementListeners=new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Notification only: listeners must not acquire authority or perform
+     * native cleanup; they may atomically deny and enqueue retirement. */
+    AutoCloseable onRetire(Runnable listener){
+        Objects.requireNonNull(listener);retirementListeners.add(listener);
+        if(state.get()==State.CLOSED)notifyRetired(listener);
+        return ()->retirementListeners.remove(listener);
+    }
+    private void notifyRetired(Runnable listener){
+        if(retirementListeners.remove(listener))try{listener.run();}catch(RuntimeException ignored){}
+    }
     interface Commit {void run() throws Exception;}
 
     private PhotoIndexConsent(PhotoIndexRecordCipher.Space owner,Kind kind,
@@ -96,6 +107,10 @@ public final class PhotoIndexConsent implements AutoCloseable {
             if(!current())throw new SecurityException("Index consent retired");
         }
     }
-    @Override public void close(){synchronized(commitGate){state.set(State.CLOSED);}}
+    @Override public void close(){
+        boolean changed;
+        synchronized(commitGate){changed=state.getAndSet(State.CLOSED)!=State.CLOSED;}
+        if(changed)for(Runnable listener:retirementListeners)notifyRetired(listener);
+    }
     @Override public String toString(){return "Photo index consent (redacted)";}
 }

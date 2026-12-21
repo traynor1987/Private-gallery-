@@ -65,6 +65,9 @@ internal class PhotoProtectedIndex(
         retirement.set(registration)
         if(!consent.current())close()
     }
+    /** Callback is only a retirement signal, never an authority or resource
+     * disposal callback under the originating commit monitor. */
+    fun onRetire(action:()->Unit):AutoCloseable=consent.onRetire{action()}
     fun lookup(binding:PhotoIndexRecordCipher.Binding):PhotoIndexRecordCipher.Record? = store.lookup(binding)
     fun put(binding:PhotoIndexRecordCipher.Binding,image:FloatArray,sensitive:Double)=store.put(binding,image,sensitive)
     fun remove(itemId:String,generation:Long):Boolean {
