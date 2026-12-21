@@ -116,6 +116,27 @@ class GuardianAdaptiveActionUiTest {
         compose.runOnIdle { basis.value=uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy.Basis.ACTIVE_PROTECTION }
         compose.onNodeWithTag("guardian-tag-evidence-basis").assertDoesNotExist()
     }
+    @Test fun immediateMainPauseIsSeparateSecondTapAndCannotUseRevokedConsent() {
+        val permitted = mutableStateOf(true)
+        val calls = mutableListOf<AdaptiveGuardianActionPolicy.Action>()
+        val recommendation = AdaptiveGuardianPolicy.Recommendation(source,
+            AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW, 120)
+        compose.setContent {
+            GuardianAdaptiveActionUi(recommendation, { permitted.value }) { _, action -> calls += action; null }
+        }
+        compose.onNodeWithTag("guardian-adaptive-pause-main").performClick()
+        compose.onNodeWithText("Pause once now").assertIsDisplayed()
+        compose.onNodeWithText("Open NovaOS").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, calls.size); permitted.value = false }
+        compose.onNodeWithTag("guardian-adaptive-allow-once").performClick()
+        compose.onNodeWithText("Approval expired. Review again.").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, calls.size); permitted.value = true }
+        compose.onNodeWithTag("guardian-adaptive-pause-main").performClick()
+        compose.onNodeWithTag("guardian-adaptive-allow-once").performClick()
+        compose.runOnIdle { assertEquals(listOf(AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS), calls) }
+    }
+
+    // Historical test identity retained: Sanctuary handoff itself remains manual-controls only.
     @Test fun widerScopeCanOnlyRequestExistingControls() {
         val calls = mutableListOf<AdaptiveGuardianActionPolicy.Action>()
         val recommendation = AdaptiveGuardianPolicy.Recommendation(source,

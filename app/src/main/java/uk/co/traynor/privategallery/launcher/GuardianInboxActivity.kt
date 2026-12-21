@@ -1571,6 +1571,9 @@ class GuardianInboxActivity : ComponentActivity() {
                 }.getOrDefault(GuardianAdaptiveActionResult.REJECTED)
             }
         } finally { burn() }
+        // A successful Main-only pause intentionally retires the source thread and its
+        // view authority. The live pause flow closes that thread and shows its timer.
+        if (outcome == GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED) return null
         if (!allowed()) return "Approval expired. Review again."
         return when (outcome) {
             GuardianAdaptiveActionResult.HELD -> {
@@ -1584,6 +1587,7 @@ class GuardianInboxActivity : ComponentActivity() {
                 if (runCatching { startActivity(privateWorkspaceEntryIntent(this)) }.isSuccess) null
                 else "Open NovaOS and select Sanctuary to review its controls."
             }
+            GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED -> null
             GuardianAdaptiveActionResult.REJECTED -> "The evidence, permission or protection state changed. Nothing was applied."
         }
     }

@@ -7,7 +7,7 @@ public final class AdaptiveGuardianActionPolicy {
     private AdaptiveGuardianActionPolicy() {}
     private static final long MAX_APPROVAL_AGE = 30_000L;
     private static final int PENDING = 0, CONSUMING = 1, VERIFIED = 2, RETIRED = 3;
-    public enum Action { HOLD_EXACT_MESSAGE, REVIEW_SANCTUARY_CONTROLS }
+    public enum Action { HOLD_EXACT_MESSAGE, REVIEW_SANCTUARY_CONTROLS, PAUSE_VERIFIED_MAIN_ROWS }
 
     public static final class Permit {
         private final AdaptiveGuardianPolicy.Recommendation recommendation;
@@ -62,6 +62,12 @@ public final class AdaptiveGuardianActionPolicy {
                 permit.action == action && compatible(current, action) && permit.recommendation.equals(current);
     }
 
+    /** Immediate owner-reviewed display pause never changes app launch, DND, or archive protections. */
+    public static int immediateMainPauseMinutes(AdaptiveGuardianPolicy.Recommendation recommendation) {
+        return compatible(recommendation, Action.PAUSE_VERIFIED_MAIN_ROWS)
+            ? Math.min(recommendation.minutes(), 60) : 0;
+    }
+
     /** Redacted, per-row presentation preference, never a grant or assessment. */
     public static String presentationKey(AdaptiveGuardianPolicy.Recommendation recommendation) {
         if (!compatible(recommendation, Action.HOLD_EXACT_MESSAGE)
@@ -87,8 +93,10 @@ public final class AdaptiveGuardianActionPolicy {
                 recommendation.minutes() <= 0 || action == null) return false;
         return switch (recommendation.scope()) {
             case MESSAGE_ONLY -> action == Action.HOLD_EXACT_MESSAGE && recommendation.minutes() <= 15;
-            case MESSAGE_AND_MAIN_WHATSAPP -> action == Action.REVIEW_SANCTUARY_CONTROLS && recommendation.minutes() <= 60;
-            case ADAPTIVE_SANCTUARY_REVIEW -> action == Action.REVIEW_SANCTUARY_CONTROLS && recommendation.minutes() <= 120;
+            case MESSAGE_AND_MAIN_WHATSAPP -> (action == Action.REVIEW_SANCTUARY_CONTROLS ||
+                action == Action.PAUSE_VERIFIED_MAIN_ROWS) && recommendation.minutes() <= 60;
+            case ADAPTIVE_SANCTUARY_REVIEW -> (action == Action.REVIEW_SANCTUARY_CONTROLS ||
+                action == Action.PAUSE_VERIFIED_MAIN_ROWS) && recommendation.minutes() <= 120;
         };
     }
 }

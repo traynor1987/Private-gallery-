@@ -12,6 +12,25 @@ import uk.co.traynor.privategallery.home2.SanctuaryAutomaticGuardianEntry
 
 class GuardianWhatsUpPauseControlsTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun endedReceiptIsOnlyLocalToAuthorizedObservedPauseAndClearsOnAccessLoss() {
+        val running = mutableStateOf(false)
+        val allowed = mutableStateOf(true)
+        compose.setContent { MaterialTheme { GuardianPauseEndedReceipt(running.value, allowed.value) } }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+        compose.runOnIdle { running.value = true }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+        compose.runOnIdle { running.value = false }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-pause-ended-dismiss").performClick()
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+        compose.runOnIdle { running.value = true }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+        compose.runOnIdle { allowed.value = false }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+        compose.runOnIdle { running.value = false; allowed.value = true }
+        compose.onNodeWithTag("guardian-pause-ended-notice").assertDoesNotExist()
+    }
+
     @Test fun armRequiresSecondTapAndFreshPermission() {
         var allowed = true
         var count = 0

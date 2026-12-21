@@ -66,6 +66,67 @@ class GuardianWhatsUpPauseController107Test {
         } finally { archive.clear() }
     }
 
+    @Test fun immediateMainPauseFromCurrentEncryptedRowIsExactCappedAndCancellable() = withFixture {
+        val archive = GuardianCaptureStore(context)
+        val now = guardianInboxClock(context)
+        val days = GuardianCapture.retention(context)
+        check(archive.inboxRows(days, now).isEmpty())
+        val profile = adaptiveGuardianMainProfile(context)
+        check(profile >= 0)
+        val event = GuardianCaptureEvent(profile, "shortcut:immediate-main-pause-fixture", now.wall,
+            listOf(GuardianCaptureEntry(now.wall, "synthetic", "I will hit you.")),
+            captureAccount = "MAIN_WHATSAPP")
+        val action = AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS
+        try {
+            assertTrue(archive.append(event, days, now.wall, assess = false, clock = now).allDurable)
+            archive.assessCaptured(event, days, now, classifyWithoutExamples = true)
+            val row = archive.whatsUpRows(days, now).single()
+            val settings = GuardianAdaptiveSettings.read(context)
+            val proposed = checkNotNull(row.adaptiveRecommendation(settings, true, profile, now.wall))
+            fun permit(requested: AdaptiveGuardianActionPolicy.Action = action) =
+                checkNotNull(AdaptiveGuardianActionPolicy.approve(proposed, requested, true, true,
+                    SystemClock.elapsedRealtime()))
+            assertEquals(GuardianAdaptiveActionResult.REJECTED,
+                archive.dispatchAdaptiveAction(permit(AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS),
+                    action, days) { true })
+            assertEquals(GuardianAdaptiveActionResult.REJECTED,
+                archive.dispatchAdaptiveAction(permit(), action, days) { false })
+            assertNull(pause.current(context))
+            assertTrue(pause.arm(context, true))
+            val armed = checkNotNull(pause.current(context))
+            assertEquals(GuardianAdaptiveActionResult.REJECTED,
+                archive.dispatchAdaptiveAction(permit(), action, days) { true })
+            assertEquals(armed, pause.current(context))
+            assertTrue(pause.revokeReviewed(context, armed) { true })
+
+            val once = permit()
+            assertEquals(GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED,
+                archive.dispatchAdaptiveAction(once, action, days) { true })
+            val active = checkNotNull(pause.current(context))
+            assertTrue(active.active)
+            assertFalse(active.restrictNovaLaunch)
+            assertFalse(active.quietNovaNotices)
+            assertFalse(active.automaticSanctuary)
+            assertTrue(active.expires - SystemClock.elapsedRealtime() in 1L..(proposed.minutes() * 60_000L))
+            assertTrue(pause.blocks(context, row))
+            assertFalse(pause.blocks(context, row.copy(captureAccount = "FRIENDS_WHATSAPP")))
+            assertFalse(pause.blocks(context, row.copy(conversation = row.conversation?.copy(profile = profile + 1))))
+            assertFalse(pause.blocksNovaLaunch(context, GUARDIAN_WHATSAPP, true))
+            assertFalse(pause.quietNovaNotice(context, row))
+            assertNull(SanctuaryStore.get(context).current.value)
+            assertEquals(GuardianAdaptiveActionResult.REJECTED,
+                archive.dispatchAdaptiveAction(once, action, days) { true })
+            assertEquals(GuardianAdaptiveActionResult.REJECTED,
+                archive.dispatchAdaptiveAction(permit(), action, days) { true })
+            assertEquals(active, pause.current(context))
+            assertFalse(pause.revokeReviewed(context, active) { false })
+            assertTrue(pause.revokeReviewed(context, active) { true })
+            assertNull(pause.current(context))
+            assertFalse(pause.blocks(context, row))
+            assertEquals(row, GuardianCaptureStore(context).whatsUpRows(days, now).single())
+        } finally { pause.revoke(); archive.clear() }
+    }
+
     @Test fun exactOwnerConsentAndLaunchBoundaryKeepFriendsAndPhoneAvailable() = withFixture {
         assertFalse(pause.arm(context, false, restrictNovaLaunch = true, quietNovaNotices = true))
         assertTrue(pause.arm(context, true, restrictNovaLaunch = true, quietNovaNotices = true))
