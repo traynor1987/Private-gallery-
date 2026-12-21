@@ -2,6 +2,15 @@ package uk.co.traynor.privategallery.home2
 
 import android.app.DownloadManager
 import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import android.net.Uri
 import android.provider.DocumentsContract.Document
 import android.text.format.Formatter
@@ -90,7 +99,40 @@ internal fun NovaFilesScreen(
     var loading by remember(space) { mutableStateOf(true) }
     var reload by remember(space) { mutableIntStateOf(0) }
     var detail by remember(space) { mutableStateOf<NovaFile?>(null) }
-    var preview by remember(space, detail?.id) { mutableStateOf<NovaFilesAccess.Preview?>(null) }
+    var preview by remember(space) { mutableStateOf<NovaFilesAccess.Preview?>(null) }
+    var imagePreview by remember(space) { mutableStateOf<Bitmap?>(null) }
+    var previewLoading by remember(space) { mutableStateOf(false) }
+    var previewError by remember(space) { mutableStateOf<String?>(null) }
+    var previewLease by remember(space) { mutableStateOf<NovaFilesPreviewPolicy.Lease?>(null) }
+    var previewJob by remember(space) { mutableStateOf<Job?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun closeDetails() {
+        previewLease?.retire()
+        previewJob?.cancel()
+        previewJob = null
+        previewLoading = false
+        previewError = null
+        previewLease = null
+        preview = null
+        imagePreview = null
+        detail = null
+    }
+    fun selectDetails(file: NovaFile) {
+        closeDetails()
+        detail = file
+        previewLease = NovaFilesPreviewPolicy.Lease()
+    }
+    DisposableEffect(lifecycle, space) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) closeDetails()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); closeDetails() }
+    }
+    DisposableEffect(imagePreview) {
+        val displayed = imagePreview
+        onDispose { displayed?.recycle() }
+    }
     var toAttach by remember(space) { mutableStateOf<NovaFile?>(null) }
     var toImport by remember(space) { mutableStateOf<NovaFile?>(null) }
     var nameRequest by remember(space) { mutableStateOf<FileNameRequest?>(null) }
@@ -196,7 +238,7 @@ internal fun NovaFilesScreen(
 
     val provider = access
     val folder = path.lastOrNull() ?: root
-    val active = !working && !loading
+    val active = !working && !loading && !previewLoading
     val currentListing = active && space.current() && publishedListing == requestedListing
     val writable = currentListing && provider != null && hasWriteGrant
     Column(
@@ -328,7 +370,7 @@ internal fun NovaFilesScreen(
                     if (currentListing && space.current()) {
                         val current = NovaFilesPanePolicy.currentSelection(file, files) { it.id }?.takeIf { it in shown }
                         if (current != null) {
-                            if (split) inspected = current else detail = current
+                            if (split) inspected = current else selectDetails(current)
                         }
                     }
                 }
@@ -390,7 +432,7 @@ internal fun NovaFilesScreen(
                         NovaFilesInspector(selected, currentListing,
                             Modifier.weight(1f).fillMaxHeight(), onActions = { file ->
                                 if (currentListing && space.current()) {
-                                    NovaFilesPanePolicy.currentSelection(file, shown) { it.id }?.let { detail = it }
+                                    NovaFilesPanePolicy.currentSelection(file, shown) { it.id }?.let(::selectDetails)
                                 }
                             })
                     }
@@ -398,9 +440,32 @@ internal fun NovaFilesScreen(
             }
         }
     }
+    LaunchedEffect(requestedListing, publishedListing) {
+        if (requestedListing != publishedListing) closeDetails()
+    }
+    // A provider can revoke access or change the selected document while a preview is visible.
+    // Do not keep a bitmap or text from a retired document on screen.
+    LaunchedEffect(detail, preview, imagePreview, previewLease, provider) {
+        val file = detail ?: return@LaunchedEffect
+        val lease = previewLease ?: return@LaunchedEffect
+        val source = provider ?: return@LaunchedEffect
+        if (preview == null && imagePreview == null) return@LaunchedEffect
+        while (lease.active()) {
+            val permitted = withContext(Dispatchers.IO) {
+                runCatching { source.verifyPreviewSelection(file) }.isSuccess
+            }
+            if (!lease.active() || previewLease !== lease) return@LaunchedEffect
+            if (!permitted || !space.current() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                closeDetails()
+                status = "The selected document is no longer available."
+                return@LaunchedEffect
+            }
+            delay(1_500)
+        }
+    }
     detail?.let { file ->
         AlertDialog(
-            onDismissRequest = { detail = null },
+            onDismissRequest = { closeDetails() },
             title = { Text(file.name) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -421,7 +486,7 @@ internal fun NovaFilesScreen(
                                     if (!space.current()) return@launch
                                     working = false
                                     if (detail?.id == file.id) {
-                                        detail = null
+                                        closeDetails()
                                         if (share == null || !openExternal(Intent.createChooser(share, "Share file"))) {
                                             status = "The selected document could not be shared."
                                         }
@@ -429,62 +494,93 @@ internal fun NovaFilesScreen(
                                 }
                             }) { Text("Share file…") }
                         }
-                        if (file.mimeType.startsWith("text/") || file.mimeType == "application/json") {
-                            TextButton(enabled = active, onClick = {
-                                working = true
-                                scope.launch {
-                                    val opened = withContext(Dispatchers.IO) { runCatching { provider.preview(file) } }
-                                    if (!space.current()) return@launch
-                                    if (detail?.id == file.id) preview = opened.getOrNull()
-                                    if (opened.isFailure) status = "The file preview could not be opened."
-                                    working = false
+                        val textSupported = !file.supports(Document.FLAG_VIRTUAL_DOCUMENT) &&
+                            (file.mimeType.startsWith("text/") || file.mimeType == "application/json")
+                        val imageSupported = NovaFilesPreviewPolicy.supportsImage(file.mimeType, file.bytes,
+                            file.supports(Document.FLAG_VIRTUAL_DOCUMENT))
+                        if (textSupported || imageSupported) {
+                            TextButton(enabled = active && previewLease?.active() == true, onClick = {
+                                val lease = previewLease ?: return@TextButton
+                                if (!lease.active() || !space.current() ||
+                                    !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@TextButton
+                                preview = null
+                                imagePreview = null
+                                previewError = null
+                                previewLoading = true
+                                previewJob = scope.launch {
+                                    var decoded: Bitmap? = null
+                                    try {
+                                        val outcome = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                if (imageSupported) {
+                                                    decoded = provider.previewImage(file, lease::active)
+                                                    check(decoded != null)
+                                                    null
+                                                } else provider.preview(file, lease::active)
+                                            }
+                                        }
+                                        if (!lease.active() || previewLease !== lease || detail != file || !space.current() ||
+                                            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                                        if (outcome.isSuccess) {
+                                            imagePreview = decoded
+                                            decoded = null
+                                            preview = outcome.getOrNull()
+                                        } else previewError = "The file preview could not be opened. The source is unchanged."
+                                    } finally {
+                                        decoded?.recycle()
+                                        if (previewLease === lease) {
+                                            previewLoading = false
+                                            previewJob = null
+                                        }
+                                    }
                                 }
-                            }) { Text("Preview text") }
+                            }) { Text(if (imageSupported) "Preview image" else "Preview text") }
+                        } else if (file.mimeType.startsWith("image/")) {
+                            Text("Local image preview supports JPEG or PNG up to 2 MiB.", style = MaterialTheme.typography.bodySmall)
                         }
                         if (onOpenNote != null && !file.supports(Document.FLAG_VIRTUAL_DOCUMENT) &&
                             (file.bytes ?: 0L) <= uk.co.traynor.privategallery.core.home2.NovaNoteAttachment.MAX_BYTES) {
-                            TextButton(enabled = active, onClick = { detail = null; toAttach = file }) {
+                            TextButton(enabled = active, onClick = { closeDetails(); toAttach = file }) {
                                 Text("Attach to a Nova Note")
                             }
                         }
                         if (onImportPrimaryFile != null && !file.supports(Document.FLAG_VIRTUAL_DOCUMENT) &&
                             acceptsPrimaryVaultFile(file.mimeType) &&
                             (file.bytes ?: 0L) <= uk.co.traynor.privategallery.core.backup.PortableArchive.MAX_ITEM) {
-                            TextButton(enabled = active, onClick = { detail = null; toImport = file }) {
+                            TextButton(enabled = active, onClick = { closeDetails(); toImport = file }) {
                                 Text("Import into Primary Vault")
                             }
                         }
                     }
                     file.bytes?.let { Text(Formatter.formatFileSize(space, it)) }
-                    preview?.let {
-                        if (it.truncated) Text("Showing the first 32 KiB")
-                        Text(it.text.ifEmpty { "Empty file" })
-                    }
+                    if (previewLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    previewError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    NovaFilesPreviewContent(previewLease, space.current(), preview, imagePreview)
                     file.modified?.takeIf { it > 0L }?.let {
                         Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)))
                     }
                     if (writable && folder != null) {
                         if (file.supports(Document.FLAG_SUPPORTS_RENAME)) TextButton(onClick = {
-                            detail = null
+                            closeDetails()
                             nameText = file.name
                             nameRequest = FileNameRequest(FileNameAction.RENAME, folder, file)
                         }) { Text("Rename") }
                         if (!file.directory) TextButton(onClick = {
-                            detail = null
+                            closeDetails()
                             transfer = FileTransfer(file, folder, move = false)
                         }) { Text("Copy to folder") }
                         if (!file.directory && file.supports(Document.FLAG_SUPPORTS_MOVE)) TextButton(onClick = {
-                            detail = null
+                            closeDetails()
                             transfer = FileTransfer(file, folder, move = true)
                         }) { Text("Move to folder") }
                         if (file.supports(Document.FLAG_SUPPORTS_DELETE)) TextButton(onClick = {
-                            detail = null
+                            closeDetails()
                             toDelete = file
                         }) { Text("Delete") }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { detail = null }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { closeDetails() }) { Text("Close") } },
         )
     }
     toAttach?.let { file ->
@@ -570,6 +666,21 @@ internal fun NovaFilesScreen(
 
 
 /** Ancestors come only from the already visited tree path; no arbitrary URI access. */
+@Composable
+internal fun NovaFilesPreviewContent(lease: NovaFilesPreviewPolicy.Lease?, enabled: Boolean,
+    text: NovaFilesAccess.Preview?, bitmap: Bitmap?) {
+    if (!enabled || lease?.active() != true) return
+    text?.let {
+        if (it.truncated) Text("Showing the first 32 KiB")
+        Text(it.text.ifEmpty { "Empty file" }, modifier = Modifier.testTag("nova-files-text-preview"))
+    }
+    bitmap?.takeUnless { it.isRecycled }?.let {
+        Image(it.asImageBitmap(), contentDescription = "Selected file image preview",
+            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).testTag("nova-files-image-preview"),
+            contentScale = ContentScale.Fit)
+    }
+}
+
 @Composable
 internal fun NovaFilesBreadcrumbs(root: NovaFile, path: List<NovaFile>, enabled: Boolean, onAncestor: (Int) -> Unit) {
     if (path.isEmpty()) return

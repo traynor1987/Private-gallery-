@@ -98,6 +98,37 @@ class NotificationCentreAndroid17Test {
         awaitControls(display)
     }
 
+    @Test fun coverFooterNotificationActionIsDistinctFromControlCentre() {
+        val protected = mutableStateOf(false)
+        val state = NovaLauncherState(configured = true)
+        compose.setContent {
+            NovaLauncherScreen(state, emptyList(), emptyList(), emptyMap(), true, false,
+                actions(), launcherProtected = protected.value, novaSystems = platform())
+        }
+        compose.onNodeWithTag("launcher-open-notifications").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
+        compose.onNodeWithTag("control-centre-cover").assertDoesNotExist()
+        compose.runOnIdle { protected.value = true }
+        compose.onNodeWithTag("launcher-open-notifications").assertDoesNotExist()
+        compose.onNodeWithTag("notification-centre-cover").assertDoesNotExist()
+        compose.runOnIdle { protected.value = false }
+        compose.onNodeWithContentDescription("Open Control Centre").performClick()
+        awaitControls("cover")
+    }
+
+    @Test fun innerFooterControlCentreProvidesCutoutIndependentRoute() {
+        val protected = mutableStateOf(false)
+        compose.setContent {
+            NovaLauncherScreen(NovaLauncherState(configured = true), emptyList(), emptyList(), emptyMap(), true, false,
+                actions(), launcherProtected = protected.value, novaSystems = platform())
+        }
+        compose.onNodeWithTag("launcher-footer-control-centre").assertIsDisplayed().performClick()
+        awaitControls("inner")
+        compose.onNodeWithTag("notification-centre-inner").assertDoesNotExist()
+        compose.runOnIdle { protected.value = true }
+        compose.onNodeWithTag("launcher-footer-control-centre").assertDoesNotExist()
+    }
+
     @Test fun coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt() = withListener {
         showPanels(NovaSystemId.NOTIFICATIONS, wide = false)
         val tag = "nova-notification-centre-fixture"

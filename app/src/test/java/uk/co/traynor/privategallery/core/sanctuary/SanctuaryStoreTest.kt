@@ -87,6 +87,38 @@ class SanctuaryStoreTest {
         assertEquals(listOf(SanctuaryOutcome.EXPIRED, SanctuaryOutcome.ENDED), fixture.open().history().map { it.outcome })
     }
 
+    @Test fun expiredSessionReleasesProtectionEvenWhenHistoryCommitFailsAndReconcilesOnce() {
+        val fixture = Fixture()
+        val store = fixture.open()
+        assertTrue(store.start(SanctuaryMode.LEARNING))
+        val expired = checkNotNull(store.current.value)
+        fixture.disk.writable = false
+        fixture.advance(SanctuaryMode.LEARNING.defaultMinutes)
+        assertNull(store.refresh())
+        assertNull("A storage failure cannot keep the expired session active", store.current.value)
+        assertFalse(store.end(SanctuaryStore.END_PHRASE, expired.id))
+        assertFalse("Do not discard the unrecorded expired session", store.start(SanctuaryMode.WORK))
+        assertTrue(store.history().isEmpty())
+        assertEquals(expired, fixture.disk.snapshot?.session)
+
+        val reopened = fixture.open()
+        assertNull(reopened.current.value)
+        assertFalse(reopened.start(SanctuaryMode.WORK))
+        assertTrue(reopened.history().isEmpty())
+
+        fixture.disk.writable = true
+        assertNull(reopened.refresh())
+        assertNull(reopened.refresh())
+        val history = fixture.open().history()
+        assertEquals(1, history.size)
+        assertEquals(SanctuaryOutcome.EXPIRED, history.single().outcome)
+        assertEquals(expired.expiresAt, history.single().endedAt)
+        assertTrue(reopened.start(SanctuaryMode.WORK))
+        val replacement = checkNotNull(reopened.current.value)
+        assertFalse(reopened.end(SanctuaryStore.END_PHRASE, expired.id))
+        assertEquals(replacement, reopened.current.value)
+    }
+
     @Test fun expiredSessionConfirmationCannotEndAReplacementSession() {
         val fixture = Fixture()
         val store = fixture.open()

@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -98,6 +102,10 @@ internal fun DesktopSurface(
     var placement by remember { mutableStateOf(false) }
     var shortcutMenu by remember(preset) { mutableStateOf<String?>(null) }
     var movingShortcut by remember(preset, host.wide) { mutableStateOf<String?>(null) }
+    var dragTarget by remember(preset, host.wide, movingShortcut) { mutableStateOf<Int?>(null) }
+    val desktopGrid = rememberLazyGridState()
+    val currentForeground = rememberUpdatedState(host.foregroundAllowed)
+    val currentSave = rememberUpdatedState(onSave)
     fun open(app: LauncherApp) {
         start = false
         onOpen(app)
@@ -133,7 +141,7 @@ internal fun DesktopSurface(
             val movingApp = shortcuts.firstOrNull { it.component == movingShortcut }
             if (movingApp != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Choose a position for ${movingApp.label}", Modifier.weight(1f), color = Color.White)
+                    Text("Drag ${movingApp.label} or tap a destination", Modifier.weight(1f), color = Color.White)
                     TextButton(onClick = { movingShortcut = null }) { Text("Cancel") }
                 }
             }
@@ -146,8 +154,8 @@ internal fun DesktopSurface(
                 val cellCount = (rows * columns).coerceAtMost(DESKTOP_MAX_CELLS)
                 val sourceCell = occupied.entries.firstOrNull { it.value == movingApp?.component }?.key
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Fixed(columns), state = desktopGrid,
+                    modifier = Modifier.fillMaxSize().testTag("desktop-move-grid"),
                     contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(cellCount) { cell ->
@@ -155,8 +163,48 @@ internal fun DesktopSurface(
                         if (movingApp != null && sourceCell != null) {
                             val allowed = !busy && cell != sourceCell &&
                                 (app == null || canPlaceDesktopShortcut(app.component))
+                            val moveGesture = if (cell == sourceCell && !busy) Modifier.pointerInput(
+                                movingApp.component, sourceCell, layout, host.wide,
+                            ) {
+                                var point: Offset? = null
+                                fun targetAt(position: Offset?): Int? {
+                                    if (position == null) return null
+                                    return desktopGrid.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                        position.x >= info.offset.x && position.x < info.offset.x + info.size.width &&
+                                            position.y >= info.offset.y && position.y < info.offset.y + info.size.height
+                                    }?.index?.takeIf { target ->
+                                        target != sourceCell && target in 0 until cellCount &&
+                                            (occupied[target] == null || canPlaceDesktopShortcut(checkNotNull(occupied[target])))
+                                    }
+                                }
+                                detectDragGestures(
+                                    onDragStart = { local ->
+                                        point = desktopGrid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == sourceCell }
+                                            ?.let { Offset(it.offset.x.toFloat(), it.offset.y.toFloat()) + local }
+                                        dragTarget = null
+                                    },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        point = point?.plus(delta)
+                                        dragTarget = targetAt(point)
+                                    },
+                                    onDragCancel = { point = null; dragTarget = null },
+                                    onDragEnd = {
+                                        val target = targetAt(point)
+                                        point = null
+                                        dragTarget = null
+                                        if (target != null && currentForeground.value()) {
+                                            currentSave.value(settings.update(layout.moveShortcut(movingApp.component, target, occupied, host.wide)))
+                                            movingShortcut = null
+                                        }
+                                    },
+                                )
+                            } else Modifier
                             OutlinedButton(
-                                modifier = Modifier.padding(2.dp).height(96.dp).testTag("desktop-cell-$cell"),
+                                modifier = moveGesture.padding(2.dp).height(96.dp)
+                                    .then(if (dragTarget == cell) Modifier.background(Color.White.copy(alpha = .18f), RoundedCornerShape(12.dp))
+                                        else Modifier)
+                                    .testTag("desktop-cell-$cell"),
                                 enabled = allowed,
                                 onClick = {
                                     if (host.foregroundAllowed()) {

@@ -4,6 +4,14 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.PersistableBundle
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.delay
+import uk.co.traynor.privategallery.novaos2.NovaShareReviewGate
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,11 +36,16 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
 private enum class ClipboardConfirmation { DELETE, CLEAR, DISCARD, RETENTION }
+private class ClipboardCopyReview(val token: NovaShareReviewGate.Token, val snippet: NovaSnippet, val sensitiveCopy: Boolean)
 
 @Composable
 internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSnippetId: String? = null) {
     val scope = rememberCoroutineScope()
     val hidden = space.spaceId == "hidden"
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateAsState()
+    val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
+    val transferGate = remember(space) { NovaShareReviewGate() }
     val clipboard = remember(space) {
         if (hidden) null else space.getSystemService(ClipboardManager::class.java)
     }
@@ -48,6 +61,39 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
     var reload by remember(space) { mutableIntStateOf(0) }
     var pendingRetention by remember(space) { mutableStateOf<SnippetRetention?>(null) }
     var confirmation by remember(space) { mutableStateOf<ClipboardConfirmation?>(null) }
+    var pendingCopy by remember(space) { mutableStateOf<ClipboardCopyReview?>(null) }
+    var retired by remember(space) { mutableStateOf(false) }
+
+    fun systemClipboardAllowed() = space.spaceId == "primary" && !retired && space.current() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    fun cancelCopy() { transferGate.revoke(); pendingCopy = null }
+    DisposableEffect(space, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                cancelCopy()
+                reveal = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        val disposed = AtomicBoolean(false)
+        val retirement = space.onRetire {
+            transferGate.revoke()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (!disposed.get()) { retired = true; pendingCopy = null; reveal = false; editor = null; snapshot = null }
+            }
+        }
+        onDispose {
+            disposed.set(true)
+            retirement.close()
+            transferGate.revoke()
+            lifecycle.removeObserver(observer)
+        }
+    }
+    LaunchedEffect(pendingCopy) {
+        val pending = pendingCopy ?: return@LaunchedEffect
+        delay(NovaShareReviewGate.REVIEW_MILLIS)
+        if (pendingCopy === pending) { cancelCopy(); status = "Clipboard copy approval expired." }
+    }
 
     LaunchedEffect(space, reload) {
         busy = true
@@ -106,37 +152,69 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
         }
     }
 
-    fun copy(snippet: NovaSnippet) {
-        if (!space.current()) return
+    fun reviewCopy(snippet: NovaSnippet) {
+        if (busy || !systemClipboardAllowed() || clipboard == null || editor != snippet || snippet.text.isBlank() ||
+            (snippet.sensitive && !reveal)) return
+        val sensitiveCopy = snippet.sensitive || snapshot?.protectAllCopies == true
+        val destination = if (sensitiveCopy) "android-clipboard:protected" else "android-clipboard:plain"
+        val token = transferGate.issue(NovaShareReviewGate.Operation.ANDROID_CLIPBOARD, snippet.text, destination,
+            SystemClock.elapsedRealtime(), systemClipboardAllowed()) ?: return
+        pendingCopy = ClipboardCopyReview(token, snippet, sensitiveCopy)
+    }
+
+    fun copy(pending: ClipboardCopyReview) {
+        val snippet = editor
+        val sensitiveCopy = snippet?.sensitive == true || snapshot?.protectAllCopies == true
+        val destination = if (sensitiveCopy) "android-clipboard:protected" else "android-clipboard:plain"
+        if (busy || pendingCopy !== pending || snippet == null || snippet != pending.snippet || sensitiveCopy != pending.sensitiveCopy ||
+            (snippet.sensitive && !reveal) || !transferGate.consume(pending.token,
+                NovaShareReviewGate.Operation.ANDROID_CLIPBOARD, snippet.text, destination,
+                SystemClock.elapsedRealtime(), systemClipboardAllowed())) {
+            cancelCopy()
+            status = "Clipboard copy approval is no longer current."
+            return
+        }
+        pendingCopy = null
+        if (!systemClipboardAllowed()) return
         val target = clipboard ?: return
         status = runCatching {
             val clip = ClipData.newPlainText("Nova Clipboard", snippet.text)
-            if (snippet.sensitive || snapshot?.protectAllCopies == true) {
+            if (sensitiveCopy) {
                 clip.description.extras = PersistableBundle().apply {
                     putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
                 }
             }
+            check(systemClipboardAllowed())
             target.setPrimaryClip(clip)
             "Copied to Android clipboard"
         }.getOrDefault("Android clipboard is unavailable.")
     }
 
     fun paste(snippet: NovaSnippet) {
-        if (!space.current()) return
+        if (busy || !systemClipboardAllowed() || editor != snippet || (snippet.sensitive && !reveal)) return
         val clip = runCatching { clipboard?.primaryClip }.getOrNull()
+        if (!systemClipboardAllowed()) return
         if (clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) {
             status = "Android marked this clipboard item as sensitive."
             return
         }
-        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        val item = clip?.takeIf {
+            it.itemCount == 1 && it.description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)
+        }?.getItemAt(0)?.takeIf { it.uri == null && it.intent == null }
+        val text = item?.text?.takeIf { it.length in 1..16_000 }?.toString()
         if (text.isNullOrBlank() || text.length > 16_000) {
-            status = "The clipboard has no supported text under 16,000 characters."
+            status = "The clipboard has no single supported plain-text item under 16,000 characters."
             return
         }
+        if (!systemClipboardAllowed()) return
         editor = snippet.copy(text = text)
         status = null
     }
 
+    if (retired || !space.current()) {
+        Text("Clipboard workspace is locked.")
+        return
+    }
     BackHandler(enabled = busy || editor != null) { if (!busy) closeEditor() }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp).testTag("nova-clipboard"),
@@ -220,7 +298,7 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
                 OutlinedTextField(current.category, { editor = current.copy(category = it.take(120)) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Category") }, enabled = !busy, singleLine = true)
                 OutlinedTextField(current.text, { editor = current.copy(text = it.take(16_000)) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Snippet") }, minLines = 3,
+                    modifier = Modifier.fillMaxWidth().testTag("nova-clipboard-snippet"), label = { Text("Snippet") }, minLines = 3,
                     enabled = !busy && (!current.sensitive || reveal),
                     keyboardOptions = if (hidden || protectedEditing) KeyboardOptions(
                         keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else KeyboardOptions.Default,
@@ -236,10 +314,10 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
                     FilterChip(current.pinned, { editor = current.copy(pinned = !current.pinned) },
                         { Text("Pinned") }, enabled = !busy)
                 }
-                if (!hidden && (!current.sensitive || reveal)) {
+                if (!hidden && resumed && (!current.sensitive || reveal)) {
                     TextButton(enabled = !busy, onClick = { paste(current) }) { Text("Paste Android clipboard text") }
                     if (current.text.isNotBlank()) {
-                        TextButton(enabled = !busy, onClick = { copy(current) }) { Text("Copy to Android clipboard") }
+                        TextButton(enabled = !busy, onClick = { reviewCopy(current) }) { Text("Copy to Android clipboard") }
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -258,6 +336,18 @@ internal fun NovaClipboardScreen(space: SpaceContext, onBack: () -> Unit, openSn
         }
     }
 
+    pendingCopy?.let { pending ->
+        AlertDialog(
+            onDismissRequest = ::cancelCopy,
+            modifier = Modifier.testTag("nova-clipboard-copy-review"),
+            title = { Text("Copy this snippet to Android?") },
+            text = { Text(if (pending.sensitiveCopy)
+                "This exact snippet will leave Nova Clipboard. Android is asked to hide its preview, but other authorized apps may still read it. The copy cannot be recalled."
+                else "This exact snippet will be placed in the Android system clipboard and may be read by other authorized apps. The copy cannot be recalled.") },
+            confirmButton = { TextButton(onClick = { copy(pending) }) { Text("Approve copy") } },
+            dismissButton = { TextButton(onClick = ::cancelCopy) { Text("Cancel") } },
+        )
+    }
     confirmation?.let { action ->
         val title = when (action) {
             ClipboardConfirmation.DELETE -> "Delete this snippet?"

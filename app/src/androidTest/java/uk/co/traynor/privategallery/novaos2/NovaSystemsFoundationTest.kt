@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +27,18 @@ import uk.co.traynor.privategallery.launcher.NovaLauncherState
 
 class NovaSystemsFoundationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun localNextCheckReviewOpensWithoutProviderOrChangingResults() {
+        compose.setContent { MaterialTheme { NovaOwnerTestCentre(foregroundAllowed = { true }) } }
+        compose.waitUntil(5_000) {
+            runCatching { compose.onNodeWithText("Review next checks (local)").assertIsEnabled() }.isSuccess
+        }
+        compose.onNodeWithText("Review next checks (local)").performClick()
+        compose.onNodeWithText("Review test report").assertIsDisplayed()
+        compose.onNodeWithText("Not independent certification. No AI or network request.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Review next checks (local)").assertIsDisplayed()
+    }
 
     @Test fun menuOpensOnlyRegisteredSystemAndReturnsToMenu() {
         val feature = NovaSystemFeature(NovaSystemId.THEMES, "Appearance studio", "Display preferences") {

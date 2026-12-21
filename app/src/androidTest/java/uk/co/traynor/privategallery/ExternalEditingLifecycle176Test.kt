@@ -45,7 +45,8 @@ class ExternalEditingLifecycle176Test {
    assertTrue("Curtain and key revocation must precede external IO",protectedAtDelete)
   }}
  }
- private fun pending(t:Any){t.javaClass.getDeclaredMethod("setResumePending",Boolean::class.javaPrimitiveType).apply {isAccessible=true}.invoke(t,true)}
+ private fun pending(a:MainActivity,t:Any){invoke(a,"beginExternalReturn",t)}
+ private fun returned(a:MainActivity,t:Any){invoke(a,"externalReturnReceived",t)}
  private fun resume(a:MainActivity,t:Any)=MainActivity::class.java.declaredMethods.single {it.name=="resumeExternalPresentation"}.apply {isAccessible=true}.invoke(a,t) as Boolean
  @Test fun explicitEditorReturnRenewsOnlyUiAndOldHiddenIoStaysRevoked() {
   ActivityScenario.launch(MainActivity::class.java).use {scenario ->scenario.onActivity {a ->
@@ -55,7 +56,7 @@ class ExternalEditingLifecycle176Test {
    val receipt=t.javaClass.getDeclaredMethod("getRecoveryId").apply{isAccessible=true}.invoke(t) as String
    val store=uk.co.traynor.privategallery.core.media.ExternalEditRecoveryStore(a.noBackupFilesDir,"hidden")
    try {
-    s.hidden.session.onBackground(60_000);s.previewConcealmentEpoch++;s.hidden.session.onForeground();pending(t)
+    pending(a,t);s.hidden.session.onBackground(60_000);s.previewConcealmentEpoch++;s.hidden.session.onForeground();returned(a,t)
     assertTrue(resume(a,t));assertFalse(old());assertTrue(allowed(a,t)())
     assertTrue("A resumed external edit must retain its recovery receipt",store.file(receipt).isFile)
    } finally {store.acknowledge(receipt)}
@@ -64,8 +65,8 @@ class ExternalEditingLifecycle176Test {
  @Test fun expiredHiddenEditorReturnCannotResumeAgainstPrimaryAuthentication() {
   ActivityScenario.launch(MainActivity::class.java).use {scenario ->scenario.onActivity {a ->
    val s=state(a);assertTrue(s.hidden.session.complete(s.hidden.session.beginAuthentication(),ByteArray(32){9}));s.hidden.select()
-   enterExternalEditingMediaFixture(a);a.openExternalEdit("synthetic-origin",s.hidden.session);val t=checkNotNull(ticket(a));pending(t)
-   s.hidden.session.onBackground(0);s.hidden.session.onForeground();s.hidden.leave();s.key=ByteArray(32){7};s.session.unlock()
+   enterExternalEditingMediaFixture(a);a.openExternalEdit("synthetic-origin",s.hidden.session);val t=checkNotNull(ticket(a));pending(a,t)
+   s.hidden.session.onBackground(0);s.hidden.session.onForeground();s.hidden.leave();s.key=ByteArray(32){7};s.session.unlock();returned(a,t)
    assertFalse(resume(a,t));assertFalse(allowedOrFalse(a,t));assertSame(t,ticket(a))
    s.key?.fill(0);s.key=null;s.session.lock()
   }}
@@ -119,4 +120,31 @@ class ExternalEditingLifecycle176Test {
   }}
  }
 
+ @Test fun actualMatchedActivityResultIsRequiredAndFreshAuthenticationCannotRenewOldPrompt() {
+  ActivityScenario.launch(MainActivity::class.java).use{scenario->scenario.onActivity{a->
+   val s=state(a);s.key=ByteArray(32){7};s.session.unlock();enterExternalEditingMediaFixture(a)
+   fun requested(t:Any)=t.javaClass.getDeclaredMethod("getPresentationRequested").apply{isAccessible=true}.invoke(t) as Boolean
+   try{
+    a.openExternalEdit("synthetic-return-origin");val t=checkNotNull(ticket(a));pending(a,t)
+    assertFalse(requested(t))
+    assertFalse("Resume without matching ActivityResult must not reopen",resume(a,t));assertFalse(requested(t))
+    MainActivity::class.java.getDeclaredField("externalEditorOwner").apply{isAccessible=true}.set(a,t)
+    result(a,0,android.net.Uri.parse("content://external-editor.test/return.png"))
+    assertTrue(resume(a,t));assertTrue(requested(t))
+    pending(a,t);s.session.lock();s.key?.fill(0);s.key=ByteArray(32){8};s.session.unlock();enterExternalEditingMediaFixture(a)
+    returned(a,t)
+    assertFalse("A new Primary authentication must not inherit an old editor prompt",resume(a,t));assertFalse(requested(t))
+    a.openExternalEdit("synthetic-return-origin");assertTrue(requested(checkNotNull(ticket(a))))
+    val again=checkNotNull(ticket(a));pending(a,again);MainActivity::class.java.getDeclaredField("externalEditorOwner").apply{isAccessible=true}.set(a,again)
+    a.openExternalEdit("synthetic-return-origin");assertSame(again,ticket(a))
+    assertTrue("An explicit reopen cannot consume the pending contract slot",runCatching{pending(a,again)}.isFailure)
+    invoke(a,"cancelExternalReturn",again);setRoute(a,Route.BROWSER)
+    result(a,0,android.net.Uri.parse("content://external-editor.test/delayed.png"))
+    assertFalse("Delayed callback must not reopen the old prompt",resume(a,again))
+    setRoute(a,Route.VAULT);a.openExternalEdit("synthetic-return-origin")
+    pending(a,again);setRoute(a,Route.BROWSER);returned(a,again)
+    assertFalse(resume(a,again));setRoute(a,Route.VAULT);assertFalse(resume(a,again));assertFalse(requested(again))
+   }finally{invoke(a,"clearExternalEdit");s.key?.fill(0);s.key=null;s.session.lock()}
+  }}
+ }
 }

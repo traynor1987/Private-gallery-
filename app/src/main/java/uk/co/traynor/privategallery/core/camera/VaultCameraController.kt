@@ -23,6 +23,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
     private val executor=ContextCompat.getMainExecutor(app)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val gate=CaptureInputGate()
+    private val callbacks=CaptureCallbackGate<CaptureJournal.Ticket>()
     private var provider:ProcessCameraProvider?=null
     private var previewUseCase:Preview?=null
     private var displayRotation=android.view.Surface.ROTATION_0
@@ -337,6 +338,7 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         val microphone=ContextCompat.checkSelfPermission(app,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
         if(isVideo&&!CaptureInputGate.audioAllowed(audio,microphone)){gate.finished(SystemClock.elapsedRealtime());status="Microphone permission required for Audio On. Choose Audio Off for silent video.";return}
         val current=runCatching {access.create(if(isVideo)"video/mp4" else "image/jpeg",isVideo&&audio)}.getOrElse {gate.finished(SystemClock.elapsedRealtime());status="Cannot start capture. Check storage and unlock status.";return}
+        if(!callbacks.begin(current)){current.close();revoke();onAuthorityLost();return}
         ticket=current
         if(isVideo) {
             try {
@@ -344,22 +346,26 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
                     .setFileSizeLimit(2L*1024*1024*1024-1024*1024).build())
                 if(audio)pending.withAudioEnabled()
                 saving=true;status="Starting recording"
-                recording=pending.start(executor) {event ->
+                recording=pending.start(executor) callback@{event ->
                     when(event) {
                         is VideoRecordEvent.Start -> {
+                            if(!callbacks.eventCurrent(current))return@callback
                             if(revoked) {recordingNow=false;releaseCameraHardware(lateStart=true)}
+                            else if(!access.allowed()){onAuthorityLost();revoke()}
                             else {saving=false;recordingNow=true;startedAt=SystemClock.elapsedRealtime();status="Recording";vibrate()}
                         }
-                        is VideoRecordEvent.Status -> {elapsed=event.recordingStats.recordedDurationNanos/1_000_000_000L
-                            if(!revoked && current.plain.parentFile!!.usableSpace < current.plain.length()+32L*1024*1024 && !saving){saving=true;recordingNow=false;status="Storage reserve reached; finalising";recording?.stop()}}
+                        is VideoRecordEvent.Status -> {
+                            if(!callbacks.eventCurrent(current)||revoked)return@callback
+                            if(!access.allowed()){onAuthorityLost();revoke();return@callback}
+                            elapsed=event.recordingStats.recordedDurationNanos/1_000_000_000L
+                            if(current.plain.parentFile!!.usableSpace < current.plain.length()+32L*1024*1024 && !saving){saving=true;recordingNow=false;status="Storage reserve reached; finalising";recording?.stop()}}
                         is VideoRecordEvent.Finalize -> {
-                            recording=null;recordingNow=false;saving=true
                             val usableError=event.error in setOf(VideoRecordEvent.Finalize.ERROR_NONE,VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE)
                             finish(current,usableError)
                         }
                     }
                 }
-            }catch(_:Exception){recording=null;recordingNow=false;finish(current,false)}
+            }catch(_:Exception){finish(current,false)}
         } else {
             saving=true;status="Capturing"
             try {checkNotNull(photo).takePicture(ImageCapture.OutputFileOptions.Builder(current.plain).build(),executor,object:ImageCapture.OnImageSavedCallback {
@@ -369,16 +375,25 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         }
     }
     private fun finish(current:CaptureJournal.Ticket,reportedComplete:Boolean) {
+        if(ticket!==current||!callbacks.claimFinalize(current))return
+        recording=null;recordingNow=false;saving=true
         scope.launch {
-            val result=withContext(Dispatchers.IO) {runCatching {
+            var retired=false
+            val result=try {withContext(Dispatchers.IO) {runCatching {
                 val duration=if(current.mime.startsWith("video/")) videoDuration(current.plain.absolutePath) else 0L
                 val valid=if(current.mime.startsWith("video/"))runCatching { uk.co.traynor.privategallery.core.browser.v2.VideoFileValidator.inspect(current.plain,current.mime,current.audio); duration>0 }.getOrDefault(false) else BitmapFactory.Options().let {o->o.inJustDecodeBounds=true;BitmapFactory.decodeFile(current.plain.absolutePath,o);o.outWidth>0&&o.outHeight>0}
                 access.journal.seal(current,reportedComplete&&valid,duration)
                 if(current.complete&&access.allowed())access.import(current) else null
-            }}
-            current.close();if(ticket===current)ticket=null
-            saving=false;setDisplayRotation(displayRotation);gate.finished(SystemClock.elapsedRealtime());completedRevision++
-            CaptureCompletionEvents.completed()
+            }}} finally {
+                current.close()
+                if(ticket===current&&callbacks.finish(current)){
+                    ticket=null;retired=true
+                    saving=false;gate.finished(SystemClock.elapsedRealtime());completedRevision++
+                    CaptureCompletionEvents.completed()
+                    runCatching {setDisplayRotation(displayRotation)}
+                }
+            }
+            if(!retired)return@launch
             status=when {result.isFailure->"Capture needs recovery. Retained bytes were not deleted.";result.getOrNull()!=null->"Saved encrypted";else->"Encrypted capture retained. Unlock this vault to recover."}
             if(result.getOrNull()!=null)vibrate()
             if(revoked)scope.cancel()

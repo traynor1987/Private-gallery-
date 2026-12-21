@@ -200,6 +200,15 @@ internal fun LauncherSettings(
                             LauncherToggle("Show launcher header", state.homeOptions.showHeader) { shown ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeader = shown)))
                             }
+                            if (!protectedBySanctuary) {
+                                val context = LocalContext.current
+                                val badge = LauncherUnreadBadgePreference.observe(context)
+                                LauncherToggle("Unread carrier badge (What’s Up)", badge) {
+                                    LauncherUnreadBadgePreference.set(context, it)
+                                }
+                                Text("Shows local unread SMS/MMS Inbox items on unlocked Home, dock and visible folders only when Nova already holds Android’s SMS role and read permission. Other apps’ unread totals are unavailable. No messages are marked read.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
                             }

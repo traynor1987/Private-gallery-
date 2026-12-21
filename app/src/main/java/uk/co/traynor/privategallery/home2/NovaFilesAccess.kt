@@ -3,6 +3,8 @@ package uk.co.traynor.privategallery.home2
 import android.content.ClipData
 import android.content.Intent
 import android.content.ContentResolver
+import android.graphics.Bitmap
+import uk.co.traynor.privategallery.core.home2.NoteAttachmentPreviewPolicy
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -89,15 +91,17 @@ internal class NovaFilesAccess(
 
     data class Preview(val text: String, val truncated: Boolean)
 
-    fun preview(file: NovaFile): Preview {
-        require(file.mimeType.startsWith("text/") || file.mimeType == "application/json")
+    fun preview(file: NovaFile, active: () -> Boolean = { true }): Preview {
+        require(!file.supports(Document.FLAG_VIRTUAL_DOCUMENT) &&
+            (file.mimeType.startsWith("text/") || file.mimeType == "application/json"))
+        check(active())
         val buffer = ByteArray(PREVIEW_LIMIT + 1)
         try {
             val fileUri = authorizedFileUri(file)
             val count = checkNotNull(resolver.openInputStream(fileUri)).use { input ->
                 var size = 0
                 while (size < buffer.size) {
-                    check(stillAuthorized())
+                    check(stillAuthorized() && active())
                     val read = input.read(buffer, size, buffer.size - size)
                     if (read < 0) break
                     if (read == 0) throw IOException("Provider made no progress")
@@ -105,6 +109,7 @@ internal class NovaFilesAccess(
                 }
                 size
             }
+            check(active())
             requireCurrentSelection(file)
             val text = String(buffer, 0, minOf(count, PREVIEW_LIMIT), Charsets.UTF_8)
             require(text.none { it == '\u0000' }) { "Provider returned binary data" }
@@ -112,6 +117,42 @@ internal class NovaFilesAccess(
         } finally {
             buffer.fill(0)
         }
+    }
+
+    /** Exact current source, bounded JPEG/PNG decode. No cache, copy or URI leaves this provider. */
+    fun previewImage(file: NovaFile, active: () -> Boolean): Bitmap? {
+        require(NovaFilesPreviewPolicy.supportsImage(file.mimeType, file.bytes, file.supports(Document.FLAG_VIRTUAL_DOCUMENT)))
+        val buffer = ByteArray(NovaFilesPreviewPolicy.MAX_ENCODED_BYTES + 1)
+        var bitmap: Bitmap? = null
+        try {
+            check(active())
+            val fileUri = authorizedFileUri(file)
+            val count = checkNotNull(resolver.openInputStream(fileUri)).use { input ->
+                var size = 0
+                while (size < buffer.size) {
+                    check(stillAuthorized() && active())
+                    val read = input.read(buffer, size, buffer.size - size)
+                    if (read < 0) break
+                    if (read == 0) throw IOException("Provider made no progress")
+                    size += read
+                }
+                size
+            }
+            if (!NovaFilesPreviewPolicy.validByteCount(file.bytes, count)) return null
+            check(active())
+            requireCurrentSelection(file)
+            bitmap = NovaFilesImagePreview.decode(file.mimeType, buffer, count) ?: return null
+            check(active())
+            requireCurrentSelection(file)
+            return bitmap.also { bitmap = null }
+        } finally {
+            buffer.fill(0)
+            bitmap?.recycle()
+        }
+    }
+
+    fun verifyPreviewSelection(file: NovaFile) {
+        authorizedFileUri(file)
     }
 
     fun root(): NovaFile {

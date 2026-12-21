@@ -152,7 +152,10 @@ class WorkingModeUiTest {
             compose.onNodeWithText(music.label).assertIsDisplayed()
             compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
             compose.onNodeWithTag("driving-shortcut-road_information").assertDoesNotExist()
-            compose.onNodeWithTag("driving-shortcut-uber").assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithTag("driving-shortcut-uber").assertIsDisplayed().assertIsEnabled().performClick()
+            compose.onNodeWithText("Parked?").assertIsDisplayed()
+            compose.runOnIdle { assertEquals(listOf(maps, music), launches) }
+            compose.onNodeWithText("Cancel").performClick()
             compose.onNodeWithText("Work apps").assertDoesNotExist()
         } finally { persisted.clear() }
     }
@@ -171,14 +174,51 @@ class WorkingModeUiTest {
             for (section in listOf("general", "dominos", "gig")) {
                 compose.onNodeWithTag("driving-category-$section").assertIsDisplayed()
             }
-            // Keep the existing fail-closed motion boundary. Missing GPS does not unlock in-mode use.
-            compose.onNodeWithTag("driving-shortcut-uber").assertIsNotEnabled()
+            // Missing GPS offers only a parked exit — no in-mode courier launch.
+            compose.onNodeWithTag("driving-shortcut-uber").assertIsEnabled().performClick()
+            compose.onNodeWithText("Parked?").assertIsDisplayed()
+            compose.runOnIdle { assertTrue(launches.isEmpty()) }
+            compose.onNodeWithText("Cancel").performClick()
+            assertTrue(checkNotNull(WorkingState.decode(persisted.read()?.let(::JSONObject)).active).driving)
             compose.onNodeWithText("Leave Driving Mode").performClick()
             compose.onNodeWithText("Leave and open Test Gig App").assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { launches == listOf(courier) }
             val after = WorkingState.decode(persisted.read()?.let(::JSONObject))
             assertNotNull(after.active)
             assertFalse(checkNotNull(after.active).driving)
+        } finally { persisted.clear() }
+    }
+
+    @Test fun coverDrivingParkedTileAndDockHandoffRequiresConfirmation() {
+        val persisted = NovaSystemConfig(compose.activity, "working-mode")
+        val courier = LauncherApp("com.ubercab.driver/.Main", "com.ubercab.driver", "Test Gig App")
+        val browser = LauncherApp("com.sec.android.app.sbrowser/.Main", "com.sec.android.app.sbrowser", "Test Browser")
+        val launches = mutableListOf<LauncherApp>()
+        persisted.clear()
+        try {
+            val active = WorkingSession(System.currentTimeMillis(), SystemClock.elapsedRealtime(), driving = true)
+            persisted.write(WorkingState(active = active).encode().toString())
+            show(apps = listOf(courier, browser), standaloneDriving = true, routeDrivingEnvironment = true,
+                launch = { launched ->
+                    assertEquals(active.copy(driving = false), WorkingState.decode(persisted.read()?.let(::JSONObject)).active)
+                    launches += launched
+                    true
+                })
+            compose.waitUntil(10_000) { compose.onNodeWithTag("driving-home").isDisplayed() }
+            compose.onNodeWithContentDescription("Emergency phone").assertIsEnabled()
+            compose.onNodeWithText("Samsung Internet").assertIsEnabled().performClick()
+            compose.onNodeWithText("Parked?").assertIsDisplayed()
+            compose.onNodeWithText("Leave Driving Mode and open Test Browser. Your shift stays active.").assertIsDisplayed()
+            compose.runOnIdle { assertTrue(launches.isEmpty()) }
+            compose.onNodeWithText("Cancel").performClick()
+            assertEquals(active, WorkingState.decode(persisted.read()?.let(::JSONObject)).active)
+            compose.onNodeWithTag("driving-shortcut-uber").assertIsEnabled().performClick()
+            compose.onNodeWithText("Leave Driving Mode and open Test Gig App. Your shift stays active.").assertIsDisplayed()
+            compose.runOnIdle { assertTrue(launches.isEmpty()) }
+            compose.onNodeWithText("I’m parked").performClick()
+            compose.waitUntil(10_000) { launches == listOf(courier) }
+            compose.onNodeWithTag("driving-home").assertDoesNotExist()
+            assertEquals(active.copy(driving = false), WorkingState.decode(persisted.read()?.let(::JSONObject)).active)
         } finally { persisted.clear() }
     }
 
@@ -237,8 +277,10 @@ class WorkingModeUiTest {
             assertFullyVisible(compose.onNodeWithTag("driving-youtube-music"), "YouTube Music")
             compose.onNodeWithText("Limit unknown").assertIsDisplayed()
             assertFullyVisible(compose.onNodeWithContentDescription("Emergency phone"), "Emergency phone", aboveCommunication = false)
-            for (label in listOf("What’s Up", "Samsung Internet", "ChatGPT")) {
-                val button = compose.onNodeWithText(label).assertIsNotEnabled()
+            // No What’s Up target in this fixture; available communication targets only offer a parked handoff.
+            assertFullyVisible(compose.onNodeWithText("What’s Up").assertIsNotEnabled(), "What’s Up", aboveCommunication = false)
+            for (label in listOf("Samsung Internet", "ChatGPT")) {
+                val button = compose.onNodeWithText(label).assertIsEnabled()
                 assertFullyVisible(button, label, aboveCommunication = false)
             }
             captureNovaSystem(screenshot, compositorCheck = ::hasRenderedSpeedLimitSign)
@@ -333,12 +375,15 @@ class WorkingModeUiTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
                 PrivateGalleryTheme(if (wide) AppTheme.LIGHT else AppTheme.DARK) {
                     // Mirror the production launcher route without writing global environment preferences.
-                    var environment by remember { mutableStateOf(LauncherEnvironment.NORMAL) }
+                    var environment by remember {
+                        mutableStateOf(if (standaloneDriving && routeDrivingEnvironment) LauncherEnvironment.DRIVING
+                        else LauncherEnvironment.NORMAL)
+                    }
                     val route: ((LauncherEnvironment) -> Unit)? = if (routeDrivingEnvironment) {
                         { selected -> environment = selected }
                     } else null
                     val host = drivingHost(wide, apps, launch, emergencyPhone, route)
-                    if (standaloneDriving || environment == LauncherEnvironment.DRIVING) {
+                    if ((standaloneDriving && !routeDrivingEnvironment) || environment == LauncherEnvironment.DRIVING) {
                         NovaDrivingHome(host, onExit = { if (routeDrivingEnvironment) environment = LauncherEnvironment.NORMAL })
                     } else NovaSystemsPanel(novaSystemFeatures, NovaSystemId.WORKING, host)
                 }

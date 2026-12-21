@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,6 +247,37 @@ class DesktopModeUiTest {
             val layout = DesktopSettings.decode(config.read()).current
             assertEquals(listOf(first.component, second.component), layout.pins)
             assertTrue(layout.coverCells.isEmpty())
+            compose.onNodeWithTag("desktop-shortcut-${first.component}").assertIsDisplayed()
+        } finally { config.clear() }
+    }
+
+
+    @Test fun innerDesktopDragFromSelectedShortcutSwapsWithVisibleDestinationAndKeepsCoverSeparate() {
+        val config = NovaSystemConfig(compose.activity, "desktop-mode")
+        config.clear()
+        val first = LauncherApp("example.desktop/.First", "example.desktop", "First")
+        val second = LauncherApp("example.desktop/.Second", "example.desktop", "Second")
+        val initial = DesktopSettings()
+        config.write(initial.update(initial.current.pin(first.component).pin(second.component)).encode())
+        val host = desktopHost(true, apps = listOf(first, second)) {}
+        try {
+            compose.setContent { MaterialTheme { NovaDesktopHome(host) {} } }
+            val shortcut = compose.onNodeWithTag("desktop-shortcut-${first.component}")
+            compose.waitUntil(10_000) { shortcut.isDisplayed() }
+            shortcut.performTouchInput { longClick() }
+            compose.onNodeWithText("Move to position").performClick()
+            val grid = compose.onNodeWithTag("desktop-move-grid")
+            val gridOrigin = grid.fetchSemanticsNode().positionInRoot
+            val from = compose.onNodeWithTag("desktop-cell-0").fetchSemanticsNode().boundsInRoot.center - gridOrigin
+            val to = compose.onNodeWithTag("desktop-cell-1").fetchSemanticsNode().boundsInRoot.center - gridOrigin
+            grid.performTouchInput { swipe(from, to, durationMillis = 600) }
+            compose.waitUntil(10_000) {
+                DesktopSettings.decode(config.read()).current.expandedCells[first.component] == 1
+            }
+            val moved = DesktopSettings.decode(config.read()).current
+            assertEquals(0, moved.expandedCells[second.component])
+            assertEquals(listOf(first.component, second.component), moved.pins)
+            assertTrue(moved.coverCells.isEmpty())
             compose.onNodeWithTag("desktop-shortcut-${first.component}").assertIsDisplayed()
         } finally { config.clear() }
     }
