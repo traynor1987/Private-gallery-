@@ -39,6 +39,7 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
             delay(minOf(1_000L, remainingMillis))
         }
     }
+    GuardianPauseEndedReceipt(snapshot?.active == true, canReview())
     key(settings) {
         GuardianWhatsUpPauseConsent(snapshot, showArm, settings.enabled, settings.maximumMinutes.coerceAtMost(60),
             canArm = { canReview() && GuardianWhatsUpPause.canArm(context) },
@@ -48,6 +49,36 @@ internal fun GuardianWhatsUpPauseControls(snapshot: GuardianWhatsUpPause.Snapsho
             revoke = { if (snapshot != null) GuardianWhatsUpPause.revokeReviewed(context, snapshot, canReview) },
             remainingMillis = snapshot?.let { remainingMillis })
         if(snapshot==null&&showArm&&settings.enabled) GuardianAutomaticSanctuaryConsent(canReview,settings)
+    }
+}
+
+/** A local authenticated-view receipt only: no text, counts, identifiers or persistent state. */
+@Composable
+internal fun GuardianPauseEndedReceipt(active: Boolean, authorized: Boolean) {
+    var previouslyActive by remember { mutableStateOf(false) }
+    var showEndedNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(active, authorized) {
+        if (!authorized) {
+            previouslyActive = false
+            showEndedNotice = false
+        } else if (active) {
+            previouslyActive = true
+            showEndedNotice = false
+        } else if (previouslyActive) {
+            previouslyActive = false
+            showEndedNotice = true
+        }
+    }
+    if (!showEndedNotice || !authorized || active) return
+    GuardianPauseEndedNotice { showEndedNotice = false }
+}
+
+@Composable
+private fun GuardianPauseEndedNotice(onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("What’s Up pause ended. Existing Guardian holds and review requirements are unchanged. Review messages only when you want to.",
+            modifier = Modifier.testTag("guardian-pause-ended-notice"), style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = onDismiss, modifier = Modifier.testTag("guardian-pause-ended-dismiss")) { Text("Dismiss") }
     }
 }
 

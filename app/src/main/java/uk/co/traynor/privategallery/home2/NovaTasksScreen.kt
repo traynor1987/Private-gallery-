@@ -337,6 +337,18 @@ internal fun NovaTasksScreen(
                         }, modifier = Modifier.testTag("companion-quick-reminder-apply")) { Text("Use these details") }
                     }
                 }
+                if (current.reminderOnly && !hidden) {
+                    CompanionOwnerTextReminder(space, task.id, enabled = !loading,
+                        onApply = { title ->
+                            val latest = editor
+                            if (loading || latest == null || !latest.reminderOnly ||
+                                latest.task.id != task.id || !companionOwnerReviewAllowed(space)) false
+                            else {
+                                editor = latest.copy(task = latest.task.copy(title = title))
+                                true
+                            }
+                        })
+                }
                 OutlinedTextField(task.description, { editor = current.copy(task = task.copy(description = it.take(4096))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = !loading)
                 OutlinedTextField(task.project, { editor = current.copy(task = task.copy(project = it.take(120))) },

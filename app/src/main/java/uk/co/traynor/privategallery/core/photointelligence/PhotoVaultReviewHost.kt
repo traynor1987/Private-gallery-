@@ -114,7 +114,7 @@ import uk.co.traynor.privategallery.MainActivity
                         if(items.all{it in matches&&it.source()==PhotoReviewPolicy.Source.PRIMARY})
                             selected=if(value)selected+items else selected-items.toSet()
                     }
-                },onStopScan=active::stopScan,onConfirmMove={destination,expected->
+                },onStopScan=active::stopScan,onPauseScan=active::pauseScan,onResumeScan=active::resumeScan,onConfirmMove={destination,expected->
                     val move=onMove
                     if(movable&&move!=null&&destination==PhotoReviewPolicy.Destination.HIDDEN&&
                         current()&&consent.get()&&!transferBusy&&expected==selected&&expected.isNotEmpty()){

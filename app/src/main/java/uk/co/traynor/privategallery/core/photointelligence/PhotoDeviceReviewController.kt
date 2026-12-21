@@ -47,6 +47,7 @@ internal class PhotoDeviceReviewController(
     private val app=context.applicationContext
     private val permissionScope=PhotoReviewPermissionScope<PhotoDeviceScanSource.Coverage?> { PhotoDeviceScanSource.currentCoverage(app) }
     private val lifecycle=PhotoReviewLifecyclePolicy { hiddenCurrent()&&scanConsented()&&permissionScope.active() }
+    private val boundary=PhotoScanBoundary(app,lifecycle)
     private val commands=Channel<Command>(16)
     private val mutableState=MutableStateFlow<State>(State.Opening)
     val state:StateFlow<State> = mutableState.asStateFlow()
@@ -54,31 +55,43 @@ internal class PhotoDeviceReviewController(
     private val worker:Job=parentScope.launch(Dispatchers.IO){
         val selected=LinkedHashSet<PhotoReviewPolicy.Item>()
         var scanned=0;var skipped=0
-        var exhausted=false;var stopped=false
+        var exhausted=false;var stopped=false;var paused=false
+        var stopReason=PhotoScanLimits.Stop.NONE
         try{
             requireActive()
+            if(!boundary.safeThermal()){
+                lifecycle.publish{mutableState.value=State.Failed("Photo review paused: device thermal status is too high or unavailable. Try again later.")}
+                return@launch
+            }
             val owned=PhotoDeviceReviewSession.open(app,{active()},primaryCurrent,scanConsented)
             session=owned
             fun publish(ended:Boolean) {
                 requireActive()
                 val full=lifecycle.observeCoverage(owned.coverage()==PhotoDeviceScanSource.Coverage.FULL)
                 val snapshot=PhotoIntelligenceReviewState(owned.results(),selected.toSet(),scanned,skipped,
-                    ended,exhausted,full,stopped)
+                    ended,exhausted,full,stopped,paused,stopReason)
                 if(!lifecycle.publish { mutableState.value=State.Review(snapshot) }){
                     lifecycle.close { mutableState.value=State.Closed }
                     error("Photo review authorization ended")
                 }
             }
+            suspend fun allowNext():Boolean{
+                stopReason=boundary.await{value->paused=value;publish(false)}
+                paused=false
+                if(stopReason!=PhotoScanLimits.Stop.NONE){stopped=true;return false}
+                return true
+            }
             publish(false)
             scan@ for(volume in owned.volumes()){
                 var last=0L
                 while(true){
-                    if(lifecycle.stopRequested()){stopped=true;break@scan}
+                    if(!allowNext())break@scan
                     currentCoroutineContext().ensureActive();requireActive()
                     val page=owned.page(volume,last)
                     if(page.isEmpty())break
                     for(row in page){
-                        if(lifecycle.stopRequested()){stopped=true;break@scan}
+                        if(!allowNext())break@scan
+                        if(!boundary.beginAttempt()){stopped=true;stopReason=PhotoScanLimits.Stop.ATTEMPT_LIMIT;break@scan}
                         currentCoroutineContext().ensureActive();requireActive()
                         val result=owned.scan(listOf(row),checkNotNull(activeQuery))
                         scanned+=result.scanned;skipped+=result.skipped
@@ -163,6 +176,8 @@ internal class PhotoDeviceReviewController(
     private fun active()=lifecycle.active()
     private fun requireActive(){check(active()){"Photo review authorization ended"}}
     fun stopScan(){lifecycle.stopScan()}
+    fun pauseScan(){lifecycle.pauseScan()}
+    fun resumeScan(){lifecycle.resumeScan()}
     fun select(items:List<PhotoReviewPolicy.Item>,value:Boolean):Boolean{
         if(!lifecycle.canSelect() || (state.value as? State.Review)?.presentation?.scanEnded!=true)return false
         if(items.isEmpty()||items.size>10_000)return false

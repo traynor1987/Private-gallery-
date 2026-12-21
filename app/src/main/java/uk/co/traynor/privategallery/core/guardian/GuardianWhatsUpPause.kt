@@ -123,6 +123,43 @@ internal object GuardianWhatsUpPause {
         return snapshot
     }
 
+    /** Immediate one-shot display pause, separate from an armed future-message automation.
+     * The encrypted archive holds its lock and verifies the current row/consumed owner permit.
+     * This never changes DND, launch policy, existing holds or any automatic consent. */
+    @Synchronized fun startMainRowsReviewed(
+        context: Context, expectedSettings: GuardianAdaptiveSettings,
+        recommendation: AdaptiveGuardianPolicy.Recommendation,
+        permit: AdaptiveGuardianActionPolicy.Permit, mayCommit: () -> Boolean,
+    ): Boolean {
+        if (current(context) != null || lastConsentId == Long.MAX_VALUE) return false
+        val profile = adaptiveGuardianMainProfile(context)
+        val minutes = AdaptiveGuardianActionPolicy.immediateMainPauseMinutes(recommendation)
+        if (profile < 0L || minutes <= 0 || minutes > expectedSettings.maximumMinutes ||
+            !AdaptiveGuardianAutomationConsent.isVerifiedMainRow(profile, recommendation.source().app(),
+                recommendation.source().account(), recommendation.source().profile())) return false
+        fun authorized(): Boolean = runCatching {
+            hasAccess(context) && adaptiveGuardianMainProfile(context) == profile &&
+                GuardianAdaptiveSettings.read(context) == expectedSettings &&
+                mayCommit() && AdaptiveGuardianActionPolicy.validAtCommit(
+                    permit, recommendation, AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS,
+                    true, SystemClock.elapsedRealtime())
+        }.getOrDefault(false)
+        val duration = minutes * 60_000L
+        if (!authorized()) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now < 0L || now > Long.MAX_VALUE - duration || !authorized()) return false
+        // No existing active/armed grant is replaced. The live scope is only the verified
+        // personal Main archive display and has the same monotonic expiry and cancellation.
+        approvedSettings = expectedSettings
+        approvedSanctuary = null
+        grant = null
+        val active = Snapshot(profile, now + duration, true, System.currentTimeMillis(),
+            consentId = ++lastConsentId)
+        mutable.value = active
+        scheduleExpiry(context, active)
+        return true
+    }
+
     /** Called while the capture archive is locked, after fresh local assessment of a new durable row. */
     @Synchronized fun activate(context: Context, row: GuardianInboxRow, mayCommit: () -> Boolean): Boolean {
         val snapshot = current(context)?.takeUnless { it.active } ?: return false

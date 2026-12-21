@@ -185,7 +185,7 @@ internal fun PhotoDeviceReviewHost(
                         }
                     }
                 },
-                onStopScan=active::stopScan,
+                onStopScan=active::stopScan,onPauseScan=active::pauseScan,onResumeScan=active::resumeScan,
                 onConfirmMove={destination,expected->
                     if(!busy&&pendingPrimary==null&&authorityCurrent()&&consent.get()){
                         if(destination==PhotoReviewPolicy.Destination.HIDDEN)dispatch(destination,expected)

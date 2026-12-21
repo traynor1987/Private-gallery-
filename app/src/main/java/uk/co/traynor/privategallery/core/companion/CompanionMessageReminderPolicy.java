@@ -51,8 +51,20 @@ public final class CompanionMessageReminderPolicy {
     /** The owner must still authorize a separate task save with a chosen future time. */
     public static Optional<Suggestion> suggest(ReviewState state, Supplier<String> revealedText) {
         if (state == null || revealedText == null || !state.allowed()) return Optional.empty();
+        return parse(revealedText);
+    }
+
+    /** Separate owner-input route; never labels typed/pasted text as authenticated message provenance. */
+    public static Optional<Suggestion> suggestOwnerInput(boolean primary, boolean currentAuthority,
+            boolean foreground, boolean explicitReview, boolean protectedMode, Supplier<String> ownerText) {
+        if (!primary || !currentAuthority || !foreground || !explicitReview || protectedMode || ownerText == null)
+            return Optional.empty();
+        return parse(ownerText);
+    }
+
+    private static Optional<Suggestion> parse(Supplier<String> text) {
         final String raw;
-        try { raw = revealedText.get(); } catch (RuntimeException unavailable) { return Optional.empty(); }
+        try { raw = text.get(); } catch (RuntimeException unavailable) { return Optional.empty(); }
         if (raw == null || raw.length() > 220 || raw.codePoints().anyMatch(c ->
                 Character.isISOControl(c) || Character.getType(c) == Character.FORMAT)) return Optional.empty();
         String message = raw.trim();

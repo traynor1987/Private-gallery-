@@ -88,7 +88,7 @@
     "Exact packaged release byte and notice verification after genuine admission",
     "Candidate Model-Provenance.txt updated for both self-exports; independently review exact new digest before approval.",
     "Proposed 30-notice exact inventory migration; all 30 hashes reverified, all required digests still null until authorized independent disposition. This is not final notice approval.",
-    "Owner-operated public corresponding-source fallback requires owner acceptance and practical recipient access before external distribution. Actual model-equipped APK remains blocked."
+    "Public corresponding-source routes verified byte-for-byte and owner fallback commitment accepted; individual recipient device retrieval and final independent obligations/distribution disposition remain open. Actual model-equipped APK remains blocked."
   ],
   "candidate_notice_digests": {
     "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
@@ -99,14 +99,14 @@
     "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
     "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
     "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
-    "Eigen-Source-Availability.txt": "23d0a4e6b1957f72e976bf65b71745de564153e0e0571abd86d53188cb241818",
+    "Eigen-Source-Availability.txt": "bce2e9215b0162fd47d130bd0a995ecd5e1c1046a517b973d06467849f03b49e",
     "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
     "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
     "KleidiAI-ARM64-attribution.txt": "ca56df71ebe84aa60939df22d592499d19808f51778202755a86f964b4343261",
     "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
     "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
     "Model-export-tool-attribution.txt": "0dedf9c6450847f35d3e35a76047914d41a394105c3ddae83da472dbac07e9ec",
-    "Model-Provenance.txt": "5a527cdbf761f2974ee6ce6150ecbecd12f66fb72008154198b4b4aabcac1ef3",
+    "Model-Provenance.txt": "6af5dd15e847c04c81a581540432d6c922baa976c90f8db914c5281c278bf890",
     "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
     "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
     "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
@@ -643,5 +643,21 @@
     "status": "pending",
     "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
     "note": "Historical publisher record above retained as historical evidence. Do not substitute pending candidate for genuinely reviewed runtime admission."
+  },
+  "corresponding_source_access_review": {
+    "run_id": 50790822402,
+    "artifact_id": 17433386234,
+    "artifact_sha256": "29297354e894ef53568c472e0be08d584a503d629454393d5f38caed38442e8c",
+    "source_commit": "dbebfd6d82672b679ef75b59bb39cece0eedab3f",
+    "wrapper_commit": "fd4125d0ce6fafde633def0621eba148d037de96",
+    "exact_manifest_sha256": "3178736c04685b6f3eb00b5a631e72d5648ed8237fb1bc22a4ddb8f6aa5d6009",
+    "matched_files": 1891,
+    "owner_fallback_commitment": {
+      "accepted": true,
+      "date": "2026-12-21",
+      "scope": "Provide exact covered source if either link ceases working at no more than distribution cost; owner personal use intended; no production signing/publication authorized"
+    },
+    "individual_device_retrieval": false,
+    "distribution_approval": false
   }
 }
