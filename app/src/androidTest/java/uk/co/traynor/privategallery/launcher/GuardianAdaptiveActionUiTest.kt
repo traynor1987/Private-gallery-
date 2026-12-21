@@ -37,6 +37,37 @@ class GuardianAdaptiveActionUiTest {
         compose.runOnIdle { assertEquals(listOf(AdaptiveGuardianActionPolicy.Action.HOLD_EXACT_MESSAGE), calls) }
     }
 
+    @Test fun dismissAndRestoreOnlyCurrentRecommendationWithoutDispatch() {
+        val first=AdaptiveGuardianPolicy.Recommendation(source,AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY,15)
+        val second=AdaptiveGuardianPolicy.Recommendation(source,AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY,30)
+        val current=mutableStateOf(first)
+        var calls=0
+        compose.setContent { GuardianAdaptiveRecommendationCard(current.value,{true}) { _,_ -> calls++; null } }
+        compose.onNodeWithTag("guardian-adaptive-dismiss").performClick()
+        compose.onNodeWithTag("guardian-adaptive-review").assertDoesNotExist()
+        compose.onNodeWithText("Suggestion dismissed for this view. Protection and automatic settings are unchanged.").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0,calls) }
+        compose.onNodeWithTag("guardian-adaptive-restore").performClick()
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-adaptive-review").performClick()
+        compose.onNodeWithTag("guardian-adaptive-dismiss").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("guardian-adaptive-dismiss").performClick()
+        compose.runOnIdle { current.value=second; assertEquals(0,calls) }
+        compose.onNodeWithTag("guardian-adaptive-review").assertIsDisplayed()
+        compose.onNodeWithTag("guardian-adaptive-restore").assertDoesNotExist()
+    }
+
+    @Test fun explanationShowsBasisOnlyWhenRequested() {
+        val basis=mutableStateOf(uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy.Basis.UNCERTAIN)
+        compose.setContent { GuardianTagEvidenceUi(basis.value) }
+        compose.onNodeWithTag("guardian-tag-evidence-basis").assertDoesNotExist()
+        compose.onNodeWithTag("guardian-tag-evidence-toggle").performClick()
+        compose.onNodeWithText("The local assessment is uncertain or has insufficient context.").assertIsDisplayed()
+        compose.onNodeWithText("Local rule-based evidence, not a calibrated confidence score or guarantee of safety.").assertIsDisplayed()
+        compose.runOnIdle { basis.value=uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy.Basis.ACTIVE_PROTECTION }
+        compose.onNodeWithTag("guardian-tag-evidence-basis").assertDoesNotExist()
+    }
     @Test fun widerScopeCanOnlyRequestExistingControls() {
         val calls = mutableListOf<AdaptiveGuardianActionPolicy.Action>()
         val recommendation = AdaptiveGuardianPolicy.Recommendation(source,

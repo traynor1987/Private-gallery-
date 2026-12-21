@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -45,12 +47,14 @@ private data class Snowflake(val x: Float, val y: Float, val radius: Float, val 
 
 @Composable
 internal fun LauncherChristmasWallpaper(appearance: LauncherAppearance, modifier: Modifier, animate: Boolean) {
-    val sky = when (appearance.christmasPalette) {
-        LauncherChristmasPalette.OFF -> null
-        LauncherChristmasPalette.MIDNIGHT_BLUE -> listOf(Color(0xFF091630), Color(0xFF304D75))
-        LauncherChristmasPalette.WINTER_WHITE -> listOf(Color(0xFF263D55), Color(0xFF4F6A81))
-        LauncherChristmasPalette.GOLD -> listOf(Color(0xFF332616), Color(0xFF77623F))
-        LauncherChristmasPalette.CRIMSON -> listOf(Color(0xFF300D20), Color(0xFF784153))
+    val sky = remember(appearance.christmasPalette) {
+        when (appearance.christmasPalette) {
+            LauncherChristmasPalette.OFF -> null
+            LauncherChristmasPalette.MIDNIGHT_BLUE -> listOf(Color(0xFF091630), Color(0xFF304D75))
+            LauncherChristmasPalette.WINTER_WHITE -> listOf(Color(0xFF263D55), Color(0xFF4F6A81))
+            LauncherChristmasPalette.GOLD -> listOf(Color(0xFF332616), Color(0xFF77623F))
+            LauncherChristmasPalette.CRIMSON -> listOf(Color(0xFF300D20), Color(0xFF784153))
+        }
     }
     val snowfall = appearance.effectiveSnowfall()
     if (sky == null && snowfall == LauncherSnowfall.OFF) return
@@ -123,15 +127,27 @@ internal fun LauncherChristmasWallpaper(appearance: LauncherAppearance, modifier
             }
         }
     }
-    Canvas(modifier.testTag(if (sky == null) "launcher-wallpaper-snow-overlay" else "launcher-christmas-village")) {
-        if (sky != null) drawSnowyVillage(sky)
-        // Draw-scope state read avoids recomposing the launcher at each animation step.
-        val t = phase.toFloat() / ChristmasSnowPolicy.PHASE_MS
-        flakes.forEach { flake ->
-            val drift = sin((t * 2.0 * PI + flake.x * 2.0 * PI)).toFloat() * .025f
-            val x = (flake.x + drift + 1f) % 1f
-            val y = (flake.y + t * flake.cycles) % 1f
-            drawCircle(Color.White.copy(alpha = .66f), flake.radius.dp.toPx(), Offset(size.width * x, size.height * y))
+    Box(modifier.testTag(if (sky == null) "launcher-wallpaper-snow-overlay" else "launcher-christmas-village")) {
+        if (sky != null) {
+            // Independent display-list layer: its draw scope never reads phase.
+            // Static village paths/gradient need not be rerecorded for particle frames.
+            Canvas(Modifier.matchParentSize().graphicsLayer()
+                .testTag("launcher-christmas-village-static-layer")) {
+                drawSnowyVillage(sky)
+            }
+        }
+        if (flakes.isNotEmpty()) {
+            Canvas(Modifier.matchParentSize()
+                .testTag("launcher-wallpaper-snow-particle-layer")) {
+                // Only particles observe phase; no village paths or gradient in this draw scope.
+                val t = phase.toFloat() / ChristmasSnowPolicy.PHASE_MS
+                flakes.forEach { flake ->
+                    val drift = sin((t * 2.0 * PI + flake.x * 2.0 * PI)).toFloat() * .025f
+                    val x = (flake.x + drift + 1f) % 1f
+                    val y = (flake.y + t * flake.cycles) % 1f
+                    drawCircle(Color.White.copy(alpha = .66f), flake.radius.dp.toPx(), Offset(size.width * x, size.height * y))
+                }
+            }
         }
     }
 }

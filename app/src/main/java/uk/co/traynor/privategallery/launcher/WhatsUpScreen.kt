@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
+import uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1094,18 +1096,18 @@ private fun MessageBubble(
                     Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
                     Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
                 }
+                val reason = when (row.assessmentReason) {
+                    GuardianAssessmentReason.ROUTINE -> GuardianTagEvidencePolicy.Reason.ROUTINE
+                    GuardianAssessmentReason.OWNER_EXAMPLES -> GuardianTagEvidencePolicy.Reason.OWNER_EXAMPLES
+                    GuardianAssessmentReason.CONCERNING_CUE -> GuardianTagEvidencePolicy.Reason.CONCERNING_CUE
+                    GuardianAssessmentReason.INSUFFICIENT_CONTEXT -> GuardianTagEvidencePolicy.Reason.INSUFFICIENT_CONTEXT
+                    null -> null
+                }
+                GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
+                    row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
+                    row.assessment == GuardianAssessment.UNCERTAIN, reason))
                 recommendation?.let { proposed ->
-                    val scope = when (proposed.scope()) {
-                        AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY -> "message cooldown"
-                        AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP -> "message cooldown and Main WhatsApp restriction"
-                        AdaptiveGuardianPolicy.Scope.ADAPTIVE_SANCTUARY_REVIEW -> "Adaptive Sanctuary review"
-                    }
-                    Text("Nova suggestion · Consider $scope for up to ${proposed.minutes()} min. No changes applied.",
-                        modifier = Modifier.testTag("whats-up-nova-recommendation-${row.id}"),
-                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                    if (adaptiveDispatch != null) {
-                        GuardianAdaptiveActionUi(proposed, adaptiveAllowed, adaptiveDispatch)
-                    }
+                    GuardianAdaptiveRecommendationCard(proposed, adaptiveAllowed, adaptiveDispatch)
                 }
             }
             if (revealed != null) {
