@@ -26,6 +26,12 @@ class CompanionReminderSource107Test {
             fun suggest(body: String = message, allowed: Boolean = true) =
                 store.companionReminderSuggestion(row.id, body, thread, 7, now) { allowed }
             assertNull(suggest(allowed = false))
+            // This fixture has no live source permission/consent; a metadata or title
+            // review from the new notification route must fail closed.
+            assertTrue(store.companionNotificationReviewRows(7, now) { false }.isEmpty())
+            assertTrue(store.companionNotificationReviewRows(7, now) { true }.isEmpty())
+            assertNull(store.companionNotificationReviewSuggestion(row.id, 7, now) { false })
+            assertNull(store.companionNotificationReviewSuggestion(row.id, 7, now) { true })
             assertNull(suggest(body = "Can you collect my parcel?"))
             assertEquals("collect my parcel tomorrow", suggest()?.excerpt())
             // A locally visible fixture is not sufficient authority for automatic analysis.

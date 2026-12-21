@@ -948,6 +948,42 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (metadata.section == GuardianInboxSection.COOLING || metadata.assessment == null) null else row.getString("text")
     }
 
+    /** Metadata-only shortlist for a separately authenticated owner-selected notification review.
+     * Reconstruct the exact current conversation grouping before testing concealment; do not
+     * admit a newly arrived row merely because its ID was not in a previous concealed set. */
+    private fun companionNotificationCandidates(
+        days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): List<Pair<GuardianInboxRow, JSONObject>> {
+        if (!allowed()) return emptyList()
+        val rows = retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
+        val metadata = rows.map { inboxRow(it, now, days) }
+        val concealed = whatsUpConcealedConversations()
+        val threads = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(metadata, false)
+        val eligibleIds = threads.filterNot { entry ->
+            entry.stableId in concealed || concealed.values.any { ids -> ids.any(entry.sourceIds::contains) }
+        }.flatMap { it.sourceIds }.toSet()
+        val monitored = monitoredContacts()
+        val pause = GuardianWhatsUpPause.current(context)
+        return metadata.zip(rows).filter { (row, stored) ->
+            allowed() && row.id in eligibleIds && !stored.has("hold") && row.companionReminderEligible() &&
+                pause?.blocks(row) != true && GuardianCapture.automaticReminderSourceAllowed(context, row, monitored)
+        }.sortedByDescending { it.first.arrivedAt }.take(30).takeIf { allowed() }.orEmpty()
+    }
+
+    fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
+        synchronized(lock) { companionNotificationCandidates(days, now, allowed).map { it.first } }
+
+    fun companionNotificationReviewSuggestion(
+        id: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): CompanionMessageReminderPolicy.Suggestion? = synchronized(lock) {
+        val (_, stored) = companionNotificationCandidates(days, now, allowed).singleOrNull { it.first.id == id }
+            ?: return@synchronized null
+        if (!allowed()) return@synchronized null
+        CompanionMessageReminderPolicy.suggestSelectedNotification(true, true, true, true, false) {
+            if (allowed()) stored.getString("text") else null
+        }.orElse(null)?.takeIf { allowed() }
+    }
+
     /** Read-only current per-source eligibility for an already displayed automatic offer.
      * No new message body is returned or analysed, and no capture or state mutation is performed. */
     fun automaticCompanionReminderSourceCurrent(

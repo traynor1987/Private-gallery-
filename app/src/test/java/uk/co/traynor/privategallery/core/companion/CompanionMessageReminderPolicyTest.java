@@ -47,6 +47,16 @@ public final class CompanionMessageReminderPolicyTest {
         }
     }
 
+    @org.junit.Test public void selectedNotificationRequiresFreshExplicitAuthorityBeforeReading() {
+        for (int denied = 0; denied < 5; denied++) {
+            require(CompanionMessageReminderPolicy.suggestSelectedNotification(denied != 0, denied != 1,
+                denied != 2, denied != 3, denied == 4,
+                () -> { throw new AssertionError("Protected notification was read"); }).isEmpty());
+        }
+        require(CompanionMessageReminderPolicy.suggestSelectedNotification(true,true,true,true,false,
+            () -> "Can you buy bread?").orElseThrow().excerpt().equals("buy bread"));
+    }
+
     private static void expect(String message, String expected) {
         var suggestion = CompanionMessageReminderPolicy.suggest(ALLOWED, () -> message).orElseThrow();
         require(expected.equals(suggestion.excerpt()));
@@ -59,6 +69,7 @@ public final class CompanionMessageReminderPolicyTest {
         var test = new CompanionMessageReminderPolicyTest();
         test.explicitGatePrecedesMessageRead();
         test.literalBoundedSuggestionIsNotAParsedDueDate();
+        test.selectedNotificationRequiresFreshExplicitAuthorityBeforeReading();
         test.ownerInputIsExplicitAndSeparatelyGated();
     }
 }
