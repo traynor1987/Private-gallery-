@@ -1,0 +1,68 @@
+# INACTIVE review template. Exact owner-authorized active sibling only.
+name: NovaOS 107 V17 exact admitted reusable qualification inputs
+on:
+  push:
+    branches: [diagnostic/novaos107-v17-admitted-input-producer-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-v17-admitted-input-producer-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  producer:
+    name: Rebuild exact admitted qualification inputs
+    if: >-
+      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v17-admitted-input-producer-once' &&
+          github.run_attempt == '1' && github.event.before == 'cc1560b8ff46787f8f60632f7d9f688c79d1099b' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification transport
+        id: guard
+        run: bash .github/scripts/novaos107_qualification_producer.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Retrieve authenticated V5 and V6 runtime metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos107_qualification_producer.sh metadata
+      - name: Rebuild exact admitted owned runtime and model inputs privately
+        run: bash .github/scripts/novaos107_qualification_producer.sh models
+      - name: Verify and pack only the approved assets and runtime
+        run: bash .github/scripts/novaos107_qualification_producer.sh pack
+      - name: Retain exact admitted qualification inputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-approved-qualification-inputs-attempt-1
+          path: ${{ runner.temp }}/nova107-producer-transport/approved-inputs.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Dispose of runner-local source and transport copies
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        run: bash .github/scripts/novaos107_qualification_producer.sh cleanup
+      - name: Retain exact producer text metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        with:
+          name: novaos107-approved-qualification-inputs-metadata-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-producer-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-producer-evidence/transport-fixtures.txt
+            ${{ runner.temp }}/nova107-producer-evidence/runtime-evidence.txt
+            ${{ runner.temp }}/nova107-producer-evidence/semantic.json
+            ${{ runner.temp }}/nova107-producer-evidence/sensitive.json
+            ${{ runner.temp }}/nova107-producer-evidence/semantic.python-versions.txt
+            ${{ runner.temp }}/nova107-producer-evidence/sensitive.python-versions.txt
+            ${{ runner.temp }}/nova107-producer-evidence/input-bundle.json
+            ${{ runner.temp }}/nova107-producer-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
