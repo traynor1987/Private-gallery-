@@ -1,8 +1,8 @@
-"""Isolated C02 synthetic backend; never import from deployed server.py.
+"""Independent C02 sealed memory backend; disabled by default in server.py.
 
 Only accept opaque client-sealed snapshots. No AI, credentials, plaintext
 record parser, automatic merge, user data migration or deployment command.
-The caller must provide a separate synthetic fixture store and auth boundary.
+The caller must provide a private store and separate authenticated admission boundary.
 """
 import base64
 import binascii
@@ -59,18 +59,18 @@ class MemorySyncStore:
     def __init__(self, path):
         self.path = Path(path)
         if not self.path.is_absolute() or not self.path.parent.is_dir():
-            raise ValueError("Use an existing private fixture directory")
+            raise ValueError("Use an existing private memory directory")
         # New files are owner-only. Existing private regular files may reopen.
         import os
         import stat
         if self.path.parent.stat().st_mode & 0o077:
-            raise ValueError("Use an owner-only fixture directory")
+            raise ValueError("Use an owner-only memory directory")
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
         fd = os.open(self.path, flags, 0o600)
         try:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077:
-                raise ValueError("Use a private regular fixture file")
+                raise ValueError("Use a private regular memory file")
         finally:
             os.close(fd)
         conn = self._connect()
@@ -173,3 +173,4 @@ class MemorySyncStore:
         conn.execute("UPDATE memory_stream SET generation=?,revision=?,state=?,digest=?,sealed=? WHERE stream=?",
                      (generation, revision, state, digest, sealed, stream))
         return self._receipt(stream, generation, revision, state, digest)
+

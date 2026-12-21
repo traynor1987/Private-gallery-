@@ -951,7 +951,7 @@ private fun WhatsUpThread(
                                     CompanionReminderReview(
                                         canReview = { !latestConcealed && latestNovaAccess() && latestCanReviewReminder?.invoke(row, source) == true },
                                         prepare = { latestPrepareReminder?.invoke(row, source) },
-                                        openBlank = { excerpt -> latestOpenReminder?.invoke(row, source, excerpt) == true },
+                                        openApproved = { excerpt -> latestOpenReminder?.invoke(row, source, excerpt) == true },
                                     )
                                 }
                             }) else null,

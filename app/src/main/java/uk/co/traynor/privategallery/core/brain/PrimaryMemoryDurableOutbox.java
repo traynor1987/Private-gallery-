@@ -15,7 +15,7 @@ import java.util.UUID;
 final class PrimaryMemoryDurableOutbox {
     private final PrimaryMemoryDurableWitness witness;
     PrimaryMemoryDurableOutbox(PrimaryMemoryDurableWitness witness) { this.witness = witness; }
-    private enum Phase { PENDING, ACKNOWLEDGED, REVOKED }
+    enum Phase { PENDING, ACKNOWLEDGED, REVOKED }
     private record State(UUID owner, UUID consent, PrimaryMemorySyncPolicy.Cursor cursor,
                          long localRevision, Phase phase, String digest, String sealed) {
         @Override public String toString() { return "MemoryOutboxState[redacted]"; }
@@ -40,6 +40,19 @@ final class PrimaryMemoryDurableOutbox {
             return new Loaded(record, state);
         } catch (Exception invalid) { return null; }
         finally { Arrays.fill(bytes, (byte) 0); }
+    }
+    /** Metadata bound to the authenticated local Space witness, not an access grant.
+     * A real caller must mint new current owner/session authority after explicit review. */
+    record ReviewContext(UUID owner, UUID consent, PrimaryMemorySyncPolicy.Cursor cursor,
+                         long localRevision, Phase phase, String digest) {
+        @Override public String toString() { return "MemoryOutboxReviewContext[redacted]"; }
+    }
+    ReviewContext reviewContext(boolean explicitReview) {
+        Loaded loaded = explicitReview ? load() : null;
+        if (loaded == null) return null;
+        State state = loaded.state();
+        return new ReviewContext(state.owner(), state.consent(), state.cursor(),
+                state.localRevision(), state.phase(), state.digest());
     }
     /** Requires exact still-current reviewed session envelope, never auto-seals or reads local records. */
     boolean stage(PrimaryMemoryPolicy.Authority current, PrimaryMemorySyncPolicy.Session reviewed,
@@ -181,3 +194,4 @@ final class PrimaryMemoryDurableOutbox {
         }
     }
 }
+

@@ -55,14 +55,20 @@ final class PhotoIndexStore {
     private final HiddenRecordStore records;
     private final String recordId;
     private final Slot lock;
+    private final PhotoIndexDurableWitness durable;
 
     PhotoIndexStore(File protectedRoot, PhotoIndexRecordCipher.Space space, Authority authority) {
+        this(protectedRoot,space,authority,null);
+    }
+
+    PhotoIndexStore(File protectedRoot, PhotoIndexRecordCipher.Space space, Authority authority,PhotoIndexDurableWitness durable) {
+        this.durable=durable;
         this.space=Objects.requireNonNull(space);
         this.authority=Objects.requireNonNull(authority);
         require(authority.current());
         try {
             File parent=protectedRoot.getCanonicalFile();
-            File isolated=new File(parent,"photo-index-v1-"+space.name().toLowerCase(Locale.ROOT));
+            File isolated=new File(parent,(durable==null?"photo-index-v1-":"photo-index-durable-v1-")+space.name().toLowerCase(Locale.ROOT));
             if(!isolated.equals(isolated.getCanonicalFile())) throw new SecurityException("Index path unavailable");
             lock=LOCKS.computeIfAbsent(isolated.getPath(),unused->new Slot());
             records=new HiddenRecordStore(isolated);
@@ -99,16 +105,17 @@ final class PhotoIndexStore {
     }
 
     private Map<String,byte[]> load(Lease lease,byte[] catalogueKey,long generation)throws Exception {
-        byte[] plain=null,observed=null;
+        byte[] plain=null,observed=null,wrapped=null;
         Map<String,byte[]> rows=new TreeMap<>();
         boolean success=false;
         try {
             requireLease(lease);
             if(!records.file("metadata",recordId).exists()) {
-                requireLease(lease); lock.observe(new byte[0]);
+                requireLease(lease);if(durable!=null)durable.observeAbsent(); lock.observe(new byte[0]);
                 success=true; return rows;
             }
-            plain=records.read("metadata",recordId,catalogueKey);
+            wrapped=records.read("metadata",recordId,catalogueKey);
+            plain=durable==null?wrapped:durable.open(wrapped);
             try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(plain))) {
                 if(in.readInt()!=FORMAT || in.readLong()!=generation)throw new SecurityException("Index generation unavailable");
                 int count=in.readInt();
@@ -122,11 +129,11 @@ final class PhotoIndexStore {
                 }
                 if(in.read()!=-1)throw new SecurityException("Invalid index catalogue");
             }
-            observed=witness(catalogueKey,plain);
+            observed=witness(catalogueKey,wrapped);
             requireLease(lease);lock.observe(observed);
             success=true;return rows;
         } finally {
-            wipe(plain);wipe(observed);
+            wipe(plain);wipe(observed);wipe(wrapped);
             if(!success) {
                 lock.retire();
                 wipeRows(rows);
@@ -175,6 +182,7 @@ final class PhotoIndexStore {
         synchronized(lock) {
             byte[] catalogueKey=null,entryKey=null,encoded=null;
             Map<String,byte[]> rows=null;File stage=null;byte[] preparedWitness=null;
+            PhotoIndexDurableWitness.Prepared durableStage=null;
             try(Lease lease=authority.acquire()) {
                 requireLease(lease);catalogueKey=derive(lease,"catalogue");entryKey=derive(lease,"entry");
                 records.clearStaging();rows=load(lease,catalogueKey,b.generation());
@@ -182,8 +190,11 @@ final class PhotoIndexStore {
                 byte[] entry=PhotoIndexRecordCipher.seal(b,new SecretKeySpec(entryKey,"AES"),
                     ()->lease.current()&&current(b),image,sensitive);
                 wipe(rows.put(b.itemId(),entry));encoded=encode(rows,b.generation());
-                preparedWitness=witness(catalogueKey,encoded);
-                stage=records.stage("metadata",recordId,encoded,catalogueKey);
+                require(current(b));requireLease(lease);
+                if(durable!=null){lock.retire();durableStage=durable.prepare(encoded,()->lease.current()&&current(b));}
+                byte[] wrapped=durableStage==null?encoded:durableStage.envelope();
+                preparedWitness=witness(catalogueKey,wrapped);
+                stage=records.stage("metadata",recordId,wrapped,catalogueKey);
                 require(current(b)); requireLease(lease);
                 File pending=stage;byte[] nextWitness=preparedWitness;
                 lease.commit(()->{
@@ -194,8 +205,13 @@ final class PhotoIndexStore {
                 });
                 records.syncPromotions();
                 requireLease(lease);require(current(b));
+                if(durableStage!=null) {
+                    byte[] readback=records.read("metadata",recordId,catalogueKey);
+                    try{durable.finish(durableStage,readback,()->lease.current()&&current(b));}finally{wipe(readback);}
+                }
+                requireLease(lease);require(current(b));
             } catch(Exception e){throw new SecurityException("Index write unavailable; reread before retry");}
-            finally {wipeRows(rows);wipe(catalogueKey);wipe(entryKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();}
+            finally {wipeRows(rows);wipe(catalogueKey);wipe(entryKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();if(durableStage!=null)durableStage.close();}
         }
     }
     /** Explicit removal can clean up a missing/changed original without opening it.
@@ -222,6 +238,7 @@ final class PhotoIndexStore {
         synchronized(lock) {
             byte[] catalogueKey=null,encoded=null;
             Map<String,byte[]> rows=null;File stage=null;byte[] preparedWitness=null;
+            PhotoIndexDurableWitness.Prepared durableStage=null;
             try(Lease lease=authority.acquire()) {
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
                 catalogueKey=derive(lease,"catalogue");
@@ -235,8 +252,11 @@ final class PhotoIndexStore {
                     wipe(removed);
                 } else wipeRows(rows);
                 encoded=encode(rows,to);
-                preparedWitness=witness(catalogueKey,encoded);
-                stage=records.stage("metadata",recordId,encoded,catalogueKey);
+                require(maintenanceCurrent(removeId,from,to));requireLease(lease);
+                if(durable!=null){lock.retire();durableStage=durable.prepare(encoded,()->lease.current()&&maintenanceCurrent(removeId,from,to));}
+                byte[] wrapped=durableStage==null?encoded:durableStage.envelope();
+                preparedWitness=witness(catalogueKey,wrapped);
+                stage=records.stage("metadata",recordId,wrapped,catalogueKey);
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
                 File pending=stage;byte[] nextWitness=preparedWitness;
                 lease.commit(()->{
@@ -247,9 +267,14 @@ final class PhotoIndexStore {
                 });
                 records.syncPromotions();
                 requireLease(lease);require(maintenanceCurrent(removeId,from,to));
+                if(durableStage!=null){
+                    byte[] readback=records.read("metadata",recordId,catalogueKey);
+                    try{durable.finish(durableStage,readback,()->lease.current()&&maintenanceCurrent(removeId,from,to));}finally{wipe(readback);}
+                }
+                requireLease(lease);require(maintenanceCurrent(removeId,from,to));
                 return true;
             }catch(Exception e){throw new SecurityException("Index maintenance unavailable; reread before retry");}
-            finally {wipeRows(rows);wipe(catalogueKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();}
+            finally {wipeRows(rows);wipe(catalogueKey);wipe(encoded);if(lock.witness!=preparedWitness)wipe(preparedWitness);if(stage!=null)stage.delete();if(durableStage!=null)durableStage.close();}
         }
     }
 }

@@ -7,7 +7,7 @@ import java.util.Objects;
 
 /** Volatile, exact authenticated Calendar view policy. Never grants Android, assistant or durable access. */
 public final class NovaCalendarLocalConsent {
-    public enum Choice { ASK, DENY, ONCE, HOUR, VIEW }
+    public enum Choice { ASK, DENY, ONCE, HOUR, VIEW, PERSISTENT }
     public static final long ONCE_MILLIS = 15 * 60_000L;
     public static final long HOUR_MILLIS = 60 * 60_000L;
     public record Range(List<LocalDate> dates, ZoneId zone) {

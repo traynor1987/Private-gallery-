@@ -20,11 +20,11 @@ import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolic
 internal fun CompanionReminderReview(
     canReview: () -> Boolean,
     prepare: suspend () -> CompanionMessageReminderPolicy.Suggestion?,
-    openBlank: suspend (String) -> Boolean,
+    openApproved: suspend (String) -> Boolean,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
-    val currentOpen by rememberUpdatedState(openBlank)
+    val currentOpen by rememberUpdatedState(openApproved)
     val scope = rememberCoroutineScope()
     var suggestion by remember { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -76,7 +76,7 @@ internal fun CompanionReminderReview(
         } else {
             Text("Possible reminder", style = MaterialTheme.typography.labelLarge)
             Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
-            Text("Nothing has been saved. Open a blank private reminder, then choose its title and time.",
+            Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then review and choose a reminder time.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy, onClick = {
                 if (!currentAllowed() || busy || suggestion !== shown) return@OutlinedButton
@@ -91,7 +91,7 @@ internal fun CompanionReminderReview(
                         }
                     } finally { if (started == revision) busy = false }
                 }
-            }, modifier = Modifier.testTag("companion-open-blank-reminder")) { Text("Open blank reminder") }
+            }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Review title in Primary") }
             TextButton(enabled = !busy, onClick = { retire() }) { Text("Dismiss suggestion") }
         }
         status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

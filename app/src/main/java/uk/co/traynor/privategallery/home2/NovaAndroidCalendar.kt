@@ -170,7 +170,8 @@ private object AndroidNovaCalendarReadSource : NovaCalendarReadSource {
         authorized: () -> Boolean) = readAndroidCalendarRange(space, dates, zone, signal, authorized)
 }
 
-/** The persisted Show preference is not a grant. Every provider access uses volatile owner review. */
+/** The persisted Show preference is not a grant. A saved Always permission has a separate exact witness;
+ * every actual access still has a volatile authenticated foreground review. */
 @Composable
 internal fun NovaAndroidCalendarRange(
     space: SpaceContext, dates: List<LocalDate>, zone: ZoneId,
@@ -182,6 +183,7 @@ internal fun NovaAndroidCalendarRange(
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val scope = rememberCoroutineScope()
     val gate = remember(space, lifecycle, source) { NovaCalendarLocalConsent() }
+    val durableEnabled = source === AndroidNovaCalendarReadSource
     val routeLive = remember(gate) { AtomicBoolean(true) }
     val range = remember(dates, zone) { runCatching { NovaCalendarLocalConsent.Range(dates, zone) }.getOrNull() }
     val liveRange by rememberUpdatedState(range)
@@ -197,6 +199,9 @@ internal fun NovaAndroidCalendarRange(
     var hideFailed by remember(gate) { mutableStateOf(false) }
     var refresh by remember(gate) { mutableStateOf(0) }
     var permission by remember(gate) { mutableStateOf(androidGranted()) }
+    var savedStatus by remember(gate) { mutableStateOf<NovaCalendarDurableConsent.Status?>(null) }
+    var savedBinding by remember(gate) { mutableStateOf<String?>(null) }
+    var activeBinding by remember(gate) { mutableStateOf<String?>(null) }
     fun current(issued: NovaCalendarLocalConsent.Token?) =
         gate.current(issued, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())
     val permitted = permission && resumed && foregroundOwner() && androidGranted()
@@ -208,61 +213,100 @@ internal fun NovaAndroidCalendarRange(
         gate.revoke()
         pendingChoice = null
         token = null
+        activeBinding = null
         signal.cancel()
         report = null
         reviewOpen = requested == true
     }
 
-    fun recordChoice(choice: NovaCalendarLocalConsent.Choice) {
+    fun recordChoice(choice: NovaCalendarLocalConsent.Choice, useSaved: Boolean = false) {
         if (saving || !foregroundOwner()) return
         val capturedRange = range
         val allow = choice != NovaCalendarLocalConsent.Choice.ASK && choice != NovaCalendarLocalConsent.Choice.DENY
+        val persistent = choice == NovaCalendarLocalConsent.Choice.PERSISTENT
         if (allow && (capturedRange == null || !androidGranted())) return
-        // Restrictive choices retire immediately, before encrypted preference IO. The preference
-        // records desired on-screen visibility only, never a positive authorization.
+        if (persistent && !durableEnabled) return
+        // Retire visible rows before any write. The encrypted visibility preference alone never grants a read.
         retire()
         val attempt = Any()
         pendingChoice = attempt
         saving = true
         message = null
         val show = choice != NovaCalendarLocalConsent.Choice.DENY
+        fun reviewCurrent() = pendingChoice === attempt && foregroundOwner() && (!allow || androidGranted())
         scope.launch {
-            val persisted = withContext(Dispatchers.IO) { AndroidCalendarVisibility.write(space, show) }
+            data class SaveResult(val visible: Boolean, val witnessOkay: Boolean,
+                val status: NovaCalendarDurableConsent.Status?, val binding: String?)
+            val result = withContext(Dispatchers.IO) {
+                val binding = if (durableEnabled) AndroidCalendarDurableConsent.resolveScope(space) else null
+                val store = if (durableEnabled) runCatching { AndroidCalendarDurableConsent(space) }.getOrNull() else null
+                if (persistent) {
+                    val visible = binding != null && reviewCurrent() && AndroidCalendarVisibility.write(space, true)
+                    val witnessOkay = visible && store != null && reviewCurrent() &&
+                        if (useSaved) store.status(binding) == NovaCalendarDurableConsent.Status.ALLOW
+                        else store.decide(binding, true, true, ::reviewCurrent)
+                    SaveResult(visible, witnessOkay, store?.status(binding), binding)
+                } else {
+                    val before = store?.status(binding)
+                    val mustRevoke = durableEnabled && before != NovaCalendarDurableConsent.Status.NO_SAVED_GRANT &&
+                        before != NovaCalendarDurableConsent.Status.DENY
+                    // Changing to Ask/Deny/temporary access must not leave a verified saved grant active.
+                    val witnessOkay = !mustRevoke || (store != null && store.decide(binding, false, true, ::reviewCurrent))
+                    val visible = AndroidCalendarVisibility.write(space, show && witnessOkay)
+                    SaveResult(visible, witnessOkay, store?.status(binding), binding)
+                }
+            }
             val sameReview = pendingChoice === attempt && capturedRange == liveRange
             val fresh = foregroundOwner()
             val granted = androidGranted()
-            val issued = if (persisted && allow && sameReview && fresh && granted)
+            val issued = if (result.visible && result.witnessOkay && allow && sameReview && fresh && granted)
                 gate.decide(choice, capturedRange, SystemClock.elapsedRealtime(), true, fresh, granted) else null
-            // Preference IO may finish during a pause, but that must never mint/restore a grant.
-            // The short owner fence publishes state only, with no provider access inside.
             var adopted = false
             space.publishIfCurrent {
                 if (routeLive.get()) {
                     val stillPending = pendingChoice === attempt
                     pendingChoice = null
                     saving = false
-                    if (persisted) {
-                        requested = show
+                    savedStatus = result.status
+                    savedBinding = result.binding
+                    if (result.visible) {
+                        requested = show && result.witnessOkay
                         hideFailed = false
-                        reviewOpen = show
+                        reviewOpen = requested == true
                         refresh++
-                        if (issued != null && stillPending) {
-                            token = issued
-                            adopted = true
-                        } else if (allow) message = "Calendar scope, permission or review changed. Review again."
-                        else if (show) message = "Ask each time selected. No Calendar read is authorized."
                     } else {
-                        if (show) requested = false else hideFailed = true
-                        message = "Calendar visibility could not be saved. Access remains blocked; try again."
+                        requested = false
+                        hideFailed = true
                     }
+                    if (issued != null && stillPending) {
+                        token = issued
+                        activeBinding = result.binding.takeIf { persistent }
+                        adopted = true
+                    } else if (!result.witnessOkay) {
+                        message = "Saved Calendar access could not be confirmed or revoked. No read is authorized. Revoke Android Calendar permission if needed."
+                        reviewOpen = true
+                    } else if (!result.visible) {
+                        message = "Calendar visibility could not be saved. Access remains blocked; try again."
+                    } else if (allow) message = "Calendar scope, permission or review changed. Review again."
+                    else if (show) message = "Ask each time selected. No Calendar read is authorized."
                 }
             }
             if (!adopted) gate.revoke()
         }
     }
     LaunchedEffect(gate) {
-        val saved = withContext(Dispatchers.IO) { AndroidCalendarVisibility.read(space) }
-        space.publishIfCurrent { requested = saved; reviewOpen = saved }
+        val saved = withContext(Dispatchers.IO) {
+            val visible = AndroidCalendarVisibility.read(space)
+            val binding = if (durableEnabled) AndroidCalendarDurableConsent.resolveScope(space) else null
+            val status = if (durableEnabled) runCatching { AndroidCalendarDurableConsent(space).status(binding) }.getOrDefault(NovaCalendarDurableConsent.Status.UNAVAILABLE) else null
+            Triple(visible, binding, status)
+        }
+        space.publishIfCurrent {
+            requested = saved.first
+            reviewOpen = saved.first
+            savedBinding = saved.second
+            savedStatus = saved.third
+        }
     }
     val retireOnPause by rememberUpdatedState(newValue = {
         retire()
@@ -309,16 +353,28 @@ internal fun NovaAndroidCalendarRange(
         val issued = token ?: return@LaunchedEffect
         val selected = range ?: return@LaunchedEffect
         if (!shouldRead || signal.isCanceled) return@LaunchedEffect
+        val binding = activeBinding
+        val persistent = issued.choice() == NovaCalendarLocalConsent.Choice.PERSISTENT
         val claim = gate.begin(issued, selected, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())
             ?: return@LaunchedEffect
         message = null
         fun reading() = !signal.isCanceled && gate.reading(claim, liveRange, SystemClock.elapsedRealtime(),
             foregroundOwner(), androidGranted())
         val loaded = withContext(Dispatchers.IO) {
+            fun savedCurrent() = !persistent || (binding != null && AndroidCalendarDurableConsent.resolveScope(space) == binding &&
+                AndroidCalendarDurableConsent(space).status(binding) == NovaCalendarDurableConsent.Status.ALLOW)
             runCatching {
-                check(reading())
-                source.read(space, selected.dates(), selected.zone(), signal, ::reading)
+                check(reading() && savedCurrent())
+                val rows = source.read(space, selected.dates(), selected.zone(), signal, ::reading)
+                check(reading() && savedCurrent())
+                rows
             }
+        }
+        if (persistent && loaded.isFailure) {
+            retire()
+            savedStatus = NovaCalendarDurableConsent.Status.UNAVAILABLE
+            message = "Saved Calendar access could not be confirmed. Review again."
+            return@LaunchedEffect
         }
         if (!reading() || !gate.finish(claim, liveRange, SystemClock.elapsedRealtime(), foregroundOwner(), androidGranted())) return@LaunchedEffect
         space.publishIfCurrent {
@@ -342,9 +398,12 @@ internal fun NovaAndroidCalendarRange(
                     Text(when (choice) {
                         NovaCalendarLocalConsent.Choice.ONCE -> "Allow once: current dates only"
                         NovaCalendarLocalConsent.Choice.HOUR -> "Allow for 1 hour: this foreground Calendar view"
+                        NovaCalendarLocalConsent.Choice.PERSISTENT -> "Saved Always on this device — local foreground review"
                         else -> "Always in this authenticated Calendar view"
                     })
                     TextButton(onClick = { retire() }) { Text("End Calendar review") }
+                    if (choice == NovaCalendarLocalConsent.Choice.PERSISTENT)
+                        TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ASK) }) { Text("Revoke saved Always access") }
                     TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.DENY) }) { Text("Deny and hide Android Calendar") }
                     if (visibleReport == null && message == null) Text("Reading visible calendars…")
                     if (visibleReport?.incomplete == true) Text("Android Calendar range limit reached; results are incomplete.")
@@ -369,10 +428,17 @@ internal fun NovaAndroidCalendarRange(
                         OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ONCE) }) { Text("Allow once — current dates") }
                         OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.HOUR) }) { Text("Allow for 1 hour") }
                         OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.VIEW) }) { Text("Always in this Calendar view") }
+                        if (durableEnabled && savedBinding != null) {
+                            if (savedStatus == NovaCalendarDurableConsent.Status.ALLOW) {
+                                OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.PERSISTENT, useSaved = true) }) { Text("Use saved Always access") }
+                                TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ASK) }) { Text("Revoke saved Always access") }
+                            } else OutlinedButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.PERSISTENT) }) { Text("Save Always access on this device") }
+                        }
+                        if (durableEnabled && savedBinding == null) Text("Saved Always unavailable: Android provider identity could not be verified.")
                     }
                     TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.ASK) }) { Text("Ask every time") }
                     TextButton(onClick = { recordChoice(NovaCalendarLocalConsent.Choice.DENY) }) { Text("Deny and hide Android Calendar") }
-                    Text("Every grant ends on lock, pause, leaving this view, Android revoke or restart. A one-time read also ends when dates change or after 15 minutes. Always is not a persisted permission.")
+                    Text("Every live review ends on lock, pause, leaving this view, Android revoke or restart. A one-time read also ends when dates change or after 15 minutes. Saved Always is a separate local permission, usable only after opening this authenticated view with Android access. The saved proof must match the Android device key and provider identity; revoke here or in Android settings. It is never a background or assistant grant.")
                 }
             }
             message?.let { Text(it) }

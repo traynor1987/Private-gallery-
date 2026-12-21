@@ -33,7 +33,7 @@ class CompanionReminderReview107UiTest {
                         CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false),
                     ) { "Please buy bread." }.orElse(null)
                 },
-                openBlank = { routeRequests++; true },
+                openApproved = { routeRequests++; true },
             )
         }
         compose.onNodeWithTag("companion-review-reminder").performClick()
@@ -48,7 +48,7 @@ class CompanionReminderReview107UiTest {
         compose.runOnIdle { assertEquals(2, reads); assertEquals(0, routeRequests) }
     }
 
-    @Test fun ownerMustRequestReviewThenExplicitlyOpenBlankRoute() {
+    @Test fun ownerMustRequestReviewThenExplicitlyOpenApprovedRoute() {
         val allowed = mutableStateOf(true)
         var reads = 0
         var routeRequests = 0
@@ -61,7 +61,7 @@ class CompanionReminderReview107UiTest {
                         CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false),
                     ) { "Can you collect my parcel tomorrow?" }.orElse(null)
                 },
-                openBlank = { excerpt ->
+                openApproved = { excerpt ->
                     assertEquals("collect my parcel tomorrow", excerpt)
                     routeRequests++
                     true
@@ -73,13 +73,13 @@ class CompanionReminderReview107UiTest {
         compose.onNodeWithTag("companion-review-reminder").performClick()
         compose.onNodeWithText("collect my parcel tomorrow").assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, reads); assertEquals(0, routeRequests) }
-        compose.onNodeWithTag("companion-open-blank-reminder").performClick()
+        compose.onNodeWithTag("companion-open-approved-reminder").performClick()
         compose.runOnIdle { assertEquals(1, routeRequests) }
         compose.onNodeWithTag("companion-review-reminder").performClick()
         compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
         compose.runOnIdle { allowed.value = false }
         compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
-        compose.onNodeWithTag("companion-open-blank-reminder").assertDoesNotExist()
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, routeRequests) }
     }
 }

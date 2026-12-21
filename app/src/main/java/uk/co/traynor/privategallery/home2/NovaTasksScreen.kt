@@ -55,6 +55,8 @@ internal fun NovaTasksScreen(
     onOpenLink: ((NovaCoreLink) -> Unit)? = null,
     navigation: NovaTaskNavigation = remember(space) { NovaTaskNavigation() },
     initialReminderDraft: Boolean = false,
+    takeApprovedReminderTitle: (() -> String?)? = null,
+    transferredReminderAuthority: (() -> Boolean)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val hidden = space.spaceId == "hidden"
@@ -106,7 +108,9 @@ internal fun NovaTasksScreen(
             if (CompanionReminderPolicy.mayOpenDraft(space.spaceId == "primary", space.current(), true,
                     initialReminderDraft, navigation.companionReminderOpened, openTaskId != null || editor != null)) {
                 navigation.companionReminderOpened = true
-                editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), "", persistentReminder = true), LocalDate.now().toString(), reminderOnly = true)
+                val approvedTitle = takeApprovedReminderTitle?.takeIf { transferredReminderAuthority?.invoke() == true }?.invoke()
+                editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), approvedTitle.orEmpty(),
+                    persistentReminder = true), LocalDate.now().toString(), reminderOnly = true)
             }
             status = when {
                 openTaskId != null && requested == null -> "The linked task is unavailable."
@@ -123,6 +127,7 @@ internal fun NovaTasksScreen(
         loading = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching {
+                check(transferredReminderAuthority?.invoke() != false)
                 library.save(previous, tasks)?.let { saved ->
                     saved to (hidden || runCatching { NovaReminders.syncTasks(space, saved.tasks) }.isSuccess)
                 }
@@ -433,6 +438,7 @@ internal fun NovaTasksScreen(
                     Button(enabled = !loading && task.title.isNotBlank() && task.subtasks.all { it.title.isNotBlank() } &&
                         subtaskTitle.isBlank() && !invalidDate && !invalidReminder && (task.repeat == NovaTaskRepeat.NONE || due != null), onClick = {
                         if (current.reminderOnly && (!space.current() || space.spaceId != "primary" ||
+                                transferredReminderAuthority?.invoke() == false ||
                                 !CompanionReminderPolicy.futureTime(due, reminder, ZoneId.systemDefault(), Instant.now()))) {
                             status = "Choose an unambiguous future reminder time while Primary Space is unlocked."
                             return@Button

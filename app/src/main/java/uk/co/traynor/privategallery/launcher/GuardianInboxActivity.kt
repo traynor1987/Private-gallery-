@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.*
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
-import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
+import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.messaging.SmsComposeDraft
 import uk.co.traynor.privategallery.core.messaging.SmsComposeTarget
@@ -1630,10 +1630,11 @@ class GuardianInboxActivity : ComponentActivity() {
         allowed: () -> Boolean,
     ): Boolean {
         // Re-read after the explicit owner review. A stale or changed source never authorizes navigation.
-        if (currentCompanionSuggestion(row, source, threadStableId, allowed)?.excerpt() != approvedExcerpt || !allowed())
-            return false
-        // Deliberately retain the blank, authenticated route. No source/message ID/title crosses the intent.
-        return runCatching { startActivity(privateTaskReminderDraftIntent(this)) }.isSuccess
+        val current = currentCompanionSuggestion(row, source, threadStableId, allowed) ?: return false
+        if (current.excerpt() != approvedExcerpt || !allowed()) return false
+        // Only the exact explicitly approved action title may enter the one-use private presentation.
+        // The existing Primary route carries an opaque action; the message, source ID and lease never leave here.
+        return openApprovedCompanionReminder(this, current, allowed)
     }
 
     private fun adaptivePauseBlocks(thread: WhatsUpConversationEntry): Boolean {
@@ -2051,7 +2052,7 @@ class GuardianInboxActivity : ComponentActivity() {
             CompanionReminderReview(
                 canReview = { canReviewCompanionGuardian(row, preview) },
                 prepare = { currentCompanionSuggestion(row, preview, null) { canReviewCompanionGuardian(row, preview) } },
-                openBlank = { excerpt -> openCompanionSuggestion(row, preview, excerpt, null) { canReviewCompanionGuardian(row, preview) } },
+                openApproved = { excerpt -> openCompanionSuggestion(row, preview, excerpt, null) { canReviewCompanionGuardian(row, preview) } },
             )
         }
         val cloudKey = row.conversation
