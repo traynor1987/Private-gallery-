@@ -1,0 +1,23 @@
+NovaOS offline model-export implementation attribution — staged candidate
+REVIEW PENDING; not a distribution approval. These tools were used to construct the self-exported model graphs; the Python packages are not themselves included as Python runtime assets in the reviewed Android diagnostic APK. Generated graph content and any required implementation notices remain subject to independent scope review; this candidate does not assert that the listed packages are embedded. Preserve upstream model and tokenizer notices separately.
+
+TinyCLIP conversion: Hugging Face Transformers 4.51.3 built-in CLIP implementation. Source commit 5f4ecf2d9f867a1255131d2461d75793c0cf1db2, file src/transformers/models/clip/modeling_clip.py Git blob 2df825a8ada5cc93f34d41b434b1d54cb1d083c0. Source header attributes copyright 2021 to the OpenAI Team Authors and the Hugging Face Team; Apache-2.0. LICENSE Git blob 68b7d66c97d66c58de883ed0c451af2b3183e6f3:
+https://github.com/huggingface/transformers/blob/5f4ecf2d9f867a1255131d2461d75793c0cf1db2/LICENSE
+https://github.com/huggingface/transformers/blob/5f4ecf2d9f867a1255131d2461d75793c0cf1db2/src/transformers/models/clip/modeling_clip.py
+
+Marqo conversion: timm 1.0.15 built-in Vision Transformer implementation. Source commit e44f14d7d2f557b9f3add82ee4f1ed2beefbb30d, timm/models/vision_transformer.py Git blob 3c7b9a227734578fd4a02cbab8199f5fbe9e639a. File attributes copyright 2020 to Ross Wightman and acknowledges the original paper authors, Phil Wang's class-token implementation, Andrej Karpathy's minGPT inspiration, and reference comparisons with Hugging Face and TensorFlow BERT. Repository Apache-2.0 LICENSE Git blob 4336819097f8777b9ca64ebe49bc0bc77ae3c5f5:
+https://github.com/huggingface/pytorch-image-models/blob/e44f14d7d2f557b9f3add82ee4f1ed2beefbb30d/LICENSE
+https://github.com/huggingface/pytorch-image-models/blob/e44f14d7d2f557b9f3add82ee4f1ed2beefbb30d/timm/models/vision_transformer.py
+
+Both conversions: PyTorch 2.7.1+cpu local export; source commit e2d141dbde55c2a4370fac5165b0561b6af4798b; torch/onnx/utils.py Git blob ccbb2f2f6c56eecb721306939757bfa58154cd83, LICENSE blob 966a609b61e537d94133d6dfbcf9d0a9a1c04e5a (multiple copyrights and BSD-style terms):
+https://github.com/pytorch/pytorch/blob/e2d141dbde55c2a4370fac5165b0561b6af4798b/LICENSE
+
+ONNX 1.18.0 graph format/checker, commit e709452ef2bbc1d113faf678c24e6d3467696e83, Apache-2.0 LICENSE blob d645695673349e3947e8e5ae42332d0ac3164cd7:
+https://github.com/onnx/onnx/blob/e709452ef2bbc1d113faf678c24e6d3467696e83/LICENSE
+
+ONNX Runtime 1.22.0 quantizer, commit f217402897f40ebba457e2421bc0a4702771968e, quantize.py blob 96cd3d4fb6792b8323b07cf0ea2cfa04d52ce83e (Microsoft MIT copyright); existing ONNXRuntime-LICENSE.txt exactly matches LICENSE blob 48bc6bb4996ac924359e8e28b9ae88970e5ed3fc:
+https://github.com/microsoft/onnxruntime/blob/f217402897f40ebba457e2421bc0a4702771968e/onnxruntime/python/tools/quantization/quantize.py
+
+Both diagnostic environments loaded safe tensors using safetensors 0.5.3 and numerical fixtures using numpy 2.2.6; versions recorded, not redistributed Python package assets. Source package/wheel provenance, complete build-only environment, and applicable generated-content license implications are separate from model weight and native runtime admission. If any packaging includes a tool's code, require the matching complete license and notice inventory. Do not infer that use of a build tool automatically requires its entire runtime notice bundle in the model graph.
+
+Evidence: combined run 50633345430, artifact 17369965206, SHA-256 649061bb0cde31aa85e2fb9e5a8b6ecead6af6e91114cf120d07848a6d0832b7; semantic and sensitive Python version receipts. The model recipe and graph hashes in Model-Provenance.txt are independently verified. Earlier fine-tune exact lineage and training-rights disposition remain open, not cured by these tool references.

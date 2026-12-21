@@ -1,0 +1,291 @@
+{
+  "schema": "novaos107-notices-review-candidate-v1",
+  "status": "review_only_pending",
+  "approval": null,
+  "rights_review_completed": false,
+  "recipient_access_verified": false,
+  "source_modifications_verified": false,
+  "physical_arm64_verified": false,
+  "release_admitted": false,
+  "active_pin_files_created": false,
+  "source_commit": "6ce93944aadca79ce2adb176bd0ee47f6af89f10",
+  "review_parent": "d08f5c4b1debc06cbc9f3869a30c3d1bd431b93d",
+  "build107_runtime_evidence_run": 50649159461,
+  "notices_directory": "notices",
+  "notice_count": 30,
+  "notices": [
+    {
+      "name": "CLIP-tokenizer-MIT.txt",
+      "sha256": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+      "bytes": 1064,
+      "git_blob": "4e97f0b45803b7c04ae89548934af4f257a97501",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/CLIP-tokenizer-MIT.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "CoFiPruning-MIT-observed.txt",
+      "sha256": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+      "bytes": 1094,
+      "git_blob": "61d8849400b84a681fb5a80c91469506c3874ffb",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/recipient-preflight/CoFiPruning-MIT-observed.txt",
+      "scope": "conservative_candidate"
+    },
+    {
+      "name": "cxxopts-LICENSE.txt",
+      "sha256": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+      "bytes": 1055,
+      "git_blob": "324a203585bf5dd897e28dd999ccf9dfcdcaed3b",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/cxxopts-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-COPYING.APACHE.txt",
+      "sha256": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+      "bytes": 11362,
+      "git_blob": "61e948d2aaa3f7cd1db246b874d3b8ad1e8204fb",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.APACHE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-COPYING.BSD.txt",
+      "sha256": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+      "bytes": 1517,
+      "git_blob": "8964ddfdd0effc65e8dd90ea1d8c411efb30e5fd",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.BSD.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-COPYING.MINPACK.txt",
+      "sha256": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+      "bytes": 2193,
+      "git_blob": "132cc3f33fa7fd4169a92b05241db59c8428a7ab",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MINPACK.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-COPYING.MPL2.txt",
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "bytes": 16727,
+      "git_blob": "ee6256cdb62a765749a71aae3abea32884301cd1",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MPL2.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-COPYING.README.txt",
+      "sha256": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+      "bytes": 264,
+      "git_blob": "11af93ca790a55f1a2acdc71bb36acd80874d378",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.README.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Eigen-Source-Availability.txt",
+      "sha256": "43f913c4d3953996ce7b968eb2619431288cef61fd51d3c3db908bafa5cf3db8",
+      "bytes": 3388,
+      "git_blob": "bddcfd4294a2adc185082ddcbb377e953639a0ba",
+      "scope": "new_review_pending_draft"
+    },
+    {
+      "name": "fp16-LICENSE.txt",
+      "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+      "bytes": 1157,
+      "git_blob": "eabec6c86a3c7117090954b3756012b37b7c3786",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fp16-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "fxdiv-LICENSE.txt",
+      "sha256": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+      "bytes": 1117,
+      "git_blob": "f25bb419286df488daf0b7a5dc0bdb804d42afc4",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fxdiv-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "KleidiAI-ARM64-attribution.txt",
+      "sha256": "ca56df71ebe84aa60939df22d592499d19808f51778202755a86f964b4343261",
+      "bytes": 1047,
+      "git_blob": "da6af541919db0f3a2dda8e9b288540a3e32ab59",
+      "scope": "new_review_pending_draft"
+    },
+    {
+      "name": "KleidiAI-v1.4.0-Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+      "bytes": 10280,
+      "git_blob": "137069b823873b8bcf42979bcf8e9371052d26a2",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v5-source-diagnostic-review/KleidiAI-v1.4.0-Apache-2.0.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Marqo-Apache-2.0.txt",
+      "sha256": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+      "bytes": 11357,
+      "git_blob": "a90877c740b53b21e725a41dab5dff2615b755ac",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/Marqo-Apache-2.0.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Model-export-tool-attribution.txt",
+      "sha256": "0dedf9c6450847f35d3e35a76047914d41a394105c3ddae83da472dbac07e9ec",
+      "bytes": 3906,
+      "git_blob": "c1302bf7fca3840a333b433400eae9e128b88b67",
+      "scope": "new_review_pending_draft"
+    },
+    {
+      "name": "Model-Provenance.txt",
+      "sha256": "ba92017bee2099ba61c77076656aa2807b2c836e32fa2099cff6189476b297c0",
+      "bytes": 8564,
+      "git_blob": "45ee9e3091b195222458403ac98edd1bcec4f5c2",
+      "scope": "new_review_pending_draft"
+    },
+    {
+      "name": "ms-gsl-LICENSE.txt",
+      "sha256": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+      "bytes": 1157,
+      "git_blob": "aa58667a3fd3784b0dfa11bf17f05f5e8dbd7d02",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/ms-gsl-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "NDK-r28-LLVM-prebuilt-NOTICE.txt",
+      "sha256": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+      "bytes": 130424,
+      "git_blob": "b051002f8a69f553700ee907ccd3c56d9a2c6c8e",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v5-source-diagnostic-review/NDK-r28-LLVM-prebuilt-NOTICE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "NDK-r28-NOTICE.toolchain.txt",
+      "sha256": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+      "bytes": 800392,
+      "git_blob": "14b1429dfd1ee50554bf25a316be71f4739a7318",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v5-source-diagnostic-review/NDK-r28-NOTICE.toolchain.txt",
+      "scope": "conservative_candidate"
+    },
+    {
+      "name": "NDK-r28-root-NOTICE.txt",
+      "sha256": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+      "bytes": 517191,
+      "git_blob": "4689406f536ebb08a992d12b8a3837d400ed2415",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v5-source-diagnostic-review/NDK-r28-root-NOTICE.txt",
+      "scope": "conservative_candidate"
+    },
+    {
+      "name": "NDK-r28-sysroot-NOTICE.txt",
+      "sha256": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+      "bytes": 495674,
+      "git_blob": "ceaaebff2af4ea5e90a5f6ae1adee4e3b2d2ace5",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v5-source-diagnostic-review/NDK-r28-sysroot-NOTICE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "ONNXRuntime-LICENSE.txt",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "bytes": 1073,
+      "git_blob": "48bc6bb4996ac924359e8e28b9ae88970e5ed3fc",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "ONNXRuntime-ThirdPartyNotices.txt",
+      "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+      "bytes": 326866,
+      "git_blob": "7b2bbdd2094d14e40338c7645b25a78ae8cd5364",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-ThirdPartyNotices.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "OpenCLIP-MIT-observed.txt",
+      "sha256": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+      "bytes": 1229,
+      "git_blob": "5bfbf6c09daad743dbf9a98d303c0402e4099a27",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/recipient-preflight/OpenCLIP-MIT-observed.txt",
+      "scope": "conservative_candidate"
+    },
+    {
+      "name": "optional-lite-LICENSE.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "bytes": 1338,
+      "git_blob": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/optional-lite-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "Owned-ORT-vcpkg-target-copyrights.txt",
+      "sha256": "8b13977ec5e22b1fdafd317270a6d53b702dd990d92592614a0b67ef0c16eb10",
+      "bytes": 56150,
+      "git_blob": "9f07f809894628cb13f4719f9db2a0a016770ed3",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/v6-owned-admission-review/Owned-ORT-vcpkg-target-copyrights.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "psimd-LICENSE.txt",
+      "sha256": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+      "bytes": 1162,
+      "git_blob": "0a117cb6df979fa54425efac9e4e90e171fb5639",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/psimd-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "pthreadpool-observed-later-LICENSE.txt",
+      "sha256": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+      "bytes": 1378,
+      "git_blob": "27aa856e421b97959e3454523ce7108601f31677",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/pthreadpool-observed-later-LICENSE.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "TinyCLIP-MIT.txt",
+      "sha256": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+      "bytes": 1769,
+      "git_blob": "bbceba1a86b146ee2cc7c10d5a7a38b9cbee3b3e",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/TinyCLIP-MIT.txt",
+      "scope": "retain_candidate"
+    },
+    {
+      "name": "utf8-range-LICENSE.txt",
+      "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+      "bytes": 1091,
+      "git_blob": "e59f14fa55de789cc2aa634e9788e0514be74611",
+      "origin_ref": "e84014d5e3750b8a0a81f894829005444a080ec0",
+      "origin_path": "docs/novaos107/photo-model-attribution-review/additional-component-notices/utf8-range-LICENSE.txt",
+      "scope": "retain_candidate"
+    }
+  ],
+  "excluded_evidence_only": [
+    "KleidiAI-v1.4.0-BSD-3-Clause-template.txt",
+    "Eigen-owned-source-availability-draft.txt",
+    "Model-export-tool-attribution-draft.txt (replaced by new staged draft)",
+    "Historical publisher Model-Provenance.txt and Eigen-Source-Availability.txt (replaced)"
+  ],
+  "remaining": [
+    "Independent rights reviewer to review scope/model lineage/native embedded material and finalize candidate notices.",
+    "Independently verify exact corresponding source coverage, covered modifications and user-recipient-accessible primary and fallback paths or alternative contact; finalize operative source notice.",
+    "Guarded exact set migration only after actual review; strict equality required. No active configuration or gates changed."
+  ]
+}
