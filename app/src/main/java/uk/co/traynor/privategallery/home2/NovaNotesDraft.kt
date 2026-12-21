@@ -79,6 +79,7 @@ internal fun NovaNotesDraft(
     var status by remember(space) { mutableStateOf<String?>(null) }
     var attachmentPreview by remember(space) { mutableStateOf<NoteAttachmentPreviewRequest?>(null) }
     var linkedTaskRequest by remember(space) { mutableStateOf<NovaNoteLinkedTaskRequest?>(null) }
+    var summaryRequest by remember(space) { mutableStateOf<NovaNoteLocalSummaryRequest?>(null) }
     var showSnippets by remember(space) { mutableStateOf(false) }
     var showLinks by remember(space) { mutableStateOf(false) }
     var resolveConflict by remember(space) { mutableStateOf(false) }
@@ -94,6 +95,8 @@ internal fun NovaNotesDraft(
                 attachmentPreview = null
                 linkedTaskRequest?.retire()
                 linkedTaskRequest = null
+                summaryRequest?.retire()
+                summaryRequest = null
             }
             if (event == Lifecycle.Event.ON_STOP) {
                 unlockedNotebooks = emptySet()
@@ -110,6 +113,7 @@ internal fun NovaNotesDraft(
         lifecycle.addObserver(observer)
         onDispose {
             linkedTaskRequest?.retire()
+            summaryRequest?.retire()
             lifecycle.removeObserver(observer)
         }
     }
@@ -123,7 +127,14 @@ internal fun NovaNotesDraft(
             editor?.let { current -> current.id == request.noteId && canSee(current) &&
                 current.attachments.any { it == request.attachment } } == true
 
+    fun summaryAllowed(request: NovaNoteLocalSummaryRequest): Boolean =
+        request.active() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            editor?.let { current -> request.matches(current) && draft?.note == null &&
+                snapshot?.requiredProtection(current)?.isEmpty() == true } == true
+
     LaunchedEffect(space, reload, openNoteId) {
+        summaryRequest?.retire()
+        summaryRequest = null
         busy = true
         val result = withContext(Dispatchers.IO) {
             runCatching { NovaNotesLibrary(space).let { store -> Triple(store, store.read(), runCatching { store.readDraft() }) } }
@@ -440,6 +451,13 @@ internal fun NovaNotesDraft(
                 }
                 if (draft?.note == null && saved.any { it == note } &&
                     snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                    TextButton(enabled = canEdit && space.current(), modifier = Modifier.testTag("note-local-summary"), onClick = {
+                        if (!busy && space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            editor == note && draft?.note == null && snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                            summaryRequest?.retire()
+                            summaryRequest = NovaNoteLocalSummaryRequest(space, note)
+                        }
+                    }) { Text("Local summary") }
                     TextButton(enabled = canEdit && space.current(), modifier = Modifier.testTag("note-create-task"), onClick = {
                         if (!busy && space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                             editor == note && draft?.note == null && snapshot?.requiredProtection(note)?.isEmpty() == true) {
@@ -555,6 +573,52 @@ internal fun NovaNotesDraft(
                         }) { Text("Save a copy outside NovaOS") }
                     }
                 },
+            )
+        }
+    }
+    summaryRequest?.let { request ->
+        var passages by remember(request) { mutableStateOf<List<String>?>(null) }
+        fun dismiss() {
+            request.retire()
+            passages = null
+            if (summaryRequest === request) summaryRequest = null
+        }
+        LaunchedEffect(request) {
+            if (!summaryAllowed(request)) { dismiss(); return@LaunchedEffect }
+            val extracted = withContext(Dispatchers.IO) { request.extract() }
+            if (!summaryAllowed(request) || summaryRequest !== request || extracted == null) {
+                if (summaryRequest === request) {
+                    dismiss()
+                    if (space.current()) status = "Local summary unavailable. The saved note is unchanged."
+                }
+                return@LaunchedEffect
+            }
+            passages = extracted
+            while (summaryRequest === request) {
+                delay(200)
+                if (!summaryAllowed(request)) { dismiss(); break }
+            }
+        }
+        if (summaryAllowed(request)) {
+            AlertDialog(
+                onDismissRequest = ::dismiss,
+                properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                title = { Text("Local extractive summary") },
+                text = {
+                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("First passages from the saved note, up to 3 × 160 characters. Later text may be omitted. No AI service or task action.")
+                        val result = passages
+                        when {
+                            result == null -> Text("Reading saved note locally…")
+                            result.isEmpty() -> Text("No text to summarise.")
+                            else -> result.forEachIndexed { index, excerpt ->
+                                Text(excerpt, modifier = Modifier.testTag("note-summary-passage-$index"))
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = ::dismiss) { Text("Close summary") } },
             )
         }
     }

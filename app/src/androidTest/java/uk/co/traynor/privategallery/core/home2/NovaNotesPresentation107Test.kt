@@ -22,6 +22,7 @@ import uk.co.traynor.privategallery.home2.NovaNote
 import uk.co.traynor.privategallery.home2.NovaNotesDraft
 import uk.co.traynor.privategallery.home2.NovaNotesLibrary
 import uk.co.traynor.privategallery.home2.NovaNoteLinkedTaskRequest
+import uk.co.traynor.privategallery.home2.NovaNoteLocalSummaryRequest
 import uk.co.traynor.privategallery.home2.NovaTaskLibrary
 
 class NovaNotesPresentation107Test {
@@ -226,6 +227,62 @@ class NovaNotesPresentation107Test {
                 assertEquals(note.id, task.noteId)
                 assertEquals("", task.description)
                 assertEquals(note, notes.read().notes.single())
+            }
+        }
+    }
+
+    @Test fun localSummaryRequiresExactSavedOrdinarySourceAndNoDraftOrReplay() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val notes = NovaNotesLibrary(space)
+                val ordinary = NovaNote("summary-note", "Synthetic", "Exact first passage. Second passage. Third passage. Omitted.")
+                val protected = NovaNote("protected-summary", "Locked title", "Never display", notebook = "Locked")
+                val saved = checkNotNull(notes.save(notes.read(), listOf(ordinary, protected)))
+                checkNotNull(notes.setNotebookProtected(saved, "Locked", true))
+                assertNull(NovaNoteLocalSummaryRequest(space, protected).extract())
+                val retired = NovaNoteLocalSummaryRequest(space, ordinary)
+                retired.retire()
+                assertNull(retired.extract())
+                val stale = NovaNoteLocalSummaryRequest(space, ordinary)
+                val changed = ordinary.copy(body = "Changed exact text")
+                checkNotNull(notes.save(notes.read(), listOf(changed, protected)))
+                assertNull(stale.extract())
+                val draft = checkNotNull(notes.writeDraft(notes.readDraft(), changed, changed.copy(body = "Unsaved")))
+                assertNull(NovaNoteLocalSummaryRequest(space, changed).extract())
+                checkNotNull(notes.discardDraft(draft))
+                val request = NovaNoteLocalSummaryRequest(space, changed)
+                assertEquals(listOf("Changed exact text"), request.extract())
+                assertNull(request.extract())
+                request.retire()
+                assertFalse(request.active())
+                assertEquals(changed, notes.read().notes.first())
+                assertNull(notes.readDraft().note)
+                assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+            }
+        }
+    }
+
+    @Test fun localSummaryDialogIsExplicitAndKeepsSavedNoteAndTasksUnchanged() {
+        SpaceFixture(compose.activity).use { f ->
+            SpaceContext(f.context, f.access).use { space ->
+                val notes = NovaNotesLibrary(space)
+                val note = NovaNote("summary-note", "Visible synthetic note", "Exact first passage. Second passage. Third passage. Omitted.")
+                checkNotNull(notes.save(notes.read(), listOf(note)))
+                compose.setContent { MaterialTheme { Box(Modifier.fillMaxSize()) { NovaNotesDraft(space, onBack = {}) } } }
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(note.title).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(note.title).performClick()
+                compose.onNodeWithTag("note-summary-passage-0").assertDoesNotExist()
+                compose.onNodeWithTag("note-local-summary").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("note-summary-passage-0").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("note-summary-passage-0").assertTextEquals("Exact first passage.")
+                compose.onNodeWithTag("note-summary-passage-2").assertTextEquals("Third passage.")
+                compose.onNodeWithTag("note-summary-passage-3").assertDoesNotExist()
+                compose.onNodeWithText("Close summary").performClick()
+                compose.onNodeWithTag("note-summary-passage-0").assertDoesNotExist()
+                assertEquals(note, notes.read().notes.single())
+                assertNull(notes.readDraft().note)
+                assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
             }
         }
     }
