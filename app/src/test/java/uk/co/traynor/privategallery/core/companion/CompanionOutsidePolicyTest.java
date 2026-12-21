@@ -58,6 +58,18 @@ public final class CompanionOutsidePolicyTest {
         check(!CompanionOutsidePolicy.canRun(expired));
         check(!CompanionOutsidePolicy.canChangePause(expired,false));
     }
+    @org.junit.Test public void staleNotificationCommandsNeverMatchCurrentSession(){verifyCommands();}
+    public static void verifyCommands(){
+        check(CompanionOutsidePolicy.matchesPauseCommand("one",10000,0,"one",10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("two",10000,0,"one",10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("one",10001,0,"one",10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("one",10000,2,"one",10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("one",10000,0,null,10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand(null,10000,0,null,10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("",10000,0,"",10000,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("one",0,0,"one",0,0));
+        check(!CompanionOutsidePolicy.matchesPauseCommand("one",10000,-1,"one",10000,-1));
+    }
     private static void check(boolean value){if(!value)throw new AssertionError("Outside Companion policy");}
-    public static void main(String[] args){verify();verifyPauseAndDuration();System.out.println("65 outside Companion assertions passed");}
+    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();System.out.println("74 outside Companion assertions passed");}
 }

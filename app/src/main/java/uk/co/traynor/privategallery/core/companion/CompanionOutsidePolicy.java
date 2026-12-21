@@ -26,6 +26,12 @@ public final class CompanionOutsidePolicy {
         if(now<0||expires<=now||expires-now>SESSION_MILLIS)return 0;
         return (int)((expires-now+59_999L)/60_000L);
     }
+    /** Revisions and expiry are immutable for one explicit command; old controls cannot act. */
+    public static boolean matchesPauseCommand(String currentToken,long currentExpiry,long currentRevision,
+            String commandToken,long commandExpiry,long commandRevision) {
+        return currentToken!=null&&!currentToken.isEmpty()&&currentExpiry>0&&currentRevision>=0&&
+            currentToken.equals(commandToken)&&currentExpiry==commandExpiry&&currentRevision==commandRevision;
+    }
     public static boolean canChangePause(State s,boolean paused){
         return canRun(s)&&s.paused()!=paused;
     }

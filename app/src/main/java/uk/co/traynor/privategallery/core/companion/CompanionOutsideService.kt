@@ -39,31 +39,32 @@ class CompanionOutsideService : Service() {
     private var observedAt=-1L
     private var receiverRegistered=false
     private val screenOff=object:BroadcastReceiver(){
-        override fun onReceive(context:Context,intent:Intent){hide();stopSelf()}
+        override fun onReceive(context:Context,intent:Intent){endSession()}
     }
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
-        if(intent?.action==STOP){hide();stopSelf();return START_NOT_STICKY}
+        if(intent?.action==STOP){endSession();return START_NOT_STICKY}
         val action=intent?.action
         if(action==PAUSE||action==RESUME){
             val current=session.value
             if(monitor?.isActive==true&&current!=null&&intent!=null&&
-                intent.getStringExtra(TOKEN)==current.token&&intent.getLongExtra(EXPIRES,-1L)==current.expires&&
-                intent.getLongExtra(REVISION,-1L)==current.revision){
+                CompanionOutsidePolicy.matchesPauseCommand(current.token,current.expires,current.revision,
+                    intent.getStringExtra(TOKEN),intent.getLongExtra(EXPIRES,-1L),intent.getLongExtra(REVISION,-1L))){
                 changePause(current,action==PAUSE)
-            }else if(monitor?.isActive!=true){hide();stopSelf()}
+            }else if(monitor?.isActive!=true){endSession()}
             return START_NOT_STICKY
         }
         if(monitor?.isActive==true)return START_NOT_STICKY
         val grant=takePermit()
-        if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires,false))){hide();stopSelf();return START_NOT_STICKY}
+        if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires,false))){endSession();return START_NOT_STICKY}
         permit=grant
+        val initial=SessionStatus(grant.token,grant.expires,0L,false)
         try{
-            startForeground(ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(ID,notification(initial),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             registerReceiver(screenOff,IntentFilter(Intent.ACTION_SCREEN_OFF),Context.RECEIVER_NOT_EXPORTED)
             receiverRegistered=true
-        }catch(_:Exception){hide();stopSelf();return START_NOT_STICKY}
-        sessionState.value=SessionStatus(grant.token,grant.expires,0L,false)
+        }catch(_:Exception){endSession();return START_NOT_STICKY}
+        sessionState.value=initial
         running.value=true
         monitor=scope.launch{
             val observer=SanctuaryUsageObserver(this@CompanionOutsideService)
@@ -95,7 +96,7 @@ class CompanionOutsideService : Service() {
                     }else hide()
                     delay(350)
                 }
-            }finally{hide();stopSelf()}
+            }finally{endSession()}
         }
         return START_NOT_STICKY
     }
@@ -110,12 +111,23 @@ class CompanionOutsideService : Service() {
         if(session.value!=expected||current.token!=expected.token||current.expires!=expected.expires)return
         val live=state(this,current.expires,expected.paused)
         if(!CompanionOutsidePolicy.canChangePause(live,paused)){
-            if(!CompanionOutsidePolicy.canRun(live)){hide();stopSelf()}
+            if(!CompanionOutsidePolicy.canRun(live)){endSession()}
             return
         }
         hide()
         foreground=null;observedAt=-1L
-        sessionState.value=expected.copy(revision=expected.revision+1L,paused=paused)
+        val updated=expected.copy(revision=expected.revision+1L,paused=paused)
+        sessionState.value=updated
+        // The existing visible foreground notification follows the same exact session state.
+        // If we cannot publish its current controls, stop rather than leave a stale grant running.
+        try{
+            checkNotNull(getSystemService(NotificationManager::class.java)).notify(ID,notification(updated))
+        }catch(_:Exception){endSession()}
+    }
+    private fun endSession(){
+        // A queued command must not revive a session after stop or a failed notice update.
+        permit=null;sessionState.value=null;foreground=null;observedAt=-1L
+        hide();stopSelf()
     }
     private fun show(open:Boolean){
         if(!permitted())return
@@ -137,13 +149,13 @@ class CompanionOutsideService : Service() {
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
             action("Close"){hide();show(false)}
             action("Pause floating"){session.value?.let{changePause(it,true)}}
-            action("Stop floating"){hide();stopSelf()}
+            action("Stop floating"){endSession()}
         }else action("Nova"){hide();show(true)}
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{gravity=Gravity.END or Gravity.CENTER_VERTICAL;x=dp(8)}
-        try{wm.addView(content,params);window=content}catch(_:Exception){hide();stopSelf()}
+        try{wm.addView(content,params);window=content}catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent){
         if(!permitted())return
@@ -164,7 +176,7 @@ class CompanionOutsideService : Service() {
         super.onDestroy()
     }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
-    private fun notification():Notification{
+    private fun notification(status:SessionStatus):Notification{
         val manager=checkNotNull(getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"Nova Companion session",NotificationManager.IMPORTANCE_LOW).apply{
             description="Visible while the temporary outside-app shortcut runs";lockscreenVisibility=Notification.VISIBILITY_SECRET
@@ -172,10 +184,15 @@ class CompanionOutsideService : Service() {
         check(manager.getNotificationChannel(CHANNEL).importance!=NotificationManager.IMPORTANCE_NONE)
         val stop=PendingIntent.getService(this,17291,Intent(this,CompanionOutsideService::class.java).setAction(STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // Intent extras alone do not distinguish PendingIntent identities. Give this revision
+        // its own explicit, immutable intent so a retained old control cannot be updated in place.
+        val pause=PendingIntent.getService(this,17292,pauseActionIntent(this,status,!status.paused),
+            PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,CHANNEL).setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Nova Companion").setContentText("Temporary floating shortcut · tap Stop to end")
+            .setContentTitle("Nova Companion").setContentText(if(status.paused)"Temporary floating shortcut paused" else "Temporary floating shortcut running")
             .setVisibility(Notification.VISIBILITY_SECRET).setCategory(Notification.CATEGORY_SERVICE)
-            .setOngoing(true).addAction(Notification.Action.Builder(null,"Stop",stop).build())
+            .setOngoing(true).addAction(Notification.Action.Builder(null,if(status.paused)"Resume" else "Pause",pause).build())
+            .addAction(Notification.Action.Builder(null,"Stop",stop).build())
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE).build()
     }
     internal companion object{
@@ -224,16 +241,21 @@ class CompanionOutsideService : Service() {
             return try{context.startForegroundService(Intent(context,CompanionOutsideService::class.java));true}
             catch(_:Exception){pending=null;false}
         }
+        /** A data-free, explicit command identity; no content, app name, or private route. */
+        internal fun pauseActionIntent(context:Context,status:SessionStatus,paused:Boolean):Intent{
+            return Intent(context,CompanionOutsideService::class.java).setAction(if(paused)PAUSE else RESUME)
+                .setData(android.net.Uri.Builder().scheme("nova-companion-session").authority("control")
+                    .appendPath(status.token).appendPath(status.expires.toString()).appendPath(status.revision.toString()).build())
+                .putExtra(TOKEN,status.token).putExtra(EXPIRES,status.expires).putExtra(REVISION,status.revision)
+        }
         /** Configuration UI only, with a live session token; cannot start or extend a session. */
         @Synchronized internal fun requestPause(context:Context,expected:SessionStatus,paused:Boolean):Boolean{
             if(!running.value||session.value!=expected||
                 !CompanionOutsidePolicy.canChangePause(state(context,expected.expires,expected.paused),paused))return false
             return runCatching{
-                context.startService(Intent(context,CompanionOutsideService::class.java)
-                    .setAction(if(paused)PAUSE else RESUME).putExtra(TOKEN,expected.token).putExtra(EXPIRES,expected.expires)
-                    .putExtra(REVISION,expected.revision))!=null
+                context.startService(pauseActionIntent(context,expected,paused))!=null
             }.getOrDefault(false)
         }
-        @Synchronized fun stop(context:Context){pending=null;context.stopService(Intent(context,CompanionOutsideService::class.java))}
+        @Synchronized fun stop(context:Context){pending=null;sessionState.value=null;context.stopService(Intent(context,CompanionOutsideService::class.java))}
     }
 }
