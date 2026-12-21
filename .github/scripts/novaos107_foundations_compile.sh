@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Review recipe only. No APK assembly, signing, model runtime or paid provider.
+set -euo pipefail
+unset PYTHONOPTIMIZE
+source=6ce93944aadca79ce2adb176bd0ee47f6af89f10
+tree=f44619d5133671774f695e292677dc3788d35907
+parent=2ca764e2eb9ca3fb753d0710ddc171986f3008d0
+parent_tree=265ee11b756ed5daf97680f14e2fbec1a5720927
+baseline=c043f704f42d86ba4993eef914b2c333ad1533ac
+branch=refs/heads/diagnostic/novaos107-foundations-compile-v7-once
+workflow=.github/workflows/novaos107-foundations-compile.yml
+helper=.github/scripts/novaos107_foundations_compile.sh
+inventory=.github/scripts/novaos107_foundations_compile_inventory.json
+evidence=foundations-compile-evidence
+guard() {
+  [[ "${GITHUB_REPOSITORY:?}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:?}" == 1374324372 ]]
+  [[ "${GITHUB_ACTOR_ID:?}" == 16270479 && "${GITHUB_EVENT_NAME:?}" == push && "${GITHUB_REF:?}" == "$branch" ]]
+  [[ "${GITHUB_RUN_ATTEMPT:?}" == 1 && "${GITHUB_JOB:?}" == focused && "${RUNNER_ENVIRONMENT:?}" == github-hosted ]]
+  [[ "${GITHUB_WORKFLOW_REF:?}" == "$GITHUB_REPOSITORY/$workflow@$branch" ]]
+  [[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" && "$(git show -s --format=%P HEAD)" == "$source" ]]
+  [[ "$(git rev-parse "$source^{tree}")" == "$tree" && "$(git show -s --format=%P "$source")" == "$parent" && "$(git rev-parse "$parent^{tree}")" == "$parent_tree" ]]
+  git merge-base --is-ancestor "$baseline" "$source"
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]]
+  python3 - "$source" "$tree" "$parent" "$parent_tree" "$branch" "$helper" "$workflow" "$inventory" <<'PYGUARD'
+import json, os, subprocess, sys
+from pathlib import Path
+source, tree, parent, parent_tree, branch, helper, workflow, inventory = sys.argv[1:]
+e = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+assert e["before"] == source and e["ref"] == branch and e["after"] == os.environ["GITHUB_SHA"]
+assert e["created"] is False and e["deleted"] is False and e["forced"] is False
+assert str(e["repository"]["id"]) == "1374324372" and str(e["sender"]["id"]) == "16270479"
+def git(*args):
+    return subprocess.check_output(["git",*args])
+raw = git("diff","--name-only","--no-renames","-z",source,"HEAD")
+assert raw.endswith(b"\0") and sorted(raw[:-1].decode().split("\0")) == sorted([helper,workflow,inventory])
+inv = json.loads(Path(inventory).read_bytes())
+assert (inv["schema"], inv["scope"],inv["source"],inv["tree"],inv["parent"],inv["parent_tree"]) == (1,"guardian-denial-snow-successor-compile-only",source,tree,parent,parent_tree)
+def exact_delta(base,head):
+    fields = git("diff","--raw","--no-abbrev","--no-renames","-z",base,head).split(b"\0")
+    assert fields.pop() == b"" and len(fields) % 2 == 0
+    entries = []
+    for head,path in zip(fields[::2],fields[1::2],strict=True):
+        oldmode,newmode,oldsha,newsha,status = head.decode().split()
+        assert oldmode.startswith(":") and status in ("A","M")
+        def blob(mode,sha):
+            if mode == "000000":
+                assert sha == "0"*40
+                return None
+            assert mode in ("100644","100755")
+            return {"sha":sha,"mode":mode,"type":"blob"}
+        entries.append({"path":path.decode(),"old":blob(oldmode[1:],oldsha),"new":blob(newmode,newsha)})
+    return sorted(entries,key=lambda x:x["path"])
+entries = exact_delta(parent,source)
+assert entries == inv["delta"] and len(entries) == 16
+predecessor = "5a73591072c20eec1451d30be021112bb94d1007"
+predecessor_tree = "c3be5b89aabb5a936da86905715c7ae72d51e9f0"
+assert (inv["predecessor"], inv["predecessor_tree"]) == (predecessor, predecessor_tree)
+assert git("show","-s","--format=%P",parent).decode().strip() == predecessor
+assert git("rev-parse",predecessor+"^{tree}").decode().strip() == predecessor_tree
+previous = exact_delta(predecessor,parent)
+assert previous == inv["predecessor_delta"] and len(previous) == 35
+approval = json.loads(Path("docs/novaos107/photo-model-release-admission.json").read_bytes())
+assert approval["status"] == "pending" and approval["approval"] is None
+assert not Path("docs/novaos107/owned-runtime-production-pins.json").exists()
+# Diagnostic and admitted model inputs and production signing cannot be injected.
+for key in ("novaPhotoModelApprovedAssets","novaPhotoOwnedRuntimeAar","novaPhotoModelDiagnostic","novaPhotoModelDiagnosticAssets","PRIVATE_GALLERY_STORE_FILE","PRIVATE_GALLERY_STORE_PASSWORD","PRIVATE_GALLERY_KEY_ALIAS","PRIVATE_GALLERY_KEY_PASSWORD"):
+    assert key not in os.environ and ("ORG_GRADLE_PROJECT_"+key) not in os.environ
+PYGUARD
+}
+guard
+mkdir -p "$evidence"
+gradle_args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace)
+case "${1:?}" in
+  guard)
+    printf 'run=%s\nattempt=%s\nwrapper=%s\nsource=%s\nsource_tree=%s\nscope=DEVELOPMENT FOUNDATIONS COMPILE AND HOST ONLY\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$source" "$tree" > "$evidence/provenance.txt"
+    sha256sum "$helper" "$workflow" "$inventory" >> "$evidence/provenance.txt"
+    ;;
+  prepare)
+    bash scripts/prime_gradle95_ci.sh
+    bash .github/scripts/prepare_build100_api37_sdk.sh
+    PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+    bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+    python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$evidence/android17-sdk.json"
+    ;;
+  compile)
+    # Compile ordinary debug + instrumentation sources; no emulator or APK assembly.
+    ./gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac :app:compileDebugAndroidTestKotlin :app:compileDebugAndroidTestJavaWithJavac "${gradle_args[@]}"
+    printf 'Debug and Android instrumentation source compilation passed; Android tests NOT executed.\n' > "$evidence/android-compile.txt"
+    ;;
+  host)
+    work=$(mktemp -d "$RUNNER_TEMP/novaos107-foundations-host.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    javac --release 17 -d "$work" \
+      app/src/main/java/uk/co/traynor/privategallery/core/camera/CaptureInputGate.java \
+      app/src/main/java/uk/co/traynor/privategallery/core/camera/CameraRevocationCleanup.java \
+      app/src/test/java/uk/co/traynor/privategallery/core/camera/CameraRevocationCleanupChecks.java \
+      app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexRecordCipher.java \
+      scripts/tests/PhotoIndexRecordCipherChecks.java \
+      app/src/main/java/uk/co/traynor/privategallery/core/hidden/HiddenRecordStore.java \
+      app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexStore.java \
+      scripts/tests/PhotoIndexStoreTest.java \
+      app/src/main/java/uk/co/traynor/privategallery/core/photointelligence/PhotoIndexConsent.java \
+      scripts/tests/PhotoIndexConsentChecks.java
+    java -cp "$work" uk.co.traynor.privategallery.core.camera.CameraRevocationCleanupChecks | tee "$evidence/camera-host.txt"
+    grep -Fx '10 camera revocation cleanup checks passed' "$evidence/camera-host.txt"
+    java -cp "$work" PhotoIndexRecordCipherChecks | tee "$evidence/index-host.txt"
+    grep -Fx 'PASS 36 encrypted index foundation assertions' "$evidence/index-host.txt"
+    java -cp "$work" uk.co.traynor.privategallery.core.photointelligence.PhotoIndexStoreTest | tee "$evidence/catalogue-host.txt"
+    grep -Fx 'PhotoIndexStoreTest: 69 assertions passed' "$evidence/catalogue-host.txt"
+    java -cp "$work" uk.co.traynor.privategallery.core.photointelligence.PhotoIndexConsentChecks | tee "$evidence/index-consent-host.txt"
+    grep -Fx 'PhotoIndexConsentChecks: 37 assertions passed' "$evidence/index-consent-host.txt"
+    bash scripts/no_secret_scan.sh 2>&1 | tee "$evidence/no-secret-scan.txt"
+    if python3 scripts/photointelligence/verify_packaged_models.py "$RUNNER_TEMP/no-such.apk" "$RUNNER_TEMP/no-such.aar" > "$evidence/pending-refusal.txt" 2>&1; then
+        exit 1
+    fi
+    grep -F 'Photo model distribution admission is not approved' "$evidence/pending-refusal.txt"
+    ;;
+  jvm)
+    mapfile -t classes < <(python3 - "$inventory" <<'PY'
+import json,sys
+print("\n".join(sorted(json.load(open(sys.argv[1]))["jvm"])))
+PY
+)
+    filters=()
+    for class in "${classes[@]}"; do filters+=(--tests "$class"); done
+    [[ "${#classes[@]}" == 18 ]]
+    ./gradlew :app:testDebugUnitTest "${filters[@]}" "${gradle_args[@]}"
+    # Retain exact test case identity/result text only; no XML stdout payload or app data.
+    PYTHONPATH=scripts python3 -B - "$inventory" <<'PYJVM'
+import json,sys
+from pathlib import Path
+from verify_novaos99_full_evidence import xml_cases
+wanted = json.load(open(sys.argv[1]))["jvm"]
+expected = {f"{cls}#{name}" for cls,methods in wanted.items() for name in methods}
+actual = xml_cases(Path("app/build/test-results/testDebugUnitTest"))
+assert len(expected) == 82 and set(actual) == expected, (sorted(expected-set(actual)),sorted(set(actual)-expected))
+Path("foundations-compile-evidence/jvm-inventory.txt").write_text("\n".join(sorted(actual))+"\n")
+print("Exact passing development JVM identities:", len(actual))
+PYJVM
+    ;;
+  *) exit 2 ;;
+esac

@@ -1,0 +1,67 @@
+# INACTIVE REVIEW TEMPLATE: owner activation must remove only the literal false guard.
+name: NovaOS 107 Guardian and seasonal successor compile-only
+on:
+  push:
+    branches: [diagnostic/novaos107-foundations-compile-v7-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-foundations-compile-v7-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  focused:
+    name: Model-free Guardian denial and seasonal successor compilation
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-foundations-compile-v7-once' &&
+          github.run_attempt == '1' && github.event.before == '6ce93944aadca79ce2adb176bd0ee47f6af89f10' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Admit exact new source and wrapper paths
+        id: guard
+        run: bash .github/scripts/novaos107_foundations_compile.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Synthetic camera, cipher and catalogue hosts, pending-model refusal
+        run: bash .github/scripts/novaos107_foundations_compile.sh host
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare V22-pinned compiler toolchain
+        run: bash .github/scripts/novaos107_foundations_compile.sh prepare
+      - name: Compile ordinary debug and Android instrumentation sources (no APK assembly)
+        run: bash .github/scripts/novaos107_foundations_compile.sh compile
+      - name: Exact retained and new foundation JVM test identities
+        run: bash .github/scripts/novaos107_foundations_compile.sh jvm
+      - name: Retain only text metadata
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-foundations-compile-v7-attempt-1
+          path: |
+            foundations-compile-evidence/provenance.txt
+            foundations-compile-evidence/android17-sdk.json
+            foundations-compile-evidence/android-compile.txt
+            foundations-compile-evidence/camera-host.txt
+            foundations-compile-evidence/index-host.txt
+            foundations-compile-evidence/index-consent-host.txt
+            foundations-compile-evidence/catalogue-host.txt
+            foundations-compile-evidence/no-secret-scan.txt
+            foundations-compile-evidence/pending-refusal.txt
+            foundations-compile-evidence/jvm-inventory.txt
+          if-no-files-found: error
+          retention-days: 7
