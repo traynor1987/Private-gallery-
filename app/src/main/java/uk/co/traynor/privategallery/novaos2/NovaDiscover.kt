@@ -155,7 +155,9 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
     var report by remember { mutableStateOf<String?>(null) }
     var pdfDestination by remember { mutableStateOf<Uri?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var choosingPdf by remember { mutableStateOf(false) }
     val choosePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        choosingPdf = false
         // Choosing a document is not consent to write. No content leaves the app here.
         pdfDestination = uri?.takeIf { it.scheme == "content" }
     }
@@ -223,7 +225,15 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                     check(withContext(Dispatchers.Main.immediate) { foregroundAllowed() })
                     checkNotNull(context.contentResolver.openOutputStream(destination, "wt")).use { stream ->
                         check(withContext(Dispatchers.Main.immediate) { foregroundAllowed() })
-                        stream.write(bytes)
+                        // Revalidate between bounded writes; already-written bytes cannot be recalled.
+                        var offset = 0
+                        while (offset < bytes.size) {
+                            check(withContext(Dispatchers.Main.immediate) { foregroundAllowed() })
+                            val count = minOf(16_384, bytes.size - offset)
+                            stream.write(bytes, offset, count)
+                            offset += count
+                        }
+                        check(withContext(Dispatchers.Main.immediate) { foregroundAllowed() })
                         stream.flush()
                     }
                 }
@@ -269,8 +279,16 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
                             BuildConfig.NOVAOS_TEST_EDITION, recorded)
                     }, enabled = canAct) { Text("Preview evidence Markdown") }
                     OutlinedButton(onClick = {
-                        if (canAct && foregroundAllowed()) choosePdf.launch("NovaOS-Build-${BuildConfig.VERSION_CODE}-owner-observations.pdf")
-                    }, enabled = canAct && pdfDestination == null) { Text("Save evidence PDF") }
+                        if (canAct && foregroundAllowed() && !choosingPdf) {
+                            choosingPdf = true
+                            try {
+                                choosePdf.launch("NovaOS-Build-${BuildConfig.VERSION_CODE}-owner-observations.pdf")
+                            } catch (_: Exception) {
+                                choosingPdf = false
+                                message = "Document picker unavailable."
+                            }
+                        }
+                    }, enabled = canAct && pdfDestination == null && !choosingPdf) { Text("Save evidence PDF") }
                 }
             }
         }
@@ -331,7 +349,7 @@ internal fun NovaOwnerTestCentre(foregroundAllowed: () -> Boolean) {
             title = { Text("Review PDF export") },
             text = {
                 Column {
-                    Text("The chosen document provider may store or sync this report outside NovaOS. Only fixed check titles, owner-recorded outcomes and optional contexts are included. This is not certification. Cancel leaves the chosen document unwritten.")
+                    Text("The chosen document provider may store or sync this report outside NovaOS. Only fixed check titles, owner-recorded outcomes and optional contexts are included. This is not certification. Cancel leaves the chosen document unwritten; your provider may have already created an empty file.")
                     Spacer(Modifier.height(8.dp))
                     Text(ownerEvidenceMarkdown(BuildConfig.VERSION_CODE, BuildConfig.NOVAOS_SOURCE_BUILD,
                         BuildConfig.NOVAOS_TEST_EDITION, recorded),
