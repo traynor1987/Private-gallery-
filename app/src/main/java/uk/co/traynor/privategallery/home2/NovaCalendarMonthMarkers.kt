@@ -23,10 +23,13 @@ internal data class NovaCalendarVisibleAgenda(
         }.toMap()
 }
 
-internal data class NovaCalendarDayMarker(val eventCount: Int, val taskCount: Int) {
+internal data class NovaCalendarDayMarker(val eventCount: Int, val taskCount: Int,
+    val androidEventCount: Int = 0, val androidIncomplete: Boolean = false) {
     fun accessibilityLabel(): String = buildList {
         if (eventCount > 0) add("$eventCount Nova " + if (eventCount == 1) "event" else "events")
         if (taskCount > 0) add("$taskCount " + if (taskCount == 1) "task due" else "tasks due")
+        if (androidEventCount > 0) add("$androidEventCount " + if (androidIncomplete) "known Android events (incomplete)"
+            else if (androidEventCount == 1) "Android event" else "Android events")
     }.joinToString(", ")
 }
 
@@ -43,4 +46,18 @@ internal fun novaCalendarVisibleAgenda(
             .mapNotNull { task -> task.due?.let { day -> day to task } }
             .groupBy({ it.first }, { it.second }),
     )
+}
+
+/** Merge in-memory provider markers only; search stays on-device, never sent to Android Calendar. */
+internal fun mergeAndroidCalendarMarkers(privateMarkers: Map<LocalDate, NovaCalendarDayMarker>,
+    report: DeviceCalendarRange?, query: String): Map<LocalDate, NovaCalendarDayMarker> {
+    if (report == null) return privateMarkers
+    val combined = privateMarkers.toMutableMap()
+    for (date in report.days.keys) {
+        val day = report.day(date, query)
+        if (day.events.isEmpty()) continue
+        combined[date] = (combined[date] ?: NovaCalendarDayMarker(0, 0)).copy(
+            androidEventCount = day.events.size, androidIncomplete = report.incomplete || day.truncated)
+    }
+    return combined
 }
