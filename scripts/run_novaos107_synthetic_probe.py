@@ -106,8 +106,12 @@ def main(apk, tests, output):
         signers.append(certificate(run_tool(tools/"apksigner","verify","--verbose","--print-certs",p)))
         path=output.parent/("manifest-"+str(label)+".xml")
         path.write_text(run_tool(sdk/"cmdline-tools/latest/bin/apkanalyzer","manifest","print",p))
+        root=ET.parse(path).getroot()
+        print("Actual manifest package:",root.get("package"),"permissions:",sorted(str(x.get(A+"name")) for x in root if x.tag.startswith("uses-permission")),flush=True)
+        print("Actual exported components:",[(x.tag,x.get(A+"name"),x.get(A+"permission")) for x in root.find("application") if x.get(A+"exported")=="true"],flush=True)
         verify_manifest(path, bool(label)); path.unlink()
-    require(signers[0]==signers[1],"Mismatched disposable debug signers")
+    expected=os.environ.get("NOVA_SYNTHETIC_EXPECTED_SIGNER","")
+    require(re.fullmatch("[0-9a-f]{64}",expected) and signers==[expected,expected],"Mismatched disposable debug signers")
     results=[]
     try:
         for case in CASES:
@@ -115,9 +119,17 @@ def main(apk, tests, output):
             adb("logcat","-b","crash","-c"); no_crashes()
             require("Success" in adb("install",str(apk)).stdout and installed(PACKAGE),"App install failed")
             require("Success" in adb("install","-t",str(tests)).stdout and installed(PACKAGE+".test"),"Test install failed")
+            print("RUN "+case,flush=True)
             result=adb("shell","am","instrument","-w","-r","-e","class",case,PACKAGE+".test/androidx.test.runner.AndroidJUnitRunner",check=False,timeout=600)
-            require(result.returncode==0,"Instrumentation failed: "+case)
-            verify_result(result.stdout+result.stderr,case); no_crashes()
+            combined=result.stdout+result.stderr
+            try:
+                require(result.returncode==0,"Instrumentation failed: "+case)
+                verify_result(combined,case)
+            except (ValueError,AssertionError):
+                print("Instrumentation status codes:",re.findall(r"(?m)^INSTRUMENTATION_(?:STATUS_)?CODE: -?\\d+\\s*$",combined),flush=True)
+                print("Instrumentation exception classes:",sorted(set(re.findall(r"(?m)^(?:INSTRUMENTATION_STATUS: stack=|Caused by: )([\\w.$]+(?:Exception|Error))\\b",combined))),flush=True)
+                raise
+            no_crashes()
             for pkg in (PACKAGE+".test",PACKAGE): clean(pkg)
             no_crashes()
             require([digest(apk),digest(tests)]==hashes,"APK changed during journey")

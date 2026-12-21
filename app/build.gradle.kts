@@ -259,7 +259,8 @@ android {
       buildConfigField("boolean", "NOVAOS_TEST_EDITION", "true")
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", "false")
       isDebuggable = true
-      signingConfig = signingConfigs.getByName("debug")
+      // This diagnostic is signed only by the isolated post-build ephemeral test signer.
+      signingConfig = null
       matchingFallbacks += listOf("debug")
     }
     create("rehearsalEdition") {
