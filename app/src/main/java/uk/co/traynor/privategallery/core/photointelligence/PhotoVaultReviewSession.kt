@@ -12,11 +12,11 @@ internal class PhotoVaultReviewSession private constructor(
     private val hiddenCurrent:()->Boolean,
     private val primaryCurrent:()->Boolean,
     private val consent:()->Boolean,
-    private val inference:PhotoInferenceSession,
+    inference:PhotoInferenceSession,
     query:String,
 ):AutoCloseable {
     enum class ScanResult { RECORDED,SKIPPED,FULL }
-    private var activeQuery:String?=query
+    private val scanLifetime=PhotoScanLifetime(inference,query)
     private var closed=false
     private var primarySeen=false
     private val review=PhotoReviewPolicy({active()},{primaryCurrent()})
@@ -26,14 +26,14 @@ internal class PhotoVaultReviewSession private constructor(
         if(!active()){close();error("Vault review authority ended")}
     }
     @Synchronized fun scan(source:PhotoVaultScanSource,row:PhotoVaultScanSource.Row):ScanResult{
-        requireActive()
+        requireActive();scanLifetime.requireScanning()
         check(source.isAuthorized()&&row.item.source()==source.kind)
         val pixels=try{source.pixels(row)}
         catch(_:IOException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
         catch(_:IllegalArgumentException){requireActive();check(source.isAuthorized());return ScanResult.SKIPPED}
         pixels.use{
             requireActive()
-            val result=inference.evaluate(source.kind,it.semantic,it.sensitive,checkNotNull(activeQuery))
+            val result=scanLifetime.evaluate(source.kind,it.semantic,it.sensitive)
             requireActive()
             if(!source.isCurrent(row))return ScanResult.SKIPPED
             if(!review.record(row.item,result.sensitiveScore(),result.semanticScore()))return ScanResult.FULL
@@ -41,9 +41,10 @@ internal class PhotoVaultReviewSession private constructor(
         }
         return ScanResult.RECORDED
     }
+    @Synchronized fun finishScan(){requireActive();scanLifetime.finish();requireActive()}
     @Synchronized fun results():List<PhotoReviewPolicy.Match>{requireActive();return review.results()}
     @Synchronized fun protectedPreview(source:PhotoVaultScanSource,row:PhotoVaultScanSource.Row):Bitmap{
-        requireActive()
+        requireActive();scanLifetime.requireReview()
         check(review.results().any{it.item()==row.item})
         val bitmap=source.protectedPreview(row)
         try{requireActive();check(source.isAuthorized());return bitmap}
@@ -51,7 +52,7 @@ internal class PhotoVaultReviewSession private constructor(
     }
     @Synchronized override fun close(){
         if(closed)return
-        closed=true;activeQuery=null;review.close();inference.close()
+        closed=true;review.close();scanLifetime.close()
     }
     companion object {
         fun open(context:Context,hiddenCurrent:()->Boolean,primaryCurrent:()->Boolean,

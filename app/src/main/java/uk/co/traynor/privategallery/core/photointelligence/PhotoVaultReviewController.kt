@@ -45,27 +45,34 @@ internal class PhotoVaultReviewController(
             requireActive()
             val owned=PhotoVaultReviewSession.open(context.applicationContext,{gate.active()},primaryCurrent,consent,checkNotNull(activeQuery))
             session=owned;activeQuery=null
-            val snapshot=source.snapshot()
-            rows=snapshot.rows.associateBy{it.item}
-            var scanned=0;var skipped=snapshot.unsupported;var stopped=false
-            fun publish(ended:Boolean){
-                requireActive()
-                val result=PhotoIntelligenceReviewState(owned.results(),emptySet(),scanned,skipped,ended,
-                    ended&&!stopped&&!snapshot.truncated,true,stopped)
-                if(!gate.publish{mutableState.value=State.Review(result)})error("Vault photo review ended")
-            }
-            publish(false)
-            for(row in snapshot.rows){
-                currentCoroutineContext().ensureActive();requireActive()
-                if(gate.stopRequested()){stopped=true;break}
-                when(owned.scan(source,row)){
-                    PhotoVaultReviewSession.ScanResult.RECORDED->scanned++
-                    PhotoVaultReviewSession.ScanResult.SKIPPED->skipped++
-                    PhotoVaultReviewSession.ScanResult.FULL->{stopped=true;break}
+            // Scope the raw candidate snapshot to scan work, not the idle review.
+            // Only successfully scored rows may survive the terminal handoff.
+            suspend fun scanToReview() {
+                val snapshot=source.snapshot()
+                val reviewedRows=LinkedHashMap<PhotoReviewPolicy.Item,PhotoVaultScanSource.Row>()
+                var scanned=0;var skipped=snapshot.unsupported;var stopped=false
+                fun publish(ended:Boolean){
+                    requireActive()
+                    val result=PhotoIntelligenceReviewState(owned.results(),emptySet(),scanned,skipped,ended,
+                        ended&&!stopped&&!snapshot.truncated,true,stopped)
+                    if(!gate.publish{mutableState.value=State.Review(result)})error("Vault photo review ended")
                 }
-                if((scanned+skipped)%8==0)publish(false)
+                publish(false)
+                for(row in snapshot.rows){
+                    currentCoroutineContext().ensureActive();requireActive()
+                    if(gate.stopRequested()){stopped=true;break}
+                    when(owned.scan(source,row)){
+                        PhotoVaultReviewSession.ScanResult.RECORDED->{scanned++;reviewedRows[row.item]=row}
+                        PhotoVaultReviewSession.ScanResult.SKIPPED->skipped++
+                        PhotoVaultReviewSession.ScanResult.FULL->{stopped=true;break}
+                    }
+                    if((scanned+skipped)%8==0)publish(false)
+                }
+                owned.finishScan()
+                rows=reviewedRows.toMap()
+                gate.scanEnded();publish(true)
             }
-            gate.scanEnded();publish(true)
+            scanToReview()
             // Keep retired review state from surviving an authority change that
             // arrives without a Compose/lifecycle callback. No repository/model
             // calls here: only check the already bound live authority.
