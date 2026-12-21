@@ -60,7 +60,18 @@ class BackupUi62Test {
    }
   }finally{prefs.edit().putBoolean("charging",charging).putBoolean("wifi",wifi).commit()}
  }
- @Test fun authenticatedHiddenHasNoScheduleControls()=fixture(true){_,_,_->compose.onNodeWithTag("backup-charging").assertDoesNotExist();compose.onAllNodesWithText("Scheduled due checks").assertCountEquals(0)}
+ @Test fun preferredClockUsesExistingPickerWithoutArmingBackup()=fixture{f,_,_->
+  compose.onNodeWithTag("backup-preferred-clock").performScrollTo().assertIsOff().performClick()
+  compose.onNodeWithTag("workspace-time-open").performScrollTo().performClick()
+  compose.onNodeWithTag("workspace-time-hours").performClick()
+  compose.onNodeWithTag("workspace-time-hour-13").performScrollTo().performClick()
+  compose.onNodeWithTag("workspace-time-minutes").performClick()
+  compose.onNodeWithTag("workspace-time-minute-30").performScrollTo().performClick()
+  compose.onNodeWithTag("workspace-time-confirm").performClick()
+  compose.onNodeWithText("13:30").performScrollTo().assertIsDisplayed()
+  assertTrue(f.coordinator.space.getSharedPreferences(AutomaticBackupSettings.NAME,0).all.isEmpty())
+ }
+ @Test fun authenticatedHiddenHasNoScheduleControls()=fixture(true){_,_,_->compose.onNodeWithTag("backup-charging").assertDoesNotExist();compose.onNodeWithTag("backup-preferred-clock").assertDoesNotExist();compose.onAllNodesWithText("Scheduled due checks").assertCountEquals(0)}
  @Test fun primaryRetirementDuringPickerRejectsLateAndDuplicateResult()=fixture{_,picker,live->
   compose.onNodeWithText("Create backup").performScrollTo().performClick();compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
   compose.runOnIdle{live.set(false);picker.deliver(Uri.parse("content://invalid/stale"));picker.deliver(Uri.parse("content://invalid/duplicate"))}

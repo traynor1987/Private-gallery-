@@ -40,7 +40,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var selected by remember(owner){mutableStateOf<Uri?>(null)}
  var automaticTree by remember(owner){mutableStateOf<Uri?>(null)}
  var automaticArmed by remember(owner){mutableStateOf(false)}
+ var automaticUnavailable by remember(owner){mutableStateOf(false)}
  var automaticDays by remember(owner){mutableIntStateOf(1)}
+ var preferredClock by remember(owner){mutableStateOf(false)}
+ var preferredTime by remember(owner){mutableStateOf("09:00")}
  var restoring by remember(owner){mutableStateOf(false)}
  var recovery by remember(owner){mutableStateOf("")}
  var saved by remember(owner){mutableStateOf(false)}
@@ -126,7 +129,18 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     charging=preferences.getBoolean("charging",true);wifi=preferences.getBoolean("wifi",true)
     automaticDays=preferences.getInt("days",1).takeIf{it==1||it==7}?:1
    }
-   automaticArmed=runCatching{AutomaticBackupSettings.armed(coordinator.space)}.getOrDefault(false)
+   automaticUnavailable=false
+   automaticArmed=runCatching{AutomaticBackupSettings.read(coordinator.space)?.use{config->
+    automaticUnavailable=runCatching{config.preferredMinute!=BackupSchedule.preferredMinute(context)}.getOrDefault(true)
+    if(delivered==null){
+     preferredClock=config.preferredMinute!=null
+     preferredTime=config.preferredMinute?.let{java.time.LocalTime.of(it/60,it%60).toString()}?:"09:00"
+    }
+    true
+   }?:run{
+    if(delivered==null){preferredClock=false;preferredTime="09:00"}
+    false
+   }}.getOrElse{automaticUnavailable=true;false}
    schedule=BackupSchedule.status(context)
   }
   val ticket=delivered;pending=null;delivered=null
@@ -273,9 +287,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
      BackupOverviewDetails(history,storage)
      if(coordinator.owner=="primary"&&!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
       BackupSection("Automatic local backup"){
-       Text(if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+       Text(if(automaticUnavailable)"Unavailable · blocked"else if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text(
-        if(automaticArmed)"$schedule\nA due backup runs when Home is foreground, this Space is unlocked and the chosen conditions are met. Lock, Panic or background cancels active work. No archive is created while locked."
+        if(automaticUnavailable)"The schedule could not be validated. Automatic backup is blocked while validation fails. Reconfigure or turn off before trying again."
+        else if(automaticArmed)"$schedule\nA due backup runs when Home is foreground, this Space is unlocked and the chosen conditions are met. Lock, Panic or background cancels active work. No archive is created while locked."
         else "Choose a folder and save its recovery key to enable scheduled backups. The folder and key are kept encrypted in this Space and excluded from portable backups.",
         style=MaterialTheme.typography.bodyMedium,
        )
@@ -284,6 +299,17 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("Daily" to 1,"Weekly" to 7).forEach{(label,days)->FilterChip(automaticDays==days,{automaticDays=days},label={Text(label)},enabled=!busy)}
        }
+       Row(verticalAlignment=Alignment.CenterVertically){
+        Checkbox(preferredClock,{preferredClock=it},enabled=!busy,modifier=Modifier.testTag("backup-preferred-clock"));Text("Preferred local start time")
+       }
+       val minute=if(preferredClock)AutomaticBackupPolicy.parsePreferredMinute(preferredTime)else null
+       val validTime=!preferredClock||minute!=null
+       if(preferredClock){
+        CoreWorkspaceTimeField(preferredTime,"Time (HH:mm)",!busy,{preferredTime=it},
+         invalid=!validTime,errorText="Choose a valid 24-hour time.")
+        Text("After the backup becomes due, wait until this local clock time, then use the next eligible unlocked foreground session. This is not an exact alarm.",
+         style=MaterialTheme.typography.bodySmall)
+       }else Text("Any time when due and otherwise eligible.",style=MaterialTheme.typography.bodySmall)
        OutlinedButton(enabled=!busy,onClick={plan?.close();plan=null;pending=BackupPickerTicket(false,true);tree.launch(null)}){Text("Choose automatic backup folder")}
        if(automaticTree!=null){
         Text("Save this recovery key outside this device. It protects future automatic backups in the selected folder.")
@@ -291,28 +317,30 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Row(verticalAlignment=Alignment.CenterVertically){
          Checkbox(saved,{saved=it},enabled=!busy,modifier=Modifier.testTag("automatic-key-saved"));Text("I saved the automatic backup recovery key")
         }
-        Button(enabled=!busy&&saved&&recovery.isNotBlank(),onClick={
-         val secret=recovery.toCharArray();recovery="";val destination=automaticTree!!;val days=automaticDays;val charge=charging;val network=wifi
+        Button(enabled=!busy&&saved&&recovery.isNotBlank()&&validTime,onClick={
+         val secret=recovery.toCharArray();recovery="";val destination=automaticTree!!;val days=automaticDays;val charge=charging;val network=wifi;val clock=minute
          operation(secret){captured->
-          AutomaticBackupSettings.arm(context,captured.space,destination,secret,days,charge,network)
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticTree=null;saved=false;automaticArmed=true;schedule=BackupSchedule.status(context)}}
+          AutomaticBackupSettings.arm(context,captured.space,destination,secret,days,charge,network,clock)
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticTree=null;saved=false;automaticArmed=true;automaticUnavailable=false;schedule=BackupSchedule.status(context)}}
           "Automatic backups enabled. Keep the recovery key safe; future files are verified after writing."
          }
         }){Text("Enable automatic backup")}
        }
        if(automaticArmed){
-        OutlinedButton(enabled=!busy,onClick={
-         val days=automaticDays;val charge=charging;val network=wifi
+        OutlinedButton(enabled=!busy&&validTime,onClick={
+         val days=automaticDays;val charge=charging;val network=wifi;val clock=minute
          operation{captured->
-          checkNotNull(AutomaticBackupSettings.read(captured.space)).use{config->AutomaticBackupSettings.arm(context,captured.space,config.tree,config.recovery.copyOf(),days,charge,network)}
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{schedule=BackupSchedule.status(context)}}
+          checkNotNull(AutomaticBackupSettings.read(captured.space)).use{config->AutomaticBackupSettings.arm(context,captured.space,config.tree,config.recovery.copyOf(),days,charge,network,clock)}
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticUnavailable=false;schedule=BackupSchedule.status(context)}}
           "Automatic schedule updated."
          }
         }){Text("Save schedule restrictions")}
+       }
+       if(automaticArmed||automaticUnavailable){
         TextButton(enabled=!busy,onClick={
          operation{captured->
           AutomaticBackupSettings.disable(context,captured.space)
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticArmed=false;schedule=BackupSchedule.status(context)}}
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticArmed=false;automaticUnavailable=false;preferredClock=false;preferredTime="09:00";schedule=BackupSchedule.status(context)}}
           "Automatic backups disabled."
          }
         }){Text("Turn automatic backup off")}
