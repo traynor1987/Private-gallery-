@@ -1,0 +1,101 @@
+# INACTIVE REVIEW TEMPLATE: activate only by removing literal false guard on exact-source sibling.
+name: NovaOS 107 public corresponding-source peer proof (review only)
+on:
+  push:
+    branches: [diagnostic/novaos107-recipient-route-peer-proof-once]
+permissions:
+  contents: read
+concurrency:
+  group: novaos107-recipient-route-peer-proof-once
+  cancel-in-progress: false
+jobs:
+  review:
+    if: >-
+      ${{ false && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-recipient-route-peer-proof-once' &&
+          github.run_attempt == '1' && github.event.before == 'dbebfd6d82672b679ef75b59bb39cece0eedab3f' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GIT_TERMINAL_PROMPT: '0'
+      GIT_ASKPASS: '/bin/false'
+      GIT_CONFIG_NOSYSTEM: '1'
+      GIT_CONFIG_GLOBAL: '/dev/null'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            docs/novaos107/photo-model-attribution-review
+            docs/novaos107/photo-model-release-admission.json
+      - name: Guard exact review source and pending admission
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          source='dbebfd6d82672b679ef75b59bb39cece0eedab3f'
+          test "$(git rev-parse HEAD^)" = "$source"
+          test "$(git rev-parse "$source^{tree}")" = '35123f60e5c48bd73ad272d42499b94297ce0c7a'
+          test "$(git diff --name-only "$source" HEAD)" = '.github/workflows/novaos107-recipient-route-peer-proof.yml'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/recipient-route-peer-proof"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          repo=Path("docs/novaos107")
+          admission=json.loads((repo/"photo-model-release-admission.json").read_text())
+          notices=admission["required_notices"]
+          expected=admission["candidate_notice_digests"]
+          if admission["status"]!="pending" or admission["approval"] is not None or any(v is not None for v in notices.values()):
+              raise SystemExit("Canonical model gates no longer pending")
+          if len(notices)!=30 or set(notices)!=set(expected):
+              raise SystemExit("Wrong exact pending notice inventory")
+          root=repo/"photo-model-attribution-review/v8-staged-notice-candidate/notices"
+          actual={}
+          for name in notices:
+              path=root/name
+              if path.is_symlink() or not path.is_file() or path.stat().st_size>5_000_000:
+                  raise SystemExit("Unsafe notice source")
+              actual[name]=hashlib.sha256(path.read_bytes()).hexdigest()
+          if expected!=actual or set(actual)!=set(p.name for p in root.iterdir()):
+              raise SystemExit("Notice pin or inventory mismatch")
+          out=Path(os.environ["RUNNER_TEMP"])/"recipient-route-peer-proof"
+          (out/"notice-digests.json").write_text(json.dumps(actual,sort_keys=True,indent=2)+"\n")
+          PY
+      - name: Run bounded source comparison fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd docs/novaos107/photo-model-attribution-review/recipient-route-peer-proof
+          python3 -m unittest -v test_verify_recipient_routes.py 2>&1 | tee "$RUNNER_TEMP/recipient-route-peer-proof/tests.txt"
+          python3 -O -m unittest -v test_verify_recipient_routes.py 2>&1 | tee "$RUNNER_TEMP/recipient-route-peer-proof/tests-optimized.txt"
+      - name: Fetch both exact public source routes, compare bytes without extracting, discard sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/source-route-peer.XXXXXXXX")"
+          trap 'rm -rf -- "$dir"' EXIT
+          curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-redirs 3 --retry 2 --max-time 180 --max-filesize 67108864 'https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.tar.gz' -o "$dir/eigen.tar.gz"
+          git init --quiet --bare "$dir/fallback.git"
+          timeout 180 git --git-dir "$dir/fallback.git" -c credential.helper= -c http.extraHeader= -c http.followRedirects=false -c protocol.file.allow=never -c protocol.ext.allow=never fetch --quiet --no-tags --depth=1 'https://github.com/eigenteam/eigen-git-mirror.git' '1d8b82b0740839c0de7f1242a3585e3390ff5f33'
+          python3 docs/novaos107/photo-model-attribution-review/recipient-route-peer-proof/verify_recipient_routes.py --archive "$dir/eigen.tar.gz" --fallback-git-dir "$dir/fallback.git" > "$RUNNER_TEMP/recipient-route-peer-proof/route-receipt.json"
+          printf 'run=%s\nwrapper=%s\nsource=%s\nrelease_admitted=false\nsource_bundle_retained=false\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" 'dbebfd6d82672b679ef75b59bb39cece0eedab3f' > "$RUNNER_TEMP/recipient-route-peer-proof/provenance.txt"
+      - name: Retain only text evidence, never source or binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-recipient-route-peer-proof-metadata
+          path: |
+            ${{ runner.temp }}/recipient-route-peer-proof/notice-digests.json
+            ${{ runner.temp }}/recipient-route-peer-proof/tests.txt
+            ${{ runner.temp }}/recipient-route-peer-proof/tests-optimized.txt
+            ${{ runner.temp }}/recipient-route-peer-proof/route-receipt.json
+            ${{ runner.temp }}/recipient-route-peer-proof/provenance.txt
+          if-no-files-found: error
+          retention-days: 14
