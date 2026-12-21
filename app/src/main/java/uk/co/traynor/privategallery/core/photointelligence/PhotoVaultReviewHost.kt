@@ -105,7 +105,7 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
                         scope.launch{
                             try{
                                 withContext(Dispatchers.IO){
-                                    PhotoIndexEnrollment.clear(factory){maintenance.get()&&hiddenCurrent()&&source.isAuthorized()}
+                                    PhotoIndexEnrollment.clear(PhotoIndexEnrollment.scopedFactory(source.kind,factory)){maintenance.get()&&hiddenCurrent()&&source.isAuthorized()}
                                 }
                                 if(current())resetStatus="Encrypted index cleared. Originals unchanged."
                             }catch(cancelled:CancellationException){throw cancelled}

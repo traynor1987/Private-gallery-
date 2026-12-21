@@ -31,6 +31,24 @@ internal class PhotoIndexEnrollment private constructor(
         override fun close(){try{ticket.close()}finally{access.close()}}
     }
     companion object {
+        /** Caller binds the intended review route before owner lease acquisition.
+         * A mismatched factory result is retired before index keys or disk IO. */
+        internal fun ownerFor(source:PhotoReviewPolicy.Source):EvidenceCatalog.Owner=when(source){
+            PhotoReviewPolicy.Source.PRIMARY->EvidenceCatalog.Owner.PRIMARY
+            PhotoReviewPolicy.Source.HIDDEN->EvidenceCatalog.Owner.HIDDEN
+            PhotoReviewPolicy.Source.DEVICE->throw SecurityException("Device index enrollment unavailable")
+        }
+        internal fun scopedFactory(source:PhotoReviewPolicy.Source,factory:()->EvidenceAccess?):()->EvidenceAccess? {
+            val expected=ownerFor(source)
+            return {
+                val access=factory()
+                if(access!=null&&access.owner!=expected){
+                    access.close()
+                    throw SecurityException("Index owner mismatch")
+                }
+                access
+            }
+        }
         private fun capture(factory:()->EvidenceAccess?,create:Boolean,foreground:()->Boolean):Captured {
             // Qualification denial precedes factory access, key lookup or disk.
             check(PhotoIndexQualification.ready()){"Encrypted index still awaiting qualification"}
