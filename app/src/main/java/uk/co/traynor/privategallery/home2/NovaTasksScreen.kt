@@ -66,6 +66,7 @@ internal fun NovaTasksScreen(
     var query by navigation::query
     var status by remember(space) { mutableStateOf<String?>(null) }
     var loading by remember(space) { mutableStateOf(true) }
+    var reviewAssistantRead by remember(space) { mutableStateOf(false) }
     var reload by remember(space) { mutableIntStateOf(0) }
     var confirmation by remember(space) { mutableStateOf<TaskConfirmation?>(null) }
     LaunchedEffect(space, reload, openTaskId, initialReminderDraft) {
@@ -139,6 +140,7 @@ internal fun NovaTasksScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CoreWorkspaceHeader("Nova Tasks", enabled = !loading, onBack = { if (editor != null) closeEditor() else onBack() })
+        if (reviewAssistantRead) TaskAssistantDenialDialog(space) { reviewAssistantRead = false }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (!loading && snapshot == null) TextButton(onClick = { reload++ }) { Text("Try again") }
@@ -150,6 +152,9 @@ internal fun NovaTasksScreen(
                     status = null
                     editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), ""), "")
                 }) { Text("New task") }
+                TextButton(enabled = !loading && snapshot != null, onClick = {
+                    if (space.current()) reviewAssistantRead = true
+                }) { Text("Assistant access") }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NovaTaskView.entries.forEach { tab ->

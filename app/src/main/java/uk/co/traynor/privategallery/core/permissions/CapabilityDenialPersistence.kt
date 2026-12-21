@@ -5,10 +5,10 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 
 /**
- * Unwired owner-bound storage adapter. Reuses the actual Primary or Hidden vault
+ * Owner-bound storage adapter. Reuses the actual Primary or Hidden vault
  * authority and short authenticated commit fence; never reads vault records or
- * connection credentials. No caller exists until a verified, stable profile /
- * account / provider resolver and explicit Deny review supply the exact identity.
+ * connection credentials. Built-in Tasks uses its fixed vault-local scope; any
+ * external scope still requires a verified profile/account/provider resolver.
  */
 internal class CapabilityDenialPersistence(private val owner: EvidenceAccess) {
     private val space = when (owner.owner) {
