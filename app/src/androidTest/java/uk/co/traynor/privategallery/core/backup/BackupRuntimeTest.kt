@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.backup
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.*
 import java.util.UUID
@@ -36,6 +37,20 @@ class BackupRuntimeTest {
   override fun read()=FileInputStream(file)
   override fun write()=FileOutputStream(file)
  }
+ /** A deterministic, genuinely valid and poorly compressible PNG, not arbitrary bytes masquerading as text. */
+ private fun measuredBinaryOriginal(minimumBytes:Int):ByteArray {
+  val side=512
+  val random=kotlin.random.Random(107)
+  val pixels=IntArray(side*side){0xff000000.toInt() or random.nextInt(1 shl 24)}
+  val bitmap=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
+  return try{
+   bitmap.setPixels(pixels,0,side,0,0,side,side)
+   ByteArrayOutputStream().use{out->
+    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
+    out.toByteArray().also{assertTrue("Fixture must cover measured multi-chunk IO",it.size>=minimumBytes)}
+   }
+  }finally{pixels.fill(0);bitmap.recycle()}
+ }
  private class Fixture(val context:Context,val isHidden:Boolean,val key:ByteArray):AutoCloseable {
   val live=AtomicBoolean(true)
   val session=HiddenSession{100L}.also{check(it.complete(it.beginAuthentication(),key.copyOf()))}
@@ -43,7 +58,7 @@ class BackupRuntimeTest {
   val backup=BackupCoordinator(context,access)
   val primary=AndroidVaultRepository(context,key)
   val hidden=HiddenRepository(context,session)
-  fun insert(bytes:ByteArray,name:String="same-name.txt"):VaultItem=if(isHidden)hidden.importMedia(name,"text/plain",ByteArrayInputStream(bytes),true)else (primary.importVerified(VaultImportSource(name,"text/plain",{ByteArrayInputStream(bytes)},createDistinctCopy=true))as ImportResult.Imported).item
+  fun insert(bytes:ByteArray,name:String="same-name.txt",mime:String="text/plain"):VaultItem=if(isHidden)hidden.importMedia(name,mime,ByteArrayInputStream(bytes),true)else (primary.importVerified(VaultImportSource(name,mime,{ByteArrayInputStream(bytes)},createDistinctCopy=true))as ImportResult.Imported).item
   fun items()=if(isHidden)hidden.items()else primary.items()
   fun read(id:String)=if(isHidden)hidden.withTransferSource(id,{false}){_,stream->stream.readBytes()}else primary.withHiddenCopySource(id,{false}){_,stream->stream.readBytes()}
   fun addCollection(id:String){if(isHidden){val c=hidden.createCollection("Backed up collection");hidden.addItemsToCollection(c.id,listOf(id))}else{val c=primary.createCollection("Backed up collection");primary.addItemsToCollection(c.id,listOf(id))}}
@@ -280,8 +295,8 @@ class BackupRuntimeTest {
    val root=File(base.cacheDir,"backup-measured-full-${UUID.randomUUID()}").apply{mkdirs()}
    val key="synthetic full restore recovery phrase".toCharArray()
    try{Fixture(scoped(File(root,"source")),hidden,ByteArray(32){17}).use{source->Fixture(scoped(File(root,"replacement")),hidden,ByteArray(32){27}).use{destination->
-    val payload=ByteArray(600_000){(it%251).toByte()}
-    val first=source.insert(payload);source.addCollection(first.id)
+    val payload=measuredBinaryOriginal(600_000)
+    val first=source.insert(payload,"measured-original.png","image/png");source.addCollection(first.id)
     val existing=destination.insert("original".encodeToByteArray(),"existing.txt")
     val owner=source.backup.owner
     val journal=org.json.JSONArray().put(org.json.JSONObject().put("id",UUID.randomUUID().toString()).put("time",1000).put("text","measured synthetic journal").put("mood","").put("journal",true)).toString()
@@ -325,7 +340,9 @@ class BackupRuntimeTest {
   val root=File(base.cacheDir,"backup-measured-cancel-${UUID.randomUUID()}").apply{mkdirs()}
   val recovery="synthetic cancellation recovery phrase".toCharArray()
   try{Fixture(scoped(root),false,ByteArray(32){39}).use{source->
-   val original=source.insert(ByteArray(700_000){(it%251).toByte()})
+   val payload=measuredBinaryOriginal(700_000)
+   val original=source.insert(payload,"measured-original.png","image/png")
+   assertArrayEquals(payload,source.read(original.id))
    val file=File(root,"archive");val updates=mutableListOf<BackupProgress>()
    assertThrows(Exception::class.java){
     source.backup.exportWithProgress(LocalFile(file),recovery,onProgress={progress->
