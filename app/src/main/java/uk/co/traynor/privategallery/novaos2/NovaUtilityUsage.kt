@@ -114,8 +114,9 @@ internal suspend fun queryNovaUsage(
     apps: Set<String>,
     zone: ZoneId,
     protectedIntervals: List<NovaUsageExclusion>,
+    stillAllowed: () -> Boolean = { true },
 ): NovaUsageReport? {
-    if (!SanctuaryGuardian.hasUsageAccess(context)) return null
+    if (!stillAllowed() || !SanctuaryGuardian.hasUsageAccess(context)) return null
     val query = UsageEventsQuery.Builder(maxOf(0, start - 86_400_000L), end).setEventTypes(
         UsageEvents.Event.ACTIVITY_RESUMED, UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED,
         UsageEvents.Event.SCREEN_INTERACTIVE, UsageEvents.Event.SCREEN_NON_INTERACTIVE,
@@ -125,11 +126,18 @@ internal suspend fun queryNovaUsage(
     val events = context.getSystemService(UsageStatsManager::class.java)?.queryEvents(query) ?: return null
     val coroutine = currentCoroutineContext()
     var seen = 0
+    var revoked = false
     val observed = sequence {
         val event = UsageEvents.Event()
         while (events.hasNextEvent() && events.getNextEvent(event)) {
             if (++seen > 100_000) break
-            if (seen % 128 == 0) coroutine.ensureActive()
+            if (seen % 128 == 0) {
+                coroutine.ensureActive()
+                if (!stillAllowed() || !SanctuaryGuardian.hasUsageAccess(context)) {
+                    revoked = true
+                    break
+                }
+            }
             val kind = when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> NovaUsageEventKind.RESUMED
                 UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> NovaUsageEventKind.PAUSED
@@ -144,7 +152,7 @@ internal suspend fun queryNovaUsage(
         }
     }
     val report = aggregateNovaUsage(observed, start, end, apps, zone, protectedIntervals)
-    return report.takeIf { seen <= 100_000 && SanctuaryGuardian.hasUsageAccess(context) }
+    return report.takeIf { !revoked && seen <= 100_000 && stillAllowed() && SanctuaryGuardian.hasUsageAccess(context) }
 }
 
 internal fun utilityDuration(milliseconds: Long): String {
