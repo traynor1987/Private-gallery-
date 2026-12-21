@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-21T20:24:49.629Z" hostname="runnervmdxvd2" time="0.08">
+  <properties/>
+  <testcase name="explicitPendingRetryReceiptAndTerminalMetadataSurviveReopen" classname="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" time="0.066"/>
+  <testcase name="legacyUnboundOutboxCannotAcquireNewRouteIdentity" classname="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" time="0.003"/>
+  <testcase name="crashWindowsQuarantineInsteadOfRevivingAnOlderApproval" classname="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" time="0.002"/>
+  <testcase name="exactRouteBindingSurvivesReopenAcknowledgementAndRevocation" classname="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" time="0.004"/>
+  <testcase name="currentIndependentMarkerRetiresReplayedAndMissingAppFilesAcrossFreshObjects" classname="uk.co.traynor.privategallery.core.brain.PrimaryMemoryDurableOutboxTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

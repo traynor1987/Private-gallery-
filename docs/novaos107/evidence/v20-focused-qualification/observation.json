@@ -1,0 +1,31 @@
+{
+  "scope": "RETAINED_FOCUSED_PASS_EVIDENCE_NOT_CERTIFICATION",
+  "product_source": "aa51b3ae8709ebbb1d8a100d296e1c18a390d39a",
+  "product_tree": "9ef0e27af040aaec84fa1bfaa14caed56abd32de",
+  "preview": {
+    "run_id": 50889633261,
+    "job_id": 157082211350,
+    "wrapper": "947602853a88805d97f5803da70e22e5e0b3789f",
+    "artifact_id": 17479185054,
+    "archive_size": 20235,
+    "archive_sha256": "c065d6d7b35205243b35fcb4c39c36c873f495209f287971c40d9210b67884ec",
+    "conclusion": "failure",
+    "passed_android": 21,
+    "passed_jvm": 13,
+    "failures": [
+      "Release-equivalent manifest preflight exit 1 (continue-on-error)",
+      "Restricted scoped lint NotificationPermission"
+    ]
+  },
+  "index": {
+    "run_id": 50889639018,
+    "job_id": 157082230634,
+    "wrapper": "7d4719c0f52521d2f263876b8cf143f7dba34c51",
+    "artifact_id": 17476208836,
+    "archive_size": 5858,
+    "archive_sha256": "b608eee3f3be18a40f88db530263d1f2daec763cdf3ed03ea1ed89a4c10e2221",
+    "conclusion": "success",
+    "scope": "Disposable debug derivative; not enabled product or Device enrollment."
+  },
+  "verification": "Downloaded exact artifact ZIPs; checked SHA-256 against API and job log; exact Android count/no skips and JVM XML member hashes, 13 distinct exact methods with no skipped/error/fail checked. Retained sanitized original inventory and XML bytes. Applicable reuse must be source/delta-reviewed; no full preview PASS or certification is inferred."
+}

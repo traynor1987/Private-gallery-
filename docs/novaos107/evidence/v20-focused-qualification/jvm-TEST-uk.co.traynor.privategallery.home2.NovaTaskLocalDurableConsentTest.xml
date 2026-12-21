@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-21T20:24:49.724Z" hostname="runnervmdxvd2" time="0.021">
+  <properties/>
+  <testcase name="missingCorruptAndInterruptedStatesNeverReset" classname="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" time="0.005"/>
+  <testcase name="onlyRestrictiveEnrollmentThenExactExplicitAskAndRevoke" classname="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" time="0.003"/>
+  <testcase name="oneExactDispatchExpiresRevokesAndCannotSurviveRestart" classname="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" time="0.0"/>
+  <testcase name="alwaysGrantRequiresFreshExplicitChoiceAndRevocationWitness" classname="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" time="0.005"/>
+  <testcase name="hourGrantExactScopeClockExpiryAndReplayFailClosed" classname="uk.co.traynor.privategallery.home2.NovaTaskLocalDurableConsentTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
