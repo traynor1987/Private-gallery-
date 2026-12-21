@@ -161,9 +161,9 @@ def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
                                          engineering_receipt, runtime_pin, return_members=False):
     """Bind independently pinned focused preview content to its actual origin.
 
-    The two remaining mandatory preview digests (JVM inventory, unsigned
-    release-equivalent preview) are intentionally NOT authenticated by this
-    partial artifact. This result cannot satisfy scope or collector admission.
+    Focused JVM and Android digests both bind exact authenticated report members.
+    Unsigned release and domain semantics are separate reviewed pre-certification
+    evidence. The complete JVM inventory is produced in standard certification prepare.
     """
     import novaos107_qualified_preview_metadata as content
     pin = parse_preview_pin(raw, scope)
@@ -190,7 +190,8 @@ def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
     # The independently reviewed model package digest means the raw actual
     # debug-package.json receipt; rehearsal is verified in verify_partial.
     for field,name in (("model_package_receipt_sha256","debug-package.json"),
-                       ("android_inventory_sha256","android-inventory.json")):
+                       ("android_inventory_sha256","android-inventory.json"),
+                       ("jvm_inventory_sha256","jvm-inventory.json")):
         require(sha256(members[name]).hexdigest()==pin[field],
                 "Exact preview member digest differs: "+name)
     require(result["scope"]=="PARTIAL_QUALIFICATION_CONTENT_ONLY"
@@ -199,9 +200,9 @@ def authenticate_partial_preview_content(api, collector, owner, raw, scope, *,
     return (result, members) if return_members else result
 
 def authenticate_complete_preview(*args,**kwargs):
-    """Refuse until all genuine reviewed release/JVM evidence is available."""
+    """Refuse until genuine reviewed release and remaining boundary evidence is available."""
     authenticate_partial_preview_content(*args,**kwargs)
-    raise ValueError("Full protected prerequisite still requires authentic release-equivalent, JVM inventory and boundary semantic validation")
+    raise ValueError("Full protected prerequisite still requires authentic release-equivalent and boundary semantic validation")
 
 if __name__ == "__main__":
     raise SystemExit("INACTIVE: authentic final receipts and semantic validation required")

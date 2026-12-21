@@ -11,6 +11,7 @@ import json
 import re
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
+import novaos107_focused_jvm as focused_jvm
 
 HEX40=re.compile(r"[0-9a-f]{40}")
 HEX64=re.compile(r"[0-9a-f]{64}")
@@ -48,7 +49,7 @@ rehearsal-package.json rehearsal-unsigned.txt rehearsal-effective-manifest.xml
 rehearsal-manifest-check.txt rehearsal-lint-check.txt lint-scope.txt cleanup.txt
 device/sdk.txt device/android-release.txt device/build-fingerprint.txt producer-reuse.json
 manifest-input-receipt.json candidate-merge-receipt.json candidate-merged-manifest.xml
-""".split())
+""".split()) | focused_jvm.MEMBERS
 BLOCKED_PERMISSIONS=frozenset("INTERNET RECEIVE_BOOT_COMPLETED SET_WALLPAPER SYSTEM_ALERT_WINDOW PACKAGE_USAGE_STATS ACCESS_NOTIFICATION_POLICY POST_NOTIFICATIONS REQUEST_INSTALL_PACKAGES SEND_SMS RECEIVE_SMS READ_SMS RECEIVE_MMS RECEIVE_WAP_PUSH READ_CELL_BROADCASTS READ_PHONE_STATE".split())
 BLOCKED_COMPONENTS=frozenset("HiddenTorIsolationService SanctuaryGuardianService NativeSmsQuickReplyService GuardianNotificationListener GuardianPhoneScreeningService GuardianCloudJob SanctuaryAccessibilityService CompanionOutsideService NativeSmsEntryActivity NativeSmsDeliveryReceiver NativeMmsNoticeReceiver NativeMessagingRoleChangeReceiver NativeMmsPduProvider NovaReminderReceiver GuardianReviewLaterReceiver SanctuaryBootReceiver SanctuaryDndCleanupReceiver BackupDueJob LauncherActivity".split())
 DEVICE_FILTERS=frozenset("android.intent.category.HOME android.service.notification.NotificationListenerService android.accessibilityservice.AccessibilityService android.telecom.CallScreeningService android.net.VpnService android.provider.Telephony.SMS_DELIVER android.provider.Telephony.WAP_PUSH_DELIVER android.intent.action.RESPOND_VIA_MESSAGE".split())
@@ -173,6 +174,7 @@ def verify_partial(raw, *, source, tree, wrapper, run, admission, engineering_re
     check_package(parse(m["rehearsal-package.json"]),assets,natives,runtime_pin["aar_sha256"])
     inv=parse(m["android-inventory.json"])
     need(set(inv)=={"count","cases","failures","errors","skipped"} and inv["count"]==len(CASES) and type(inv["cases"]) is list and sorted(inv["cases"])==sorted(CASES) and all(type(inv[x]) is int and inv[x]==0 for x in ("failures","errors","skipped")),"Wrong passing Android identities")
+    jvm=focused_jvm.verify(m)
     actual_manifest(m["rehearsal-effective-manifest.xml"])
     need(b"No V1 signature material or APK signing block" in m["rehearsal-unsigned.txt"],"Unsigned APK evidence missing")
     for name in ("debug-app-signer.txt","debug-test-signer.txt"):
@@ -189,7 +191,7 @@ def verify_partial(raw, *, source, tree, wrapper, run, admission, engineering_re
     need(b"Build 107 Test Edition identity, private providers and device-role isolation verified." in m["rehearsal-manifest-check.txt"],"Existing restricted manifest check missing")
     # Do not infer main/release, VPN/Tor, Guardian, recovery, paid provider,
     # retained inventory or exact complete preview from these bounded tests.
-    return {"scope":"PARTIAL_QUALIFICATION_CONTENT_ONLY","source":source,"tree":tree,"artifact_sha256":sha(raw),"android_cases":sorted(CASES),"exact_model_runtime_and_notice_package_bytes":True,"actual_restricted_manifest":True,"actual_release_preview":False,"full_security_prerequisite_satisfied":False}
+    return {"scope":"PARTIAL_QUALIFICATION_CONTENT_ONLY","source":source,"tree":tree,"artifact_sha256":sha(raw),"android_cases":sorted(CASES),"exact_model_runtime_and_notice_package_bytes":True,"actual_restricted_manifest":True,"actual_release_preview":False,"focused_jvm":jvm,"full_security_prerequisite_satisfied":False}
 
 def require_full_precertification(*args,**kwargs):
     verify_partial(*args,**kwargs)

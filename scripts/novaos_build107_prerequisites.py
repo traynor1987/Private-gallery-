@@ -3,7 +3,8 @@
 No workflow activation or review approval. The normal collector authenticates
 the original preview run/job/artifact and exact source; local scope validates
 static source boundaries against actual product Git blobs. Full qualification
-requires complete independently reviewed release/JVM and domain evidence.
+requires exact focused JVM, independently reviewed release and domain evidence;
+full JVM remains mandatory output of standard certification prepare.
 """
 from hashlib import sha256
 import json
@@ -146,6 +147,10 @@ def authenticate_precertification(api,collector,owner,repo,scope,local):
     result,members=authenticate_partial_preview_content(api,collector,owner,local["preview"],scope,
             reviewed_step_floor=PREVIEW_STEPS,admission_raw=admission,engineering_receipt=engineering,runtime_pin=runtime,return_members=True)
     require(result["scope"]=="PARTIAL_QUALIFICATION_CONTENT_ONLY","Wrong preview scope")
+    from novaos107_focused_jvm import CASES
+    jvm=result["focused_jvm"]
+    require(jvm["scope"]=="EXACT_FOCUSED_JVM_ONLY" and jvm["focused_jvm_cases"]==sorted(CASES) and
+            jvm["full_jvm_claim"] is False,"Wrong exact-source focused JVM evidence")
     from novaos107_standard_receipt import parse_preview_pin
     from novaos107_release_sidecar import authenticate, verify_links
     pin=parse_preview_pin(local["preview"],scope)
@@ -168,6 +173,7 @@ def authenticate_precertification(api,collector,owner,repo,scope,local):
                     (repo/ENGINEERING).read_bytes(),(repo/RUNTIME).read_bytes(),git)
     domains=verify_reviewed(expected,local["evidence"])
     require(domains["full_security_prerequisite_satisfied"] is False,"Bounded domain proof cannot admit")
-    # Prior focused V19 identities do not satisfy full V20 JVM or remaining domain semantics.
-    raise ValueError("Build 107 full prerequisite awaits full exact-source JVM and remaining boundary semantic receipts: "+
+    # Full JVM is standard prepare output, enforced by the existing retained plan/aggregate.
+    # Do not admit until the remaining independently reviewed pre-certification domains are verified.
+    raise ValueError("Build 107 pre-certification awaits remaining boundary semantic receipts: "+
                      ", ".join(domains["pending_domains"]))
