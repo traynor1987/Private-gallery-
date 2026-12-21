@@ -1,0 +1,194 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+
+class CompanionReminderReview107UiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns() {
+        val allowed = mutableStateOf(true)
+        val finish = CompletableDeferred<Unit>()
+        var reads = 0
+        var routeRequests = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { allowed.value },
+                prepare = {
+                    reads++
+                    withContext(NonCancellable) { finish.await() }
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false),
+                    ) { "Please buy bread." }.orElse(null)
+                },
+                openApproved = { routeRequests++; true },
+            )
+        }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.runOnIdle { assertEquals(1, reads); allowed.value = false }
+        compose.onNodeWithTag("companion-review-reminder").assertDoesNotExist()
+        compose.runOnIdle { allowed.value = true; finish.complete(Unit) }
+        compose.onNodeWithTag("companion-review-reminder").assertIsDisplayed()
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, routeRequests) }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.onNodeWithText("buy bread").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, reads); assertEquals(0, routeRequests) }
+    }
+
+    @Test fun automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer() {
+        val consent = mutableStateOf(false)
+        val viewport = mutableStateOf(false)
+        var autoReads = 0
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source was not selected") },
+                openApproved = { error("Manual transfer was not selected") },
+                automaticOffer = consent.value, automaticAllowed = { viewport.value },
+                prepareAutomatic = {
+                    autoReads++
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Can you buy bread?" }.orElse(null)
+                },
+                openAutomatic = { assertEquals("buy bread", it); transfers++; true }, recheckAutomatic = { true },
+            )
+        }
+        compose.runOnIdle { viewport.value = true }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, autoReads); viewport.value = false; consent.value = true }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, autoReads); viewport.value = true }
+        compose.onNodeWithText("Nova Companion found a possible reminder").assertIsDisplayed()
+        compose.onNodeWithText("buy bread").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, autoReads); assertEquals(0, transfers); viewport.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { viewport.value = true }
+        compose.onNodeWithTag("companion-open-approved-reminder").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(2, autoReads); assertEquals(1, transfers); consent.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+    }
+
+    @Test fun automaticOfferRevocationDiscardsInFlightResult() {
+        val consent = mutableStateOf(true)
+        val finish = CompletableDeferred<Unit>()
+        var reads = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source not selected") }, openApproved = { false },
+                automaticOffer = consent.value, automaticAllowed = { true },
+                prepareAutomatic = {
+                    reads++
+                    withContext(NonCancellable) { finish.await() }
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Please buy bread." }.orElse(null)
+                }, openAutomatic = { error("No transfer authorized") }, recheckAutomatic = { true },
+            )
+        }
+        compose.runOnIdle { assertEquals(1, reads); consent.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { finish.complete(Unit) }
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+    }
+
+    @Test fun incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle() {
+        val archiveRead = mutableStateOf(false)
+        var reads = 0
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source not selected") }, openApproved = { false },
+                automaticOffer = true, automaticAllowed = { archiveRead.value },
+                prepareAutomatic = {
+                    reads++
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Can you buy bread?" }.orElse(null)
+                }, openAutomatic = { transfers++; true },
+                recheckAutomatic = { archiveRead.value },
+            )
+        }
+        // The visible body already exists; do not consume the offer attempt on unread metadata.
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, reads); archiveRead.value = true }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers); archiveRead.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers) }
+    }
+
+    @Test fun perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent() {
+        val sourceAllowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source not selected") }, openApproved = { false },
+                automaticOffer = true, automaticAllowed = { true },
+                prepareAutomatic = {
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Please buy bread." }.orElse(null)
+                }, openAutomatic = { transfers++; true },
+                recheckAutomatic = { sourceAllowed.get() },
+            )
+        }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { sourceAllowed.set(false) }
+        // This is not mutable Compose state: only the per-source recheck detects the loss.
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("companion-reminder-excerpt").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, transfers) }
+    }
+
+    @Test fun ownerMustRequestReviewThenExplicitlyOpenApprovedRoute() {
+        val allowed = mutableStateOf(true)
+        var reads = 0
+        var routeRequests = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { allowed.value },
+                prepare = {
+                    reads++
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false),
+                    ) { "Can you collect my parcel tomorrow?" }.orElse(null)
+                },
+                openApproved = { excerpt ->
+                    assertEquals("collect my parcel tomorrow", excerpt)
+                    routeRequests++
+                    true
+                },
+            )
+        }
+        compose.onNodeWithTag("companion-review-reminder").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, reads); assertEquals(0, routeRequests) }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.onNodeWithText("collect my parcel tomorrow").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, routeRequests) }
+        compose.onNodeWithTag("companion-open-approved-reminder").performClick()
+        compose.runOnIdle { assertEquals(1, routeRequests) }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { allowed.value = false }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, routeRequests) }
+    }
+}
