@@ -37,6 +37,21 @@ import uk.co.traynor.privategallery.launcher.GuardianAlertDelivery
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
 
+/**
+ * Guardian captures supported message text, not arbitrary provider pictures or historical bundles.
+ * Never dismiss the sole Android original when that material has not been retained.
+ */
+internal fun guardianTextOnlyNotificationEnvelope(notification: Notification): Boolean = runCatching {
+    val extras = notification.extras
+    GuardianNotificationRetentionPolicy.textOnlyEnvelope(
+        extras.containsKey(Notification.EXTRA_PICTURE),
+        extras.containsKey(Notification.EXTRA_PICTURE_ICON),
+        extras.getString(Notification.EXTRA_TEMPLATE) == Notification.BigPictureStyle::class.java.name,
+        extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES) &&
+            extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES, Bundle::class.java)?.isEmpty() != true,
+    )
+}.getOrDefault(false)
+
 /** Owner-started diagnostics and separately authorised Main WhatsApp capture. */
 internal class GuardianNotificationListener : NotificationListenerService() {
     private val changedRetries = LinkedHashMap<String, Pair<Long, Int>>()
@@ -659,12 +674,15 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     private fun allNotificationMessagesRetained(notification: Notification, captured: GuardianCaptureEvent): Boolean =
         runCatching {
+            if (!guardianTextOnlyNotificationEnvelope(notification)) return@runCatching false
             val bundles = notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
                 ?: return@runCatching false
             val entries = Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles)
             val self = notification.extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
             entries.size == bundles.size &&
-                entries.all { entry -> entry.senderPerson != null && !entry.text.isNullOrBlank() && entry.dataUri == null } &&
+                entries.all { entry -> GuardianNotificationRetentionPolicy.textOnlyEntry(
+                    entry.senderPerson != null, entry.text, entry.dataUri != null, entry.dataMimeType,
+                ) } &&
                 entries.count { !guardianIsOwnMessage(self, it.senderPerson) } == captured.entries.size
         }.getOrDefault(false)
 
