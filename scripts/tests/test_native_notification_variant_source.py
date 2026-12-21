@@ -1,6 +1,8 @@
 """Source-level guard for the restricted native message notification boundary."""
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import unittest
 from xml.etree import ElementTree as ET
 
@@ -48,6 +50,26 @@ class RestrictedNativeNotificationTest(unittest.TestCase):
         positions = [source.index(guard) for guard in guards]
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(source.count("manager.notify("), 1)
+
+    def test_production_vpn_audit_scans_the_moved_source_root(self):
+        audit = ROOT / "scripts/verify_production_vpn_path.sh"
+        with tempfile.TemporaryDirectory() as scratch:
+            fixture = Path(scratch)
+            paths = ("app/src/main", "app/src/nativeMessaging", "gradle", ".github/workflows", "docs")
+            for path in paths:
+                (fixture / path).mkdir(parents=True, exist_ok=True)
+            (fixture / "app/build.gradle.kts").write_text("// fixture")
+            (fixture / "gradle/libs.versions.toml").write_text('wireguard = "com.wireguard.android:tunnel"')
+            (fixture / "NOTICE").touch()
+            (fixture / "docs/WIREGUARD_DEPENDENCIES.md").touch()
+            clean = subprocess.run(["bash", str(audit)], cwd=fixture, capture_output=True, text=True)
+            self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+            # An adversarial synthetic source in the new production root must
+            # still trigger the existing scanner, not evade it by being moved.
+            (fixture / "app/src/nativeMessaging/probe.kt").write_text("// private-gallery-openvpn2")
+            rejected = subprocess.run(["bash", str(audit)], cwd=fixture, capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("FAIL: OpenVPN or AGPL material", rejected.stdout + rejected.stderr)
 
     def test_manifest_still_removes_notification_and_native_role_components(self):
         main = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
