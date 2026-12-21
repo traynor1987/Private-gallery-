@@ -527,13 +527,14 @@ internal fun LauncherFolderPreview(
     decisions: Map<String, Decision> = emptyMap(),
     appearance: LauncherAppearance = LauncherAppearance(),
     density: LauncherFolderPreviewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO,
+    emptyTint: Color = Color.White.copy(alpha = .82f),
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val size = minOf(maxWidth, maxHeight)
         if (apps.isEmpty()) {
             Icon(
                 Icons.Default.Folder, null,
-                Modifier.size(size * .64f), tint = Color.White.copy(alpha = .82f),
+                Modifier.size(size * .64f), tint = emptyTint,
             )
         } else {
             val scale = appearance.iconSize.previewScale

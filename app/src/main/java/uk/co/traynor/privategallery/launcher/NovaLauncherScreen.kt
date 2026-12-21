@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1797,20 +1798,27 @@ internal fun LauncherTile(
             }
             val size = if (fullTileIcon) minOf(maxWidth, maxHeight)
                 else minOf(if (compact) target * .85f else target, (maxWidth - 6.dp).coerceAtLeast(28.dp))
-            val cornerFraction = if (fullTileIcon) .23f else when (appearance.iconShape) {
+            val folderPrefs = if (item is LauncherItem.Folder || item is LauncherItem.SmartFolder)
+                appearance.studio.folder ?: LauncherFolderAppearance() else null
+            val folderVisual = folderPrefs?.let { launcherFolderTileVisual(appearance, it, fullTileIcon) }
+            val cornerFraction = folderVisual?.cornerFraction ?: if (fullTileIcon) .23f else when (appearance.iconShape) {
                 LauncherIconShape.ROUNDED -> .30f
                 LauncherIconShape.CIRCLE -> .50f
                 LauncherIconShape.SQUIRCLE -> .41f
             }
-            val shape = if (!fullTileIcon && appearance.iconShape == LauncherIconShape.CIRCLE) CircleShape
+            val shape = if (cornerFraction == .50f) CircleShape
                 else RoundedCornerShape(size * cornerFraction)
             val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
             val frostedFolder = !blocked && item !is LauncherItem.App &&
                 appearance.christmasPalette != LauncherChristmasPalette.OFF
-            val background = if (frostedFolder) ChristmasFrost else
+            val background = folderVisual?.background ?: if (frostedFolder) ChristmasFrost else
                 launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
             Box(
-                Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)),
+                Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)
+                    .then(folderVisual?.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+                    .then(folderPrefs?.let {
+                        Modifier.testTag("launcher-folder-tile-${it.tileShape.name}-${it.tileFinish.name}")
+                    } ?: Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 when (item) {
@@ -1825,7 +1833,7 @@ internal fun LauncherTile(
                         val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
                             appearance.studio.look == LauncherLook.FLOATING || previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
                         if (members.isEmpty() || !showMembers) {
-                            Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = Color.White)
+                            Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = folderVisual?.foreground ?: Color.White)
                         } else {
                             val previewSize = LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .88f).dp
                             LauncherFolderPreview(members, Modifier.size(previewSize), decisions,
@@ -1835,6 +1843,7 @@ internal fun LauncherTile(
                     is LauncherItem.SmartFolder -> LauncherFolderPreview(
                         smartMembers(item), Modifier.size(LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .8f).dp),
                         decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
+                        emptyTint = (folderVisual?.foreground ?: Color.White).copy(alpha = .82f),
                     )
                     LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
                 }
