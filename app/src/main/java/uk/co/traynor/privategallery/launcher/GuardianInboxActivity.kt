@@ -1472,6 +1472,20 @@ class GuardianInboxActivity : ComponentActivity() {
                                             canReviewCompanionWhatsUp(it, row, source)
                                         } }
                                     },
+                                    automaticReminderAllowed = { companionReminderAuthority() && GuardianCapture.isEnabled(applicationContext) &&
+                                        GuardianNotificationListener.hasAccess(applicationContext) },
+                                    prepareAutomaticReminder = { row, source, stillVisible ->
+                                        thread?.let { currentCompanionSuggestion(row, source, it.stableId, automatic = true) {
+                                            stillVisible() && canReviewCompanionWhatsUp(it, row, source) &&
+                                                GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)
+                                        } }
+                                    },
+                                    openAutomaticReminder = { row, source, excerpt, stillVisible ->
+                                        thread?.let { openCompanionSuggestion(row, source, excerpt, it.stableId, automatic = true) {
+                                            stillVisible() && canReviewCompanionWhatsUp(it, row, source) &&
+                                                GuardianCapture.isEnabled(applicationContext) && GuardianNotificationListener.hasAccess(applicationContext)
+                                        } } == true
+                                    },
                                     openReminderSuggestion = { row, source, excerpt ->
                                         thread?.let { openCompanionSuggestion(row, source, excerpt, it.stableId) {
                                             canReviewCompanionWhatsUp(it, row, source)
@@ -1610,7 +1624,7 @@ class GuardianInboxActivity : ComponentActivity() {
             rows.any { it.id == row.id && it.companionReminderEligible() }
 
     private suspend fun currentCompanionSuggestion(
-        row: GuardianInboxRow, source: String, threadStableId: String?, allowed: () -> Boolean,
+        row: GuardianInboxRow, source: String, threadStableId: String?, automatic: Boolean = false, allowed: () -> Boolean,
     ): CompanionMessageReminderPolicy.Suggestion? {
         if (!allowed()) return null
         val result = withContext(Dispatchers.IO) {
@@ -1618,7 +1632,7 @@ class GuardianInboxActivity : ComponentActivity() {
             runCatching {
                 GuardianCaptureStore(applicationContext).companionReminderSuggestion(
                     row.id, source, threadStableId, GuardianCapture.retention(applicationContext),
-                    guardianInboxClock(applicationContext), allowed = { job?.isActive == true && allowed() },
+                    guardianInboxClock(applicationContext), automatic = automatic, allowed = { job?.isActive == true && allowed() },
                 )
             }.getOrNull()
         }
@@ -1627,10 +1641,10 @@ class GuardianInboxActivity : ComponentActivity() {
 
     private suspend fun openCompanionSuggestion(
         row: GuardianInboxRow, source: String, approvedExcerpt: String, threadStableId: String?,
-        allowed: () -> Boolean,
+        automatic: Boolean = false, allowed: () -> Boolean,
     ): Boolean {
         // Re-read after the explicit owner review. A stale or changed source never authorizes navigation.
-        val current = currentCompanionSuggestion(row, source, threadStableId, allowed) ?: return false
+        val current = currentCompanionSuggestion(row, source, threadStableId, automatic, allowed) ?: return false
         if (current.excerpt() != approvedExcerpt || !allowed()) return false
         // Only the exact explicitly approved action title may enter the one-use private presentation.
         // The existing Primary route carries an opaque action; the message, source ID and lease never leave here.
