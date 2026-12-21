@@ -122,7 +122,7 @@ internal object LauncherLayoutCodec {
             .put("separateDisplays", state.separateDisplays)
             .put("cover", layout(state.cover))
             .put("inner", layout(state.inner))
-            .put("appearance", appearanceJson(appearance, includeIndependentSnowfall = !portable))
+            .put("appearance", appearanceJson(appearance, includeLocalAppearanceOptions = !portable))
             .put("drawer", JSONObject()
                 .put("orientation", drawer.orientation.name)
                 .put("search", drawer.search.name)
@@ -262,8 +262,8 @@ internal object LauncherLayoutCodec {
     }
 
     // Portable layout/archive schema 1 still advertises the Build 106 reader. The
-    // new local-only opt-in must not introduce an unknown field in that payload.
-    internal fun appearanceJson(appearance: LauncherAppearance, includeIndependentSnowfall: Boolean = true): JSONObject = JSONObject()
+    // new local appearance options must not introduce unknown fields in that payload.
+    internal fun appearanceJson(appearance: LauncherAppearance, includeLocalAppearanceOptions: Boolean = true): JSONObject = JSONObject()
         .put("wallpaper", appearance.wallpaper.name)
         .put("theme", appearance.theme.name)
         .put("accent", appearance.accent.name)
@@ -276,7 +276,7 @@ internal object LauncherLayoutCodec {
         .apply {
             if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
             if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
-            if (includeIndependentSnowfall && appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
+            if (includeLocalAppearanceOptions && appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)
@@ -289,7 +289,11 @@ internal object LauncherLayoutCodec {
                     style.schedule?.let { put("schedule", JSONObject().put("light", it.lightHour).put("dark", it.darkHour)) }
                     style.folder?.let { folder -> put("folder", JSONObject()
                         .put("mode", folder.mode.name).put("labels", folder.labels).put("opaque", folder.opaque)
-                        .apply { folder.iconSize?.let { put("iconSize", it.name) } }) }
+                        .apply {
+                            folder.iconSize?.let { put("iconSize", it.name) }
+                            if (includeLocalAppearanceOptions && folder.previewDensity != LauncherFolderPreviewDensity.TWO_BY_TWO)
+                                put("previewDensity", folder.previewDensity.name)
+                        }) }
                 })
         }
 
@@ -309,7 +313,7 @@ internal object LauncherLayoutCodec {
                 else LauncherIconStyle.FULL_ICONS,
             studio = when {
                 !appearance.has("studio") -> LauncherStudioStyle()
-                recoverOptional -> runCatching { readStudioStyle(appearance.getJSONObject("studio")) }
+                recoverOptional -> runCatching { readStudioStyle(appearance.getJSONObject("studio"), recoverOptional = true) }
                     .getOrDefault(LauncherStudioStyle())
                 else -> readStudioStyle(appearance.getJSONObject("studio"))
             },
@@ -331,7 +335,7 @@ internal object LauncherLayoutCodec {
         else enumValueOf<T>(appearance.string(key))
     }
 
-    private fun readStudioStyle(style: JSONObject): LauncherStudioStyle {
+    private fun readStudioStyle(style: JSONObject, recoverOptional: Boolean = false): LauncherStudioStyle {
         val required = setOf("look", "typeface", "widgetFrame", "motion")
         style.requireKeys(required + setOf("innerGrid", "customAccent", "schedule", "folder").filter(style::has))
         return LauncherStudioStyle(
@@ -347,11 +351,12 @@ internal object LauncherLayoutCodec {
             } else null,
             folder = if (style.has("folder")) style.getJSONObject("folder").let {
                 val keys = setOf("mode", "labels", "opaque")
-                it.requireKeys(if (it.has("iconSize")) keys + "iconSize" else keys)
+                it.requireKeys(keys + setOf("iconSize", "previewDensity").filter(it::has))
                 LauncherFolderAppearance(
                     mode = LauncherFolderMode.valueOf(it.string("mode")),
                     iconSize = if (it.has("iconSize")) LauncherIconSize.valueOf(it.string("iconSize")) else null,
                     labels = it.boolean("labels"), opaque = it.boolean("opaque"),
+                    previewDensity = readSeasonalValue(it, "previewDensity", LauncherFolderPreviewDensity.TWO_BY_TWO, recoverOptional),
                 )
             } else null,
         )

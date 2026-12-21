@@ -232,6 +232,13 @@ class CompanionOutsideService : Service() {
         fun available(context:Context):Boolean=runCatching{
             CompanionOutsidePolicy.canRun(state(context,CompanionOutsidePolicy.expiryFor(SystemClock.elapsedRealtime(),60),false))
         }.getOrDefault(false)
+        /** Review alone grants nothing. Commit checks current device/launcher state and exact selected scope. */
+        @Synchronized internal fun startReviewed(context:Context,reviewed:CompanionOutsidePolicy.StartSelection,
+            currentApps:Set<String>,currentMinutes:Int):Boolean{
+            val expiry=CompanionOutsidePolicy.expiryFor(SystemClock.elapsedRealtime(),currentMinutes)
+            if(!CompanionOutsidePolicy.canConfirmStart(state(context,expiry,false),reviewed,currentApps,currentMinutes,true))return false
+            return start(context,currentApps,currentMinutes)
+        }
         @Synchronized fun start(context:Context,apps:Set<String>,minutes:Int=60):Boolean{
             val now=SystemClock.elapsedRealtime()
             val expires=CompanionOutsidePolicy.expiryFor(now,minutes)

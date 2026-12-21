@@ -43,6 +43,11 @@ internal class SpaceContext(base: Context, private val access: EvidenceAccess) :
  internal fun storageScope(): String { checkCurrent(); return root.canonicalPath }
  internal fun publishIfCurrent(action:()->Unit)=access.publishIfCurrent {if(!closed.get())action()}
  internal fun onRetire(action:()->Unit)=access.onRetire(action)
+ /** Fixed vault-local Tasks Deny review; no raw authority or generic scope escapes. */
+ internal fun taskAssistantDenialReview(): uk.co.traynor.privategallery.core.permissions.TaskAssistantDenialReview {
+  checkCurrent()
+  return uk.co.traynor.privategallery.core.permissions.TaskAssistantDenialReview(access, ::current)
+ }
  /** Serialize a durable background write with retirement of its originating authority. */
  internal fun commitAuthorizedWrite(action: () -> Unit) {
   access.leases.acquire().use { lease ->

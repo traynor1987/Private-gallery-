@@ -58,11 +58,16 @@ internal enum class LauncherFolderMode(val label: String) {
     }
 }
 
+internal enum class LauncherFolderPreviewDensity(val columns: Int, val label: String) {
+    TWO_BY_TWO(2, "2 × 2"), THREE_BY_THREE(3, "3 × 3"),
+}
+
 internal data class LauncherFolderAppearance(
     val mode: LauncherFolderMode = LauncherFolderMode.COMPACT,
     val iconSize: LauncherIconSize? = null,
     val labels: Boolean = true,
     val opaque: Boolean = true,
+    val previewDensity: LauncherFolderPreviewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO,
 ) {
     companion object {
         private fun prefs(context: Context) =
@@ -90,6 +95,13 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
     FolderChoice("Folder icon size", appearance.iconSize, listOf(null) + LauncherIconSize.entries, {
         it?.name?.lowercase()?.replaceFirstChar(Char::uppercaseChar) ?: "Match Home"
     }) { update(appearance.copy(iconSize = it)) }
+    FolderChoice("Home preview grid", appearance.previewDensity, LauncherFolderPreviewDensity.entries, LauncherFolderPreviewDensity::label) {
+        update(appearance.copy(previewDensity = it))
+    }
+    if (appearance.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE) {
+        Text("Compact tiles use 2 × 2 when nine icons would be too small. Legacy-compatible layout and backup exports retain 2 × 2; select 3 × 3 again after restoring.",
+            style = MaterialTheme.typography.bodySmall)
+    }
     LauncherToggle("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
     LauncherToggle("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
 }

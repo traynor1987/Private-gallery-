@@ -16,6 +16,22 @@ public final class CompanionOutsidePolicy {
         }
     }
 
+    /** Immutable reviewed scope, with no session authority or expiry token. */
+    public static final class StartSelection {
+        private final Set<String> apps;
+        private final int minutes;
+        private StartSelection(Set<String> apps,int minutes){this.apps=Set.copyOf(apps);this.minutes=minutes;}
+        public Set<String> apps(){return apps;}
+        public int minutes(){return minutes;}
+    }
+    public static StartSelection reviewSelection(Set<String> apps,int minutes) {
+        return validApps(apps)&&SUPPORTED_MINUTES.contains(minutes)?new StartSelection(apps,minutes):null;
+    }
+    public static boolean canConfirmStart(State current,StartSelection reviewed,Set<String> selected,int minutes,
+            boolean explicitlyConfirmed) {
+        return explicitlyConfirmed&&canRun(current)&&!current.paused()&&reviewed!=null&&validApps(selected)&&
+            reviewed.apps().equals(selected)&&reviewed.minutes()==minutes;
+    }
     /** An explicitly selected duration may only shorten the existing one-hour cap. */
     public static long expiryFor(long now,int minutes) {
         if(now<0||!SUPPORTED_MINUTES.contains(minutes)||now>Long.MAX_VALUE-minutes*60_000L)return -1L;
@@ -35,7 +51,7 @@ public final class CompanionOutsidePolicy {
     public static boolean canChangePause(State s,boolean paused){
         return canRun(s)&&s.paused()!=paused;
     }
-    public static boolean validApps(Set<String> apps){return apps!=null&&!apps.isEmpty()&&SUPPORTED.containsAll(apps);}
+    public static boolean validApps(Set<String> apps){return apps!=null&&!apps.isEmpty()&&apps.stream().allMatch(app->app!=null&&SUPPORTED.contains(app));}
     public static boolean canRun(State s){return s!=null&&s.optedIn&&s.permission&&s.notifications&&s.unlocked&&
             s.screenOn&&s.normalMode&&s.defaultHome&&s.now>=0&&s.expires>s.now&&s.expires-s.now<=SESSION_MILLIS;}
     public static boolean canShow(State s,Set<String> apps,String foreground){

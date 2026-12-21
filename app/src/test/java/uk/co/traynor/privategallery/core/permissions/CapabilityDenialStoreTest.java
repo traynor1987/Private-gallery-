@@ -144,6 +144,30 @@ public final class CapabilityDenialStoreTest {
             require(f.store().status(PRIMARY,()->true)==Status.UNAVAILABLE_DENY);
         }
     }
+    @org.junit.Test public void builtInTaskReadIsVaultLocalDenyOnlyAndNeverConfusedWithExternalScopes()throws Exception{
+        try(var f=new Fixture()){
+            var primary=BuiltInTaskReadDenial.identity(Space.PRIMARY);
+            var hidden=BuiltInTaskReadDenial.identity(Space.HIDDEN);
+            require(primary.equals(BuiltInTaskReadDenial.identity(Space.PRIMARY)));
+            require(!primary.equals(hidden));
+            require(primary.scope().capability()==Capability.LOCAL_TASK_READ);
+            var store=f.store();
+            require(store.status(primary,()->true)==Status.UNAVAILABLE_DENY);
+            require(!f.primaryFile().exists());
+            refused(()->store.recordDeny(primary,false,()->true));
+            require(!f.primaryFile().exists());
+            require(store.recordDeny(primary,true,()->true)==Status.RECORDED_DENY);
+            require(f.store().status(primary,()->true)==Status.RECORDED_DENY);
+            require(f.store(Space.HIDDEN,KEY).status(hidden,()->true)==Status.UNAVAILABLE_DENY);
+            var external=new Identity(Space.PRIMARY,primary.profileId(),
+                new Scope(primary.scope().applicationId(),"external-account",primary.scope().providerId(),Capability.LOCAL_TASK_READ));
+            require(store.status(external,()->true)==Status.UNAVAILABLE_DENY);
+            require(store.status(primary,()->false)==Status.UNAVAILABLE_DENY);
+            var session=new Session(Space.PRIMARY,primary.profileId(),"fresh");
+            require(new LocalCapabilityPolicy(session,0).claim(primary.scope(),1,
+                new Proof(session,primary.scope(),true,true,true,true,true))==null);
+        }
+    }
     public static void main(String[] args)throws Exception{
         var t=new CapabilityDenialStoreTest();
         t.durableExplicitDenyPersistsAcrossFreshInstancesWithoutGrant();
@@ -152,6 +176,7 @@ public final class CapabilityDenialStoreTest {
         t.tamperedCatalogueFailsClosedAndCannotBeSilentlyReplaced();
         t.catalogueRollbackStillCannotCreateAccess();
         t.unsupportedScopeAndFullCatalogueRefuseWithoutEviction();
-        System.out.println("6 CapabilityDenialStore tests passed");
+        t.builtInTaskReadIsVaultLocalDenyOnlyAndNeverConfusedWithExternalScopes();
+        System.out.println("7 CapabilityDenialStore tests passed");
     }
 }
