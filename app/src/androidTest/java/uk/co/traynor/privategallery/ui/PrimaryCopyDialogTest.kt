@@ -120,4 +120,65 @@ class PrimaryCopyDialogTest {
             prefs.forEach {base.getSharedPreferences(it,Context.MODE_PRIVATE).edit().clear().commit()}
         }
     }
+    @Test fun hiddenSourcePickerMoveRequiresConfirmationAndFreshAuthorityThenVerifiesDestination() {
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id=UUID.randomUUID().toString()
+        val root=File(base.noBackupFilesDir,"primary-move-ui-$id").apply{mkdirs()}
+        val prefs=mutableSetOf<String>()
+        val context=object:ContextWrapper(base){
+            override fun getFilesDir()=File(root,"primary").apply{mkdirs()}
+            override fun getNoBackupFilesDir()=File(root,"hidden").apply{mkdirs()}
+            override fun getPackageName()="${base.packageName}.moveui.$id"
+            override fun getSharedPreferences(name:String,mode:Int):android.content.SharedPreferences{
+                val n="move-ui-$id-$name";prefs+=n;return base.getSharedPreferences(n,mode)
+            }
+        }
+        val key=PinVaultKeyStore(context).create("123456".toCharArray())
+        val hidden=HiddenSession(android.os.SystemClock::elapsedRealtime)
+        hidden.complete(hidden.beginAuthentication(),ByteArray(32){61})
+        val bytes=Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888).let{b->
+            try{ByteArrayOutputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it);it.toByteArray()}}finally{b.recycle()}
+        }
+        val primary=AndroidVaultRepository(context,key)
+        val original=(primary.importVerified(VaultImportSource("move-photo.png","image/png",{ByteArrayInputStream(bytes)})) as ImportResult.Imported).item
+        val current=mutableStateOf<PrimaryCopyAccess?>(PrimaryCopyAccess(context,hidden))
+        var terminal=""
+        try{
+            compose.setContent{MaterialTheme{current.value?.let{access->PrimaryCopyDialog(access,
+                onClose={if(current.value===access)current.value=null},
+                onComplete={if(current.value===access){terminal=it;current.value=null}})}}}
+            fun authenticate(){
+                compose.onNodeWithText("move-photo.png").assertDoesNotExist()
+                "123456".forEach{compose.onNodeWithText(it.toString()).performScrollTo().performClick()}
+                compose.onNodeWithText("Continue").performScrollTo().performClick()
+                compose.waitUntil(30_000){compose.onAllNodesWithText("move-photo.png").fetchSemanticsNodes().isNotEmpty()}
+                compose.onNodeWithText("move-photo.png").performClick()
+            }
+            authenticate()
+            compose.onNodeWithText("Move to Hidden (1)").performClick()
+            compose.onNodeWithText("Cancel move").performClick()
+            assertEquals(listOf(original.id),primary.items().map{it.id});assertTrue(HiddenRepository(context,hidden).items().isEmpty())
+            compose.onNodeWithText("Move to Hidden (1)").performClick()
+            compose.onNodeWithText("Verify and move").assertIsDisplayed()
+            compose.runOnIdle{hidden.lock()}
+            compose.waitUntil(30_000){current.value==null}
+            assertEquals("",terminal);assertEquals(listOf(original.id),primary.items().map{it.id})
+            compose.runOnIdle{
+                assertTrue(hidden.complete(hidden.beginAuthentication(),ByteArray(32){61}))
+                current.value=PrimaryCopyAccess(context,hidden)
+            }
+            authenticate()
+            compose.onNodeWithText("Move to Hidden (1)").performClick()
+            compose.onNodeWithText("Verify and move").performClick()
+            compose.waitUntil(30_000){current.value==null&&terminal.isNotEmpty()}
+            assertTrue(terminal.contains("1/1 verified Hidden copies"));assertTrue(terminal.contains("1 moved to Primary Recently Deleted"))
+            assertTrue(primary.items().isEmpty());assertEquals(original.id,primary.recentlyDeleted().single().id)
+            val target=HiddenRepository(context,hidden);val copy=target.items().single();target.verify(copy.id)
+            val restored=target.read(copy.id);try{assertArrayEquals(bytes,restored)}finally{restored.fill(0)};assertNotEquals(original.id,copy.id)
+        }finally{
+            compose.runOnIdle{current.value?.close();current.value=null}
+            hidden.lock();bytes.fill(0);key.fill(0);root.deleteRecursively()
+            prefs.forEach{base.getSharedPreferences(it,Context.MODE_PRIVATE).edit().clear().commit()}
+        }
+    }
 }
