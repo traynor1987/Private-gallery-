@@ -1,0 +1,140 @@
+// Manifest-only candidate check. No Release task dependency/action is ever used.
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.nio.file.Files
+
+def require = { boolean ok, String why -> if (!ok) throw new GradleException(why) }
+def shaFile = { File file ->
+    require(file.isFile() && !Files.isSymbolicLink(file.toPath()), 'Expected non-symlink evidence input')
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]; int count
+        while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def product = '45bfd6d3bd332e8a409dfa043df01da1d93296b7'
+    def derivative = '6c79863dc3030acebaa8dfea7eef59c6aedfd91a'
+    require(System.getenv('NOVAOS_MANIFEST_EVIDENCE_APPROVED') == product &&
+        System.getenv('NOVAOS_UNSIGNED_CANDIDATE_APPROVED') == derivative &&
+        app.findProperty('novaosUnsignedProductionCandidate') == 'true', 'Exact manifest-only authority absent')
+    def scratch = new File(System.getenv('RUNNER_TEMP') ?: '')
+    def receipt = new File(System.getenv('NOVAOS_MANIFEST_RECEIPT') ?: '')
+    def output = new File(System.getenv('NOVAOS_MANIFEST_CANDIDATE_DIR') ?: '')
+    require(scratch.isDirectory() && receipt.isFile() && output.isDirectory() &&
+        receipt.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile.toPath().startsWith(scratch.canonicalFile.toPath()) &&
+        output.canonicalFile != scratch.canonicalFile && !Files.isSymbolicLink(output.toPath()) &&
+        !Files.isSymbolicLink(receipt.toPath()) && output.list().length == 0,
+        'Protected separate evidence paths required')
+    def expected = new JsonSlurper().parse(receipt)
+    require(expected.schema == 1 && expected.status == 'ordered-inputs-only-not-merged' &&
+        expected.product_commit == product && expected.agp == '9.3.3' &&
+        expected.gradle == gradle.gradleVersion, 'Input witness not bound to this product/toolchain')
+    def taskName = 'processUnsignedProductionCandidateMainManifest'
+    app.tasks.named(taskName).configure { configured ->
+        configured.doFirst {
+            require(configured.class.name.startsWith('com.android.build.gradle.tasks.ProcessApplicationManifest'),
+                'Unexpected candidate manifest task type')
+            require(shaFile(configured.mainManifest.get()) == expected.source.sha256 &&
+                configured.manifestOverlayFilePaths.get().findAll { it.isFile() }.collect { shaFile(it) } ==
+                expected.overlays.collect { it.sha256 }, 'Main/release overlay bytes differ')
+            def featurePresent = configured.featureName.isPresent()
+            def localeAttribute = configured.addLocaleConfigAttribute.get()
+            def featureFiles = configured.getFeatureManifests()?.files ?: []
+            def navigation = (configured.navigationJsons?.files ?: []).findAll { it.isFile() }
+            println('CANDIDATE_MANIFEST_AUXILIARY_INPUTS ' + JsonOutput.toJson([feature:featurePresent, locale:localeAttribute, featureFiles:featureFiles.size(), navigationFiles:navigation.collect { [name:it.name, bytes:it.length(), sha256:shaFile(it)] }]))
+            require(!featurePresent, 'Candidate feature name requires review')
+            require(!localeAttribute, 'Candidate locale config requires review')
+            require(featureFiles.empty, 'Candidate feature manifests require review')
+            def extraction = app.tasks.named('extractDeepLinksUnsignedProductionCandidate').get()
+            require(extraction.class.name.startsWith('com.android.build.gradle.tasks.ExtractDeepLinksTask'), 'Unexpected candidate deep-link producer')
+            File declared = extraction.navigationJson.get().asFile
+            require(navigation.size() <= 1 && navigation.every { it.canonicalFile == declared.canonicalFile &&
+                it.name == 'navigation.json' && it.length() == 2L &&
+                shaFile(it) == '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945' }, 'Candidate navigation is not the exact empty generated array')
+            println('CANDIDATE_NAVIGATION_NO_DEEP_LINKS')
+            def properties = [applicationId: configured.applicationId.get(), namespace: configured.namespace.get(),
+                packageOverride: configured.packageOverride.get(), versionCode: configured.versionCode.get(),
+                versionName: configured.versionName.get(), minSdkVersion: configured.minSdkVersion.get(),
+                targetSdkVersion: configured.targetSdkVersion.get(), compileSdk: configured.compileSdk.get(),
+                maxSdkVersion: configured.maxSdkVersion.orNull, profileable: configured.profileable.get(),
+                testOnly: configured.testOnly.get(), extractNativeLibs: configured.jniLibsUseLegacyPackaging.get(),
+                warningsAsErrors: configured.warningsAsErrors.get(),
+                optionalFeatures: configured.optionalFeatures.get().collect { it.name() }.sort(),
+                disallowSdkVersionsInUsesSdkInManifest: configured.disallowSdkVersionsInUsesSdkInManifest.get(),
+                placeholders: configured.manifestPlaceholders.get()]
+            println('CANDIDATE_MERGE_PROPERTY_DIFFERENCES ' + JsonOutput.toJson(properties.keySet().findAll { properties[it] != expected.properties[it] }.collect { [key:it, candidate:properties[it], release:expected.properties[it]] }))
+            require(properties == expected.properties, 'Candidate and configured Release merge properties differ')
+            def ordered = configured.getManifests().files.collect { shaFile(it) }
+            if (ordered != expected.ordered_dependency_manifests.collect { it.sha256 }) println('CANDIDATE_MANIFEST_ORDER_DIFFERENCE ' + JsonOutput.toJson([actual:ordered.size(), expected:expected.ordered_dependency_manifests.size(), first:(0..<Math.min(ordered.size(),expected.ordered_dependency_manifests.size())).find { ordered[it] != expected.ordered_dependency_manifests[it].sha256 }]))
+            require(ordered == expected.ordered_dependency_manifests.collect { it.sha256 },
+                'Candidate manifest dependency priority or bytes differ')
+            def config = app.configurations.getByName('unsignedProductionCandidateRuntimeClasspath')
+            def rawArtifacts = config.incoming.artifacts.artifacts.toList()
+            require(rawArtifacts.collect { it.file.canonicalFile }.toSet() == config.files.collect { it.canonicalFile }.toSet(),
+                'Candidate runtime artifact inventory differs from resolved files')
+            def runtime = []
+            def physical = []
+            require(rawArtifacts.size() <= 1000, 'Candidate raw artifact count exceeds reviewed bound')
+            def duplicateCounts = [:]
+            rawArtifacts.each {
+                def row = [id: it.id.componentIdentifier.displayName, file: it.file.name, sha256: shaFile(it.file), bytes: it.file.length()]
+                def raw = [row:row, component:it.id.componentIdentifier, path:it.file.canonicalFile]
+                def repeated = physical.findAll { it.row == row && row.file.endsWith('.aar') }
+                if (!repeated.empty) {
+                    def exactRelease = expected.runtime_artifacts.findAll { it.id == row.id && it.file == row.file && it.sha256 == row.sha256 && it.bytes == row.bytes }
+                    def samePhysical = repeated.size() == 1 && repeated[0].component == raw.component && repeated[0].path == raw.path
+                    def count = duplicateCounts.get(row.id, 0) + 1
+                    println('CANDIDATE_RAW_REPEAT ' + JsonOutput.toJson([id:row.id,file:row.file,sha256:row.sha256,exactRelease:exactRelease.size(),samePhysical:samePhysical,count:count]))
+                    require(exactRelease.size() == 1 && samePhysical && count <= 8,
+                        'Unreviewed or nonidentical candidate repeated raw AAR')
+                    duplicateCounts[row.id] = count
+                } else {
+                    runtime.add(row)
+                    physical.add(raw)
+                }
+            }
+            def runtimeKeys = { rows -> rows.collect { [it.id,it.file,it.sha256,it.bytes] } }
+            def actualKeys = runtimeKeys(runtime)
+            def expectedKeys = runtimeKeys(expected.runtime_artifacts)
+            if (actualKeys != expectedKeys) println('CANDIDATE_RUNTIME_DIFFERENCES ' + JsonOutput.toJson([actual:actualKeys.size(),expected:expectedKeys.size(),extra:(actualKeys-expectedKeys).take(8),missing:(expectedKeys-actualKeys).take(8),first:(0..<Math.min(actualKeys.size(),expectedKeys.size())).find { actualKeys[it] != expectedKeys[it] }]))
+            // All unique runtime rows, including module identity and file dependencies, and their order must match.
+            // A duplicate is collapsed only when the identical physical file/component occurs in the retained, authenticated Release inventory.
+            require(actualKeys == expectedKeys, 'Candidate runtime files, identities or order differ')
+            def tool = app.rootProject.buildscript.configurations.getByName('classpath')
+            def tools = tool.incoming.artifacts.artifacts.toList().collect {
+                [id: it.id.componentIdentifier.displayName, file: it.file.name, sha256: shaFile(it.file),
+                 bytes: it.file.length()]
+            }
+            require(tools == expected.merger_toolchain_artifacts, 'Pinned merger toolchain bytes/order differ')
+        }
+        configured.doLast {
+            def actual = configured.mergedManifest.get().asFile
+            def copy = new File(output, 'candidate-merged-manifest.xml')
+            Files.copy(actual.toPath(), copy.toPath())
+            require(shaFile(copy) == shaFile(actual), 'Manifest changed during collection')
+            def report = [schema:1, status:'manifest-only-review-required-not-packaged', product_commit:product,
+                candidate_commit:derivative, release_input_receipt_sha256:shaFile(receipt),
+                merged_manifest_sha256:shaFile(copy), manifest_bytes:copy.length(), apk_generated:false]
+            new File(output,'candidate-merge-receipt.json').text = JsonOutput.prettyPrint(JsonOutput.toJson(report)) + '\n'
+            println("Manifest-only candidate preflight produced reviewed-input XML; independent review required")
+        }
+    }
+    gradle.taskGraph.whenReady { graph ->
+        require(graph.allTasks*.path.contains(":app:${taskName}".toString()), 'Candidate manifest task missing')
+        for (task in graph.allTasks) {
+            def name = task.name
+            if (name in ['verifyReleasePhotoModelAdmission','verifyUnsignedProductionCandidateAdmission','preBuild','prepareEvidence179Model']) continue
+            require(name.contains('UnsignedProductionCandidate'), 'Other-variant or unexpected task in manifest-only graph')
+            def rest = name.replace('UnsignedProductionCandidate','').toLowerCase(Locale.ROOT)
+            require(!['sign','package','assemble','bundle','install','publish','upload','compile','dex','lint'].any { rest.contains(it) },
+                'Non-manifest task in preflight graph')
+        }
+    }
+}
+
