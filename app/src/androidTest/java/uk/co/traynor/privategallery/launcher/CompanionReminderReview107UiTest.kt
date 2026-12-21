@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,7 +65,7 @@ class CompanionReminderReview107UiTest {
                         CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
                     ) { "Can you buy bread?" }.orElse(null)
                 },
-                openAutomatic = { assertEquals("buy bread", it); transfers++; true },
+                openAutomatic = { assertEquals("buy bread", it); transfers++; true }, recheckAutomatic = { true },
             )
         }
         compose.runOnIdle { viewport.value = true }
@@ -96,13 +97,37 @@ class CompanionReminderReview107UiTest {
                     CompanionMessageReminderPolicy.suggest(
                         CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
                     ) { "Please buy bread." }.orElse(null)
-                }, openAutomatic = { error("No transfer authorized") },
+                }, openAutomatic = { error("No transfer authorized") }, recheckAutomatic = { true },
             )
         }
         compose.runOnIdle { assertEquals(1, reads); consent.value = false }
         compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
         compose.runOnIdle { finish.complete(Unit) }
         compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+    }
+
+    @Test fun perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent() {
+        val sourceAllowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        var transfers = 0
+        compose.setContent {
+            CompanionReminderReview(
+                canReview = { true }, prepare = { error("Manual source not selected") }, openApproved = { false },
+                automaticOffer = true, automaticAllowed = { true },
+                prepareAutomatic = {
+                    CompanionMessageReminderPolicy.suggest(
+                        CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                    ) { "Please buy bread." }.orElse(null)
+                }, openAutomatic = { transfers++; true },
+                recheckAutomatic = { sourceAllowed.get() },
+            )
+        }
+        compose.onNodeWithTag("companion-reminder-excerpt").assertIsDisplayed()
+        compose.runOnIdle { sourceAllowed.set(false) }
+        // This is not mutable Compose state: only the per-source recheck detects the loss.
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("companion-reminder-excerpt").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("companion-open-approved-reminder").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, transfers) }
     }
 
     @Test fun ownerMustRequestReviewThenExplicitlyOpenApprovedRoute() {

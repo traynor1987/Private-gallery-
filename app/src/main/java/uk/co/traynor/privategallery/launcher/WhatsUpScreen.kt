@@ -121,6 +121,7 @@ internal fun WhatsUpScreen(
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
     automaticReminderAllowed: () -> Boolean = { false },
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)? = null,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
@@ -244,6 +245,7 @@ internal fun WhatsUpScreen(
                     openReminderSuggestion = openReminderSuggestion,
                     automaticReminderAllowed = automaticReminderAllowed,
                     prepareAutomaticReminder = prepareAutomaticReminder,
+                    recheckAutomaticReminder = recheckAutomaticReminder,
                     openAutomaticReminder = openAutomaticReminder,
                 )
             } else if (split) {
@@ -793,6 +795,7 @@ private fun WhatsUpThread(
     openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
     automaticReminderAllowed: () -> Boolean,
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
+    recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -810,6 +813,7 @@ private fun WhatsUpThread(
     val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
     val latestAutomaticAllowed by rememberUpdatedState(automaticReminderAllowed)
     val latestAutoPrepare by rememberUpdatedState(prepareAutomaticReminder)
+    val latestAutoRecheck by rememberUpdatedState(recheckAutomaticReminder)
     val latestAutoOpen by rememberUpdatedState(openAutomaticReminder)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val window = LocalWindowInfo.current
@@ -952,7 +956,7 @@ private fun WhatsUpThread(
                 }
             }
         }
-        if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null) {
+        if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = autoReminders, onClick = {
                     if (sessionAllowed()) autoReminders = !autoReminders else autoReminders = false
@@ -1003,6 +1007,7 @@ private fun WhatsUpThread(
                                         automaticOffer = autoReminders,
                                         automaticAllowed = { autoAllowed(row, source) },
                                         prepareAutomatic = { latestAutoPrepare?.invoke(row, source) { autoAllowed(row, source) } },
+                                        recheckAutomatic = { latestAutoRecheck?.invoke(row, source) { autoAllowed(row, source) } == true },
                                         openAutomatic = { excerpt -> latestAutoOpen?.invoke(row, source, excerpt) { autoAllowed(row, source) } == true },
                                     )
                                 }
