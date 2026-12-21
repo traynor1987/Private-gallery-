@@ -48,7 +48,11 @@ class CompanionReminder107UiTest {
         assertEquals(compose.activity.packageName, request.component?.packageName)
     }
 
-    @Test fun authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore() {
+    @Test fun authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore() = verifyDraft(false)
+
+    @Test fun companionBreadPhraseRequiresExplicitApplyAndOneDurableTask() = verifyDraft(true)
+
+    private fun verifyDraft(quickPhrase: Boolean) {
         // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
         assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -77,13 +81,30 @@ class CompanionReminder107UiTest {
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                     // Replace each value atomically; assert the editable value before proceeding.
                     val titleField = compose.onNodeWithText("Title")
-                    titleField.performScrollTo().performTextReplacement("Synthetic reminder test")
-                    titleField.assertTextContains("Synthetic reminder test", substring = false)
+                    val expectedTitle = if (quickPhrase) "buy bread" else "Synthetic reminder test"
                     val dueField = compose.onNodeWithText("Due date (YYYY-MM-DD)")
-                    dueField.performScrollTo().performTextReplacement(date.toString())
-                    dueField.assertTextContains(date.toString(), substring = false)
                     val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
-                    timeField.performScrollTo().performTextReplacement(time.toString())
+                    if (quickPhrase) {
+                        val phrase = "Remind me to buy bread tomorrow at 12:00"
+                        titleField.performScrollTo().performTextReplacement(phrase)
+                        titleField.assertTextContains(phrase, substring = false)
+                        compose.onNodeWithTag("companion-quick-reminder-preview").performScrollTo().assertIsDisplayed()
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        compose.onNodeWithText("Save reminder").performScrollTo().assertIsNotEnabled()
+                        val apply = compose.onNodeWithTag("companion-quick-reminder-apply").performScrollTo().assertIsEnabled()
+                        apply.performSemanticsAction(SemanticsActions.OnClick) { click -> assertTrue(click()) }
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                    } else {
+                        titleField.performScrollTo().performTextReplacement(expectedTitle)
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        dueField.performScrollTo().performTextReplacement(date.toString())
+                        dueField.assertTextContains(date.toString(), substring = false)
+                        timeField.performScrollTo().performTextReplacement(time.toString())
+                        timeField.assertTextContains(time.toString(), substring = false)
+                    }
+                    titleField.assertTextContains(expectedTitle, substring = false)
+                    dueField.assertTextContains(date.toString(), substring = false)
                     timeField.assertTextContains(time.toString(), substring = false)
                     // Atomic SetText does not require opening or closing Android's keyboard.
                     // Deliver the explicit owner Save via the real button's semantic action,
@@ -120,7 +141,7 @@ class CompanionReminder107UiTest {
                     assertNull("The real task editor rejected Save", visibleFailure())
                     assertEquals(1, NovaTaskLibrary(space).read().tasks.size)
                     val saved = NovaTaskLibrary(space).read().tasks.single()
-                    assertEquals("Synthetic reminder test", saved.title)
+                    assertEquals(expectedTitle, saved.title)
                     assertEquals(date, saved.due)
                     assertEquals(time, saved.remindAt)
                     assertTrue(saved.persistentReminder)

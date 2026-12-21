@@ -1197,11 +1197,13 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (appearance.christmasPalette != LauncherChristmasPalette.OFF && !atLibrary && !atGuardian && !atIntelligence) {
-            LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(), animate = !protectedBySanctuary)
-        } else if (builtin == null) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
-        } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        val seasonalHome = !atLibrary && !atGuardian && !atIntelligence
+        if (!seasonalHome || appearance.christmasPalette == LauncherChristmasPalette.OFF) {
+            if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
+            else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        }
+        if (seasonalHome) LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(),
+            animate = !protectedBySanctuary && !normalControlsPaused && !pager.isScrollInProgress && gestures.drag == null)
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
             .background(Color.Black.copy(alpha = .54f)))
 

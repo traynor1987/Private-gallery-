@@ -257,7 +257,7 @@ internal fun NovaPermissionsContent(
         NovaSystemSection("NovaOS confirmations") {
             openAppLock?.let { TextButton(onClick = it) { Text("App Lock") } }
             NovaPrivacyRow("Messaging", "Review and confirm each send.")
-            NovaPrivacyRow("AI and cloud providers", "Review the selected provider and exact content before sending.")
+            NovaPrivacyRow("AI and cloud providers", "Review saved manual restrictions in AI provider settings. Every external question still requires the selected provider and exact content to be reviewed before sending.")
             NovaPrivacyRow("Files, calendar and clipboard", "Use the controls in the relevant NovaOS app to choose data and confirm sharing.")
         }
     }

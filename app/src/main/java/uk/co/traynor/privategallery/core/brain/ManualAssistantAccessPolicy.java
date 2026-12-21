@@ -11,6 +11,26 @@ public final class ManualAssistantAccessPolicy {
     private ManualAssistantAccessPolicy() {}
 
     public enum Decision { ASK_EVERY_TIME, DENY }
+    /** Owner-facing status only. Unavailable is more restrictive than a verified explicit Deny. */
+    public enum Presentation { ASK_EVERY_TIME, DENIED, UNAVAILABLE_BLOCKED }
+
+    public static Presentation presentation(State state) {
+        if (state != null && state.allowsReview()) return Presentation.ASK_EVERY_TIME;
+        if (state != null && state.decision() == Decision.DENY && canonicalRevision(state.revision()))
+            return Presentation.DENIED;
+        return Presentation.UNAVAILABLE_BLOCKED;
+    }
+
+    /** The owner can explicitly reassert Deny to repair unreadable records, not loosen them. */
+    public static boolean canChoose(State state, Decision requested) {
+        if (requested == null) return false;
+        return switch (presentation(state)) {
+            case ASK_EVERY_TIME -> requested == Decision.DENY;
+            case DENIED -> requested == Decision.ASK_EVERY_TIME;
+            case UNAVAILABLE_BLOCKED -> requested == Decision.DENY;
+        };
+    }
+
 
     public record State(Decision decision, String revision) {
         public boolean allowsReview() {

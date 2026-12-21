@@ -134,6 +134,37 @@ class LauncherThemesStudioUiTest {
         }
     }
 
+    @Test fun coverSeasonalVillageAndIndependentSnowKeepExistingWallpaperAndLayout() {
+        val apps = previewApps()
+        val snapshot = homeState(apps).let { base ->
+            base.copy(appearance = base.appearance.copy(wallpaper = LauncherWallpaper.DEVICE,
+                snowfall = LauncherSnowfall.LIGHT, studio = base.appearance.studio.copy(motion = LauncherMotion.REDUCED)))
+        }
+        val reducedWindow = mutableStateOf(false)
+        showHome(apps, snapshot, reducedWindow)
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.withSnowfall(LauncherSnowfall.MEDIUM))
+        }
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(LauncherWallpaper.DEVICE, state.value.appearance.wallpaper)
+            state.value = state.value.copy(appearance = state.value.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.MIDNIGHT_BLUE))
+        }
+        compose.onNodeWithTag("launcher-christmas-village").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.OFF).withSnowfall(LauncherSnowfall.OFF))
+            assertEquals(snapshot, state.value.copy(appearance = snapshot.appearance))
+        }
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+    }
+
     private fun previewApps(): List<LauncherApp> = listOf(
         LauncherBuiltIn.NOTES, LauncherBuiltIn.TASKS, LauncherBuiltIn.CALENDAR,
         LauncherBuiltIn.FILES, LauncherBuiltIn.CALCULATOR,

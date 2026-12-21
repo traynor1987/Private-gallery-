@@ -158,8 +158,13 @@ internal fun LauncherThemesStudio(
         LauncherOptions("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
             draft = draft.copy(christmasPalette = it)
         })
-        if (draft.christmasPalette != LauncherChristmasPalette.OFF) {
-            LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.snowfall, { draft = draft.copy(snowfall = it) })
+        LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.effectiveSnowfall(), { draft = draft.withSnowfall(it) })
+        if (draft.christmasPalette == LauncherChristmasPalette.OFF) {
+            Text("Snowfall overlays your selected wallpaper without replacing it.",
+                style = MaterialTheme.typography.bodySmall)
+            if (draft.snowOnOwnerWallpaper) Text(
+                "This independent snowfall choice is saved locally and in theme presets. Compatible layout and backup exports do not carry the opt-in; select snowfall again after restoring.",
+                style = MaterialTheme.typography.bodySmall)
         }
         LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
         if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
@@ -362,10 +367,11 @@ private fun LauncherThemePreview(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.then(if (inner) Modifier else Modifier.widthIn(max = 350.dp))
                 .fillMaxWidth().clip(shape).testTag(if (inner) "theme-preview-inner" else "theme-preview-cover")) {
-                if (appearance.christmasPalette != LauncherChristmasPalette.OFF) {
-                    LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
-                } else if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
-                else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
+                if (appearance.christmasPalette == LauncherChristmasPalette.OFF) {
+                    if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
+                    else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
+                }
+                LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LauncherThemeClock(appearance, compact = true)
                     LauncherStyledWidget(appearance.studio.widgetFrame, minHeight = 48) { modifier ->
