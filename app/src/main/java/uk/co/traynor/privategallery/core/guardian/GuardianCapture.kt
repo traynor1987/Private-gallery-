@@ -218,6 +218,7 @@ internal object GuardianCapture {
         if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         val app = context.applicationContext
         val expected = generation.get()
+        val signalCapture = uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP
         val mainMessage = isWhatsApp && !event.requiresContactConsent
         fun captureStage(stage: GuardianCaptureStage) {
@@ -297,6 +298,12 @@ internal object GuardianCapture {
                             generation.get() == expected && isEnabled(app) &&
                                 GuardianNotificationListener.hasAccess(app) && includesMain(app)
                         } }
+                        runCatching {
+                            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.offer(
+                                app, signalCapture, captured.addedIds, store, days, guardianInboxClock(app)
+                            ) { generation.get() == expected && !quietCollection && isEnabled(app) &&
+                                GuardianNotificationListener.hasAccess(app) }
+                        }
                     }
                 }
                 if (captured?.allDurable == true && onDurable != null && generation.get() == expected) {

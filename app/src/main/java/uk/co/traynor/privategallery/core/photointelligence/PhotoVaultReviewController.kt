@@ -55,8 +55,9 @@ internal class PhotoVaultReviewController(
                 return@launch
             }
             if(indexMode!=PhotoIndexMode.SESSION_ONLY){
-                enrollment=PhotoIndexEnrollment.open(checkNotNull(indexAccess),indexMode,foreground)
+                enrollment=PhotoIndexEnrollment.open(PhotoIndexEnrollment.scopedFactory(source.kind,checkNotNull(indexAccess)),indexMode,foreground)
                 reviewSource=checkNotNull(enrollment).index.source
+                check(reviewSource.kind==source.kind){"Index owner mismatch"}
                 requireActive()
             }
             val owned=PhotoVaultReviewSession.open(context.applicationContext,{gate.active()},primaryCurrent,consent,checkNotNull(activeQuery))

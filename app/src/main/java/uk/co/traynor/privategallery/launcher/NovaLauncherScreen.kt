@@ -1080,6 +1080,8 @@ private fun LauncherRuntime(
                                 CompanionPolicy.Destination.NOTIFICATIONS -> companionBridge.openDestination(IntelligenceDestination.NOTIFICATIONS)
                             }
                         },
+                        signalSurfaceAllowed = { CompanionPolicy.canShow(companionState()) },
+                        onSignalReview = companionBridge.openNotificationReminderReview,
                         modifier = Modifier.align(if (companionOnStart) Alignment.BottomStart else Alignment.BottomEnd)
                             .padding(start = if (companionOnStart) 16.dp else 0.dp,
                                 end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp),
