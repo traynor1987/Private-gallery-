@@ -56,71 +56,81 @@ class NovaContactReview107UiTest {
         }
     }
 
-    @Test fun androidGrantDoesNotReadUntilExplicitReviewAndHideRevokes() = Fixture().use { f ->
-        val source = Source(true)
-        val host = AtomicBoolean(true)
-        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, host::get, source) } }
-        compose.onNodeWithText("Android Contacts permission granted.").assertExists()
-        compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, source.reads.get()) }
-        compose.onNodeWithText("Review contacts in this foreground session").performClick()
-        compose.waitUntil(5000) { source.reads.get() == 1 }
-        compose.onNodeWithText("Synthetic contact").assertExists()
-        compose.onNodeWithText("Hide contacts and end review").performClick()
-        compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(1, source.reads.get()) }
-        compose.onNodeWithText("Review contacts in this foreground session").performClick()
-        compose.waitUntil(5000) { source.reads.get() == 2 }
-        compose.runOnIdle { host.set(false) }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isEmpty() }
-        compose.runOnIdle { host.set(true) }
-        compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+    @Test fun androidGrantDoesNotReadUntilExplicitReviewAndHideRevokes() {
+        Fixture().use { f ->
+            val source = Source(true)
+            val host = AtomicBoolean(true)
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, host::get, source) } }
+            compose.onNodeWithText("Android Contacts permission granted.").assertExists()
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(0, source.reads.get()) }
+            compose.onNodeWithText("Review contacts in this foreground session").performClick()
+            compose.waitUntil(5000) { source.reads.get() == 1 }
+            compose.onNodeWithText("Synthetic contact").assertExists()
+            compose.onNodeWithText("Hide contacts and end review").performClick()
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1, source.reads.get()) }
+            compose.onNodeWithText("Review contacts in this foreground session").performClick()
+            compose.waitUntil(5000) { source.reads.get() == 2 }
+            compose.runOnIdle { host.set(false) }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isEmpty() }
+            compose.runOnIdle { host.set(true) }
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+        }
     }
 
-    @Test fun revokedRuntimeAndSpaceRetireExistingDirectory() = Fixture().use { f ->
-        val source = Source(true)
-        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
-        compose.onNodeWithText("Review contacts in this foreground session").performClick()
-        compose.waitUntil(5000) { source.reads.get() == 1 }
-        compose.onNodeWithText("Synthetic contact").assertExists()
-        compose.runOnIdle { source.permitted.set(false) }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Request Android contacts permission").assertExists()
-        compose.runOnIdle { f.access.close() }
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Contacts require the authenticated Primary Workspace.").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Request Android contacts permission").assertDoesNotExist()
+    @Test fun revokedRuntimeAndSpaceRetireExistingDirectory() {
+        Fixture().use { f ->
+            val source = Source(true)
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
+            compose.onNodeWithText("Review contacts in this foreground session").performClick()
+            compose.waitUntil(5000) { source.reads.get() == 1 }
+            compose.onNodeWithText("Synthetic contact").assertExists()
+            compose.runOnIdle { source.permitted.set(false) }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("Request Android contacts permission").assertExists()
+            compose.runOnIdle { f.access.close() }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Contacts require the authenticated Primary Workspace.").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Request Android contacts permission").assertDoesNotExist()
+        }
     }
 
-    @Test fun hiddenSpaceCannotOfferOrReadDeviceContacts() = Fixture(true).use { f ->
-        val source = Source(true)
-        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
-        compose.onNodeWithText("Contacts require the authenticated Primary Workspace.").assertExists()
-        compose.runOnIdle { assertEquals(0, source.reads.get()) }
+    @Test fun hiddenSpaceCannotOfferOrReadDeviceContacts() {
+        Fixture(true).use { f ->
+            val source = Source(true)
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
+            compose.onNodeWithText("Contacts require the authenticated Primary Workspace.").assertExists()
+            compose.runOnIdle { assertEquals(0, source.reads.get()) }
+        }
     }
 
-    @Test fun oneExactSearchIsExplicitAndCannotBeRetargeted() = Fixture().use { f ->
-        val source = Source(true)
-        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
-        compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
-        compose.onNodeWithText("Exact search for one-time access").performTextInput("Synthetic")
-        compose.runOnIdle { assertEquals(0, source.reads.get()) }
-        compose.onNodeWithText("Allow once — exact search").performClick()
-        compose.waitUntil(5000) { source.reads.get() == 1 }
-        compose.onNodeWithText("Synthetic contact").assertExists()
-        compose.onNodeWithText("Search names or numbers").assertDoesNotExist()
-        compose.onNodeWithText("One-time exact search: Synthetic").assertExists()
-        compose.runOnIdle { assertEquals("Synthetic", source.lastTerm.get()) }
-        compose.onNodeWithText("Hide contacts and end review").performClick()
-        compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(1, source.reads.get()) }
-        compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
+    @Test fun oneExactSearchIsExplicitAndCannotBeRetargeted() {
+        Fixture().use { f ->
+            val source = Source(true)
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
+            compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
+            compose.onNodeWithText("Exact search for one-time access").performTextInput("Synthetic")
+            compose.runOnIdle { assertEquals(0, source.reads.get()) }
+            compose.onNodeWithText("Allow once — exact search").performClick()
+            compose.waitUntil(5000) { source.reads.get() == 1 }
+            compose.onNodeWithText("Synthetic contact").assertExists()
+            compose.onNodeWithText("Search names or numbers").assertDoesNotExist()
+            compose.onNodeWithText("One-time exact search: Synthetic").assertExists()
+            compose.runOnIdle { assertEquals("Synthetic", source.lastTerm.get()) }
+            compose.onNodeWithText("Hide contacts and end review").performClick()
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1, source.reads.get()) }
+            compose.onNodeWithText("Allow once — exact search").assertIsNotEnabled()
+        }
     }
 
-    @Test fun noAndroidGrantCannotRead() = Fixture().use { f ->
-        val source = Source(false)
-        compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
-        compose.onNodeWithText("Request Android contacts permission").assertExists()
-        compose.onNodeWithText("Review contacts in this foreground session").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, source.reads.get()) }
+    @Test fun noAndroidGrantCannotRead() {
+        Fixture().use { f ->
+            val source = Source(false)
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source) } }
+            compose.onNodeWithText("Request Android contacts permission").assertExists()
+            compose.onNodeWithText("Review contacts in this foreground session").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(0, source.reads.get()) }
+        }
     }
 }
