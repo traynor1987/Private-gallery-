@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -17,7 +18,7 @@ final class PrimaryMemoryDurableOutbox {
     PrimaryMemoryDurableOutbox(PrimaryMemoryDurableWitness witness) { this.witness = witness; }
     enum Phase { PENDING, ACKNOWLEDGED, REVOKED }
     private record State(UUID owner, UUID consent, PrimaryMemorySyncPolicy.Cursor cursor,
-                         long localRevision, Phase phase, String digest, String sealed) {
+                         long localRevision, Phase phase, String digest, String sealed, String routeBinding) {
         @Override public String toString() { return "MemoryOutboxState[redacted]"; }
     }
     private static boolean validId(UUID value) {
@@ -44,7 +45,11 @@ final class PrimaryMemoryDurableOutbox {
     /** Metadata bound to the authenticated local Space witness, not an access grant.
      * A real caller must mint new current owner/session authority after explicit review. */
     record ReviewContext(UUID owner, UUID consent, PrimaryMemorySyncPolicy.Cursor cursor,
-                         long localRevision, Phase phase, String digest) {
+                         long localRevision, Phase phase, String digest, String routeBinding) {
+        // Legacy synthetic fixtures had no remote-route authority.
+        ReviewContext(UUID owner, UUID consent, PrimaryMemorySyncPolicy.Cursor cursor, long localRevision, Phase phase, String digest) {
+            this(owner, consent, cursor, localRevision, phase, digest, null);
+        }
         @Override public String toString() { return "MemoryOutboxReviewContext[redacted]"; }
     }
     ReviewContext reviewContext(boolean explicitReview) {
@@ -52,28 +57,35 @@ final class PrimaryMemoryDurableOutbox {
         if (loaded == null) return null;
         State state = loaded.state();
         return new ReviewContext(state.owner(), state.consent(), state.cursor(),
-                state.localRevision(), state.phase(), state.digest());
+                state.localRevision(), state.phase(), state.digest(), state.routeBinding());
     }
     /** Requires exact still-current reviewed session envelope, never auto-seals or reads local records. */
     boolean stage(PrimaryMemoryPolicy.Authority current, PrimaryMemorySyncPolicy.Session reviewed,
                   long localRevision, boolean explicitQueueApproval) {
-        if (!explicitQueueApproval || reviewed == null || current == null || localRevision <= 0) return false;
+        return stage(current, reviewed, localRevision, explicitQueueApproval, null);
+    }
+    /** A null binding is only unbound local/synthetic evidence and must never authorize remote I/O. */
+    boolean stage(PrimaryMemoryPolicy.Authority current, PrimaryMemorySyncPolicy.Session reviewed,
+                  long localRevision, boolean explicitQueueApproval, String routeBinding) {
+        if (!explicitQueueApproval || reviewed == null || current == null || localRevision <= 0
+                || (routeBinding != null && !routeBinding.matches("[0-9a-f]{64}"))) return false;
         // Serialize immutable queue publication with Session.retire()/acknowledge().
         // A staged durable record still requires fresh explicit review to reopen.
-        synchronized (reviewed) { return stageReviewed(current, reviewed, localRevision); }
+        synchronized (reviewed) { return stageReviewed(current, reviewed, localRevision, routeBinding); }
     }
     private boolean stageReviewed(PrimaryMemoryPolicy.Authority current, PrimaryMemorySyncPolicy.Session reviewed,
-                                  long localRevision) {
+                                  long localRevision, String routeBinding) {
         var sealed = reviewed.retry(current, localRevision);
         if (sealed == null) return false;
         State next = new State(current.owner(), current.consentRevision(), sealed.cursor(),
-                localRevision, Phase.PENDING, sealed.digest(), sealed.envelope());
+                localRevision, Phase.PENDING, sealed.digest(), sealed.envelope(), routeBinding);
         if (!permitted(current, next) || !valid(next)) return false;
         Loaded previous = load();
         if (previous == null && sealed.cursor().revision() != 1) return false;
         if (previous != null) {
             if (!permitted(current, previous.state()) || previous.state().phase() == Phase.REVOKED
-                || !previous.state().cursor().stream().equals(next.cursor().stream())) return false;
+                || !previous.state().cursor().stream().equals(next.cursor().stream())
+                || !Objects.equals(previous.state().routeBinding(), next.routeBinding())) return false;
             if (previous.state().phase() == Phase.PENDING) return previous.state().equals(next);
             if (next.cursor().revision() != previous.state().cursor().revision() + 1
                 || localRevision < previous.state().localRevision()) return false;
@@ -103,7 +115,7 @@ final class PrimaryMemoryDurableOutbox {
                 || !loaded.state().cursor().equals(receipt.cursor()) || !loaded.state().digest().equals(receipt.digest())) return false;
         State value = loaded.state();
         State next = new State(value.owner(), value.consent(), value.cursor(), value.localRevision(),
-                Phase.ACKNOWLEDGED, value.digest(), null);
+                Phase.ACKNOWLEDGED, value.digest(), null, value.routeBinding());
         byte[] bytes = encode(next);
         try { return witness.replace(loaded.record(), bytes, true) != null; }
         finally { Arrays.fill(bytes, (byte) 0); }
@@ -114,7 +126,7 @@ final class PrimaryMemoryDurableOutbox {
         if (loaded == null || !permitted(current, loaded.state()) || loaded.state().phase() == Phase.REVOKED) return false;
         State value = loaded.state();
         State next = new State(value.owner(), value.consent(), value.cursor(), value.localRevision(),
-                Phase.REVOKED, null, null);
+                Phase.REVOKED, null, null, value.routeBinding());
         byte[] bytes = encode(next);
         try { return witness.retire(loaded.record(), bytes, true) != null; }
         finally { Arrays.fill(bytes, (byte) 0); }
@@ -130,7 +142,8 @@ final class PrimaryMemoryDurableOutbox {
         if (!validId(state.owner()) || !validId(state.consent()) || cursor == null || !validId(cursor.stream())
             || cursor.generation() < 1 || cursor.generation() > PrimaryMemoryPolicy.MAX_REVISION
             || cursor.revision() < 1 || cursor.revision() > PrimaryMemoryPolicy.MAX_REVISION
-            || state.localRevision() <= 0 || state.phase() == null) return false;
+            || state.localRevision() <= 0 || state.phase() == null
+            || (state.routeBinding() != null && !state.routeBinding().matches("[0-9a-f]{64}"))) return false;
         if (state.phase() == Phase.REVOKED) return state.digest() == null && state.sealed() == null;
         if (state.digest() == null || !state.digest().matches("[0-9a-f]{64}")) return false;
         if (state.phase() == Phase.ACKNOWLEDGED) return state.sealed() == null;
@@ -170,16 +183,17 @@ final class PrimaryMemoryDurableOutbox {
         if (!valid(state)) throw new IllegalArgumentException("Invalid outbox record");
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(buffer)) {
-            out.writeInt(1); writeId(out,state.owner()); writeId(out,state.consent()); writeId(out,state.cursor().stream());
+            out.writeInt(2); writeId(out,state.owner()); writeId(out,state.consent()); writeId(out,state.cursor().stream());
             out.writeLong(state.cursor().generation()); out.writeLong(state.cursor().revision()); out.writeLong(state.localRevision());
             out.writeByte(switch (state.phase()) { case PENDING -> 1; case ACKNOWLEDGED -> 2; case REVOKED -> 3; });
-            field(out,state.digest()); field(out,state.sealed());
+            field(out,state.digest()); field(out,state.sealed()); field(out,state.routeBinding());
         } catch (IOException impossible) { throw new IllegalArgumentException("Invalid outbox record", impossible); }
         return buffer.toByteArray();
     }
     private static State decode(byte[] bytes) throws IOException {
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            if (in.readInt() != 1) throw new IOException("Invalid outbox version");
+            int version = in.readInt();
+            if (version != 1 && version != 2) throw new IOException("Invalid outbox version");
             UUID owner = readId(in), consent = readId(in), stream = readId(in);
             var cursor = new PrimaryMemorySyncPolicy.Cursor(stream, in.readLong(), in.readLong());
             long revision = in.readLong();
@@ -188,7 +202,7 @@ final class PrimaryMemoryDurableOutbox {
                 default -> throw new IOException("Invalid phase");
             };
             State state = new State(owner,consent,cursor,revision,phase,field(in,64),
-                    field(in,4*((PrimaryMemorySyncPolicy.MAX_ENVELOPE+2)/3)));
+                    field(in,4*((PrimaryMemorySyncPolicy.MAX_ENVELOPE+2)/3)), version == 2 ? field(in,64) : null);
             if (in.available() != 0 || !valid(state)) throw new IOException("Invalid outbox record");
             return state;
         }
