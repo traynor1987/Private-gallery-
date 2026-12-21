@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.CancellationSignal
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.home2.CoreWorkspaceHeader
 import uk.co.traynor.privategallery.core.home2.SpaceContext
@@ -97,11 +100,27 @@ private object AndroidNovaContactsSource : NovaContactsSource {
         novaContactNumbers(context, term, signal, current)
 }
 
+/** Local read-only capability authority. Test sources may explicitly inject a synthetic implementation. */
+internal interface NovaContactSavedAuthority {
+    fun binding(space: SpaceContext): String?
+    fun status(space: SpaceContext, binding: String?): NovaContactsDurableConsent.Status
+    fun decide(space: SpaceContext, binding: String?, allow: Boolean, current: () -> Boolean): Boolean
+}
+
+private object AndroidNovaContactSavedAuthority : NovaContactSavedAuthority {
+    override fun binding(space: SpaceContext) = AndroidContactsDurableConsent.resolveScope(space)
+    override fun status(space: SpaceContext, binding: String?) = AndroidContactsDurableConsent(space).status(binding)
+    override fun decide(space: SpaceContext, binding: String?, allow: Boolean, current: () -> Boolean) =
+        AndroidContactsDurableConsent(space).decide(binding, allow, true, current)
+}
+
 @Composable
 internal fun NovaContactDirectory(
     space: SpaceContext, onBack: () -> Unit, canUse: () -> Boolean, source: NovaContactsSource = AndroidNovaContactsSource,
+    savedAuthority: NovaContactSavedAuthority? = if (source === AndroidNovaContactsSource) AndroidNovaContactSavedAuthority else null,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ownerLifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycle by ownerLifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
@@ -117,13 +136,28 @@ internal fun NovaContactDirectory(
     var results by remember(gate) { mutableStateOf<NovaContactsResult?>(null) }
     var error by remember(gate) { mutableStateOf<String?>(null) }
     var activeSignal by remember(gate) { mutableStateOf<CancellationSignal?>(null) }
+    val choiceEpoch = remember(gate) { AtomicLong(0) }
+    var choiceBusy by remember(gate) { mutableStateOf(false) }
+    var savedStatus by remember(gate) { mutableStateOf<NovaContactsDurableConsent.Status?>(null) }
+    var savedProvider by remember(gate) { mutableStateOf<String?>(null) }
+    var savedReviewBinding by remember(gate) { mutableStateOf<String?>(null) }
 
     fun ownerCurrent() = space.spaceId == "primary" && space.current() && runCatching(canUse).getOrDefault(false)
     fun permissionCurrent() = space.spaceId == "primary" && space.current() && runCatching { source.permitted(context) }.getOrDefault(false)
     fun current(token: NovaContactReviewGate.Token?) = gate.current(
         token, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent(),
     )
+    fun savedCurrent(binding: String): Boolean = runCatching {
+        savedAuthority?.let { authority ->
+            ownerCurrent() && foreground.get() && permissionCurrent() && authority.binding(space) == binding &&
+                authority.status(space, binding) == NovaContactsDurableConsent.Status.ALLOW &&
+                ownerCurrent() && foreground.get() && permissionCurrent()
+        } == true
+    }.getOrDefault(false)
     fun retire() {
+        choiceEpoch.incrementAndGet()
+        choiceBusy = false
+        savedReviewBinding = null
         gate.revoke()
         runCatching { activeSignal?.cancel() }
         activeSignal = null
@@ -132,6 +166,52 @@ internal fun NovaContactDirectory(
         pendingOnceTerm = ""
         results = null
         error = null
+    }
+    fun chooseSaved(allow: Boolean, useSaved: Boolean = false) {
+        val authority = savedAuthority ?: return
+        val term = pendingOnceTerm.trim()
+        if (choiceBusy || !foreground.get() || !ownerCurrent() ||
+            (allow && (!permissionCurrent() || term.isBlank()))) return
+        retire()
+        val epoch = choiceEpoch.get()
+        choiceBusy = true
+        fun live() = choiceEpoch.get() == epoch && foreground.get() && ownerCurrent() && (!allow || permissionCurrent())
+        scope.launch {
+            data class Decision(val accepted: Boolean, val status: NovaContactsDurableConsent.Status, val binding: String?)
+            val decision = withContext(Dispatchers.IO) {
+                runCatching {
+                    val binding = authority.binding(space)
+                    val before = authority.status(space, binding)
+                    val accepted = live() && if (allow) {
+                        binding != null && (if (useSaved) before == NovaContactsDurableConsent.Status.ALLOW
+                            else authority.decide(space, binding, true, ::live))
+                    } else {
+                        before == NovaContactsDurableConsent.Status.NO_SAVED_GRANT || before == NovaContactsDurableConsent.Status.DENY ||
+                            authority.decide(space, binding, false, ::live)
+                    }
+                    val status = authority.status(space, binding)
+                    val confirmed = if (allow) status == NovaContactsDurableConsent.Status.ALLOW && authority.binding(space) == binding
+                        else status == NovaContactsDurableConsent.Status.DENY || status == NovaContactsDurableConsent.Status.NO_SAVED_GRANT
+                    Decision(accepted && live() && confirmed, status, binding)
+                }.getOrElse { Decision(false, NovaContactsDurableConsent.Status.UNAVAILABLE, null) }
+            }
+            withContext(Dispatchers.Main.immediate) {
+                if (choiceEpoch.get() != epoch) return@withContext
+                choiceBusy = false
+                if (!live()) return@withContext
+                savedStatus = decision.status
+                savedProvider = decision.binding
+                if (!decision.accepted) {
+                    error = "Saved Contacts access could not be confirmed or revoked. No read is authorized. Revoke Android Contacts permission if needed."
+                } else if (allow && decision.binding != null) {
+                    val next = gate.openOnce(term, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
+                        ?: return@withContext
+                    savedReviewBinding = decision.binding
+                    query = term
+                    review = next
+                } else error = "Saved Contacts access is revoked."
+            }
+        }
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         retire()
@@ -159,6 +239,7 @@ internal fun NovaContactDirectory(
         }
         onDispose {
             disposed.set(true)
+            choiceEpoch.incrementAndGet()
             retirement.close()
             foreground.set(false)
             gate.revoke()
@@ -170,11 +251,37 @@ internal fun NovaContactDirectory(
     // foreground view. No provider queries are performed by this monitor.
     LaunchedEffect(review) {
         val token = review ?: return@LaunchedEffect
-        while (current(token)) delay(250)
+        val binding = savedReviewBinding
+        var savedLost = false
+        while (current(token)) {
+            if (binding != null && !withContext(Dispatchers.IO) { savedCurrent(binding) }) {
+                savedLost = true
+                break
+            }
+            delay(250)
+        }
         if (review === token) {
             retire()
             permission = permissionCurrent()
-            error = "The contact review ended. Open it again to continue."
+            if (savedLost) {
+                savedStatus = NovaContactsDurableConsent.Status.UNAVAILABLE
+                error = "Saved Contacts access could not be confirmed. No results displayed."
+            } else error = "The contact review ended. Open it again to continue."
+        }
+    }
+    LaunchedEffect(resumed, permission, retired) {
+        val authority = savedAuthority ?: return@LaunchedEffect
+        if (!resumed || retired || !ownerCurrent()) return@LaunchedEffect
+        val epoch = choiceEpoch.get()
+        val observed = withContext(Dispatchers.IO) {
+            runCatching {
+                val binding = authority.binding(space)
+                binding to authority.status(space, binding)
+            }.getOrElse { null to NovaContactsDurableConsent.Status.UNAVAILABLE }
+        }
+        if (choiceEpoch.get() == epoch && !choiceBusy && foreground.get() && ownerCurrent()) {
+            savedProvider = observed.first
+            savedStatus = observed.second
         }
     }
     LaunchedEffect(resumed, review, query) {
@@ -190,17 +297,26 @@ internal fun NovaContactDirectory(
         val signal = CancellationSignal()
         runCatching { activeSignal?.cancel() }
         activeSignal = signal
-        val observed = withContext(Dispatchers.IO) {
-            runCatching {
+        val binding = savedReviewBinding
+        val (verifiedSaved, observed) = withContext(Dispatchers.IO) {
+            val verifiedBefore = binding == null || savedCurrent(binding)
+            val records = if (!verifiedBefore) null else runCatching {
                 if (signal.isCanceled || !gate.reading(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) null
                 else source.query(context, term, signal) {
                     !signal.isCanceled && gate.reading(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
                 }
             }.getOrNull()
+            (verifiedBefore && (binding == null || savedCurrent(binding))) to records
         }
         // A Compose effect may run on a non-Android-Main test dispatcher. Explicitly
         // return to the Android Main Looper before revalidating and publishing.
         withContext(Dispatchers.Main.immediate) {
+            if (!verifiedSaved && activeSignal === signal && review === token) {
+                retire()
+                savedStatus = NovaContactsDurableConsent.Status.UNAVAILABLE
+                error = "Saved Contacts access could not be confirmed. No results displayed."
+                return@withContext
+            }
             if (activeSignal === signal && review === token && query.trim() == term && !signal.isCanceled &&
                 gate.finish(permit, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())) {
                 // The originating vault's short Main-only publication fence prevents a retired workspace
@@ -231,28 +347,46 @@ internal fun NovaContactDirectory(
                     error?.let { Text(it) }
                     if (!permission) {
                         Button(onClick = {
-                            if (!resumed || !ownerCurrent()) return@Button
+                            if (choiceBusy || !resumed || !ownerCurrent()) return@Button
                             retire()
                             request.launch(Manifest.permission.READ_CONTACTS)
-                        }, enabled = resumed && ownerCurrent()) { Text("Request Android contacts permission") }
+                        }, enabled = resumed && ownerCurrent() && !choiceBusy) { Text("Request Android contacts permission") }
                     } else {
                         OutlinedTextField(pendingOnceTerm, { pendingOnceTerm = it.take(100) },
                             label = { Text("Exact search for one-time access") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            enabled = resumed && ownerCurrent())
+                            enabled = resumed && ownerCurrent() && !choiceBusy)
                         Button(onClick = {
-                            if (!resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
+                            if (choiceBusy || !resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
                             val exact = pendingOnceTerm.trim()
                             val next = gate.openOnce(exact, SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent()) ?: return@Button
                             query = exact
                             pendingOnceTerm = ""
                             review = next
-                        }, enabled = resumed && ownerCurrent() && pendingOnceTerm.isNotBlank()) { Text("Allow once — exact search") }
+                        }, enabled = resumed && ownerCurrent() && !choiceBusy && pendingOnceTerm.isNotBlank()) { Text("Allow once — exact search") }
                         Button(onClick = {
-                            if (!resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
+                            if (choiceBusy || !resumed || !foreground.get() || !ownerCurrent() || !permissionCurrent()) return@Button
                             pendingOnceTerm = ""
                             query = ""
                             review = gate.open(SystemClock.elapsedRealtime(), foreground.get(), permissionCurrent(), ownerCurrent())
-                        }, enabled = resumed && ownerCurrent()) { Text("Review contacts in this foreground session") }
+                        }, enabled = resumed && ownerCurrent() && !choiceBusy) { Text("Review contacts in this foreground session") }
+                        if (savedAuthority != null && savedProvider != null) {
+                            if (savedStatus == NovaContactsDurableConsent.Status.ALLOW) {
+                                Button(onClick = { chooseSaved(true, useSaved = true) },
+                                    enabled = resumed && ownerCurrent() && !choiceBusy && pendingOnceTerm.isNotBlank()) { Text("Use saved Always access — exact search") }
+                            } else if (savedStatus == NovaContactsDurableConsent.Status.NO_SAVED_GRANT || savedStatus == NovaContactsDurableConsent.Status.DENY) {
+                                Button(onClick = { chooseSaved(true) },
+                                    enabled = resumed && ownerCurrent() && !choiceBusy && pendingOnceTerm.isNotBlank()) { Text("Always allow local exact searches") }
+                            }
+                        }
+                    }
+                    if (savedAuthority != null) {
+                        if (choiceBusy) Text("Checking saved Contacts access…")
+                        if (savedStatus == NovaContactsDurableConsent.Status.UNAVAILABLE) Text("Saved Contacts authority cannot be verified. No saved access is usable.")
+                        else if (savedStatus != null && savedProvider == null) Text("Saved Always is unavailable: the Android Contacts provider identity could not be verified.")
+                        if (savedStatus == NovaContactsDurableConsent.Status.ALLOW || savedStatus == NovaContactsDurableConsent.Status.UNAVAILABLE) {
+                            TextButton(onClick = { chooseSaved(false) }, enabled = resumed && ownerCurrent() && !choiceBusy) { Text("Revoke saved Contacts access") }
+                        }
+                        Text("Saved Always permits only a new, explicitly entered exact search in an authenticated Primary view. No search phrase or contact is saved. Android permission and matching provider identity are still required; revoke here to remove saved authority.")
                     }
                     Text("Allow once uses one exact Android Contacts search and ends within one minute. Foreground review ends when you hide contacts, leave NovaOS, or after 15 minutes. Neither grants assistant or background access.")
                 }
@@ -262,6 +396,10 @@ internal fun NovaContactDirectory(
                 if (review?.once() == true) {
                     Text("One-time exact search: $query")
                     Text("One search only. End this review to choose another search.")
+                    if (savedReviewBinding != null) {
+                        Text("Saved Always — local exact search")
+                        TextButton(onClick = { chooseSaved(false) }) { Text("Revoke saved Contacts access") }
+                    }
                 } else OutlinedTextField(query, { value -> runCatching { activeSignal?.cancel() }; results = null; query = value.take(100) }, label = { Text("Search names or numbers") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
             }

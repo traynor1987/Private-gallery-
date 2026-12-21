@@ -124,6 +124,46 @@ class NovaContactReview107UiTest {
         }
     }
 
+    private class SavedAuthority : NovaContactSavedAuthority {
+        private val binding = "a".repeat(64)
+        private val state = java.util.concurrent.atomic.AtomicReference(NovaContactsDurableConsent.Status.NO_SAVED_GRANT)
+        override fun binding(space: SpaceContext) = binding.takeIf { space.spaceId == "primary" && space.current() }
+        override fun status(space: SpaceContext, binding: String?) =
+            if (space.current() && binding == this.binding) state.get() else NovaContactsDurableConsent.Status.UNAVAILABLE
+        override fun decide(space: SpaceContext, binding: String?, allow: Boolean, current: () -> Boolean): Boolean {
+            if (binding != this.binding || !space.current() || !current()) return false
+            state.set(if (allow) NovaContactsDurableConsent.Status.ALLOW else NovaContactsDurableConsent.Status.DENY)
+            return true
+        }
+    }
+
+    @Test fun savedAlwaysRequiresNewExplicitExactSearchAndCanBeRevoked() {
+        Fixture().use { f ->
+            val source = Source(true)
+            val authority = SavedAuthority()
+            compose.setContent { MaterialTheme { NovaContactDirectory(f.space, {}, { true }, source, authority) } }
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Always allow local exact searches").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Exact search for one-time access").performTextInput("Synthetic")
+            compose.runOnIdle { assertEquals(0, source.reads.get()) }
+            compose.onNodeWithText("Always allow local exact searches").performScrollTo().performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Saved Always — local exact search").assertExists()
+            compose.runOnIdle { assertEquals("Synthetic", source.lastTerm.get()); assertEquals(1, source.reads.get()) }
+            compose.onNodeWithText("Hide contacts and end review").performScrollTo().performClick()
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+            compose.onNodeWithText("Exact search for one-time access").performTextInput("Different")
+            compose.runOnIdle { assertEquals(1, source.reads.get()) }
+            compose.onNodeWithText("Use saved Always access — exact search").performScrollTo().performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Synthetic contact").fetchSemanticsNodes().isNotEmpty() }
+            compose.runOnIdle { assertEquals("Different", source.lastTerm.get()); assertEquals(2, source.reads.get()) }
+            compose.onNodeWithText("Revoke saved Contacts access").performScrollTo().performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithText("Saved Contacts access is revoked.").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Synthetic contact").assertDoesNotExist()
+            compose.onNodeWithText("Use saved Always access — exact search").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(2, source.reads.get()) }
+        }
+    }
+
     @Test fun noAndroidGrantCannotRead() {
         Fixture().use { f ->
             val source = Source(false)
