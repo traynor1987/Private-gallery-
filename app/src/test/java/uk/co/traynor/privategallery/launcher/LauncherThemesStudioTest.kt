@@ -83,4 +83,37 @@ class LauncherThemesStudioTest {
         assertEquals(8, split.gridFor(true).columns(true))
         assertEquals(6, cover.gridFor(true).columns(true))
     }
+
+    @Test fun oldInactiveSnowRemainsOffAndExplicitOwnerWallpaperSnowPersists() {
+        val old = LauncherAppearance(wallpaper = LauncherWallpaper.DEVICE, snowfall = LauncherSnowfall.LIGHT)
+        assertEquals(LauncherSnowfall.OFF, old.effectiveSnowfall())
+        val oldBytes = LauncherThemePresetCodec.encode(old)
+        assertFalse(JSONObject(oldBytes.decodeToString()).getJSONObject("appearance").has("snowOnOwnerWallpaper"))
+        assertEquals(old, LauncherThemePresetCodec.decode(oldBytes))
+        val chosen = old.withSnowfall(LauncherSnowfall.MEDIUM)
+        assertEquals(LauncherSnowfall.MEDIUM, chosen.effectiveSnowfall())
+        assertEquals(LauncherWallpaper.DEVICE, chosen.wallpaper)
+        assertEquals(chosen, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(chosen)))
+        val state = NovaLauncherState(configured = true, appearance = chosen)
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(LauncherSnowfall.OFF, chosen.withSnowfall(LauncherSnowfall.OFF).effectiveSnowfall())
+        assertFalse(chosen.withSnowfall(LauncherSnowfall.OFF).snowOnOwnerWallpaper)
+        val paletteOnly = old.copy(christmasPalette = LauncherChristmasPalette.MIDNIGHT_BLUE)
+        assertEquals(LauncherSnowfall.LIGHT, paletteOnly.effectiveSnowfall())
+        assertEquals(LauncherSnowfall.OFF, paletteOnly.copy(christmasPalette = LauncherChristmasPalette.OFF).effectiveSnowfall())
+    }
+
+    @Test fun malformedIndependentSnowOptInCannotBeActivated() {
+        val selected = LauncherAppearance(snowfall = LauncherSnowfall.HEAVY, snowOnOwnerWallpaper = true)
+        val invalid = JSONObject(LauncherLayoutCodec.encode(NovaLauncherState(appearance = selected), false)).apply {
+            getJSONObject("appearance").put("snowOnOwnerWallpaper", "true")
+        }
+        val recovered = LauncherLayoutCodec.decode(invalid.toString(), false).appearance
+        assertFalse(recovered.snowOnOwnerWallpaper)
+        assertEquals(LauncherSnowfall.OFF, recovered.effectiveSnowfall())
+        val preset = JSONObject(LauncherThemePresetCodec.encode(selected).decodeToString()).apply {
+            getJSONObject("appearance").put("snowOnOwnerWallpaper", "true")
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+    }
 }

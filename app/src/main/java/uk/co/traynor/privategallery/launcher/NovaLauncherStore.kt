@@ -274,6 +274,7 @@ internal object LauncherLayoutCodec {
         .apply {
             if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
             if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
+            if (appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)
@@ -292,7 +293,7 @@ internal object LauncherLayoutCodec {
 
     internal fun readAppearance(appearance: JSONObject, recoverOptional: Boolean = false): LauncherAppearance {
         val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
-        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has))
+        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall", "snowOnOwnerWallpaper").filter(appearance::has))
         return LauncherAppearance(
             wallpaper = LauncherWallpaper.valueOf(appearance.string("wallpaper")),
             theme = LauncherTheme.valueOf(appearance.string("theme")),
@@ -312,6 +313,11 @@ internal object LauncherLayoutCodec {
             },
             christmasPalette = readSeasonalValue(appearance, "christmasPalette", LauncherChristmasPalette.OFF, recoverOptional),
             snowfall = readSeasonalValue(appearance, "snowfall", LauncherSnowfall.OFF, recoverOptional),
+            snowOnOwnerWallpaper = when {
+                !appearance.has("snowOnOwnerWallpaper") -> false
+                recoverOptional -> runCatching { appearance.boolean("snowOnOwnerWallpaper") }.getOrDefault(false)
+                else -> appearance.boolean("snowOnOwnerWallpaper")
+            },
         )
     }
 
