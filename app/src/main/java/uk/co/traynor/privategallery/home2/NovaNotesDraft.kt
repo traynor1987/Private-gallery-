@@ -78,6 +78,7 @@ internal fun NovaNotesDraft(
     var query by remember(space) { mutableStateOf("") }
     var status by remember(space) { mutableStateOf<String?>(null) }
     var attachmentPreview by remember(space) { mutableStateOf<NoteAttachmentPreviewRequest?>(null) }
+    var linkedTaskRequest by remember(space) { mutableStateOf<NovaNoteLinkedTaskRequest?>(null) }
     var showSnippets by remember(space) { mutableStateOf(false) }
     var showLinks by remember(space) { mutableStateOf(false) }
     var resolveConflict by remember(space) { mutableStateOf(false) }
@@ -89,7 +90,11 @@ internal fun NovaNotesDraft(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(space, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) attachmentPreview = null
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                attachmentPreview = null
+                linkedTaskRequest?.retire()
+                linkedTaskRequest = null
+            }
             if (event == Lifecycle.Event.ON_STOP) {
                 unlockedNotebooks = emptySet()
                 notebookRequest = null
@@ -103,7 +108,10 @@ internal fun NovaNotesDraft(
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            linkedTaskRequest?.retire()
+            lifecycle.removeObserver(observer)
+        }
     }
 
     fun lockedNotebook(note: NovaNote): String? =
@@ -430,6 +438,16 @@ internal fun NovaNotesDraft(
                         if (checkpoint(note) != null) openFiles()
                     }) { Text("Browse Nova Files") }
                 }
+                if (draft?.note == null && saved.any { it == note } &&
+                    snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                    TextButton(enabled = canEdit && space.current(), modifier = Modifier.testTag("note-create-task"), onClick = {
+                        if (!busy && space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            editor == note && draft?.note == null && snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                            linkedTaskRequest?.retire()
+                            linkedTaskRequest = NovaNoteLinkedTaskRequest(space, note)
+                        }
+                    }) { Text("Create linked task") }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(note.pinned, { edit(note.copy(pinned = !note.pinned)) },
                         { Text("Pinned") }, enabled = canEdit)
@@ -540,6 +558,48 @@ internal fun NovaNotesDraft(
             )
         }
     }
+    linkedTaskRequest?.let { request ->
+        var title by remember(request) { mutableStateOf("") }
+        fun dismiss() {
+            request.retire()
+            linkedTaskRequest = null
+        }
+        AlertDialog(
+            onDismissRequest = { if (!busy) dismiss() },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            title = { Text("Create linked task") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter a task title. No note contents will be copied. The saved note stays unchanged.")
+                    OutlinedTextField(title, { if (it.length <= 200) title = it }, enabled = !busy,
+                        label = { Text("Task title") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("note-linked-task-title"))
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && title.isNotBlank(), modifier = Modifier.testTag("note-linked-task-confirm"), onClick = {
+                    if (!busy && linkedTaskRequest === request && space.current() &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        busy = true
+                        val confirmedTitle = title
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { runCatching { request.create(confirmedTitle) } }
+                            if (!space.current()) return@launch
+                            busy = false
+                            if (linkedTaskRequest !== request) return@launch
+                            dismiss()
+                            val link = result.getOrNull()
+                            status = if (link == null) "Task not created. Open the saved note and try again." else "Linked task created"
+                            // A due date and reminder are a separate explicit action in the existing Tasks editor.
+                            if (link != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onOpenLink?.invoke(link)
+                        }
+                    }
+                }) { Text("Create task") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = ::dismiss) { Text("Cancel") } },
+        )
+    }
+
     val linkedNote = editor
     if (showLinks && linkedNote != null && canSee(linkedNote) && onOpenLink != null) {
         NovaRelatedNoteItems(space, linkedNote.id, onOpen = { link ->

@@ -96,6 +96,9 @@ internal fun LauncherSettings(
     companionEnabled: Boolean? = null,
     companionAvailable: Boolean = false,
     onCompanionEnabled: (Boolean) -> Unit = {},
+    reminderWidgetEnabled: Boolean? = null,
+    reminderWidgetAvailable: Boolean = false,
+    onReminderWidgetEnabled: (Boolean) -> Unit = {},
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
@@ -227,6 +230,18 @@ internal fun LauncherSettings(
                                     enabled = !state.homeOptions.layoutLocked,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Widget Centre") }
+                            }
+                            if (!protectedBySanctuary) reminderWidgetEnabled?.let { enabled ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("nova-reminder-widget-setting")
+                                    .toggleable(value = enabled, enabled = enabled || reminderWidgetAvailable,
+                                        role = Role.Switch, onValueChange = onReminderWidgetEnabled),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Reminders widget on Home", Modifier.weight(1f))
+                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || reminderWidgetAvailable)
+                                }
+                                Text("Open private Tasks from the fixed start-page widget. No task titles, times or counts appear on Home. This device-only choice is not included in layout export.",
+                                    style = MaterialTheme.typography.bodySmall)
                             }
                             LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
                                 val appearance = state.appearance

@@ -92,6 +92,7 @@ internal class PhotoDeviceReviewController(
             }
             exhausted=!stopped
             activeQuery=null
+            owned.finishScan()
             lifecycle.scanEnded()
             publish(true)
             // Match Vault idle retirement without touching the media provider.
@@ -189,6 +190,7 @@ internal class PhotoDeviceReviewController(
         try {
             withContext(Dispatchers.IO){
                 requireActive()
+                check((state.value as? State.Review)?.presentation?.scanEnded==true)
                 result.set(checkNotNull(session).protectedPreview(item))
                 requireActive()
             }
