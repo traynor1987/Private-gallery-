@@ -14,12 +14,19 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal object PhotoDeviceIndexQualification {
+    // Immutable, independent of protected-vault model and witness readiness.
+    // No supported durable permission-episode identity is qualified yet.
+    fun ready():Boolean=false
+}
 
 /**
  * Hidden-authorized foreground Device Gallery photo source. No shared gallery
@@ -125,6 +132,31 @@ internal class PhotoDeviceScanSource(
         } ?: false
         requireVolume(row.volume)
         return same
+    }
+    /** Future Device-index byte identity prerequisite only. The immutable
+     * qualification denial is checked before any source/permission/provider IO.
+     * This is not durable permission epoch proof or enrollment. The caller must
+     * own and close the original and may only decode its borrowed bytes.
+     * Never fall back to metadata-only cache reuse. */
+    internal fun captureIndexOriginal(row:ImageRow):PhotoDeviceIndexOriginal {
+        check(PhotoIndexQualification.ready()){"Device index still awaiting qualification"}
+        check(PhotoDeviceIndexQualification.ready()){"Device index enrollment unavailable"}
+        check(Looper.myLooper()!=Looper.getMainLooper()){"Device original must be read off UI"}
+        val permission=PhotoReviewPermissionScope<Coverage?> { currentCoverage(app) }
+        val live={hiddenCurrent()&&scanConsented()&&permission.active()}
+        check(live())
+        val binding=PhotoDeviceIndexOriginal.Binding(row.volume.name,row.volume.version,
+            row.id,row.generationAdded,row.generationModified,row.size)
+        check(isCurrent(row)&&live())
+        var original:PhotoDeviceIndexOriginal?=null
+        try {
+            checkNotNull(resolver.openInputStream(uri(row))).use { input->
+                original=PhotoDeviceIndexOriginal.capture(binding,input,
+                    {live()}, {live()&&isCurrent(row)&&live()})
+            }
+            check(live()&&isCurrent(row)&&live())
+            return checkNotNull(original).also { original=null }
+        }finally{original?.close()}
     }
     fun pixels(row: ImageRow): Pixels {
         if(!isCurrent(row))throw StalePhotoException()

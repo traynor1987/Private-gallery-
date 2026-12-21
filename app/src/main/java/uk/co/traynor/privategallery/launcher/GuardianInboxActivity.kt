@@ -146,6 +146,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var clearImpactOpen by mutableStateOf(false)
     private var safeCategory by mutableStateOf<GuardianNoticeKind?>(null)
     private var safeCentre by mutableStateOf(false)
+    private var companionNotificationReview = false
     private var whatsUp = false
     private val whatsUpSanctuary by lazy { SanctuaryStore.get(applicationContext) }
     private var safeSettings by mutableStateOf(false)
@@ -200,7 +201,7 @@ class GuardianInboxActivity : ComponentActivity() {
             delay(120_000)
             lock()
         }
-        if (whatsUp) return
+        if (whatsUp || companionNotificationReview) return
         if (intent.getBooleanExtra(OPEN_IMPACT, false)) {
             intent.removeExtra(OPEN_IMPACT)
             openLearning(reload = true)
@@ -228,8 +229,9 @@ class GuardianInboxActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         whatsUp = intent.getBooleanExtra(WHATS_UP, false)
         if (whatsUp) nativeRoleObserver = nativeMessagingRole.observeRoleChanges(::updateNativeRole)
-        safeCentre = !whatsUp && intent.getBooleanExtra(SAFE_CENTRE, false)
-        linkedMessageId = if (whatsUp) null else intent.getStringExtra(LINKED_MESSAGE)
+        companionNotificationReview = !whatsUp && intent.getBooleanExtra(COMPANION_NOTIFICATION_REVIEW, false)
+        safeCentre = !whatsUp && !companionNotificationReview && intent.getBooleanExtra(SAFE_CENTRE, false)
+        linkedMessageId = if (whatsUp || companionNotificationReview) null else intent.getStringExtra(LINKED_MESSAGE)
         intent.removeExtra(LINKED_MESSAGE)
         whatsUpLinkedMessageId = if (whatsUp) intent.getStringExtra(WHATS_UP_LINKED_MESSAGE)
             ?.takeIf { it.length == 64 && it.all { character -> character in '0'..'9' || character in 'a'..'f' } } else null
@@ -244,6 +246,16 @@ class GuardianInboxActivity : ComponentActivity() {
         setContent {
             if (whatsUp) {
                 WhatsUpRoute()
+                return@setContent
+            }
+            if (companionNotificationReview) {
+                val displayAuthorized = authenticated && companionNotificationModeAllowed()
+                SideEffect { updateCaptureAfterComposition(displayAuthorized) }
+                GuardianTheme {
+                    Surface(Modifier.fillMaxSize(), color = guardianBackdrop, contentColor = MaterialTheme.colorScheme.onSurface) {
+                        CompanionNotificationReviewRoute()
+                    }
+                }
                 return@setContent
             }
             val displayAuthorized = authenticated && !deviceLocked() && !diagnostic
@@ -597,7 +609,16 @@ class GuardianInboxActivity : ComponentActivity() {
         }
     }
 
-    private fun whatsUpAllowed() = !whatsUp || intelligencePrivateAllowed(this)
+    private fun companionNotificationModeAllowed(): Boolean = runCatching {
+        intelligencePrivateAllowed(this) && LauncherEnvironment.current(this) == LauncherEnvironment.NORMAL &&
+            whatsUpSanctuary.current.value == null && GuardianCapture.isEnabled(applicationContext) &&
+            GuardianNotificationListener.hasAccess(applicationContext) &&
+            WorkingState.decode(NovaSystemConfig(applicationContext, "working-mode").read()
+                ?.let { org.json.JSONObject(it) }).active?.driving != true
+    }.getOrDefault(false)
+
+    private fun whatsUpAllowed() = if (companionNotificationReview) companionNotificationModeAllowed()
+        else !whatsUp || intelligencePrivateAllowed(this)
 
     private fun canReview() = authenticated && !deviceLocked() && whatsUpAllowed() &&
         if (whatsUp) whatsUpInForeground() else lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -965,6 +986,10 @@ class GuardianInboxActivity : ComponentActivity() {
                 GuardianCard("Protected notifications") {
                     Text("Previews stay hidden until you choose to review. Classifications are local estimates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { safeSettings = true }) { Text("Safe Notifications settings") }
+                    TextButton(enabled = companionNotificationModeAllowed() && canReview(), onClick = {
+                        if (canReview() && companionNotificationModeAllowed())
+                            startActivity(companionNotificationReviewIntent(this@GuardianInboxActivity))
+                    }) { Text("Review message reminders") }
                 }
             }
             item {
@@ -1613,6 +1638,38 @@ class GuardianInboxActivity : ComponentActivity() {
             GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED -> null
             GuardianAdaptiveActionResult.REJECTED -> "The evidence, permission or protection state changed. Nothing was applied."
         }
+    }
+
+    @Composable
+    private fun CompanionNotificationReviewRoute() {
+        fun current(): Boolean = companionNotificationReview && companionReminderAuthority() && companionNotificationModeAllowed()
+        CompanionNotificationReviewPane(
+            authenticated = authenticated,
+            canReview = ::current,
+            unlock = ::authenticate,
+            close = ::finish,
+            sourceLabel = { row -> appLabel(row.conversation) },
+            load = {
+                withContext(Dispatchers.IO) {
+                    val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                    runCatching { GuardianCaptureStore(applicationContext).companionNotificationReviewRows(
+                        GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext)
+                    ) { job?.isActive == true && current() } }.getOrDefault(emptyList())
+                }
+            },
+            prepare = { row, stillSelected ->
+                withContext(Dispatchers.IO) {
+                    val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                    runCatching { GuardianCaptureStore(applicationContext).companionNotificationReviewSuggestion(
+                        row.id, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext)
+                    ) { job?.isActive == true && current() && stillSelected() } }.getOrNull()
+                }.takeIf { current() && stillSelected() }
+            },
+            open = { suggestion, stillSelected ->
+                current() && stillSelected() &&
+                    openApprovedCompanionReminder(this, suggestion) { current() && stillSelected() }
+            },
+        )
     }
 
     private fun companionReminderAuthority(): Boolean = canReview() && !busy && !diagnostic &&
@@ -2336,6 +2393,11 @@ class GuardianInboxActivity : ComponentActivity() {
             Intent(context, GuardianInboxActivity::class.java).putExtra(WHATS_UP, true).apply {
                 if (messageId != null) putExtra(WHATS_UP_LINKED_MESSAGE, messageId)
             }
+
+        private const val COMPANION_NOTIFICATION_REVIEW = "guardian-companion-notification-review"
+        /** Data-free entry marker only. Exact source selection occurs after Guardian authentication. */
+        internal fun companionNotificationReviewIntent(context: android.content.Context) =
+            Intent(context, GuardianInboxActivity::class.java).putExtra(COMPANION_NOTIFICATION_REVIEW, true)
 
         private const val SAFE_CENTRE = "guardian-safe-centre"
         internal fun safeNotificationsIntent(context: android.content.Context) =

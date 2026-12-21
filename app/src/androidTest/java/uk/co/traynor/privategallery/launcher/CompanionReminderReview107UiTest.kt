@@ -15,9 +15,59 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 
 class CompanionReminderReview107UiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer() {
+        val authenticated = mutableStateOf(false)
+        val allowed = mutableStateOf(false)
+        val row = GuardianInboxRow("synthetic", 100L, GuardianInboxSection.READY, 0L)
+        var loads = 0
+        var reads = 0
+        var transfers = 0
+        compose.setContent {
+            CompanionNotificationReviewPane(
+                authenticated = authenticated.value,
+                canReview = { authenticated.value && allowed.value },
+                unlock = { authenticated.value = true; allowed.value = true },
+                close = {},
+                sourceLabel = { "Synthetic source" },
+                load = { loads++; listOf(row) },
+                prepare = { selected, stillSelected ->
+                    assertEquals(row.id, selected.id)
+                    if (!stillSelected()) null else {
+                        reads++
+                        CompanionMessageReminderPolicy.suggestSelectedNotification(true,true,true,true,false) {
+                            "Can you buy bread?"
+                        }.orElse(null)
+                    }
+                },
+                open = { suggestion, stillSelected ->
+                    if (!stillSelected()) false else {
+                        assertEquals("buy bread", suggestion.excerpt())
+                        transfers++
+                        true
+                    }
+                },
+            )
+        }
+        compose.onNodeWithTag("companion-notification-select").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, loads); assertEquals(0, reads) }
+        compose.onNodeWithTag("companion-notification-unlock").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("companion-notification-select").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("companion-notification-select").performClick()
+        compose.runOnIdle { assertEquals(0, reads); assertEquals(0, transfers) }
+        compose.onNodeWithTag("companion-review-reminder").performClick()
+        compose.onNodeWithText("buy bread").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers) }
+        compose.onNodeWithTag("companion-open-approved-reminder").performClick()
+        compose.runOnIdle { assertEquals(2, reads); assertEquals(1, transfers); allowed.value = false }
+        compose.onNodeWithTag("companion-notification-select").assertDoesNotExist()
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+    }
 
     @Test fun withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns() {
         val allowed = mutableStateOf(true)

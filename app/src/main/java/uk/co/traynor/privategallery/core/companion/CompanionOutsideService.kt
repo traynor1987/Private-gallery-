@@ -23,6 +23,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryGuardian
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryUsageObserver
 import uk.co.traynor.privategallery.intelligence.IntelligenceTab
+import uk.co.traynor.privategallery.launcher.GuardianInboxActivity
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.privateIntelligenceEntryIntent
 import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
@@ -147,6 +148,7 @@ class CompanionOutsideService : Service() {
         if(open){
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
+            action("Message reminders"){openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this)}}
             action("Close"){hide();show(false)}
             action("Pause floating"){session.value?.let{changePause(it,true)}}
             action("Stop floating"){endSession()}

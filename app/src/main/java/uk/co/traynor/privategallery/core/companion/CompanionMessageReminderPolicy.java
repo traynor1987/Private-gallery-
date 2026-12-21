@@ -54,6 +54,15 @@ public final class CompanionMessageReminderPolicy {
         return parse(revealedText);
     }
 
+    /** Explicit authenticated review of one eligible captured notification, without revealing the body. */
+    public static Optional<Suggestion> suggestSelectedNotification(boolean authenticated, boolean foreground,
+            boolean explicitSelectionAndReview, boolean currentSourceEligible, boolean protectedMode,
+            Supplier<String> selectedText) {
+        if (!authenticated || !foreground || !explicitSelectionAndReview || !currentSourceEligible ||
+                protectedMode || selectedText == null) return Optional.empty();
+        return parse(selectedText);
+    }
+
     /** Separate owner-input route; never labels typed/pasted text as authenticated message provenance. */
     public static Optional<Suggestion> suggestOwnerInput(boolean primary, boolean currentAuthority,
             boolean foreground, boolean explicitReview, boolean protectedMode, Supplier<String> ownerText) {
