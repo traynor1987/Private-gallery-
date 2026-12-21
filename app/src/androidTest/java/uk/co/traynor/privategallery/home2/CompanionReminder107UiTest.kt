@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.home2
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -33,6 +34,8 @@ import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionReminderTransfer
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
 import uk.co.traynor.privategallery.privateCoreAppEntryIntent
 import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
@@ -68,6 +71,8 @@ class CompanionReminder107UiTest {
     @Test fun companionBreadPhraseRequiresExplicitApplyAndOneDurableTask() = verifyDraft(true)
 
     @Test fun ownerEnteredMessageRequiresReviewApplyAndOneDurableTask() = verifyDraft(false, ownerText = true)
+
+    @Test fun approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask() = verifyDraft(false, transferred = true)
 
     @Test fun dueReminderSnoozeAndCompleteThroughActualTasksUi() {
         assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
@@ -115,7 +120,7 @@ class CompanionReminder107UiTest {
         } finally { root.deleteRecursively() }
     }
 
-    private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false) {
+    private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false, transferred: Boolean = false) {
         // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
         assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -133,8 +138,25 @@ class CompanionReminder107UiTest {
                     val navigation = NovaTaskNavigation()
                     val date = LocalDate.now().plusDays(1)
                     val time = LocalTime.NOON
+                    val ticket = if (transferred) {
+                        val suggestion = CompanionMessageReminderPolicy.suggest(
+                            CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+                        ) { "Can you buy bread?" }.orElseThrow()
+                        checkNotNull(CompanionReminderTransfer.issue(suggestion, true, true, SystemClock.elapsedRealtime()))
+                    } else null
                     compose.setContent {
-                        NovaTasksScreen(space, onBack = {}, navigation = navigation, initialReminderDraft = true)
+                        if (ticket != null) TransferredCompanionReminderScreen(space, ticket, close = {}, allowed = { space.current() })
+                        else NovaTasksScreen(space, onBack = {}, navigation = navigation, initialReminderDraft = true)
+                    }
+                    if (transferred) {
+                        compose.waitUntil(10_000) {
+                            compose.onAllNodesWithTag("companion-transferred-title").fetchSemanticsNodes().isNotEmpty()
+                        }
+                        compose.onNodeWithTag("companion-transferred-title").assertTextContains("buy bread", substring = false)
+                        compose.onNodeWithText("Save reminder").assertDoesNotExist()
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        compose.onNodeWithTag("companion-transferred-apply").assertIsEnabled()
+                            .performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
                     }
                     compose.waitUntil(10_000) {
                         compose.onAllNodesWithTag("companion-reminder-draft").fetchSemanticsNodes().isNotEmpty()
@@ -144,10 +166,16 @@ class CompanionReminder107UiTest {
                     assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
                     // Replace each value atomically; assert the editable value before proceeding.
                     val titleField = compose.onNodeWithText("Title")
-                    val expectedTitle = if (quickPhrase || ownerText) "buy bread" else "Synthetic reminder test"
+                    val expectedTitle = if (quickPhrase || ownerText || transferred) "buy bread" else "Synthetic reminder test"
                     val dueField = compose.onNodeWithText("Due date (YYYY-MM-DD)")
                     val timeField = compose.onNodeWithText("Reminder time (HH:MM)")
-                    if (ownerText) {
+                    if (transferred) {
+                        titleField.assertTextContains(expectedTitle, substring = false)
+                        compose.onNodeWithTag("companion-transferred-title").assertDoesNotExist()
+                        assertTrue(NovaTaskLibrary(space).read().tasks.isEmpty())
+                        dueField.performScrollTo().performTextReplacement(date.toString())
+                        timeField.performScrollTo().performTextReplacement(time.toString())
+                    } else if (ownerText) {
                         compose.waitUntil(10_000) {
                             compose.onAllNodesWithTag("companion-owner-text-open").fetchSemanticsNodes().isNotEmpty()
                         }
@@ -230,7 +258,7 @@ class CompanionReminder107UiTest {
                     assertEquals(1, NovaTaskLibrary(space).read().tasks.size)
                     val saved = NovaTaskLibrary(space).read().tasks.single()
                     assertEquals(expectedTitle, saved.title)
-                    if (ownerText) assertTrue(saved.description.isBlank())
+                    if (ownerText || transferred) assertTrue(saved.description.isBlank())
                     assertEquals(date, saved.due)
                     assertEquals(time, saved.remindAt)
                     assertTrue(saved.persistentReminder)
