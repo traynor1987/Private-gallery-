@@ -14,6 +14,7 @@ from time import monotonic
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from budget import Budget, DEFAULT_LIMIT_MICRO_USD
+from memory_sync import MemorySyncStore, Rejected, MAX_ENVELOPE
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
@@ -153,7 +154,17 @@ class Handler(BaseHTTPRequestHandler):
     APPROVED_TEXT_MAX_CHARS = 4096
 
     def do_GET(self):
-        if self.path == "/health":
+        if self.path == "/memory/status":
+            if not authorize(self.headers.get("Authorization", ""), self.server.owner_token):
+                self.send_failure(401, "authentication_required")
+                return
+            store = getattr(self.server, "memory_store", None)
+            if store is None:
+                self.send_failure(404, "not_found")
+                return
+            self.send_json({"status": "authenticated", "service": "nova-memory-sync",
+                            "protocol": 1, "enabled": True, "sealed_only": True, "paid_ai": False})
+        elif self.path == "/health":
             self.send_json({"status": "ok"})
         elif self.path not in ("/guardian/status", "/assistant/ask"):
             self.send_failure(404, 'not_found')
@@ -197,7 +208,54 @@ class Handler(BaseHTTPRequestHandler):
             # The durable pending bound remains charged if this annotation fails.
             pass
 
+    def sync_memory(self):
+        # This route never reaches the AI/budget dispatcher. It is independently
+        # disabled by default and authenticates the existing single VPS owner.
+        if not authorize(self.headers.get("Authorization", ""), self.server.owner_token):
+            self.send_failure(401, "authentication_required")
+            return
+        store = getattr(self.server, "memory_store", None)
+        limiter = getattr(self.server, "memory_limiter", None)
+        if store is None or limiter is None:
+            self.send_failure(404, "not_found")
+            return
+        if not limiter.admit():
+            self.send_failure(429, "request_rate_limited")
+            return
+
+        def unique_fields(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate field")
+                result[key] = value
+            return result
+        try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or self.headers.get("Transfer-Encoding") is not None:
+                raise ValueError()
+            size = int(lengths[0])
+            if not 0 < size <= 4 * ((MAX_ENVELOPE + 2)//3) + 1024:
+                raise ValueError()
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError()
+            response = store.apply(json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields))
+        except Rejected as refusal:
+            self.send_failure(refusal.code, refusal.reason)
+            return
+        except (UnicodeError, ValueError, TypeError):
+            self.send_failure(400, "invalid_request")
+            return
+        except (OSError, sqlite3.Error):
+            self.send_failure(503, "memory_store_unavailable")
+            return
+        self.send_json(response)
+
     def do_POST(self):
+        if self.path == "/memory/sync":
+            self.sync_memory()
+            return
         assistant = self.path == "/assistant/ask"
         if self.path != "/guardian/analyze" and not assistant:
             self.send_failure(404, 'not_found')
@@ -340,6 +398,13 @@ def configure(server, *, staging):
             server.analysis_enabled = True
             server.automatic_analysis_enabled = os.environ.get("NOVA_CLOUD_AUTOMATIC_APPROVED") == 'true'
     server.limiter = RequestLimiter()
+    server.memory_store = None
+    server.memory_limiter = None
+    # Separate explicit deployment authorization, never implied by funding or
+    # provider credentials. Staging and ordinary existing deployments stay off.
+    if not staging and os.environ.get("NOVA_CLOUD_MEMORY_SYNC_APPROVED") == "true":
+        server.memory_store = MemorySyncStore(Path(os.environ["NOVA_CLOUD_MEMORY_SYNC_DB"]))
+        server.memory_limiter = RequestLimiter(limit=12, window=60)
 
 
 class TeacherServer(ThreadingHTTPServer):
@@ -356,3 +421,4 @@ if __name__ == "__main__":
     with TeacherServer((os.environ.get("NOVA_CLOUD_BIND", "127.0.0.1"), 8787), Handler) as server:
         configure(server, staging=args.staging)
         server.serve_forever()
+

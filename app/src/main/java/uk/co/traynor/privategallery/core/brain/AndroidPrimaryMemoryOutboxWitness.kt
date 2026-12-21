@@ -18,7 +18,7 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
  * reject app-file replay when keyring state itself is intact. No hardware or
  * whole-device rollback resistance is asserted. Do not activate real sync yet.
  */
-internal class AndroidPrimaryMemoryOutboxWitness(private val space: SpaceContext) {
+internal class AndroidPrimaryMemoryOutboxWitness(private val space: SpaceContext, private val reviewed: () -> Boolean = { true }) {
     init { require(space.spaceId == "primary" && space.current()) }
     private val namespacePrefix = PREFIX + MessageDigest.getInstance("SHA-256")
         .digest(space.storageScope().encodeToByteArray()).joinToString("") { "%02x".format(it) } + "_"
@@ -96,7 +96,7 @@ internal class AndroidPrimaryMemoryOutboxWitness(private val space: SpaceContext
         }
     }
 
-    private val witness = PrimaryMemoryDurableWitness(keys, disk) { space.current() }
+    private val witness = PrimaryMemoryDurableWitness(keys, disk) { space.current() && reviewed() }
     // No network or automatic restore call sites. Only typed synthetic outbox operations.
     fun outbox(): PrimaryMemoryDurableOutbox = PrimaryMemoryDurableOutbox(witness)
 
@@ -105,3 +105,4 @@ internal class AndroidPrimaryMemoryOutboxWitness(private val space: SpaceContext
         internal const val PREFIX = "nova_c02_witness_v1_"
     }
 }
+
