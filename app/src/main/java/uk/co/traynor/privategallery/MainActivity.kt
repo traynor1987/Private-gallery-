@@ -333,6 +333,8 @@ class MainActivity : FragmentActivity() {
         var status by mutableStateOf("")
         var epoch by mutableStateOf(0)
         var resumePending by mutableStateOf(false)
+        var returnReceived by mutableStateOf(false)
+        var returnAuthority:(()->Boolean)?=null
         // Explicit user entry/return only; navigating into a gallery cannot surface an old receipt.
         var presentationRequested by mutableStateOf(false)
         var fallback by mutableStateOf(false)
@@ -402,10 +404,12 @@ class MainActivity : FragmentActivity() {
     private var externalEditorOwner:ExternalTicket?=null
     private var externalPickerOwner:ExternalTicket?=null
     private var externalExportOwner:ExternalTicket?=null
+    private var externalDeleteOwner:ExternalTicket?=null
     private var externalTicket by mutableStateOf<ExternalTicket?>(null)
     private val externalEditorLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {result ->
         val owner=externalEditorOwner;externalEditorOwner=null
         externalTicket?.takeIf {it===owner}?.let {ticket ->
+            externalReturnReceived(ticket)
             val returned=if(result.resultCode==android.app.Activity.RESULT_OK)result.data?.data?.takeIf {it.scheme=="content"} else null
             returned?.let {ticket.result=it;if(externalCurrent(ticket))runCatching {persistExternalReceipt(ticket)}}
             if(returned==null && ticket.exportDestination==null)ticket.fallback=true
@@ -416,10 +420,16 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
-    private val externalResultPicker=registerForActivityResult(ActivityResultContracts.PickVisualMedia()) {uri ->val owner=externalPickerOwner;externalPickerOwner=null;externalTicket?.takeIf {it===owner}?.let {if(uri?.scheme=="content"){it.result=uri;if(externalCurrent(it))runCatching {persistExternalReceipt(it)}}}}
-    private val externalExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) {uri ->val owner=externalExportOwner;externalExportOwner=null;externalTicket?.takeIf {it===owner}?.let {if(uri?.scheme=="content")it.exportDestination=uri}}
+    private val externalResultPicker=registerForActivityResult(ActivityResultContracts.PickVisualMedia()) {uri ->val owner=externalPickerOwner;externalPickerOwner=null;externalTicket?.takeIf {it===owner}?.let {externalReturnReceived(it);if(uri?.scheme=="content"){it.result=uri;if(externalCurrent(it))runCatching {persistExternalReceipt(it)}}}}
+    private val externalExportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) {uri ->val owner=externalExportOwner;externalExportOwner=null;externalTicket?.takeIf {it===owner}?.let {externalReturnReceived(it);if(uri?.scheme=="content")it.exportDestination=uri}}
     private val externalDeleteLauncher=registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        externalTicket?.let {ticket ->ticket.status=if(knownExternalUris(ticket).all {externalCopyAbsent(it)})"Known public copies are no longer accessible. Samsung caches/cloud copies are not covered." else "Public cleanup was not confirmed. Check Samsung Gallery and delete remaining copies manually."}
+        val owner=externalDeleteOwner;externalDeleteOwner=null
+        externalTicket?.takeIf {it===owner}?.let {ticket ->
+            if(activityResumed&&!hideContent&&ticket.returnAuthority?.invoke()==true&&externalEditingContext()){
+                ticket.status=if(knownExternalUris(ticket).all {externalCopyAbsent(it)})"Known public copies are no longer accessible. Samsung caches/cloud copies are not covered." else "Public cleanup was not confirmed. Check Samsung Gallery and delete remaining copies manually."
+            }else ticket.status="Android returned from public cleanup. Check the selected public copies manually."
+            externalReturnReceived(ticket)
+        }
     }
     private fun externalCopyAbsent(uri:android.net.Uri):Boolean=runCatching {contentResolver.query(uri,arrayOf(android.provider.MediaStore.MediaColumns._ID),null,null,null)?.use {!it.moveToFirst()} ?: false}.getOrDefault(false)
     private fun knownExternalUris(ticket:ExternalTicket)=listOfNotNull(ticket.savedResult,ticket.result,ticket.exportDestination).distinct().filter {it.authority!=packageName+".fileprovider"}
@@ -445,21 +455,49 @@ class MainActivity : FragmentActivity() {
         if(old!=null && (old.original!=id||old.hidden!==hidden))clearExternalEdit()
         if(externalTicket==null)recoverExternalReceiptFor(id)
         val ticket=externalTicket ?: ExternalTicket(id,hidden)
-        ticket.epoch=previewConcealmentEpoch;ticket.presentationRequested=true
+        cancelExternalReturn(ticket);ticket.epoch=previewConcealmentEpoch;ticket.presentationRequested=true
         externalTicket=ticket
         if(!externalCurrent(ticket))externalTicket=null
     }
-    /** Renews only presentation after an explicit external launch. Old IO keeps its immutable epoch. */
+    /** A launch is not a return. Capture the actual authentication lifetime, not only vault kind. */
+    private fun beginExternalReturn(ticket:ExternalTicket) {
+        check(externalCurrent(ticket))
+        val hidden=ticket.hidden
+        ticket.returnAuthority=if(hidden!=null){
+            val authentication=hidden.authentication()
+            val current:()->Boolean={retained.hidden.selected&&retained.hidden.session===hidden&&hidden.isAuthenticationCurrent(authentication)}
+            current
+        }else{
+            val authentication=session.captureAuthenticationEpoch()
+            val identity=checkNotNull(sessionKey)
+            val current:()->Boolean={ !retained.hidden.selected&&sessionKey===identity&&session.isAuthenticationCurrent(authentication) }
+            current
+        }
+        ticket.returnReceived=false;ticket.resumePending=true;ticket.presentationRequested=false
+    }
+    private fun cancelExternalReturn(ticket:ExternalTicket) {
+        ticket.returnAuthority=null;ticket.returnReceived=false;ticket.resumePending=false
+    }
+    private fun failExternalReturn(ticket:ExternalTicket) {
+        cancelExternalReturn(ticket);ticket.presentationRequested=externalCurrent(ticket)
+    }
+    private fun externalReturnReceived(ticket:ExternalTicket) {
+        if(externalTicket===ticket&&ticket.resumePending)ticket.returnReceived=true
+    }
+    /** Only a matched ActivityResult in the same still-authenticated media context can renew UI.
+     * Old IO keeps its immutable epoch; new authentication needs an explicit recovery action. */
     private fun resumeExternalPresentation(ticket:ExternalTicket):Boolean {
-        if(externalTicket!==ticket||!ticket.resumePending||hideContent||!activityResumed||!externalEditingContext())return false
-        val originUnlocked=if(ticket.hidden!=null)retained.hidden.selected&&retained.hidden.session===ticket.hidden&&ticket.hidden.isUnlocked
-            else !retained.hidden.selected&&session.isUnlocked&&sessionKey!=null
-        if(!originUnlocked)return false
-        ticket.epoch=previewConcealmentEpoch;ticket.resumePending=false;ticket.presentationRequested=true;runCatching {persistExternalReceipt(ticket)};return true
+        if(externalTicket!==ticket||!ticket.resumePending||!activityResumed)return false
+        if(hideContent||!externalEditingContext()||ticket.returnAuthority?.invoke()!=true){
+            cancelExternalReturn(ticket);ticket.presentationRequested=false;return false
+        }
+        if(!ticket.returnReceived)return false
+        cancelExternalReturn(ticket)
+        ticket.epoch=previewConcealmentEpoch;ticket.presentationRequested=true;runCatching {persistExternalReceipt(ticket)};return true
     }
     private fun clearExternalEdit() {
         val ticket=externalTicket ?: return
-        externalTicket=null
+        externalTicket=null;cancelExternalReturn(ticket)
         ticket.file?.let {file ->runCatching {val uri=androidx.core.content.FileProvider.getUriForFile(this,"$packageName.fileprovider",file);revokeUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);file.delete()}}
         ticket.file=null
     }
@@ -504,9 +542,9 @@ class MainActivity : FragmentActivity() {
         ticket.editors=emptyList()
         val target=uk.co.traynor.privategallery.core.media.ExternalEditorIntents.editorFor(uri,selected.component)
         runCatching {
-            persistExternalReceipt(ticket);externalEditorOwner=ticket;ticket.resumePending=true
+            persistExternalReceipt(ticket);beginExternalReturn(ticket);externalEditorOwner=ticket
             externalEditorLauncher.launch(target)
-        }.onFailure {ticket.resumePending=false;ticket.fallback=true;ticket.status="The selected editor could not open this private copy. Export a copy to Gallery instead."}
+        }.onFailure {failExternalReturn(ticket);externalEditorOwner=null;ticket.fallback=true;ticket.status="The selected editor could not open this private copy. Export a copy to Gallery instead."}
     }
     private fun launchSamsungEditor(ticket:ExternalTicket) {
         if(!externalCurrent(ticket))return
@@ -543,8 +581,8 @@ class MainActivity : FragmentActivity() {
         val uri=ticket.exportDestination ?: return
         val target=uk.co.traynor.privategallery.core.media.ExternalEditorIntents.samsungGallery(uri)
         if(target.resolveActivity(packageManager)==null){ticket.status="Open Samsung Gallery, edit the exported copy, then import it here.";return}
-        runCatching {persistExternalReceipt(ticket);externalEditorOwner=ticket;ticket.resumePending=true;externalEditorLauncher.launch(target)}
-            .onFailure {ticket.resumePending=false;ticket.status="Open Samsung Gallery, edit the exported copy, then import it here."}
+        runCatching {persistExternalReceipt(ticket);beginExternalReturn(ticket);externalEditorOwner=ticket;externalEditorLauncher.launch(target)}
+            .onFailure {failExternalReturn(ticket);externalEditorOwner=null;ticket.status="Open Samsung Gallery, edit the exported copy, then import it here."}
     }
     private fun exportExternalGallery(ticket:ExternalTicket) {
         if(ticket.working||!externalCurrent(ticket))return
@@ -621,7 +659,10 @@ class MainActivity : FragmentActivity() {
         if(!externalCurrent(ticket))return
         val uris=knownExternalUris(ticket)
         val media=uris.filter {it.authority==android.provider.MediaStore.AUTHORITY}
-        if(media.isNotEmpty())runCatching {externalDeleteLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(android.provider.MediaStore.createDeleteRequest(contentResolver,media).intentSender).build())}.onFailure {ticket.status="Android could not request deletion. Remove public copies manually in Samsung Gallery."}
+        if(media.isNotEmpty())runCatching {
+            persistExternalReceipt(ticket);beginExternalReturn(ticket);externalDeleteOwner=ticket
+            externalDeleteLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(android.provider.MediaStore.createDeleteRequest(contentResolver,media).intentSender).build())
+        }.onFailure {failExternalReturn(ticket);externalDeleteOwner=null;ticket.status="Android could not request deletion. Remove public copies manually in Samsung Gallery."}
         if(uris.any {it !in media})ticket.status="Some selected copies are document-provider URIs. Delete those manually in their chosen location. Samsung caches/cloud copies are not covered."
         if(uris.isEmpty())ticket.status="No public URI is known. Check Samsung Gallery for copies it created; caches/cloud copies cannot be inspected here."
     }
@@ -630,19 +671,19 @@ class MainActivity : FragmentActivity() {
         if(!mediaContext) {
             // Keep the durable receipt and existing handoff lease, but never reopen the dialog merely
             // because the owner later browses media. An actual external Activity return is distinct.
-            SideEffect {externalTicket?.takeUnless {it.resumePending}?.presentationRequested=false}
+            SideEffect {if(activityResumed)externalTicket?.let{cancelExternalReturn(it);it.presentationRequested=false}}
             return
         }
         val ticket=externalTicket ?: return
         // A fresh authenticated return may reopen the UI, never an old operation or another vault.
         if(ticket.resumePending&&activityResumed&&!hideContent) {
             val unlocked=if(ticket.hidden!=null)retained.hidden.selected&&retained.hidden.session===ticket.hidden&&ticket.hidden.isUnlocked else !retained.hidden.selected&&session.isUnlocked&&sessionKey!=null
-            LaunchedEffect(ticket,unlocked,previewConcealmentEpoch){if(unlocked)resumeExternalPresentation(ticket)}
+            LaunchedEffect(ticket,unlocked,ticket.returnReceived,previewConcealmentEpoch){resumeExternalPresentation(ticket)}
         }
         if(!ticket.presentationRequested||!externalCurrent(ticket))return
         uk.co.traynor.privategallery.ui.ExternalEditingDialog(if(ticket.hidden==null)"Primary Space" else "Hidden Space",ticket.file!=null,ticket.result,ticket.saved,ticket.status,ticket.exportDestination!=null,
-            prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={externalExportOwner=ticket;externalExportPicker.launch("edited-copy.png")},writeExport={writeExternalExport(ticket)},
-            pick={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);externalPickerOwner=ticket;ticket.resumePending=true;externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
+            prepare={prepareExternalEdit(ticket){launchExternalEditor(ticket)}},launch={launchExternalEditor(ticket)},export={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);beginExternalReturn(ticket);externalExportOwner=ticket;externalExportPicker.launch("edited-copy.png")}.onFailure {failExternalReturn(ticket);externalExportOwner=null;ticket.status="Could not open export picker. Unlock this vault and retry."}},writeExport={writeExternalExport(ticket)},
+            pick={runCatching {check(externalCurrent(ticket));persistExternalReceipt(ticket);beginExternalReturn(ticket);externalPickerOwner=ticket;externalResultPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}.onFailure {failExternalReturn(ticket);externalPickerOwner=null;ticket.status="Could not retain recovery receipt. Unlock this vault and retry."}},preview={previewExternalResult(ticket,it)},save={bytes,replace,done ->saveExternalResult(ticket,bytes,replace,done)},cleanupPublic={cleanupExternalPublic(ticket)},close={clearExternalEdit()},exportGallery={exportExternalGallery(ticket)},fallback=ticket.fallback,working=ticket.working,editors=ticket.editors,chooseEditor={launchExternalEditor(ticket,it)},dismissEditors={ticket.editors=emptyList()},launchSamsung=if(supportsSamsungEditing())({launchSamsungEditor(ticket)})else null,compatibleEditorAvailable=supportsPhotoEditing(),acknowledgeReceipt={runCatching {check(externalCurrent(ticket));externalRecoveryStore(ticket.hidden!=null).acknowledge(ticket.recoveryId);clearExternalEdit()}.onFailure {ticket.status="Recovery receipt retained. Unlock this vault and retry."}})
     }
 
     private var vaultCamera by mutableStateOf<uk.co.traynor.privategallery.core.camera.VaultCameraController?>(null)
