@@ -1292,10 +1292,14 @@ class NovaLauncherActivity : ComponentActivity() {
             return
         }
         val edit = LocalEditHomeWidget.current
+        val footprint = widget.footprint?.span ?: model.homePage(widget.wide, widget.page).widgets[widget.id]?.span
         AndroidView(
-            update = { it.onEdit = edit },
+            update = { it.onEdit = edit; it.updateFootprint(footprint) },
             factory = { context ->
-                GuardedWidgetFrame(context, widget.id, provider).also { widgetFrames += it }
+                GuardedWidgetFrame(context, widget.id, provider).also { frame ->
+                    frame.updateFootprint(footprint)
+                    widgetFrames += frame
+                }
             },
             modifier = modifier.fillMaxWidth(),
             onReset = null,
@@ -1313,6 +1317,13 @@ class NovaLauncherActivity : ComponentActivity() {
         private val widget = runCatching { widgetHost.createView(context, id, provider) }.getOrNull()
         private val bounds = LauncherWidgetBounds(context, provider)
         private var dimensions: SizeF? = null
+        private var footprint: LauncherCellSpan? = null
+
+        fun updateFootprint(next: LauncherCellSpan?) {
+            if (footprint == next) return
+            footprint = next
+            requestLayout()
+        }
 
         init {
             if (SanctuaryLauncherPolicy.launcherProtectionActive(context)) disableContent()
@@ -1355,8 +1366,12 @@ class NovaLauncherActivity : ComponentActivity() {
             } else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val host = widget ?: return
             if (childCount == 0 || measuredWidth <= 0 || measuredHeight <= 0) return
-            val width = bounds.horizontal.hostSize(measuredWidth)
-            val height = bounds.vertical.hostSize(measuredHeight)
+            val size = runCatching {
+                bounds.horizontal.hostSize(measuredWidth, footprint?.columns ?: 0) to
+                    bounds.vertical.hostSize(measuredHeight, footprint?.rows ?: 0)
+            }.getOrElse { disableContent(); return }
+            val (width, height) = size
+            if (width > 16_384 || height > 16_384) { disableContent(); return }
             if (host.isLayoutRequested || host.measuredWidth != width || host.measuredHeight != height) {
                 host.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
@@ -1365,15 +1380,17 @@ class NovaLauncherActivity : ComponentActivity() {
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             val host = widget ?: return
-            if (childCount == 0 || width <= 0 || height <= 0) return
-            // A saved footprint may be smaller than the provider minimum after folding.
-            // Keep its ID and cell, and fit the entire measured child including click targets.
+            if (childCount == 0 || width <= 0 || height <= 0 || intercept()) return
+            // A Fold's cells can be narrower than the provider's target viewport. Preserve
+            // the native content layout and scale its real views (and click targets) together.
+            // An intentional smaller span still uses the provider's min-resize range.
             val w = host.measuredWidth
             val h = host.measuredHeight
+            if (w <= 0 || h <= 0) return
             val x = (width - w) / 2
             val y = (height - h) / 2
             host.layout(x, y, x + w, y + h)
-            val scale = minOf(1f, width.toFloat() / w, height.toFloat() / h)
+            val scale = LauncherWidgetViewportPolicy.fitScale(width, height, w, h)
             host.scaleX = scale
             host.scaleY = scale
             val density = resources.displayMetrics.density

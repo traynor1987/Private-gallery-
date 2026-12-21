@@ -273,6 +273,59 @@ class NovaLauncherPlatform70Test {
         }
     }
 
+
+    @Test fun realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize() {
+        val store = NovaLauncherStore(context)
+        val original = store.read()
+        val manager = context.getSystemService(AppWidgetManager::class.java)
+        val provider = manager.getInstalledProvidersForProfile(android.os.Process.myUserHandle())
+            .single { it.provider == ComponentName(instrumentation.context.packageName, LauncherWidgetFixture70::class.java.name) }
+        val host = AppWidgetHost(context, NovaLauncherActivity.WIDGET_HOST_ID)
+        // This fixture must not replace any owner placement or delete any existing host ID.
+        org.junit.Assume.assumeTrue("Isolated empty widget fixture required", original.widgets.isEmpty() && host.appWidgetIds.isEmpty())
+        val id = host.allocateAppWidgetId()
+        try {
+            instrumentation.uiAutomation.adoptShellPermissionIdentity(android.Manifest.permission.BIND_APPWIDGET)
+            try {
+                assertTrue("Synthetic provider bind must be allowed on isolated test runner",
+                    manager.bindAppWidgetIdIfAllowed(id, provider.provider))
+            } finally { instrumentation.uiAutomation.dropShellPermissionIdentity() }
+            val widget = LauncherWidget(id, provider.provider.flattenToString(), false, page = 0)
+            val base = NovaLauncherState(configured = true, separateDisplays = false,
+                cover = LauncherLayout(pages = listOf(emptyList())))
+            val placed = checkNotNull(base.placeWidget(widget, 0, LauncherCellSpan(4, 1), LauncherCell(0, 0)))
+            assertTrue(store.save(placed))
+            var wideWidth = 0
+            withLauncher {
+                await("Provider received detail viewport and returned its own title and artist") {
+                    val options = manager.getAppWidgetOptions(id)
+                    wideWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    wideWidth >= 300 && instrumentation.uiAutomation.rootInActiveWindow?.let { root ->
+                        root.findAccessibilityNodeInfosByText("Fixture track title").any { it.isVisibleToUser } &&
+                            root.findAccessibilityNodeInfosByText("Fixture artist").any { it.isVisibleToUser }
+                    } == true
+                }
+                assertEquals(LauncherCellSpan(4, 1), store.read().widgets.single().footprint?.span)
+            }
+            val resized = checkNotNull(placed.placeWidget(placed.widgets.single(), 0,
+                LauncherCellSpan(2, 1), LauncherCell(0, 0)))
+            assertTrue(store.save(resized))
+            withLauncher {
+                await("Provider receives newly measured compact viewport") {
+                    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    width > 0 && width < wideWidth
+                }
+                assertEquals(id, store.read().widgets.single().id)
+                assertEquals(LauncherCellSpan(2, 1), store.read().widgets.single().footprint?.span)
+                assertEquals(setOf(id), host.appWidgetIds.toSet())
+                assertEquals(provider.provider, manager.getAppWidgetInfo(id)?.provider)
+            }
+        } finally {
+            assertTrue(store.save(original))
+            if (id in host.appWidgetIds) host.deleteAppWidgetId(id)
+        }
+    }
+
     private fun withLauncher(
         intent: Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(home),
         block: (NovaLauncherActivity) -> Unit,

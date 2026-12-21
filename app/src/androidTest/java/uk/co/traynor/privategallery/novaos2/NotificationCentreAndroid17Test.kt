@@ -116,6 +116,19 @@ class NotificationCentreAndroid17Test {
         awaitControls("cover")
     }
 
+    @Test fun innerFooterControlCentreProvidesCutoutIndependentRoute() {
+        val protected = mutableStateOf(false)
+        compose.setContent {
+            NovaLauncherScreen(NovaLauncherState(configured = true), emptyList(), emptyList(), emptyMap(), true, false,
+                actions(), launcherProtected = protected.value, novaSystems = platform())
+        }
+        compose.onNodeWithTag("launcher-footer-control-centre").assertIsDisplayed().performClick()
+        awaitControls("inner")
+        compose.onNodeWithTag("notification-centre-inner").assertDoesNotExist()
+        compose.runOnIdle { protected.value = true }
+        compose.onNodeWithTag("launcher-footer-control-centre").assertDoesNotExist()
+    }
+
     @Test fun coverShowsRealAndroidNotificationWithoutOpeningOrRemovingIt() = withListener {
         showPanels(NovaSystemId.NOTIFICATIONS, wide = false)
         val tag = "nova-notification-centre-fixture"

@@ -1476,11 +1476,19 @@ internal fun LauncherHome(
                             Text("Apps")
                         }
                         val notificationAction = LocalNotificationSwipe.current
-                        if (notificationAction != null && !atLibrary && !atGuardian && !normalControlsPaused &&
+                        if (!atLibrary && !atGuardian && !normalControlsPaused &&
                             gestures.drag == null && gestures.menu == null) {
-                            IconButton(onClick = notificationAction,
-                                modifier = Modifier.align(Alignment.CenterStart).testTag("launcher-open-notifications")) {
-                                Icon(Icons.Default.Notifications, "Open Notifications", tint = Color.White)
+                            Row(Modifier.align(Alignment.CenterStart)) {
+                                if (notificationAction != null) IconButton(onClick = notificationAction,
+                                    modifier = Modifier.testTag("launcher-open-notifications")) {
+                                    Icon(Icons.Default.Notifications, "Open Notifications", tint = Color.White)
+                                }
+                                // A second route below any top camera cutout. Do not change the
+                                // existing header Dashboard action or the independent Notifications gesture.
+                                if (onControlCentre != null && wide) IconButton(onClick = onControlCentre,
+                                    modifier = Modifier.testTag("launcher-footer-control-centre")) {
+                                    Icon(Icons.Default.Dashboard, "Open Control Centre from Home footer", tint = Color.White)
+                                }
                             }
                         }
                         if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&

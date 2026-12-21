@@ -18,6 +18,15 @@ public final class LauncherWidgetFixture70 extends AppWidgetProvider {
         int layout = context.getResources().getIdentifier("launcher_widget_fixture70", "layout", context.getPackageName());
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         views.setTextViewText(android.R.id.text1, "Playback · " + width + " × " + height + " dp");
+        // These explicitly synthetic labels come from the test provider, never the host.
+        // A compact viewport intentionally omits them, like a responsive playback widget.
+        int title = context.getResources().getIdentifier("launcher_widget_fixture_title", "id", context.getPackageName());
+        int artist = context.getResources().getIdentifier("launcher_widget_fixture_artist", "id", context.getPackageName());
+        boolean detailed = width >= 300 && height >= 60;
+        views.setTextViewText(title, "Fixture track title");
+        views.setTextViewText(artist, "Fixture artist");
+        views.setViewVisibility(title, detailed ? android.view.View.VISIBLE : android.view.View.GONE);
+        views.setViewVisibility(artist, detailed ? android.view.View.VISIBLE : android.view.View.GONE);
         manager.updateAppWidget(id, views);
     }
 }

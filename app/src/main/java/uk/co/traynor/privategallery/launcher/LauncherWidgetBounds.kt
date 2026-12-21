@@ -31,10 +31,8 @@ internal class LauncherWidgetBounds(context: Context, info: AppWidgetProviderInf
             else -> null
         }
 
-        fun hostSize(available: Int): Int {
-            val content = (available - padding).coerceIn(minimum, maximum ?: Int.MAX_VALUE)
-            return content + padding
-        }
+        fun hostSize(available: Int, placedCells: Int = 0): Int =
+            LauncherWidgetViewportPolicy.hostDimension(available, initial, minimum, maximum, target, placedCells, padding)
 
         fun spans(cellPixels: Float, count: Int, saved: Int?): List<Int> {
             fun cells(content: Int) = ceil((content + padding) / cellPixels).toInt().coerceAtLeast(1)
