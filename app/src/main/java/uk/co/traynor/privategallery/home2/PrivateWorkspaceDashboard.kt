@@ -166,6 +166,7 @@ internal fun PrivateWorkspaceDashboard(
             }
             Text("Space Management", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!hidden && active && space.current()) PrimaryMemoryConsentReview(space)
                 WorkspacePremiumAction("Space settings", "Manage security and settings for this space.",
                     Icons.Default.Settings, active) { launch("native-settings") }
                 if (hidden && onReturnToPrimary != null) {

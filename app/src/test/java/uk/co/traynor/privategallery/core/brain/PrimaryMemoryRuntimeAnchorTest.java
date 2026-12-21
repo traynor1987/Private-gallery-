@@ -50,11 +50,24 @@ public final class PrimaryMemoryRuntimeAnchorTest {
         check(anchor.observe("a", 1, CONSENT, true, ONE), "scope a preserved");
         check(anchor.observe("b", 3, OTHER, true, TWO), "scope b preserved");
     }
+    @Test public void malformedObservedStorageCannotBeDeletedAndReinitialized() {
+        var anchor = new PrimaryMemoryRuntimeAnchor(2);
+        anchor.markPresent("a");
+        check(!anchor.canInitialize("a"), "observed malformed namespace cannot reinitialize");
+        check(!anchor.reserve("a", 0, 1, CONSENT, true, ONE), "malformed namespace cannot reserve");
+        check(!anchor.observe("a", 1, CONSENT, true, ONE), "malformed first observation quarantines scope");
+        check(anchor.observe("b", 4, CONSENT, false, TWO), "first observed record can be revoked");
+        anchor.markPresent("b");
+        check(!anchor.canInitialize("b"), "observed revocation cannot reinitialize");
+        check(!anchor.observe("b", 4, CONSENT, true, TWO), "same-revision re-enable denied");
+        check(anchor.observe("b", 4, CONSENT, false, TWO), "presence does not overwrite valid watermark");
+    }
     public static void main(String[] args) {
         var test = new PrimaryMemoryRuntimeAnchorTest();
         test.observedSnapshotRejectsReplayDeletionAndSubstitution();
         test.uncertainCommitAndRevocationRemainFailClosed();
         test.boundedScopesNeverEvictObservedWatermarks();
-        System.out.println("Primary memory runtime anchor: " + checks + " checks passed in 3 methods");
+        test.malformedObservedStorageCannotBeDeletedAndReinitialized();
+        System.out.println("Primary memory runtime anchor: " + checks + " checks passed in 4 methods");
     }
 }

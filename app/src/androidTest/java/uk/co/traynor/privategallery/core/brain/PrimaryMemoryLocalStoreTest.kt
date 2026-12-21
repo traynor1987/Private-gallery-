@@ -100,6 +100,7 @@ class PrimaryMemoryLocalStoreTest {
                 assertThrows(IllegalArgumentException::class.java) { PrimaryMemoryLocalStore(hidden) }
             }
         }
+        Unit // JUnit4 requires a void test method.
     }
 
     @Test fun malformed_encrypted_snapshot_is_not_reinitialized_or_overwritten() = Fixture().use { f ->
@@ -152,5 +153,43 @@ class PrimaryMemoryLocalStoreTest {
                 assertNull(other.initialize(a, true))
             }
         } finally { initial.fill(0); latest.fill(0) }
+    }
+
+    // Seed an existing record directly to simulate the first observation in a fresh process.
+    private fun seedRetired(f: Fixture): File {
+        val prefs = f.space.getSharedPreferences(PrimaryMemoryLocalStore.NAMESPACE, Context.MODE_PRIVATE)
+        val bytes = PrimaryMemoryPolicy.encodeStorage(PrimaryMemoryPolicy.empty(f.owner))
+        try {
+            assertTrue(prefs.edit().putLong("revision", 2L).putBoolean("enabled", false)
+                .putString("consent", f.consent.toString())
+                .putString("snapshot", java.util.Base64.getEncoder().encodeToString(bytes)).commit())
+        } finally { bytes.fill(0) }
+        return f.root.walkTopDown().single { it.isFile && it.name.startsWith("prefs-") && it.extension == "enc" }
+    }
+
+    @Test fun first_observed_revocation_with_disabled_claim_cannot_be_deleted_and_reinitialized() = Fixture().use { f ->
+        val disk = seedRetired(f)
+        val store = PrimaryMemoryLocalStore(f.space)
+        assertNull(store.read(Authority.disabled(f.owner, 1L)))
+        assertTrue(disk.delete())
+        assertNull(store.initialize(f.authority(), true))
+    }
+
+    @Test fun attempted_initialize_observes_revocation_before_refusing() = Fixture().use { f ->
+        val disk = seedRetired(f)
+        val store = PrimaryMemoryLocalStore(f.space)
+        assertNull(store.initialize(f.authority(), true))
+        assertTrue(disk.delete())
+        assertNull(store.initialize(f.authority(), true))
+    }
+
+    @Test fun malformed_first_observation_blocks_reinitialization_after_deletion() = Fixture().use { f ->
+        val prefs = f.space.getSharedPreferences(PrimaryMemoryLocalStore.NAMESPACE, Context.MODE_PRIVATE)
+        assertTrue(prefs.edit().putString("snapshot", "malformed").commit())
+        val disk = f.root.walkTopDown().single { it.isFile && it.name.startsWith("prefs-") && it.extension == "enc" }
+        val store = PrimaryMemoryLocalStore(f.space)
+        assertNull(store.read(f.authority()))
+        assertTrue(disk.delete())
+        assertNull(store.initialize(f.authority(), true))
     }
 }

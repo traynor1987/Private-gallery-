@@ -35,6 +35,10 @@ final class PrimaryMemoryRuntimeAnchor {
                 && (consent.getMostSignificantBits() != 0L || consent.getLeastSignificantBits() != 0L)
                 && snapshot != null && snapshot.length > 0;
     }
+    /** Quarantine a known occupied but unreadable namespace without replacing valid observations. */
+    synchronized void markPresent(String scope) {
+        if (canInitialize(scope)) marks.put(scope, new Mark(0, null, false, null));
+    }
     synchronized boolean canInitialize(String scope) {
         return scope != null && !scope.isBlank() && !marks.containsKey(scope) && marks.size() < capacity;
     }
