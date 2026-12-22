@@ -1,6 +1,9 @@
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
+import shlex
+import sys
 from pathlib import Path
 from struct import pack
 import subprocess
@@ -26,6 +29,229 @@ TREE = "b" * 40
 
 
 class WorkflowWiringTests(unittest.TestCase):
+    def test_build107_recipient_proof_rejects_zero_and_missing_cases(self):
+        import novaos107_recipient_probe as probe
+        first = "example.Tests#one"
+        second = "example.Tests#two"
+        plan = {"source": SOURCE, "tree": TREE, "run_id": "123",
+                "app_sha256": "a" * 64, "instrumentation_sha256": "b" * 64,
+                "toolchain_sha256": "c" * 64,
+                "shards": [{"work": [{"fixture": "", "cases": [first, second],
+                                      "selections": ["example.Tests"]}]}]}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            out = root / probe.OUT
+            batch = out / "broad-results/batch-1"
+            batch.mkdir(parents=True)
+            for name, value in (("broad-batches.txt", "example.Tests"), ("runtime-exit-status.txt", "0"),
+                                ("fixture-cleanup-status.txt", "0")):
+                (out / name).write_text(value + "\n")
+            (batch / "gradle-status.txt").write_text("0\n")
+            (out / "toolchain-proof.json").write_text(json.dumps(
+                {"sha256": plan["toolchain_sha256"], "decision": "PASS"}))
+            archive = root / "shared" / probe.ARCHIVE
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b"authenticated class archive fixture")
+            report = batch / "TEST-example.xml"
+            with patch.object(probe, "STAGE", root / "shared"):
+                with self.assertRaisesRegex(ValueError, "No test reports"):
+                    probe.verify_report(root, plan)
+                report.write_text('<testsuite tests="1"><testcase classname="example.Tests" name="one"/></testsuite>')
+                with self.assertRaisesRegex(ValueError, "missing="):
+                    probe.verify_report(root, plan)
+                report.write_text('<testsuite tests="2"><testcase classname="example.Tests" name="one"/>'
+                                  '<testcase classname="example.Tests" name="two"/></testsuite>')
+                self.assertEqual(probe.verify_report(root, plan)["cases"], [first, second])
+
+    def test_build107_retains_genuine_classes_and_rejects_unsafe_restore(self):
+        from novaos107_connected_classes import pack, restore, ROOTS, ARCHIVE
+        from zipfile import ZipFile
+        previous = Path.cwd()
+        with TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                ROOTS.parent.mkdir(parents=True)
+                root = Path("app/build/intermediates/built_in_kotlinc/debugAndroidTest/classes")
+                root.mkdir(parents=True)
+                sample = root / "Example.class"
+                sample.write_bytes(b"original compiled class")
+                ROOTS.write_text(str(root) + "\n")
+                pack()
+                with self.assertRaisesRegex(ValueError, "existing class destination"):
+                    restore(ARCHIVE)
+                sample.unlink()
+                restore(ARCHIVE)
+                self.assertEqual(sample.read_bytes(), b"original compiled class")
+                sample.unlink()
+                for name in ("../outside.class", "app/build/debug/Bad.class",
+                             "app/build/debugAndroidTest/../../outside.class"):
+                    bad = Path("bad.zip")
+                    with ZipFile(bad, "w") as z:
+                        z.writestr(name, b"test")
+                    with self.assertRaisesRegex(ValueError, "Unsafe instrumentation class path"):
+                        restore(bad)
+                    bad.unlink()
+                self.assertFalse(sample.exists())
+            finally:
+                os.chdir(previous)
+
+    def test_build107_normal_matrix_waits_for_real_recipient_probe(self):
+        live = yaml.load((REPO / ".github/workflows/novaos-security-shards.yml").read_text(), Loader=yaml.BaseLoader)
+        jobs = live["jobs"]
+        self.assertEqual(jobs["shard"]["needs"], ["prepare", "recipient_probe"])
+        self.assertIn("needs.recipient_probe.result == 'success'", jobs["shard"]["if"])
+        probe = jobs["recipient_probe"]
+        self.assertEqual(probe["needs"], "prepare")
+        self.assertEqual(probe["permissions"], {"contents": "read", "actions": "read"})
+        self.assertNotIn("strategy", probe)
+        self.assertIn("Verify focused recipient execution", [step.get("name") for step in probe["steps"]])
+
+    def test_build107_connected_recipient_excludes_code_producers_and_checks_bytes(self):
+        wrapper = (REPO / "scripts/run_novaos_security_connected.sh").read_text()
+        guard = (REPO / "scripts/novaos107_connected_graph.gradle").read_text()
+        self.assertIn("gradle.taskGraph.whenReady", guard)
+        self.assertIn(":app:connectedDebugAndroidTest", guard)
+        self.assertIn("Unexpected source-producing tasks", guard)
+        self.assertIn("task.classes.files", guard)
+        self.assertNotIn("task.rClasses", guard)
+        self.assertNotIn("task.buildConfigClasses", guard)
+        self.assertNotIn("task.testData", guard)
+        self.assertIn("task.doFirst", guard)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / "scripts/run_novaos_security_connected.sh").write_text(wrapper)
+            (root / "scripts/verify_novaos_security_context.sh").write_text(
+                '#!/bin/bash\n[[ "$1" == "$GITHUB_JOB" ]]\n')
+            out = root / "app/build/full99"
+            out.mkdir(parents=True)
+            apk = root / "app.apk"
+            instrument = root / "instrument.apk"
+            apk.write_bytes(b"app")
+            instrument.write_bytes(b"instrument")
+            (out / "debug-inputs.sha256").write_text(
+                f"{sha256(b'app').hexdigest()}  app.apk\n"
+                f"{sha256(b'instrument').hexdigest()}  instrument.apk\n")
+            fake = root / "gradlew"
+            fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > args.txt\n'
+                            'if [[ "${TAMPER:-}" == yes ]]; then echo altered > app.apk; fi\n'
+                            'exit "${GRADLE_STATUS:-0}"\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, GITHUB_REF="refs/heads/" + aggregate.BUILD107_BRANCH,
+                       GITHUB_JOB="shard", RUNNER_TEMP=directory)
+            cmd = ["bash", "scripts/run_novaos_security_connected.sh"]
+            def run(args, **overrides):
+                return subprocess.run(cmd + args, cwd=root, env=dict(env, **overrides),
+                                      capture_output=True, text=True)
+            selection = "-Pandroid.testInstrumentationRunnerArguments.class=Example#test"
+            self.assertEqual(run(["connectedDebugAndroidTest", selection]).returncode, 0)
+            args = (root / "args.txt").read_text().splitlines()
+            for name in ("packageDebug", "packageDebugAndroidTest", "compileDebugKotlin",
+                         "compileDebugAndroidTestKotlin", "compileDebugJavaWithJavac",
+                         "compileDebugAndroidTestJavaWithJavac", "bundleDebugClassesToCompileJar"):
+                index = args.index(":app:" + name)
+                self.assertEqual(args[index - 1], "-x")
+            self.assertIn("scripts/novaos107_connected_graph.gradle", args)
+            self.assertIn(".github/scripts/novaos_security_connected.gradle", args)
+            self.assertIn(selection, args)
+            self.assertNotIn("--dry-run", args)
+            self.assertEqual(run(["connectedDebugAndroidTest"], GRADLE_STATUS="7").returncode, 7)
+            self.assertNotEqual(run(["--verify-task-graph"]).returncode, 0)
+            self.assertEqual(run(["--verify-task-graph"], GITHUB_JOB="prepare").returncode, 0)
+            self.assertIn("--dry-run", (root / "args.txt").read_text().splitlines())
+            self.assertNotEqual(run(["connectedDebugAndroidTest"], TAMPER="yes").returncode, 0)
+            (root / "args.txt").unlink()
+            self.assertNotEqual(run(["connectedDebugAndroidTest"]).returncode, 0)
+            self.assertFalse((root / "args.txt").exists())
+
+    def test_privileged_vpn_fixture_imports_do_not_dirty_source(self):
+        # sudo normally strips PYTHONDONTWRITEBYTECODE. Exercise the exact
+        # fixture command's Python flag under that environment, without sudo,
+        # network, fixture launch or production data.
+        setup = (REPO / "scripts/setup_hidden_vpn_fixture1762.sh").read_text()
+        cleanup = (REPO / "scripts/cleanup_hidden_vpn_fixture1762.sh").read_text()
+        command = next(line for line in setup.splitlines()
+                       if line.startswith("sudo python3") and "scripts/hidden_vpn_fixture1762.py " in line)
+        self.assertEqual(shlex.split(command)[:4],
+                         ["sudo", "python3", "-B", "scripts/hidden_vpn_fixture1762.py"])
+        for line in (setup + "\n" + cleanup).splitlines():
+            if "sudo python3" in line:
+                self.assertIn("sudo python3 -B scripts/", line)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("hidden_vpn_fixture1762.py", "evidence179_fixture_endpoints.py",
+                         "evidence179_fixture_http.py"):
+                (scripts / name).write_bytes((REPO / "scripts" / name).read_bytes())
+            env = dict(os.environ)
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+            env.pop("PYTHONPYCACHEPREFIX", None)
+            subprocess.run([sys.executable, "-B", str(scripts / "hidden_vpn_fixture1762.py"), "--help"],
+                           env=env, check=True, capture_output=True)
+            self.assertFalse(list(root.rglob("*.pyc")))
+
+    def test_build107_checkout_cleanliness_still_rejects_tracked_and_untracked_changes(self):
+        import novaos_build107_scope as scope107
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(repo, *args):
+                return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
+            git(root, "init", "-q")
+            (root / "tracked.py").write_text("original")
+            git(root, "add", "tracked.py")
+            git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+            scope107.verify_clean_checkout(root, git)
+            (root / "tracked.py").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "Tracked source changed"):
+                scope107.verify_clean_checkout(root, git)
+            git(root, "checkout", "--", "tracked.py")
+            (root / "unknown.py").write_text("unreviewed")
+            with self.assertRaisesRegex(ValueError, "Untracked source files.*unknown.py"):
+                scope107.verify_clean_checkout(root, git)
+
+    def test_build107_only_shared_preparation_archive_has_scoped_byte_budget(self):
+        run = {"head_branch": aggregate.BUILD107_BRANCH}
+        job = {"name": actions.PREPARE_JOB}
+        limit = actions.artifact_download_limit
+        self.assertLess(actions.DOWNLOAD_LIMIT, 275895793)
+        self.assertGreaterEqual(limit(run, job, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD), 275895793)
+        self.assertEqual(limit(run, job, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD), 320 << 20)
+        for branch, name, artifact, upload in (
+            (aggregate.BUILD106_BRANCH, actions.PREPARE_JOB, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD),
+            (aggregate.BUILD107_BRANCH, "Different job", actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD),
+            (aggregate.BUILD107_BRANCH, actions.PREPARE_JOB, "arbitrary.zip", actions.PREPARE_UPLOAD),
+            (aggregate.BUILD107_BRANCH, actions.PREPARE_JOB, actions.PREPARE_ARTIFACT, "Different upload"),
+        ):
+            self.assertEqual(limit({"head_branch": branch}, {"name": name}, artifact, upload), 256 << 20)
+
+    def test_build107_shared_artifact_checks_metadata_before_download(self):
+        run = {"id": 51087089153, "head_branch": aggregate.BUILD107_BRANCH, "head_sha": SOURCE,
+               "created_at": "2026-12-22T15:00:00Z"}
+        job = {"id": 157747045178, "name": actions.PREPARE_JOB, "run_attempt": 1,
+               "started_at": "2026-12-22T15:01:00Z", "completed_at": "2026-12-22T15:13:00Z"}
+        row = {"id": 17560539777, "name": actions.PREPARE_ARTIFACT, "size_in_bytes": 275895793,
+               "digest": "sha256:" + "a" * 64, "expired": False, "created_at": "2026-12-22T15:12:51Z",
+               "workflow_run": {"id": run["id"], "head_branch": run["head_branch"], "head_sha": SOURCE,
+                                "repository_id": actions.REPO_ID, "head_repository_id": actions.REPO_ID}}
+        api = Mock()
+        for changed in ({"size_in_bytes": (320 << 20) + 1}, {"expired": True}, {"digest": "bad"}):
+            invalid = dict(row, **changed)
+            api.get.return_value = invalid
+            with self.assertRaisesRegex(ValueError, "Artifact metadata"):
+                actions.authenticate_artifact(api, run, job, invalid, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD)
+        api.get.return_value = dict(row, size_in_bytes=row["size_in_bytes"] + 1)
+        with self.assertRaisesRegex(ValueError, "Artifact metadata"):
+            actions.authenticate_artifact(api, run, job, row, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD)
+        api.download.assert_not_called()
+        api.get.return_value = row
+        api.download.side_effect = [b"upload log", b"wrong bytes"]
+        with patch.object(actions, "verify_upload_log") as verify:
+            with self.assertRaisesRegex(ValueError, "Downloaded artifact bytes differ"):
+                actions.authenticate_artifact(api, run, job, row, actions.PREPARE_ARTIFACT, actions.PREPARE_UPLOAD)
+            verify.assert_called_once()
+        self.assertEqual(api.download.call_args.kwargs["limit"], row["size_in_bytes"])
+
     def test_sms_role_is_kept_in_its_own_ordered_fixture(self):
         history = baseline()
         android = set(history["android"]) | SMS_CASES
@@ -85,14 +311,17 @@ class WorkflowWiringTests(unittest.TestCase):
                 seed.verify(root, extra_pins)
 
     def test_workflow_requires_the_pinned_source_and_preview(self):
-        path = REPO / aggregate.WORKFLOW_PATH
+        # Exact historical 106 workflow is kept as a non-triggering reference;
+        # the current product's active older workflow remains byte-preserved.
+        path = REPO / "docs/novaos107/protected-lane-draft/build106-certified-lane.reference.yml"
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH, aggregate.BUILD104_BRANCH]}})
+        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH, aggregate.BUILD104_BRANCH, aggregate.BUILD106_BRANCH]}})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
         self.assertEqual(set(jobs), {"prepare", "shard", "aggregate", *companions.JOBS})
         for job in jobs.values():
             self.assertIn("refs/heads/" + aggregate.BUILD104_BRANCH, job["if"])
+            self.assertIn("refs/heads/" + aggregate.BUILD106_BRANCH, job["if"])
             self.assertIn("refs/heads/" + aggregate.BUILD103_BRANCH, job["if"])
             self.assertIn("github.sha == vars.NOVAOS_BUILD101_SOURCE", job["if"])
             self.assertIn("github.actor_id == '16270479'", job["if"])
@@ -105,6 +334,7 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertLess(steps.index(actions.BUILD102_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         self.assertLess(steps.index(actions.BUILD103_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         self.assertLess(steps.index(actions.BUILD104_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
+        self.assertLess(steps.index(actions.BUILD106_SCOPE_STEP), steps.index("Build and check exact-source debug artifacts"))
         shard = jobs["shard"]
         self.assertEqual(shard["strategy"], {
             "fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]},
@@ -115,6 +345,61 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(jobs["focused_api37"]["needs"], "prepare")
         for job, required in ((prepare, actions.PREPARE_STEPS), (shard, aggregate.MANDATORY_STEPS)):
             self.assertLessEqual(required, {step.get("name") for step in job["steps"]})
+
+    def test_107_staged_lane_is_unconditionally_inactive(self):
+        import novaos_build107_scope as scope107
+        draft = REPO / "docs/novaos107/protected-lane-draft/build107-security-lane.template.yml"
+        workflow = yaml.load(draft.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow["on"], {"push": {"branches": ["review/novaos-build107-certified-security"]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        jobs = workflow["jobs"]
+        self.assertEqual(set(jobs), {"prepare", "shard", "aggregate", *companions.JOBS})
+        for job in jobs.values():
+            self.assertIn("${{ false &&", job["if"])
+            self.assertIn("github.actor_id == '16270479'", job["if"])
+            self.assertIn("__INDEPENDENT_APPROVAL_DIGEST__", job["if"])
+            self.assertEqual(job["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(jobs["shard"]["strategy"], {
+            "fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]}})
+        self.assertEqual(jobs["aggregate"]["needs"], ["prepare", "shard"])
+        self.assertEqual(jobs["focused_comparison"]["needs"], ["prepare", "final_four"])
+        self.assertEqual(jobs["final_four"]["needs"], "prepare")
+        self.assertEqual(jobs["focused_api37"]["needs"], "prepare")
+        # Historical template must remain inert; the live lane must instead
+        # require the exact bound digest and keep historical companions inactive.
+        self.assertRegex(scope107.REVIEW_SHA256, r"^[0-9a-f]{64}$")
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "approval pin mismatch"):
+                scope107.readiness()
+        pins = {"NOVAOS_BUILD107_SCOPE_SHA256": scope107.REVIEW_SHA256,
+                "NOVAOS_BUILD107_SECURITY_REVIEW_SHA256": scope107.REVIEW_SHA256}
+        with patch.dict("os.environ", pins, clear=True):
+            scope107.readiness()
+            with patch.dict("os.environ", {"NOVAOS_BUILD107_SECURITY_REVIEW_SHA256": "0" * 64}):
+                with self.assertRaisesRegex(ValueError, "approval pin mismatch"):
+                    scope107.readiness()
+        live = yaml.load((REPO / ".github/workflows/novaos-security-shards.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(live["on"], {"push": {"branches": [aggregate.BUILD107_BRANCH]}})
+        self.assertEqual(live["jobs"]["shard"]["strategy"], jobs["shard"]["strategy"])
+        for job in companions.JOBS:
+            self.assertEqual(live["jobs"][job]["if"], "${{ false }}")
+        for job in ("prepare", "shard", "aggregate"):
+            guard = live["jobs"][job]["if"]
+            self.assertIn("github.sha == vars.NOVAOS_BUILD107_SOURCE", guard)
+            self.assertIn(scope107.REVIEW_SHA256, guard)
+            self.assertIn("github.actor_id == '16270479'", guard)
+
+    def test_107_collector_bootstrap_is_explicit_and_full_context_is_default(self):
+        from novaos_security_shard_runtime import context
+        env = {"GITHUB_REF": "refs/heads/" + aggregate.BUILD107_BRANCH,
+               "GITHUB_SHA": SOURCE, "GITHUB_RUN_ID": "123"}
+        with patch.dict("os.environ", env, clear=True), \
+                patch("subprocess.run") as run, patch("subprocess.check_output", return_value=TREE):
+            self.assertEqual(context("prepare", collector_bootstrap=True), (SOURCE, TREE, "123"))
+            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare", "collector-bootstrap"], check=True)
+            run.reset_mock()
+            self.assertEqual(context("prepare"), (SOURCE, TREE, "123"))
+            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare"], check=True)
 
     def test_repository_and_attempt_guard(self):
         source, tree = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"],
@@ -157,6 +442,16 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
         self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
         self.assertNotEqual(0, guard("prepare", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_JOB="prepare"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_SHA=SOURCE))
+
+        retired106 = "refs/heads/review/novaos-build106-security"
+        self.assertNotEqual(0, guard("shard", GITHUB_REF=retired106,
+                                     GITHUB_WORKFLOW_REF=f"{repo}/{aggregate.WORKFLOW_PATH}@{retired106}",
+                                     GITHUB_ACTOR_ID="16270479"))
+        branch106 = "refs/heads/" + aggregate.BUILD106_BRANCH
+        pins = {"GITHUB_REF": branch106, "GITHUB_WORKFLOW_REF": f"{repo}/{aggregate.WORKFLOW_PATH}@{branch106}"}
+        self.assertEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479"))
+        self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="1"))
         self.assertNotEqual(0, guard("shard", **pins, GITHUB_ACTOR_ID="16270479", GITHUB_SHA=SOURCE))
 
     def test_104_rejects_same_count_replacement_or_recycled_regression(self):
@@ -240,7 +535,7 @@ class WorkflowWiringTests(unittest.TestCase):
                 cases = set().union(*classes.values()) if name == "wave-a" else companions.FOCUSED_TESTS[name]
                 (group / "instrumentation.txt").write_text(transcript(cases))
             self.assertEqual(companions.focused_companion(root, receipt, classes, build=102)["wave-a"], len(wave_classes))
-            visual.assert_called_once_with(focused / "wave-a", wave_classes)
+            visual.assert_called_once_with(focused / "wave-a", wave_classes, build=102)
             with self.assertRaisesRegex(ValueError, "Unexpected Android case"):
                 companions.focused_companion(root, receipt, classes, build=101)
             wave = focused / "wave-a" / "instrumentation.txt"
@@ -386,3 +681,4 @@ class ReviewedScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

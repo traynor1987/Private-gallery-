@@ -1,0 +1,52 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_EXACT_UNSIGNED_PACKAGE",
+  "run": 51022078787,
+  "job": 157524364582,
+  "workflow_id": 463575341,
+  "branch": "diagnostic/novaos107-v23-sdk-badging-once",
+  "workflow": ".github/workflows/novaos107-v23-reviewed-unsigned-isolated-resolution.yml",
+  "wrapper": "20182c09b2002d96b7b09739808467fabe46f854",
+  "wrapper_tree": "dce2d69f4e8f10ce9da2a43d31e9679164122d87",
+  "derivative": "756f9e8affc2d1e67f101c29ab72a66916cb36e3",
+  "derivative_tree": "f901faa698ff45f2777203cc818464ea7895ddb9",
+  "wrapper_blobs": {
+    ".github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh": "f090b92e897cf1afea5d983cf3a495e29a54939b",
+    ".github/workflows/novaos107-v23-reviewed-unsigned-isolated-resolution.yml": "c88382a7396e2bec5f563d74d592b780323e68a4",
+    "docs/novaos107/protected-lane-draft/authenticate-v23-package-review.py": "9b4733ec94ae76be4b5377aa0b667f8b4f7e4ddf",
+    "docs/novaos107/protected-lane-draft/expected-decoded-manifest.xml": "8c668288fbd77d0659af5fb39eb012fff1aebdaf",
+    "docs/novaos107/protected-lane-draft/manifest-evidence.py": "11c1aa2e5f4eb6fac182dda0e0c80a3083f713c8",
+    "docs/novaos107/protected-lane-draft/resource-link-mapping.json": "aea267f60e9955765c33af8a6c6283f6d610b448",
+    "docs/novaos107/protected-lane-draft/v23-package-review-pin.json": "bad722ffea29bdc1a5d35b12eb9df9ba8c1dc0c6",
+    "scripts/qualification-producer-pin.json": "0222b42219ce78e48473048dc7742fef9f6cd947",
+    "scripts/qualification_input_bundle.py": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2",
+    "scripts/qualification_producer_receipt.py": "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+  },
+  "derivative_blobs": {
+    "app/build.gradle.kts": "d6d2821c633aa8106e8351d92d3c6ade4b65e139",
+    "scripts/run_novaos107_unsigned_candidate.sh": "af88f8cd6459b833214143fe40486fbaf30a9ed9",
+    "scripts/tests/test_novaos107_unsigned_candidate.py": "c08f71f0a7537effe8e5de3e96fe34869d538176",
+    "scripts/verify_novaos107_unsigned_candidate.py": "2288f8c6351566e6943583ab49ae02199e37de42"
+  },
+  "artifact_name": "novaos107-v23-sdk-badging-attempt-1",
+  "artifact_id": 17532547143,
+  "artifact_size": 3542,
+  "artifact_sha256": "ab03e91f782019ee90367515125f273744971c73951c8e82ce01621ec600565e",
+  "job_name": "Exact reviewed unsigned production-equivalent package",
+  "steps": [
+    "Admit exact owner push and temporary qualification scope",
+    "Prepare pinned Android 17 toolchain",
+    "Authenticate both reviewed manifest witnesses and retrieve exact admitted producer",
+    "Verify exact unsigned production-equivalent APK",
+    "Dispose of runner-local admitted binaries",
+    "Retain exact bounded manifest text evidence"
+  ],
+  "upload": "Retain exact bounded manifest text evidence",
+  "member_sha256": {
+    "unsigned-package-receipt.json": "b2d8cfcb5958fb0462638e224a5934992620cc345e608a827c20f000ae7912aa",
+    "unsigned-preflight-auth.json": "2ede8a3a52eac70ac65f7eb7cdc405659a2d160d0ad4bacc1b43067dade4f82b",
+    "provenance.txt": "a9fbb407e4dfd5afeddb8787a62445fc2ce1ad1ce200c6b650f4ae4a2f74aeb4",
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26"
+  }
+}

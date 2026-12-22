@@ -54,8 +54,25 @@ def retained_inventory(raw, expected_digest=PIN):
     return android, set(jvm), record["shard_counts"]
 
 
+# V23 renamed exactly this V22-added test, retaining every assertion and the
+# ordinary fixture. Never alter the pinned historical record or the Build 106 set.
+# Reviewed against V22 and frozen V23 source and V6 discovery run 51072209721.
+PREVIOUS_REVIEW_CASE = "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenBlankRoute"
+CURRENT_REVIEW_CASE = "uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute"
+
+
+def required_current_inventory(raw):
+    android, jvm, counts = retained_inventory(raw)
+    require(PREVIOUS_REVIEW_CASE in android and CURRENT_REVIEW_CASE not in android
+            and android[PREVIOUS_REVIEW_CASE] is None
+            and PREVIOUS_REVIEW_CASE in json.loads(raw)["new_android"],
+            "Unexpected V22 companion review identity or fixture")
+    android[CURRENT_REVIEW_CASE] = android.pop(PREVIOUS_REVIEW_CASE)
+    return android, jvm, counts
+
+
 def verify_candidate(record_raw, plan_raw, source, tree, run):
-    required = retained_inventory(record_raw)
+    required = required_current_inventory(record_raw)
     require(HEX40.fullmatch(source) and HEX40.fullmatch(tree) and type(run) is int and run > 0,
             "Invalid independently reviewed candidate identity")
     plan = json.loads(plan_raw, object_pairs_hook=unique_pairs)
