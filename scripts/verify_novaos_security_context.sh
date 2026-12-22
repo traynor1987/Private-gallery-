@@ -6,9 +6,16 @@ case "${GITHUB_REF:-}" in
     refs/heads/review/novaos-build102-security) build=102 ;;
     refs/heads/review/novaos-build103-security) build=103 ;;
     refs/heads/review/novaos-build104-security) build=104 ;;
+    refs/heads/review/novaos-build106-final-recovery-security) build=106 ;;
+    refs/heads/review/novaos-build107-certified-security-v3) build=107 ;;
     *) exit 1 ;;
 esac
 branch="refs/heads/review/novaos-build${build}-security"
+if [[ "$build" == 106 ]]; then
+    branch="refs/heads/review/novaos-build106-final-recovery-security"
+elif [[ "$build" == 107 ]]; then
+    branch="refs/heads/review/novaos-build107-certified-security-v3"
+fi
 repo=traynor1987/Private-gallery-
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ "${GITHUB_REPOSITORY:-}" == "$repo" && "${GITHUB_REPOSITORY_ID:-}" == 1374324372 ]]
@@ -17,10 +24,20 @@ repo=traynor1987/Private-gallery-
 [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]
 [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]
 [[ "$GITHUB_SHA" == "${GITHUB_WORKFLOW_SHA:-}" && "$GITHUB_SHA" == "$(git rev-parse HEAD)" ]]
-if [[ "$build" == 102 || "$build" == 103 || "$build" == 104 ]]; then
+if [[ "$build" == 102 || "$build" == 103 || "$build" == 104 || "$build" == 106 || "$build" == 107 ]]; then
     [[ "${GITHUB_ACTOR_ID:-}" == 16270479 ]]
 else
     [[ "$GITHUB_SHA" == "${NOVAOS_BUILD101_SOURCE:-}" && "${NOVAOS_BUILD101_TREE:-}" == "$(git rev-parse HEAD^{tree})" ]]
+fi
+if [[ "$build" == 107 ]]; then
+    [[ "$GITHUB_SHA" == "${NOVAOS_BUILD107_SOURCE:-}" && "${NOVAOS_BUILD107_TREE:-}" == "$(git rev-parse HEAD^{tree})" ]]
+    if [[ "${2:-}" == collector-bootstrap ]]; then
+        [[ "$#" == 2 ]]
+        python3 -B scripts/novaos_build107_scope.py --collector-bootstrap
+    else
+        [[ "$#" == 1 ]]
+        python3 -B scripts/novaos_build107_scope.py
+    fi
 fi
 case "${1:-}:${GITHUB_JOB:-}" in
     prepare:prepare) [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] ;;

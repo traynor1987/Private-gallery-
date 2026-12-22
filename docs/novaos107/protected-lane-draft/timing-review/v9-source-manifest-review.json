@@ -1,0 +1,48 @@
+{
+  "baseline": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "main_delta": "One nonexported stopWithTask companion service, no new declared permissions",
+  "new_sha256": {
+    "debug": "964ac30a073380c93c17030aecc34c719ad86aa646644e9255ae4e887481b884",
+    "main": "88716c62f104493642cea87013cf62f49526e45d97d6735f4439413f29b3cefe",
+    "rehearsalEdition": "929d6faf05a8144ac8af77dc6f198134d7451daaa020a1b9fbad7a4c4d3f997e",
+    "release": "0417de3c236c8518a0abc62cb38fee1ab0e400fe4e72972e8e7506da24395053"
+  },
+  "old_sha256": {
+    "debug": "964ac30a073380c93c17030aecc34c719ad86aa646644e9255ae4e887481b884",
+    "main": "0683fed5864450496bf0b45ce37847e64378c390c45cc2d568fd0f00867dfbdc",
+    "rehearsalEdition": "d96946480161419fd40db4d23826bd6ab4964befdbcfa8665c03a8049af708f7",
+    "release": "0417de3c236c8518a0abc62cb38fee1ab0e400fe4e72972e8e7506da24395053"
+  },
+  "product": "3693d0b94a002b00ea74d37ad9fcff9451b72470",
+  "rehearsal_removed_components": {
+    "activity": [
+      ".launcher.NativeSmsEntryActivity"
+    ],
+    "provider": [
+      ".core.messaging.NativeMmsPduProvider"
+    ],
+    "receiver": [
+      ".core.messaging.NativeSmsDeliveryReceiver",
+      ".core.messaging.NativeMmsNoticeReceiver",
+      ".core.messaging.NativeMessagingRoleChangeReceiver"
+    ],
+    "service": [
+      ".core.messaging.NativeSmsQuickReplyService",
+      ".core.companion.CompanionOutsideService"
+    ]
+  },
+  "rehearsal_removed_permissions": [
+    "READ_SMS",
+    "SEND_SMS",
+    "RECEIVE_SMS",
+    "RECEIVE_MMS",
+    "RECEIVE_WAP_PUSH",
+    "READ_CELL_BROADCASTS",
+    "READ_PHONE_STATE"
+  ],
+  "scope": "SOURCE_MANIFEST_STRUCTURE_ONLY_NOT_EFFECTIVE_APK_OR_CERTIFICATION",
+  "unchanged_variants": [
+    "release",
+    "debug"
+  ]
+}
