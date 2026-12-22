@@ -1,0 +1,41 @@
+// No source compilation or repackaging is permitted in the APK recipient.
+// This check also runs on the preparation job's dry-run before shards launch.
+gradle.taskGraph.whenReady { graph ->
+    def paths = graph.allTasks.collect { it.path }
+    if (!paths.contains(':app:connectedDebugAndroidTest')) {
+        throw new GradleException('Shared APK recipient must execute connectedDebugAndroidTest')
+    }
+    def forbidden = graph.allTasks.findAll { task ->
+        def name = task.name
+        name ==~ /(?i)(compile.*(kotlin|javawithjavac)|bundle.*classes.*|package(Debug|DebugAndroidTest)|assemble(Debug|DebugAndroidTest))/
+    }
+    if (!forbidden.empty) {
+        throw new GradleException("Unexpected source-producing tasks in shared APK graph: ${forbidden*.path}")
+    }
+    def task = graph.allTasks.find { it.path == ':app:connectedDebugAndroidTest' }
+    def hasRealTests = {
+        task.testData.get().hasTests(task.classes, task.rClasses, task.buildConfigClasses).get()
+    }
+    if (System.getenv('GITHUB_JOB') == 'prepare') {
+        // Read the actual class inputs from the same AGP task. Never synthesize
+        // markers or change the locked input collections.
+        if (!hasRealTests()) {
+            throw new GradleException('Prepared instrumentation class inputs have no tests')
+        }
+        def root = gradle.rootProject.rootDir.toPath()
+        def roots = task.classes.files.findAll { it.exists() }.collect {
+            root.relativize(it.toPath()).toString()
+        }.sort()
+        if (roots.empty) {
+            throw new GradleException('No compiled test class roots to retain')
+        }
+        gradle.rootProject.file('app/build/full99/connected-class-roots.txt').text = roots.join('\n') + '\n'
+    } else {
+        task.doFirst {
+            if (!hasRealTests()) {
+                throw new GradleException('Authenticated compiled test inputs contain no tests')
+            }
+        }
+    }
+    logger.lifecycle('Verified shared APK recipient task graph: ' + paths.join(', '))
+}
