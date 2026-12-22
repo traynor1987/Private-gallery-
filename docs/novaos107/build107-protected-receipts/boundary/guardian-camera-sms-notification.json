@@ -1,0 +1,224 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+  "focused_artifact_sha256": "4ae651ea154bd59c6dcc47c5223995972fccdcd08da7831970bfb4b24d6d56b2",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Exact current consent, profile, role and foreground checks, generic Messenger duplicates preserve original, encrypted durable capture, media retention protection, visible-only vault capture, synchronous revocation, callback identity and authenticated destination integrity. No physical camera or native device profile result asserted.",
+  "reviewed_paths": [
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt",
+      "product": "18f5da3cef048b678ddfb9d5eb5643ac09b3fabc",
+      "baseline": "aca5b5c98c5939df92fa804ba6108ae57edc9b16"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+      "product": "090f2a74850d24ea1c9ba6fef6b11d3453d38736",
+      "baseline": "42aafd3f4e4b12e832baa373b6de352c45cb4d71"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt",
+      "product": "374bf92a044c63ed59b7d30339ad2b70e5cab359",
+      "baseline": "0038d0ab323a73840ceb611d4c0b89259bca07b1"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationRetentionPolicy.java",
+      "product": "211a3783f07d45240d859d4b1c3a99ec65ce22df",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessengerDuplicatePolicy.java",
+      "product": "3f1e8a4799d2766bf1dddd17164d1f80c18397aa",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/AdaptiveGuardianActionPolicy.java",
+      "product": "17bc51c327033f7391660bb2ff65c8e964132586",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/AdaptiveGuardianAutomationConsent.java",
+      "product": "368242b10f7279e8b1e20f8804d9640e0b909d0f",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianWhatsUpPause.kt",
+      "product": "05bf83b2a8eb692220cc369f012e671af18f599d",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianGuardedAtomicWrite.kt",
+      "product": "6a54df785742d6ab8df17c5e0e180ed177aa57a7",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/sanctuary/SanctuaryState.kt",
+      "product": "97750e1d73e0a79d3e581ea9e340b8ba8749316f",
+      "baseline": "a664c201f0b489a6daa4b400e696d90b72072e27"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/novaos2/NovaNotificationCentre.kt",
+      "product": "d62e65e402c756ba3959ec2cfc8f1d2b0e248e28",
+      "baseline": "d62e65e402c756ba3959ec2cfc8f1d2b0e248e28"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianSafeNotifications.kt",
+      "product": "7228fbb0131fb4e10f80d3c919406a7764fb125d",
+      "baseline": "0ed25617c0bacaed5178b1a60b580d87e5dd13a1"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeMessagingRole.kt",
+      "product": "ed9d1826c03e0c095fcb2b20ee12da780d0b1e49",
+      "baseline": "f1c8acdb9de016586ec5828c8f9a6b68e05bb64f"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeSms.kt",
+      "product": "a06a7bd14fd0780be7895c3c870f7cc51c563df3",
+      "baseline": "041e08c15e0b85cc27f7d667abd942ef8482f007"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeSmsDeliveryReceiver.kt",
+      "product": "0affd536651cf25c8bff865f435a021b3f3b41c1",
+      "baseline": "0affd536651cf25c8bff865f435a021b3f3b41c1"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeMmsNoticeReceiver.kt",
+      "product": "877fc110f60647fd964e2712d0df89e96db521f3",
+      "baseline": "877fc110f60647fd964e2712d0df89e96db521f3"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeSmsQuickReplyService.kt",
+      "product": "b22ef0bcb43397b0456a32672a1edbbb50a47fb1",
+      "baseline": "b22ef0bcb43397b0456a32672a1edbbb50a47fb1"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/messaging/NativeSmsReceipts.kt",
+      "product": "ecc31cf00061892bfe532801efbfc5bc77ba3f92",
+      "baseline": "ecc31cf00061892bfe532801efbfc5bc77ba3f92"
+    },
+    {
+      "path": "app/src/release/AndroidManifest.xml",
+      "product": "d01566078a0cb85a21982ab856933b58aaa440f3",
+      "baseline": "d01566078a0cb85a21982ab856933b58aaa440f3"
+    },
+    {
+      "path": "app/src/nativeMessaging/java/uk/co/traynor/privategallery/core/messaging/NativeMessagingNotification.kt",
+      "product": "fbcd5bce45631f0d3b82d6a0ab725275c3935f54",
+      "baseline": null
+    },
+    {
+      "path": "app/src/rehearsalEdition/java/uk/co/traynor/privategallery/core/messaging/NativeMessagingNotification.kt",
+      "product": "b75b5aa87c01c09d858da61569c9cb0472e403a3",
+      "baseline": null
+    },
+    {
+      "path": "app/src/rehearsalEdition/AndroidManifest.xml",
+      "product": "2db32c9b70f30cf3c71b5db0bc77621c4b42e674",
+      "baseline": "c3570b622e2e313049a9dd9bd5f4d82c6fcbe6be"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt",
+      "product": "b77b28aa59127f1e2d2a2a18753ff03c2b051016",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignalPolicy.java",
+      "product": "a83f3449c68c6c5a7d22abc7c466cd66ab6f06cc",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionMessageReminderPolicy.java",
+      "product": "7e399f6ad9632e4d0cd76a6dd82402e2fff02307",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt",
+      "product": "ddfdf7b135c1fad97fa41c7941c1ff7e624e51f7",
+      "baseline": "1d1aeae13e2d70a2bc08f147107f0d28bb350ea6"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpNativeHistory.kt",
+      "product": "c20116c65be08f6719b1a51c896d227fc90732dd",
+      "baseline": "8285133800d543ff3cefe8290ba8b603e4d16ada"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpLinkPolicy.java",
+      "product": "acb61b9b6e1fcb36728e02246e4d2c2d5c03368a",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpLinkReader.kt",
+      "product": "d8cf1ce7e3c1d6751943a7d5ed1b494b8f069ee1",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpScreen.kt",
+      "product": "e4415329eca85e5e79a2396d1c8b4d2c712e0abf",
+      "baseline": "24c96c896cbca3be9afddbe3d04b91a7d5692870"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt",
+      "product": "d7f19ea34d9814b00acca77499022641c5e1e547",
+      "baseline": "45dce6b1a065a6ebe72d93ba61a778c476abf257"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/VaultCameraController.kt",
+      "product": "2669ee2552b5e45bdef45a9cb7090b9a48e3810a",
+      "baseline": "5673751a4ea7880e450a6fe331f618705e9ab2c0"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/VaultCaptureAccess.kt",
+      "product": "105823d6baf4075edf7ad7dacbb7ef83779bcbaf",
+      "baseline": "0a857a448e0f376c2a1b07cc2af18cf7ab020082"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/CaptureCallbackGate.java",
+      "product": "2fd0cfe6a26bdc280a74f5b1ce45bb1e09d71cee",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/CameraRevocationCleanup.java",
+      "product": "d0b924bc591c5d3926e56165ece849fba4f5c822",
+      "baseline": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/ui/VaultCameraScreen.kt",
+      "product": "d7735a0f9c300e71f93b6a3336c4dd27b15ce998",
+      "baseline": "50211148ce9953e7b9958ebff1fd2706ce0e21ae"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/CaptureInputGate.java",
+      "product": "f85921ad487483bcf23fd19bb97395388e182141",
+      "baseline": "f85921ad487483bcf23fd19bb97395388e182141"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/camera/CaptureJournal.java",
+      "product": "c8f7b0876a20f4c272609a7f07293a8d20a7ad82",
+      "baseline": "c8f7b0876a20f4c272609a7f07293a8d20a7ad82"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/hidden/HiddenSession.java",
+      "product": "00273c623f0a53f9330ccc7ad494beea2ad7a8e8",
+      "baseline": "00273c623f0a53f9330ccc7ad494beea2ad7a8e8"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/vault/VaultImportCoordinator.kt",
+      "product": "16c8d47a97cd1240bfa961bb34d9fea78c67629d",
+      "baseline": "16c8d47a97cd1240bfa961bb34d9fea78c67629d"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/hidden/HiddenRepository.kt",
+      "product": "d3f98b88c74ba9755c34532065c7d8d189ec6598",
+      "baseline": "4cac979247419ccb39347fe746de33e1a54c62d6"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/vault/AndroidVaultRepository.kt",
+      "product": "cf0596a02280b362301e10b005696187afdbf80b",
+      "baseline": "eea68269c0c92776e75cecb560fe18850e2c391f"
+    },
+    {
+      "path": "docs/novaos107/F04_F05_camera_callback_verified_destination.md",
+      "product": "652566e9544587c67bbddb79781dbde727de43f0",
+      "baseline": null
+    }
+  ]
+}
