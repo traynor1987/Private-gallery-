@@ -1,0 +1,70 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 107 V23 exact unsigned package observable verification
+on:
+  push:
+    branches: [diagnostic/novaos107-v23-observable-unsigned-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-v23-reviewed-unsigned-package-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  manifest:
+    name: Exact reviewed unsigned production-equivalent package
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-v23-observable-unsigned-once' &&
+          github.run_attempt == '1' && github.event.before == '45bfd6d3bd332e8a409dfa043df01da1d93296b7' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh toolchain
+      - name: Authenticate both reviewed manifest witnesses and retrieve exact admitted producer
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh inputs
+      - name: Verify exact unsigned production-equivalent APK
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh package
+      - name: Dispose of runner-local admitted binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- "$root"/novaos107-unsigned.* "$root"/nova107-package-work.* "$root/nova107-package.stdout" app/build/outputs/apk "$root/nova107-unsigned-package-inputs" "$root"/nova107-manifest-proof.* "$root"/nova107-guard-diagnostic.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-unsigned-package-evidence/cleanup.txt"
+      - name: Retain exact bounded manifest text evidence
+        if: ${{ always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-v23-observable-unsigned-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-preflight-auth.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
