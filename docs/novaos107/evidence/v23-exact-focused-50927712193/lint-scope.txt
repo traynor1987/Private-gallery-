@@ -1,0 +1,3 @@
+debug_lint=PASS
+rehearsal_lint=PASS_EXISTING_STRICT_POLICY
+actual_release_lint=NOT_RUN_EXISTING_CREDENTIAL_GATE

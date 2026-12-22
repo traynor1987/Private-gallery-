@@ -1,0 +1,34 @@
+test_mismatch_and_symlink_never_publish (stage_packaged_models_test.StageTest.test_mismatch_and_symlink_never_publish) ... ok
+test_pending_refused (stage_packaged_models_test.StageTest.test_pending_refused) ... ok
+test_required_supplemental_notice_set_cannot_be_omitted (stage_packaged_models_test.StageTest.test_required_supplemental_notice_set_cannot_be_omitted) ... ok
+test_verified_copy_and_no_overwrite (stage_packaged_models_test.StageTest.test_verified_copy_and_no_overwrite) ... ok
+test_aar_receipt_mismatch_refused (verify_packaged_models_test.PackagedModelsTests.test_aar_receipt_mismatch_refused) ... ok
+test_duplicate_zip_entry_refused (verify_packaged_models_test.PackagedModelsTests.test_duplicate_zip_entry_refused) ... ok
+test_exact_fixture (verify_packaged_models_test.PackagedModelsTests.test_exact_fixture) ... ok
+test_file_directory_collision_refused (verify_packaged_models_test.PackagedModelsTests.test_file_directory_collision_refused) ... ok
+test_matching_but_unapproved_extra_abi_in_both_archives_refused (verify_packaged_models_test.PackagedModelsTests.test_matching_but_unapproved_extra_abi_in_both_archives_refused) ... ok
+test_missing_modified_and_extra_model_entries (verify_packaged_models_test.PackagedModelsTests.test_missing_modified_and_extra_model_entries) ... ok
+test_native_change_missing_extra_rejected (verify_packaged_models_test.PackagedModelsTests.test_native_change_missing_extra_rejected) ... ok
+test_raw_nul_in_model_path_refused (verify_packaged_models_test.PackagedModelsTests.test_raw_nul_in_model_path_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.014s
+
+OK
+test_mismatch_and_symlink_never_publish (stage_packaged_models_test.StageTest.test_mismatch_and_symlink_never_publish) ... ok
+test_pending_refused (stage_packaged_models_test.StageTest.test_pending_refused) ... ok
+test_required_supplemental_notice_set_cannot_be_omitted (stage_packaged_models_test.StageTest.test_required_supplemental_notice_set_cannot_be_omitted) ... ok
+test_verified_copy_and_no_overwrite (stage_packaged_models_test.StageTest.test_verified_copy_and_no_overwrite) ... ok
+test_aar_receipt_mismatch_refused (verify_packaged_models_test.PackagedModelsTests.test_aar_receipt_mismatch_refused) ... ok
+test_duplicate_zip_entry_refused (verify_packaged_models_test.PackagedModelsTests.test_duplicate_zip_entry_refused) ... ok
+test_exact_fixture (verify_packaged_models_test.PackagedModelsTests.test_exact_fixture) ... ok
+test_file_directory_collision_refused (verify_packaged_models_test.PackagedModelsTests.test_file_directory_collision_refused) ... ok
+test_matching_but_unapproved_extra_abi_in_both_archives_refused (verify_packaged_models_test.PackagedModelsTests.test_matching_but_unapproved_extra_abi_in_both_archives_refused) ... ok
+test_missing_modified_and_extra_model_entries (verify_packaged_models_test.PackagedModelsTests.test_missing_modified_and_extra_model_entries) ... ok
+test_native_change_missing_extra_rejected (verify_packaged_models_test.PackagedModelsTests.test_native_change_missing_extra_rejected) ... ok
+test_raw_nul_in_model_path_refused (verify_packaged_models_test.PackagedModelsTests.test_raw_nul_in_model_path_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.040s
+
+OK

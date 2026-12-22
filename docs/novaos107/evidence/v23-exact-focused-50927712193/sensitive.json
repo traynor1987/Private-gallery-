@@ -1,0 +1,352 @@
+{
+  "community_int8_exact_bytes": false,
+  "config_pin": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+  "exports": [
+    {
+      "fp32": {
+        "bytes": 22472582,
+        "initializer_count": 152,
+        "operators": [
+          "Add",
+          "Concat",
+          "Constant",
+          "ConstantOfShape",
+          "Conv",
+          "Div",
+          "Equal",
+          "Erf",
+          "Expand",
+          "Gather",
+          "Gemm",
+          "LayerNormalization",
+          "MatMul",
+          "Mul",
+          "Reshape",
+          "Shape",
+          "Slice",
+          "Softmax",
+          "Split",
+          "Squeeze",
+          "Transpose",
+          "Where"
+        ],
+        "opsets": {
+          "": 17
+        },
+        "sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367"
+      },
+      "int8": {
+        "bytes": 6637319,
+        "initializer_count": 250,
+        "operators": [
+          "Add",
+          "Cast",
+          "Concat",
+          "Constant",
+          "ConstantOfShape",
+          "Conv",
+          "Div",
+          "DynamicQuantizeLinear",
+          "Equal",
+          "Erf",
+          "Expand",
+          "Gather",
+          "LayerNormalization",
+          "MatMul",
+          "MatMulInteger",
+          "Mul",
+          "Reshape",
+          "Shape",
+          "Slice",
+          "Softmax",
+          "Split",
+          "Squeeze",
+          "Transpose",
+          "Where"
+        ],
+        "opsets": {
+          "": 17
+        },
+        "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507"
+      }
+    },
+    {
+      "fp32": {
+        "bytes": 22472582,
+        "initializer_count": 152,
+        "operators": [
+          "Add",
+          "Concat",
+          "Constant",
+          "ConstantOfShape",
+          "Conv",
+          "Div",
+          "Equal",
+          "Erf",
+          "Expand",
+          "Gather",
+          "Gemm",
+          "LayerNormalization",
+          "MatMul",
+          "Mul",
+          "Reshape",
+          "Shape",
+          "Slice",
+          "Softmax",
+          "Split",
+          "Squeeze",
+          "Transpose",
+          "Where"
+        ],
+        "opsets": {
+          "": 17
+        },
+        "sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367"
+      },
+      "int8": {
+        "bytes": 6637319,
+        "initializer_count": 250,
+        "operators": [
+          "Add",
+          "Cast",
+          "Concat",
+          "Constant",
+          "ConstantOfShape",
+          "Conv",
+          "Div",
+          "DynamicQuantizeLinear",
+          "Equal",
+          "Erf",
+          "Expand",
+          "Gather",
+          "LayerNormalization",
+          "MatMul",
+          "MatMulInteger",
+          "Mul",
+          "Reshape",
+          "Shape",
+          "Slice",
+          "Softmax",
+          "Split",
+          "Squeeze",
+          "Transpose",
+          "Where"
+        ],
+        "opsets": {
+          "": 17
+        },
+        "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507"
+      }
+    }
+  ],
+  "labels": [
+    "NSFW",
+    "SFW"
+  ],
+  "reference": {
+    "bytes": 6661897,
+    "initializer_count": 250,
+    "operators": [
+      "Add",
+      "Cast",
+      "Concat",
+      "Constant",
+      "ConstantOfShape",
+      "Conv",
+      "Div",
+      "DynamicQuantizeLinear",
+      "Equal",
+      "Erf",
+      "Expand",
+      "Gather",
+      "LayerNormalization",
+      "MatMul",
+      "MatMulInteger",
+      "Mul",
+      "Reshape",
+      "Shape",
+      "Slice",
+      "Softmax",
+      "Split",
+      "Sqrt",
+      "Squeeze",
+      "Transpose",
+      "Where"
+    ],
+    "opsets": {
+      "": 17
+    },
+    "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d"
+  },
+  "reference_pin": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+  "release_admitted": false,
+  "same_run_repeat_fp32": true,
+  "same_run_repeat_int8": true,
+  "scope": "Private source reconstruction and synthetic CPU parity only; no physical accuracy, earlier fine-tune attestation, training-data review or distribution disposition",
+  "source_elements": 5597762,
+  "source_keys_exact": true,
+  "source_pin": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+  "source_tensors": 152,
+  "source_values_exact": true,
+  "synthetic_comparisons": {
+    "linear": {
+      "community_int8_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            -0.008716443553566933,
+            2.118744373321533
+          ]
+        ],
+        "max_abs_logits": 0.02652144432067871,
+        "max_abs_softmax": 0.0027559526160746417,
+        "right_logits": [
+          [
+            -0.006590134929865599,
+            2.0922229290008545
+          ]
+        ]
+      },
+      "pytorch_vs_self_fp32": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.02639889158308506,
+            2.1975367069244385
+          ]
+        ],
+        "max_abs_logits": 7.152557373046875e-07,
+        "max_abs_softmax": 7.37711797205165e-08,
+        "right_logits": [
+          [
+            0.026398979127407074,
+            2.197535991668701
+          ]
+        ]
+      },
+      "pytorch_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.02639889158308506,
+            2.1975367069244385
+          ]
+        ],
+        "max_abs_logits": 0.10531377792358398,
+        "max_abs_softmax": 0.006839808990247276,
+        "right_logits": [
+          [
+            -0.006590134929865599,
+            2.0922229290008545
+          ]
+        ]
+      }
+    },
+    "seeded_uniform": {
+      "community_int8_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.22211287915706635,
+            1.9353951215744019
+          ]
+        ],
+        "max_abs_logits": 0.055245161056518555,
+        "max_abs_softmax": 0.0050769681335455785,
+        "right_logits": [
+          [
+            0.2055770754814148,
+            1.8801499605178833
+          ]
+        ]
+      },
+      "pytorch_vs_self_fp32": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.23596496880054474,
+            1.9171944856643677
+          ]
+        ],
+        "max_abs_logits": 4.3213367462158203e-07,
+        "max_abs_softmax": 8.871729351156432e-08,
+        "right_logits": [
+          [
+            0.23596453666687012,
+            1.9171947240829468
+          ]
+        ]
+      },
+      "pytorch_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.23596496880054474,
+            1.9171944856643677
+          ]
+        ],
+        "max_abs_logits": 0.037044525146484375,
+        "max_abs_softmax": 0.000882717237849745,
+        "right_logits": [
+          [
+            0.2055770754814148,
+            1.8801499605178833
+          ]
+        ]
+      }
+    },
+    "zero": {
+      "community_int8_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.6130068898200989,
+            2.0464820861816406
+          ]
+        ],
+        "max_abs_logits": 0.0029077529907226562,
+        "max_abs_softmax": 0.00024066541019765464,
+        "right_logits": [
+          [
+            0.611646294593811,
+            2.043574333190918
+          ]
+        ]
+      },
+      "pytorch_vs_self_fp32": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.7946286797523499,
+            2.123141288757324
+          ]
+        ],
+        "max_abs_logits": 7.152557373046875e-07,
+        "max_abs_softmax": 1.0854623147538156e-07,
+        "right_logits": [
+          [
+            0.7946286201477051,
+            2.123140573501587
+          ]
+        ]
+      },
+      "pytorch_vs_self_int8": {
+        "class_agreement": true,
+        "left_logits": [
+          [
+            0.7946286797523499,
+            2.123141288757324
+          ]
+        ],
+        "max_abs_logits": 0.18298238515853882,
+        "max_abs_softmax": 0.016607052321401694,
+        "right_logits": [
+          [
+            0.611646294593811,
+            2.043574333190918
+          ]
+        ]
+      }
+    }
+  }
+}

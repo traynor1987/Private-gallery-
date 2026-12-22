@@ -1,0 +1,3 @@
+1 focus=  mCurrentFocus=Window{6c3fafc u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity} power=  mWakefulness=Awake
+mWakefulness=1
+healthy stock HOME

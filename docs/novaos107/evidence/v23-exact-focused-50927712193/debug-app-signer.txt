@@ -1,0 +1,4 @@
+V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug
+V2 Signer: certificate SHA-256 digest: a10def307930ff8e32aa89b190e88886fa207e7800b7cabdcc5dc0da8d425bf7
+V2 Signer: certificate SHA-1 digest: 6f06c76e0f43844c36a829928d33093302e0edd6
+V2 Signer: certificate MD5 digest: 5581f287564a3a3c5af9040d280aaa09
