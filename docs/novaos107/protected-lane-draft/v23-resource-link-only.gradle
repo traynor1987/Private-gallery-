@@ -1,0 +1,56 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.nio.file.Files
+def require = { boolean ok, String msg -> if(!ok) throw new GradleException(msg) }
+def sha = { File f -> require(f.isFile() && !Files.isSymbolicLink(f.toPath()),'Expected regular manifest'); MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+gradle.projectsEvaluated {
+  def app=gradle.rootProject.project(':app')
+  require(app.findProperty('novaosUnsignedProductionCandidate')=='true','Exact unsigned variant absent')
+  def manifest=app.tasks.named('processUnsignedProductionCandidateMainManifest')
+  manifest.configure { t ->
+    t.doLast { require(sha(t.mergedManifest.get().asFile)=='5ebf9e8d2ceea24c8d5bd6bf6b2722ce8ad0113c630b30f64b36a5889728bfa3','Resource-link raw manifest differs from reviewed manifest'); println('EXACT_REVIEWED_RAW_MANIFEST_MATCH') }
+  }
+  def target='processUnsignedProductionCandidateResources'
+  app.tasks.named(target).configure { t ->
+    t.doLast {
+      def outputFile = new File(System.getenv('NOVAOS_RESOURCE_OUTPUT_INVENTORY') ?: '')
+      def scratch = new File(System.getenv('RUNNER_TEMP') ?: '').canonicalFile
+      require(outputFile.parentFile.canonicalFile == scratch && !outputFile.exists() && !Files.isSymbolicLink(outputFile.toPath()), 'Invalid private output inventory destination')
+      def work = app.rootProject.projectDir.canonicalFile.toPath()
+      def build = app.layout.buildDirectory.get().asFile.canonicalFile.toPath()
+      def paths = t.outputs.files.files.collect { it.canonicalFile.toPath() }
+      require(!paths.empty && paths.size()==paths.toSet().size() && paths.every { it.startsWith(build) && it != build && it.startsWith(work) }, 'Unexpected declared resource-link outputs')
+      def relative = paths.collect { work.relativize(it).toString() }.sort()
+      outputFile.text = JsonOutput.toJson(relative)+'\n'
+      println('RESOURCE_LINK_DECLARED_OUTPUTS '+JsonOutput.toJson(relative))
+    }
+  }
+  gradle.taskGraph.whenReady { g ->
+    // Exact observed AGP 9.3.3 resource-only task names AND concrete types from run 50927397275.
+    def allowed=[
+        'prepareEvidence179Model':'Build_gradle$PrepareEvidence179ModelTask_Decorated',
+        'preBuild':'org.gradle.api.DefaultTask_Decorated',
+        'verifyReleasePhotoModelAdmission':'org.gradle.api.DefaultTask_Decorated',
+        'verifyUnsignedProductionCandidateAdmission':'org.gradle.api.DefaultTask_Decorated',
+        'preUnsignedProductionCandidateBuild':'com.android.build.gradle.internal.tasks.AndroidVariantTask_Decorated',
+        'checkUnsignedProductionCandidateAarMetadata':'com.android.build.gradle.internal.tasks.CheckAarMetadataTask_Decorated',
+        'generateUnsignedProductionCandidateResValues':'com.android.build.gradle.tasks.GenerateResValues_Decorated',
+        'mapUnsignedProductionCandidateSourceSetPaths':'com.android.build.gradle.tasks.MapSourceSetPathsTask_Decorated',
+        'processUnsignedProductionCandidateNavigationResources':'com.android.build.gradle.internal.tasks.ProcessNavigationXmlTask_Decorated',
+        'compileUnsignedProductionCandidateNavigationResources':'com.android.build.gradle.tasks.CompileNavigationXmlTask_Decorated',
+        'generateUnsignedProductionCandidateResources':'com.android.build.gradle.internal.tasks.ValidateResourcesTask_Decorated',
+        'mergeUnsignedProductionCandidateResources':'com.android.build.gradle.tasks.MergeResources_Decorated',
+        'packageUnsignedProductionCandidateResources':'com.android.build.gradle.tasks.MergeResources_Decorated',
+        'parseUnsignedProductionCandidateLocalResources':'com.android.build.gradle.internal.res.ParseLibraryResourcesTask_Decorated',
+        'createUnsignedProductionCandidateCompatibleScreenManifests':'com.android.build.gradle.tasks.CompatibleScreensManifest_Decorated',
+        'extractDeepLinksUnsignedProductionCandidate':'com.android.build.gradle.tasks.ExtractDeepLinksTask_Decorated',
+        'processUnsignedProductionCandidateMainManifest':'com.android.build.gradle.tasks.ProcessApplicationManifest_Decorated',
+        'processUnsignedProductionCandidateManifest':'com.android.build.gradle.tasks.ProcessMultiApkApplicationManifest_Decorated',
+        'processUnsignedProductionCandidateManifestForPackage':'com.android.build.gradle.tasks.ProcessPackagedManifestTask_Decorated',
+        'processUnsignedProductionCandidateResources':'com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask_Decorated'
+    ]
+    println('RESOURCE_LINK_GRAPH '+g.allTasks.collect{[path:it.path,type:it.class.name]})
+    require(g.allTasks*.path.contains(':app:'+target),'Resource link task missing')
+    require(g.allTasks.size()==allowed.size() && g.allTasks.every{ it.project==app && allowed[it.name]==it.class.name } && g.allTasks*.name.toSet()==allowed.keySet(), 'Unexpected exact resource-only task graph')
+  }
+}
