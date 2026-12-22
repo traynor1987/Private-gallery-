@@ -29,16 +29,37 @@ fixture_tools() {
 }
 
 build() {
+    local -a build_args=()
+    if [[ "$GITHUB_REF" == refs/heads/review/novaos-build107-certified-security-v9 ]]; then
+        bash scripts/prepare_novaos107_security_approved_inputs.sh check
+        [[ -d "${NOVAOS107_APPROVED_ASSET_ROOT:?Missing approved source assets}" && ! -L "$NOVAOS107_APPROVED_ASSET_ROOT" ]]
+        [[ -f "${NOVAOS107_EXACT_ORT_AAR:?Missing approved exact ORT runtime}" && ! -L "$NOVAOS107_EXACT_ORT_AAR" ]]
+        # Reuse the exact compiler allocation proven by V23 focused qualification
+        # (50927712193) and unsigned package verification (51022078787).
+        # Runner-only settings: preserve product gradle.properties and all tasks.
+        build_args=(-Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+                    -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
+                    verifyReleasePhotoModelAdmission "-PnovaPhotoModelApprovedAssets=$NOVAOS107_APPROVED_ASSET_ROOT"
+                    "-PnovaPhotoOwnedRuntimeAar=$NOVAOS107_EXACT_ORT_AAR")
+    fi
     bash scripts/prime_gradle95_ci.sh
     init="$RUNNER_TEMP/novaos100-compose-seed.gradle"
     bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$init"
-    ./gradlew --init-script "$init" testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest \
+    ./gradlew --init-script "$init" "${build_args[@]}" testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest \
         -Pkotlin.incremental=false --no-daemon --console=plain 2>&1 | tee "$out/gradle-build.txt"
     apk=app/build/outputs/apk/debug/app-debug.apk
     python3 scripts/debug_apk_identity1762.py "$apk" > app/build/full99/debug-package.txt
     "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > app/build/full99/debug-apk-badging.txt
     python3 scripts/verify_backup_exclusions.py --apk "$apk" --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
-    python3 scripts/verify_local_ai_distribution.py "$apk"
+    if [[ "$GITHUB_REF" == refs/heads/review/novaos-build107-certified-security-v9 ]]; then
+        # Preserve the legacy tracked-weight, size and LFS-pointer exclusions.
+        # Build 107 admits exactly two reviewed photo models, not arbitrary APK weights.
+        python3 -B scripts/verify_local_ai_distribution.py
+        python3 -B scripts/photointelligence/verify_packaged_models.py "$apk" "$NOVAOS107_EXACT_ORT_AAR" > "$out/photo-package-verification.json"
+        python3 -B scripts/novaos_build107_package_receipt.py "$apk" "$out/photo-package-verification.json"
+    else
+        python3 scripts/verify_local_ai_distribution.py "$apk"
+    fi
     python3 scripts/verify_hidden_tor_distribution.py "$apk" app/build/full99/tor-distribution.json
     python3 scripts/verify_evidence179_distribution.py "$apk" x86_64 app/build/full99/ocr-distribution.json
     "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" > app/build/full99/debug-alignment.txt
@@ -71,7 +92,15 @@ host_checks() {
       elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build104-security ]]; then
           version_context=build104
       fi
-      python3 scripts/verify_sanctuary_browser_scope.py --version-context "$version_context"
+      if [[ "$GITHUB_REF" == refs/heads/review/novaos-build106-final-recovery-security ]]; then
+          python3 -B scripts/novaos_build106_scope.py
+      elif [[ "$GITHUB_REF" == refs/heads/review/novaos-build107-certified-security-v9 ]]; then
+          # Recheck frozen scope against the already authenticated collector receipt.
+          python3 -B scripts/novaos_build107_scope.py
+          PYTHONPATH=scripts python3 -m unittest discover -s scripts -p verify_novaos107_retained_inventory_test.py
+      else
+          python3 scripts/verify_sanctuary_browser_scope.py --version-context "$version_context"
+      fi
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_build99_broad_batches.py
       PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py
