@@ -1,0 +1,10 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+  "focused_artifact_sha256": "4ae651ea154bd59c6dcc47c5223995972fccdcd08da7831970bfb4b24d6d56b2",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Exact admitted model/runtime and 30 notices independently validated from focused original authentic artifact, producer 50860394209; actual unsigned package additionally required.",
+  "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+  "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "producer": 50860394209
+}
