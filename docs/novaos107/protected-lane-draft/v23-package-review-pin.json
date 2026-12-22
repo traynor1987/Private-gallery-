@@ -1,0 +1,67 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_EXACT_V23_DECODED_MANIFEST",
+  "product": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+  "product_tree": "26d23deb7f6bae282ef942ae458c528e7f7ebfdd",
+  "reviewed_resource_candidate": "6c79863dc3030acebaa8dfea7eef59c6aedfd91a",
+  "reviewed_resource_candidate_tree": "c415e1ae44ee34c8ef77c8dafbc3f5c325757968",
+  "package_derivative": "5390350f5896580a74584b7f5253020470f291a1",
+  "package_tree": "14a5802bf937943e8526265d1d9fae7a7439b234",
+  "raw": {
+    "run": 50925198627,
+    "wrapper": "43c668ef85f6da328a8a3ec96183140076b4b161",
+    "tree": "fafb2fd75080abbd3ab2c44afc90a5cb634608bf",
+    "branch": "diagnostic/novaos107-v23-manifest-runtime-inventory-once",
+    "workflow_id": 463129503,
+    "job": 157203502523,
+    "job_name": "Exact admitted manifest authentication only",
+    "artifact_id": 17489589289,
+    "artifact_name": "novaos107-v23-runtime-inventory-manifest-comparison-metadata-attempt-1",
+    "size": 50861,
+    "sha": "ea54910e53fd1442dd2e619ed6b62b1102e810ee81b7f4432763667d6202c0eb",
+    "members": {
+      "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+      "candidate-merge-receipt.json": "de46b207384b01723c2687ddb7f3ac00e05679b558436bf3dc884c4f8c08c24e",
+      "candidate-merged-manifest.xml": "5ebf9e8d2ceea24c8d5bd6bf6b2722ce8ad0113c630b30f64b36a5889728bfa3",
+      "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+      "manifest-input-receipt.json": "370736982f1741536196f37fd9945e1d3c1ad7eb7c377383db34a198dd9104d7",
+      "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+      "provenance.txt": "1d7f81e18ad3b289c508ea67113f5c89246753a5ca1778abbb4a6c183a895b1d",
+      "release-input-receipt-passed.json": "370736982f1741536196f37fd9945e1d3c1ad7eb7c377383db34a198dd9104d7"
+    },
+    "stage": "Separately assess unsigned release-equivalent manifest using the same inputs"
+  },
+  "decoded": {
+    "run": 50935020157,
+    "wrapper": "c49e9e30c2e1e7af8e40890246169f1ea8d3cf2b",
+    "tree": "a5af7d496f30ce1bc58993bbef65b9965ff090fb",
+    "branch": "diagnostic/novaos107-v23-resource-link-declared-output-once",
+    "workflow_id": 463129503,
+    "job": 157236651807,
+    "job_name": "Exact resource-link decoded manifest qualification",
+    "artifact_id": 17494394381,
+    "artifact_name": "novaos107-v23-resource-link-declared-output-text-evidence-attempt-1",
+    "size": 5677,
+    "sha": "312d42593d879a62b0ad749de19ca58b0e1165e2b33c55b8043ee02f344985e6",
+    "members": {
+      "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+      "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26",
+      "decoded-resource-manifest.xml": "a34ce929e497b6ae9702aec83aea829d6682b9b0d5f2e0038fbeb63536faec86",
+      "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+      "provenance.txt": "5d1c5144d7d92594fbcf3120a1272ba2f6929e449daf1b76b7e3dd463166b107",
+      "resource-link-mapping.json": "c54f7de8e48552ae430cb7a5944172b2efc3ad84f04f48b3fedbcea79136d85d"
+    },
+    "stage": "Link reviewed manifest resources only and export decoded text witness"
+  },
+  "canonical_contract_sha256": "123e84ee9efbce3e4f154e16e299f65df34a6ceb15d0d817b261238553dcada5",
+  "independent_review": {
+    "decision": "PASS",
+    "elements": 197,
+    "raw_attributes": 280,
+    "resource_mappings": 11,
+    "source_declarations": 74,
+    "normalization_only": true,
+    "critical_findings": 0,
+    "important_findings": 0,
+    "local_verifier_tests": 21
+  }
+}
