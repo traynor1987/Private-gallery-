@@ -1,0 +1,212 @@
+{
+  "android_cases": 1452,
+  "app_sha256": "73f099c49b1dfa00c7371248af70046d04e389837e53909bf9e799badcc943d5",
+  "attempt": 2,
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "shards": [
+        {
+          "conclusion": "success",
+          "job_id": 155366564167,
+          "name": "Android 17 security shard 2"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564170,
+          "name": "Android 17 security shard 1"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564182,
+          "name": "Android 17 security shard 5"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564234,
+          "name": "Android 17 security shard 4"
+        },
+        {
+          "conclusion": "failure",
+          "job_id": 155366564235,
+          "name": "Android 17 security shard 6"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564244,
+          "name": "Android 17 security shard 8"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564291,
+          "name": "Android 17 security shard 3"
+        },
+        {
+          "conclusion": "success",
+          "job_id": 155366564306,
+          "name": "Android 17 security shard 7"
+        }
+      ]
+    },
+    {
+      "attempt": 2,
+      "shards": [
+        {
+          "conclusion": "success",
+          "job_id": 155407460356,
+          "name": "Android 17 security shard 6"
+        }
+      ]
+    }
+  ],
+  "baseline_sha256": "a2158f524979aea67b7b15bd882f209fe98152031ffb5f81a381a9ad6b721917",
+  "build100_android_step_seconds": 9331,
+  "decision": "PASS",
+  "discovery_sha256": "b34e8019c0523fb2ebae14ce498aef86096899e5b5d495f5e576291d2768aa9d",
+  "elapsed_seconds": 6798.770414,
+  "fixtures": {
+    "api_level": 37,
+    "arm64_libtor_sha256": "fd8e57b5fcb76a7c0a9271e93047fef2684072c79aaf3ac03bd1a96507d2a14f",
+    "arm64_runtime_receipt_sha256": "df3bbc896135ed4a026a6606fd32d5bca824e82d9695e53859c076d242ba8ba5",
+    "backup_restart_boundaries": 8,
+    "broad_cases": 1284,
+    "guardian_checkpoints": 2,
+    "owned_route_cases": 153,
+    "tor_aar_sha256": "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2",
+    "tor_origin_completed_gets": {
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies": 1,
+      "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess": 7
+    },
+    "tor_provenance_sha256": "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643",
+    "tor_refusal_cases": [
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens",
+      "uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
+    ]
+  },
+  "focused_preview": {
+    "focused": {
+      "android_cases": 94,
+      "artifact_digest": "sha256:ee662ece926107331b51a9471fc1e170b98086254ea08ead639f0808da2bbd46",
+      "artifact_id": 17235046365,
+      "job_id": 155179703419,
+      "jvm_cases": 212,
+      "sms_role_phases": 4
+    },
+    "protected_scope": {
+      "product_source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+      "product_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+      "sha256": "6a6ec63e5bc46dcc560215076f9fc6e2acc0e4c5bf184873b7b59ac60f1adda3",
+      "source": "1f9d67a69c69d468a8b7a75c2c384749bcd08113",
+      "tree": "e845310dd643eb05b8a1f10762f30ff1b8bb8e4f"
+    },
+    "run_id": 50308301793,
+    "source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+    "tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+    "unsigned_release": {
+      "apk_sha256": "5cf21b3ff6de1666d99faf30624801a7aca43f50922ec11d826cce3eb44a9c94",
+      "artifact_digest": "sha256:1c6ff7dd9a185bd4d624086e6a526c75be01ad9e0e3605c851ae1f5dcbde0acc",
+      "artifact_id": 17232900843,
+      "job_id": 155179703956
+    }
+  },
+  "instrumentation_sha256": "08ee428098ed20770210c68c98b0b7c15b3a80b7d264325eb00937fb19df7249",
+  "jvm_cases": 928,
+  "plan_sha256": "f06e8f1b9441557d14393cb8823c8e6fc8cdc8ea46a98a8441ba432b4db9f93b",
+  "prepare": {
+    "artifact_digest": "sha256:d8f3b91f649b7061b30bc01b8b37c9a8e67efe84cfc543e8025ba6766da7d92b",
+    "artifact_id": 17254678429,
+    "attempt": 1,
+    "elapsed_seconds": 1011.0,
+    "job_id": 155355764676
+  },
+  "product_source": "88fd2d80ae1ef844f070fd18cf13e729b21e51f2",
+  "product_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+  "run_id": 50358989826,
+  "schema": 1,
+  "scope_sha256": "6a6ec63e5bc46dcc560215076f9fc6e2acc0e4c5bf184873b7b59ac60f1adda3",
+  "shards": [
+    {
+      "android_cases": 212,
+      "android_step_seconds": 1598.0,
+      "artifact_digest": "sha256:5003024d4f29612b76c6635fc8f979bbcbeaf28732ef21df1835d5c05200b81a",
+      "artifact_id": 17258234376,
+      "attempt": 1,
+      "elapsed_seconds": 2145.0,
+      "job_id": 155366564170,
+      "shard": 1
+    },
+    {
+      "android_cases": 131,
+      "android_step_seconds": 1473.0,
+      "artifact_digest": "sha256:101aa793dc842593824d4c85e8916e15b6a9204c9dad5e74e1ee201bb0c74507",
+      "artifact_id": 17258227711,
+      "attempt": 1,
+      "elapsed_seconds": 1661.0,
+      "job_id": 155366564167,
+      "shard": 2
+    },
+    {
+      "android_cases": 243,
+      "android_step_seconds": 1277.0,
+      "artifact_digest": "sha256:bb72ab5dfb06763688e004abf67f50806c6e1ad77656aa7aeb3cd14bae877de6",
+      "artifact_id": 17257102768,
+      "attempt": 1,
+      "elapsed_seconds": 1484.0,
+      "job_id": 155366564291,
+      "shard": 3
+    },
+    {
+      "android_cases": 190,
+      "android_step_seconds": 1489.0,
+      "artifact_digest": "sha256:5c815f64bd3c3756dfddd73e0a0cc5051b9d890d5699d835dfbeecda06695bd0",
+      "artifact_id": 17258990222,
+      "attempt": 1,
+      "elapsed_seconds": 1734.0,
+      "job_id": 155366564234,
+      "shard": 4
+    },
+    {
+      "android_cases": 170,
+      "android_step_seconds": 1690.0,
+      "artifact_digest": "sha256:576453ea402a971608cf0da9cc94236f6a9b4a652a289a89393b67be0b906666",
+      "artifact_id": 17258248425,
+      "attempt": 1,
+      "elapsed_seconds": 1880.0,
+      "job_id": 155366564182,
+      "shard": 5
+    },
+    {
+      "android_cases": 126,
+      "android_step_seconds": 1634.0,
+      "artifact_digest": "sha256:36d1ad43879284235f554e508e1b49293f5cb37bcbe0777e8a60ef003a845784",
+      "artifact_id": 17263181594,
+      "attempt": 2,
+      "elapsed_seconds": 1846.0,
+      "job_id": 155407460356,
+      "shard": 6
+    },
+    {
+      "android_cases": 188,
+      "android_step_seconds": 1963.0,
+      "artifact_digest": "sha256:4d2eda8a04f0bea072ebe0eaa8d6237287c0d63ec63bcb2ba9007c102fd45d9d",
+      "artifact_id": 17257358858,
+      "attempt": 1,
+      "elapsed_seconds": 2159.0,
+      "job_id": 155366564306,
+      "shard": 7
+    },
+    {
+      "android_cases": 192,
+      "android_step_seconds": 1636.0,
+      "artifact_digest": "sha256:8ce4955fd7ed64a4a1b45bd3814e68b1b615d83d91003999b95299994ae5882f",
+      "artifact_id": 17258557926,
+      "attempt": 1,
+      "elapsed_seconds": 1826.0,
+      "job_id": 155366564244,
+      "shard": 8
+    }
+  ],
+  "source": "1f9d67a69c69d468a8b7a75c2c384749bcd08113",
+  "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+  "tree": "e845310dd643eb05b8a1f10762f30ff1b8bb8e4f"
+}
