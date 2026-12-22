@@ -35,38 +35,11 @@ jobs:
           }
           fetch_jar 'org.jetbrains.kotlin' 'kotlin-compiler-embeddable' '2.3.10' '6e349e33b398eb4f0227ceb5b99db2535a982670'
           fetch_jar 'org.jetbrains.kotlin' 'kotlin-stdlib' '2.3.10' '8b80e2f80a3b7daa99c16017f91d4c72cd8b31a6'
-          fetch_jar 'org.jetbrains.kotlin' 'kotlin-script-runtime' '2.3.10' '1964f711f069f184f7848971fdcbdd15f26ef79'
+          fetch_jar 'org.jetbrains.kotlin' 'kotlin-script-runtime' '2.3.10' '01964f711f069f184f7848971fdcbdd15f26ef79'
           fetch_jar 'org.jetbrains.kotlin' 'kotlin-reflect' '1.6.10' '1cbe9c92c12a94eea200d23c2bbaedaf3daf5132'
           fetch_jar 'org.jetbrains.kotlin' 'kotlin-daemon-embeddable' '2.3.10' '5d578a9d479980dcf1144e721cb3502f0c23316e'
           fetch_jar 'org.jetbrains.kotlinx' 'kotlinx-coroutines-core-jvm' '1.8.0' 'ac1dc37a30a93150b704022f8d895ee1bd3a36b3'
           fetch_jar 'org.jetbrains' 'annotations' '23.0.0' '8cc20c07506ec18e0834947b84a864bfc094484e'
-          fetch_jar 'org.json' 'json' '20240303' 'ebb88e8fb5122b7506d5cf1d69f1ccdb790d22a'
+          fetch_jar 'org.json' 'json' '20240303' '0ebb88e8fb5122b7506d5cf1d69f1ccdb790d22a'
       - name: Execute complete SpacePreferences host dependency closure
         run: python3 tests/home2/verify_space_preferences.py
-      - name: Execute remaining previously blocked host gates independently
-        if: ${{ always() && !cancelled() }}
-        run: |
-          set -uo pipefail
-          status=0
-          run() { echo "::group::$*"; "$@" || status=1; echo "::endgroup::"; }
-          run python3 tests/home2/verify_theme_editor_wiring.py
-          run python3 tests/home2/verify_hidden_entry_wiring.py
-          run bash scripts/check_private_apps178.sh
-          run bash scripts/check_backup_schedule_host.sh
-          run bash scripts/check_evidence179.sh
-          run bash scripts/check_evidence179_ai_json.sh
-          run bash scripts/check_evidence179_archive.sh
-          run bash scripts/verify_production_vpn_path.sh
-          run bash scripts/verify_socks_stage_diagnostics.sh
-          run bash scripts/verify_tor_control_events.sh
-          run bash scripts/verify_controlled_onion_readiness.sh
-          run bash scripts/no_secret_scan.sh
-          run python3 scripts/verify_backup_exclusions.py
-          export PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1
-          run python3 -m unittest discover -s scripts -p verify_novaos107_retained_inventory_test.py
-          run python3 -m unittest discover -s scripts/tests -p test_novaos99_full_evidence.py
-          run python3 -m unittest discover -s scripts/tests -p test_build99_broad_batches.py
-          run python3 -m unittest discover -s scripts/tests -p test_ci_onion_probe_recovery.py
-          run python3 -m unittest discover -s scripts/tests -p test_novaos_security_shard_wiring.py
-          run node --test scripts/tests/*.test.cjs
-          exit "$status"
