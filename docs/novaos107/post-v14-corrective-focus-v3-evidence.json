@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "status": "FAILED_NOT_CERTIFIED",
+  "source": "08440bcc9e10acab8434a8a3c42b2972791a3eb5",
+  "wrapper": "0276094075f6bbe02efd298e5a46db2c9efcb66a",
+  "run_id": 51312679016,
+  "job_id": 158515639572,
+  "artifact": {
+    "id": 17654537390,
+    "digest": "sha256:0c3539ca7c37c8fb8ac30f634f65b86eab144a0adb1401ed58f52c7549a5d0d4"
+  },
+  "observed_passed": [
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock"
+  ],
+  "observed_failed": [
+    "uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize"
+  ],
+  "observation": "Build and model verification succeeded. Widget callback published 680x72dp; exact native host 704x96, title shown/visible 680x22, artist shown/visible 680x17; launcher top resumed. Previous predicate additionally demanded window focus and unique text matches; exact failing conjunct unrecorded. V4 verifies visible matching native labels in the exact resumed bound host and reports all conjuncts. What's Up executed one test successfully.",
+  "reuse_policy": "Historical diagnostic evidence only; no release certification claim. Prior VPN and Backup evidence unchanged."
+}

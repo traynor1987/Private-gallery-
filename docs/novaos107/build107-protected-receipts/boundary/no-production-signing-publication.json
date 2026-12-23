@@ -1,0 +1,14 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Inherited release/publication workflow tree and permanent signer verification exact; no production credentials, signing, or publishing authorised. Actual unsigned candidate required and verified separately before admission.",
+  "reviewed_paths": {
+    ".github/workflows/release.yml": "672026668c6be0dcd3c2b9b6326312eebfb254b8",
+    ".github/workflows/novaos-publish-verified.yml": "c76dcb50fcc6c7c3d7bcfb28f2ccd3fe28cece84",
+    ".github/workflows/novaos-build100-protected.yml": "eb1ec4fffd80bce3112480fdd1a3fb04886cf867",
+    ".github/workflows/novaos-build100-publication.yml": "65033afddfd2cc73af4c736d5ad384aca1fcf867",
+    "scripts/verify_permanent_signer.sh": "1e19598afd1902abca7ec315e8f1993450a079ab"
+  }
+}

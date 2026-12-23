@@ -1,0 +1,14 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Crypto/security and protected test subtrees identical to Build106; reviewed recovery key, setup, unlock, import/export and PIN entrypoint bodies unchanged; runtime recovery testing retained.",
+  "reviewed_paths": {
+    "app/src/main/java/uk/co/traynor/privategallery/core/crypto": "42374b8efa28544f4d57cb8cb25435e3d7ec8e5c",
+    "app/src/main/java/uk/co/traynor/privategallery/core/security": "91ab565adb961a343fc5199bf278073dcbe4fe5e",
+    "app/src/test/java/uk/co/traynor/privategallery/core/crypto": "0ba229283761d23d0db03a300f01f52033e74dcc",
+    "app/src/test/java/uk/co/traynor/privategallery/core/security": "5591261ddd118837e8f29adb1ff2402bca895e2a",
+    "app/src/androidTest/java/uk/co/traynor/privategallery/core/security": "0fe656baa6806e0eebebe58d6ab2665926bffbcf"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "status": "FAILED_NOT_CERTIFIED",
+  "source": "472350ae29fdf9644304269190374cba43195cfe",
+  "wrapper": "57fc321b44cd8b3d0966208d649d92cc34777d0f",
+  "run_id": 51288401567,
+  "job_id": 158433110298,
+  "artifact": {
+    "id": 17645755663,
+    "digest": "sha256:f37b39e9df11d074146babdf449e6e943b600fde89b28f1e10fed201db13345d"
+  },
+  "observed_passed": [
+    "uk.co.traynor.privategallery.core.camera.CameraHardwareTest#primaryBlackSilentVideo",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#companionBreadPhraseRequiresExplicitApplyAndOneDurableTask",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#dueReminderSnoozeAndCompleteThroughActualTasksUi",
+    "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#ownerEnteredMessageRequiresReviewApplyAndOneDurableTask",
+    "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen",
+    "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverDiscoverOpensTheOwnerChecklist",
+    "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap",
+    "uk.co.traynor.privategallery.core.backup.BackupDocumentsUiTest#androidCreateDocumentResultResumesAndWritesActualGrantedDestination",
+    "uk.co.traynor.privategallery.launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact",
+    "uk.co.traynor.privategallery.HomeOwnedWindowPanicTest#realSettingsRestoreLocksAndReloadsHomeMindAndWidgetsBeforeFurtherEdits",
+    "uk.co.traynor.privategallery.ui.PhoneDeletionResultTest#resultWithoutReceiptAfterRecreationDoesNotInventRetentionOrResumeDeletion",
+    "uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#dismissAndRestoreOnlyCurrentRecommendationWithoutDispatch",
+    "uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#widerScopeCanOnlyRequestExistingControls",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#novaTextGesturesSelectOnlyReadableMessages",
+    "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+    "uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#promptAndGenerateRemainReachableWithKeyboardOpen",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent"
+  ],
+  "observed_failed": [
+    "uk.co.traynor.privategallery.core.backup.BackupUi62Test#authenticatedPreviewDoesNotSurviveActualActivityRecreation",
+    "uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock"
+  ],
+  "observation": "Job logs show all 22 executed, 3 failed, no skips reported; metadata artifact retained, not new exact-source certification.",
+  "vpn_pending": "HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess; exact cause not proven; real isolated fixture required.",
+  "reuse_policy": "Previous V14 and focused observations retained; no coverage waived. Changes require exact-candidate verification under protected controls."
+}

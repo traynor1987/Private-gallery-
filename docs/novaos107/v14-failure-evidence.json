@@ -1,0 +1,373 @@
+{
+  "android_plan_count": 1650,
+  "artifact_receipts": [
+    {
+      "digest": "sha256:13a57603315910d7052026b82778df0f3f5540fa139c09e09e99a1ae76239626",
+      "id": 17612498220,
+      "name": "novaos-security-shard-4-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:2c73ad4a242e15dfddefaacee40d83d9d5f324e14bd0ffd1b623ec1f582d3069",
+      "id": 17612367410,
+      "name": "novaos-security-shard-8-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:2830e3a47351ffcf218c66663beccbeef19d876ea27cef371601b47c219989f9",
+      "id": 17611946448,
+      "name": "novaos-security-shard-7-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:94e8c1922eb67c931100529842e5593655644d7845ad46f3b62a4f287cf1c145",
+      "id": 17611716585,
+      "name": "novaos-security-shard-5-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:94e96344afdd65f6bf1506b01e85f93cd59ca5314257bc5283bebe68470efb8f",
+      "id": 17611023444,
+      "name": "novaos-security-shard-2-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:84c4f4fbff59707f86413dc00f69467e2b5a7bbd8d337c48d4c601db986e917c",
+      "id": 17610796368,
+      "name": "novaos-security-shard-3-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:dc5a262532af99907b2d4847cff1fd15107f0b0902b5074d8132e00421d59d7e",
+      "id": 17610588740,
+      "name": "novaos-security-shard-1-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:3f9f86792fc2486743d358ee83f9e462861f51dc2fb99be59615e076fb7dbf72",
+      "id": 17610358214,
+      "name": "novaos-security-shard-6-diagnostics-attempt-1"
+    },
+    {
+      "digest": "sha256:0e7889473d9f85fbe2c2d03c5f9c4e256a1c4280ca4ff538199f6c80b1f650ae",
+      "id": 17610175853,
+      "name": "novaos107-recipient-probe-attempt-1"
+    },
+    {
+      "digest": "sha256:5a46ced52b3a0e27ec15718fcff321e5adfd29d690e528a280f41844d8f51693",
+      "id": 17608966427,
+      "name": "novaos-security-inputs-attempt-1"
+    }
+  ],
+  "jvm_plan_count": 1191,
+  "plan_sha256": "226b73b81a924097fdcb8fe3d79d8bf8da4c21631d458996b52c1337988cf46b",
+  "product_source": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+  "product_tree": "26d23deb7f6bae282ef942ae458c528e7f7ebfdd",
+  "reuse_policy": "Historical observed receipts only; not proof for changed APK/source. Reuse only under authenticated exact-source controls. No test coverage removed.",
+  "run_id": 51200964823,
+  "schema": 1,
+  "shards": [
+    {
+      "counts": {
+        "failed": 1,
+        "passed": 121,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.core.camera.CameraHardwareTest#primaryBlackSilentVideo"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "bbbf0dcd5982cb484833fa61d799b21e6a3d628bbf819b7c77eabb82c1ea66b7",
+      "shard": 1,
+      "skipped": [],
+      "unexecuted_dedicated": [
+        "uk.co.traynor.privategallery.EvidenceAuthority179Test#originatingVaultFactoryPickerEpochHideAndPanicNeverReuseAuthority",
+        "uk.co.traynor.privategallery.HideContent1761Test#concealedTabsRestartAndPanicRetainFlagWithoutDeletingSyntheticState",
+        "uk.co.traynor.privategallery.PrivacyShield175Test#panicRevokesBothSessionsWipesKeyAndNeverReopensHidden",
+        "uk.co.traynor.privategallery.core.evidence.AiCredentialAlias179Test#disposableAliasConcurrentFirstUseAcrossInstancesKeepsBothOwnersDecryptable",
+        "uk.co.traynor.privategallery.core.evidence.AiCredentialAlias179Test#existingDisposableIncompatibleAliasIsNeverRegeneratedOrReplaced",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAccess179Test#primary_post_eof_rechecks_trashed_changed_policy_fingerprint_and_missing_payload",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAccess179Test#publication_gate_rejects_every_result_after_exact_retirement_boundary",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAccess179Test#revocation_and_cancelled_verified_reads_never_return_late_plaintext",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAccess179Test#source_references_are_same_vault_verified_and_read_only",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#actualIdentityRevisionCorrectionForeignReaderAndFailedAuthenticatedEofRejectConsent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#actualKeyEchoIncludingEscapedJsonNeverEntersAdvisory",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#bodyAndConsentModelDigestChangeAndClosedCopiesCannotBeUsed",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#changedDigestRevisionRouteAndForeignCredentialRetireConsent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#credentialRemovalDuringBodyWriteCancelsRouteAndPublishesNoAnalysis",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#credentialReplacementDuringResponseWaitRejectsAndWipesLateBytes",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#defaultFilenameNameIsExcludedFromExactPreviewAndOneShotBodyWithSelectedOcr",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#foreignOwnerVaultOnlyAndChangedSourcesBlockBeforeCredentialReadOrPost",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#imagesAreExplicitBoundedReencodedAndThumbnailCopiesAreIndependent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#incompleteWithoutOutputIsLabelledAndOutputCharacterOverflowIsRejected",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#onlySingleStrictObjectAcceptsSelectedStructuredReferencesAndWrappersFailClosed",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#prepareCancellationAfterConsumedBytesBeforeReaderReturnPublishesNothing",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#prepareMakesZeroPostsAndExactFramingHasOnlySelectedContent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#refusalIncompleteAndForeignStructuredReferencesRemainBoundedAdvisory",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#retainedUnrelatedIncidentAndAnalysisTextNeverEnterDirectSelectedPayload",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#revocationAfterSendNeverPublishesAndProviderFailuresNeverEchoSecrets",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#selectedRecordImageAndTextQuotaBoundariesHavePositiveAndNegativeCases",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#selectedTextAndResponseLimitsAreRejectedWithoutTruncatingConsent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#simultaneousOneShotAttemptsAdmitAtMostOnePostAndRetireBothResults",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#strictOuterAndOutputGrammarRejectsCommentQuotesSingleQuotesTrailingAndDeepInput",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceAi179Test#typedDetailsReusesStrictSchemaAndSelectedIdsAndKeepsReceiptAppOwned",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#advisoryAiAndUnattachedRetainedLineageStayLabelledWithoutReattachingOriginals",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#appliedHistoricalReferencesSurviveUnlinkAndRemovalWithoutOriginalOrUnrelatedNotes",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#bothAuthenticatedPassesCancelAndSecondPassTagFaultNeverPublishOrLeavePlaintext",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#cancelledOpenAndMalformedHeaderDeleteCiphertextStagesAndNeverCloseCallerStreams",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#ciphertextLimitAndProviderFailureDeleteOnlyNewStage",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#closeWaitsForBorrowThenWipesReportAndDeletesStageAndRetiredReexportRefuses",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#combinedMetadataAndManifestQuotaRejectsAndCleansStage",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#deniedAdmissionProducesNoOutputAndRetainedRestrictionBlocksBothModes",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#encryptedRoundTripBothOwnersAndExplicitPlaintextOriginalsExact",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#fixedScryptGcmVectorPreservesWhitespaceUnicodeAndHeaderAad",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#fullTagAuthenticationPrecedesEvenInvalidZipParsing",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#genuinelyForeignRawAiReferencesNeverAcquireHistoricalAuthority",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#originalCount128Admitted129RejectedBeforeOutput",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#outputFailureAndRevocationDuringOriginalStreamingNeverReturnReceipt",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#outputFailureDoesNotCloseCallerOrProduceReceipt",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#perEntryMetadataTranscriptAndPdfBoundsRejectBeforePublishing",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#plaintextAllOriginalsAuthenticateBeforePublicOutputAndSnapshotNeverRereadsSources",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#plaintextLateTagHashAndPostReaderFailuresNeverTouchPublicOutput",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#plaintextReexportOutputFailureReleasesStageOnClose",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#plaintextSnapshotIsIndependentOfMutableOriginalAndRechecksLivePolicy",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#portableSchema2RejectsLegacyBinaryCatalog",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#primaryLegacyLateGcmTagFailureNeverPublishesPlaintext",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#retirementAfterOriginalReadFailsAndCloseIsIdempotent",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#reverseMetadataOrderIsCanonicalAcrossCodecWriteOpenAndReexportBothOwners",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#strictSchemaOwnerDepthUnknownKeysRestrictionHashAndExtraEntriesRejectAfterValidCrypto",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#writerOriginalActualSizeHashReaderFailuresAndStreamingRetirementNeverSucceed",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#wrongPasswordLateTagTruncateHeaderAndForeignOwnerNeverReturnReport",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceArchive179Test#wrongWriterOwnerAndDigestFailBeforeAdmission",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#acquisition_claims_are_bounded_bound_to_original_and_unavailable_for_existing_reference",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#boundedReadRejectsOversizeAndLeavesNoPlaintextOutputFile",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#bulk_registration_reports_committed_prefix_on_failure_and_never_removes_originals",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#cancellation_during_io_return_cannot_abandon_owned_bytes",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#controller_state_paths_clear_at_retirement_and_reject_late_operation",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#editsPreserveOriginalFingerprintAndOcrHistory",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#import_register_retains_provider_claims_and_reference_removal_preserves_original",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#refresh_flags_live_missing_changed_policy_and_fingerprint_without_full_read",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceController179Test#scoped_bytes_are_wiped_when_outer_reader_rejects_after_consumer_returns",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#actualCiphertextStagesPreserveOldUntilPromotionAndDetachAtomicFileCompanions",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#blockedBackendWorkDoesNotHoldCapturedPrimaryOrHiddenRetirement",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#invalidReadCopiesAreWipedAndNotificationFailureDoesNotSkipDurabilityCleanup",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#ownerScopedKeystoreCredentialsAreIsolatedEncryptedRemovedAndRetired",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#queuedSameFileMutationDoesNotBlockRetirementOrResurrectStaleStage",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#realSharedKeystoreGateDoesNotBlockMainOwnerRetirementOrAdmitStaleStage",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#sharedOwnerReadVersusRemoveAndReplacementRejectsStaleReadAndWipesCopies",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceCredentials179Test#transitionAndDurabilityFailuresPreserveTruthAndRevokeBeforeCleanup",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceEgress179Test#digestIsBoundToWholeCatalogueAndOwner",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceEgress179Test#foreignOwnerIsRejectedBeforeSourceEnumeration",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#admissionPausedDuringCallCreationCannotEscapeConcurrentClose",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#controlledHttpsRedirectsAreNotFollowedAndCookiesCacheAreNotReused",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#coroutineCancellationDuringResponseReadDisconnectsWithoutPublishing",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#coroutineCancellationDuringUploadClosesSocketBeforeSourceWriterReturns",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#resetAfterReceiptAnd408Or503NeverRetryBilledPost",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#responseBoundsAndRevocationCancelAdmittedHttpsCalls",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#unavailableExplicitProxyNeverFallsBackAndCloseRejectsNewCalls",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceNetwork179Test#unknownLengthChunkedResponseOverflowIsRejectedWhileStreaming",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#activeNativeCancellationWaitsForExitBeforeCleanup",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#activeNativeRevocationWaitsForExitBeforeCleanup",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#blankRealJniPageHasEmptyTextAndUnknownConfidence",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#cachedIteratorRetainsLowConfidenceAndClosesBeforeBitmapAndEngine",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#emptyCachedPageDoesNotStartAnotherRecognition",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#explicitRotationIsAppliedAndRecorded",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#failedHocrNeverReadsCachedResultsAndCleansResources",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#ordinary48MegapixelImageIsSampledBeforeWorkingAllocation",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#pdfPagesCarryIndependentWordAndTimeIndicesAndLimitExplanation",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#realJniProgressCancellationCompletesWithinBoundAndCanRecognizeAgain",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#realJniProgressRevocationCompletesWithinBoundAndCreatesNoEvidenceFiles",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#rejectsOversizedInputAndInvalidRotation",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#renderedMessagePreservesNamesDatesWordsConfidenceAndRawCorrection",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOcr179Test#utf8DocumentIsStrictUnknownConfidenceAndBounded",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOwnedRoute179Test#ownedVpnLossCancelsAdmittedPostAndRejectsOldRoute",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOwnedRoute179Test#ownedVpnPostCancellationAndAuthorityRevocationNeverFallback",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOwnedRoute179Test#privateUnixTorPostCancellationAndAuthorityRevocationNeverFallback",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceOwnedRoute179Test#torProcessDeathCancelsAdmittedPostAndRejectsOldRoute",
+        "uk.co.traynor.privategallery.core.evidence.EvidencePdf179Test#multipageWrappingUnicodeAndProvenanceRemainReadableAtEndOfReport",
+        "uk.co.traynor.privategallery.core.evidence.EvidencePdf179Test#reportHasPdfHeaderAndReadableProvenanceTextSource",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceRouteCoordinator179Test#hiddenCannotChooseSystemWithoutAnyTransportSideEffects",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceRouteCoordinator179Test#independentlyLiveRevokedStartupHasNoTransportSideEffects",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceRouteCoordinator179Test#revokedDuringPreparationCannotProbeReadinessOrPublishRoute",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceRouteCoordinator179Test#startupCancellationDuringPreparationCannotProbeOrPublishRoute",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceRouteCoordinator179Test#vpnAdmissionAndDedicatedProcessFenceBothPrecedePreparationAndReadiness",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceStaging179Test#restartCleanupDeletesOnlyNamedOrphanCiphertextAndPreservesVaultsAndUnknownFiles",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceStore179Test#ciphertextTamperCannotReadOrOverwritePriorEncryptedEvidence",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceStore179Test#encryptedOwnersPersistSeparatelyAndNeverWriteSearchableEvidenceText",
+        "uk.co.traynor.privategallery.core.evidence.EvidenceStore179Test#interruptedUpdateLeavesLastCiphertextAndWrongKeyCannotReplaceIt",
+        "uk.co.traynor.privategallery.ui.EvidenceAi179UiTest#actualPreviewNeedsExplicitSendAndSeparateOwnerApplication",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#bulkOriginalRegistrationAndMixedExportSelectionAreOwnerReviewed",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#editedExtractedTimestampRemainsUserEnteredWithRawQuotePreserved",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#firstManualMoveUsesVisibleChronologyAndDisablesBoundaries",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#hiddenInnerLockClearsSearchSelectionsAndDialogsWithoutDeletingEncryptedEvidence",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#landscapeDarkLargeTextIncidentFormAndExitRemainReachable",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#ownerAcceptsAndRejectsActualGroupingHintsAndOrdersUncertainTimeline",
+        "uk.co.traynor.privategallery.ui.EvidenceLocker179UiTest#primaryActualImportExtractCorrectIncidentSearchRemoveAndReopenPreservesOriginal",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#archiveReexportFailsClosedWhenProviderIdentityCannotBeEstablished",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#archiveReexportFreshPasswordAndSeparateConfirmationProducePlaintextOnlyAtDestination",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#archiveReexportRejectsExactIncomingUriBeforeTruncateAndCleanup",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#archiveReexportRejectsSameDocumentAliasBeforeTruncateAndNeverDeletesIncomingArchive",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#archiveReexportRequiresPasswordAgainAndChangedCiphertextNeverPublishesReport",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#cancelBlockedPlaintextSnapshotProviderWriteRevokesWithoutBlockingMain",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#cancelBlockedProviderWriteClosesAdmissionWithoutBlockingMain",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#cancelledOutputPickerDiscardsOnlySealedCiphertextAndPreservesOriginals",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#encryptedPreparePickerFreshControllerCopiesExactSealedCiphertext",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hiddenExpiredPickerCannotReadDocumentAfterRealForegroundReconciliation",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hiddenReauthenticatedPickerCannotReviveOriginalAuthentication",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hiddenWithinGracePickerCapturesFreshAuthorityAfterForegroundReconciliation",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hideClearsAuthenticatedNativeReportViewAndCipherStage",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hideDuringBlockedProviderWriteRevokesAndRequestsPartialCleanup",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hideDuringBorrowedNativeRenderRejectsAndRecyclesUnpublishedBitmap",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#hideWhileArchiveProviderReadIsActiveCancelsAndPreventsReportPublication",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#importPickerRecreatesAuthorityOnlyAfterResumedOriginalAuthentication",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#latePickerAfterReauthenticationCannotReadOrImportItsDocument",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#lockClearsAuthenticatedNativeReportViewAndCipherStage",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#lockDuringBlockedProviderWriteRevokesAndRequestsPartialCleanup",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#lockDuringBorrowedNativeRenderRejectsAndRecyclesUnpublishedBitmap",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#lockWhileArchiveProviderReadIsActiveCancelsAndPreventsReportPublication",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#panicClearsAuthenticatedNativeReportViewAndCipherStage",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#panicDuringBlockedProviderWriteRevokesAndRequestsPartialCleanup",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#panicDuringBorrowedNativeRenderRejectsAndRecyclesUnpublishedBitmap",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#panicWhileArchiveProviderReadIsActiveCancelsAndPreventsReportPublication",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#permissionReturnAfterReauthenticationCannotReopenAiOrStartTransport",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#permissionReturnUsesFreshControllerAndRequiresNewPreviewWithoutAutoConnecting",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#plaintextLatePrimaryTagFailureNeverAcquiresProviderDestination",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#plaintextOutputNeedsSeparateExplicitConfirmation",
+        "uk.co.traynor.privategallery.ui.EvidenceSaf179Test#wrongOriginatingOwnerIsRejectedBeforeArchiveReportPublication"
+      ]
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "passed": 181,
+        "skipped": 6
+      },
+      "failed": [],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "8b41775e8a36825f502737f6cd8b2372aefc4d152ae467319d68b061a04ba706",
+      "shard": 2,
+      "skipped": [
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#companionBreadPhraseRequiresExplicitApplyAndOneDurableTask",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#dueReminderSnoozeAndCompleteThroughActualTasksUi",
+        "uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#ownerEnteredMessageRequiresReviewApplyAndOneDurableTask",
+        "uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen"
+      ],
+      "unexecuted_dedicated": [
+        "uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnLive1762Test#nativeChildPostsFormsUploadsAndRevokesOnOwnedVpn",
+        "uk.co.traynor.privategallery.core.browser.hidden.HiddenVpnNetworkLoss1762Test#lostOwnedNetworkRetiresNativeChildAndCannotReuseOldCapability",
+        "uk.co.traynor.privategallery.core.browser.hidden.NativeTorIsolation1762Test#fixtureReadsConfigurationAfterTheServiceCallbackReturns",
+        "uk.co.traynor.privategallery.core.browser.hidden.NativeTorIsolation1762Test#packagedTorNativeFormsUploadsDownloadsAndNetworkSink",
+        "uk.co.traynor.privategallery.core.browser.hidden.NativeTorIsolation1762Test#productionHiddenLockRetiresAnInFlightTorRequest"
+      ]
+    },
+    {
+      "counts": {
+        "failed": 3,
+        "passed": 188,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.core.backup.BackupUi62Test#authenticatedPreviewDoesNotSurviveActualActivityRecreation",
+        "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverDiscoverOpensTheOwnerChecklist",
+        "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "b94b5dbcbfed0f93e5a8db94d0bf37494debab9d440353fb949a9ffea05dbad0",
+      "shard": 3,
+      "skipped": [],
+      "unexecuted_dedicated": [
+        "uk.co.traynor.privategallery.core.backup.BackupProcessRestartTest#prepareBoundaryAndAwaitHostTermination",
+        "uk.co.traynor.privategallery.core.backup.BackupProcessRestartTest#verifyRecoveryInNewProcess",
+        "uk.co.traynor.privategallery.launcher.LauncherProcess70Test#seedConfiguredLauncher",
+        "uk.co.traynor.privategallery.launcher.LauncherProcess70Test#verifyConfiguredLauncherAfterProcessDeath"
+      ]
+    },
+    {
+      "counts": {
+        "failed": 2,
+        "passed": 181,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.core.backup.BackupDocumentsUiTest#androidCreateDocumentResultResumesAndWritesActualGrantedDestination",
+        "uk.co.traynor.privategallery.launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "53e6b12920b4e9f5f59729907cf48e8398ed85f15e5ec73fca45edb4d27bd2c1",
+      "shard": 4,
+      "skipped": [],
+      "unexecuted_dedicated": [
+        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#prepareAndroidRoleRequest",
+        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#previewHoldsAndroidRoleAndSendPermission",
+        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#roleLossRestoresFallbackAndRetiresPreviewComponents",
+        "uk.co.traynor.privategallery.core.messaging.NativeMessagingRoleAndroidTest#selectPreviewInAndroidRoleChooser"
+      ]
+    },
+    {
+      "counts": {
+        "failed": 2,
+        "passed": 232,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.HomeOwnedWindowPanicTest#realSettingsRestoreLocksAndReloadsHomeMindAndWidgetsBeforeFurtherEdits",
+        "uk.co.traynor.privategallery.ui.PhoneDeletionResultTest#resultWithoutReceiptAfterRecreationDoesNotInventRetentionOrResumeDeletion"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "c5a218640d082371672a95b65a4f886319d92ecd8c9a8ef6bab14e72e5d8ffab",
+      "shard": 5,
+      "skipped": [],
+      "unexecuted_dedicated": [
+        "uk.co.traynor.privategallery.core.guardian.GuardianFoldNotificationTest#switchesModeAndReplacesTheThreeMessageWhatsAppGroup",
+        "uk.co.traynor.privategallery.core.guardian.GuardianNotificationPipeline93Test#syntheticWhatsAppUsesTheAndroidListenerAndBothPresentationModes"
+      ]
+    },
+    {
+      "counts": {
+        "failed": 3,
+        "passed": 186,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess",
+        "uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#dismissAndRestoreOnlyCurrentRecommendationWithoutDispatch",
+        "uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#widerScopeCanOnlyRequestExistingControls"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "3f3ad2caf77092e7d61e6cc4f7a30e2bb55340e870689103c52cf2359bcc8994",
+      "shard": 6,
+      "skipped": [],
+      "unexecuted_dedicated": []
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "passed": 187,
+        "skipped": 0
+      },
+      "failed": [],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "d31189025fb81f19d046f0e3b78a76792177a1b508957ee94191d37d71ae3b59",
+      "shard": 7,
+      "skipped": [],
+      "unexecuted_dedicated": []
+    },
+    {
+      "counts": {
+        "failed": 5,
+        "passed": 184,
+        "skipped": 0
+      },
+      "failed": [
+        "uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize",
+        "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock",
+        "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#novaTextGesturesSelectOnlyReadableMessages",
+        "uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt",
+        "uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#promptAndGenerateRemainReachableWithKeyboardOpen"
+      ],
+      "fixture_selector_status": "FAILED_OR_NOT_REACHED",
+      "individual_passes_sha256": "2bfbaa27bfcab6b003759f03b32f7a372585afb544d0b190c837b5d312ab3b39",
+      "shard": 8,
+      "skipped": [],
+      "unexecuted_dedicated": []
+    }
+  ],
+  "source": "9be05d17760d7cb2ca3234ad140da6b6f0e5ab44",
+  "status": "FAILED_NOT_CERTIFIED",
+  "tree": "fc5d26bde5f855beaf50dc8b309e6316d33aec41"
+}

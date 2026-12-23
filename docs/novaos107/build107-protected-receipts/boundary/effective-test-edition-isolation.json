@@ -1,0 +1,8 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Exact focused unsigned isolated edition, distinct identity, no launcher takeover, SMS/interception/companion/Guardian/reminder authorities removed or disabled; runtime and owner installation not asserted.",
+  "manifest_sha256": "e65fc89aa8cc348b1387e4107874b3c393feeec30de88e549edf496be312f45e"
+}

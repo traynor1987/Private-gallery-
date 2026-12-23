@@ -1,0 +1,58 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_EXACT_UNSIGNED_PACKAGE",
+  "run": 51343243012,
+  "job": 158619638581,
+  "workflow_id": 463575341,
+  "branch": "diagnostic/novaos107-corrected-precertification-v3-once",
+  "workflow": ".github/workflows/novaos107-v23-reviewed-unsigned-isolated-resolution.yml",
+  "wrapper": "139c8337ef4bc5f5b8a00bcb60e0aa0542358905",
+  "wrapper_tree": "8d6773e438fb2251cd8f6c6597f25d3e65274f91",
+  "derivative": "5be9e8bda9940ecf5cdbfbdae2ba3b84f37406c3",
+  "derivative_tree": "fcd16061b126acc5a9ade9a240557bd1febf739f",
+  "wrapper_blobs": {
+    ".github/scripts/novaos107_qualified_focused_preview.sh": "786774ecaa976d4924386723f5054f308c102728",
+    ".github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh": "2602ba2d8ed7f53c8c3652287b8cbd5a148cd1c6",
+    ".github/workflows/novaos107-qualified-focused-preview.yml": "4540a109f353dcdd3bbf707e88629f82d664c1c3",
+    ".github/workflows/novaos107-v23-reviewed-unsigned-isolated-resolution.yml": "f0075a895e3fec4b2b20f174687c76a97b846b5e",
+    "docs/novaos107/post-v14-corrective-focus-v4-evidence.json": "d8d44a3bccacb78ac07fb907d299d5339c8b4935",
+    "docs/novaos107/protected-lane-draft/authenticate-v23-package-review.py": "9b4733ec94ae76be4b5377aa0b667f8b4f7e4ddf",
+    "docs/novaos107/protected-lane-draft/expected-decoded-manifest.xml": "8c668288fbd77d0659af5fb39eb012fff1aebdaf",
+    "docs/novaos107/protected-lane-draft/manifest-evidence.py": "11c1aa2e5f4eb6fac182dda0e0c80a3083f713c8",
+    "docs/novaos107/protected-lane-draft/resource-link-mapping.json": "aea267f60e9955765c33af8a6c6283f6d610b448",
+    "docs/novaos107/protected-lane-draft/v23-package-review-pin.json": "bad722ffea29bdc1a5d35b12eb9df9ba8c1dc0c6",
+    "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merge-receipt.json": "814055d7ad5ae6ff38ef42f7d1d9531758f52da5",
+    "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/candidate-merged-manifest.xml": "216ee0f49a065fc0e5c585404c7d74203aeb22b0",
+    "docs/novaos107/protected-lane-draft/v23-reviewed-manifest-evidence/manifest-input-receipt.json": "05a87778b914aa1fe982f02fc4b52836e086eba4",
+    "scripts/qualification-producer-pin.json": "0222b42219ce78e48473048dc7742fef9f6cd947",
+    "scripts/qualification_input_bundle.py": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2",
+    "scripts/qualification_producer_receipt.py": "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+  },
+  "derivative_blobs": {
+    "app/build.gradle.kts": "d6d2821c633aa8106e8351d92d3c6ade4b65e139",
+    "scripts/run_novaos107_unsigned_candidate.sh": "af88f8cd6459b833214143fe40486fbaf30a9ed9",
+    "scripts/tests/test_novaos107_unsigned_candidate.py": "c08f71f0a7537effe8e5de3e96fe34869d538176",
+    "scripts/verify_novaos107_unsigned_candidate.py": "2288f8c6351566e6943583ab49ae02199e37de42"
+  },
+  "artifact_name": "novaos107-corrected-unsigned-package-attempt-1",
+  "artifact_id": 17668500660,
+  "artifact_size": 3545,
+  "artifact_sha256": "7fd139c25cc2fbbbeb8f09e5657c1cd3aaeb9693b2e20580b375fc2fe573bdc6",
+  "job_name": "Exact reviewed unsigned production-equivalent package",
+  "steps": [
+    "Admit exact owner push and temporary qualification scope",
+    "Prepare pinned Android 17 toolchain",
+    "Authenticate both reviewed manifest witnesses and retrieve exact admitted producer",
+    "Verify exact unsigned production-equivalent APK",
+    "Dispose of runner-local admitted binaries",
+    "Retain exact bounded manifest text evidence"
+  ],
+  "upload": "Retain exact bounded manifest text evidence",
+  "member_sha256": {
+    "unsigned-package-receipt.json": "9bbcebc1707c2bb760d4f18a8b3dd96e73add4b257548234a53bbea6598928eb",
+    "provenance.txt": "849f3ebaadecd844ce49b92d2e47bb8c9a0930f703a363a0cbc3fc9b116ef99c",
+    "unsigned-preflight-auth.json": "2ede8a3a52eac70ac65f7eb7cdc405659a2d160d0ad4bacc1b43067dade4f82b",
+    "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+    "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+    "cleanup.txt": "564a66bb98e1ba74b50437f53bffd53c4d23a3e02f9bb940d7bf8844c3194f26"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Current saved note source, exact review/consent/revocation, bounded foreground Task reads, exact memory route revision and no automatic paid job; production memory remains disabled. No live VPS/provider or paid request claimed. Photo Editor changes only its scoped IME resize mode and restores the original mode if it still owns the change; no new paid route, provider authority, plaintext or window-security change.",
+  "reviewed_paths": {
+    "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemorySyncJourney.kt": "2dcf2a9ba042761546ecbd5d9072cf097c7a0f29",
+    "app/src/main/java/uk/co/traynor/privategallery/core/brain/PrimaryMemorySyncTransport.kt": "95d39e61faefea6dffe265aa3928dfbfe0d65c93",
+    "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCloudJob.kt": "1505b515b8f69296caa3e3dbb2228b164a7dee70",
+    "app/src/main/java/uk/co/traynor/privategallery/core/brain/AssistantProvider.kt": "3515770fc15fef4c5a7d5d1792a13af0dcb20934",
+    "app/src/main/java/uk/co/traynor/privategallery/intelligence/IntelligenceRequest.kt": "7ad6cee9d31365431ffafd38264f2cb67b7096e8",
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaNoteLocalSummaryRequest.kt": "6971c2febabc62f41112f7fbe932d88e6ccf8f7b",
+    "app/src/main/java/uk/co/traynor/privategallery/home2/NovaNoteLocalExtract.java": "ffa9fae1d9700bf1e2f90d1b9691775db32ac73d",
+    "app/src/main/java/uk/co/traynor/privategallery/home2/TaskAssistantLocalReview.kt": "dd8720395e50e2b3ace9647a3865eb9680fa5b41",
+    "app/src/main/java/uk/co/traynor/privategallery/ui/PhotoEditor.kt": "5893ffc8383c1d3282a6ea0521d990357b7a3faa"
+  }
+}

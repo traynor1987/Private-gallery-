@@ -1,0 +1,61 @@
+{
+  "scope": "SOURCE_MANIFEST_STRUCTURE_ONLY_NOT_EFFECTIVE_APK_OR_CERTIFICATION",
+  "main_delta": "One nonexported stopWithTask companion service, no new declared permissions",
+  "unchanged_variants": [
+    "release",
+    "debug"
+  ],
+  "rehearsal_optional_telephony": true,
+  "rehearsal_removed_permissions": [
+    "READ_SMS",
+    "SEND_SMS",
+    "RECEIVE_SMS",
+    "RECEIVE_MMS",
+    "RECEIVE_WAP_PUSH",
+    "READ_CELL_BROADCASTS",
+    "READ_PHONE_STATE"
+  ],
+  "rehearsal_removed_components": {
+    "activity": [
+      ".launcher.NativeSmsEntryActivity"
+    ],
+    "provider": [
+      ".core.messaging.NativeMmsPduProvider"
+    ],
+    "receiver": [
+      ".core.messaging.NativeSmsDeliveryReceiver",
+      ".core.messaging.NativeMmsNoticeReceiver",
+      ".core.messaging.NativeMessagingRoleChangeReceiver"
+    ],
+    "service": [
+      ".core.messaging.NativeSmsQuickReplyService",
+      ".core.companion.CompanionOutsideService"
+    ]
+  },
+  "old_sha256": {
+    "debug": "964ac30a073380c93c17030aecc34c719ad86aa646644e9255ae4e887481b884",
+    "main": "0683fed5864450496bf0b45ce37847e64378c390c45cc2d568fd0f00867dfbdc",
+    "rehearsalEdition": "d96946480161419fd40db4d23826bd6ab4964befdbcfa8665c03a8049af708f7",
+    "release": "0417de3c236c8518a0abc62cb38fee1ab0e400fe4e72972e8e7506da24395053"
+  },
+  "new_sha256": {
+    "debug": "964ac30a073380c93c17030aecc34c719ad86aa646644e9255ae4e887481b884",
+    "main": "88716c62f104493642cea87013cf62f49526e45d97d6735f4439413f29b3cefe",
+    "rehearsalEdition": "18a434576f7a0434429a087f7f9bebc384986d2708eb9f4b95a0b77fd19313f9",
+    "release": "0417de3c236c8518a0abc62cb38fee1ab0e400fe4e72972e8e7506da24395053"
+  },
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "product_tree": "79eff505cc205ab8d2f2ea688327dd6e2a60c364",
+  "baseline_source": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "baseline_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+  "unchanged_protected_paths": [
+    "app/src/main/java/uk/co/traynor/privategallery/core/browser",
+    "app/src/main/java/uk/co/traynor/privategallery/core/vpn",
+    "app/libs",
+    "gradle",
+    "gradle.properties",
+    "gradlew",
+    "gradlew.bat",
+    "app/src/debug/AndroidManifest.xml"
+  ]
+}

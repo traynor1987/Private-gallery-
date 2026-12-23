@@ -1,0 +1,113 @@
+{
+  "scope": "INDEPENDENT_PRE_SHARD_SEMANTIC_BOUNDARY_REVIEW",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "runtime_certification": "REQUIRED_NORMAL_EIGHT_SHARDS_NOT_PASSED",
+  "review": "Exact Build105/106/corrected 107 archive codec lineage, optional new fields, bounded authenticated streaming, integrity and retained originals; two corrected-product focused populated both-space restore and cancellation journeys. Actual old archive import remains unverified mandatory acceptance; protected original-key 106→107 populated rehearsal remains mandatory after certification. No old archive byte import or production upgrade pass asserted. Backup progress dispatch now enters Main while retaining both current owner/operation checks and access publication fence; archive codec and authority remain unchanged.",
+  "build105": "3efedd66dcf23c4e96c80fab0ae64397b521fa88",
+  "reviewed_paths": [
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupApps.kt",
+      "product": "7fe1fe484d290875b87871f21498e807b09f5a4e",
+      "baseline": "7fe1fe484d290875b87871f21498e807b09f5a4e",
+      "build105": "7fe1fe484d290875b87871f21498e807b09f5a4e"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupCoordinator.kt",
+      "product": "1a36e695d518b74c40058118346ba87c79bbb0e5",
+      "baseline": "ed443633bb0b0fc0de5b4a26d52f6da38566a079",
+      "build105": "fefb5da39150040e12f9281841b696d483b50847"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupMedia.kt",
+      "product": "601457666d7be7b7b52e7f4bc1e72cc82f9212b2",
+      "baseline": "601457666d7be7b7b52e7f4bc1e72cc82f9212b2",
+      "build105": "ed5348e8809dc7a5b05cfde257e5c4bde7571104"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt",
+      "product": "e9e28484455e69ae95f5197b7421778b5a975afc",
+      "baseline": "e9e28484455e69ae95f5197b7421778b5a975afc",
+      "build105": "033b2552d0528b5ebffb35133e78c6a38b113ed7"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupProvider.kt",
+      "product": "9850be7384e305960bb46c190472a511cf149016",
+      "baseline": "9850be7384e305960bb46c190472a511cf149016",
+      "build105": "9850be7384e305960bb46c190472a511cf149016"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableArchive.kt",
+      "product": "3cffe8c8dcfefb95dea911c068db3daeb77e904f",
+      "baseline": "3cffe8c8dcfefb95dea911c068db3daeb77e904f",
+      "build105": "3cffe8c8dcfefb95dea911c068db3daeb77e904f"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableLauncherWorkspace.kt",
+      "product": "fdc300a1271463add54f84eda2d63f13f76a7ead",
+      "baseline": "fdc300a1271463add54f84eda2d63f13f76a7ead",
+      "build105": null
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortablePreferenceSchema.kt",
+      "product": "5ead61f49ba9a5c720c176b75e389648b430c85f",
+      "baseline": "5ead61f49ba9a5c720c176b75e389648b430c85f",
+      "build105": "b4bb5c45199b57345b3800aad2f838c8a253354a"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableWidgets.kt",
+      "product": "eb37d5c070262a91d96ee561e916a98289ef80c6",
+      "baseline": "eb37d5c070262a91d96ee561e916a98289ef80c6",
+      "build105": "eb37d5c070262a91d96ee561e916a98289ef80c6"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/SettingsDirectoryTransaction.kt",
+      "product": "76e54b67038563b5c1413698cd5b84916f26ab5e",
+      "baseline": "76e54b67038563b5c1413698cd5b84916f26ab5e",
+      "build105": "76e54b67038563b5c1413698cd5b84916f26ab5e"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/vault/VaultBackupArchive.kt",
+      "product": "0d65e4e6f1899d496a7794c724815d29825ce835",
+      "baseline": "0d65e4e6f1899d496a7794c724815d29825ce835",
+      "build105": "0d65e4e6f1899d496a7794c724815d29825ce835"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/home2/SpacePreferences.kt",
+      "product": "14655544b315cec8ad60779eb7d9e2016e32cca6",
+      "baseline": "0fbd5a949b52c2527b8df5cbfaa902949a3839be"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/home2/NovaCoreAppDocuments.kt",
+      "product": "11cdb0fc78e1f86508eceb4362505a00e0f5fc74",
+      "baseline": "4cdc120b03a2bea874f55dea18bf023a5529b049"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/core/evidence",
+      "product": "e8e6410d13e50126e2d4646fc54ce616f7bbb334",
+      "baseline": "e8e6410d13e50126e2d4646fc54ce616f7bbb334"
+    },
+    {
+      "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/evidence/EvidenceArchive179Test.kt",
+      "product": "b20e16b91662d1936ae4acc6ea4d796f6fd002c5",
+      "baseline": "b20e16b91662d1936ae4acc6ea4d796f6fd002c5"
+    },
+    {
+      "path": "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt",
+      "product": "91762b69b813d9519e8a922b5a3f62a9fdcf8936",
+      "baseline": "9b180bab8c766ebf5c68aef68bdcd68f2ede58c7"
+    }
+  ],
+  "historical_synthetic": {
+    "run": 50694779223,
+    "artifact": 17393504733,
+    "sha256": "e084cae9291d8bf17c0588f91915524a84983b1462bc31479e267ef2351731a0",
+    "scope": "SYNTHETIC_BOTH_SPACES_NOT_ORIGINAL_KEY_UPGRADE"
+  },
+  "historical_upgrade": {
+    "run": 50442263401,
+    "artifact": 17291253626,
+    "sha256": "40f5a1a89f8b982e7bdaea8f85a0a85a91cfb2f413fbfd98f93b19f61f67fae0",
+    "scope": "BUILD105_TO106_NOT_106_TO107"
+  }
+}

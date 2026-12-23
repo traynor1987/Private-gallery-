@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "build": 107,
+  "baseline_source": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "baseline_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "product_tree": "79eff505cc205ab8d2f2ea688327dd6e2a60c364",
+  "product_delta_sha256": "c9176aef61b20fd4ae964c8e78ff4558a9429766b4ec66a38a3e2312ca98c0da",
+  "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+  "required_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+  "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "focused_artifact_sha256": "cc87b4d845797dbad04670bd39280db3f04d64e1395522e338b06db3b6b3888f",
+  "release_origin_sha256": "18412732a313471e58d68b0900c1a14e89f8905360cbca1a9810b083fd6c3260",
+  "decoded_manifest_sha256": "a34ce929e497b6ae9702aec83aea829d6682b9b0d5f2e0038fbeb63536faec86"
+}

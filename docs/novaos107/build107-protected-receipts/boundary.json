@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "build": 107,
+  "baseline_source": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "baseline_tree": "d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e",
+  "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "product_tree": "79eff505cc205ab8d2f2ea688327dd6e2a60c364",
+  "product_delta_sha256": "c9176aef61b20fd4ae964c8e78ff4558a9429766b4ec66a38a3e2312ca98c0da",
+  "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+  "required_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+  "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "domains": {
+    "main-release-manifest": {
+      "decision": "PASS",
+      "evidence_sha256": "a572f76ef1dfd617fd3e94bbab920af1c85d236c923078e218598209cdda563d"
+    },
+    "effective-test-edition-isolation": {
+      "decision": "PASS",
+      "evidence_sha256": "06624350d3e7fa3670b43c4e388f9513601efb7343020fedc601dbb30869d10f"
+    },
+    "encrypted-backup-compatibility": {
+      "decision": "PASS",
+      "evidence_sha256": "119af1368222ec7176bf0df83761ff5aa725be426747462570cc234507eae3ee"
+    },
+    "guardian-camera-sms-notification": {
+      "decision": "PASS",
+      "evidence_sha256": "9f33a02f53416ac3093c0b88854cf02767c831692187e1ce1ad79c28645d1084"
+    },
+    "inherited-browser-vpn": {
+      "decision": "PASS",
+      "evidence_sha256": "b16f9010d9b1ab326083d180331284cbc6ab0d2c13f7817ba438f4ee3ad6d50a"
+    },
+    "recovery": {
+      "decision": "PASS",
+      "evidence_sha256": "dfa98b929f9816efac320f75181cfce81b0f60a961ea2b4c632a66943f6a9f98"
+    },
+    "ai-local-authority-no-paid": {
+      "decision": "PASS",
+      "evidence_sha256": "43e17deb74dd628ac7693ffd92562bb3b54a0e21f4c29a152fa36941c077e84f"
+    },
+    "model-runtime-notices": {
+      "decision": "PASS",
+      "evidence_sha256": "cc9330274f005188217095c4860c20312f4b9d1bebcca02ef12701d61c3fa200"
+    },
+    "no-production-signing-publication": {
+      "decision": "PASS",
+      "evidence_sha256": "91e219fdc214db665e910b6e035e94d60c47a8b924521f3bd4d336ad2ae086c6"
+    }
+  }
+}
