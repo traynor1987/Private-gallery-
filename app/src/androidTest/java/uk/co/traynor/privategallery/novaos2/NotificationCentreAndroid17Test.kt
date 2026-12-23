@@ -197,9 +197,11 @@ class NotificationCentreAndroid17Test {
             store.setWhatsUpConversationConcealed(thread, ids, false)
             store.setWhatsUpContactTrusted(setOf(trusted), false)
             store.deleteInboxMessages(ids, includeTraining = false, now = now)
-            check(prefs.edit().clear().commit())
             GuardianCapture.setEnabled(context, false)
-            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) }
+            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) && !GuardianCapture.state.value.busy }
+            // Capture disable itself writes a duplicate-notice preference. Clear only once the
+            // worker is done, retaining the strict disposable empty baseline for later tests.
+            check(prefs.edit().clear().commit())
         }
     }
 

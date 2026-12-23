@@ -97,8 +97,12 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
   val captured=active?:return@LaunchedEffect
   val progress=exportProgress?:return@LaunchedEffect
   progress.collect{stage->
-   if(active===captured&&exportProgress===progress&&busy)captured.access.publishIfCurrent{
-    if(active===captured&&exportProgress===progress&&busy)exportStage=stage
+   // A worker can emit StateFlow progress; Compose test dispatchers may resume collection there.
+   // Enter Main before touching the owner-bound UI or its publication fence.
+   withContext(Dispatchers.Main.immediate){
+    if(active===captured&&exportProgress===progress&&busy)captured.access.publishIfCurrent{
+     if(active===captured&&exportProgress===progress&&busy)exportStage=stage
+    }
    }
   }
  }

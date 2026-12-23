@@ -1,7 +1,5 @@
 package uk.co.traynor.privategallery.home2
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,11 +24,9 @@ import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import uk.co.traynor.privategallery.ACTION_OPEN_TASK_REMINDER_DRAFT
-import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
@@ -75,14 +71,10 @@ class CompanionReminder107UiTest {
     @Test fun approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask() = verifyDraft(false, transferred = true)
 
     @Test fun dueReminderSnoozeAndCompleteThroughActualTasksUi() {
-        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(base.cacheDir, "companion-due-${UUID.randomUUID()}")
-        val isolated = object : ContextWrapper(base) {
-            override fun getApplicationContext(): Context = this
-            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
-            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
-        }
+        val fixture = ReminderCertificationFixture(base, root)
+        val isolated = fixture.context()
         val owner = Any()
         try {
             EvidenceAccess.primary(isolated, owner, { owner }, { true }, { ByteArray(32) { 41 } }, Any()).use { lease ->
@@ -117,19 +109,14 @@ class CompanionReminder107UiTest {
                     assertEquals(1, library.read().tasks.size)
                 }
             }
-        } finally { root.deleteRecursively() }
+        } finally { fixture.close() }
     }
 
     private fun verifyDraft(quickPhrase: Boolean, ownerText: Boolean = false, transferred: Boolean = false) {
-        // Only a Test Edition runner may exercise the reminder scheduler: it disables Android alarm changes.
-        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "companion-reminder-${UUID.randomUUID()}")
-        val isolated = object : ContextWrapper(context) {
-            override fun getApplicationContext(): Context = this
-            override fun getFilesDir() = File(root, "files").apply { mkdirs() }
-            override fun getNoBackupFilesDir() = File(root, "private").apply { mkdirs() }
-        }
+        val fixture = ReminderCertificationFixture(context, root)
+        val isolated = fixture.context()
         val owner = Any()
         val gate = Any()
         try {
@@ -280,6 +267,6 @@ class CompanionReminder107UiTest {
                     assertNull(NovaReminders.nextScheduledAt(isolated, ZoneId.systemDefault()))
                 }
             }
-        } finally { root.deleteRecursively() }
+        } finally { fixture.close() }
     }
 }

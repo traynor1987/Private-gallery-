@@ -20,6 +20,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -453,17 +455,21 @@ class NovaUtilitiesApi37Test {
         compose.onNodeWithText("What’s New").assertIsDisplayed()
         captureNovaSystem("discover-whats-new-cover")
         compose.onNodeWithText("Test Centre").performClick()
-        compose.onNodeWithText("Main WhatsApp capture").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Main WhatsApp capture"))
+        compose.onNodeWithText("Main WhatsApp capture").performScrollTo().assertIsDisplayed()
         captureNovaSystem("discover-test-centre-cover")
     }
 
     @Test fun innerDiscoverShowsTheProvisionalWaveERoadmap() {
         showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
         compose.onNodeWithText("Upcoming").performClick()
-        compose.onNodeWithText("Planned for Build 107").assertIsDisplayed()
-        compose.onNodeWithText("Private Gallery refinement").assertIsDisplayed()
-        compose.onNodeWithText("Private Camera and Safety Camera").assertIsDisplayed()
-        compose.onNodeWithText("Shared Permissions & Access").assertIsDisplayed()
+        // Preserve the roadmap's actual UI coverage under the historical test identity.
+        // Wave E (107) is now the current build, not a future release.
+        compose.onNodeWithText("Planned for Build 108").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bug fixes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Design refinements").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Improve existing features based on owner acceptance").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Planned for Build 107").assertDoesNotExist()
         captureNovaSystem("discover-upcoming-inner")
     }
 

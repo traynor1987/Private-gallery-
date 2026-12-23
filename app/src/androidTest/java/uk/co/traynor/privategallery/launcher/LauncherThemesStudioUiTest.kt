@@ -20,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -76,7 +79,8 @@ class LauncherThemesStudioUiTest {
         compose.onNodeWithTag("theme-preview-cover").assertIsDisplayed()
         compose.onNodeWithText("Inner preview").performClick()
         compose.onNodeWithText("iOS-inspired").performClick()
-        compose.onNodeWithText("Light").performScrollTo().performClick()
+        compose.onNode(hasText("Light") and hasAnyAncestor(hasTestTag("launcher-options-Light and dark appearance")))
+            .performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Apply theme").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(LauncherLook.FLOATING, state.value.appearance.studio.look)

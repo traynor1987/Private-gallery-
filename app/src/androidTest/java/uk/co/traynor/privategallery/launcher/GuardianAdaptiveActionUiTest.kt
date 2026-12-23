@@ -1,6 +1,12 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +20,15 @@ class GuardianAdaptiveActionUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val source = AdaptiveGuardianPolicy.Source("a".repeat(64), "com.whatsapp", "MAIN_WHATSAPP",
         42L, "person-key:fixture")
+
+    // The production recommendation is a sequence of sibling controls in a
+    // scrolling conversation column. An uncontained setContent root stacks
+    // independent Text/Row/Button nodes on top of each other and misroutes taps.
+    private fun setConversationContent(content: @Composable () -> Unit) {
+        compose.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
+        }
+    }
 
     @Test fun exactMessageNeedsSecondTapAndRevocationPreventsHandoff() {
         val allowed = mutableStateOf(true)
@@ -42,7 +57,7 @@ class GuardianAdaptiveActionUiTest {
         val second=AdaptiveGuardianPolicy.Recommendation(source,AdaptiveGuardianPolicy.Scope.MESSAGE_ONLY,30)
         val current=mutableStateOf(first)
         var calls=0
-        compose.setContent { GuardianAdaptiveRecommendationCard(current.value,{true}) { _,_ -> calls++; null } }
+        setConversationContent { GuardianAdaptiveRecommendationCard(current.value,{true}) { _,_ -> calls++; null } }
         compose.onNodeWithTag("guardian-adaptive-dismiss").performClick()
         compose.onNodeWithTag("guardian-adaptive-review").assertDoesNotExist()
         compose.onNodeWithText("Suggestion dismissed for this view. Protection and automatic settings are unchanged.").assertIsDisplayed()
@@ -141,7 +156,7 @@ class GuardianAdaptiveActionUiTest {
         val calls = mutableListOf<AdaptiveGuardianActionPolicy.Action>()
         val recommendation = AdaptiveGuardianPolicy.Recommendation(source,
             AdaptiveGuardianPolicy.Scope.MESSAGE_AND_MAIN_WHATSAPP, 60)
-        compose.setContent {
+        setConversationContent {
             GuardianAdaptiveActionUi(recommendation, { true }) { _, action -> calls += action; null }
         }
         compose.onNodeWithTag("guardian-adaptive-review").performClick()
