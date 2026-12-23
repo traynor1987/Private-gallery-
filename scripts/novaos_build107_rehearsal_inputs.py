@@ -11,7 +11,8 @@ from novaos_build100_baseline import digest_file
 from novaos_build100_evidence import ArtifactPin
 from novaos_build100_intake import commit_tree, git, require
 from novaos_build104_dispatch import owner
-from novaos_build104_receipts import artifact, latest_job, parse, verified_run
+from novaos_build104_receipts import latest_job, parse, verified_run
+from novaos107_rehearsal_artifact import artifact
 from novaos_build107_rehearsal_pins import *
 from novaos_build107_rehearsal_runtime import check_fixture_manifest, check_original_signature, hosted_context
 from novaos_build107_release_assets import inspect_candidate
