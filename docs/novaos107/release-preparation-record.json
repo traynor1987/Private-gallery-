@@ -1,0 +1,157 @@
+{
+  "certification": {
+    "archive_sha256": "6b2dfc4f06449882392aac0d9284f4b5945353a97f5e50c56ded85cf5e9c120b",
+    "artifact": 17702573678,
+    "job": 158921377336,
+    "receipt": {
+      "android_cases": 1650,
+      "app_sha256": "0cb724755dc3722ece940f85ec4c4d92d3d98d7c7d7279ab61cd018378c3ddba",
+      "baseline_sha256": "a2158f524979aea67b7b15bd882f209fe98152031ffb5f81a381a9ad6b721917",
+      "decision": "PASS",
+      "discovery_sha256": "4c152ae4b709387744c8b9004fe9ff553c4b418246bcefe6eb800b54a609e0f6",
+      "fixtures": {
+        "api_level": 37,
+        "arm64_libtor_sha256": "fd8e57b5fcb76a7c0a9271e93047fef2684072c79aaf3ac03bd1a96507d2a14f",
+        "arm64_runtime_receipt_sha256": "792c3a05f6b82bf47f2251688b5556b3bd5cd0053f6239a212cf4d9d1ffe4b22",
+        "backup_restart_boundaries": 8,
+        "broad_cases": 1482,
+        "guardian_checkpoints": 2,
+        "owned_route_cases": 153,
+        "tor_aar_sha256": "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2",
+        "tor_origin_completed_gets": {
+          "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies": 1,
+          "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess": 7
+        },
+        "tor_provenance_sha256": "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643",
+        "tor_refusal_cases": [
+          "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens",
+          "uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
+        ]
+      },
+      "instrumentation_sha256": "e07a767d674aa512e34742c1acd015fdb5813728874587d18d9cde1532b8ece7",
+      "jvm_cases": 1191,
+      "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+      "model_package_receipt_sha256": "7ae7a0b293dec86cc996147552753ea6d3a0120d72137f58b1b6fcd9988f1085",
+      "original_attempt": 3,
+      "original_run": 51356482444,
+      "plan_sha256": "a0ed1bbd8d9c9c82af5c29600b0a1d46e6259b489ff8f9e128a4ce57321fb2f7",
+      "product_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+      "product_tree": "79eff505cc205ab8d2f2ea688327dd6e2a60c364",
+      "recovery_execution": {
+        "attempt": 1,
+        "branch": "diagnostic/novaos107-shard8-recovery-v2",
+        "run_id": 51425159941,
+        "source": "bdba2c30e2d234a349bc82301305f3962281764d",
+        "tree": "46bff356a013ec324916b83044a91f62781ddcf6"
+      },
+      "required_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+      "run_id": 51356482444,
+      "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+      "schema": 1,
+      "scope": "EXACT_BUILD107_CROSS_RUN_SECURITY_RECOVERY_NOT_RELEASE_AUTHORITY",
+      "scope_sha256": "05a393efcdca101598acbf9ae503fba6b14192ffa69090997d49698ff9f4b5b0",
+      "shards": [
+        {
+          "android_cases": 275,
+          "artifact_id": 17678006546,
+          "artifact_sha256": "0a1b41caaed2d0dcc0d9fa71125ca9f961066b551d2d6cfad62232cabbebcbaf",
+          "attempt": 1,
+          "job_id": 158687521831,
+          "run_id": 51356482444,
+          "shard": 1
+        },
+        {
+          "android_cases": 192,
+          "artifact_id": 17689647137,
+          "artifact_sha256": "888e46018b138f019ac330772fbdfb255f83e18f496de99eae1f72c1fc647306",
+          "attempt": 2,
+          "job_id": 158783288728,
+          "run_id": 51356482444,
+          "shard": 2
+        },
+        {
+          "android_cases": 195,
+          "artifact_id": 17689600910,
+          "artifact_sha256": "f14adfe88cef60339cea7a80c3f13e1ac1883f32c835cf23695286d92ef9d569",
+          "attempt": 2,
+          "job_id": 158783288712,
+          "run_id": 51356482444,
+          "shard": 3
+        },
+        {
+          "android_cases": 187,
+          "artifact_id": 17678656119,
+          "artifact_sha256": "da7f880279e2d85d193e71de8ac88717086811bceea0967f5f5c635061ca36cd",
+          "attempt": 1,
+          "job_id": 158687521366,
+          "run_id": 51356482444,
+          "shard": 4
+        },
+        {
+          "android_cases": 236,
+          "artifact_id": 17678947006,
+          "artifact_sha256": "856b9e0a639afa0a69cbf0b6b6a977ce7393ea950cd95236453e5948c916eadd",
+          "attempt": 1,
+          "job_id": 158687521554,
+          "run_id": 51356482444,
+          "shard": 5
+        },
+        {
+          "android_cases": 189,
+          "artifact_id": 17678567859,
+          "artifact_sha256": "6ad95a9c3951c61ad50d7f6238535f4a0c3bfd815d7b28d19cd39044ab8a8961",
+          "attempt": 1,
+          "job_id": 158687521605,
+          "run_id": 51356482444,
+          "shard": 6
+        },
+        {
+          "android_cases": 187,
+          "artifact_id": 17675789745,
+          "artifact_sha256": "73f7283b79d8ea4cc5df4b72823937cc761b55dcabe98b0388b59b08ff8e24b3",
+          "attempt": 1,
+          "job_id": 158687521746,
+          "run_id": 51356482444,
+          "shard": 7
+        },
+        {
+          "android_cases": 189,
+          "artifact_id": 17703424604,
+          "artifact_sha256": "e5e898b4552d2d4d060093640c042fe4d174ad3c435ca7962ed9576057682424",
+          "attempt": 1,
+          "job_id": 158903521239,
+          "run_id": 51425159941,
+          "shard": 8
+        }
+      ],
+      "source": "a7d25ef2fa79059658787bec9a093c95a4cc11f6",
+      "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+      "tree": "3a8c0cbb9e35febcc4ee3e2ec1064848dc730e33"
+    },
+    "receipt_sha256": "b8d75792adcfe0c4982aaca7578d5af527aa06c07b53f32fce9b124107334728",
+    "run": 51425159941,
+    "workflow_id": 465868276
+  },
+  "main_baseline": "c043f704f42d86ba4993eef914b2c333ad1533ac",
+  "product_branch": "release-candidate/novaos-build107",
+  "product_pr": 134,
+  "release": {
+    "live_ai_acceptance": "not deferred",
+    "original_key_rehearsal": "pending separate owner approval and reviewed controls",
+    "production_signing": "not authorized",
+    "publication": "not authorized"
+  },
+  "status": "CERTIFICATION_PASS_RELEASE_PREPARATION_ONLY",
+  "test_edition": {
+    "installer_retained": false,
+    "run": 51343243126,
+    "signed_isolated_restoration_journey": "pending",
+    "unsigned_manifest_verified": true
+  },
+  "unsigned_package": {
+    "apk_sha256": "46595ac3302c9ecce8662469f09b8d7ad124b049bf8c52bbf62051c07d090946",
+    "artifact": 17668500660,
+    "retained": false,
+    "run": 51343243012
+  }
+}
