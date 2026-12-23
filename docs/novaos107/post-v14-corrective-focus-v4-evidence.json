@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "status": "FOCUSED_PASS_NOT_CERTIFIED",
+  "source": "cc5ae6b7f9e056ddd6885005da96b1bb63bfa2ce",
+  "wrapper": "3cbd81241104d7e4c0a6cc45e1cd5cf4c459e375",
+  "run_id": 51336772728,
+  "job_id": 158597568838,
+  "artifact": {
+    "id": 17663099952,
+    "digest": "sha256:ac63697cdd0ae4effac486a54a0086d67c321190c395d75d74b99b5be822766f"
+  },
+  "observed_passed": [
+    "uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize"
+  ],
+  "prior_runs": [
+    51200964823,
+    51288401567,
+    51303055660,
+    51312679016
+  ],
+  "corrected_product": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+  "reuse_policy": "Historical evidence only. Exact corrected product/package and independent scope admission required for normal certification. No prior failures, skipped or missing cases waived."
+}
