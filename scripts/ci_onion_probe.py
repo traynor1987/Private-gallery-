@@ -28,7 +28,9 @@ def guard():
             or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@")
             or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build101-security"
             or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build102-security"
-            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@")):
+            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos-security-shards.yml@")
+            or os.environ.get("GITHUB_REF") == "refs/heads/diagnostic/novaos107-shard8-recovery-v1"
+            or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos107-shard8-recovery.yml@")):
         subprocess.run(["bash", "scripts/verify_novaos_fixture_context.sh", "onion"], check=True)
     return Path(os.environ["RUNNER_TEMP"]) / "private-gallery-onion-probe"
 

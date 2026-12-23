@@ -3,6 +3,13 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-shard8-recovery-v1 ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-shard8-recovery.yml@* ]]; then
+    case "$surface" in
+        vpn|onion) exec bash scripts/verify_novaos_security_context.sh shard ;;
+        *) exit 1 ;;
+    esac
+fi
 # Corrective diagnostic identities are not authorized by the normal lane.
 if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-post-v14-corrective-focus-* ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-corrective-focus.yml@* ]]; then
