@@ -1,0 +1,223 @@
+# One-shot isolated Test Edition only. Owner push explicitly authorizes disposable TEST signing.
+# No production signer, artifact APK publication, or certification rerun.
+name: NovaOS 107 isolated Test Edition precise diagnostic and private delivery
+on:
+  push:
+    branches: [diagnostic/novaos107-isolated-test-edition-v2-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-isolated-test-edition-v2-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  isolated:
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.actor == 'traynor1987' && github.triggering_actor == 'traynor1987' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-isolated-test-edition-v2-once' &&
+          github.run_attempt == '1' && github.event.created &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and immutable qualification inputs
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/novaos107-isolated-test-edition-v2-once.yml@$GITHUB_REF" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" == e7f3b1b9fc25e39efc02800c084268cf2f53cff3 ]]
+          [[ "$(git rev-parse 'e7f3b1b9fc25e39efc02800c084268cf2f53cff3^{tree}')" == 3afbf182a17cd252983727636fb3c06d9f137c05 ]]
+          [[ "$(git rev-parse 'd1833589e5601be50ca503d6ca79424d26bfd96c^{tree}')" == 79eff505cc205ab8d2f2ea688327dd6e2a60c364 ]]
+          [[ "$(git diff --name-status --no-renames e7f3b1b9fc25e39efc02800c084268cf2f53cff3 HEAD)" == $'A\t.github/scripts/novaos107-owner-envelope.pem\nA\t.github/scripts/novaos107_isolated_retry.sh\nA\t.github/scripts/novaos107_test_dex_inventory.py\nA\t.github/workflows/novaos107-isolated-test-edition-v2-once.yml' ]]
+          [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
+          [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
+          python3 -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          e=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+          if not (e["created"] is True and e["before"]=="0"*40 and e["after"]==os.environ["GITHUB_SHA"] and e["ref"]==os.environ["GITHUB_REF"] and e["deleted"] is False and e["forced"] is False and e["repository"]["id"]==1374324372 and e["sender"]["id"]==16270479):
+              raise SystemExit("Owner event mismatch")
+          for key in ("PRIVATE_GALLERY_STORE_FILE","PRIVATE_GALLERY_STORE_PASSWORD","PRIVATE_GALLERY_KEY_ALIAS","PRIVATE_GALLERY_KEY_PASSWORD"):
+              if key in os.environ or "ORG_GRADLE_PROJECT_"+key in os.environ:
+                  raise SystemExit("Production credentials forbidden")
+          for p in (Path.home()/".gradle/gradle.properties",Path("gradle.properties")):
+              if p.is_file() and any(x.strip().split("=",1)[0].strip() in ("PRIVATE_GALLERY_STORE_FILE","PRIVATE_GALLERY_STORE_PASSWORD","PRIVATE_GALLERY_KEY_ALIAS","PRIVATE_GALLERY_KEY_PASSWORD") for x in p.read_text().splitlines()):
+                  raise SystemExit("Production credentials forbidden")
+          PY
+          [[ "$(git hash-object scripts/qualification_producer_receipt.py)" == 60520492b9e5bde1b34ac40a09e61fbd9077c644 ]]
+          [[ "$(git hash-object scripts/qualification_input_bundle.py)" == 072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2 ]]
+          [[ "$(git hash-object scripts/qualification-producer-pin.json)" == 0222b42219ce78e48473048dc7742fef9f6cd947 ]]
+          python3 -B scripts/verify_novaos107_owned_runtime.py gate >/dev/null
+          [[ "$(realpath -e "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$RUNNER_TEMP" != / ]]
+          mkdir -m 700 "$RUNNER_TEMP/nova107-isolated-evidence"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android toolchain and exact Java identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          require_exact_java17() {
+              local key home executable selected java_info
+              for key in GRADLE_OPTS JAVA_OPTS JDK_JAVA_OPTIONS JAVA_TOOL_OPTIONS _JAVA_OPTIONS; do
+                  [[ ! -v "$key" ]] || { echo 'Pinned Java: ambient JVM/build options forbidden' >&2; return 1; }
+              done
+              [[ -n "${JAVA_HOME:-}" ]] || { echo 'Pinned Java: JAVA_HOME missing' >&2; return 1; }
+              home=$(realpath -e "$JAVA_HOME") || { echo 'Pinned Java: JAVA_HOME unavailable' >&2; return 1; }
+              [[ "$home" == /* && "$home" != / && -d "$home" && -x "$home/bin/java" ]] ||
+                  { echo 'Pinned Java: invalid JDK home' >&2; return 1; }
+              executable=$(realpath -e "$home/bin/java") || return 1
+              [[ "$executable" == "$home/bin/java" ]] || { echo 'Pinned Java: executable escapes selected JDK' >&2; return 1; }
+              export JAVA_HOME="$home"
+              export PATH="$home/bin:$PATH"
+              hash -r
+              selected=$(command -v java) || return 1
+              [[ "$(realpath -e "$selected")" == "$executable" ]] || { echo 'Pinned Java: PATH and JAVA_HOME disagree' >&2; return 1; }
+              # The resolver cache label is stale; bind the exact observed patched JDK files.
+              [[ -f "$home/release" && ! -L "$home/release" && -f "$home/lib/modules" && ! -L "$home/lib/modules" ]] ||
+                  { echo 'Pinned Java: missing or symlinked JDK identity files' >&2; return 1; }
+              printf '%s  %s\n' 3dcf7fa88c1e234112c5427e63525986748ca1b4d5b91bd335eef7b47a40397b "$home/release" c561f8faf179d99738edff775993c5363f9d5166778831fef7d362c7936dd70f "$home/bin/java" 4ac99862eab73c94d3f7fe4d76c84c3f618714cedf36b40e29f05fdedf0cfe2a "$home/lib/modules" |
+                  /usr/bin/sha256sum -c --status || { echo 'Pinned Java: exact patched JDK file digest mismatch' >&2; return 1; }
+              java_info=$("$executable" -XshowSettings:properties -version 2>&1) ||
+                  { echo 'Pinned Java: runtime inspection failed' >&2; return 1; }
+              python3 -B -c '
+          import os, re, sys
+          wanted = {"java.home", "java.version", "java.runtime.version", "java.vm.version", "java.vendor", "java.vm.vendor"}
+          found = {}
+          for line in sys.stdin:
+              m = re.fullmatch(r"\s*([A-Za-z.]+)\s*=\s*(.*?)\s*", line)
+              if m and m[1] in wanted:
+                  if m[1] in found:
+                      raise SystemExit("Pinned Java: duplicate runtime property " + m[1])
+                  found[m[1]] = m[2]
+          if set(found) != wanted:
+              raise SystemExit("Pinned Java: missing runtime property " + ",".join(sorted(wanted-set(found))))
+          def need(ok, key):
+              if not ok:
+                  raise SystemExit("Pinned Java: mismatch " + key + "=" + repr(found[key])[:180])
+          need(os.path.realpath(found["java.home"]) == os.environ["JAVA_HOME"], "java.home")
+          need(found["java.version"] == "17.0.21.1", "java.version")
+          # Exact observed patched runtime from hosted-runner identity probe 50910742136.
+          for key in ("java.runtime.version", "java.vm.version"):
+              need(found[key] == "17.0.21.1+2", key)
+          for key in ("java.vendor", "java.vm.vendor"):
+              need(found[key] == "Eclipse Adoptium", key)
+          print("Pinned Temurin Java runtime verified: " + found["java.runtime.version"] + "; canonical JAVA_HOME/PATH agree")
+          ' <<<"$java_info"
+          }
+          require_exact_java17
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova107-isolated-evidence/android17-sdk.json"
+      - name: Authenticate exact admitted model and native assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python3 -B scripts/qualification_producer_receipt.py "$RUNNER_TEMP/nova107-isolated-inputs" "$RUNNER_TEMP/nova107-isolated-evidence" scripts/qualification-producer-pin.json
+          git fetch --no-tags origin refs/heads/review/novaos107-isolated-kotlin-roots
+          [[ "$(git rev-parse FETCH_HEAD)" == 2d7cb4310b1d6e04b72717d5e7d712aeeb4a4390 && "$(git rev-parse 'FETCH_HEAD^{tree}')" == 6c7e05dd179205d52664187a73747ac8c31474ed ]]
+          git worktree add --detach "$RUNNER_TEMP/nova107-isolated-source" d1833589e5601be50ca503d6ca79424d26bfd96c
+          [[ "$(git -C "$RUNNER_TEMP/nova107-isolated-source" rev-parse 'HEAD^{tree}')" == 79eff505cc205ab8d2f2ea688327dd6e2a60c364 ]]
+      - name: Run exact isolated disposable-key Test Edition journey
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos107-isolated
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash .github/scripts/novaos107_isolated_retry.sh
+      - name: Retain exact passing receipt and package identity text only
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          results=("$RUNNER_TEMP"/nova107-private-journey.*)
+          [[ "${#results[@]}" == 1 && -d "${results[0]}" && ! -L "${results[0]}" ]]
+          evidence="$RUNNER_TEMP/nova107-isolated-evidence"
+          for name in source-sha.txt SHA256SUMS app-signature.txt tests-signature.txt manifest.xml instrumentation-manifest.xml packaged-models.json; do
+            [[ -f "${results[0]}/installer/$name" && ! -L "${results[0]}/installer/$name" ]]
+            cp -- "${results[0]}/installer/$name" "$evidence/$name"
+          done
+          cp -- "${results[0]}/journey/receipt.json" "$evidence/journey-receipt.json"
+      - name: Dispose of all runner-local installers, test keys, and model binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(realpath -e "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$RUNNER_TEMP" != / ]]
+          if [[ -d "$RUNNER_TEMP/nova107-isolated-source" ]]; then
+            git worktree remove --force "$RUNNER_TEMP/nova107-isolated-source"
+          fi
+          rm -rf -- "$RUNNER_TEMP/nova107-isolated-inputs" "$RUNNER_TEMP"/nova107-private-journey.* "$RUNNER_TEMP"/nova107-test-edition.*
+          printf 'All runner-local APKs and model inputs disposed\n' > "$RUNNER_TEMP/nova107-isolated-evidence/cleanup.txt"
+      - name: Upload only bounded successful journey text
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-isolated-test-edition-v2-receipt-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-isolated-evidence/journey-receipt.json
+            ${{ runner.temp }}/nova107-isolated-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-isolated-evidence/manifest.xml
+            ${{ runner.temp }}/nova107-isolated-evidence/instrumentation-manifest.xml
+            ${{ runner.temp }}/nova107-isolated-evidence/packaged-models.json
+            ${{ runner.temp }}/nova107-isolated-evidence/SHA256SUMS
+            ${{ runner.temp }}/nova107-isolated-evidence/source-sha.txt
+            ${{ runner.temp }}/nova107-isolated-evidence/app-signature.txt
+            ${{ runner.temp }}/nova107-isolated-evidence/tests-signature.txt
+            ${{ runner.temp }}/nova107-isolated-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-isolated-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain encrypted verified installer only after exact passing journey
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-isolated-test-edition-private-envelope
+          path: |
+            ${{ runner.temp }}/nova107-isolated-evidence/verified-test-edition.apk.cms
+            ${{ runner.temp }}/nova107-isolated-evidence/envelope-sha256.txt
+          if-no-files-found: error
+          retention-days: 3
+      - name: Retain bounded diagnostic evidence even on failed journey
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-isolated-test-edition-v2-diagnostics
+          path: |
+            ${{ runner.temp }}/nova107-isolated-evidence/baseline-dex.txt
+            ${{ runner.temp }}/nova107-isolated-evidence/corrected-dex.txt
+            ${{ runner.temp }}/nova107-isolated-evidence/diagnostic.cms
+            ${{ runner.temp }}/nova107-isolated-evidence/producer-reuse.json
+          if-no-files-found: ignore
+          retention-days: 3
