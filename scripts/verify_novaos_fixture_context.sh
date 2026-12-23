@@ -3,6 +3,12 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
+# The exact corrective V2 wrapper reserves its identity before any legacy route.
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v2 ||
+      "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-corrective-focus.yml@refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v2 ]]; then
+    [[ "$surface" == vpn ]]
+    exec bash .github/scripts/novaos107_corrective_focus.sh fixture-context
+fi
 # Reserve the Build 107 diagnostic job identity before legacy dispatch so
 # a wrong workflow cannot fall through to the legacy onion runner guard.
 if [[ "${GITHUB_JOB:-}" == recipient_probe ]]; then

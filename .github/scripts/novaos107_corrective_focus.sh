@@ -3,9 +3,9 @@
 set -euo pipefail
 umask 077
 unset PYTHONOPTIMIZE
-source=472350ae29fdf9644304269190374cba43195cfe
-tree=60006fe49cbe170fabc544db035f231bccc67c5c
-branch=refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v1
+source=c637519c14772efade75bb01b218ef8f88bab148
+tree=4aa0894835f7f3c2aaf35bc9453cba13a735d88a
+branch=refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v2
 workflow=.github/workflows/novaos107-corrective-focus.yml
 helper=.github/scripts/novaos107_corrective_focus.sh
 consumer=scripts/qualification_producer_receipt.py
@@ -19,6 +19,7 @@ bundle="$root/nova107-focused-preview-inputs"
 app=app/build/outputs/apk/debug/app-debug.apk
 testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 guard() {
+  [[ "${GITHUB_ACTIONS:?}" == true ]]
   [[ "${GITHUB_REPOSITORY:?}" == traynor1987/Private-gallery- && "${GITHUB_REPOSITORY_ID:?}" == 1374324372 ]]
   [[ "${GITHUB_ACTOR_ID:?}" == 16270479 && "${GITHUB_EVENT_NAME:?}" == push && "${GITHUB_REF:?}" == "$branch" ]]
   [[ "${GITHUB_RUN_ATTEMPT:?}" == 1 && "${GITHUB_JOB:?}" == preview && "${RUNNER_ENVIRONMENT:?}" == github-hosted ]]
@@ -27,7 +28,7 @@ guard() {
   [[ "$(git rev-parse "$source^{tree}")" == "$tree" ]]
   [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
   [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
-  python3 -B - "$source" "$branch" "$workflow" "$helper" <<'PYGUARD'
+  python3 -B - "$source" "$branch" "$workflow" "$helper" scripts/verify_novaos_fixture_context.sh <<'PYGUARD'
 import hashlib,json,os,subprocess,sys
 from pathlib import Path
 source,branch,*paths=sys.argv[1:]
@@ -101,6 +102,9 @@ guard
 gradle_args=(--init-script "$root/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace)
 model_args=("${gradle_args[@]}" "-PnovaPhotoOwnedRuntimeAar=$bundle/onnxruntime.aar" "-PnovaPhotoModelApprovedAssets=$bundle/assets")
 case "${1:?}" in
+ fixture-context)
+   [[ "${GITHUB_JOB:?}" == preview ]]
+   ;;
  guard)
    [[ ! -e "$evidence" && ! -L "$evidence" && ! -e "$bundle" && ! -L "$bundle" ]]
    mkdir -m 700 "$evidence"
@@ -129,7 +133,6 @@ PYORIGIN
    ;;
  build)
    unset GH_TOKEN GITHUB_TOKEN
-   (cd scripts/photointelligence && python3 -B -m unittest -v stage_packaged_models_test verify_packaged_models_test && python3 -B -O -m unittest -v stage_packaged_models_test verify_packaged_models_test) >"$evidence/model-host.txt" 2>&1
    bash scripts/no_secret_scan.sh >"$evidence/no-secret-scan.txt" 2>&1
    ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest "${model_args[@]}"
    [[ -f "$app" && ! -L "$app" && -f "$testapk" && ! -L "$testapk" ]]
@@ -162,7 +165,11 @@ PYORIGIN
      adb shell wm dismiss-keyguard
      adb shell input keyevent KEYCODE_HOME
      stock_home_diagnostic_preflight "$evidence/home-health.txt"
-     ./gradlew :app:connectedDebugAndroidTest "${model_args[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$cases" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true || rc=$?
+     local -a fixture_args=()
+     if [[ "$batch" == vpn ]]; then
+       fixture_args=(-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=/data/local/tmp/hidden-vpn1762.conf -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid -Pandroid.enableAdditionalTestOutput=true)
+     fi
+     ./gradlew :app:connectedDebugAndroidTest "${model_args[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$cases" -Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true "${fixture_args[@]}" || rc=$?
      sha256sum -c "$evidence/debug-apk-sha256.txt" || return 1
      python3 -B - "$cases" "$evidence/batch-$batch.json" "$rc" <<'PYTEST' || status=1
 import hashlib,json,sys,xml.etree.ElementTree as ET
@@ -182,13 +189,43 @@ Path(sys.argv[2]).write_text(json.dumps(result,sort_keys=True)+"\n")
 if int(sys.argv[3]) or sorted(identities)!=sorted(expected) or any(x["result"]!="passed" for x in found): raise SystemExit(1)
 PYTEST
    }
-   run_group 1 'uk.co.traynor.privategallery.core.camera.CameraHardwareTest#primaryBlackSilentVideo'
-   run_group 2 'uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#approvedIncomingTitleRequiresPrimaryApplyAndOneDurableTask,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#authenticatedDraftRequiresSaveAndPersistsThroughExistingTaskStore,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#companionBreadPhraseRequiresExplicitApplyAndOneDurableTask,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#dueReminderSnoozeAndCompleteThroughActualTasksUi,uk.co.traynor.privategallery.home2.CompanionReminder107UiTest#ownerEnteredMessageRequiresReviewApplyAndOneDurableTask,uk.co.traynor.privategallery.home2.NovaTaskReminderRestart107Test#encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen'
-   run_group 3 'uk.co.traynor.privategallery.core.backup.BackupUi62Test#authenticatedPreviewDoesNotSurviveActualActivityRecreation,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#coverDiscoverOpensTheOwnerChecklist,uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap'
-   run_group 4 'uk.co.traynor.privategallery.core.backup.BackupDocumentsUiTest#androidCreateDocumentResultResumesAndWritesActualGrantedDestination,uk.co.traynor.privategallery.launcher.LauncherThemesStudioUiTest#innerPreviewAndDefaultRestoreKeepBothDisplaysIntact'
-   run_group 5 'uk.co.traynor.privategallery.HomeOwnedWindowPanicTest#realSettingsRestoreLocksAndReloadsHomeMindAndWidgetsBeforeFurtherEdits,uk.co.traynor.privategallery.ui.PhoneDeletionResultTest#resultWithoutReceiptAfterRecreationDoesNotInventRetentionOrResumeDeletion'
-   run_group 6 'uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#dismissAndRestoreOnlyCurrentRecommendationWithoutDispatch,uk.co.traynor.privategallery.launcher.GuardianAdaptiveActionUiTest#widerScopeCanOnlyRequestExistingControls'
-   run_group 8 'uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#novaTextGesturesSelectOnlyReadableMessages,uk.co.traynor.privategallery.novaos2.NotificationCentreAndroid17Test#coverWhatsUpShowsOnlyPreviouslyApprovedCurrentlySafePreviewWithoutReadingIt,uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#promptAndGenerateRemainReachableWithKeyboardOpen,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent'
+   run_group backup 'uk.co.traynor.privategallery.core.backup.BackupUi62Test#authenticatedPreviewDoesNotSurviveActualActivityRecreation,uk.co.traynor.privategallery.core.backup.BackupUi62Test#pendingPickerDoesNotSurviveActualActivityRecreation,uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation'
+   run_group widget 'uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize'
+   run_group whatsup 'uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock'
+   # Prepare the existing isolated real WireGuard fixture only for the dedicated test.
+   # Setup and cleanup both pass the exact authenticated context guard.
+   sudo apt-get update -qq
+   sudo apt-get install -y -qq wireguard-tools tcpdump iptables python3-cryptography tor
+   fixture_cleanup() {
+     local rc=$? cleanup_rc=0
+     trap - EXIT
+     adb shell rm -f /data/local/tmp/hidden-vpn1762.conf || cleanup_rc=1
+     bash scripts/cleanup_hidden_vpn_fixture1762.sh || cleanup_rc=1
+     printf '%s\n' "$cleanup_rc" > "$evidence/vpn-cleanup-status.txt"
+     ((cleanup_rc==0)) || rc=1
+     exit "$rc"
+   }
+   trap fixture_cleanup EXIT
+   bash scripts/setup_hidden_vpn_fixture1762.sh
+   adb push "$RUNNER_TEMP/private-gallery-vpn1762/client.conf" /data/local/tmp/hidden-vpn1762.conf
+   adb shell chmod 600 /data/local/tmp/hidden-vpn1762.conf
+   run_group vpn 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess'
+   # Only the explicitly defined synthetic boolean/count diagnostics may leave the runner.
+   python3 -B - "$evidence" <<'PYVPN'
+import json,sys
+from pathlib import Path
+root=Path("app/build/outputs/connected_android_test_additional_output")
+files=list(root.rglob("private-apps-new-session178-failure.json"))
+if files:
+    if len(files)!=1: raise ValueError("Ambiguous VPN diagnostic")
+    p=files[0]
+    if not p.is_file() or p.is_symlink() or p.stat().st_size>4096: raise ValueError("Invalid VPN diagnostic")
+    data=json.loads(p.read_bytes())
+    boolean_keys={"fresh_request","document_heading_visible","document_action_present","document_action_visible","controls_expand_visible","controls_collapse_visible","exit_visible","auth_visible","page_error_visible"}
+    count_keys={"webview_count","webview_children"}
+    if set(data)!=boolean_keys|count_keys or any(type(data[k]) is not bool for k in boolean_keys) or any(type(data[k]) is not int or not 0<=data[k]<=100000 for k in count_keys): raise ValueError("Unexpected VPN diagnostic")
+    Path(sys.argv[1],"vpn-reopen-diagnostic.json").write_text(json.dumps(data,sort_keys=True)+"\n")
+PYVPN
    [[ "$status" == 0 ]]
    ;;
  *) exit 2 ;;
