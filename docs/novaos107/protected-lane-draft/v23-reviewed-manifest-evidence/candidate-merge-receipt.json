@@ -1,0 +1,10 @@
+{
+    "schema": 1,
+    "status": "manifest-only-review-required-not-packaged",
+    "product_commit": "45bfd6d3bd332e8a409dfa043df01da1d93296b7",
+    "candidate_commit": "6c79863dc3030acebaa8dfea7eef59c6aedfd91a",
+    "release_input_receipt_sha256": "370736982f1741536196f37fd9945e1d3c1ad7eb7c377383db34a198dd9104d7",
+    "merged_manifest_sha256": "5ebf9e8d2ceea24c8d5bd6bf6b2722ce8ad0113c630b30f64b36a5889728bfa3",
+    "manifest_bytes": 22293,
+    "apk_generated": false
+}

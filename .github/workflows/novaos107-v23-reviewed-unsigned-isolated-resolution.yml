@@ -1,0 +1,215 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 107 receipt-only rehearsal unsigned preparation
+on:
+  push:
+    branches: [diagnostic/novaos107-protected-rehearsal-inputs-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-rehearsal-inputs-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  manifest:
+    name: Exact reviewed unsigned production-equivalent package
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-protected-rehearsal-inputs-once' &&
+          github.run_attempt == '1' &&
+          github.event.created && github.event.before == '0000000000000000000000000000000000000000' &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh toolchain
+      - name: Authenticate both reviewed manifest witnesses and retrieve exact admitted producer
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh inputs
+      - name: Verify exact unsigned production-equivalent APK
+        run: bash .github/scripts/novaos107_v23_reviewed_unsigned_isolated_resolution.sh package
+      - name: Transfer verified unsigned APK for the protected rehearsal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-rehearsal-app-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-rehearsal-app/app-unsigned.apk
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Dispose of runner-local admitted binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- "$root"/novaos107-rehearsal-package.sh "$root"/nova107-rehearsal-app "$root"/novaos107-unsigned.* "$root"/nova107-package-work.* "$root/nova107-package.stdout" app/build/outputs/apk "$root/nova107-unsigned-package-inputs" "$root"/nova107-manifest-proof.* "$root"/nova107-guard-diagnostic.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-unsigned-package-evidence/cleanup.txt"
+      - name: Retain exact bounded manifest text evidence
+        if: ${{ always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-corrected-unsigned-package-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-preflight-auth.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  fixture:
+    name: Compile exact Build 106 populated-upgrade instrumentation
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-protected-rehearsal-inputs-once' &&
+          github.run_attempt == '1' && github.event.created &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate frozen product and original release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git show -s --format=%P HEAD)" == d1833589e5601be50ca503d6ca79424d26bfd96c ]]
+          [[ "$(git rev-parse 'd1833589e5601be50ca503d6ca79424d26bfd96c^{tree}')" == 79eff505cc205ab8d2f2ea688327dd6e2a60c364 ]]
+          mkdir -m 700 "$RUNNER_TEMP/nova107-rehearsal-fixture"
+          gh api repos/traynor1987/Private-gallery-/actions/runs/51425159941 > "$RUNNER_TEMP/recovery-run.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17702573678 > "$RUNNER_TEMP/recovery-artifact.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17702573678/zip > "$RUNNER_TEMP/recovery-receipt.zip"
+          printf '%s  %s\n' 6b2dfc4f06449882392aac0d9284f4b5945353a97f5e50c56ded85cf5e9c120b "$RUNNER_TEMP/recovery-receipt.zip" | sha256sum -c
+          python3 -B - <<'PY'
+          import json,os,zipfile
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])
+          run=json.loads((p/"recovery-run.json").read_bytes())
+          art=json.loads((p/"recovery-artifact.json").read_bytes())
+          assert (run["id"],run["run_attempt"],run["conclusion"],run["head_sha"])==(51425159941,1,"success","bdba2c30e2d234a349bc82301305f3962281764d")
+          assert art["id"]==17702573678 and art["workflow_run"]["id"]==run["id"] and art["digest"]=="sha256:6b2dfc4f06449882392aac0d9284f4b5945353a97f5e50c56ded85cf5e9c120b" and not art["expired"]
+          with zipfile.ZipFile(p/"recovery-receipt.zip") as z:
+              assert z.namelist()==["receipt.json"]
+              r=json.loads(z.read("receipt.json"))
+          assert (r["decision"],r["product_source"],r["product_tree"],r["android_cases"],r["jvm_cases"])==("PASS","d1833589e5601be50ca503d6ca79424d26bfd96c","79eff505cc205ab8d2f2ea688327dd6e2a60c364",1650,1191)
+          assert [s["shard"] for s in r["shards"]]==list(range(1,9))
+          print("Exact 8-shard aggregate authenticated: 2841 passing cases")
+          PY
+          git fetch --no-tags origin refs/heads/main refs/heads/release-controls/novaos-build101
+          [[ "$(git rev-parse 'c043f704f42d86ba4993eef914b2c333ad1533ac^{tree}')" == d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e ]]
+          [[ "$(git rev-parse 'f8ea05fac160e3060f0f09800aae381cb7197c6e^{tree}')" == ac2cc617974b5deb82089a559ef8ce225076c492 ]]
+          git merge-base --is-ancestor c043f704f42d86ba4993eef914b2c333ad1533ac d1833589e5601be50ca503d6ca79424d26bfd96c
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-baseline" c043f704f42d86ba4993eef914b2c333ad1533ac
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-prior-controls" f8ea05fac160e3060f0f09800aae381cb7197c6e
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Prepare pinned Android 17 toolchain
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova107-rehearsal-fixture/android17-sdk.json"
+      - name: Advance the unchanged populated fixture to exact 106 to 107 versions
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import json,os
+          from prepare_novaos_build106_rehearsal_fixture import fixture_sources, FIXTURE_PATH, BUILD_PATH, adapted
+          from verify_compiled_upgrade1711 import BUILD_TARGET
+          root=Path(os.environ["RUNNER_TEMP"])
+          prior=root/"rehearsal-prior-controls"
+          baseline=root/"rehearsal-baseline"
+          prior_data=fixture_sources(prior)[FIXTURE_PATH]
+          changes=(
+            (b"Build 105 to versionCode 106",b"Build 106 to versionCode 107",1),
+            (b"baselineCode == 105 && candidateCode == 106",b"baselineCode == 106 && candidateCode == 107",1),
+            (b"Build105",b"Build106",3),
+            (b"v2.5.0/",b"v2.6.0/",1),
+            (b"assertEquals(106L,available",b"assertEquals(107L,available",1),
+            (b'assertEquals("2.5.0",available',b'assertEquals("2.6.0",available',1),
+            (b"original=105 candidate=106",b"original=106 candidate=107",1),
+            ("2.5.0 · Build 106 is installed.".encode(),"2.6.0 · Build 107 is installed.".encode(),1),
+          )
+          assert sha256(prior_data).hexdigest()=="2c251f0c0274eb00b22251973b13639edb47a86e69e7b38304248c95c780996a"
+          fixture=adapted(prior_data,changes)
+          assert sha256(fixture).hexdigest()=="fde19570ab161e7342b176be4b5fa56aa6ff3779ac19a3f35b5c0edcd89da328"
+          # No prior test method, assertion or seeded payload is removed.
+          assert fixture.count(b"@Test")==prior_data.count(b"@Test")
+          assert fixture.count(b"assert")==prior_data.count(b"assert")
+          gradle=(baseline/BUILD_PATH).read_bytes()
+          assert gradle.count(BUILD_TARGET)==1
+          transformed=gradle.replace(BUILD_TARGET,b"")
+          target=baseline/FIXTURE_PATH
+          assert not target.exists()
+          target.parent.mkdir(parents=True,exist_ok=True)
+          target.write_bytes(fixture)
+          (baseline/BUILD_PATH).write_bytes(transformed)
+          info={"schema":1,"source":"d1833589e5601be50ca503d6ca79424d26bfd96c","tree":"79eff505cc205ab8d2f2ea688327dd6e2a60c364","baseline":"c043f704f42d86ba4993eef914b2c333ad1533ac","baseline_tree":"d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e","prior_controls":"f8ea05fac160e3060f0f09800aae381cb7197c6e","prior_fixture_sha256":sha256(prior_data).hexdigest(),"fixture_sha256":sha256(fixture).hexdigest(),"baseline_gradle_sha256":sha256(gradle).hexdigest(),"transformed_gradle_sha256":sha256(transformed).hexdigest()}
+          (root/"nova107-rehearsal-fixture/fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Compile baseline ABI instrumentation without production credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/rehearsal-baseline"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" --no-daemon --console=plain -Pkotlin.incremental=false -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 :app:assembleDebugAndroidTest
+          install -m 0400 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/nova107-rehearsal-fixture/compiled-instrumentation.apk"
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from pathlib import Path
+          from hashlib import file_digest
+          import os,json
+          from novaos_build106_rehearsal_runtime import check_fixture_manifest
+          root=Path(os.environ["RUNNER_TEMP"])/"nova107-rehearsal-fixture"
+          apk=root/"compiled-instrumentation.apk"
+          check_fixture_manifest(Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0",apk)
+          info=json.loads((root/"fixture-inputs.json").read_bytes())
+          with apk.open("rb") as f: info["instrumentation_sha256"]=file_digest(f,"sha256").hexdigest()
+          info["decision"]="COMPILED"
+          (root/"fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Retain authenticated temporary baseline fixture
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-rehearsal-fixture-attempt-1
+          path: ${{ runner.temp }}/nova107-rehearsal-fixture
+          if-no-files-found: error
+          retention-days: 1
+      - name: Clean disposable unsigned worktrees
+        if: always()
+        run: |
+          set -euo pipefail
+          for dir in rehearsal-baseline rehearsal-prior-controls; do
+            if [[ -f "$RUNNER_TEMP/$dir/.git" ]]; then git worktree remove --force "$RUNNER_TEMP/$dir"; fi
+          done
+          rm -rf -- "$RUNNER_TEMP/nova107-rehearsal-fixture" "$RUNNER_TEMP/recovery-run.json" "$RUNNER_TEMP/recovery-artifact.json" "$RUNNER_TEMP/recovery-receipt.zip"
