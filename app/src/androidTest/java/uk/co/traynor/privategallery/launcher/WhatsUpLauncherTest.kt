@@ -1002,21 +1002,28 @@ class WhatsUpLauncherTest {
         assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
         try {
             val now = System.currentTimeMillis()
-            val body = "Good morning. Exact source fixture."
-            val first = seed("shortcut:source-review", "Source review fixture", now - 2, body, now)
-            seed("shortcut:source-review", "Source review fixture", now - 1, "Other fictional wording.", now)
+            // Use the same naturally low-risk wording exercised by the selection-mode fixtures.
+            // A distinct earlier local date makes the exact-source date check meaningful.
+            val body = "Good morning."
+            val sourceDate = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().minusDays(1)
+            val sourceTime = sourceDate.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val first = seed("shortcut:source-review", "Source review fixture", sourceTime, body, now)
+            val other = seed("shortcut:source-review", "Source review fixture", now - 1, "Good evening!", now)
             val held = seed("shortcut:source-review", "Source review fixture", now, "After everything I have done for you.", now)
             assertEquals(GuardianInboxSection.COOLING, held.section)
-            val date = NovaCapturedDateRangePolicy.label(java.time.Instant.ofEpochMilli(now - 2)
-                .atZone(ZoneId.systemDefault()).toLocalDate())
+            // Verify actual authenticated-store classification, not a test-only access override.
+            assertEquals(mapOf(first.id to body, other.id to "Good evening!"),
+                store.whatsUpSafeBodies(setOf(first.id, other.id, held.id), 7, guardianInboxClock(context)))
+            val date = NovaCapturedDateRangePolicy.label(sourceDate)
             ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
                 waitForLockScreen()
                 unlock()
                 selectConversation("Source review fixture")
                 compose.onNodeWithTag("whats-up-nova-mode").performClick()
-                // The oldest message may be outside the new composer-reduced lazy viewport.
+                // Navigate to the actual durable source's stable lazy item key, not a conditional
+                // presentation tag whose spelling depends on its current protection/loading state.
                 compose.onNodeWithTag("guardian-conversation-history")
-                    .performScrollToNode(hasTestTag("whats-up-message-${first.id}"))
+                    .performScrollToKey("message-${first.id}")
                 compose.waitUntil(15_000) {
                     compose.onAllNodesWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
                         .fetchSemanticsNodes().isNotEmpty()
@@ -1613,3 +1620,4 @@ class WhatsUpLauncherTest {
         return false
     }
 }
+

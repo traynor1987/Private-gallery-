@@ -300,7 +300,7 @@ class NovaLauncherPlatform70Test {
             val placed = checkNotNull(base.placeWidget(widget, 0, LauncherCellSpan(4, 1), LauncherCell(0, 0)))
             assertTrue(store.save(placed))
             var wideWidth = 0
-            withLauncher {
+            withLauncher { activity ->
                 try {
                     await("Provider received detail viewport and returned its own title and artist") {
                         val options = manager.getAppWidgetOptions(id)
@@ -317,7 +317,30 @@ class NovaLauncherPlatform70Test {
                         ?.findAccessibilityNodeInfosByText("Fixture track title")?.any { it.isVisibleToUser } == true
                     val artistVisible = instrumentation.uiAutomation.rootInActiveWindow
                         ?.findAccessibilityNodeInfosByText("Fixture artist")?.any { it.isVisibleToUser } == true
-                    throw AssertionError("Synthetic provider viewport ${wideWidth}x${height}dp, title=$titleVisible, artist=$artistVisible", failure)
+                    // Inspect only the synthetic widget's actual native descendants. Never
+                    // include owner text or unrelated view/notification content.
+                    var native = "host not found"
+                    instrumentation.runOnMainSync {
+                        fun descendants(view: android.view.View): Sequence<android.view.View> = sequence {
+                            yield(view)
+                            if (view is android.view.ViewGroup) {
+                                for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+                            }
+                        }
+                        val hostView = descendants(activity.window.decorView)
+                            .filterIsInstance<android.appwidget.AppWidgetHostView>()
+                            .singleOrNull { it.appWidgetId == id }
+                        if (hostView != null) {
+                            val labels = descendants(hostView).filterIsInstance<android.widget.TextView>().toList()
+                            fun labelState(text: String) = labels.firstOrNull { it.text.toString() == text }
+                                ?.let { "shown=${it.isShown},visibleRect=${it.getGlobalVisibleRect(android.graphics.Rect())},size=${it.width}x${it.height}" }
+                                ?: "missing"
+                            native = "host=${hostView.width}x${hostView.height},title=${labelState("Fixture track title")},artist=${labelState("Fixture artist")}"
+                        }
+                    }
+                    val callbacks = shell("logcat -d -s NovaWidgetFixture70:I '*:S'").lineSequence()
+                        .filter { "Published provider variants for widget $id " in it }.take(8).joinToString("\n")
+                    throw AssertionError("Synthetic provider viewport ${wideWidth}x${height}dp, title=$titleVisible, artist=$artistVisible; $native\n$callbacks", failure)
                 }
                 assertEquals(LauncherCellSpan(4, 1), store.read().widgets.single().footprint?.span)
             }

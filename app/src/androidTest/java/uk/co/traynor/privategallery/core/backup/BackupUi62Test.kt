@@ -80,9 +80,11 @@ class BackupUi62Test {
  @Test fun cancelledPickerAndLateDuplicateDoNotInstallARecoveryInput()=fixture{_,picker,_->
   compose.onNodeWithText("Create backup").performScrollTo().performClick();compose.runOnIdle{assertTrue(picker.deliver(null))};compose.waitForIdle();compose.runOnIdle{assertFalse("Completed launcher rejects an unsolicited duplicate",picker.deliver(Uri.parse("content://invalid/late")))};compose.waitForIdle();compose.onAllNodesWithText("I saved the recovery key").assertCountEquals(0)
  }
- private fun recreate(phase:String)=fixture{f,picker,_->
+ private fun recreate(phase:String){
+  // Acquire the real SAF grant before mounting BackupHost: the helper picker can
+  // pause this Activity and must not retire the preview flow before it begins.
   val uri=BackupDocuments62.create();val key="synthetic preview key"
-  try{
+  try{fixture{f,picker,_->
    if(phase=="preview")f.coordinator.export(SafBackupProvider(f.context,uri,f.access),key.toCharArray())
    compose.onNodeWithText(if(phase=="preview")"Restore"else "Create backup").performScrollTo().performClick()
    if(phase!="picker"){
@@ -93,7 +95,7 @@ class BackupUi62Test {
     }else compose.waitUntil(10000){compose.onAllNodesWithText("I saved the recovery key").fetchSemanticsNodes().isNotEmpty()}
    }
    compose.activityRule.scenario.recreate();compose.waitForIdle();compose.onAllNodesWithTag("nova-backup").assertCountEquals(0);compose.onAllNodesWithText(key).assertCountEquals(0)
-  }finally{BackupDocuments62.delete(uri)}
+  }}finally{BackupDocuments62.delete(uri)}
  }
  @Test fun pendingPickerDoesNotSurviveActualActivityRecreation()=recreate("picker")
  @Test fun recoveryInputDoesNotSurviveActualActivityRecreation()=recreate("recovery")
@@ -127,3 +129,4 @@ class BackupUi62Test {
   }
  }
 }
+
