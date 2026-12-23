@@ -397,6 +397,61 @@ class WorkflowWiringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from its original execution"):
             aggregate.latest_jobs(run, attempts)
 
+    def test_build107_restamped_disabled_companions_cannot_replace_shard_evidence(self):
+        run = {"id": 100, "run_attempt": 3, "head_sha": SOURCE,
+               "head_branch": aggregate.BUILD107_BRANCH}
+        def row(name, attempt, identity, conclusion, start, end, **extra):
+            return dict(id=identity, run_id=100, run_attempt=attempt, head_sha=SOURCE,
+                        head_branch=aggregate.BUILD107_BRANCH, name=name, status="completed",
+                        conclusion=conclusion, started_at=start, completed_at=end, **extra)
+        start = "2026-12-23T14:50:28Z"
+        end = "2026-12-23T14:50:27Z"
+        skipped = [row(name, 1, 200 + i, "skipped", start, end, steps=[], runner_id=None,
+                       runner_name=None, runner_group_id=None, runner_group_name=None,
+                       labels=["ubuntu-24.04"])
+                   for i, name in enumerate(sorted(aggregate.BUILD107_DISABLED_COMPANIONS))]
+        first = [row(aggregate.job_name(i), 1, 1000 + i,
+                     "failure" if i in (2, 3, 8) else "success",
+                     "2026-12-23T15:00:22Z", "2026-12-23T15:44:30Z",
+                     steps=[{"name": "Verify shard results", "status": "completed"}])
+                 for i in range(1, 9)]
+        second = [dict(r, id=r["id"] + 20, run_attempt=2) for r in first]
+        for i in (2, 3, 8):
+            second[i-1].update(conclusion="failure" if i == 8 else "success",
+                               started_at="2026-12-23T17:08:41Z",
+                               completed_at="2026-12-23T17:40:32Z")
+        third = [dict(r, id=r["id"] + 20, run_attempt=3) for r in second]
+        third[7].update(started_at="2026-12-23T17:47:20Z",
+                        completed_at="2026-12-23T17:47:36Z")
+        def page(rows):
+            return {"jobs": rows, "total_count": len(rows)}
+        attempts = {1: page(first + skipped),
+                    2: page(second + [dict(r, id=r["id"]+20, run_attempt=2,
+                                          started_at="2026-12-23T17:08:39Z") for r in skipped]),
+                    3: page(third + [dict(r, id=r["id"]+40, run_attempt=3,
+                                         started_at="2026-12-23T17:47:18Z") for r in skipped])}
+        effective = aggregate.latest_jobs(run, attempts)
+        for i in range(1, 9):
+            expected = (3, third[7]) if i == 8 else ((2, second[i-1]) if i in (2, 3) else (1, first[i-1]))
+            self.assertEqual(effective[aggregate.job_name(i)], expected)
+        import copy
+        for changed in ({"steps": [{"name": "Upload"}]}, {"runner_id": 7},
+                        {"conclusion": "success"}, {"completed_at": "2026-12-23T17:47:18Z"},
+                        {"runner_group_id": 5}, {"labels": ["other"]}):
+            with self.subTest(changed=changed):
+                invalid = copy.deepcopy(attempts)
+                invalid[2]["jobs"][8].update(changed)
+                with self.assertRaisesRegex(ValueError, "unchanged skipped placeholder"):
+                    aggregate.latest_jobs(run, invalid)
+        invalid = copy.deepcopy(attempts)
+        invalid[2]["jobs"][0]["steps"] = []
+        with self.assertRaisesRegex(ValueError, "differs from its original execution"):
+            aggregate.latest_jobs(run, invalid)
+        invalid = copy.deepcopy(attempts)
+        invalid[3]["jobs"][7]["started_at"] = "2026-12-23T17:39:00Z"
+        with self.assertRaisesRegex(ValueError, "overlapping executions"):
+            aggregate.latest_jobs(run, invalid)
+
     def test_seed_requires_exact_dependency_metadata(self):
         seed = compose_seed()
         primary = b"original plugin metadata"

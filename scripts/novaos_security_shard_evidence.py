@@ -21,6 +21,13 @@ BUILD104_BRANCH = "review/novaos-build104-security"
 BUILD106_BRANCH = "review/novaos-build106-final-recovery-security"
 BUILD107_BRANCH = "review/novaos-build107-certified-security-v15"
 SECURITY_BUILDS = {BRANCH: 101, BUILD102_BRANCH: 102, BUILD103_BRANCH: 103, BUILD104_BRANCH: 104, BUILD106_BRANCH: 106, BUILD107_BRANCH: 107}
+# These three jobs are statically disabled in the exact Build 107 workflow.
+# GitHub can restamp only started_at when relisting a skipped job on retry.
+BUILD107_DISABLED_COMPANIONS = frozenset({
+    "Build 101 final-four API 37 reproduction",
+    "Build 101 focused API 37 companion",
+    "Build 101 prepared API 37 comparison",
+})
 AGGREGATE_JOB = "Aggregate Android 17 security shards"
 AGGREGATE_UPLOAD = "Retain aggregate evidence"
 RERUNNABLE = {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}
@@ -120,6 +127,19 @@ def original_attempt_jobs(run, attempts):
                 start = utc_timestamp(job.get("started_at"), f"{name} start")
                 previous_start = utc_timestamp(previous.get("started_at"), f"{name} previous start")
                 previous_end = utc_timestamp(previous.get("completed_at"), f"{name} previous completion")
+                if run["head_branch"] == BUILD107_BRANCH and name in BUILD107_DISABLED_COMPANIONS:
+                    # A skipped placeholder has no execution to overlap and cannot
+                    # contribute evidence. Require both rows to be unexecuted, the
+                    # same completion timestamp and all non-start fields unchanged.
+                    require(all(row.get("status") == "completed" and row.get("conclusion") == "skipped"
+                                and row.get("steps") == [] and all(row.get(key) is None for key in
+                                    ("runner_id", "runner_name", "runner_group_id", "runner_group_name"))
+                                for row in (previous, job))
+                            and all(job.get(key) == previous.get(key)
+                                    for key in carried_fields if key != "started_at")
+                            and start >= previous_start,
+                            f"Disabled Build 107 companion is not an unchanged skipped placeholder: {name}")
+                    continue
                 if start == previous_start:
                     require(previous["status"] == "completed" and previous_start <= previous_end
                             and all(job.get(key) == previous.get(key) for key in carried_fields),
