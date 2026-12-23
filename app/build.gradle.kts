@@ -227,6 +227,7 @@ android {
     check(testBuildType in setOf("rehearsalEdition", "release"))
     sourceSets.named("androidTest") {
       setRoot("src/rehearsalJourney")
+      kotlin.directories += "src/rehearsalJourney/java"
       assets.srcDir("src/androidTest/assets/browser-media")
     }
   }
