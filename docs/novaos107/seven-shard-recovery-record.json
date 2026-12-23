@@ -1,0 +1,90 @@
+{
+  "android_cases_planned": 1650,
+  "android_cases_verified": 1461,
+  "app_sha256": "0cb724755dc3722ece940f85ec4c4d92d3d98d7c7d7279ab61cd018378c3ddba",
+  "blockers": [
+    "Existing run is immutable: correction cannot be applied by rerunning old workflow.",
+    "New owner-reviewed recovery admission must authenticate original prepared bytes and seven original producer jobs, preserve distinct new run provenance, execute original shard 8 inventory, and verify all eight reports together. No artifact relabeling or simulated GitHub context.",
+    "Landscape diagnostic test host logs show 320x640, and existing viewport selector uses case-sensitive contains(\"Landscape\") with lower-case method names. This needs explicit coverage review before release; no claim of landscape coverage from these logs."
+  ],
+  "checks": [
+    "original GitHub attempt job records",
+    "exact artifact bytes and all member digests",
+    "timestamped original upload witnesses",
+    "mandatory job steps",
+    "exact plan Android inventories",
+    "original complete shard report verification including fixtures"
+  ],
+  "correction_commit": "db7e33b9917fcd7df5b03251b86344ed31bd0fbc",
+  "instrumentation_sha256": "e07a767d674aa512e34742c1acd015fdb5813728874587d18d9cde1532b8ece7",
+  "jvm_cases_planned": 1191,
+  "plan_sha256": "a0ed1bbd8d9c9c82af5c29600b0a1d46e6259b489ff8f9e128a4ce57321fb2f7",
+  "prepared_artifact_id": 17674268175,
+  "prepared_artifact_sha256": "c787f7e97c7943324f4379af49e157f40e7633205f31080dbacd2c02d6e4d0df",
+  "prepared_job_id": 158665296015,
+  "remaining_android_cases": 189,
+  "remaining_shard": 8,
+  "run_id": 51356482444,
+  "scope": "PARTIAL_VERIFICATION_ONLY_NOT_CERTIFICATION_NOT_RELEASE_AUTHORITY",
+  "shards": [
+    {
+      "android_cases": 275,
+      "artifact_id": 17678006546,
+      "artifact_sha256": "0a1b41caaed2d0dcc0d9fa71125ca9f961066b551d2d6cfad62232cabbebcbaf",
+      "attempt": 1,
+      "job_id": 158687521831,
+      "shard": 1
+    },
+    {
+      "android_cases": 192,
+      "artifact_id": 17689647137,
+      "artifact_sha256": "888e46018b138f019ac330772fbdfb255f83e18f496de99eae1f72c1fc647306",
+      "attempt": 2,
+      "job_id": 158783288728,
+      "shard": 2
+    },
+    {
+      "android_cases": 195,
+      "artifact_id": 17689600910,
+      "artifact_sha256": "f14adfe88cef60339cea7a80c3f13e1ac1883f32c835cf23695286d92ef9d569",
+      "attempt": 2,
+      "job_id": 158783288712,
+      "shard": 3
+    },
+    {
+      "android_cases": 187,
+      "artifact_id": 17678656119,
+      "artifact_sha256": "da7f880279e2d85d193e71de8ac88717086811bceea0967f5f5c635061ca36cd",
+      "attempt": 1,
+      "job_id": 158687521366,
+      "shard": 4
+    },
+    {
+      "android_cases": 236,
+      "artifact_id": 17678947006,
+      "artifact_sha256": "856b9e0a639afa0a69cbf0b6b6a977ce7393ea950cd95236453e5948c916eadd",
+      "attempt": 1,
+      "job_id": 158687521554,
+      "shard": 5
+    },
+    {
+      "android_cases": 189,
+      "artifact_id": 17678567859,
+      "artifact_sha256": "6ad95a9c3951c61ad50d7f6238535f4a0c3bfd815d7b28d19cd39044ab8a8961",
+      "attempt": 1,
+      "job_id": 158687521605,
+      "shard": 6
+    },
+    {
+      "android_cases": 187,
+      "artifact_id": 17675789745,
+      "artifact_sha256": "73f7283b79d8ea4cc5df4b72823937cc761b55dcabe98b0388b59b08ff8e24b3",
+      "attempt": 1,
+      "job_id": 158687521746,
+      "shard": 7
+    }
+  ],
+  "source": "a7d25ef2fa79059658787bec9a093c95a4cc11f6",
+  "toolchain_sha256": "0c0daee69bcd3444f235c7e1fb564e9b8acdfe591112c7c74bc85c4404beef69",
+  "tree": "3a8c0cbb9e35febcc4ee3e2ec1064848dc730e33"
+}
