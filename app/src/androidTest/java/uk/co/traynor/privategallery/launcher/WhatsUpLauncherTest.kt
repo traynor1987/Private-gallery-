@@ -609,6 +609,9 @@ class WhatsUpLauncherTest {
     @Test fun serviceCaptureSettingsRequireConfirmationAndKeepTheChoicesIndependent() = fixture {
         check(!GuardianCapture.isEnabled(context))
         val listener = ComponentName(context, GuardianNotificationListener::class.java).flattenToString()
+        val noticePreferences = GuardianSafeNotifications.prefs(context)
+        val duplicateKey = "messenger_duplicate"
+        val previousDuplicate = if (noticePreferences.contains(duplicateKey)) noticePreferences.getBoolean(duplicateKey, false) else null
         try {
             shell("cmd notification allow_listener $listener")
             compose.waitUntil(10_000) { GuardianNotificationListener.hasAccess(context) }
@@ -640,7 +643,12 @@ class WhatsUpLauncherTest {
             }
         } finally {
             GuardianCapture.setEnabled(context, false)
-            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) }
+            // Disabling capture also persists a disabled duplicate-notice flag on its worker.
+            // Await completion before restoring the exact prior preference presence.
+            compose.waitUntil(5_000) { !GuardianCapture.isEnabled(context) && !GuardianCapture.state.value.busy }
+            val restore = noticePreferences.edit()
+            if (previousDuplicate == null) restore.remove(duplicateKey) else restore.putBoolean(duplicateKey, previousDuplicate)
+            check(restore.commit())
             shell("cmd notification disallow_listener $listener")
         }
     }
@@ -653,25 +661,49 @@ class WhatsUpLauncherTest {
         val cooldown = seed("shortcut:gesture", "Selection fixture", now, cooldownBody, now)
         assertEquals(GuardianInboxSection.COOLING, cooldown.section)
         val gesture = { id: String -> compose.onNodeWithTag("whats-up-message-select-gesture-$id", useUnmergedTree = true) }
+        val history = compose.onNodeWithTag("guardian-conversation-history")
+        fun bringMessageIntoView(id: String, hidden: Boolean = false) {
+            history.performScrollToNode(hasTestTag(if (hidden) "whats-up-hidden-$id" else "whats-up-message-$id"))
+        }
+        fun selectByTouch(id: String, hold: Boolean) {
+            bringMessageIntoView(id)
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithTag("whats-up-message-select-gesture-$id", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            gesture(id).performScrollTo().assertIsDisplayed().performTouchInput {
+                if (hold) longClick() else click()
+            }
+        }
+        fun assertSelectedInView(id: String) {
+            bringMessageIntoView(id)
+            compose.onNodeWithTag("whats-up-nova-select-$id", useUnmergedTree = true)
+                .performScrollTo().assertIsSelected()
+        }
         ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
             waitForLockScreen()
             unlock()
             selectConversation("Selection fixture")
+            bringMessageIntoView(first.id)
             gesture(first.id).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            bringMessageIntoView(cooldown.id, hidden = true)
             gesture(cooldown.id).assertDoesNotExist()
             compose.onNodeWithText(cooldownBody).assertDoesNotExist()
-            gesture(first.id).performTouchInput { longClick() }
-            compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).assertIsSelected()
+            selectByTouch(first.id, hold = true)
+            assertSelectedInView(first.id)
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
-            gesture(second.id).performTouchInput { click() }
-            compose.onNodeWithTag("whats-up-nova-select-${second.id}", useUnmergedTree = true).assertIsSelected()
+            selectByTouch(second.id, hold = false)
+            assertSelectedInView(second.id)
             compose.onNodeWithText("2 selected", substring = true).assertIsDisplayed()
-            gesture(second.id).performTouchInput { click() }
+            selectByTouch(second.id, hold = false)
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            gesture(first.id).assertDoesNotExist()
-            gesture(second.id).assertDoesNotExist()
+            listOf(first.id, second.id).forEach { id ->
+                bringMessageIntoView(id)
+                gesture(id).assertDoesNotExist()
+            }
+            bringMessageIntoView(cooldown.id, hidden = true)
             gesture(cooldown.id).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
             assertSecureInbox()
@@ -982,7 +1014,15 @@ class WhatsUpLauncherTest {
                 unlock()
                 selectConversation("Source review fixture")
                 compose.onNodeWithTag("whats-up-nova-mode").performClick()
-                compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).performClick()
+                // The oldest message may be outside the new composer-reduced lazy viewport.
+                compose.onNodeWithTag("guardian-conversation-history")
+                    .performScrollToNode(hasTestTag("whats-up-message-${first.id}"))
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
+                    .performScrollTo().assertIsDisplayed().performClick()
                 compose.onNodeWithTag("whats-up-nova-review").performScrollTo().performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                 compose.onNodeWithTag("whats-up-nova-source-dates").assertTextEquals("[E1] $date")

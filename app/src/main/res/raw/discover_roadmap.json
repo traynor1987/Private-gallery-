@@ -1,12 +1,10 @@
 {
   "schema": 1,
-  "sourceBuild": 106,
-  "targetBuild": 107,
+  "sourceBuild": 107,
+  "targetBuild": 108,
   "items": [
-    "Private Gallery refinement",
-    "Hidden Space improvements",
-    "Local photo intelligence",
-    "Private Camera and Safety Camera",
-    "Shared Permissions & Access"
+    "Bug fixes",
+    "Design refinements",
+    "Improve existing features based on owner acceptance"
   ]
 }

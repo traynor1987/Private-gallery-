@@ -508,10 +508,49 @@ class WorkflowWiringTests(unittest.TestCase):
         with patch.dict("os.environ", env, clear=True), \
                 patch("subprocess.run") as run, patch("subprocess.check_output", return_value=TREE):
             self.assertEqual(context("prepare", collector_bootstrap=True), (SOURCE, TREE, "123"))
-            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare", "collector-bootstrap"], check=True)
+            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare", "collector-bootstrap"], check=True, stdout=sys.stderr)
             run.reset_mock()
             self.assertEqual(context("prepare"), (SOURCE, TREE, "123"))
-            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare"], check=True)
+            run.assert_called_once_with(["bash", "scripts/verify_novaos_security_context.sh", "prepare"], check=True, stdout=sys.stderr)
+
+    def test_build107_fixture_selector_stdout_is_data_only(self):
+        import novaos_security_shard_runtime as runtime
+        # A successful Build107 guard emits a JSON receipt. A selector read by
+        # Bash must emit only the fixture identity; keep guard output on stderr.
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / "scripts/verify_novaos_security_context.sh").write_text(
+                "echo '{\"scope\":\"verified\"}'\n")
+            output = root / "out"
+            output.mkdir()
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                subprocess.run(["git", "init", "-q"], check=True)
+                subprocess.run(["git", "-c", "user.name=Fixture", "-c",
+                                "user.email=fixture@example.invalid", "commit",
+                                "--allow-empty", "-qm", "fixture"], check=True)
+                env = {"GITHUB_REF": "refs/heads/" + aggregate.BUILD107_BRANCH,
+                       "GITHUB_SHA": SOURCE, "GITHUB_RUN_ID": "123"}
+                with patch.dict("os.environ", env), patch.object(runtime, "OUT", output):
+                    for fixture in (None, "native-routes", "evidence-locker",
+                                    "process-restarts", "sms-role", "guardian"):
+                        with self.subTest(fixture=fixture):
+                            # Capture the actual guard subprocess invocation, not a fake success.
+                            with (root / "guard-log.txt").open("w+") as guard_log, \
+                                    patch.object(sys, "stderr", guard_log), redirect_stdout(StringIO()) as result:
+                                runtime.context("shard")
+                                runtime.select({"shards": [{"work": [{"fixture": fixture,
+                                    "selections": ["Example#case"]}]}]}, 1)
+                                guard_log.seek(0)
+                                self.assertEqual(guard_log.read().strip(), '{"scope":"verified"}')
+                                self.assertEqual(result.getvalue().strip(), fixture or "")
+                                self.assertEqual((output / "broad-batches.txt").read_text(), "Example#case\n")
+            finally:
+                os.chdir(previous)
 
     def test_repository_and_attempt_guard(self):
         source, tree = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"],
@@ -793,4 +832,3 @@ class ReviewedScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

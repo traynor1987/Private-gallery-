@@ -29,6 +29,11 @@ if [[ "${GITHUB_REF:-}" == "$v11" ]]; then
            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
            -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
            --init-script scripts/novaos107_connected_graph.gradle)
+    # Only the authenticated disposable shard lane may exercise real reminder
+    # scheduler effects in its dedicated instrumented fixture. No production flag.
+    if [[ "$preflight" == false && "${GITHUB_JOB:-}" == shard ]]; then
+        args+=(-Pandroid.testInstrumentationRunnerArguments.novaosSecurityDisposableReminderFixture=true)
+    fi
 fi
 status=0
 ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" \

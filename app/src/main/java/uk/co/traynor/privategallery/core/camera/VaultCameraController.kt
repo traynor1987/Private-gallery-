@@ -379,22 +379,26 @@ internal class VaultCameraController(context: Context, val access: VaultCaptureA
         recording=null;recordingNow=false;saving=true
         scope.launch {
             var retired=false
+            var completedStatus:String?=null
             val result=try {withContext(Dispatchers.IO) {runCatching {
                 val duration=if(current.mime.startsWith("video/")) videoDuration(current.plain.absolutePath) else 0L
                 val valid=if(current.mime.startsWith("video/"))runCatching { uk.co.traynor.privategallery.core.browser.v2.VideoFileValidator.inspect(current.plain,current.mime,current.audio); duration>0 }.getOrDefault(false) else BitmapFactory.Options().let {o->o.inJustDecodeBounds=true;BitmapFactory.decodeFile(current.plain.absolutePath,o);o.outWidth>0&&o.outHeight>0}
                 access.journal.seal(current,reportedComplete&&valid,duration)
                 if(current.complete&&access.allowed())access.import(current) else null
-            }}} finally {
+            }}.also{outcome->
+                completedStatus=when {outcome.isFailure->"Capture needs recovery. Retained bytes were not deleted.";outcome.getOrNull()!=null->"Saved encrypted";else->"Encrypted capture retained. Unlock this vault to recover."}
+            }} finally {
                 current.close()
                 if(ticket===current&&callbacks.finish(current)){
                     ticket=null;retired=true
+                    // Observers must never see a completed revision with the previous Finalising status.
+                    completedStatus?.let{status=it}
                     saving=false;gate.finished(SystemClock.elapsedRealtime());completedRevision++
                     CaptureCompletionEvents.completed()
                     runCatching {setDisplayRotation(displayRotation)}
                 }
             }
             if(!retired)return@launch
-            status=when {result.isFailure->"Capture needs recovery. Retained bytes were not deleted.";result.getOrNull()!=null->"Saved encrypted";else->"Encrypted capture retained. Unlock this vault to recover."}
             if(result.getOrNull()!=null)vibrate()
             if(revoked)scope.cancel()
         }

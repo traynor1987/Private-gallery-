@@ -284,7 +284,11 @@ class NovaLauncherPlatform70Test {
         // This fixture must not replace any owner placement or delete any existing host ID.
         org.junit.Assume.assumeTrue("Isolated empty widget fixture required", original.widgets.isEmpty() && host.appWidgetIds.isEmpty())
         val id = host.allocateAppWidgetId()
+        val previousDefaultReminder = store.askForDefaultHome()
         try {
+            // A non-default launcher may show its first-open Home-role dialog above the actual
+            // provider. Isolate this widget geometry test from that separately verified flow.
+            assertTrue(store.setAskForDefaultHome(false))
             instrumentation.uiAutomation.adoptShellPermissionIdentity(android.Manifest.permission.BIND_APPWIDGET)
             try {
                 assertTrue("Synthetic provider bind must be allowed on isolated test runner",
@@ -297,13 +301,23 @@ class NovaLauncherPlatform70Test {
             assertTrue(store.save(placed))
             var wideWidth = 0
             withLauncher {
-                await("Provider received detail viewport and returned its own title and artist") {
+                try {
+                    await("Provider received detail viewport and returned its own title and artist") {
+                        val options = manager.getAppWidgetOptions(id)
+                        wideWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                        wideWidth >= 300 && instrumentation.uiAutomation.rootInActiveWindow?.let { root ->
+                            root.findAccessibilityNodeInfosByText("Fixture track title").any { it.isVisibleToUser } &&
+                                root.findAccessibilityNodeInfosByText("Fixture artist").any { it.isVisibleToUser }
+                        } == true
+                    }
+                } catch (failure: AssertionError) {
                     val options = manager.getAppWidgetOptions(id)
-                    wideWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    wideWidth >= 300 && instrumentation.uiAutomation.rootInActiveWindow?.let { root ->
-                        root.findAccessibilityNodeInfosByText("Fixture track title").any { it.isVisibleToUser } &&
-                            root.findAccessibilityNodeInfosByText("Fixture artist").any { it.isVisibleToUser }
-                    } == true
+                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    val titleVisible = instrumentation.uiAutomation.rootInActiveWindow
+                        ?.findAccessibilityNodeInfosByText("Fixture track title")?.any { it.isVisibleToUser } == true
+                    val artistVisible = instrumentation.uiAutomation.rootInActiveWindow
+                        ?.findAccessibilityNodeInfosByText("Fixture artist")?.any { it.isVisibleToUser } == true
+                    throw AssertionError("Synthetic provider viewport ${wideWidth}x${height}dp, title=$titleVisible, artist=$artistVisible", failure)
                 }
                 assertEquals(LauncherCellSpan(4, 1), store.read().widgets.single().footprint?.span)
             }
@@ -321,8 +335,12 @@ class NovaLauncherPlatform70Test {
                 assertEquals(provider.provider, manager.getAppWidgetInfo(id)?.provider)
             }
         } finally {
-            assertTrue(store.save(original))
-            if (id in host.appWidgetIds) host.deleteAppWidgetId(id)
+            try {
+                assertTrue(store.save(original))
+                assertTrue(store.setAskForDefaultHome(previousDefaultReminder))
+            } finally {
+                if (id in host.appWidgetIds) host.deleteAppWidgetId(id)
+            }
         }
     }
 

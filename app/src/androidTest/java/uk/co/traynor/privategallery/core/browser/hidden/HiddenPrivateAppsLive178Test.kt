@@ -86,8 +86,8 @@ class HiddenPrivateAppsLive178Test {
         }
     }
 
-    /** Native touch reaches WebView links/forms even when virtual ACTION_CLICK is unavailable. */
-    private fun clickWeb(label:String) {
+    /** Wait for a real visible WebView action, scrolling it into view once when needed. */
+    private fun awaitWebAction(label:String):android.graphics.Rect {
         val bounds=android.graphics.Rect()
         var previous:android.graphics.Rect?=null
         var scrollRequested=false
@@ -140,6 +140,12 @@ class HiddenPrivateAppsLive178Test {
             }
             throw failure
         }
+        return bounds
+    }
+
+    /** Native touch reaches WebView links/forms even when virtual ACTION_CLICK is unavailable. */
+    private fun clickWeb(label:String) {
+        val bounds=awaitWebAction(label)
         val down=SystemClock.uptimeMillis()
         for(action in intArrayOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
             val event=android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,bounds.exactCenterX(),bounds.exactCenterY(),0)
@@ -447,10 +453,43 @@ class HiddenPrivateAppsLive178Test {
                 click("Close session for Renamed owned fixture")
                 click("Open from library")
                 waitFor("Closed session keeps encrypted definition"){visible("Renamed owned fixture")}
+                val beforeNewSession=requestCount(events(),requestPath)
                 click("Renamed owned fixture")
-                waitFor("New session after close requires fresh PIN"){visible("Unlock saved app")}
+                waitFor("New session after close requires fresh PIN"){visible("Unlock saved app") && visible("Enter your separate Hidden PIN.")}
+                assertEquals("Closed session cannot request the origin before fresh authentication",beforeNewSession,requestCount(events(),requestPath))
                 setAuthenticationPin("738295");click("Open app")
-                waitFor("New session reaches real app document"){visible("Download app document") && visible("Expand app controls")}
+                try {
+                    waitFor("Fresh authenticated WebView reaches real app document and collapsed controls"){
+                        requestCount(events(),requestPath)>beforeNewSession && visible(rendered) &&
+                            visible("Expand app controls") && visible("Exit App")
+                    }
+                    // Reopening may change the viewport. Require the exact download link to
+                    // be visibly reachable, not merely present in off-screen accessibility.
+                    awaitWebAction("Download app document")
+                    assertTrue("New session still has collapsed controls",visible("Expand app controls"))
+                }catch(failure:AssertionError){
+                    // Synthetic flags/geometry only: never retain protected page text, URL,
+                    // credential, form contents, or a screenshot of the secure window.
+                    runCatching {
+                        val fresh=nodes()
+                        fun matches(node:AccessibilityNodeInfo,label:String)=node.text?.toString()==label || node.contentDescription?.toString()==label
+                        val output=File(checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")))
+                        check(output.isDirectory || output.mkdirs())
+                        File(output,"private-apps-new-session178-failure.json").writeText(JSONObject()
+                            .put("fresh_request",requestCount(events(),requestPath)>beforeNewSession)
+                            .put("document_heading_visible",fresh.any{it.isVisibleToUser&&matches(it,rendered)})
+                            .put("document_action_present",fresh.any{matches(it,"Download app document")})
+                            .put("document_action_visible",fresh.any{it.isVisibleToUser&&matches(it,"Download app document")})
+                            .put("controls_expand_visible",fresh.any{it.isVisibleToUser&&matches(it,"Expand app controls")})
+                            .put("controls_collapse_visible",fresh.any{it.isVisibleToUser&&matches(it,"Collapse app controls")})
+                            .put("exit_visible",fresh.any{it.isVisibleToUser&&matches(it,"Exit App")})
+                            .put("auth_visible",fresh.any{it.isVisibleToUser&&matches(it,"Unlock saved app")})
+                            .put("page_error_visible",fresh.any{it.isVisibleToUser&&matches(it,"Page unavailable")})
+                            .put("webview_count",fresh.count{it.className?.toString()=="android.webkit.WebView"})
+                            .put("webview_children",fresh.filter{it.className?.toString()=="android.webkit.WebView"}.sumOf{it.childCount}).toString())
+                    }
+                    throw failure
+                }
                 click("Expand app controls");click("Browser tools");click("Downloads")
                 waitFor("Closing an app cancels its owned download"){visible("Download cancelled. No new item was saved.")}
                 assertEquals("Close cannot publish the cancelled file",saved,repository.items().map{it.id}.toSet())

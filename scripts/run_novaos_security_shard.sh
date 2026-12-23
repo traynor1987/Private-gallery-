@@ -243,6 +243,10 @@ run_shard() {
     python3 -B scripts/novaos_security_shard_runtime.py install
     stock_home_preflight
     fixture=$(python3 -B scripts/novaos_security_shard_runtime.py select)
+    case "$fixture" in
+        native-routes|evidence-locker|process-restarts|sms-role|guardian|'') ;;
+        *) echo "Invalid authenticated shard fixture selector" >&2; return 1 ;;
+    esac
     if [[ "$fixture" == native-routes ]]; then
         python3 scripts/ci_onion_probe.py --verify preflight
         HIDDEN_SPACE_VPN_READY=true HIDDEN_SPACE_TOR_READY=true bash scripts/run_hidden_space_routes.sh

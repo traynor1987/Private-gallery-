@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 from shutil import copy2, copytree
 import subprocess
+import sys
 
 from build99_tor_origin import PATHS as TOR_ORIGINS, PRIVATE_APPS, PRIVATE_APP_RESULT, REFUSALS
 from build99_tor_origin import validate as validate_origin, validate_private_apps_result
@@ -88,7 +89,9 @@ def context(mode, *, collector_bootstrap=False):
     command = ["bash", "scripts/verify_novaos_security_context.sh", mode]
     if collector_bootstrap and SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 107:
         command.append("collector-bootstrap")
-    subprocess.run(command, check=True)
+    # Context guards can emit JSON receipts; stdout is reserved for the
+    # machine-readable fixture selector and APK identities. Keep audit output in logs.
+    subprocess.run(command, check=True, stdout=sys.stderr)
     if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104, 106, 107):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:

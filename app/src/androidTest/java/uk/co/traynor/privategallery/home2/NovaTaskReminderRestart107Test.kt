@@ -1,7 +1,5 @@
 package uk.co.traynor.privategallery.home2
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -11,26 +9,19 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 
-/** Test Edition only: real encrypted task/index I/O, no alarm/notification or device reboot. */
+/** Real encrypted task/index I/O on isolated Test Edition or disposable certification emulator. */
 @RunWith(AndroidJUnit4::class)
 class NovaTaskReminderRestart107Test {
     @Test fun encryptedTaskSnoozeAndRecurrenceSurviveFreshAuthorityReopen() {
-        assumeTrue(BuildConfig.NOVAOS_TEST_EDITION)
         val base=InstrumentationRegistry.getInstrumentation().targetContext
         val root=File(base.cacheDir,"task-reminder-reopen-${UUID.randomUUID()}")
-        fun context()=object:ContextWrapper(base){
-            override fun getApplicationContext():Context=this
-            override fun getFilesDir()=File(root,"files").apply{mkdirs()}
-            override fun getNoBackupFilesDir()=File(root,"private").apply{mkdirs()}
-        }
+        val fixture=ReminderCertificationFixture(base,root)
         val zone=ZoneId.systemDefault()
         val taskId=UUID.randomUUID().toString()
         val date=LocalDate.now(zone).minusDays(1)
@@ -38,7 +29,7 @@ class NovaTaskReminderRestart107Test {
         val original=NovaTask(id=taskId,title="Synthetic recurring reminder",due=date,
             repeat=NovaTaskRepeat.WEEKLY,remindAt=time,persistentReminder=true)
         try {
-            val first=context()
+            val first=fixture.context()
             val owner=Any()
             var snoozedAt:Instant?=null
             EvidenceAccess.primary(first,owner,{owner},{true},{ByteArray(32){41}},Any()).use { access ->
@@ -68,7 +59,7 @@ class NovaTaskReminderRestart107Test {
             val persistedIndex=index.readBytes()
             // Re-open a new context and new Primary owner lease. The singleton scheduler
             // reads the device-local authenticated index from disk on every operation.
-            val second=context()
+            val second=fixture.context()
             val otherOwner=Any()
             EvidenceAccess.primary(second,otherOwner,{otherOwner},{true},{ByteArray(32){41}},Any()).use { access ->
                 SpaceContext(second,access).use { space ->
@@ -110,6 +101,6 @@ class NovaTaskReminderRestart107Test {
                 }
             }
             persistedIndex.fill(0)
-        } finally { root.deleteRecursively() }
+        } finally { fixture.close() }
     }
 }
