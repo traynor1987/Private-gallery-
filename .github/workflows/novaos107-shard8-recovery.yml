@@ -1,7 +1,7 @@
 name: NovaOS Build 107 exact shard 8 recovery
 on:
   push:
-    branches: [diagnostic/novaos107-shard8-recovery-v1]
+    branches: [diagnostic/novaos107-shard8-recovery-v2]
 permissions:
   contents: read
   actions: read
@@ -20,7 +20,7 @@ jobs:
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
           github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
-          github.ref == 'refs/heads/diagnostic/novaos107-shard8-recovery-v1' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/diagnostic/novaos107-shard8-recovery-v2' && github.run_attempt == '1' &&
           github.sha == vars.NOVAOS107_SHARD8_RECOVERY_SOURCE &&
           vars.NOVAOS_BUILD107_SOURCE == 'a7d25ef2fa79059658787bec9a093c95a4cc11f6' &&
           vars.NOVAOS_BUILD107_TREE == '3a8c0cbb9e35febcc4ee3e2ec1064848dc730e33' }}
@@ -85,7 +85,7 @@ jobs:
     if: >-
       ${{ needs.shard.result == 'success' && github.repository == 'traynor1987/Private-gallery-' &&
           github.repository_id == '1374324372' && github.event_name == 'push' && github.actor_id == '16270479' &&
-          github.event.sender.id == 16270479 && github.ref == 'refs/heads/diagnostic/novaos107-shard8-recovery-v1' &&
+          github.event.sender.id == 16270479 && github.ref == 'refs/heads/diagnostic/novaos107-shard8-recovery-v2' &&
           github.run_attempt == '1' && github.sha == vars.NOVAOS107_SHARD8_RECOVERY_SOURCE }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25

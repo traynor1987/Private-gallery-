@@ -69,3 +69,20 @@ class Shard8RecoveryTests(unittest.TestCase):
             self.assertIn("github.sha == vars.NOVAOS107_SHARD8_RECOVERY_SOURCE",job["if"])
             self.assertIn("github.actor_id == '16270479'",job["if"])
         self.assertEqual(recovery["jobs"]["aggregate"]["needs"], "shard")
+
+
+    def test_recovery_isolates_guardian_without_removing_or_duplicating_cases(self):
+        from novaos_security_shard_runtime import broad_selections, GUARDIAN_LOCAL_FOCUS
+        klass = GUARDIAN_LOCAL_FOCUS.split("#")[0]
+        other = klass + "#another"
+        work = {"fixture": "", "cases": [GUARDIAN_LOCAL_FOCUS, other, "C#x", "D#y"],
+                "selections": ["C," + klass, "D#y"]}
+        plan = {"shards": [{"work": [work]} for _ in range(8)]}
+        self.assertEqual(broad_selections(plan,8), work["selections"])
+        self.assertEqual(broad_selections(plan,8,isolated_recovery=True),
+                         [GUARDIAN_LOCAL_FOCUS, "C," + other, "D#y"])
+        with self.assertRaises(ValueError):
+            broad_selections(plan,7,isolated_recovery=True)
+        work["cases"].remove(GUARDIAN_LOCAL_FOCUS)
+        with self.assertRaises(ValueError):
+            broad_selections(plan,8,isolated_recovery=True)

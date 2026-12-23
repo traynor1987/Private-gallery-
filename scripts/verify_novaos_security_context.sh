@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unsigned exact-source security lane. The approved source pin is set after the focused preview.
 set -euo pipefail
-if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-shard8-recovery-v1 ]]; then
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-shard8-recovery-v2 ]]; then
     [[ "$#" == 1 && "$1" == shard ]]
     exec python3 -B scripts/novaos107_shard8_recovery.py guard
 fi

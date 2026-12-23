@@ -34,7 +34,7 @@ MODEL = BUILD / "generated/evidence179Assets/tessdata/eng.traineddata"
 APK_INPUTS = (APP, TEST, APP.with_name("output-metadata.json"), TEST.with_name("output-metadata.json"))
 # The Build 107 clean-source gate rejects all untracked checkout files.
 # Keep transient authenticated evidence under the already ignored build root.
-RECOVERY_REF = "refs/heads/diagnostic/novaos107-shard8-recovery-v1"
+RECOVERY_REF = "refs/heads/diagnostic/novaos107-shard8-recovery-v2"
 def is_recovery():
     return os.environ.get("GITHUB_REF") == RECOVERY_REF
 
@@ -335,12 +335,53 @@ def shard_work(plan, shard):
     return plan["shards"][shard - 1]["work"]
 
 
+GUARDIAN_LOCAL_FOCUS = (
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest"
+    "#guardianLocalInsightsReviewASelectedExcerptAndItsFollowUp"
+)
+
+
+def broad_selections(plan, shard, *, isolated_recovery=False):
+    work = shard_work(plan, shard)
+    selections = [selection for task in work for selection in task["selections"]]
+    if not isolated_recovery:
+        return selections
+    require(shard == 8 and all(not task["fixture"] for task in work),
+            "Only the admitted broad-only eighth shard can isolate Guardian")
+    classes = {}
+    for task in work:
+        for case in task["cases"]:
+            classes.setdefault(case.split("#", 1)[0], set()).add(case)
+    target_class = GUARDIAN_LOCAL_FOCUS.split("#", 1)[0]
+    require(GUARDIAN_LOCAL_FOCUS in classes.get(target_class, set()),
+            "Missing the original Guardian case")
+    original_cases = [case for selection in selections for case in expand(selection, classes)]
+    require(len(original_cases) == len(set(original_cases)), "Original batch overlap")
+    matches = [i for i, selection in enumerate(selections)
+               if target_class in selection.split(",")]
+    require(len(matches) == 1, "Expected one Guardian class selection")
+    index = matches[0]
+    # Run the timed-out method once in its own freshly cleared installation.
+    # Preserve every other case and every original fixture/origin selection.
+    names = selections[index].split(",")
+    require(selections[index] not in TOR_ORIGINS, "Cannot split a Tor origin batch")
+    names[names.index(target_class):names.index(target_class)+1] = sorted(
+        classes[target_class] - {GUARDIAN_LOCAL_FOCUS})
+    require(bool(names), "Empty remainder")
+    selections[index:index+1] = [GUARDIAN_LOCAL_FOCUS, ",".join(names)]
+    observed = [case for selection in selections for case in expand(selection, classes)]
+    require(len(observed) == len(set(observed)) and set(observed) == set(original_cases)
+            and set(observed) == {case for task in work for case in task["cases"]},
+            "Isolation must preserve every planned case exactly once")
+    return selections
+
+
 def select(plan, shard):
     work = shard_work(plan, shard)
     fixtures = [task["fixture"] for task in work if task["fixture"]]
     require(len(fixtures) <= 1, "One dedicated fixture per disposable runner")
     (OUT / "broad-batches.txt").write_text("".join(
-        f"{selection}\n" for task in work for selection in task["selections"]))
+        f"{selection}\n" for selection in broad_selections(plan, shard, isolated_recovery=is_recovery())))
     print(fixtures[0] if fixtures else "")
 
 
@@ -376,7 +417,7 @@ def verify_shard_reports(root, shared, plan, shard, *, execution_source=None):
     for task in work:
         for case in task["cases"]:
             classes.setdefault(case.split("#", 1)[0], set()).add(case)
-    selections = [selection for task in work for selection in task["selections"]]
+    selections = broad_selections(plan, shard, isolated_recovery=execution_source is not None)
     require((out / "broad-batches.txt").read_text().splitlines() == selections,
             "Executed broad selections differ from the plan")
     results = out / "broad-results"

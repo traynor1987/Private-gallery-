@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ $# == 1 ]]
 surface=$1
-if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-shard8-recovery-v1 ||
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos107-shard8-recovery-v2 ||
       "${GITHUB_WORKFLOW_REF:-}" == traynor1987/Private-gallery-/.github/workflows/novaos107-shard8-recovery.yml@* ]]; then
     case "$surface" in
         vpn|onion) exec bash scripts/verify_novaos_security_context.sh shard ;;
