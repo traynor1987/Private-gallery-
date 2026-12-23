@@ -1,13 +1,13 @@
 # Exact one-shot owner-authorized qualification; not production certification.
-name: NovaOS Build 107 corrective Android focused diagnostic V2
+name: NovaOS Build 107 corrective Android focused diagnostic V3
 on:
   push:
-    branches: [diagnostic/novaos107-post-v14-corrective-focus-v2]
+    branches: [diagnostic/novaos107-post-v14-corrective-focus-v3]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: diagnostic/novaos107-post-v14-corrective-focus-v2
+  group: diagnostic/novaos107-post-v14-corrective-focus-v3
   cancel-in-progress: false
 env:
   PYTHONDONTWRITEBYTECODE: '1'
@@ -17,7 +17,7 @@ jobs:
     if: >-
       ${{ github.repository == 'traynor1987/Private-gallery-' &&
           github.repository_id == '1374324372' && github.actor_id == '16270479' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v2' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-post-v14-corrective-focus-v3' &&
           github.run_attempt == '1' &&
           !github.event.deleted && !github.event.forced }}
     runs-on: ubuntu-24.04
@@ -44,7 +44,7 @@ jobs:
         run: bash .github/scripts/novaos107_corrective_focus.sh inputs
       - name: Build exact model-equipped debug pair and verify approved bytes
         run: bash .github/scripts/novaos107_corrective_focus.sh build
-      - name: Run three corrected journeys and real isolated VPN fixture
+      - name: Run only two remaining corrected Android journeys
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: '37.0'
@@ -73,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() && steps.guard.outcome == 'success' }}
         with:
-          name: novaos107-corrective-focus-v2-metadata-attempt-1
+          name: novaos107-corrective-focus-v3-metadata-attempt-1
           path: |
             ${{ runner.temp }}/nova107-focused-preview-evidence/provenance.txt
             ${{ runner.temp }}/nova107-focused-preview-evidence/producer-reuse.json
@@ -84,8 +84,6 @@ jobs:
             ${{ runner.temp }}/nova107-focused-preview-evidence/debug-test-signer.txt
             ${{ runner.temp }}/nova107-focused-preview-evidence/batch-*.json
             ${{ runner.temp }}/nova107-focused-preview-evidence/home-health.txt
-            ${{ runner.temp }}/nova107-focused-preview-evidence/vpn-reopen-diagnostic.json
-            ${{ runner.temp }}/nova107-focused-preview-evidence/vpn-cleanup-status.txt
             ${{ runner.temp }}/nova107-focused-preview-evidence/cleanup.txt
           if-no-files-found: error
           retention-days: 7
