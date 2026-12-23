@@ -305,10 +305,33 @@ class NovaLauncherPlatform70Test {
                     await("Provider received detail viewport and returned its own title and artist") {
                         val options = manager.getAppWidgetOptions(id)
                         wideWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                        wideWidth >= 300 && instrumentation.uiAutomation.rootInActiveWindow?.let { root ->
-                            root.findAccessibilityNodeInfosByText("Fixture track title").any { it.isVisibleToUser } &&
-                                root.findAccessibilityNodeInfosByText("Fixture artist").any { it.isVisibleToUser }
-                        } == true
+                        // API 37's accessibility tree may omit embedded RemoteViews even when
+                        // their actual native TextViews are laid out and visible. Verify the
+                        // exact bound host, provider-owned text, and on-screen geometry instead.
+                        var rendered = false
+                        instrumentation.runOnMainSync {
+                            fun descendants(view: android.view.View): Sequence<android.view.View> = sequence {
+                                yield(view)
+                                if (view is android.view.ViewGroup) {
+                                    for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+                                }
+                            }
+                            val actualHost = descendants(activity.window.decorView)
+                                .filterIsInstance<android.appwidget.AppWidgetHostView>()
+                                .singleOrNull { it.appWidgetId == id }
+                            if (actualHost != null && activity.hasWindowFocus() && actualHost.isShown &&
+                                actualHost.isAttachedToWindow && actualHost.width > 0 && actualHost.height > 0) {
+                                val labels = descendants(actualHost).filterIsInstance<android.widget.TextView>().toList()
+                                fun visibleLabel(text: String): Boolean {
+                                    val label = labels.singleOrNull { it.text.toString() == text } ?: return false
+                                    val visible = android.graphics.Rect()
+                                    return label.isShown && label.alpha > 0f && label.width > 0 && label.height > 0 &&
+                                        label.getGlobalVisibleRect(visible) && visible.width() > 0 && visible.height() > 0
+                                }
+                                rendered = visibleLabel("Fixture track title") && visibleLabel("Fixture artist")
+                            }
+                        }
+                        wideWidth >= 300 && manager.getAppWidgetInfo(id)?.provider == provider.provider && rendered
                     }
                 } catch (failure: AssertionError) {
                     val options = manager.getAppWidgetOptions(id)

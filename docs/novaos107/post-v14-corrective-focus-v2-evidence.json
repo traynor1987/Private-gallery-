@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "status": "FAILED_NOT_CERTIFIED",
+  "source": "c637519c14772efade75bb01b218ef8f88bab148",
+  "wrapper": "8739c025fddd9150707bff31f4be5700ec55a068",
+  "run_id": 51303055660,
+  "job_id": 158482717728,
+  "artifact": {
+    "id": 17652301700,
+    "digest": "sha256:6025d1506fe1910c7ad3d4ab6dfdaf3be201844c92961da152adc781237fb69a"
+  },
+  "observed_passed": [
+    "uk.co.traynor.privategallery.core.backup.BackupUi62Test#authenticatedPreviewDoesNotSurviveActualActivityRecreation",
+    "uk.co.traynor.privategallery.core.backup.BackupUi62Test#pendingPickerDoesNotSurviveActualActivityRecreation",
+    "uk.co.traynor.privategallery.core.backup.BackupUi62Test#recoveryInputDoesNotSurviveActualActivityRecreation",
+    "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#vpnCatalogueCrudLaunchAndRevocationUseAuthenticatedSeparateProcess"
+  ],
+  "observed_failed": [
+    "uk.co.traynor.privategallery.launcher.NovaLauncherPlatform70Test#realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize",
+    "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock"
+  ],
+  "observation": "Job logs show all six tests executed; 4 passed, 2 failed. Widget native host 704x96, title shown and visible 680x22, artist shown and visible 680x17, AX false. What's Up exact invalid scroll action line 1033. VPN real isolated run BUILD SUCCESSFUL.",
+  "reuse_policy": "Historical observed diagnostic receipts only. Preserve prior exact source/APK evidence; all release coverage remains required."
+}

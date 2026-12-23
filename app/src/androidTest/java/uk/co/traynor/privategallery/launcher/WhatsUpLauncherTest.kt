@@ -1030,7 +1030,7 @@ class WhatsUpLauncherTest {
                 }
                 compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
                     .performScrollTo().assertIsDisplayed().performClick()
-                compose.onNodeWithTag("whats-up-nova-review").performScrollTo().performClick()
+                compose.onNodeWithTag("whats-up-nova-review").assertIsDisplayed().performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                 compose.onNodeWithTag("whats-up-nova-source-dates").assertTextEquals("[E1] $date")
                 compose.onNodeWithTag("whats-up-nova-approve").performClick()
