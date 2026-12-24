@@ -1866,7 +1866,7 @@ class GuardianInboxActivity : ComponentActivity() {
         stillRunning: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
-        if (!authorized() || ids.isEmpty() || ids.size > 4096) return@withContext false
+        if (!authorized() || ids.isEmpty()) return@withContext false
         runCatching {
             val ctx = applicationContext
             val connection = remoteMessageConnection()?.takeIf { it.second == expected } ?: return@runCatching false
@@ -1878,10 +1878,8 @@ class GuardianInboxActivity : ComponentActivity() {
                 .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any { pause?.blocks(it) == true } }
                 .mapTo(hashSetOf()) { it.stableId }
             if (!current.containsAll(ids)) return@runCatching false
-            val granted = AutomaticMessageAnalysisScope(UUID.randomUUID().toString(), expected.provider,
-                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision),
-                now.wall + MESSAGE_ANALYSIS_SCOPE_HOURS * 3_600_000L, ids.toSet(), MESSAGE_ANALYSIS_SCOPE_REQUESTS,
-                MESSAGE_ANALYSIS_SCOPE_MICRO_USD)
+            val granted = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), expected.provider,
+                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision), ids)
             store.grantMessageAnalysisScope(granted, now.wall) {
                 authorized() && remoteMessageConnection() == connection &&
                     GuardianWhatsUpPause.current(ctx) == pause && store.whatsUpConcealedConversations() == concealed
