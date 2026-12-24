@@ -5511,6 +5511,7 @@ internal fun GalleryHome(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .testTag("device-gallery")
             .padding(horizontal = GalleryTokens.MediaGap, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
