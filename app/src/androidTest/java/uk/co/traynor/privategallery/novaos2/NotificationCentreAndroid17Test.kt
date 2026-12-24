@@ -121,6 +121,8 @@ class NotificationCentreAndroid17Test {
         val protectedActions = compose.onNodeWithTag("launcher-open-drawer").fetchSemanticsNode()
             .config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertFalse(protectedActions.any { it.label == "Open Nova notifications" })
+        compose.runOnIdle { assertFalse(action.action()) }
+        compose.onNodeWithTag("notification-centre-cover").assertDoesNotExist()
         compose.runOnIdle { protected.value = false }
         compose.onNodeWithContentDescription("Open Control Centre").performClick()
         awaitControls("cover")
