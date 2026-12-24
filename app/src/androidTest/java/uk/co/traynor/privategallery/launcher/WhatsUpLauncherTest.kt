@@ -936,6 +936,19 @@ class WhatsUpLauncherTest {
             providers.forEach { account ->
                 compose.onNodeWithTag("whats-up-provider-$account").assertIsDisplayed()
             }
+            fun assertProviderUnreadTotals() {
+                compose.onNodeWithTag("whats-up-provider-unread-all_messages", useUnmergedTree = true)
+                    .assertTextEquals("3")
+                compose.onNodeWithTag("whats-up-provider-unread-MAIN_WHATSAPP", useUnmergedTree = true)
+                    .assertTextEquals("2")
+                compose.onNodeWithTag("whats-up-provider-unread-DUAL_MESSENGER", useUnmergedTree = true)
+                    .assertTextEquals("1")
+                compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_MESSENGER_ACCOUNT", useUnmergedTree = true)
+                    .assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_PHONE_MESSAGES_ACCOUNT", useUnmergedTree = true)
+                    .assertDoesNotExist()
+            }
+            assertProviderUnreadTotals()
             val conversations = compose.onNodeWithTag("whats-up-conversations").fetchSemanticsNode().boundsInRoot
             val bottomProviders = compose.onNodeWithTag("whats-up-provider-bar").fetchSemanticsNode().boundsInRoot
             assertTrue(bottomProviders.top >= conversations.bottom - 1)
@@ -944,6 +957,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Avery West").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
             compose.onNodeWithText("Other identity").assertDoesNotExist()
+            assertProviderUnreadTotals()
             compose.onNodeWithContentDescription("Search conversations").performClick()
             compose.onNodeWithTag("whats-up-search").performTextInput("aVeRy")
             compose.onNodeWithText("Running club").assertDoesNotExist()
