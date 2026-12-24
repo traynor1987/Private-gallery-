@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 
 /** Display-only classification. It cannot make a previously protected capture readable,
  * and no model prediction is treated as a verified safety label or owner decision. */
@@ -63,8 +64,9 @@ internal fun rememberScopedMessageAdvisories(
 ): Map<String, ScopedMessageAdvisory> {
     val liveAllowed by rememberUpdatedState(allowed)
     val liveLoad by rememberUpdatedState(load)
-    var results by remember(ids, sourceKey, enabled) { mutableStateOf(emptyMap<String, ScopedMessageAdvisory>()) }
-    LaunchedEffect(ids, sourceKey, enabled, load != null) {
+    val archiveRevision by GuardianCaptureStore.archiveChanges.collectAsState()
+    var results by remember(ids, sourceKey, enabled, archiveRevision) { mutableStateOf(emptyMap<String, ScopedMessageAdvisory>()) }
+    LaunchedEffect(ids, sourceKey, enabled, archiveRevision, load != null) {
         if (!enabled || ids.isEmpty() || liveLoad == null) {
             results = emptyMap()
             return@LaunchedEffect
@@ -80,7 +82,7 @@ internal fun rememberScopedMessageAdvisories(
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { emptyMap() }
             results = fresh.takeIf { liveAllowed() }.orEmpty()
-            delay(500)
+            delay(2_500)
         }
     }
     return if (enabled && liveAllowed()) results else emptyMap()
