@@ -1156,8 +1156,10 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     /** Bulk local-only source intersection for authenticated Primary backup. Mirrors existing
      * source protection checks without requiring a configured cloud connection or submitting text.
      * No raw capture is ever exported or created from the portable section. */
+    private data class PortableMemorySource(val keys: Set<String>, val row: GuardianInboxRow)
+
     private fun portableMemorySources(rows: List<JSONObject>, days: Int, now: GuardianInboxClock):
-        Map<String, Set<String>> {
+        Map<String, PortableMemorySource> {
         val stored = rows.filter { !it.optBoolean("deleted") && !it.has("hold") }
             .associateBy { it.getString("id") }
         val concealed = whatsUpConcealedConversations()
@@ -1175,7 +1177,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                         !AutomaticMessageAnalysisPolicy.eligible(row.getString("text")) ||
                         row.optJSONObject("cloud")?.optString("state") in setOf(GuardianCloudState.QUEUED.name,
                             GuardianCloudState.SENDING.name, GuardianCloudState.COMPLETE.name, GuardianCloudState.UNKNOWN.name)) continue
-                    put(candidate.id, setOf(candidate.id) + listOfNotNull(candidate.whatsUpRepost))
+                    put(candidate.id, PortableMemorySource(setOf(candidate.id) + listOfNotNull(candidate.whatsUpRepost), candidate))
                 }
             }
         }
@@ -1188,12 +1190,14 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         check(stillAuthorized())
         val ledger = messageAnalysisArchive().decodeAnalysisLedger()
         val receipts = ledger.receipts.associateBy { it.requestId }
+        val pause = GuardianWhatsUpPause.current(context)
+        val concealed = whatsUpConcealedConversations()
         val rows = retainedRows(days, now.wall)
         val sources = portableMemorySources(rows, days, now)
         val advisories = rows.mapNotNull { row ->
             check(stillAuthorized())
             val id = row.getString("id")
-            val keys = sources[id] ?: return@mapNotNull null
+            val keys = sources[id]?.keys ?: return@mapNotNull null
             val live = row.optJSONObject("messageAnalysisV1")
             val restored = row.optJSONObject("portableMessageAnalysisV1")
             fun extract(saved: JSONObject?, portable: Boolean): PortableNovaAdvisory? = runCatching {
@@ -1213,9 +1217,19 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }.getOrNull()?.takeIf { it.captureId == id }
             extract(live, false) ?: extract(restored, true)
         }
-        check(stillAuthorized())
+        fun mayExport(): Boolean {
+            if (!stillAuthorized() || GuardianCapture.retention(context) != days ||
+                GuardianWhatsUpPause.current(context) != pause || whatsUpConcealedConversations() != concealed) return false
+            val currentContacts = monitoredContacts()
+            return advisories.all {
+                sources[it.captureId]?.let { source ->
+                    GuardianCapture.automaticReminderSourceAllowed(context, source.row, currentContacts)
+                } == true
+            }
+        }
+        check(mayExport())
         PortableNovaMessageMemory(ledger.receipts, advisories).encode().also {
-            if (!stillAuthorized()) { it.fill(0); error("Nova memory backup interrupted") }
+            if (!mayExport()) { it.fill(0); error("Nova memory backup interrupted") }
         }
     }
 
@@ -1238,19 +1252,25 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val receipts = merged.associateBy { it.requestId }
         var attached = 0
         var changed = false
+        val attachedSources = mutableListOf<GuardianInboxRow>()
         for (advisory in memory.advisories) {
             check(stillAuthorized())
-            val keys = sources[advisory.captureId] ?: continue
-            if (keys != advisory.receipt.sourceKeys || receipts[advisory.receipt.requestId] != advisory.receipt) continue
+            val source = sources[advisory.captureId] ?: continue
+            if (source.keys != advisory.receipt.sourceKeys || receipts[advisory.receipt.requestId] != advisory.receipt) continue
             val row = byId[advisory.captureId] ?: continue
             // Existing local or previously restored analyses are not replaced.
             if (row.has("messageAnalysisV1") || row.has("portableMessageAnalysisV1")) continue
             row.put("portableMessageAnalysisV1", PortableNovaMessageMemory.advisoryJson(advisory))
             attached++
+            attachedSources += source.row
             changed = true
         }
-        fun mayCommit() = stillAuthorized() && GuardianWhatsUpPause.current(context) == pause &&
-            whatsUpConcealedConversations() == concealed
+        fun mayCommit(): Boolean {
+            if (!stillAuthorized() || GuardianCapture.retention(context) != days ||
+                GuardianWhatsUpPause.current(context) != pause || whatsUpConcealedConversations() != concealed) return false
+            val currentContacts = monitoredContacts()
+            return attachedSources.all { GuardianCapture.automaticReminderSourceAllowed(context, it, currentContacts) }
+        }
         require(archive.fits(ledgerRows) && (!changed || fits(rows))) { "Nova memory archive exceeds local capacity" }
         check(archive.writeAdaptiveGuarded(ledgerRows, ::mayCommit))
         if (changed) check(writeAdaptiveGuarded(rows, ::mayCommit))
