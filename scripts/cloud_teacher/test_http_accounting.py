@@ -75,6 +75,45 @@ class HttpAccountingTest(unittest.TestCase):
             upstream.assert_called_once()
         self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 338)
 
+    def test_message_analysis_is_scoped_opt_in_and_at_most_once(self):
+        identity = str(uuid4())
+        scope = str(uuid4())
+        request = {'route': '/messages/analyze', 'scope_id': scope, 'protocol_version': 1}
+        result = AnalysisResult({**LESSON, 'intents': ['SHOPPING']}, 338)
+        with patch('server.analyze_message', return_value=result) as upstream:
+            self.assertEqual(self.send(identity, authorized=False, **request)[0], 401)
+            self.assertEqual(self.send(identity, consent=False, **request)[0], 400)
+            self.assertEqual(self.send(identity, **request)[0], 503)
+            self.server.automatic_analysis_enabled = True
+            self.assertEqual(self.send(identity, **request)[0], 503)
+            upstream.assert_not_called()
+            self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 0)
+            self.server.message_analysis_enabled = True
+            for secret in ('OTP 1234', 'My password is hidden', 'Visit https://example.test', 'Call 07123456789'):
+                self.assertEqual(self.send(identity, message=secret, **request)[0], 400)
+            self.assertEqual(self.send(identity, **{**request, 'scope_id': 'invalid'})[0], 400)
+            code, body = self.send(identity, **request)
+            self.assertEqual(code, 200)
+            self.assertEqual(body['analysis'], result.lesson)
+            self.assertEqual(body['scope_id'], scope)
+            self.assertEqual(body['request_id'], identity)
+            self.assertEqual(body['source'], 'message_prediction')
+            self.assertEqual(self.send(identity, **request)[0], 409)
+            self.assertEqual(self.send(identity, **{**request, 'scope_id': str(uuid4())})[0], 409)
+            self.assertEqual(self.send(identity, route='/assistant/ask')[0], 409)
+            upstream.assert_called_once()
+        self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 338)
+
+    def test_message_analysis_timeout_retains_reservation_and_never_retries(self):
+        identity = str(uuid4())
+        request = {'route': '/messages/analyze', 'scope_id': str(uuid4()), 'protocol_version': 1}
+        self.server.message_analysis_enabled = True
+        with patch('server.analyze_message', side_effect=TimeoutError) as upstream:
+            self.assertEqual(self.send(identity, **request)[0], 504)
+            self.assertEqual(self.send(identity, **request)[0], 409)
+            upstream.assert_called_once()
+        self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 102000)
+
     def test_assistant_shares_auth_consent_and_paid_request_ledger(self):
         identity = str(uuid4())
         request = {'route': '/assistant/ask', 'message': 'What is a haiku?'}
