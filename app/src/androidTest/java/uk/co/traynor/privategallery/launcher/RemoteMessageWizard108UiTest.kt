@@ -40,9 +40,8 @@ class RemoteMessageWizard108UiTest {
                             assertEquals(setOf(id), targets)
                             assertTrue(allowed())
                             grantCount++
-                            grant = AutomaticMessageAnalysisScope(UUID.randomUUID().toString(), choice.provider,
-                                "synthetic-selection", "synthetic-connection", System.currentTimeMillis() + 60_000,
-                                targets, 50, 100_000L)
+                            grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+                                "synthetic-selection", "synthetic-connection", targets)
                             true
                         },
                         revoke = { revokeCount++; grant = null; true },
