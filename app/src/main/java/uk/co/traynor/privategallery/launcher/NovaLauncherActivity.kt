@@ -356,6 +356,10 @@ class NovaLauncherActivity : ComponentActivity() {
                 novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(packageName).component,
                     notificationReminderReview = true, companionReviewToken = token)
             },
+            openMessageAssistant = {
+                novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(packageName).component,
+                    notificationReminderReview = true)
+            },
         )
         val systems = LauncherNovaSystemsActions(
             foregroundAllowed = ::novaSystemForegroundAllowed,
@@ -748,7 +752,8 @@ class NovaLauncherActivity : ComponentActivity() {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
         if (notificationReminderReview && (builtIn != LauncherBuiltIn.SAFE_NOTIFICATIONS || placement != null ||
-                !novaSystemForegroundAllowed() || !uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.allowed(this))) return false
+                !novaSystemForegroundAllowed() || (companionReviewToken != null &&
+                    !uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.allowed(this)))) return false
         if (reminderDraft && (builtIn != LauncherBuiltIn.TASKS || placement != null || !novaSystemForegroundAllowed())) return false
         if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
             message("Device-wide controls are disabled in Test Edition.")
