@@ -241,8 +241,8 @@ private fun WhatsUpCloudReviewWizard(
     var updating by remember { mutableStateOf(false) }
     var targeted by remember { mutableStateOf(LocalHistoryScope.ALL) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    var grantConsent by remember { mutableStateOf(false) }
-    var historyConsent by remember { mutableStateOf(false) }
+    var grantConsent by remember { mutableStateOf<Pair<AssistantProviderChoice, Set<String>>?>(null) }
+    var historyConsent by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var run by remember { mutableStateOf<AtomicBoolean?>(null) }
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var total by remember { mutableIntStateOf(0) }
@@ -263,18 +263,26 @@ private fun WhatsUpCloudReviewWizard(
     val grantTargets = selectedEntries.mapTo(linkedSetOf()) { it.stableId }
     val historyTargets = selectedEntries.filter { it.stableId in activeScope?.conversationIds.orEmpty() }
         .flatMap { it.messages }.filter(::eligibleLocalHistoryReview).distinctBy { it.id }.map { it.id }
+    val grantConfirmed = choice != null && grantConsent == (choice to grantTargets)
+    val historyConfirmed = activeScope != null && historyConsent?.first == activeScope.id &&
+        (queue.isNotEmpty() || historyConsent?.second == historyTargets)
 
     suspend fun refresh() {
         current = latestRemote.status()
         loaded = true
     }
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(activeScope?.id) {
+        val expires = activeScope?.expiresAtMillis ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((expires - System.currentTimeMillis()).coerceAtLeast(0L))
+        refresh()
+    }
     DisposableEffect(Unit) { onDispose { run?.set(false) } }
     BackHandler { run?.set(false); onBack() }
 
     fun resetSelection() {
-        grantConsent = false
-        historyConsent = false
+        grantConsent = null
+        historyConsent = null
         queue = emptyList()
         total = 0
         notice = null
@@ -282,9 +290,9 @@ private fun WhatsUpCloudReviewWizard(
 
     fun startHistory() {
         val scope = activeScope ?: return
-        if (!latestCanReview() || busy || !historyConsent) return
+        if (!latestCanReview() || busy || !historyConfirmed) return
         if (queue.isEmpty()) {
-            queue = historyTargets
+            queue = historyConsent?.second.orEmpty()
             total = queue.size
             saved = 0
             skipped = 0
@@ -346,8 +354,8 @@ private fun WhatsUpCloudReviewWizard(
                                 else "Could not revoke. Reopen settings and try again."
                             queue = emptyList()
                             total = 0
-                            historyConsent = false
-                            grantConsent = false
+                            historyConsent = null
+                            grantConsent = null
                             refresh()
                         } finally { updating = false }
                     }
@@ -399,11 +407,13 @@ private fun WhatsUpCloudReviewWizard(
             item {
                 Text("${grantTargets.size} selected conversations", Modifier.testTag("whats-up-cloud-target-count"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(grantConsent, enabled = !busy, onCheckedChange = { grantConsent = it },
+                    Checkbox(grantConfirmed, enabled = !busy, onCheckedChange = { checked ->
+                        grantConsent = choice?.takeIf { checked }?.let { it to grantTargets.toSet() }
+                    },
                         modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
                     Text("I allow the selected provider to receive eligible future captures in this scope under the limits above.")
                 }
-                Button(enabled = !busy && canReview() && grantConsent && current?.configured == true && grantTargets.isNotEmpty(),
+                Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && grantTargets.isNotEmpty(),
                     onClick = {
                         val expected = choice ?: return@Button
                         val ids = grantTargets.toSet()
@@ -414,8 +424,8 @@ private fun WhatsUpCloudReviewWizard(
                                 notice = if (latestRemote.grant(expected, ids) { lease.get() && latestCanReview() })
                                     "Cloud scope saved. Eligible new captures may now be submitted."
                                 else "Consent could not be saved; provider or access may have changed."
-                                grantConsent = false
-                                historyConsent = false
+                                grantConsent = null
+                                historyConsent = null
                                 queue = emptyList()
                                 total = 0
                                 refresh()
@@ -429,12 +439,14 @@ private fun WhatsUpCloudReviewWizard(
                 Text("Review previous captured messages only on request and within the same saved conversation scope and limits. Granting automatic consent does not send history.")
                 Text("${historyTargets.size} potentially eligible retained captures (already claimed or excluded captures will be skipped).")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(historyConsent, enabled = !busy && activeScope != null, onCheckedChange = { historyConsent = it },
+                    Checkbox(historyConfirmed, enabled = !busy && activeScope != null, onCheckedChange = { checked ->
+                        historyConsent = activeScope?.takeIf { checked }?.let { it.id to historyTargets.toList() }
+                    },
                         modifier = Modifier.testTag("whats-up-cloud-history-consent"))
                     Text("I also allow eligible previous captures in the selected, authorised conversations to be submitted.")
                 }
                 if (running) OutlinedButton(onClick = { run?.set(false) }, modifier = Modifier.fillMaxWidth()) { Text("Pause") }
-                else Button(enabled = !busy && canReview() && activeScope != null && historyConsent &&
+                else Button(enabled = !busy && canReview() && activeScope != null && historyConfirmed &&
                     (queue.isNotEmpty() || historyTargets.isNotEmpty()), onClick = ::startHistory,
                     modifier = Modifier.fillMaxWidth().testTag("whats-up-cloud-history-start")) {
                     Text(if (queue.isNotEmpty()) "Resume historical cloud review" else "Start historical cloud review")
