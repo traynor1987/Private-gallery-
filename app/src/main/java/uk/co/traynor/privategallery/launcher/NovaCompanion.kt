@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,14 +64,15 @@ import uk.co.traynor.privategallery.core.companion.CompanionPolicy
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
-private fun NovaCompanionCharacter(modifier: Modifier = Modifier) {
+private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Boolean = false) {
     Canvas(modifier.testTag("nova-companion-character")) {
         val r = size.minDimension / 2f
         val dark = Color(0xFF102642)
         val light = Color(0xFFD4F7FF)
         drawCircle(Brush.radialGradient(listOf(Color(0xFF4BAAD5), dark), center = center, radius = r),
             radius = r * .91f)
-        drawCircle(Color(0xFF90D9EE), radius = r * .84f, style = Stroke(r * .045f))
+        val rim = if (attention) Color(0xFFFFC85C) else Color(0xFF90D9EE)
+        drawCircle(rim, radius = r * .84f, style = Stroke(r * if (attention) .085f else .045f))
         drawRoundRect(dark, topLeft = Offset(center.x - r * .61f, center.y - r * .36f),
             size = Size(r * 1.22f, r * .77f), cornerRadius = CornerRadius(r * .30f))
         drawCircle(light, r * .13f, Offset(center.x - r * .25f, center.y - r * .06f))
@@ -99,7 +102,8 @@ internal fun NovaCompanion(
     if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     var expanded by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
-    fun collapse() { expanded = false; unavailable = false }
+    var moreTools by remember { mutableStateOf(false) }
+    fun collapse() { expanded = false; unavailable = false; moreTools = false }
     BackHandler(expanded) { collapse() }
     val latestMoveSide by rememberUpdatedState(onMoveSide)
     val latestStartSide by rememberUpdatedState(onStartSide)
@@ -182,39 +186,69 @@ internal fun NovaCompanion(
                 .onGloballyPositioned { onPanelPositioned(it) }) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NovaCompanionCharacter(Modifier.size(44.dp))
+                        NovaCompanionCharacter(Modifier.size(44.dp), attention = signalShown)
                         Spacer(Modifier.size(8.dp))
                         Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = ::collapse) { Text("Close") }
                     }
+                    // A live permitted marker is the first thing to review, not another entry in a shortcut grid.
+                    // Until the authenticated review opens, never expose source identity, content or counts.
+                    if (signalShown) {
+                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth().testTag("nova-companion-attention")) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Something to review", style = MaterialTheme.typography.titleMedium)
+                                Text("A new eligible captured notification arrived. Review it privately when you’re ready.",
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Button(onClick = ::reviewSignal, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Review captured notification")
+                                }
+                            }
+                        }
+                    } else {
+                        Text("How can I help?", style = MaterialTheme.typography.titleMedium)
+                        // A clear status here refers only to the ephemeral marker, not the entire archive.
+                        if (optedIn && liveSignalReview != null && visibleSignalSurface() && CompanionIncomingSignal.allowed(context))
+                            Text("No incoming attention marker right now.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    fun navigate(destination: CompanionPolicy.Destination) {
+                        if (attached && canNavigate(destination) && onDestination(destination)) collapse()
+                        else unavailable = true
+                    }
+                    Button(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
+                        onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
+                        modifier = Modifier.fillMaxWidth()) { Text("Ask Nova") }
                     val destinations = listOf(
-                        "Ask Nova" to CompanionPolicy.Destination.ASK_NOVA,
                         "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
-                        "Guardian" to CompanionPolicy.Destination.GUARDIAN,
                         "Held messages" to CompanionPolicy.Destination.HELD,
                         "Review messages" to CompanionPolicy.Destination.MESSAGES,
+                    ) + if (moreTools) listOf(
+                        "Guardian" to CompanionPolicy.Destination.GUARDIAN,
                         "Notes" to CompanionPolicy.Destination.NOTES,
                         "Tasks" to CompanionPolicy.Destination.TASKS,
                         "Calendar" to CompanionPolicy.Destination.CALENDAR,
                         "Notifications" to CompanionPolicy.Destination.NOTIFICATIONS,
-                    )
+                    ) else emptyList()
                     destinations.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             pair.forEach { (label, destination) ->
                                 OutlinedButton(modifier = Modifier.weight(1f),
                                     enabled = canNavigate(destination),
-                                    onClick = {
-                                        if (canNavigate(destination) && onDestination(destination)) collapse()
-                                        else unavailable = true
-                                    }) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                                    onClick = { navigate(destination) }) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
+                    }
+                    TextButton(onClick = { moreTools = !moreTools }) {
+                        Text(if (moreTools) "Fewer tools" else "More tools")
                     }
                     if (liveSignalReview != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Incoming notification marker", style = MaterialTheme.typography.labelMedium)
+                                Text("Incoming attention", style = MaterialTheme.typography.labelMedium)
                                 Text("Off by default. Reveals only that a new eligible captured notification arrived while Nova is visible; never its content, source or count.",
                                     style = MaterialTheme.typography.bodySmall)
                             }
@@ -227,21 +261,18 @@ internal fun NovaCompanion(
                                     }
                                 }, modifier = Modifier.testTag("companion-incoming-signal-opt-in"))
                         }
-                        if (signalShown) OutlinedButton(onClick = ::reviewSignal) { Text("Review captured notification") }
                     }
                     if (unavailable) Text("Unavailable under the current settings.", style = MaterialTheme.typography.bodySmall)
-                    Text("Open the existing Nova tool to review, create or approve actions.",
-                        style = MaterialTheme.typography.bodySmall)
                     if (onMoveSide != null) TextButton(onClick = onMoveSide) { Text("Move to other side") }
                 }
             }
         }
-        FloatingActionButton(onClick = { if (expanded) collapse() else if (signalShown) reviewSignal() else expanded = true },
+        FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
                 .semantics {
-                    contentDescription = if (expanded) "Close Nova Companion" else if (signalShown) "Review captured notification" else "Open Nova Companion"
+                    contentDescription = if (expanded) "Close Nova Companion" else if (signalShown) "Open Nova Companion, attention needed" else "Open Nova Companion"
                     if (onMoveSide != null) customActions = listOf(
                         CustomAccessibilityAction("Move Companion to other side") {
                             val move = latestMoveSide
@@ -254,8 +285,7 @@ internal fun NovaCompanion(
                         }
                     )
                 }) {
-            if (signalShown && !expanded) Text("Review", style = MaterialTheme.typography.labelSmall)
-            else NovaCompanionCharacter(Modifier.size(48.dp))
+            NovaCompanionCharacter(Modifier.size(48.dp), attention = signalShown)
         }
     }
 }
@@ -266,7 +296,7 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
-            Text("Floating shortcut on Nova Home. Tap to open or swipe inward to move sides. Outside-app sessions are separately enabled.",
+            Text("Floating assistant on Nova Home. Tap to review or swipe inward to move sides. Outside-app sessions are separately enabled.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
