@@ -1,0 +1,162 @@
+name: NovaOS 108 focused Android source diagnostic v4
+on:
+  push:
+    branches: ['diagnostic/novaos108-focused-android-v4']
+    paths: ['.github/workflows/novaos108-focused-android-v4.yml']
+permissions:
+  contents: read
+jobs:
+  focused:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event_name == 'push' && github.run_attempt == 1 && github.event.before == 'e4f2ec2bc0499cb02fc39247d41491a80b6aebdb' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      EXACT_SOURCE: 'e4f2ec2bc0499cb02fc39247d41491a80b6aebdb'
+      ANDROID_CASES: 'uk.co.traynor.privategallery.launcher.RemoteMessageWizard108UiTest#futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#staleAttentionSourceDoesNotFallBackToDifferentMessage,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRequiresLiveConsentAndViewportAndExplicitTransfer,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#automaticOfferRevocationDiscardsInFlightResult,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#incomingVisibleBodyWaitsForExactPersistedReadThenOffersWithoutRetoggle,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#perSourceRevocationRetiresVisibleOfferWithoutChangingViewportOrGlobalConsent,uk.co.traynor.privategallery.launcher.CompanionReminderReview107UiTest#ownerMustRequestReviewThenExplicitlyOpenApprovedRoute,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#inwardSwipeMovesOnceWithoutRoutingAndTapStillOpens,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed,uk.co.traynor.privategallery.launcher.NovaCompanion107UiTest#defaultsOffAndPermissionLossDestroysExpandedState,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch,uk.co.traynor.privategallery.launcher.LauncherUnreadBadge107UiTest#coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable,uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverFocusedSearchShowsAlphabeticalListAndJumpsByLetter,uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverExpandedOtherCategoryRendersLargeCollectionLazily,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#launcherOpensSecureLocalConversationsAndWithholdsHeldText,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#openingAConversationClearsOnlyItsLocalBadge,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#localSelectionReviewKeepsExactSourceDateAndRetiresOnLock,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#webLinkConsentNeverOpensHiddenOrCoolingMessage,uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#activityCloudWizardIsReachableAndRefusesUnconfiguredProvider,uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#practicalIntentCapturePersistsWithoutBypassingGuardian,uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore77Test#localHistoryReviewReusesEncryptedResultAndRefusesConcealedHeldOrUnauthorisedRows,uk.co.traynor.privategallery.core.backup.BackupRuntimeTest#readerSixMergesNovaDedupHistoryThroughAuthenticatedPortableBackupWithoutCreatingMessages,uk.co.traynor.privategallery.HiddenSpaceDashboardUiTest#modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace,uk.co.traynor.privategallery.core.companion.CompanionOutsideAdmissionTest#incomingSignalPreferenceIsSeparateAndDefaultsOff,uk.co.traynor.privategallery.core.brain.PrimaryMemorySyncJourneyAndroidTest#individuallyReviewedMemoryQueuesSendsReadsAndRevokesAcrossFreshSpaces,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverBackLeavesLibraryForLastHomePageAndDrawerStillOpens,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerShortcutOpensPagerLibraryAndBackReturnsToDrawer,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDockRemainsStationaryDuringAndAfterSwipeAndLibraryScroll,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverDrawerReturnRevealsDockOverMultipleFrames,uk.co.traynor.privategallery.launcher.LauncherHomeLibraryPager73UiTest#coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer,uk.co.traynor.privategallery.launcher.LauncherLibrary73UiTest#coverDragsFromLibraryToHomeAndKeepsTheDrawer'
+      JAVA_TOOL_OPTIONS: '-Dfile.encoding=UTF-8'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify overlay and bind exact product source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXACT_SOURCE"
+          test "$(git diff --name-only "$EXACT_SOURCE" HEAD)" = ".github/workflows/novaos108-focused-android-v4.yml"
+          test -z "$(git status --porcelain)"
+          git checkout --detach "$EXACT_SOURCE"
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          mkdir -m 700 "$RUNNER_TEMP/focused-108-receipt"
+          {
+            printf 'scope=SOURCE_ONLY_DEBUG_DIAGNOSTIC_NO_MODEL_RELEASE_CERTIFICATION\n'
+            printf 'product=%s\nproduct_tree=%s\nworkflow_commit=%s\nrun=%s\nattempt=%s\n' "$EXACT_SOURCE" "$(git rev-parse HEAD^{tree})" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } > "$RUNNER_TEMP/focused-108-receipt/provenance.txt"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Restore dependency cache, never save
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-focused-dependencies-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned API 37 and compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/focused-108-receipt/android17-sdk.json"
+      - name: Compile exact debug app and instrumentation, no release signer or APK upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          rm -f "$HOME/.android/debug.keystore"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 -PnovaosBuild102Preview=true :app:assembleDebug :app:assembleDebugAndroidTest
+          app=app/build/outputs/apk/debug/app-debug.apk
+          testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          out="$RUNNER_TEMP/focused-108-receipt"
+          test -f "$app" && test -f "$testapk"
+          sha256sum "$app" "$testapk" > "$out/debug-apk-sha256.txt"
+          tool=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          analyzer=$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f | sort -V | tail -1)
+          for apk in "$app" "$testapk"; do
+            "$tool" verify --print-certs "$apk" > "$out/$(basename "$apk").debug-certs.txt"
+            grep -Fq 'CN=Android Debug' "$out/$(basename "$apk").debug-certs.txt"
+            "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/$(basename "$apk").manifest.xml"
+            sha256sum "$RUNNER_TEMP/$(basename "$apk").manifest.xml" >> "$out/effective-debug-manifest-sha256.txt"
+          done
+          "$analyzer" manifest version-code "$app" > "$out/version-code.txt"
+          "$analyzer" manifest version-name "$app" > "$out/version-name.txt"
+          test "$(cat "$out/version-code.txt")" = 108
+          test "$(cat "$out/version-name.txt")" = 2.6.5-TEST-ONLY
+      - name: Prepare API 37 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Prepare immutable runner-local diagnostic script
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/focused-108-device.sh" <<'DEVICE_SCRIPT'
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          out="$RUNNER_TEMP/focused-108-receipt"
+          mkdir "$RUNNER_TEMP/focused-108-device"
+          bash scripts/verify_android17_device.sh "$RUNNER_TEMP/focused-108-device"
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          printf 'fresh emulated device; airplane-mode on; wifi/data off; no API credentials\n' > "$out/network-scope.txt"
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell input keyevent KEYCODE_HOME
+          sha256sum -c "$out/debug-apk-sha256.txt"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 -PnovaosBuild102Preview=true :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_CASES"
+          sha256sum -c "$out/debug-apk-sha256.txt"
+          DEVICE_SCRIPT
+          chmod 500 "$RUNNER_TEMP/focused-108-device.sh"
+      - name: Synthetic Android feature verification
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: novaos108-focused-android-v4
+          force-avd-creation: true
+          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu software -no-snapshot -wipe-data -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: bash "$RUNNER_TEMP/focused-108-device.sh"
+      - name: Require exact synthetic Android test inventory
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json,os,xml.etree.ElementTree as ET
+          from pathlib import Path
+          expected=os.environ["ANDROID_CASES"].split(",")
+          found=[]
+          for p in Path("app/build/outputs/androidTest-results/connected/debug").rglob("TEST-*.xml"):
+              for c in ET.parse(p).getroot().iter("testcase"):
+                  name=c.attrib["classname"]+"#"+c.attrib["name"]
+                  found.append({"case":name,"status":next((x.tag for x in c if x.tag in ("failure","error","skipped")),"pass")})
+          exact=sorted(x["case"] for x in found)==sorted(expected)
+          passing=exact and all(x["status"]=="pass" for x in found)
+          report={"scope":"SYNTHETIC_DEBUG_DIAGNOSTIC_ONLY","expected":sorted(expected),"observed":sorted(found,key=lambda x:x["case"]),"count":len(found),"required_count":len(expected),"exact":exact,"pass":passing}
+          dest=Path(os.environ["RUNNER_TEMP"])/"focused-108-receipt"/"android-inventory.json"
+          dest.write_text(json.dumps(report,sort_keys=True)+"\n")
+          print("Exact Android inventory: %s/%s, passed=%s"%(len(found),len(expected),passing))
+          if not passing: raise SystemExit("Missing, skipped or failed Android test")
+          PY
+      - name: Retain only sanitized diagnostic metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-focused-android-metadata
+          path: ${{ runner.temp }}/focused-108-receipt/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Clean runner-local package and debug signer
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$HOME/.android/debug.keystore"
+          rm -rf app/build/outputs/apk
