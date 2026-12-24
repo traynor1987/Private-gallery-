@@ -56,6 +56,7 @@ function upstream(t, options = {}) {
     if (options.fail) throw Error("Fixture upstream failure");
     return Response.json({
       model: "gpt-6-luna", status: "completed", service_tier: "default",
+      ...(options.toolUsage ? { tool_usage: { unexpected: 1 } } : {}),
       usage: {
         input_tokens: options.input ?? 24, output_tokens: options.output ?? 10,
         input_tokens_details: { cached_tokens: options.cached ?? 0, ...(options.settle ? { cache_write_tokens: 0 } : {}) },
@@ -267,6 +268,17 @@ test("verified automatic usage releases only the unused reservation without rese
 test("usage overrun retains full reservation and halts automatic traffic", async t => {
   const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
   const calls = upstream(t, { analysis: advisory, input: 1_050_001, settle: true });
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  assert.equal((await send(scoped(2), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  const row = database.prepare("SELECT outcome, reserved_micro_usd FROM assistant_requests").get();
+  assert.equal(row.outcome, "uncertain");
+  assert.equal(row.reserved_micro_usd, 264000);
+  assert.equal(calls(), 1);
+});
+
+test("unexpected tool usage halts automatic billing instead of releasing the bound", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const calls = upstream(t, { analysis: advisory, settle: true, toolUsage: true });
   assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
   assert.equal((await send(scoped(2), TOKEN, MESSAGE_ENDPOINT)).status, 503);
   const row = database.prepare("SELECT outcome, reserved_micro_usd FROM assistant_requests").get();
