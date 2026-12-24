@@ -232,6 +232,8 @@ async function answer(env, message, messageAnalysis = false) {
   const reply = await result.json();
   const usage = reply.usage;
   if (reply.service_tier !== "default" || !SNAPSHOT.test(reply.model) ||
+      (messageAnalysis && reply.tool_usage != null && (typeof reply.tool_usage !== "object" ||
+        Array.isArray(reply.tool_usage) || Object.keys(reply.tool_usage).length !== 0)) ||
       !Number.isSafeInteger(usage?.input_tokens) || usage.input_tokens < 0 || usage.input_tokens > 1_050_000 ||
       !Number.isSafeInteger(usage?.output_tokens) || usage.output_tokens < 0 || usage.output_tokens > OUTPUT_TOKENS ||
       (usage.input_tokens_details?.cached_tokens ?? 0) !== 0 ||
