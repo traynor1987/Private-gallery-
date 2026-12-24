@@ -1269,15 +1269,16 @@ private fun MessageBubble(
                     GuardianAssessmentReason.INSUFFICIENT_CONTEXT -> GuardianTagEvidencePolicy.Reason.INSUFFICIENT_CONTEXT
                     null -> null
                 }
-                if (tagExpanded) {
-                    GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
-                        row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
-                        row.assessment == GuardianAssessment.UNCERTAIN, reason))
-                    if (!cooling && !row.patterns.isNullOrEmpty()) {
-                        Text(row.patterns.joinToString(" · ") { "#" + it.label.lowercase().replace(" ", "") },
-                            style = MaterialTheme.typography.labelSmall, color = tagColor)
-                    }
+                // Pattern hints appear inline for readable messages. The explanation is still
+                // a tap away, and held/hidden content never becomes visible through a tag.
+                if (!cooling && (body != null || (tagExpanded && expanded)) && !row.patterns.isNullOrEmpty()) {
+                    Text(row.patterns.joinToString(" · ") { "#possible" + it.label.lowercase().replace(" ", "").replace("-", "") },
+                        style = MaterialTheme.typography.labelSmall, color = tagColor,
+                        modifier = Modifier.clickable { tagExpanded = !tagExpanded })
                 }
+                if (tagExpanded) GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
+                    row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
+                    row.assessment == GuardianAssessment.UNCERTAIN, reason))
                 recommendation?.let { proposed ->
                     key(proposed) {
                         val persist: (suspend (Boolean) -> Boolean)? = if (adaptiveDismissal == null) null
