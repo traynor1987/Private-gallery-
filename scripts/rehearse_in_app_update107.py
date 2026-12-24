@@ -77,6 +77,7 @@ def rehearsal(apk, output, source, candidate_code=96):
             def do_GET(self):
                 if self.path not in ('/release.json','/candidate.apk','/candidate.sha256','/metadata.json'):
                     self.send_error(404);return
+                print('NOVA_UPDATER_HTTP route='+self.path,flush=True)
                 super().do_GET()
         server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -91,7 +92,7 @@ def rehearsal(apk, output, source, candidate_code=96):
                 deadline=time.monotonic()+240
                 while 'NOVA_UPDATE_HANDOFF_READY' not in log.read_text():
                     if process.poll() is not None:
-                        raise RuntimeError(f'Build {baseline_code} in-app discovery/download/installer failed')
+                        raise RuntimeError(f'Build {baseline_code} in-app discovery/download/installer failed (instrumentation exit {process.returncode})')
                     if time.monotonic()>deadline:raise RuntimeError('In-app update handoff timed out')
                     time.sleep(1)
                 clicked=False
@@ -117,6 +118,20 @@ def rehearsal(apk, output, source, candidate_code=96):
                 process.terminate()
                 try:process.wait(timeout=10)
                 except subprocess.TimeoutExpired:process.kill();process.wait(timeout=10)
+            try:
+                if log.is_file():
+                    # Only fixed synthetic phase markers and relevant assertion/stack classifications.
+                    # Never print arbitrary device or APK content.
+                    for line in log.read_text(errors='replace').splitlines():
+                        phase=re.search(r'NOVA_UPDATER_PHASE (DOWNLOADING|VERIFYING|READY|INSTALLATION_REQUESTED|FAILED|CANCELLED|AVAILABLE|CHECKING|UP_TO_DATE)\b',line)
+                        if phase:print('NOVA_UPDATER_PHASE '+phase[1],flush=True)
+                        if 'NOVA_UPDATE_HANDOFF_READY original=106 candidate=107 transport=controlled-loopback apkVerification=unmodified' in line:print('NOVA_UPDATE_HANDOFF_READY confirmed',flush=True)
+                        failure=re.search(r'(?:java\.lang\.|org\.junit\.)(AssertionError|IllegalStateException|IllegalArgumentException|NullPointerException|SecurityException)',line)
+                        if failure:print('NOVA_UPDATER_FAILURE '+failure[1],flush=True)
+                        source_line=re.search(r'UpgradeFixtureTest\.prepareInAppUpdate\(UpgradeFixtureTest\.kt:(\d+)\)',line)
+                        if source_line:print('NOVA_UPDATER_FIXTURE_LINE '+source_line[1],flush=True)
+            except OSError:
+                print("NOVA_UPDATER_DIAGNOSTICS unavailable",flush=True)
             adb('reverse','--remove',f'tcp:{port}')
             server.shutdown();server.server_close()
 
