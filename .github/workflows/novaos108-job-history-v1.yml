@@ -1,0 +1,60 @@
+name: NovaOS 108 authenticate original job history
+on:
+  push:
+    branches: [diagnostic/novaos108-job-history-v1]
+    paths: ['.github/workflows/novaos108-job-history-v1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  history:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event_name == 'push' && github.run_attempt == 1 && github.event.before == 'd8dc519e467a43ed9414178083d3068b31c14dd2' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Read original authenticated attempt history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 'd8dc519e467a43ed9414178083d3068b31c14dd2'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/novaos108-job-history-v1.yml'
+          git checkout --detach 'd8dc519e467a43ed9414178083d3068b31c14dd2'
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          import collect_novaos_security_shards as collector
+          from novaos_build100_admission import same_repository
+          from novaos_release_dispatch import owner
+          api=collector.GitHub(os.environ.pop("GH_TOKEN"))
+          run=api.get("actions/runs/51653582784")
+          assert run["id"]==51653582784 and run["head_sha"]=="d8dc519e467a43ed9414178083d3068b31c14dd2"
+          assert run["head_commit"]["tree_id"]=="590fc35b0f7078eb76c6612d5f567850b3106080"
+          assert run["head_branch"]=="review/novaos-build108-certified-security-v4" and run["event"]=="push"
+          assert run["status"]=="completed" and run["run_attempt"]==3
+          assert all(same_repository(run[k]) for k in ("repository","head_repository"))
+          assert owner(run["actor"]) and owner(run["triggering_actor"])
+          workflow=api.get(f"actions/workflows/{run['workflow_id']}")
+          assert workflow["path"]==".github/workflows/novaos-security-shards.yml"
+          fields=("id","name","run_id","run_attempt","head_sha","head_branch","status","conclusion","started_at","completed_at","steps","runner_id","runner_name","runner_group_name","labels")
+          attempts={}
+          for attempt in range(1,4):
+              rows=collector.jobs(api,run,attempt)
+              attempts[attempt]={"total_count":rows["total_count"],"jobs":[{k:row.get(k) for k in fields} for row in rows["jobs"]]}
+              for row in attempts[attempt]["jobs"]:
+                  if row["name"].startswith("Build 101"):
+                      print(json.dumps(row,sort_keys=True))
+          metadata={k:run[k] for k in ("id","head_sha","head_branch","run_attempt","workflow_id","status","conclusion","created_at")}
+          out=Path(os.environ["RUNNER_TEMP"])/"novaos108-job-history"
+          out.mkdir()
+          (out/"history.json").write_text(json.dumps({"run":metadata,"attempts":attempts},sort_keys=True,indent=2)+"\n")
+          PY
+      - name: Retain read-only history
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-authenticated-job-history
+          path: ${{ runner.temp }}/novaos108-job-history/history.json
+          retention-days: 7
+          if-no-files-found: error
