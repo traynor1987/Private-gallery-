@@ -71,7 +71,6 @@ internal data class PortableNovaMessageMemory(
             exact(root, "version", "receipts", "advisories")
             require(root.get("version") == 1)
             val receiptArray = root.getJSONArray("receipts")
-            require(receiptArray.length() <= AutomaticMessageAnalysisLedger.MAX_RECEIPTS)
             val receipts = List(receiptArray.length()) { receipt(receiptArray.getJSONObject(it)) }
             AutomaticMessageAnalysisLedger(receipts = receipts)
             val byRequest = receipts.associateBy { it.requestId }
