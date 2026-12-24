@@ -17,6 +17,7 @@ internal data class LauncherIntelligenceActions(
     val openReminderDraft: (() -> Boolean)? = null,
     val openMessages: (() -> Boolean)? = null,
     val openNotificationReminderReview: ((String) -> Boolean)? = null,
+    val openMessageAssistant: (() -> Boolean)? = null,
 )
 
 internal val IntelligenceDestination.coreApp: NovaCoreApp?
