@@ -56,7 +56,8 @@ class WhatsUpLauncherTest {
             method == "novaTextGesturesSelectOnlyReadableMessages" ||
             method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled" ||
             method == "coverSearchFilterReturnAndLockRetireNavigation" ||
-            method == "localSelectionReviewKeepsExactSourceDateAndRetiresOnLock") 398 to 880 else null
+            method == "localSelectionReviewKeepsExactSourceDateAndRetiresOnLock" ||
+            method == "activityCloudWizardIsReachableAndRefusesUnconfiguredProvider") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -79,7 +80,9 @@ class WhatsUpLauncherTest {
         ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
             home.onActivity { assertTrue(isSecure(it)) }
             compose.onNodeWithTag("launcher-open-drawer").performClick()
-            compose.onNodeWithTag("launcher-drawer-search").performTextInput("What")
+            // Build 108 keeps search on the App Library regardless of the saved Home/drawer search placement.
+            compose.onNodeWithTag("launcher-open-library").performClick()
+            compose.onNodeWithTag("launcher-library-search").performClick().performTextInput("What")
             val component = LauncherBuiltIn.WHATS_UP.app(context.packageName).component
             compose.onNodeWithTag("launcher-app-$component").performClick()
             waitForLockScreen()
@@ -89,7 +92,7 @@ class WhatsUpLauncherTest {
             unlock()
             selectConversation("Readable fixture")
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-hidden-${ordinary.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${ordinary.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-view-${ordinary.id}").performClick()
             waitFor(readableBody)
             compose.onNodeWithText(readableBody).assertIsDisplayed()
@@ -101,13 +104,13 @@ class WhatsUpLauncherTest {
             assertSecureInbox()
             backToConversations()
             selectConversation("Held fixture")
-            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-conversation-meter").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText("Nova · Warning", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Guardian · Warning", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
@@ -128,13 +131,16 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
             unlock()
             selectConversation("Link held fixture")
-            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-link-${held.id}").assertDoesNotExist()
             backToConversations()
             selectConversation("Link review fixture")
             compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-hidden-${readable.id}").performClick()
-            compose.onNodeWithTag("whats-up-view-${readable.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${readable.id}", useUnmergedTree = true).performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("whats-up-view-${readable.id}", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithTag("whats-up-view-${readable.id}", useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithTag("whats-up-link-${readable.id}").fetchSemanticsNodes().size == 1
             }
@@ -1010,6 +1016,31 @@ class WhatsUpLauncherTest {
             unlock()
             waitFor("Unrelated fixture")
             compose.onNodeWithTag("whats-up-search").assertDoesNotExist()
+        }
+    }
+
+    @Test fun activityCloudWizardIsReachableAndRefusesUnconfiguredProvider() = fixture {
+        val providers = AssistantProviderSelection(context)
+        val previous = providers.current()
+        assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
+        try {
+            val now = System.currentTimeMillis()
+            seed("shortcut:cloud-entry", "Cloud entry fixture", now, "Good morning.", now)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-history-open"))
+                compose.onNodeWithTag("whats-up-history-open").performClick()
+                compose.onNodeWithTag("whats-up-cloud-wizard").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("whats-up-cloud-review").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag("whats-up-cloud-grant"))
+                compose.onNodeWithTag("whats-up-cloud-grant").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasText("Cloud consent needs a configured remote provider", substring = true))
+                compose.onNodeWithText("Cloud consent needs a configured remote provider", substring = true).assertIsDisplayed()
+            }
+        } finally {
+            assertTrue(providers.select(previous))
         }
     }
 

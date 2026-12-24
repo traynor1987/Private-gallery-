@@ -85,7 +85,11 @@ internal fun rememberScopedMessageAdvisories(
             delay(2_500)
         }
     }
-    return if (enabled && liveAllowed()) results else emptyMap()
+    // Do not read the effect's rememberUpdatedState callback during composition:
+    // a freshly created callback can invalidate the reader on every recomposition.
+    // The current render already has the exact authorization closure; the effect
+    // separately uses the latest callback for any asynchronous result.
+    return if (enabled && load != null && allowed()) results else emptyMap()
 }
 
 @Composable

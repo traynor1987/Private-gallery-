@@ -887,6 +887,9 @@ private fun WhatsUpThread(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val currentBodies by rememberUpdatedState(bodies)
+    // Render from current parameters; retain updated callbacks only for asynchronous checks.
+    val advisoryRenderAllowed = nova.enabled && !concealed && canUseNova() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
     fun advisoryAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
     // Keep the read cache around the active history page, not every previously
@@ -896,18 +899,19 @@ private fun WhatsUpThread(
         derivedStateOf { (list.layoutInfo.visibleItemsInfo.mapNotNull { messageIndex[it.key as? String] }.minOrNull() ?: 0) / 64 }
     }
     val advisoryWindow = visible.drop((advisoryPage * 64 - 64).coerceAtLeast(0)).take(192)
-    val advisoryIds = if (advisoryForeground && advisoryAllowed()) advisoryWindow.asSequence()
+    val advisoryIds = if (advisoryForeground && advisoryRenderAllowed && loadMessageAdvisories != null) advisoryWindow.asSequence()
         .filter { eligibleLocalHistoryReview(it) && it.id in bodies && it.id != revealed?.first }
         .map { it.id }.toSet() else emptySet()
     val liveAdvisoryIds by rememberUpdatedState(advisoryIds)
     val advisorySources = visible.filter { it.id in advisoryIds }
     val advisories = rememberScopedMessageAdvisories(advisoryIds, thread.key to advisorySources,
-        advisoryForeground && advisoryAllowed(), allowed = {
+        advisoryForeground && advisoryRenderAllowed, allowed = {
             advisoryAllowed() && advisoryIds == liveAdvisoryIds && advisoryIds.all { id ->
                 id in currentBodies && latestVisible.any { it.id == id && eligibleLocalHistoryReview(it) }
             }
         }, load = loadMessageAdvisories)
-    val sessionNow = sessionAllowed()
+    val sessionNow = nova.enabled && !concealed && canUseNova() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && automaticReminderAllowed()
     LaunchedEffect(sessionNow, autoReminders) {
         while (autoReminders) {
             if (!sessionAllowed()) { autoReminders = false; break }
@@ -1255,7 +1259,12 @@ private fun MessageBubble(
                 modifier = Modifier.testTag("whats-up-nova-select-${row.id}"))
 
             if (hidden || revealed != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Keep the hidden-message action distinct from the adjacent AI/Guardian tag.
+                // Tapping the tag must not expand or reveal the message.
+                Row(Modifier.then(if (hidden) Modifier.testTag("whats-up-expand-${row.id}")
+                    .clickable(onClickLabel = if (expanded) "Collapse message review" else "Expand message review", onClick = onExpand)
+                    else Modifier), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp), tint = colors.primary)
                     Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }

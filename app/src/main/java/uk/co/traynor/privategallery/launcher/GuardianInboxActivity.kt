@@ -1551,6 +1551,27 @@ class GuardianInboxActivity : ComponentActivity() {
                                             }.getOrNull()
                                         }
                                     },
+                                    // Connect the authenticated reader to the same scoped archive used by Companion.
+                                    // No advisory read may outlive the exact visible source, reader or provider authority.
+                                    loadMessageAdvisories = { ids, stillSelected ->
+                                        val current = thread
+                                        if (current == null || ids.isEmpty() || !current.sourceIds.containsAll(ids)) emptyMap()
+                                        else withContext(Dispatchers.IO) {
+                                            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                                            fun authorized() = job?.isActive == true && stillSelected() &&
+                                                companionReminderAuthority() && canUseWhatsUpNova(current, withExcerpts = true)
+                                            if (!authorized()) emptyMap() else runCatching {
+                                                GuardianCaptureStore(applicationContext).messageAnalysisAdvisories(
+                                                    ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext), ::authorized)
+                                            }.getOrDefault(emptyMap()).takeIf { authorized() }.orEmpty()
+                                        }
+                                    },
+                                    remoteMessageReview = RemoteMessageReviewActions(
+                                        status = ::remoteMessageReviewStatus,
+                                        grant = ::grantRemoteMessageScope,
+                                        revoke = ::revokeRemoteMessageScope,
+                                        review = ::reviewRemoteMessage,
+                                    ),
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {
