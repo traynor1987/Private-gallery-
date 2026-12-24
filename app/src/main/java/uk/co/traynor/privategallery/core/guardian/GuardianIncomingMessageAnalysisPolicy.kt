@@ -23,14 +23,14 @@ internal data class DeferredIncomingMessage(val conversationId: String, val capt
     override fun toString() = "DeferredIncomingMessage(redacted)"
 }
 
+/** A scheduler scheduling batch, not the number of authorised pending messages. */
 internal const val MAX_DEFERRED_INCOMING_MESSAGES = 64
 
 /** Never evict older pending work or accept duplicate capture identifiers. */
 internal fun extendDeferredIncomingMessages(
     previous: List<DeferredIncomingMessage>, added: List<DeferredIncomingMessage>, capacity: Int,
 ): List<DeferredIncomingMessage> {
-    require(capacity in 0..MAX_DEFERRED_INCOMING_MESSAGES)
-    require(previous.size <= MAX_DEFERRED_INCOMING_MESSAGES)
+    require(capacity >= 0)
     require(previous.map { it.captureId }.distinct().size == previous.size)
     val known = previous.mapTo(hashSetOf()) { it.captureId }
     return previous + added.filter { known.add(it.captureId) }.take((capacity - previous.size).coerceAtLeast(0))
