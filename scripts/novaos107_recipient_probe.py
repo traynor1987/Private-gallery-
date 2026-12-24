@@ -1,0 +1,72 @@
+"""Focused real recipient proof, never a certification shard receipt."""
+import json
+from pathlib import Path
+import sys
+from novaos_security_shard_runtime import OUT, STAGE, read_json, artifact_manifest, copy_proof, write_json
+from novaos_security_shards import expand
+from verify_novaos99_full_evidence import exact_cases, xml_cases, sha256_file, require, same_text
+from build99_tor_origin import PATHS as TOR_ORIGINS
+from novaos107_connected_classes import ARCHIVE
+
+PROOF = Path("app/build/recipient-probe")
+NAME = "Verify focused recipient execution"
+UPLOAD = "Retain recipient diagnostic proof"
+ARTIFACT = "novaos108-recipient-probe-attempt-1"
+
+
+def choice(plan):
+    options = []
+    for shard in plan["shards"]:
+        for task in shard["work"]:
+            if task["fixture"]:
+                continue
+            classes = {}
+            for case in task["cases"]:
+                classes.setdefault(case.split("#", 1)[0], set()).add(case)
+            for selection in task["selections"]:
+                if selection not in TOR_ORIGINS:
+                    cases = expand(selection, classes)
+                    require(cases <= set(task["cases"]), "Unplanned diagnostic cases")
+                    options.append((len(cases), selection, sorted(cases)))
+    require(options, "No independent focused selection in authenticated plan")
+    _, selection, cases = min(options)
+    return selection, cases
+
+
+def verify_report(root, plan):
+    selection, cases = choice(plan)
+    out = root / OUT
+    same_text(out / "broad-batches.txt", selection)
+    batch = out / "broad-results/batch-1"
+    same_text(batch / "gradle-status.txt", "0")
+    exact_cases(xml_cases(batch), set(cases), "Exact focused recipient cases")
+    same_text(out / "runtime-exit-status.txt", "0")
+    same_text(out / "fixture-cleanup-status.txt", "0")
+    require(read_json(out / "toolchain-proof.json") == {
+        "sha256": plan["toolchain_sha256"], "decision": "PASS"}, "Wrong probe toolchain")
+    return {"decision": "PASS", "diagnostic_only": True, "selection": selection,
+            "cases": cases, "source": plan["source"], "tree": plan["tree"],
+            "run_id": plan["run_id"], "app_sha256": plan["app_sha256"],
+            "instrumentation_sha256": plan["instrumentation_sha256"],
+            "class_archive_sha256": sha256_file(STAGE / ARCHIVE)}
+
+
+def retain():
+    plan = read_json(STAGE / "plan.json")
+    proof = verify_report(Path("."), plan)
+    PROOF.mkdir()
+    for p in (OUT / "broad-batches.txt", OUT / "broad-results", OUT / "runtime-exit-status.txt",
+              OUT / "fixture-cleanup-status.txt", OUT / "toolchain-proof.json"):
+        copy_proof(p, PROOF)
+    write_json(PROOF / "receipt.json", {**proof, "files": artifact_manifest(PROOF)})
+    print(json.dumps(proof))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["select"]:
+        selection, _ = choice(read_json(STAGE / "plan.json"))
+        (OUT / "broad-batches.txt").write_text(selection + "\n")
+    elif sys.argv[1:] == ["retain"]:
+        retain()
+    else:
+        raise ValueError("Unexpected recipient probe operation")
