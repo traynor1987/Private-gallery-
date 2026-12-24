@@ -1236,10 +1236,11 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             row.optJSONArray("learningHistory")?.length() ?: 0,
             row.optInt("assessmentVersion").takeIf { it > 0 }, reason,
             adaptiveDismissedKey = (row.opt("adaptiveDismissed") as? String)?.takeIf { it.length <= 64 })
-        // Never surface purpose hints for partial, protected, upsetting or uncertain rows.
+        // Purpose hints are independent of safety. The authenticated thread can receive
+        // exactly the same unflagged, readable low-context rows it may already open.
+        // Never expose hints for partial, protected or upsetting rows.
         // Legacy rows use a cheap local-only fallback; existing protection remains decisive.
-        if (inbox.partialCapture != false || inbox.assessment != GuardianAssessment.LOW_RISK ||
-            !inbox.mayShowWhatsUpBody()) return inbox
+        if (inbox.partialCapture != false || !inbox.mayOpenInWhatsUpThread()) return inbox
         val mask = if (row.has("practicalIntentV1")) row.optInt("practicalIntentV1", -1)
             else CompanionLocalIntentPolicy.analyse(row.getString("text"))
         return inbox.copy(practicalIntents = CompanionLocalIntentPolicy.decode(mask))
