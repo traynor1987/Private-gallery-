@@ -179,59 +179,80 @@ internal fun LauncherLibrary(
                 Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.safeDrawingPadding()).imePadding()
                     .padding(horizontal = horizontalPadding),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().novaNotificationSwipe(enabled = gestures.drag == null && gestures.menu == null)
-                        .padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = {
-                        if (browsingAlphabetically) closeAlphabeticalList() else {
-                            focus.clearFocus()
-                            onBack()
-                        }
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Text(
-                        categoryTitle ?: selectedCategory?.label ?: "App Library",
-                        Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    TextButton(
-                        onClick = { closeAlphabeticalList(); onDrawer() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                        modifier = Modifier.testTag("launcher-library-drawer"),
+                // The pager itself provides Home/Library navigation. Keep the separate
+                // smart-folder surface's explicit back route; the root Library needs no toolbar.
+                if (!embedded || selectedCategory != null) {
+                    Row(
+                        Modifier.fillMaxWidth().novaNotificationSwipe(enabled = gestures.drag == null && gestures.menu == null)
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Apps, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Drawer")
+                        IconButton(onClick = {
+                            if (browsingAlphabetically) closeAlphabeticalList() else {
+                                focus.clearFocus()
+                                onBack()
+                            }
+                        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                        Text(
+                            categoryTitle ?: selectedCategory?.label ?: "App Library",
+                            Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!embedded) TextButton(
+                            onClick = { closeAlphabeticalList(); onDrawer() },
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                            modifier = Modifier.testTag("launcher-library-drawer"),
+                        ) {
+                            Icon(Icons.Default.Apps, null, Modifier.size(19.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Drawer")
+                        }
                     }
+                } else {
+                    // Top-edge notification swipe is intentionally separate from the grid pull-down.
+                    Spacer(Modifier.fillMaxWidth().height(18.dp)
+                        .testTag("launcher-library-notification-edge")
+                        .novaNotificationSwipe(enabled = gestures.drag == null && gestures.menu == null))
                 }
 
-                TextField(
-                    query, { onQuery(it.take(128)) },
-                    modifier = Modifier.fillMaxWidth().testTag("launcher-library-search")
-                        .onFocusChanged { if (it.isFocused) alphabeticalOpen = true }
-                        .onLauncherSearchEnter(term.isNotEmpty(), ::submitSearch)
-                        .border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(28.dp)),
-                    placeholder = { Text("Search apps", color = Color.White.copy(alpha = .8f)) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.White) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
-                            Icon(Icons.Default.Close, "Clear search", tint = Color.White)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextField(
+                        query, { onQuery(it.take(128)) },
+                        modifier = Modifier.weight(1f).testTag("launcher-library-search")
+                            .onFocusChanged { if (it.isFocused) alphabeticalOpen = true }
+                            .onLauncherSearchEnter(term.isNotEmpty(), ::submitSearch)
+                            .border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(28.dp)),
+                        placeholder = { Text(if (embedded && !browsingAlphabetically) "App Library" else "Search apps",
+                            color = Color.White.copy(alpha = .8f)) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.White) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
+                                Icon(Icons.Default.Close, "Clear search", tint = Color.White)
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                        colors = TextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedContainerColor = Color.White.copy(alpha = .20f),
+                            unfocusedContainerColor = Color.White.copy(alpha = .13f),
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = Color.White,
+                        ),
+                    )
+                    if (embedded && browsingAlphabetically) {
+                        TextButton(onClick = {
+                            keyboard?.hide()
+                            closeAlphabeticalList()
+                        }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                            modifier = Modifier.testTag("launcher-library-cancel-search")) {
+                            Text("Cancel")
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                    colors = TextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedContainerColor = Color.White.copy(alpha = .20f),
-                        unfocusedContainerColor = Color.White.copy(alpha = .13f),
-                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        cursorColor = Color.White,
-                    ),
-                )
+                    }
+                }
 
                 val renderApp: @Composable (LauncherApp, Modifier, Boolean) -> Unit = { app, modifier, showLabel ->
                     key(app.component) {
@@ -256,7 +277,13 @@ internal fun LauncherLibrary(
                         LibraryAlphabeticalList(matches, term, appearance, decisions, gestures, onApp)
                     } else if (view.category == null) {
                         LazyVerticalGrid(
-                            columns = LibraryGridCells(columns), state = categoryGrid, modifier = Modifier.fillMaxSize(),
+                            columns = LibraryGridCells(columns), state = categoryGrid,
+                            modifier = Modifier.fillMaxSize().testTag("launcher-library-categories")
+                                .launcherDownSwipe(
+                                    enabled = embedded && gestures.drag == null && gestures.menu == null,
+                                    atTop = { !categoryGrid.canScrollBackward },
+                                    action = { alphabeticalOpen = true },
+                                ),
                             contentPadding = PaddingValues(top = 16.dp, bottom = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -414,13 +441,14 @@ private fun LibraryAppRow(
     val registration = remember(origin) { Any() }
     val blocked = decisions.forLauncherApp(app)?.canLaunch == false
     val label = app.profileLabel?.let { "${app.label}, $it" } ?: app.label
+    val unread = if (blocked) 0 else LocalLauncherUnreadCounts.current[app.component] ?: 0
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp)
             .launcherIconBounds(gestures, origin, registration)
             .testTag("launcher-app-${app.component}")
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
-                contentDescription = if (blocked) "$label, blocked by Sanctuary" else label
+                contentDescription = if (blocked) "$label, blocked by Sanctuary" else if (unread > 0) "$label, $unread unread messages" else label
                 onLongClick(label = "Options for ${app.label}") { gestures.showMenu(registration); true }
             }
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -432,7 +460,12 @@ private fun LibraryAppRow(
             LauncherIconSize.MEDIUM -> 40.dp
             LauncherIconSize.LARGE -> 48.dp
         }
-        LauncherArtworkIcon(app, appearance, Modifier.size(size))
+        BadgedBox(badge = {
+            if (unread > 0) Badge(
+                containerColor = Color(0xFFB91C1C), contentColor = Color.White,
+                modifier = Modifier.testTag("launcher-library-unread-${app.component}"),
+            ) { Text(if (unread > 99) "99+" else unread.toString()) }
+        }) { LauncherArtworkIcon(app, appearance, Modifier.size(size)) }
         Column(Modifier.weight(1f)) {
             Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             app.profileLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .75f)) }
