@@ -92,6 +92,22 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
     }
 
+    @Test fun primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed() {
+        compose.setContent {
+            NovaCompanion(canNavigate = { true }, onDestination = { true })
+        }
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("How can I help?").assertIsDisplayed()
+        compose.onNodeWithText("Ask Nova").assertIsDisplayed()
+        compose.onNodeWithText("More tools").performScrollTo().performClick()
+        compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fewer tools").performScrollTo().performClick()
+        compose.onNodeWithText("Notes").assertDoesNotExist()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithText("More tools").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun defaultsOffAndPermissionLossDestroysExpandedState() {
         val optedIn = mutableStateOf(false)
         val foreground = mutableStateOf(true)
