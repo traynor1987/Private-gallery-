@@ -43,6 +43,7 @@ class CompanionOutsideService : Service() {
     private var window:LinearLayout?=null
     private var signalLease:CompanionIncomingSignalPolicy.Lease?=null
     private var signalButton:Button?=null
+    private var orbDrawable:CompanionOverlayOrb?=null
     private var foreground:String?=null
     private var observedAt=-1L
     private var receiverRegistered=false
@@ -150,12 +151,14 @@ class CompanionOutsideService : Service() {
         if(!signalSurfaceAllowed()||!CompanionIncomingSignal.allowed(this)){
             CompanionIncomingSignal.close(signalLease);signalLease=null
             signalButton?.visibility=android.view.View.GONE
+            orbDrawable?.attention(false)
             return
         }
         if(!CompanionIncomingSignal.current(signalLease))
             signalLease=CompanionIncomingSignal.arm(this,::signalSurfaceAllowed)
         val shown=CompanionIncomingSignal.check(this,signalLease,::signalSurfaceAllowed)
         signalButton?.visibility=if(shown)android.view.View.VISIBLE else android.view.View.GONE
+        orbDrawable?.attention(shown)
     }
 
     // Window coordinates are relative to the system-inset fitted area. Never let a drag
@@ -237,12 +240,15 @@ class CompanionOutsideService : Service() {
         }
     }
 
+    @android.annotation.SuppressLint("RtlHardcoded") // Physical drag coordinates, not logical layout start/end.
     private fun show(open:Boolean){
         if(!permitted())return
         val wm=getSystemService(WindowManager::class.java)?:return
         val content=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(16,38,66))
+            background=if(open)GradientDrawable().apply {
+                setColor(Color.rgb(16,38,66));cornerRadius=dp(18).toFloat()
+            }else null
         }
         fun action(label:String,invoke:()->Unit):Button{
             val button=Button(this).apply{
@@ -255,6 +261,7 @@ class CompanionOutsideService : Service() {
             return button
         }
         var dragHandle:Button?=null
+        var drawable:CompanionOverlayOrb?=null
         if(open){
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
@@ -263,8 +270,13 @@ class CompanionOutsideService : Service() {
             action("Pause floating"){session.value?.let{changePause(it,true)}}
             action("Stop floating"){endSession()}
         }else {
+            val orb=CompanionOverlayOrb()
+            drawable=orb
             dragHandle=action("Nova"){hide();show(true)}.apply {
+                text=""
+                background=orb
                 contentDescription="Open or move Nova Companion"
+                layoutParams=LinearLayout.LayoutParams(dp(60),dp(60))
             }
         }
         val marker=action(if(open)"Review captured notification" else "Review"){
@@ -272,7 +284,7 @@ class CompanionOutsideService : Service() {
             scope.launch {
                 if(CompanionIncomingSignal.check(this@CompanionOutsideService,expected,::signalSurfaceAllowed,consume=true) &&
                     signalSurfaceAllowed()) openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService)}
-                else signalButton?.visibility=android.view.View.GONE
+                else { signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(false) }
             }
         }.apply{
             contentDescription="Review captured notification"
@@ -282,14 +294,14 @@ class CompanionOutsideService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{gravity=Gravity.LEFT or Gravity.TOP}
-        position(wm,content,params,if(open)dp(160) else dp(60),if(open)dp(288) else dp(48),update=false)
+        position(wm,content,params,if(open)dp(160) else dp(60),if(open)dp(288) else dp(60),update=false)
         content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
             val w=right-left;val h=bottom-top
             if(window===content && (w!=oldRight-oldLeft || h!=oldBottom-oldTop))
                 position(wm,content,params,w,h)
         }
         dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
-        try{wm.addView(content,params);window=content;signalButton=marker}catch(_:Exception){endSession()}
+        try{wm.addView(content,params);window=content;signalButton=marker;orbDrawable=drawable}catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent){
         if(!permitted())return
@@ -298,7 +310,7 @@ class CompanionOutsideService : Service() {
         runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
     }
     private fun hide(){
-        CompanionIncomingSignal.close(signalLease);signalLease=null;signalButton=null
+        CompanionIncomingSignal.close(signalLease);signalLease=null;signalButton=null;orbDrawable=null
         val old=window;window=null
         if(old!=null)runCatching{getSystemService(WindowManager::class.java)?.removeViewImmediate(old)}
     }
