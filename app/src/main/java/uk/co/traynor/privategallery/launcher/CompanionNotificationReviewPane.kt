@@ -36,12 +36,16 @@ internal fun CompanionNotificationReviewPane(
     open: (CompanionMessageReminderPolicy.Suggestion, () -> Boolean) -> Boolean,
     loadAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
     openConversation: (suspend (GuardianInboxRow, () -> Boolean) -> Boolean)? = null,
+    claimAttention: (() -> String?)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentLoad by rememberUpdatedState(load)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(open)
     val currentOpenConversation by rememberUpdatedState(openConversation)
+    val currentClaim by rememberUpdatedState(claimAttention)
+    var attentionPending by remember { mutableStateOf(claimAttention != null) }
+    var attentionUnavailable by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<GuardianInboxRow>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var reviewNow by remember { mutableStateOf(false) }
@@ -68,6 +72,18 @@ internal fun CompanionNotificationReviewPane(
                 active = true
                 rows = result
                 if (selected != null && result.none { it.id == selected }) retireSelection()
+                // Claim only once, after a fresh authenticated eligible-row read. Never fall
+                // back to another source when the exact marker was deleted, held or expired.
+                if (attentionPending) {
+                    attentionPending = false
+                    val exact = currentClaim?.invoke()
+                    val target = result.singleOrNull { it.id == exact && it.companionReminderEligible() &&
+                        !it.reviewed && !it.whatsUpRead }
+                    if (target != null && currentAllowed()) {
+                        selected = target.id
+                        reviewNow = false
+                    } else attentionUnavailable = true
+                }
                 checked = true
             } else {
                 rows = emptyList(); retireSelection(); active = false; checked = false
@@ -84,10 +100,13 @@ internal fun CompanionNotificationReviewPane(
             Text("Unlock Guardian to inspect an eligible captured notification. No message previews appear here.")
             Button(onClick = unlock, modifier = Modifier.testTag("companion-notification-unlock")) { Text("Unlock Guardian") }
         } else if (active && currentAllowed()) {
-            Text("Review messages privately. Nova shows saved AI summaries when available and can suggest reminders on this device. Nothing is saved automatically.")
+            Text("Nova can explain captured messages, suggest reminders and open the matching conversation. Review actions stay under your control.")
             val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
             val row = rows.singleOrNull { it.id == selected }
             if (row == null) {
+                if (attentionUnavailable) Text("The original incoming message is no longer available for this review. Choose another captured notification only if you wish.",
+                    modifier = Modifier.testTag("companion-attention-unavailable"),
+                    style = MaterialTheme.typography.bodyMedium)
                 if (checked && rows.isEmpty()) Text("No currently eligible notifications.")
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rows, key = { it.id }) { item ->
@@ -95,6 +114,7 @@ internal fun CompanionNotificationReviewPane(
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 OutlinedButton(onClick = {
                                     if (currentAllowed() && rows.any { it.id == item.id }) {
+                                        attentionUnavailable = false
                                         reviewNow = false; selected = item.id
                                     }
                                 }, modifier = Modifier.fillMaxWidth().testTag("companion-notification-select")) {
@@ -104,6 +124,7 @@ internal fun CompanionNotificationReviewPane(
                                 // inspection. No content access from an ordinary selection alone.
                                 TextButton(onClick = {
                                     if (currentAllowed() && rows.any { it.id == item.id }) {
+                                        attentionUnavailable = false
                                         reviewNow = true; selected = item.id
                                     }
                                 }, modifier = Modifier.testTag("companion-notification-review-now")) {
