@@ -6,6 +6,7 @@ import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy
 import android.os.SystemClock
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisLedger
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisPolicy
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisReply
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
 import uk.co.traynor.privategallery.core.brain.AutomaticMessageReceipt
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
@@ -972,28 +973,52 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next)) { true }
     }
 
-    /** Transport reserve callback: recheck exact original capture, current consent/grouping
-     * and pause under the archive lock, then persist a no-retry receipt before body bytes.
-     * The captured body is compared but never copied into this separate ledger. */
+    /** Called only while holding the archive lock, not during network I/O. */
+    private fun messageAnalysisSource(conversationId: String, captureId: String, days: Int,
+        now: GuardianInboxClock): Pair<JSONObject, Set<String>>? {
+        val pause = GuardianWhatsUpPause.current(context)
+        val concealed = whatsUpConcealedConversations()
+        val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
+            whatsUpRows(days, now), showSenders = false).singleOrNull { it.stableId == conversationId }
+            ?: return null
+        if (entry.stableId in concealed || concealed.values.any { sources -> sources.any(entry.sourceIds::contains) } ||
+            entry.messages.any { pause?.blocks(it) == true }) return null
+        val row = entry.messages.singleOrNull { it.id == captureId && eligibleLocalHistoryReview(it) }
+            ?: return null
+        val stored = retainedRows(days, now.wall).singleOrNull {
+            it.getString("id") == captureId && !it.optBoolean("deleted") && !it.has("hold") }
+            ?: return null
+        if (!AutomaticMessageAnalysisPolicy.eligible(stored.getString("text"))) return null
+        // Never send a capture already queued, submitted or analysed by the legacy cloud lane.
+        if (stored.optJSONObject("cloud")?.optString("state") in setOf(
+                GuardianCloudState.QUEUED.name, GuardianCloudState.SENDING.name,
+                GuardianCloudState.COMPLETE.name, GuardianCloudState.UNKNOWN.name)) return null
+        return stored to (setOf(row.id) + listOfNotNull(row.whatsUpRepost))
+    }
+
+    fun messageAnalysisBody(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        conversationId: String, captureId: String, requestId: String, days: Int,
+        now: GuardianInboxClock, stillAuthorized: () -> Boolean): String? = synchronized(lock) {
+        if (!stillAuthorized() || !scope.allows(choice, conversationId, now.wall)) return@synchronized null
+        val ledger = messageAnalysisArchive().decodeAnalysisLedger()
+        if (ledger.scope != scope) return@synchronized null
+        val (stored, keys) = messageAnalysisSource(conversationId, captureId, days, now) ?: return@synchronized null
+        val overlapping = ledger.receipts.filter { it.requestId == requestId || it.sourceKeys.any(keys::contains) }
+        if (overlapping.isNotEmpty() && !overlapping.singleOrNull().let {
+                it != null && it.scopeId == scope.id && it.requestId == requestId && it.sourceKeys == keys && !it.completed
+            }) return@synchronized null
+        stored.getString("text").takeIf { stillAuthorized() }
+    }
+
+    /** Persist a no-retry receipt before the transport can write any message bytes. */
     fun reserveMessageAnalysis(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
         conversationId: String, captureId: String, message: String, requestId: String,
         amount: Long, days: Int, now: GuardianInboxClock, stillAuthorized: () -> Boolean): Boolean =
         synchronized(lock) {
-            if (!stillAuthorized() || !AutomaticMessageAnalysisPolicy.eligible(message)) return@synchronized false
+            if (!stillAuthorized()) return@synchronized false
             val pause = GuardianWhatsUpPause.current(context)
-            val concealed = whatsUpConcealedConversations()
-            val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
-                whatsUpRows(days, now), showSenders = false).singleOrNull { it.stableId == conversationId }
-                ?: return@synchronized false
-            if (entry.stableId in concealed || concealed.values.any { sources -> sources.any(entry.sourceIds::contains) } ||
-                entry.messages.any { pause?.blocks(it) == true }) return@synchronized false
-            val row = entry.messages.singleOrNull { it.id == captureId && eligibleLocalHistoryReview(it) }
-                ?: return@synchronized false
-            val stored = retainedRows(days, now.wall).singleOrNull {
-                it.getString("id") == captureId && !it.optBoolean("deleted") && !it.has("hold") }
-                ?: return@synchronized false
+            val (stored, keys) = messageAnalysisSource(conversationId, captureId, days, now) ?: return@synchronized false
             if (stored.getString("text") != message) return@synchronized false
-            val keys = setOf(row.id) + listOfNotNull(row.whatsUpRepost)
             val archive = messageAnalysisArchive()
             val next = archive.decodeAnalysisLedger().claim(scope, choice, conversationId, keys,
                 requestId, amount, now.wall) ?: return@synchronized false
@@ -1001,6 +1026,31 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 stillAuthorized() && GuardianWhatsUpPause.current(context) == pause
             }
         }
+
+    /** Save the verified result as a separate advisory, never an owner label or safety override.
+     * Receipt completion follows durable result storage; a crash between them cannot reopen spend. */
+    fun completeMessageAnalysis(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        conversationId: String, captureId: String, message: String, requestId: String,
+        reply: AutomaticMessageAnalysisReply, days: Int, now: GuardianInboxClock,
+        stillAuthorized: () -> Boolean): Boolean = synchronized(lock) {
+        if (!stillAuthorized() || !scope.allows(choice, conversationId, now.wall)) return@synchronized false
+        val pause = GuardianWhatsUpPause.current(context)
+        val (stored, keys) = messageAnalysisSource(conversationId, captureId, days, now) ?: return@synchronized false
+        if (stored.getString("text") != message) return@synchronized false
+        val archive = messageAnalysisArchive()
+        val ledger = archive.decodeAnalysisLedger()
+        if (ledger.scope != scope || ledger.receipts.none {
+                it.scopeId == scope.id && it.requestId == requestId && it.sourceKeys == keys && !it.completed
+            }) return@synchronized false
+        val next = ledger.complete(scope, requestId) ?: return@synchronized false
+        val rows = retainedRows(days, now.wall)
+        val row = rows.singleOrNull { it.getString("id") == captureId && !it.optBoolean("deleted") } ?: return@synchronized false
+        row.put("messageAnalysisV1", JSONObject().put("scopeId", scope.id).put("requestId", requestId)
+            .put("at", now.wall).put("lesson", reply.lesson.json()).put("intents", JSONArray(reply.intents.sorted())))
+        fun mayCommit() = stillAuthorized() && GuardianWhatsUpPause.current(context) == pause
+        if (!fits(rows) || !writeAdaptiveGuarded(rows, ::mayCommit)) return@synchronized false
+        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next), ::mayCommit)
+    }
 
     /** Reclassify unresolved captures on-device while preserving any prior protection decision. */
     fun reassessWhatsUpHistory(ids: Set<String>, days: Int, now: GuardianInboxClock): Int = synchronized(lock) {
