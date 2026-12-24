@@ -127,3 +127,27 @@ or OpenAI invoices.
 - [Cloudflare D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
 - [OpenAI API key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety)
 - [OpenAI GPT-6 Luna and published pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+## Build 108 automatic message budget
+
+The separately enabled `/messages/analyze` route uses the same existing D1
+ledger and configured cumulative and monthly monetary limits. Its authenticated
+`/messages/status` reports `message_analysis_budget_only: true`, a null
+request-count allowance and no legacy expiry check. The legacy assistant route
+continues to enforce its existing count and expiry configuration. Explicit
+`MESSAGE_ANALYSIS_ENABLED = "true"` and overall paid-availability approval
+remain mandatory; no endpoint is enabled by this documentation.
+
+Automatic messages hold the unchanged full 264,000 microdollar upper bound
+before provider dispatch. A validated exact GPT-6 Luna standard-tier response
+with complete consistent token usage, zero cache writes/reads, no tool usage and
+reasoning usage within the output total can settle that reservation using the
+same reviewed rates as `cloud_teacher/protocol.py`, rounded up to a microdollar.
+Missing settlement metadata, invalid advisories, failure or ambiguous outcomes
+retain the full bound; unverified pricing or a usage overrun halts paid traffic.
+Settled UUIDs remain in the ledger. The returned usage cost is an estimate from
+reported tokens, not an independently verified invoice.
+
+Keep the existing database and monetary configuration. Do not add money,
+reset the ledger or enable live paid tests during source-only verification.
+Any other client/provider charges are outside this gateway ledger.
