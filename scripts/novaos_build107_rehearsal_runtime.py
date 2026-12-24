@@ -85,6 +85,24 @@ def check_original_signature(tools, apk):
             "Protected APK requires the single original certificate and verified v2 and v3 signatures")
 
 
+def phase_failure_details(log, name):
+    """Bounded diagnostic classifications only; never release raw fixture/device data."""
+    statuses, exceptions, frames = [], [], []
+    for line in log.splitlines():
+        m = re.fullmatch(r"INSTRUMENTATION_STATUS_CODE:\s*(-?\d{1,3})", line)
+        if m:
+            statuses.append(int(m[1]))
+        m = re.match(r"(?:INSTRUMENTATION_STATUS: stack=|Caused by: )((?:java|javax|android|androidx|kotlin|org\.junit|junit)\.[A-Za-z0-9_.$]{1,160}(?:Exception|Error|Failure))(?::|$)", line.strip())
+        if m:
+            exceptions.append(m[1])
+        m = re.fullmatch(r"\s*at (" + re.escape(PACKAGE) + r"\.[A-Za-z0-9_.$]+)\(([A-Za-z0-9_.]+\.(?:kt|java):(\d{1,6}))\)", line)
+        if m:
+            frames.append({"method": m[1], "source": m[2]})
+    return {"test": name, "status_codes": statuses[:20], "exceptions": exceptions[:10],
+            "source_frames": frames[:20], "transcript_sha256": sha256(log.encode()).hexdigest(),
+            "explicit_failure": any(line.startswith(("INSTRUMENTATION_FAILED", "INSTRUMENTATION_ABORTED", "FAILURES!!!"))
+                                    for line in log.splitlines())}
+
 def phase(label, app_hash, fixture_hash):
     method, code = PHASES[label]
     before = installed_identity(app_hash, fixture_hash, code)
@@ -93,9 +111,25 @@ def phase(label, app_hash, fixture_hash):
     name = f"{PACKAGE}.upgrade.UpgradeFixtureTest#{method}"
     log = shell("am", "instrument", "-w", "-r", "-e", "restartCheck", str(label in ("default_restart", "after_restart")).lower(),
                 "-e", "baselineCode", str(BASELINE_CODE), "-e", "candidateCode", str(CODE), "-e", "class", name, RUNNER)
-    passing_transcript(log, {name})
-    return {"test": name, "before": before, "after": installed_identity(app_hash, fixture_hash, code),
-            "transcript_sha256": sha256(log.encode()).hexdigest()}
+    try:
+        passing_transcript(log, {name})
+    except ValueError:
+        print("NOVA_POPULATED_FAILURE " + json.dumps({"phase": label, **phase_failure_details(log, name)},
+                                                     sort_keys=True), flush=True)
+        # Existing fixture emits fixed synthetic welcome/focus classifications.
+        try:
+            observed = shell("logcat", "-d", "-s", "Nova106Diag:I", "*:S")
+            markers = [m[1] for line in observed.splitlines()
+                       if (m := re.search(r"Nova106Diag\s*:\s*((?:WELCOME_|HOME_RESUMED_|ACTIVITY_FOCUS_)[A-Z0-9_]{1,100})$", line))]
+            print("NOVA_POPULATED_FOCUS " + json.dumps(markers[-40:]), flush=True)
+        except (subprocess.SubprocessError, OSError):
+            print("NOVA_POPULATED_FOCUS unavailable", flush=True)
+        raise
+    after = installed_identity(app_hash, fixture_hash, code)
+    digest = sha256(log.encode()).hexdigest()
+    print("NOVA_POPULATED_PHASE_PASS " + json.dumps({"phase": label, "version_code": code,
+                                                     "transcript_sha256": digest}, sort_keys=True), flush=True)
+    return {"test": name, "before": before, "after": after, "transcript_sha256": digest}
 
 
 def home_activity():
