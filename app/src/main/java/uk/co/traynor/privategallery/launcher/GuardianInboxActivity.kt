@@ -1823,8 +1823,7 @@ class GuardianInboxActivity : ComponentActivity() {
      * Grant, history dispatch, and advisory reads are authenticated private surfaces.
      * A provider switch or access revision mismatch cannot transfer the previous grant. */
     private fun remoteMessageReviewAuthority() = whatsUp && whatsUpConcealmentLoaded &&
-        companionReminderAuthority() && GuardianCapture.isEnabled(applicationContext) &&
-        GuardianNotificationListener.hasAccess(applicationContext)
+        companionReminderAuthority() && GuardianMessageAnalysisScheduler.allowed(applicationContext)
 
     private fun remoteMessageConnection(): Pair<NovaBrainConfiguration, AssistantProviderChoice>? {
         val ctx = applicationContext
