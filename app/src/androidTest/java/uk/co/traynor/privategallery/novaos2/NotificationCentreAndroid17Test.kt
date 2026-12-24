@@ -13,6 +13,8 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -105,12 +107,20 @@ class NotificationCentreAndroid17Test {
             NovaLauncherScreen(state, emptyList(), emptyList(), emptyMap(), true, false,
                 actions(), launcherProtected = protected.value, novaSystems = platform())
         }
-        compose.onNodeWithTag("launcher-open-notifications").assertIsDisplayed().performClick()
+        // The visual bell is retired; the pager's accessibility action is retained.
+        compose.onNodeWithTag("launcher-open-notifications").assertDoesNotExist()
+        val action = compose.onNodeWithTag("launcher-open-drawer").assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .single { it.label == "Open Nova notifications" }
+        compose.runOnIdle { assertTrue(action.action()) }
         compose.onNodeWithTag("notification-centre-cover").assertIsDisplayed()
         compose.onNodeWithTag("control-centre-cover").assertDoesNotExist()
         compose.runOnIdle { protected.value = true }
         compose.onNodeWithTag("launcher-open-notifications").assertDoesNotExist()
         compose.onNodeWithTag("notification-centre-cover").assertDoesNotExist()
+        val protectedActions = compose.onNodeWithTag("launcher-open-drawer").fetchSemanticsNode()
+            .config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertFalse(protectedActions.any { it.label == "Open Nova notifications" })
         compose.runOnIdle { protected.value = false }
         compose.onNodeWithContentDescription("Open Control Centre").performClick()
         awaitControls("cover")
