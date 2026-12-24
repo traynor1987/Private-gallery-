@@ -11,8 +11,11 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
 
 /** Exact owner-selected notification review. The pane receives metadata and a derived title,
  * never the notification body; no list or title appears while Guardian authentication is absent.
@@ -34,55 +37,103 @@ internal fun CompanionNotificationReviewPane(
     val currentOpen by rememberUpdatedState(open)
     var rows by remember { mutableStateOf<List<GuardianInboxRow>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
+    var reviewNow by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    fun retireSelection() { selected = null; reviewNow = false }
     LaunchedEffect(authenticated) {
         while (authenticated) {
             if (!currentAllowed()) {
-                rows = emptyList(); selected = null; active = false; checked = false
+                rows = emptyList(); retireSelection(); active = false; checked = false
                 delay(250)
                 continue
             }
-            active = true
-            val result = currentLoad()
+            val result = try { currentLoad() } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) {
+                    rows = emptyList(); retireSelection(); active = false; checked = false
+                    loadFailed = true
+                    delay(1_000)
+                    continue
+                }
+            loadFailed = false
             if (currentAllowed()) {
+                active = true
                 rows = result
-                if (selected != null && result.none { it.id == selected }) selected = null
+                if (selected != null && result.none { it.id == selected }) retireSelection()
                 checked = true
             } else {
-                rows = emptyList(); selected = null; active = false; checked = false
+                rows = emptyList(); retireSelection(); active = false; checked = false
             }
             delay(1_000)
         }
-        rows = emptyList(); selected = null; active = false; checked = false
+        rows = emptyList(); retireSelection(); active = false; checked = false
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Message reminders", style = MaterialTheme.typography.headlineMedium)
+        Text("Nova Companion", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = close) { Text("Close") }
         if (!authenticated) {
             Text("Unlock Guardian to inspect an eligible captured notification. No message previews appear here.")
             Button(onClick = unlock, modifier = Modifier.testTag("companion-notification-unlock")) { Text("Unlock Guardian") }
         } else if (active && currentAllowed()) {
-            Text("Select one eligible notification to inspect locally for a possible reminder. Only a proposed task title is shown.")
+            Text("Review eligible captured notifications privately. Nova can suggest a reminder on this device; nothing is saved automatically.")
             val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
             val row = rows.singleOrNull { it.id == selected }
             if (row == null) {
                 if (checked && rows.isEmpty()) Text("No currently eligible notifications.")
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rows, key = { it.id }) { item ->
-                        OutlinedButton(onClick = {
-                            if (currentAllowed() && rows.any { it.id == item.id }) selected = item.id
-                        }, modifier = Modifier.fillMaxWidth().testTag("companion-notification-select")) {
-                            Text("${sourceLabel(item)} · ${date.format(Date(item.arrivedAt))}")
+                        OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(onClick = {
+                                    if (currentAllowed() && rows.any { it.id == item.id }) {
+                                        reviewNow = false; selected = item.id
+                                    }
+                                }, modifier = Modifier.fillMaxWidth().testTag("companion-notification-select")) {
+                                    Text("${sourceLabel(item)} · ${date.format(Date(item.arrivedAt))}")
+                                }
+                                // Explicitly select this exact source AND authorise its local reminder
+                                // inspection. No content access from an ordinary selection alone.
+                                TextButton(onClick = {
+                                    if (currentAllowed() && rows.any { it.id == item.id }) {
+                                        reviewNow = true; selected = item.id
+                                    }
+                                }, modifier = Modifier.testTag("companion-notification-review-now")) {
+                                    Text("Review this notification locally")
+                                }
+                            }
                         }
                     }
                 }
             } else key(row.id) {
                 fun stillSelected(): Boolean = currentAllowed() && selected == row.id && rows.any { it.id == row.id }
                 Text("${sourceLabel(row)} · ${date.format(Date(row.arrivedAt))}")
+                if (row.companionReminderEligible() && stillSelected()) {
+                    val hints = row.practicalIntents
+                    val summary = when {
+                        Intent.SHOPPING in hints -> "This message appears to contain a shopping request."
+                        Intent.REMINDER in hints -> "This message appears to contain a practical request."
+                        Intent.PLANNING in hints -> "This message appears to be about making plans."
+                        Intent.SHARED_LINK in hints -> "This message appears to contain a link. Its destination has not been verified."
+                        Intent.QUESTION in hints -> "This message appears to ask a question."
+                        Intent.GREETING in hints -> "This appears to be a greeting."
+                        else -> null
+                    }
+                    if (summary != null) {
+                        Card(Modifier.fillMaxWidth().testTag("companion-practical-summary")) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("On-device message summary", style = MaterialTheme.typography.labelLarge)
+                                row.senderName?.let { Text("Reported sender: $it", style = MaterialTheme.typography.bodySmall) }
+                                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                                Text("A purpose hint, not a safety assessment.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
                 CompanionReminderReview(
                     canReview = ::stillSelected,
+                    initialExplicitReview = reviewNow,
                     prepare = { currentPrepare(row, ::stillSelected) },
                     openApproved = { excerpt ->
                         val fresh = currentPrepare(row, ::stillSelected)
@@ -90,8 +141,9 @@ internal fun CompanionNotificationReviewPane(
                             currentOpen(fresh, ::stillSelected)
                     },
                 )
-                TextButton(onClick = { selected = null }) { Text("Choose another notification") }
+                TextButton(onClick = ::retireSelection) { Text("Choose another notification") }
             }
-        } else Text("Message reminder review is unavailable under current protection or capture settings.")
+        } else if (loadFailed && currentAllowed()) Text("Could not load eligible notifications. Retrying locally…")
+        else Text("Message reminder review is unavailable under current protection or capture settings.")
     }
 }
