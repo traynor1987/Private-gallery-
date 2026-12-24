@@ -1,0 +1,61 @@
+package uk.co.traynor.privategallery.core.companion
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+
+/** Original Nova artwork, with an amber ring only for the existing permitted existence marker. */
+internal class CompanionOverlayOrb : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var opacity = 255
+    private var attention = false
+
+    fun attention(visible: Boolean) {
+        if (attention == visible) return
+        attention = visible
+        invalidateSelf()
+    }
+
+    override fun draw(canvas: Canvas) {
+        val x = bounds.exactCenterX()
+        val y = bounds.exactCenterY()
+        val r = minOf(bounds.width(), bounds.height()) * .5f
+        if (r <= 0f) return
+        val dark = Color.rgb(16, 38, 66)
+        val light = Color.rgb(212, 247, 255)
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(x, y, r, Color.rgb(75, 170, 213), dark, Shader.TileMode.CLAMP)
+        paint.alpha = opacity
+        canvas.drawCircle(x, y, .91f * r, paint)
+        paint.shader = null
+        paint.color = if (attention) Color.rgb(255, 200, 92) else Color.rgb(144, 217, 238)
+        paint.alpha = opacity
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = r * if (attention) .085f else .045f
+        canvas.drawCircle(x, y, r * .84f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = dark
+        paint.alpha = opacity
+        canvas.drawRoundRect(x-r*.61f, y-r*.36f, x+r*.61f, y+r*.41f, r*.30f, r*.30f, paint)
+        paint.color = light
+        paint.alpha = opacity
+        canvas.drawCircle(x-r*.25f,y-r*.06f,r*.13f,paint)
+        canvas.drawCircle(x+r*.25f,y-r*.06f,r*.13f,paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = r * .045f
+        canvas.drawArc(RectF(x-r*.25f,y+r*.02f,x+r*.25f,y+r*.28f),18f,144f,false,paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    override fun setAlpha(alpha: Int) { opacity = alpha.coerceIn(0,255); invalidateSelf() }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Drawable opacity is no longer used by Android compositing")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
