@@ -119,4 +119,39 @@ class AutomaticMessageAnalysisClientTest {
         assertEquals(1, claims)
         assertFalse(error.message.orEmpty().contains("private diagnostics"))
     }
+    @Test fun persistentScopeRequiresExplicitBudgetOnlyGatewayAndExistingMoneyRoom() {
+        val permanent = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+            choice.provider, "selected", "connected", setOf("synthetic-conversation"))
+        assertTrue(permanent.persistentBudgetOnly)
+        assertTrue(permanent.allows(choice, "synthetic-conversation", 100_000_000L))
+        for (mode in listOf("verified", "old", "empty-budget")) {
+            var claims = 0
+            val client = AutomaticMessageAnalysisClient(AutomaticMessageAnalysisTransport { endpoint, _, _, beforeBody ->
+                val status = ready().apply {
+                    getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+                    if (mode != "old") put("message_analysis_budget_only", true)
+                    if (mode == "empty-budget") getJSONObject("budget").put("remaining_micro_usd", 0)
+                }
+                when (endpoint.path) {
+                    "/health" -> health()
+                    "/messages/status" -> body(status)
+                    else -> {
+                        beforeBody()
+                        body(response().put("scope_id", permanent.id).put("message_analysis_budget_only", true))
+                    }
+                }
+            }, now = { 100_000_000L })
+            val invoke = {
+                client.analyze(config, choice, permanent, "synthetic-conversation", "Could you buy bread?",
+                    requestId, { true }, { amount -> assertEquals(102_000L, amount); claims++; true })
+            }
+            if (mode == "verified") {
+                assertEquals(setOf("SHOPPING", "REMINDER"), invoke().intents)
+                assertEquals(1, claims)
+            } else {
+                assertThrows(CloudTeacherException::class.java) { invoke() }
+                assertEquals(0, claims)
+            }
+        }
+    }
 }
