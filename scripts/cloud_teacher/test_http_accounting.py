@@ -104,6 +104,52 @@ class HttpAccountingTest(unittest.TestCase):
             upstream.assert_called_once()
         self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 338)
 
+    def test_message_budget_only_ignores_legacy_count_and_expiry_without_raising_money_cap(self):
+        self.server.budget = Budget(Path(self.directory.name)/'budget.db', 'test', 90, 1_000_000,
+                                    102000, limit=204000, monthly_limit=204000,
+                                    clock=lambda:99, request_limit=1)
+        self.server.message_analysis_enabled = True
+        request = {'route': '/messages/analyze', 'scope_id': str(uuid4()), 'protocol_version': 1}
+        url = f'http://127.0.0.1:{self.server.server_port}/messages/status'
+        with patch('server.analyze_message', return_value=AnalysisResult({**LESSON, 'intents': []},102000)) as upstream:
+            with urlopen(Request(url, headers={'Authorization': 'Bearer ' + self.server.owner_token}), timeout=5) as response:
+                status = json.load(response)
+            self.assertTrue(status['message_analysis_budget_only'])
+            self.assertTrue(status['message_analysis_enabled'])
+            self.assertFalse(status['budget']['expired'])
+            self.assertIsNone(status['budget']['approved_requests_remaining'])
+            self.assertEqual(status['budget']['configured_ceiling_micro_usd'], 204000)
+            upstream.assert_not_called()
+            self.assertEqual(self.send(str(uuid4()))[0], 402)  # Legacy manual expiry remains.
+            first = str(uuid4())
+            code, body = self.send(first, **request)
+            self.assertEqual(code, 200)
+            self.assertTrue(body['message_analysis_budget_only'])
+            self.assertEqual(self.send(first, **request)[0], 409)
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 200)  # Beyond legacy count of one.
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 402)  # Dollar cap still enforced.
+            self.assertEqual(upstream.call_count, 2)
+            self.assertEqual(self.server.budget.status(budget_only=True)['remaining_micro_usd'], 0)
+            self.assertTrue(self.server.budget.status()['expired'])
+
+    def test_message_budget_only_shares_remaining_funds_and_halt_with_legacy_routes(self):
+        self.server.budget = Budget(Path(self.directory.name)/'budget.db','test',100,1_000_000,
+                                    102000, limit=306000, monthly_limit=204000,
+                                    clock=lambda:99, request_limit=1)
+        self.server.message_analysis_enabled = True
+        request = {'route': '/messages/analyze', 'scope_id': str(uuid4()), 'protocol_version': 1}
+        with patch('server.analyze', return_value=AnalysisResult(LESSON, 102000)) as manual, \
+             patch('server.analyze_message', return_value=AnalysisResult({**LESSON, 'intents': []},102000)) as automatic:
+            self.assertEqual(self.send(str(uuid4()))[0], 200)
+            self.assertEqual(self.send(str(uuid4()))[0], 402)
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 200)
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 402)
+            manual.assert_called_once()
+            automatic.assert_called_once()
+            self.server.budget.halt_unverified_pricing()
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 402)
+            self.assertEqual(automatic.call_count, 1)
+
     def test_message_analysis_timeout_retains_reservation_and_never_retries(self):
         identity = str(uuid4())
         request = {'route': '/messages/analyze', 'scope_id': str(uuid4()), 'protocol_version': 1}
