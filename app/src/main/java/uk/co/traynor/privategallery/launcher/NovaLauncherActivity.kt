@@ -352,9 +352,9 @@ class NovaLauncherActivity : ComponentActivity() {
             openReminderDraft = {
                 novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.TASKS.app(packageName).component, reminderDraft = true)
             },
-            openNotificationReminderReview = {
+            openNotificationReminderReview = { token ->
                 novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(packageName).component,
-                    notificationReminderReview = true)
+                    notificationReminderReview = true, companionReviewToken = token)
             },
         )
         val systems = LauncherNovaSystemsActions(
@@ -743,6 +743,7 @@ class NovaLauncherActivity : ComponentActivity() {
         authenticated: LauncherAppLockKey? = null,
         reminderDraft: Boolean = false,
         notificationReminderReview: Boolean = false,
+        companionReviewToken: String? = null,
     ): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
@@ -778,7 +779,7 @@ class NovaLauncherActivity : ComponentActivity() {
             when (builtIn) {
                 LauncherBuiltIn.SANCTUARY -> openSanctuary()
                 LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(if (notificationReminderReview)
-                    GuardianInboxActivity.companionNotificationReviewIntent(this) else GuardianInboxActivity.safeNotificationsIntent(this))
+                    GuardianInboxActivity.companionNotificationReviewIntent(this, companionReviewToken) else GuardianInboxActivity.safeNotificationsIntent(this))
                 LauncherBuiltIn.WHATS_UP -> startActivity(GuardianInboxActivity.whatsUpIntent(this))
                 LauncherBuiltIn.PRIMARY_GALLERY -> startActivity(privateWorkspaceEntryIntent(this, primaryGallery = true))
                 else -> {
