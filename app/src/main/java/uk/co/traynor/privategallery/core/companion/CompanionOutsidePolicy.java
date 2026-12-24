@@ -57,6 +57,16 @@ public final class CompanionOutsidePolicy {
     public static boolean canShow(State s,Set<String> apps,String foreground){
         return canRun(s)&&!s.paused()&&validApps(apps)&&foreground!=null&&apps.contains(foreground);
     }
+    /** A current, owner-approved foreground app context only. No title, screen pixels,
+     * accessibility text, activity metadata, notification or message content is observed. */
+    public static String foregroundContextLabel(State current,Set<String> apps,String foreground,long observedAt){
+        if(!canAct(current,apps,foreground,observedAt))return null;
+        return switch(foreground){
+            case "com.google.android.youtube" -> "YouTube";
+            case "com.google.android.apps.youtube.music" -> "YouTube Music";
+            default -> null;
+        };
+    }
     public static boolean canAct(State s,Set<String> apps,String foreground,long observedAt){
         return canShow(s,apps,foreground)&&observedAt>=0&&s.now>=observedAt&&s.now-observedAt<=1_000L;
     }
