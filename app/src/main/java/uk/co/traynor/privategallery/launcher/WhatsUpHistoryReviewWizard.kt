@@ -206,9 +206,6 @@ internal fun WhatsUpHistoryReviewWizard(
 }
 
 
-/** This consent is not an API charge estimate. It is the maximum amount the device may
- * reserve before sending bodies, checked alongside the provider's own server limits. */
-
 /** Freeze effective consent to the exact provider and conversations/captures reviewed. */
 internal data class RemoteGrantSelection(val choice: AssistantProviderChoice, val conversations: Set<String>) {
     fun matches(current: AssistantProviderChoice?, targets: Set<String>): Boolean =
@@ -325,7 +322,7 @@ private fun WhatsUpCloudReviewWizard(
                     if (outcome != ScopedMessageDispatchOutcome.UNAVAILABLE) queue = queue.drop(1)
                     if (outcome == ScopedMessageDispatchOutcome.UNAVAILABLE ||
                         outcome == ScopedMessageDispatchOutcome.UNCONFIRMED) {
-                        notice = "Review paused. Check provider or limits before continuing. Unconfirmed reservations are never retried automatically."
+                        notice = "Review paused. Check provider or remaining configured spending before continuing. Unconfirmed reservations are never retried automatically."
                         break
                     }
                 }
