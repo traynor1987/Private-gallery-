@@ -44,22 +44,25 @@ def preparation(api):
         "Authenticate both reviewed manifest witnesses and retrieve exact admitted producer",
         "Verify exact unsigned production-equivalent APK", APP_UPLOAD, TEXT_UPLOAD,
         "Dispose of runner-local admitted binaries"})
-    fixture = latest_job(api, run, FIXTURE_JOB_NAME, {"Authenticate frozen product and original release evidence",
-        "Advance the unchanged populated fixture to exact 106 to 107 versions",
+    fixture_run = verified_run(api, FIXTURE_RUN, None, FIXTURE_WORKFLOW, FIXTURE_SOURCE, FIXTURE_TREE, FIXTURE_BRANCH, "push")
+    require(fixture_run["run_attempt"] == 1 and owner(fixture_run["actor"]) and owner(fixture_run["triggering_actor"]),
+            "Corrected fixture must be the first exact owner run")
+    fixture = latest_job(api, fixture_run, FIXTURE_JOB_NAME, {"Authenticate frozen product and original release evidence",
+        "Advance and correct the populated fixture for the actual Build 106 install action",
         "Compile baseline ABI instrumentation without production credentials", FIXTURE_UPLOAD,
         "Clean disposable unsigned worktrees"})
     require(app["id"] == APP_JOB and fixture["id"] == FIXTURE_JOB, "Wrong preparation jobs")
-    for identity, name, digest, size in (
-          (APP_ARTIFACT, "novaos107-rehearsal-app-attempt-1", APP_ARCHIVE, 103281242),
-          (FIXTURE_ARTIFACT, "novaos107-rehearsal-fixture-attempt-1", FIXTURE_ARCHIVE, 4409730)):
+    for identity, name, digest, size, run_id, head, branch in (
+          (APP_ARTIFACT, "novaos107-rehearsal-app-attempt-1", APP_ARCHIVE, 103281242, PREP_RUN, PREP_SOURCE, PREP_BRANCH),
+          (FIXTURE_ARTIFACT, "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_ARCHIVE, FIXTURE_ARCHIVE_SIZE, FIXTURE_RUN, FIXTURE_SOURCE, FIXTURE_BRANCH)):
         meta = api.get(f"actions/artifacts/{identity}")
         source = meta["workflow_run"]
         require(meta["id"] == identity and meta["name"] == name and meta["size_in_bytes"] == size
                 and meta["expired"] is False and meta["digest"] == "sha256:" + digest
-                and source["id"] == PREP_RUN and source["head_sha"] == PREP_SOURCE
-                and source["head_branch"] == PREP_BRANCH and source["repository_id"] == source["head_repository_id"] == 1374324372,
+                and source["id"] == run_id and source["head_sha"] == head
+                and source["head_branch"] == branch and source["repository_id"] == source["head_repository_id"] == 1374324372,
                 "Preparation transfer expired or changed")
-    return run, app, fixture
+    return run, app, fixture_run, fixture
 
 def verify_app_receipt(raw, producer):
     record = parse(same_digest(raw, APP_RECEIPT, "unsigned package receipt"))
@@ -82,17 +85,22 @@ def verify_fixture_receipt(raw):
             and r["baseline"] == BASELINE and r["baseline_tree"] == BASELINE_TREE
             and r["prior_controls"] == "f8ea05fac160e3060f0f09800aae381cb7197c6e"
             and r["prior_fixture_sha256"] == "2c251f0c0274eb00b22251973b13639edb47a86e69e7b38304248c95c780996a"
-            and r["fixture_sha256"] == "fde19570ab161e7342b176be4b5fa56aa6ff3779ac19a3f35b5c0edcd89da328"
+            and r["fixture_sha256"] == "f7f3c9a1b92c5f60e1a5ed5c3e8580c27e894597bce552a5dc1bf1f7eea65eee"
             and r["instrumentation_sha256"] == FIXTURE_SHA256, "Wrong populated fixture provenance")
     return r
 
 def authenticate_evidence(api):
-    run, app, _ = preparation(api)
+    run, app, fixture_run, fixture = preparation(api)
     text = artifact(api, run, app, ArtifactPin(PREP_RUN, 1, APP_JOB, TEXT_ARTIFACT, TEXT_ARCHIVE),
             "novaos107-corrected-unsigned-package-attempt-1", TEXT_UPLOAD,
             {"unsigned-package-receipt.json", "provenance.txt", "unsigned-preflight-auth.json",
              "producer-reuse.json", "android17-sdk.json", "cleanup.txt"}, 1 << 20)
     verify_app_receipt(text["unsigned-package-receipt.json"], text["producer-reuse.json"])
+    fixture_data = artifact(api, fixture_run, fixture, ArtifactPin(FIXTURE_RUN, 1, FIXTURE_JOB, FIXTURE_ARTIFACT, FIXTURE_ARCHIVE),
+             "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_UPLOAD,
+             {"android17-sdk-source.properties", "android17-sdk.json", FIXTURE_MEMBER, "fixture-inputs.json"}, 32 << 20)
+    verify_fixture_receipt(fixture_data["fixture-inputs.json"])
+    same_digest(fixture_data[FIXTURE_MEMBER], FIXTURE_SHA256, "corrected baseline fixture bytes")
     run = verified_run(api, RECOVERY_RUN, None, ".github/workflows/novaos107-shard8-recovery.yml",
                        "bdba2c30e2d234a349bc82301305f3962281764d", "46bff356a013ec324916b83044a91f62781ddcf6",
                        "diagnostic/novaos107-shard8-recovery-v2", "push")
@@ -131,7 +139,7 @@ def prepared_manifest(authority):
               "owner_commit", "owner_tree", "run_id")
     return {**{field: authority[field] for field in fields}, "schema": 1,
             "app_sha256": APP_SHA256, "instrumentation_sha256": FIXTURE_SHA256,
-            "preparation_run": PREP_RUN, "application_artifact": APP_ARTIFACT, "fixture_artifact": FIXTURE_ARTIFACT,
+            "preparation_run": PREP_RUN, "fixture_preparation_run": FIXTURE_RUN, "application_artifact": APP_ARTIFACT, "fixture_artifact": FIXTURE_ARTIFACT,
             "application_archive_sha256": APP_ARCHIVE, "fixture_archive_sha256": FIXTURE_ARCHIVE}
 
 def verify_collected(root, tools, authority):
@@ -153,13 +161,13 @@ def verify_collected(root, tools, authority):
 
 def collect(api, root, tools, authority):
     hosted_context(os.environ, authority)
-    run, app, fixture = preparation(api)
+    run, app, fixture_run, fixture = preparation(api)
     app_data = artifact(api, run, app, ArtifactPin(PREP_RUN, 1, APP_JOB, APP_ARTIFACT, APP_ARCHIVE),
              "novaos107-rehearsal-app-attempt-1", APP_UPLOAD, {APP_MEMBER, APP_REC_MEMBER, PRODUCER_MEMBER}, 256 << 20)
     verify_app_receipt(app_data[APP_REC_MEMBER], app_data[PRODUCER_MEMBER])
     same_digest(app_data[APP_MEMBER], APP_SHA256, "unsigned app bytes")
-    fixture_data = artifact(api, run, fixture, ArtifactPin(PREP_RUN, 1, FIXTURE_JOB, FIXTURE_ARTIFACT, FIXTURE_ARCHIVE),
-             "novaos107-rehearsal-fixture-attempt-1", FIXTURE_UPLOAD,
+    fixture_data = artifact(api, fixture_run, fixture, ArtifactPin(FIXTURE_RUN, 1, FIXTURE_JOB, FIXTURE_ARTIFACT, FIXTURE_ARCHIVE),
+             "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_UPLOAD,
              {"android17-sdk-source.properties", "android17-sdk.json", FIXTURE_MEMBER, "fixture-inputs.json"}, 32 << 20)
     verify_fixture_receipt(fixture_data["fixture-inputs.json"])
     same_digest(fixture_data[FIXTURE_MEMBER], FIXTURE_SHA256, "baseline fixture bytes")
