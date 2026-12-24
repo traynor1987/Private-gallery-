@@ -24,7 +24,7 @@ cleanup_status=0
 for kind in server capture; do
   identity="$fixture_root/$kind.identity.json"
   if [[ -f "$identity" ]]; then
-    sudo python3 scripts/evidence179_processes.py stop --identity "$identity" --signal "$([[ "$kind" == capture ]] && printf INT || printf TERM)" || cleanup_status=1
+    sudo python3 -B scripts/evidence179_processes.py stop --identity "$identity" --signal "$([[ "$kind" == capture ]] && printf INT || printf TERM)" || cleanup_status=1
   elif [[ -f "$fixture_root/$kind.pid" ]]; then
     # A numeric PID without verified start/argv/output identity is never signal authority.
     printf 'Refusing unverified %s PID during fixture cleanup\n' "$kind" >&2
