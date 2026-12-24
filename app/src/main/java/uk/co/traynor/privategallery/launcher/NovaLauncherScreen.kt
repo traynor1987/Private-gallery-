@@ -655,7 +655,8 @@ private fun LauncherRuntime(
 
         val unreadCounts = rememberLauncherUnreadCounts(surface == LauncherSurface.HOME && !launcherProtected &&
             sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
-            !intelligenceSelected && !lensArmed && folder == null && homeFolder == null)
+            !intelligenceSelected && !lensArmed && folder == null && homeFolder == null &&
+            companionPagerGate?.invoke() == true)
         CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
@@ -1173,7 +1174,7 @@ internal fun LauncherHome(
         else -> firstHome + currentPage.coerceIn(0, pages.lastIndex)
     }
     val pager = rememberPagerState(initialPage = initialPage) { libraryIndex + if (libraryPage == null) 0 else 1 }
-    DisposableEffect(pager, firstHome, libraryIndex) {
+    DisposableEffect(pager, firstHome, libraryIndex, libraryPage != null) {
         onCompanionPagerGate {
             !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
                 pager.currentPage in firstHome until (libraryIndex + if (libraryPage != null) 1 else 0)
@@ -1856,7 +1857,7 @@ internal fun LauncherTile(
             .then(if (app != null) Modifier.testTag("launcher-app-${app.component}") else Modifier)
             .semantics {
                 val described = app?.profileLabel?.let { "$label, $it" } ?: label
-                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread carrier messages" else described
+                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread messages" else described
                 if (interactive && gestures != null) {
                     onLongClick(label = "Options for $label") { gestures.showMenu(registration); true }
                 }
