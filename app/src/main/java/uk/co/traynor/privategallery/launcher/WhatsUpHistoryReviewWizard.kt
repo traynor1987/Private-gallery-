@@ -208,9 +208,6 @@ internal fun WhatsUpHistoryReviewWizard(
 
 /** This consent is not an API charge estimate. It is the maximum amount the device may
  * reserve before sending bodies, checked alongside the provider's own server limits. */
-internal const val MESSAGE_ANALYSIS_SCOPE_HOURS = 24
-internal const val MESSAGE_ANALYSIS_SCOPE_REQUESTS = 50
-internal const val MESSAGE_ANALYSIS_SCOPE_MICRO_USD = 100_000L
 
 /** Freeze effective consent to the exact provider and conversations/captures reviewed. */
 internal data class RemoteGrantSelection(val choice: AssistantProviderChoice, val conversations: Set<String>) {
@@ -284,7 +281,7 @@ private fun WhatsUpCloudReviewWizard(
     }
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(activeScope?.id) {
-        val expires = activeScope?.expiresAtMillis ?: return@LaunchedEffect
+        val expires = activeScope?.takeUnless { it.persistentBudgetOnly }?.expiresAtMillis ?: return@LaunchedEffect
         kotlinx.coroutines.delay((expires - System.currentTimeMillis()).coerceAtLeast(0L))
         refresh()
     }
@@ -325,7 +322,7 @@ private fun WhatsUpCloudReviewWizard(
                         ScopedMessageDispatchOutcome.UNAVAILABLE -> unavailable++
                         ScopedMessageDispatchOutcome.UNCONFIRMED -> unconfirmed++
                     }
-                    queue = queue.drop(1)
+                    if (outcome != ScopedMessageDispatchOutcome.UNAVAILABLE) queue = queue.drop(1)
                     if (outcome == ScopedMessageDispatchOutcome.UNAVAILABLE ||
                         outcome == ScopedMessageDispatchOutcome.UNCONFIRMED) {
                         notice = "Review paused. Check provider or limits before continuing. Unconfirmed reservations are never retried automatically."
@@ -353,8 +350,9 @@ private fun WhatsUpCloudReviewWizard(
                 Text(when {
                     !loaded -> "Checking saved consent…"
                     current == null -> "Consent is unavailable. Unlock and reopen to check."
-                    activeScope != null -> "Consent saved for ${activeScope.conversationIds.size} conversations until ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))} (subject to remaining limits and provider availability)."
-                    current?.scope != null -> "Inactive: consent expired, limits reached, or provider/capture access changed."
+                    activeScope?.persistentBudgetOnly == true -> "Automatic consent saved for ${activeScope.conversationIds.size} conversations until you revoke it or provider/capture access changes."
+                    activeScope != null -> "Older limited consent expires ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))}. Replace consent to use your configured spending cap only."
+                    current?.scope != null -> "Inactive: provider/capture access changed or older limited consent expired."
                     else -> "Off. Nothing is sent automatically without your separate consent."
                 }, Modifier.testTag("whats-up-cloud-consent-status"))
                 if (current?.scope != null) OutlinedButton(enabled = !busy && canReview(), onClick = {
@@ -375,7 +373,7 @@ private fun WhatsUpCloudReviewWizard(
                 choice?.let { Text("Data recipients: ${it.provider.dataRecipients}.") }
                 if (current?.configured != true) Text("Cloud consent needs a configured remote provider with permission to review, an authenticated private reader, and active capture access. Remote submission is unavailable in test edition.")
                 Text("Future captures only from the selected existing conversations. New conversations are not included automatically. While locked, eligible newly captured messages may wait in the encrypted local queue; remote analysis resumes only when unlocked and connected. Expired or unavailable work can be reviewed separately in history. Source capture or retention changes revoke consent. Protected, concealed, paused, deleted, unavailable, or excluded sensitive text and links are not submitted. AI interpretations may be wrong; your protection decisions are unchanged.")
-                Text("Limit: $MESSAGE_ANALYSIS_SCOPE_REQUESTS requests or US\$0.10 reserved, whichever comes first; expires after $MESSAGE_ANALYSIS_SCOPE_HOURS hours. Actual provider billing is not independently verified. The provider may impose lower limits. Revocation prevents future transmission; it cannot recall data already sent.")
+                Text("No NovaOS request quota or consent expiry. The gateway must verify and enforce your existing configured monetary budget before each request. Actual provider billing is not independently verified. If the gateway cannot confirm budget-only operation, nothing is sent. Revocation prevents future transmission; it cannot recall data already sent.")
             }
             items(LocalHistoryScope.entries) { option ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -422,7 +420,7 @@ private fun WhatsUpCloudReviewWizard(
                         grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet()) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
-                    Text("I allow the selected provider to receive eligible future captures in this scope under the limits above.")
+                    Text("I allow the selected provider to receive eligible future captures until I revoke consent, subject to the configured spending cap.")
                 }
                 Button(enabled = !busy && canReview() && grantConfirmed && current?.configured == true && grantTargets.isNotEmpty(),
                     onClick = {
@@ -447,7 +445,7 @@ private fun WhatsUpCloudReviewWizard(
                 }
                 HorizontalDivider()
                 Text("Historical cloud review", style = MaterialTheme.typography.titleMedium)
-                Text("Review previous captured messages only on request and within the same saved conversation scope and limits. Granting automatic consent does not send history.")
+                Text("Review previous captured messages only on request and within the same saved conversation scope and configured spending cap. Granting automatic consent does not send history.")
                 Text("${historyTargets.size} potentially eligible retained captures (already claimed or excluded captures will be skipped).")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(historyConfirmed, enabled = !busy && activeScope != null, onCheckedChange = { checked ->
