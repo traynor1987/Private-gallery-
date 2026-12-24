@@ -11,9 +11,14 @@ import android.graphics.drawable.GradientDrawable
 import android.os.*
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +46,10 @@ class CompanionOutsideService : Service() {
     private var foreground:String?=null
     private var observedAt=-1L
     private var receiverRegistered=false
+    // Only display geometry is persisted. This does not restore or extend any session permit.
+    private val placementPrefs by lazy { getSharedPreferences("nova-companion-placement", Context.MODE_PRIVATE) }
+    private var dockRight=true
+    private var dockY=.5f
     private val screenOff=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent){endSession()}
     }
@@ -61,6 +70,8 @@ class CompanionOutsideService : Service() {
         val grant=takePermit()
         if(grant==null||!CompanionOutsidePolicy.canRun(state(this,grant.expires,false))){endSession();return START_NOT_STICKY}
         permit=grant
+        dockRight=runCatching { placementPrefs.getBoolean("right",true) }.getOrDefault(true)
+        dockY=CompanionOverlayPosition.fraction(runCatching { placementPrefs.getFloat("vertical",.5f) }.getOrDefault(.5f))
         val initial=SessionStatus(grant.token,grant.expires,0L,false)
         try{
             startForeground(ID,notification(initial),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -147,6 +158,85 @@ class CompanionOutsideService : Service() {
         signalButton?.visibility=if(shown)android.view.View.VISIBLE else android.view.View.GONE
     }
 
+    // Window coordinates are relative to the system-inset fitted area. Never let a drag
+    // extend into controls outside the available window; recompute after rotation/folding.
+    private fun usableArea(wm:WindowManager):Pair<Int,Int> = runCatching {
+        val metrics=wm.currentWindowMetrics
+        val inset=metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        (metrics.bounds.width()-inset.left-inset.right).coerceAtLeast(0) to
+            (metrics.bounds.height()-inset.top-inset.bottom).coerceAtLeast(0)
+    }.getOrElse { resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels }
+
+    private fun position(wm:WindowManager, content:LinearLayout, params:WindowManager.LayoutParams,
+        width:Int, height:Int, freeX:Int?=null, freeY:Int?=null, update:Boolean=true) {
+        if (!permitted() || update && window!==content) return
+        val (availableWidth,availableHeight)=usableArea(wm)
+        val margin=dp(8)
+        params.x=if(freeX!=null) CompanionOverlayPosition.clamp(freeX,availableWidth,width,margin)
+            else CompanionOverlayPosition.atFraction(if(dockRight)1f else 0f,availableWidth,width,margin)
+        params.y=if(freeY!=null) CompanionOverlayPosition.clamp(freeY,availableHeight,height,margin)
+            else CompanionOverlayPosition.atFraction(dockY,availableHeight,height,margin)
+        if(update)runCatching { wm.updateViewLayout(content,params) }.onFailure { hide() }
+    }
+
+    private fun bindBubbleDrag(button:Button, wm:WindowManager, content:LinearLayout, params:WindowManager.LayoutParams) {
+        val slop=ViewConfiguration.get(this).scaledTouchSlop
+        var active=false
+        var dragged=false
+        var downX=0f
+        var downY=0f
+        var originX=0
+        var originY=0
+        button.setOnTouchListener { view,event ->
+            if(window!==content || !permitted()) { active=false; hide(); return@setOnTouchListener true }
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    active=true;dragged=false
+                    downX=event.rawX;downY=event.rawY;originX=params.x;originY=params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if(active) {
+                        val dx=event.rawX-downX
+                        val dy=event.rawY-downY
+                        if(!dx.isFinite()||!dy.isFinite()) { active=false; return@setOnTouchListener true }
+                        if(dragged||abs(dx)>slop||abs(dy)>slop) {
+                            dragged=true
+                            position(wm,content,params,content.width,content.height,
+                                originX+dx.roundToInt(),originY+dy.roundToInt())
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    active=false
+                    position(wm,content,params,content.width,content.height)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if(active && dragged) {
+                        val (availableWidth,availableHeight)=usableArea(wm)
+                        dockRight=CompanionOverlayPosition.nearerRight(params.x,availableWidth,content.width,dp(8))
+                        dockY=CompanionOverlayPosition.fractionAt(params.y,availableHeight,content.height,dp(8))
+                        if(permitted() && window===content) {
+                            runCatching { placementPrefs.edit().putBoolean("right",dockRight).putFloat("vertical",dockY).apply() }
+                            position(wm,content,params,content.width,content.height)
+                        }
+                    }else if(active)view.performClick()
+                    active=false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    active=false
+                    position(wm,content,params,content.width,content.height)
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
     private fun show(open:Boolean){
         if(!permitted())return
         val wm=getSystemService(WindowManager::class.java)?:return
@@ -164,6 +254,7 @@ class CompanionOutsideService : Service() {
             content.addView(button,LinearLayout.LayoutParams(if(open)dp(160) else dp(60),dp(48)))
             return button
         }
+        var dragHandle:Button?=null
         if(open){
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
@@ -171,7 +262,11 @@ class CompanionOutsideService : Service() {
             action("Close"){hide();show(false)}
             action("Pause floating"){session.value?.let{changePause(it,true)}}
             action("Stop floating"){endSession()}
-        }else action("Nova"){hide();show(true)}
+        }else {
+            dragHandle=action("Nova"){hide();show(true)}.apply {
+                contentDescription="Open or move Nova Companion"
+            }
+        }
         val marker=action(if(open)"Review captured notification" else "Review"){
             val expected=signalLease
             scope.launch {
@@ -186,7 +281,14 @@ class CompanionOutsideService : Service() {
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
-            PixelFormat.TRANSLUCENT).apply{gravity=Gravity.END or Gravity.CENTER_VERTICAL;x=dp(8)}
+            PixelFormat.TRANSLUCENT).apply{gravity=Gravity.LEFT or Gravity.TOP}
+        position(wm,content,params,if(open)dp(160) else dp(60),if(open)dp(288) else dp(48),update=false)
+        content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
+            val w=right-left;val h=bottom-top
+            if(window===content && (w!=oldRight-oldLeft || h!=oldBottom-oldTop))
+                position(wm,content,params,w,h)
+        }
+        dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
         try{wm.addView(content,params);window=content;signalButton=marker}catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent){
