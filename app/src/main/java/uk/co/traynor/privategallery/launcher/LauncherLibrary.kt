@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -36,6 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -151,6 +153,8 @@ internal fun LauncherLibrary(
         if (term.isNotEmpty()) bestLauncherSearchMatch(matches, decisions)?.let(onApp)
     }
     val browsingAlphabetically = alphabeticalOpen || term.isNotEmpty()
+    val categoryBlur by animateDpAsState(if (embedded && browsingAlphabetically) 6.dp else 0.dp,
+        animationSpec = tween(140), label = "Library category transition")
     fun closeAlphabeticalList() {
         alphabeticalOpen = false
         focus.clearFocus()
@@ -278,7 +282,7 @@ internal fun LauncherLibrary(
                     } else if (view.category == null) {
                         LazyVerticalGrid(
                             columns = LibraryGridCells(columns), state = categoryGrid,
-                            modifier = Modifier.fillMaxSize().testTag("launcher-library-categories")
+                            modifier = Modifier.fillMaxSize().blur(categoryBlur).testTag("launcher-library-categories")
                                 .launcherDownSwipe(
                                     enabled = embedded && gestures.drag == null && gestures.menu == null,
                                     atTop = { !categoryGrid.canScrollBackward },
@@ -406,22 +410,32 @@ private fun LibraryAlphabeticalList(
                 }
             }
         }
-        if (term.isEmpty() && index.size > 1) {
-            LazyColumn(
-                Modifier.width(42.dp).fillMaxHeight().testTag("launcher-library-alphabetical-index"),
-                contentPadding = PaddingValues(vertical = 12.dp),
-            ) {
-                items(index.keys.toList(), key = { it }) { letter ->
-                    Box(
-                        Modifier.fillMaxWidth().height(28.dp)
-                            .clickable(role = Role.Button) {
-                                keyboard?.hide()
-                                list.requestScrollToItem(index.getValue(letter))
-                            }
-                            .semantics { contentDescription = "Jump to $letter" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(letter, style = MaterialTheme.typography.labelMedium)
+        if (term.isEmpty() && index.isNotEmpty()) {
+            val alphabet = remember(index) {
+                (('A'..'Z').map { it.toString() } + index.keys.filter { it != "#" } + "#").distinct()
+            }
+            BoxWithConstraints(Modifier.width(34.dp).fillMaxHeight()
+                .testTag("launcher-library-alphabetical-index")) {
+                val textHeight = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+                val minHeight = maxOf(18.dp, textHeight + 2.dp)
+                val rowHeight = ((maxHeight - 8.dp) / alphabet.size).coerceAtLeast(minHeight)
+                LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(alphabet, key = { it }) { letter ->
+                        val position = index[letter]
+                        Box(
+                            Modifier.fillMaxWidth().height(rowHeight)
+                                .then(if (position != null) Modifier
+                                    .clickable(role = Role.Button) {
+                                        keyboard?.hide()
+                                        list.requestScrollToItem(position)
+                                    }
+                                    .semantics { contentDescription = "Jump to $letter" }
+                                else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(letter, style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = if (position != null) 1f else .4f))
+                        }
                     }
                 }
             }
