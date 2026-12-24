@@ -55,6 +55,22 @@ class ProtectedPreparation(unittest.TestCase):
                     log.replace("38.3Z","39.3Z"),log+"\n"+log.splitlines()[-1]]:
             with self.assertRaises(ValueError):
                 verify_upload_log(job,bad,"new upload",name,pin,19)
+    def test_populated_failure_diagnostic_preserves_exact_location_not_payload(self):
+        from novaos_build107_rehearsal_runtime import phase_failure_details
+        from novaos_build100_whats_up import passing_transcript
+        name="uk.co.traynor.privategallery.upgrade.UpgradeFixtureTest#verify"
+        log=("INSTRUMENTATION_STATUS: class=uk.co.traynor.privategallery.upgrade.UpgradeFixtureTest\n"
+             "INSTRUMENTATION_STATUS: test=verify\nINSTRUMENTATION_STATUS_CODE: 1\n"
+             "INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: sensitive synthetic value\n"
+             " at uk.co.traynor.privategallery.upgrade.UpgradeFixtureTest.verify(UpgradeFixtureTest.kt:1448)\n"
+             "INSTRUMENTATION_STATUS_CODE: -2\nFAILURES!!!\n")
+        with self.assertRaises(ValueError):passing_transcript(log,{name})
+        result=phase_failure_details(log,name)
+        self.assertEqual(result["status_codes"],[1,-2])
+        self.assertEqual(result["exceptions"],["java.lang.AssertionError"])
+        self.assertEqual(result["source_frames"][0]["source"],"UpgradeFixtureTest.kt:1448")
+        self.assertTrue(result["explicit_failure"])
+        self.assertNotIn("sensitive synthetic value",json.dumps(result))
     def test_workflow_matches_reviewed_template(self):
         workflow=(ROOT/".github/workflows/novaos-release-approval.yml").read_bytes()
         self.assertEqual(workflow,(ROOT/"docs/novaos2/release-controls/build107-rehearsal.template.yml").read_bytes())
