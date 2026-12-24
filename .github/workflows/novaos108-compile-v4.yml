@@ -1,0 +1,68 @@
+name: NovaOS 108 integrated development compile V4 only
+on:
+  push:
+    branches: [diagnostic/novaos108-compile-v4]
+    paths: [.github/workflows/novaos108-compile-v4.yml]
+permissions:
+  contents: read
+concurrency:
+  group: novaos108-compile-v4
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  compile:
+    # Independent development check only; not production certification or release admission.
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos108-compile-v4' &&
+          github.run_attempt == '1' && github.event.before == '2f24bc8cf10cf2fc6628dbd5edcb0691106a375d' &&
+          !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact compile source and isolated wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = '2f24bc8cf10cf2fc6628dbd5edcb0691106a375d'
+          test "$(git diff --name-only '2f24bc8cf10cf2fc6628dbd5edcb0691106a375d' HEAD)" = '.github/workflows/novaos108-compile-v4.yml'
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf 'Source: %s\nTree: %s\nDevelopment-only; no signing, packaging or paid provider calls.\n' '2f24bc8cf10cf2fc6628dbd5edcb0691106a375d' "$(git rev-parse '2f24bc8cf10cf2fc6628dbd5edcb0691106a375d^{tree}')" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare established Android 17 compiler toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/android17-sdk.json"
+      - name: Compile app and Android test sources only
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" -Pkotlin.incremental=false --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 --stacktrace)
+          tasks=(:app:compileDebugKotlin :app:compileDebugJavaWithJavac :app:compileDebugAndroidTestKotlin :app:compileDebugAndroidTestJavaWithJavac :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac)
+          ./gradlew "${tasks[@]}" "${args[@]}" --dry-run | tee "$RUNNER_TEMP/compile-graph.txt"
+          if grep -E '^:app:(assemble[^ ]*|package(Debug|Release|RehearsalEdition|TestEdition)(AndroidTest)?|sign[^ ]*|bundle(Debug|Release|RehearsalEdition|TestEdition)(AndroidTest)?) SKIPPED' "$RUNNER_TEMP/compile-graph.txt"; then
+            echo 'Unexpected APK packaging/signing task; refusing.' >&2
+            exit 1
+          fi
+          ./gradlew "${tasks[@]}" "${args[@]}"
+          echo 'Development source compilation passed; no APK built or signed, no Android tests run.' >> "$GITHUB_STEP_SUMMARY"
