@@ -103,6 +103,8 @@ internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSumm
             ScopedAdvisoryConcern.CAUTION -> colors.tertiary
             ScopedAdvisoryConcern.LOWER -> colors.primary
         })
+        if (advisory.restored) Text("Restored saved AI analysis · no new request",
+            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         val patterns = advisory.patternTags()
         if (patterns.isNotEmpty()) Text(patterns.joinToString(" · "),
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
