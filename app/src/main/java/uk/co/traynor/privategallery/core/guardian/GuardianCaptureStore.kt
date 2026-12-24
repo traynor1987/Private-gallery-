@@ -957,8 +957,20 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     private fun analysisGrantManualRevision(): String = read().firstOrNull()?.optString("grantedManualRevision").orEmpty()
     private fun manualRevision(choice: AssistantProviderChoice): String = choice.manualAccess.revision() ?: "default"
 
+    private fun deferredIncomingMessages(): List<DeferredIncomingMessage> {
+        val header = read().firstOrNull() ?: return emptyList()
+        val pending = header.optJSONArray("deferredIncomingV1") ?: return emptyList()
+        require(pending.length() <= MAX_DEFERRED_INCOMING_MESSAGES)
+        return List(pending.length()) { index ->
+            val row = pending.getJSONObject(index)
+            DeferredIncomingMessage(row.getString("conversationId"), row.getString("captureId"),
+                row.getInt("retentionDays"))
+        }.also { rows -> require(rows.map { it.captureId }.distinct().size == rows.size) }
+    }
+
     private fun encodeAnalysisLedger(value: AutomaticMessageAnalysisLedger, grantedWall: Long = analysisGrantWall(),
-        grantedManualRevision: String = analysisGrantManualRevision()): List<JSONObject> {
+        grantedManualRevision: String = analysisGrantManualRevision(),
+        deferred: List<DeferredIncomingMessage> = deferredIncomingMessages()): List<JSONObject> {
         val scope = value.scope?.let {
             JSONObject().put("id", it.id).put("provider", it.provider.name)
                 .put("selectionRevision", it.selectionRevision).put("connectionRevision", it.connectionRevision)
@@ -967,7 +979,11 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
         return listOf(JSONObject().put("version", 1).put("scope", scope ?: JSONObject.NULL)
             .put("grantedWall", if (scope != null) grantedWall else 0L)
-            .put("grantedManualRevision", if (scope != null) grantedManualRevision else "")) + value.receipts.map {
+            .put("grantedManualRevision", if (scope != null) grantedManualRevision else "")
+            .put("deferredIncomingV1", JSONArray(if (scope == null) emptyList<JSONObject>() else deferred.map {
+                JSONObject().put("conversationId", it.conversationId).put("captureId", it.captureId)
+                    .put("retentionDays", it.retentionDays)
+            }))) + value.receipts.map {
             JSONObject().put("scopeId", it.scopeId).put("sourceKeys", JSONArray(it.sourceKeys.sorted()))
                 .put("requestId", it.requestId).put("reservedMicroUsd", it.reservedMicroUsd)
                 .put("completed", it.completed)
@@ -999,7 +1015,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (!scope.allows(choice, scope.conversationIds.first(), now)) return@synchronized false
         val archive = messageAnalysisArchive()
         val next = archive.decodeAnalysisLedger().grant(scope, now) ?: return@synchronized false
-        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next, now, manualRevision(choice))) {
+        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next, now, manualRevision(choice), deferred = emptyList())) {
             stillAuthorized() && AssistantProviderSelection(context).choice() == choice
         }
     }
@@ -1007,13 +1023,14 @@ internal class GuardianCaptureStore private constructor(private val context: Con
     fun revokeMessageAnalysisScope(): Boolean = synchronized(lock) {
         val archive = messageAnalysisArchive()
         val next = archive.decodeAnalysisLedger().revoke()
-        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next)) { true }
+        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(next, deferred = emptyList())) { true }
     }
 
     /** Called only while holding the archive lock, not during network I/O. */
     private fun messageAnalysisSource(conversationId: String, captureId: String, days: Int,
-        now: GuardianInboxClock): Pair<JSONObject, Set<String>>? {
-        if (!GuardianMessageAnalysisScheduler.allowed(context)) return null
+        now: GuardianInboxClock, deferredAdmission: Boolean = false): Pair<JSONObject, Set<String>>? {
+        if (!(if (deferredAdmission) GuardianMessageAnalysisScheduler.mayDefer(context)
+                else GuardianMessageAnalysisScheduler.allowed(context))) return null
         val pause = GuardianWhatsUpPause.current(context)
         val concealed = whatsUpConcealedConversations()
         val entry = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
@@ -1033,6 +1050,73 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 GuardianCloudState.QUEUED.name, GuardianCloudState.SENDING.name,
                 GuardianCloudState.COMPLETE.name, GuardianCloudState.UNKNOWN.name)) return null
         return stored to (setOf(row.id) + listOfNotNull(row.whatsUpRepost))
+    }
+
+    /** Persist exact future captures while the device is locked; this is local metadata only.
+     * A separate current unlocked authority is mandatory when subsequently taking work.
+     * The encrypted ledger (not a recoverable history row) owns the queue and grant ID. */
+    fun deferIncomingMessageAnalysis(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        ids: Set<String>, days: Int, now: GuardianInboxClock, stillCurrent: () -> Boolean): Boolean = synchronized(lock) {
+        if (ids.isEmpty() || ids.size > 32 || !stillCurrent() ||
+            !GuardianMessageAnalysisScheduler.mayDefer(context) ||
+            !isMessageAnalysisScopeCurrent(scope, choice, now.wall)) return@synchronized false
+        val archive = messageAnalysisArchive()
+        val ledger = archive.decodeAnalysisLedger()
+        val grant = archive.analysisGrantWall()
+        val pause = GuardianWhatsUpPause.current(context)
+        val previous = archive.deferredIncomingMessages()
+        val remaining = scope.maxRequests - ledger.receipts.count { it.scopeId == scope.id }
+        val capacity = remaining.coerceIn(0, MAX_DEFERRED_INCOMING_MESSAGES)
+        if (previous.size >= capacity || grant <= 0L) return@synchronized false
+        val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(whatsUpRows(days, now), false)
+        val additions = entries.filter { scope.allows(choice, it.stableId, now.wall) }.flatMap { entry ->
+            entry.messages.filter { row -> row.id in ids && incomingMessageWithinGrant(grant, row.arrivedAt, row.time) }
+                .mapNotNull { row ->
+                    if (!stillCurrent()) return@mapNotNull null
+                    val (_, keys) = messageAnalysisSource(entry.stableId, row.id, days, now,
+                        deferredAdmission = true) ?: return@mapNotNull null
+                    if (ledger.receipts.any { receipt -> receipt.sourceKeys.any(keys::contains) }) return@mapNotNull null
+                    DeferredIncomingMessage(entry.stableId, row.id, days)
+                }
+        }
+        val next = extendDeferredIncomingMessages(previous, additions, capacity)
+        if (next == previous) return@synchronized false
+        archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(ledger, deferred = next)) {
+            stillCurrent() && GuardianMessageAnalysisScheduler.mayDefer(context) &&
+                AssistantProviderSelection(context).choice() == choice && GuardianWhatsUpPause.current(context) == pause
+        }
+    }
+
+    /** Remove the selected opportunity before dispatch, once, from the encrypted queue.
+     * No automatic paid retry is possible if a process dies between take and dispatch.
+     * Current capture, scope, privacy, retention and dedup gates are rechecked here and later
+     * by the dispatcher independently; expired, deleted and otherwise ineligible entries
+     * are retired locally rather than sent. */
+    fun takeDeferredIncomingMessageAnalysis(scope: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        days: Int, now: GuardianInboxClock, stillAuthorized: () -> Boolean): ScopedMessageCandidate? = synchronized(lock) {
+        if (!stillAuthorized() || !GuardianMessageAnalysisScheduler.allowed(context) ||
+            !isMessageAnalysisScopeCurrent(scope, choice, now.wall)) return@synchronized null
+        val archive = messageAnalysisArchive()
+        val pending = archive.deferredIncomingMessages()
+        if (pending.isEmpty()) return@synchronized null
+        val ledger = archive.decodeAnalysisLedger()
+        val pause = GuardianWhatsUpPause.current(context)
+        var candidate: ScopedMessageCandidate? = null
+        var examined = 0
+        for (item in pending) {
+            if (!stillAuthorized()) return@synchronized null
+            examined++
+            if (item.retentionDays != days) continue
+            val exact = messageAnalysisCandidates(scope, choice, setOf(item.captureId), days, now,
+                stillAuthorized, incomingOnly = true).singleOrNull() ?: continue
+            if (exact.conversationId != item.conversationId) continue
+            candidate = exact
+            break
+        }
+        if (!archive.writeAdaptiveGuarded(archive.encodeAnalysisLedger(ledger, deferred = pending.drop(examined))) {
+                stillAuthorized() && GuardianWhatsUpPause.current(context) == pause
+            }) return@synchronized null
+        candidate.takeIf { stillAuthorized() }
     }
 
     /** Admit exact source IDs only, and never use a captured notification as implicit history approval.
