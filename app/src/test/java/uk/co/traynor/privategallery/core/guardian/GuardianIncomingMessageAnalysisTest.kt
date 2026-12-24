@@ -38,6 +38,14 @@ class GuardianIncomingMessageAnalysisTest {
             extendDeferredIncomingMessages(emptyList(), listOf(message(1)), 0))
     }
 
+    @Test fun persistentGrantCanQueueBeyondSchedulerSliceAndPreserveExactOrder() {
+        val previous = (1..96).map { message(it) }
+        val extended = extendDeferredIncomingMessages(previous,
+            (90..150).map { message(it) }, Int.MAX_VALUE)
+        assertEquals((1..150).map { message(it) }, extended)
+        assertEquals(previous, extended.take(previous.size))
+    }
+
     @Test fun malformedDeferredIdentifiersAndOutOfPolicyRetentionFailClosed() {
         assertTrue(runCatching { DeferredIncomingMessage("conversation", "content", 7) }.isFailure)
         assertTrue(runCatching { DeferredIncomingMessage("", message(1).captureId, 7) }.isFailure)
