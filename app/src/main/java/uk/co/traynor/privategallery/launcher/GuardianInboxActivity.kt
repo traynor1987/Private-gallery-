@@ -1841,9 +1841,10 @@ class GuardianInboxActivity : ComponentActivity() {
         runCatching {
             val ctx = applicationContext
             val choice = AssistantProviderSelection(ctx).choice()
-            val scope = GuardianCaptureStore(ctx).readMessageAnalysisScope()
+            val store = GuardianCaptureStore(ctx)
+            val scope = store.readMessageAnalysisScope()
             val configured = remoteMessageReviewAuthority() && remoteMessageConnection()?.second == choice
-            val active = configured && scope?.let { it.allows(choice, it.conversationIds.first(), System.currentTimeMillis()) } == true
+            val active = configured && scope?.let { store.isMessageAnalysisScopeCurrent(it, choice, System.currentTimeMillis()) } == true
             RemoteMessageReviewStatus(choice, configured, scope, active)
         }.getOrNull()?.takeIf { canReview() && whatsUpConcealmentLoaded }
     }
