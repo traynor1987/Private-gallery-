@@ -17,6 +17,7 @@ import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
+import uk.co.traynor.privategallery.intelligence.OwnerPreviewStore
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 
 /**
@@ -54,6 +55,7 @@ internal object GuardianMessageAnalysisScheduler {
             val selection = AssistantProviderSelection(context)
             val choice = selection.choice()
             if (choice.provider == AssistantProvider.LOCAL_ONLY || !choice.manualAccess.allowsReview() ||
+                choice.provider == AssistantProvider.NOVA_BRAIN && OwnerPreviewStore(context).isEnabled() ||
                 choice.selectionRevision.isNullOrBlank() || choice.connectionRevision.isNullOrBlank()) return null
             val config = NovaBrainConnectionStore(context, choice.provider).read() ?: return null
             (config to choice).takeIf { allowed(context) && selection.choice() == choice }
