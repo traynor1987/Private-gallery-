@@ -198,3 +198,41 @@ test("invalid automatic model advisory retains uncertain reservation", async t =
   assert.equal(database.prepare("SELECT outcome FROM assistant_requests").get().outcome, "uncertain");
   assert.equal(calls(), 1);
 });
+
+test("message budget-only admission survives legacy expiry and request count but keeps monetary caps", async t => {
+  const { send, database } = fixture(t, {
+    MESSAGE_ANALYSIS_ENABLED: "true", ALLOWANCE_EXPIRES_UTC: "2001-01-01T00:00:00Z",
+    APPROVED_REQUEST_LIMIT: "1", CYCLE_LIMIT_MICRO_USD: "600000", MONTHLY_LIMIT_MICRO_USD: "528000",
+  });
+  const calls = upstream(t, { analysis: advisory });
+  const status = await (await send(undefined, TOKEN, MESSAGE_STATUS)).json();
+  assert.equal(status.message_analysis_budget_only, true);
+  assert.equal(status.message_analysis_enabled, true);
+  assert.equal(status.budget.expired, false);
+  assert.equal(status.budget.approved_requests_remaining, null);
+  assert.equal(status.budget.configured_ceiling_micro_usd, 600000);
+  assert.equal(status.budget.monthly_spending_limit_micro_usd, 528000);
+  assert.equal(calls(), 0);
+  assert.equal((await send(question(1))).status, 503);
+  const responses = await Promise.all([send(scoped(1), TOKEN, MESSAGE_ENDPOINT),
+    send(scoped(2), TOKEN, MESSAGE_ENDPOINT), send(scoped(3), TOKEN, MESSAGE_ENDPOINT)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 200, 402]);
+  const completed = await responses.find(r => r.status === 200).json();
+  assert.equal(completed.message_analysis_budget_only, true);
+  assert.equal((await send(scoped(Number(completed.request_id.slice(-12))), TOKEN, MESSAGE_ENDPOINT)).status, 409);
+  assert.equal(database.prepare("SELECT SUM(reserved_micro_usd) AS total FROM assistant_requests").get().total, 528000);
+  assert.equal(calls(), 2);
+  const manual = await (await send()).json();
+  assert.equal(manual.analysis_enabled, false);
+  assert.equal(manual.budget.expired, true);
+  assert.equal(manual.budget.approved_requests_remaining, 0);
+  assert.equal(manual.message_analysis_budget_only, undefined);
+});
+
+test("message budget-only policy cannot use missing monetary configuration", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true", CYCLE_LIMIT_MICRO_USD: "" });
+  const calls = upstream(t, { analysis: advisory });
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM assistant_requests").get().n, 0);
+  assert.equal(calls(), 0);
+});
