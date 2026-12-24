@@ -69,12 +69,21 @@ class AutomaticMessageAnalysisLedgerTest {
             UUID.randomUUID().toString(), 151L, 20L))
     }
 
-    @Test fun maximumCapacityFailsClosedWithoutEvictingAnyReceipt() {
-        val historic = (1..AutomaticMessageAnalysisLedger.MAX_RECEIPTS).map(::historicReceipt)
-        val full = AutomaticMessageAnalysisLedger(scope, historic)
-        assertNull(full.claim(scope, choice, "conversation", setOf(key), request, 100L, 20L))
-        assertNull(full.revoke().grant(scope.copy(id = UUID.randomUUID().toString()), 20L))
-        assertEquals(historic, full.revoke().receipts)
+    @Test fun persistentScopeSurvivesOldLifetimeCountAndLegacyGrantLimits() {
+        val historic = (1..8200).map(::historicReceipt)
+        val permanent = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(),
+            choice.provider, "selected", "connected", setOf("conversation"))
+        var ledger = requireNotNull(AutomaticMessageAnalysisLedger(receipts = historic).grant(permanent, 10L))
+        for (i in 1..60) {
+            val unique = (10_000 + i).toString(16).padStart(64, '0')
+            ledger = requireNotNull(ledger.claim(permanent, choice, "conversation", setOf(unique),
+                UUID.randomUUID().toString(), 102_000L, 100_000_000L))
+        }
+        assertEquals(8260, ledger.receipts.size)
+        assertEquals(historic, ledger.receipts.take(8200))
+        assertNull(ledger.claim(permanent, choice, "conversation", historic.first().sourceKeys,
+            UUID.randomUUID().toString(), 102_000L, 100_000_000L))
+        assertNull(ledger.revoke().claim(permanent, choice, "conversation", setOf(other), request, 100L, 100_000_000L))
     }
 
 }
