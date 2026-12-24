@@ -179,9 +179,9 @@ internal fun CompanionNotificationReviewPane(
                     }
                     // Link hints are also available locally: links/contact-like strings are
                     // deliberately excluded from the paid message-analysis protocol.
-                    val conversationIntent = hints.any { it in setOf(Intent.QUESTION, Intent.PLANNING, Intent.SHARED_LINK, Intent.GREETING) } ||
-                        advisory?.intents?.any { it in setOf("QUESTION", "PLANNING", "SHARED_LINK", "GREETING") } == true
-                    if (conversationIntent && openConversation != null) {
+                    // Any exact eligible source may be opened, including a classified message
+                    // without a practical intent. Opening a thread never opens a link automatically.
+                    if (openConversation != null) {
                         OutlinedButton(enabled = !openingThread, onClick = {
                             if (stillSelected() && !openingThread) {
                                 openingThread = true
@@ -196,7 +196,7 @@ internal fun CompanionNotificationReviewPane(
                                 }
                             }
                         }, modifier = Modifier.testTag("companion-open-conversation")) {
-                            Text("Open conversation in WhatsUp")
+                            Text(if (Intent.SHARED_LINK in hints) "Review link in What’s Up" else "Open conversation in WhatsUp")
                         }
                         if (openFailed) Text("The conversation is no longer available. Review another message.",
                             style = MaterialTheme.typography.bodySmall)
