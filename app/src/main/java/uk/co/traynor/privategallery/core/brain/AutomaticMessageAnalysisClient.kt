@@ -31,7 +31,7 @@ internal data class AutomaticMessageAnalysisScope(
         require(maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L)
     }
     fun allows(choice: AssistantProviderChoice, conversation: String, now: Long): Boolean =
-        now in 1 until expiresAtMillis && choice.provider == provider &&
+        now >= 1L && now < expiresAtMillis && choice.provider == provider &&
             choice.selectionRevision == selectionRevision && choice.connectionRevision == connectionRevision &&
             choice.manualAccess.allowsReview() && conversation in conversationIds
     override fun toString() = "AutomaticMessageAnalysisScope(redacted)"
