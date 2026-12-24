@@ -97,7 +97,7 @@ internal fun NovaCompanion(
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
     panelMaxHeight: Dp = 440.dp,
     signalSurfaceAllowed: () -> Boolean = { false },
-    onSignalReview: (() -> Boolean)? = null,
+    onSignalReview: ((String) -> Boolean)? = null,
 ) {
     if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     var expanded by remember { mutableStateOf(false) }
@@ -171,11 +171,12 @@ internal fun NovaCompanion(
     fun reviewSignal() {
         val expected = lease
         signalScope.launch {
-            if (CompanionIncomingSignal.check(context, expected, ::visibleSignalSurface, consume = true) &&
-                visibleSignalSurface()) {
-                signal = false
-                if (liveSignalReview?.invoke() == true) collapse()
-            } else signal = false
+            val token = CompanionIncomingSignal.reviewToken(context, expected, ::visibleSignalSurface)
+            signal = false
+            if (token != null) {
+                val launched = visibleSignalSurface() && runCatching { liveSignalReview?.invoke(token) == true }.getOrDefault(false)
+                if (launched) collapse() else CompanionIncomingSignal.discardReview(token)
+            }
         }
     }
     Column(modifier, horizontalAlignment = if (onStartSide) Alignment.Start else Alignment.End,
@@ -199,7 +200,7 @@ internal fun NovaCompanion(
                             modifier = Modifier.fillMaxWidth().testTag("nova-companion-attention")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Something to review", style = MaterialTheme.typography.titleMedium)
-                                Text("A new eligible captured notification arrived. Review it privately when you’re ready.",
+                                Text("A new eligible captured notification arrived. Unlock to review that exact message and Nova’s saved analysis.",
                                     style = MaterialTheme.typography.bodyMedium)
                                 Button(onClick = ::reviewSignal, modifier = Modifier.fillMaxWidth()) {
                                     Text("Review captured notification")
