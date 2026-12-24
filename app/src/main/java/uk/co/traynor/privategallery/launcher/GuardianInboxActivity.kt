@@ -84,6 +84,9 @@ import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.brain.AssistantProvider
 import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
+import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 import uk.co.traynor.privategallery.intelligence.IntelligenceRequest
@@ -1669,6 +1672,15 @@ class GuardianInboxActivity : ComponentActivity() {
                     ) { job?.isActive == true && current() } }.getOrDefault(emptyList())
                 }
             },
+            loadAdvisories = { ids, stillSelected ->
+                withContext(Dispatchers.IO) {
+                    val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                    fun authorized() = job?.isActive == true && current() && stillSelected()
+                    if (!authorized()) emptyMap() else runCatching { GuardianCaptureStore(applicationContext).messageAnalysisAdvisories(
+                        ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext), ::authorized)
+                    }.getOrDefault(emptyMap()).takeIf { authorized() }.orEmpty()
+                }
+            },
             prepare = { row, stillSelected ->
                 withContext(Dispatchers.IO) {
                     val job = kotlinx.coroutines.currentCoroutineContext()[Job]
@@ -1791,6 +1803,86 @@ class GuardianInboxActivity : ComponentActivity() {
             },
             approvedText = consent.payload,
         )
+    }
+
+
+    /** Actual persisted remote permission, separate from manual assistant access.
+     * Grant, history dispatch, and advisory reads are authenticated private surfaces.
+     * A provider switch or access revision mismatch cannot transfer the previous grant. */
+    private fun remoteMessageReviewAuthority() = whatsUp && whatsUpConcealmentLoaded &&
+        companionReminderAuthority() && GuardianCapture.isEnabled(applicationContext) &&
+        GuardianNotificationListener.hasAccess(applicationContext)
+
+    private fun remoteMessageConnection(): Pair<NovaBrainConfiguration, AssistantProviderChoice>? {
+        val ctx = applicationContext
+        val choice = AssistantProviderSelection(ctx).choice()
+        if (choice.provider == AssistantProvider.LOCAL_ONLY || choice.selectionRevision.isNullOrBlank() ||
+            choice.connectionRevision.isNullOrBlank() || !choice.manualAccess.allowsReview() ||
+            (choice.provider == AssistantProvider.NOVA_BRAIN && OwnerPreviewStore(ctx).isEnabled())) return null
+        val configuration = NovaBrainConnectionStore(ctx, choice.provider).read() ?: return null
+        return (configuration to choice).takeIf { AssistantProviderSelection(ctx).choice() == choice }
+    }
+
+    private suspend fun remoteMessageReviewStatus(): RemoteMessageReviewStatus? = withContext(Dispatchers.IO) {
+        if (!canReview() || !whatsUpConcealmentLoaded) return@withContext null
+        runCatching {
+            val ctx = applicationContext
+            val choice = AssistantProviderSelection(ctx).choice()
+            val scope = GuardianCaptureStore(ctx).readMessageAnalysisScope()
+            val configured = remoteMessageReviewAuthority() && remoteMessageConnection()?.second == choice
+            val active = configured && scope?.let { it.allows(choice, it.conversationIds.first(), System.currentTimeMillis()) } == true
+            RemoteMessageReviewStatus(choice, configured, scope, active)
+        }.getOrNull()?.takeIf { canReview() && whatsUpConcealmentLoaded }
+    }
+
+    private suspend fun grantRemoteMessageScope(expected: AssistantProviderChoice, ids: Set<String>,
+        stillRunning: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
+        if (!authorized() || ids.isEmpty() || ids.size > 4096) return@withContext false
+        runCatching {
+            val ctx = applicationContext
+            val connection = remoteMessageConnection()?.takeIf { it.second == expected } ?: return@runCatching false
+            val store = GuardianCaptureStore(ctx)
+            val now = guardianInboxClock(ctx)
+            val pause = GuardianWhatsUpPause.current(ctx)
+            val concealed = store.whatsUpConcealedConversations()
+            val current = whatsUpConversationEntries(store.whatsUpRows(GuardianCapture.retention(ctx), now), showSenders = false)
+                .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any { pause?.blocks(it) == true } }
+                .mapTo(hashSetOf()) { it.stableId }
+            if (!current.containsAll(ids)) return@runCatching false
+            val granted = AutomaticMessageAnalysisScope(UUID.randomUUID().toString(), expected.provider,
+                checkNotNull(expected.selectionRevision), checkNotNull(expected.connectionRevision),
+                now.wall + MESSAGE_ANALYSIS_SCOPE_HOURS * 3_600_000L, ids.toSet(), MESSAGE_ANALYSIS_SCOPE_REQUESTS,
+                MESSAGE_ANALYSIS_SCOPE_MICRO_USD)
+            store.grantMessageAnalysisScope(granted, now.wall) {
+                authorized() && remoteMessageConnection() == connection &&
+                    GuardianWhatsUpPause.current(ctx) == pause && store.whatsUpConcealedConversations() == concealed
+            }
+        }.getOrDefault(false)
+    }
+
+    private suspend fun revokeRemoteMessageScope(): Boolean = withContext(Dispatchers.IO) {
+        // Revocation remains available even if provider/capture access has been disabled.
+        if (!canReview() || !whatsUpConcealmentLoaded || diagnostic) return@withContext false
+        runCatching { GuardianCaptureStore(applicationContext).revokeMessageAnalysisScope() }.getOrDefault(false)
+    }
+
+    private suspend fun reviewRemoteMessage(scope: AutomaticMessageAnalysisScope, id: String,
+        stillRunning: () -> Boolean): ScopedMessageDispatchOutcome = withContext(Dispatchers.IO) {
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
+        if (!authorized()) return@withContext ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+        runCatching {
+            val ctx = applicationContext
+            val store = GuardianCaptureStore(ctx)
+            val choice = remoteMessageConnection()?.second ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+            val days = GuardianCapture.retention(ctx)
+            val candidate = store.messageAnalysisCandidates(scope, choice, setOf(id), days, guardianInboxClock(ctx),
+                ::authorized, incomingOnly = false).singleOrNull() ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+            GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId, candidate.captureId, days,
+                clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection)
+        }.getOrDefault(ScopedMessageDispatchOutcome.UNAVAILABLE)
     }
 
     private suspend fun updateWhatsUp() {
