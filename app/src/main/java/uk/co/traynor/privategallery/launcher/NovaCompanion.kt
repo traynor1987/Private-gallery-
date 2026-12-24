@@ -98,6 +98,7 @@ internal fun NovaCompanion(
     panelMaxHeight: Dp = 440.dp,
     signalSurfaceAllowed: () -> Boolean = { false },
     onSignalReview: ((String) -> Boolean)? = null,
+    onMessageAssistant: (() -> Boolean)? = null,
 ) {
     if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
     var expanded by remember { mutableStateOf(false) }
@@ -216,6 +217,16 @@ internal fun NovaCompanion(
                     fun navigate(destination: CompanionPolicy.Destination) {
                         if (attached && canNavigate(destination) && onDestination(destination)) collapse()
                         else unavailable = true
+                    }
+                    if (onMessageAssistant != null && !signalShown) {
+                        OutlinedButton(enabled = attached && canNavigate(CompanionPolicy.Destination.MESSAGES),
+                            onClick = {
+                                if (attached && canNavigate(CompanionPolicy.Destination.MESSAGES) &&
+                                    runCatching { onMessageAssistant() }.getOrDefault(false)) collapse()
+                                else unavailable = true
+                            }, modifier = Modifier.fillMaxWidth().testTag("companion-message-assistant")) {
+                            Text("Review with Nova")
+                        }
                     }
                     Button(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
                         onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
