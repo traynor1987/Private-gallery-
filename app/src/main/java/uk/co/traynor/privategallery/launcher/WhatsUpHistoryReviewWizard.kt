@@ -347,7 +347,7 @@ private fun WhatsUpCloudReviewWizard(
                 modifier = Modifier.weight(1f))
             TextButton(onClick = { run?.set(false); onBack() }) { Text("Back") }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).testTag("whats-up-cloud-review-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Automatic analysis", style = MaterialTheme.typography.titleMedium)
                 Text(when {
