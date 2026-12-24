@@ -251,3 +251,20 @@ the approved initial live test. Staging always reports automatic analysis
 disabled. The existing `/guardian/analyze` endpoint validates the automatic
 excerpt and spends against the same SQLite ledger and request-ID reservation as
 manual requests.
+
+## Build 108 automatic message budget
+
+The separately approved `/messages/analyze` route uses the same existing
+budget database, monetary ceiling, confirmed funding and UTC monthly exposure
+as the other routes. It does not enforce the legacy approval-count or expiry
+configuration; the authenticated `/messages/status` advertises
+`message_analysis_budget_only: true`, null approved requests and no legacy
+expiry. Manual assistant and guardian routes retain their existing gates.
+The overall paid-availability and `NOVA_CLOUD_MESSAGE_ANALYSIS_APPROVED` switches
+remain mandatory; this does not enable any deployed service.
+
+Unknown outcomes retain the same upper bound and verified reported usage settles
+the reservation as before. Existing configured dollar values must be preserved.
+No deployment, budget increase, ledger restart or paid synthetic request is
+authorised by this note.
+
