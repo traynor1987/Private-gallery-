@@ -84,6 +84,13 @@ internal object GuardianCapture {
         GuardianWhatsUpPause.revoke()
     }
 
+    /** Revokes in-flight remote dispatch immediately when capture settings are edited. */
+    internal fun messageAnalysisCaptureGeneration(): Int = generation.get()
+
+    private fun revokeScopedAnalysis(store: GuardianCaptureStore) {
+        if (store.readMessageAnalysisScope() != null) check(store.revokeMessageAnalysisScope())
+    }
+
     fun isEnabled(context: Context) = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && prefs(context).getBoolean("enabled", false)
 
     internal fun messengerCaptureEnabled(context: Context) =
@@ -105,13 +112,16 @@ internal object GuardianCapture {
         if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
-        manage(context) { app, _ ->
+        manage(context) { app, store ->
             check(!enabled || GuardianNotificationListener.hasAccess(app))
+            val changed = isEnabled(app) != enabled || includesMain(app) != (enabled && includeMain)
+            if (changed && enabled) revokeScopedAnalysis(store)
             val settings = prefs(app).edit().putBoolean("enabled", enabled)
                 .putBoolean("include_main_whatsapp", enabled && includeMain)
             if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE).remove(MESSENGER_CAPTURE).remove(PHONE_CAPTURE_PACKAGE)
             check(settings.commit())
             if (!enabled) {
+                if (changed) runCatching { revokeScopedAnalysis(store) }
                 GuardianNotificationListener.setAutomaticDismissal(app, false)
                 runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
             }
@@ -127,7 +137,9 @@ internal object GuardianCapture {
         val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
-        manage(context) { app, _ ->
+        manage(context) { app, store ->
+            val changed = (friendsConsentProfile(app) != null) != enabled
+            if (changed && enabled) revokeScopedAnalysis(store)
             val settings = prefs(app).edit()
             if (enabled) {
                 check(isEnabled(app) && GuardianNotificationListener.hasAccess(app) &&
@@ -136,6 +148,7 @@ internal object GuardianCapture {
                 settings.putLong(FRIENDS_CONSENT_PROFILE, requestedProfile)
             } else settings.remove(FRIENDS_CONSENT_PROFILE)
             check(settings.commit())
+            if (changed && !enabled) runCatching { revokeScopedAnalysis(store) }
         }
     }
 
@@ -145,8 +158,12 @@ internal object GuardianCapture {
         val phonePackage = if (source == GuardianNotificationSource.PHONE_MESSAGES && enabled) defaultPhonePackage(context) else null
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
-        manage(context) { app, _ ->
+        manage(context) { app, store ->
             check(canChange() && (!enabled || isEnabled(app) && GuardianNotificationListener.hasAccess(app)))
+            val changed = (source in optedInSources(app)) != enabled ||
+                (source == GuardianNotificationSource.PHONE_MESSAGES && enabled &&
+                    prefs(app).getString(PHONE_CAPTURE_PACKAGE, null) != phonePackage)
+            if (changed && enabled) revokeScopedAnalysis(store)
             val settings = prefs(app).edit()
             when (source) {
                 GuardianNotificationSource.MESSENGER -> settings.putBoolean(MESSENGER_CAPTURE, enabled)
@@ -156,6 +173,7 @@ internal object GuardianCapture {
                 } else settings.remove(PHONE_CAPTURE_PACKAGE)
             }
             check(settings.commit())
+            if (changed && !enabled) runCatching { revokeScopedAnalysis(store) }
             if (!enabled && source == GuardianNotificationSource.MESSENGER)
                 runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
         }
@@ -201,7 +219,10 @@ internal object GuardianCapture {
         require(days in GuardianRetention89.choices)
         generation.incrementAndGet()
         GuardianWhatsUpPause.revoke()
-        manage(context) { app, _ -> check(prefs(app).edit().putInt("retention", days).commit()) }
+        manage(context) { app, store ->
+            if (retention(app) != days) revokeScopedAnalysis(store)
+            check(prefs(app).edit().putInt("retention", days).commit())
+        }
     }
 
     fun clear(context: Context) {
@@ -299,7 +320,7 @@ internal object GuardianCapture {
                                 GuardianNotificationListener.hasAccess(app) && includesMain(app)
                         } }
                         // The new scoped automatic lane never shares the legacy Guardian cloud queue.
-                        // A new, fully durable identifier is its only input; dispatch runs on its own worker.
+                        // Exact newly durable IDs may defer locally while locked; remote dispatch runs separately.
                         runCatching {
                             if (!quietCollection) GuardianMessageAnalysisScheduler.offer(app, store, captured.addedIds) {
                                 generation.get() == expected && isEnabled(app) &&
