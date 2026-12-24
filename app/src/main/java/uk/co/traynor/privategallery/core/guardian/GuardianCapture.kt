@@ -298,6 +298,14 @@ internal object GuardianCapture {
                             generation.get() == expected && isEnabled(app) &&
                                 GuardianNotificationListener.hasAccess(app) && includesMain(app)
                         } }
+                        // The new scoped automatic lane never shares the legacy Guardian cloud queue.
+                        // A new, fully durable identifier is its only input; dispatch runs on its own worker.
+                        runCatching {
+                            if (!quietCollection) GuardianMessageAnalysisScheduler.offer(app, store, captured.addedIds) {
+                                generation.get() == expected && isEnabled(app) &&
+                                    GuardianNotificationListener.hasConnectedAccess(app)
+                            }
+                        }
                         runCatching {
                             uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.offer(
                                 app, signalCapture, captured.addedIds, store, days, guardianInboxClock(app)
