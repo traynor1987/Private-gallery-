@@ -128,7 +128,7 @@ internal fun WhatsUpScreen(
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
-    val nova = remember(thread?.key) { WhatsUpNovaState() }
+    val nova = remember(thread?.key) { WhatsUpNovaState().apply { enabled = true } }
     val novaHistory = remember(thread?.key) { LazyListState() }
     val threadHistory = if (nova.enabled) novaHistory else history
     var limit by remember(thread?.key) { mutableIntStateOf(PAGE_SIZE) }
@@ -935,11 +935,6 @@ private fun WhatsUpThread(
                             overflow = TextOverflow.Ellipsis)
                     }, modifier = Modifier.weight(1f, fill = false))
             }
-            FilterChip(selected = nova.enabled, onClick = {
-                nova.enabled = !nova.enabled
-                if (!nova.enabled) { autoReminders = false; nova.dismiss() }
-            }, label = { Text(if (nova.enabled) "Nova on" else "Nova off", maxLines = 1) },
-                modifier = Modifier.testTag("whats-up-nova-mode"))
             Spacer(Modifier.weight(1f))
             val eligible = thread.messages.filter { it.mayOpenInWhatsUpThread() }
             val canReveal = eligible.any { row ->
@@ -976,6 +971,7 @@ private fun WhatsUpThread(
                 }
             }
         }
+        if (!concealed) ConversationConcernMeter(thread.messages)
         if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = autoReminders, onClick = {
@@ -1000,8 +996,8 @@ private fun WhatsUpThread(
             val scope = rememberCoroutineScope()
             LazyColumn(state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().testTag("guardian-conversation-history"),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
                 if (nova.enabled && !concealed) nova.turns.asReversed().forEachIndexed { index, turn ->
                     item(key = "nova-${nova.turns.size - index}") {
                         WhatsUpNovaReply(turn, sourceAccessKey = thread.messages to revealed?.first,
@@ -1081,6 +1077,60 @@ private fun WhatsUpThread(
     }
 }
 
+private enum class GuardianConcern108 { LOWER, CAUTION, HIGH, UNKNOWN }
+
+private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when {
+    row.whatsUpHeld || row.section == GuardianInboxSection.COOLING || row.remainingMillis > 0L ||
+        row.section == GuardianInboxSection.PROTECTED || row.assessment == GuardianAssessment.UPSETTING ||
+        row.ownerLabel == GuardianAssessment.UPSETTING || row.originalAssessment == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
+    row.assessment == GuardianAssessment.UNCERTAIN -> GuardianConcern108.CAUTION
+    row.assessment == null -> GuardianConcern108.UNKNOWN
+    row.mayShowWhatsUpBody() -> GuardianConcern108.LOWER
+    else -> GuardianConcern108.CAUTION
+}
+
+/** A distribution of available, local Guardian assessments, not a diagnosis or a relationship score. */
+@Composable
+private fun ConversationConcernMeter(messages: List<GuardianInboxRow>) {
+    val counts = remember(messages) { messages.groupingBy(::guardianConcern108).eachCount() }
+    val lower = counts[GuardianConcern108.LOWER] ?: 0
+    val caution = counts[GuardianConcern108.CAUTION] ?: 0
+    val high = counts[GuardianConcern108.HIGH] ?: 0
+    val unknown = counts[GuardianConcern108.UNKNOWN] ?: 0
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+        .testTag("whats-up-conversation-meter")) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
+            Spacer(Modifier.width(6.dp))
+            Text("Conversation intelligence", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
+        }
+        if (messages.isEmpty() || lower + caution + high == 0) {
+            Text("Insufficient assessment evidence", style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant)
+        } else {
+            Row(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                listOf(lower to Color(0xFF39A86B), caution to Color(0xFFE7AE36),
+                    high to Color(0xFFE34B58), unknown to colors.outlineVariant).forEach { (count, color) ->
+                    if (count > 0) Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Lower concern", style = MaterialTheme.typography.labelSmall)
+                Text("Higher concern", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (expanded) Text("$lower lower concern · $caution caution · $high flagged/protected · $unknown unassessed. " +
+            "Based on saved local Guardian metadata, not a diagnosis. Protected messages remain hidden.",
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -1113,18 +1163,27 @@ private fun MessageBubble(
     val hidden = body == null && !loading
     val name = if (hidden) "Hidden message" else "Viewed on this device"
     val currentSelection by rememberUpdatedState(onSelectForNova)
+    val concern = guardianConcern108(row)
+    val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
+    val tint = when (concern) {
+        GuardianConcern108.HIGH -> Color(0xFFE34B58)
+        GuardianConcern108.CAUTION -> Color(0xFFE7AE36)
+        else -> null
+    }.takeIf { showNovaTag }
+    val bubbleColor = if (tint == null) base else lerp(base, tint, .12f)
+    var tagExpanded by remember(row.id, concern, showNovaTag) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
         shape = RoundedCornerShape(topStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (revealed != null) colors.primary else colors.outlineVariant),
-        color = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest,
+        color = bubbleColor,
         contentColor = if (hidden) colors.onSecondaryContainer else colors.onSurface,
     ) {
-        Column(Modifier.widthIn(min = if (hidden) 172.dp else 105.dp).padding(horizontal = 11.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.widthIn(min = if (hidden) 148.dp else 72.dp).padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (sender != null) Text(sender, color = colors.primary, style = MaterialTheme.typography.labelMedium)
-            if (onSelectForNova != null) FilterChip(selected = selectedForNova, onClick = onSelectForNova,
+            if (onSelectForNova != null && selectedForNova) FilterChip(selected = true, onClick = onSelectForNova,
                 label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") },
                 modifier = Modifier.testTag("whats-up-nova-select-${row.id}"))
 
@@ -1153,7 +1212,7 @@ private fun MessageBubble(
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                reminderReview?.invoke(content)
+                if (CompanionMessageReminderPolicy.looksActionable(content)) reminderReview?.invoke(content)
             }
             if (hidden && expanded) {
                 val warning = when {
@@ -1179,24 +1238,24 @@ private fun MessageBubble(
                 val warning = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
                     row.assessment == GuardianAssessment.UPSETTING || row.ownerLabel == GuardianAssessment.UPSETTING ||
                     row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
-                val lowRisk = !warning && row.mayShowWhatsUpBody()
+                val lowRisk = concern == GuardianConcern108.LOWER
                 val label = when {
                     warning -> "Nova · Warning"
                     lowRisk -> "Nova · Low risk"
                     row.assessment == null -> "Nova · Not assessed"
                     else -> "Nova · Caution"
                 }
-                val bubbleBackground = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
-                val dark = bubbleBackground.luminance() < .35f
+                val dark = bubbleColor.luminance() < .35f
                 val tagColor = when {
                     warning -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
                     lowRisk -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
                     else -> if (dark) Color(0xFFFFD58A) else Color(0xFF795300)
                 }
-                Row(Modifier.testTag("whats-up-nova-tag-${row.id}"),
+                Row(Modifier.testTag("whats-up-nova-tag-${row.id}")
+                    .clickable { tagExpanded = !tagExpanded },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
+                    Icon(Icons.Outlined.Shield, if (lowRisk) label else null, Modifier.size(13.dp), tint = tagColor)
+                    if (!lowRisk || tagExpanded) Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
                 }
                 val reason = when (row.assessmentReason) {
                     GuardianAssessmentReason.ROUTINE -> GuardianTagEvidencePolicy.Reason.ROUTINE
@@ -1205,9 +1264,15 @@ private fun MessageBubble(
                     GuardianAssessmentReason.INSUFFICIENT_CONTEXT -> GuardianTagEvidencePolicy.Reason.INSUFFICIENT_CONTEXT
                     null -> null
                 }
-                GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
-                    row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
-                    row.assessment == GuardianAssessment.UNCERTAIN, reason))
+                if (tagExpanded) {
+                    GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
+                        row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
+                        row.assessment == GuardianAssessment.UNCERTAIN, reason))
+                    if (!cooling && !row.patterns.isNullOrEmpty()) {
+                        Text(row.patterns.joinToString(" · ") { "#" + it.label.lowercase().replace(" ", "") },
+                            style = MaterialTheme.typography.labelSmall, color = tagColor)
+                    }
+                }
                 recommendation?.let { proposed ->
                     key(proposed) {
                         val persist: (suspend (Boolean) -> Boolean)? = if (adaptiveDismissal == null) null
