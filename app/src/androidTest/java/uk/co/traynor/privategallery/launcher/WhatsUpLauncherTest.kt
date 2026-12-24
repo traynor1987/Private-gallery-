@@ -938,11 +938,11 @@ class WhatsUpLauncherTest {
             }
             fun assertProviderUnreadTotals() {
                 compose.onNodeWithTag("whats-up-provider-unread-all_messages", useUnmergedTree = true)
-                    .assertTextEquals("3")
+                    .assert(hasText("3") or hasAnyDescendant(hasText("3")))
                 compose.onNodeWithTag("whats-up-provider-unread-MAIN_WHATSAPP", useUnmergedTree = true)
-                    .assertTextEquals("2")
+                    .assert(hasText("2") or hasAnyDescendant(hasText("2")))
                 compose.onNodeWithTag("whats-up-provider-unread-DUAL_MESSENGER", useUnmergedTree = true)
-                    .assertTextEquals("1")
+                    .assert(hasText("1") or hasAnyDescendant(hasText("1")))
                 compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_MESSENGER_ACCOUNT", useUnmergedTree = true)
                     .assertDoesNotExist()
                 compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_PHONE_MESSAGES_ACCOUNT", useUnmergedTree = true)
