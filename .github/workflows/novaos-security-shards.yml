@@ -1,32 +1,30 @@
-name: NovaOS Android 17 security
+# Exact Build108 certification lane; owner admission disabled until exact independent review; original Build106 lane remains preserved on main.
+name: NovaOS Build 108 protected Android 17 certification
 on:
   push:
-    branches: [review/novaos-build101-security, review/novaos-build102-security, review/novaos-build103-security, review/novaos-build104-security]
+    branches: [review/novaos-build108-certified-security-v4]
 permissions:
   contents: read
 env:
-  NOVAOS_BUILD101_SOURCE: ${{ vars.NOVAOS_BUILD101_SOURCE }}
-  NOVAOS_BUILD101_TREE: ${{ vars.NOVAOS_BUILD101_TREE }}
-  NOVAOS_BUILD101_SCOPE_SHA256: ${{ vars.NOVAOS_BUILD101_SCOPE_SHA256 }}
-  NOVAOS_BUILD101_PREVIEW_RUN: ${{ vars.NOVAOS_BUILD101_PREVIEW_RUN }}
-  NOVAOS_BUILD101_PREVIEW_ARTIFACT: ${{ vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT }}
-  NOVAOS_BUILD101_PREVIEW_SHA256: ${{ vars.NOVAOS_BUILD101_PREVIEW_SHA256 }}
+  # Owner must bind exact reviewed source/tree/scope before the normal owner push.
+  NOVAOS_BUILD108_SOURCE: '${{ vars.NOVAOS_BUILD108_V4_SOURCE }}'
+  NOVAOS_BUILD108_TREE: '${{ vars.NOVAOS_BUILD108_V4_TREE }}'
+  NOVAOS_BUILD108_SCOPE_SHA256: '${{ vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 }}'
+  NOVAOS_BUILD108_SECURITY_REVIEW_SHA256: '${{ vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 }}'
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   prepare:
     name: Prepare shared Android 17 security inputs
+    # Exact independently reviewed final pins and original owner push required.
     if: >-
-      ${{ github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          github.run_attempt == '1' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '' &&
-            vars.NOVAOS_BUILD101_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD101_PREVIEW_RUN != '' &&
-            vars.NOVAOS_BUILD101_PREVIEW_ARTIFACT != '' && vars.NOVAOS_BUILD101_PREVIEW_SHA256 != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.ref == 'refs/heads/review/novaos-build108-certified-security-v4' &&
+          github.sha == vars.NOVAOS_BUILD108_V4_SOURCE && vars.NOVAOS_BUILD108_V4_TREE != '' &&
+          vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 != '' &&
+          vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 == 'f3102a400a1801c614aeeca17c133e41476835808b216da43bb766f4ef43297b' && github.run_attempt == '1' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 240
     permissions:
       contents: read
       actions: read
@@ -37,15 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/collect_novaos_security_shards.py preview
-      - name: Verify the exact Build 102 protected scope
-        if: github.ref == 'refs/heads/review/novaos-build102-security'
-        run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context wave-b-build102
-      - name: Verify the exact Build 103 protected scope
-        if: github.ref == 'refs/heads/review/novaos-build103-security'
-        run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context wave-b-build103
-      - name: Verify the exact Build 104 protected scope
-        if: github.ref == 'refs/heads/review/novaos-build104-security'
-        run: python3 -B scripts/verify_sanctuary_browser_scope.py --version-context build104
+      - name: Verify the exact Build 108 protected scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build108_scope.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: '17' }
       - name: Restore exact Gradle dependencies
@@ -65,6 +58,12 @@ jobs:
           bash .github/scripts/prepare_build100_api37_sdk.sh
           python3 scripts/verify_android17_sdk.py "$ANDROID_HOME" app/build/full99/android17-sdk.json
           python3 -B scripts/novaos_security_shard_runtime.py compose
+      # Consume original authenticated admitted producer output.
+      # It never rebuilds, substitutes a publisher or accepts diagnostic inputs.
+      - name: Prepare exact admitted model and runtime inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prepare_novaos107_security_approved_inputs.sh prepare
       - name: Build and check exact-source debug artifacts
         run: bash scripts/run_novaos_security_shard.sh build
       - name: Run host security gates
@@ -101,12 +100,17 @@ jobs:
           script: bash scripts/run_novaos_security_shard.sh discover
       - name: Verify and plan shared security inputs
         run: python3 -B scripts/novaos_security_shard_runtime.py retain-prepare
+      - name: Verify retained exact Build 108 case and fixture inventory
+        run: |
+          python3 -B scripts/verify_novaos107_retained_inventory.py app/build/security-inputs/plan.json \
+            --source "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" --run "$GITHUB_RUN_ID" \
+            > app/build/full99/retained-inventory.json
       - name: Retain shared security inputs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-security-inputs-attempt-1
-          path: security-inputs
-          compression-level: 0
+          path: app/build/security-inputs
+          compression-level: 6
           retention-days: 14
           if-no-files-found: error
       - name: Retain preparation diagnostics
@@ -117,17 +121,101 @@ jobs:
           path: app/build/full99
           if-no-files-found: ignore
 
+      - name: Dispose of private rebuilt source and native inputs
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == /* && "$root" != / && "$root" == "$RUNNER_TEMP" ]]
+          rm -rf -- "$root/nova107-security-approved-inputs" "$root/nova107-reviewed-runtime.aar" "$root/nova107-reviewed-runtime-evidence" "$root/nova107-security-producer-evidence"
+
+  recipient_probe:
+    name: Focused authenticated APK recipient diagnostic
+    needs: prepare
+    # Draft cannot run until every exact pin and review guard is independently prepared.
+    if: >-
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.ref == 'refs/heads/review/novaos-build108-certified-security-v4' &&
+          github.sha == vars.NOVAOS_BUILD108_V4_SOURCE && vars.NOVAOS_BUILD108_V4_TREE != '' &&
+          vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 != '' &&
+          vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 == 'f3102a400a1801c614aeeca17c133e41476835808b216da43bb766f4ef43297b' && needs.prepare.result == 'success' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    env:
+      NOVAOS_SECURITY_SHARD: '1'
+      NOVAOS99_ORIGIN_RECEIPTS: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Verify shared security inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/collect_novaos_security_shards.py shard
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        uses: ./.github/actions/novaos-security-toolchain
+      - name: Start disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run focused recipient diagnostic
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_shard.sh run_probe
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify focused recipient execution
+        run: python3 -B scripts/novaos107_recipient_probe.py retain
+      - name: Retain recipient diagnostic proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos108-recipient-probe-attempt-1
+          path: app/build/recipient-probe
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed recipient diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos108-recipient-probe-failed-attempt-1
+          path: |
+            app/build/full99
+            app/build/hidden-space/routes
+            app/build/hidden-vpn1762
+            app/build/evidence179
+            app/build/acceptance-diagnostics
+            app/build/home2-evidence
+          if-no-files-found: ignore
+
   shard:
     name: Android 17 security shard ${{ matrix.shard }}
-    needs: prepare
+    needs: [prepare, recipient_probe]
+    # Draft cannot run until every exact pin and review guard is independently prepared.
     if: >-
-      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
-          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.ref == 'refs/heads/review/novaos-build108-certified-security-v4' &&
+          github.sha == vars.NOVAOS_BUILD108_V4_SOURCE && vars.NOVAOS_BUILD108_V4_TREE != '' &&
+          vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 != '' &&
+          vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 == 'f3102a400a1801c614aeeca17c133e41476835808b216da43bb766f4ef43297b' && (needs.prepare.result == 'success' || github.run_attempt != '1') && (needs.recipient_probe.result == 'success' || github.run_attempt != '1') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     permissions:
@@ -142,7 +230,7 @@ jobs:
       NOVAOS99_ORIGIN_RECEIPTS: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Verify shared security inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,7 +267,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-security-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: security-shard-evidence
+          path: app/build/security-shard-evidence
           retention-days: 14
           if-no-files-found: error
       - name: Retain failed shard diagnostics
@@ -199,14 +287,8 @@ jobs:
   final_four:
     name: Build 101 final-four API 37 reproduction
     needs: prepare
-    if: >-
-      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
-          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+    # Draft cannot run until every exact pin and review guard is independently prepared.
+    if: ${{ false }}  # Historical Build 101 diagnostic; not a normal Build 108 shard.
     runs-on: ubuntu-24.04
     timeout-minutes: 105
     permissions:
@@ -214,7 +296,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Verify shared companion inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -266,14 +348,8 @@ jobs:
   focused_api37:
     name: Build 101 focused API 37 companion
     needs: prepare
-    if: >-
-      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
-          (needs.prepare.result == 'success' || github.run_attempt != '1') }}
+    # Draft cannot run until every exact pin and review guard is independently prepared.
+    if: ${{ false }}  # Historical Build 101 diagnostic; not a normal Build 108 shard.
     runs-on: ubuntu-24.04
     timeout-minutes: 115
     permissions:
@@ -281,7 +357,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Verify shared companion inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -379,14 +455,8 @@ jobs:
   focused_comparison:
     name: Build 101 prepared API 37 comparison
     needs: [prepare, final_four]
-    if: >-
-      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) &&
-          (needs.prepare.result == 'success' || github.run_attempt != '1') && needs.final_four.result == 'success' }}
+    # Draft cannot run until every exact pin and review guard is independently prepared.
+    if: ${{ false }}  # Historical Build 101 diagnostic; not a normal Build 108 shard.
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -394,7 +464,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Verify shared companion inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -439,13 +509,14 @@ jobs:
   aggregate:
     name: Aggregate Android 17 security shards
     needs: [prepare, shard]
+    # Draft cannot run until every exact pin and review guard is independently prepared.
     if: >-
-      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.event_name == 'push' &&
-          ((github.ref == 'refs/heads/review/novaos-build101-security' &&
-            github.sha == vars.NOVAOS_BUILD101_SOURCE && vars.NOVAOS_BUILD101_TREE != '') ||
-           ((github.ref == 'refs/heads/review/novaos-build102-security' || github.ref == 'refs/heads/review/novaos-build103-security' ||
-             github.ref == 'refs/heads/review/novaos-build104-security') &&
-            github.repository_id == '1374324372' && github.actor_id == '16270479')) }}
+      ${{ !cancelled() && github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.ref == 'refs/heads/review/novaos-build108-certified-security-v4' &&
+          github.sha == vars.NOVAOS_BUILD108_V4_SOURCE && vars.NOVAOS_BUILD108_V4_TREE != '' &&
+          vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 != '' && vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 != '' &&
+          vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 == 'f3102a400a1801c614aeeca17c133e41476835808b216da43bb766f4ef43297b' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     permissions:
@@ -453,7 +524,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Authenticate and aggregate security evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -462,6 +533,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: novaos-security-aggregate-attempt-${{ github.run_attempt }}
-          path: security-aggregate
+          path: app/build/security-aggregate
           retention-days: 14
           if-no-files-found: error
+

@@ -1,0 +1,42 @@
+// No source compilation or repackaging is permitted in the APK recipient.
+// This check also runs on the preparation job's dry-run before shards launch.
+gradle.taskGraph.whenReady { graph ->
+    def paths = graph.allTasks.collect { it.path }
+    if (!paths.contains(':app:connectedDebugAndroidTest')) {
+        throw new GradleException('Shared APK recipient must execute connectedDebugAndroidTest')
+    }
+    def forbidden = graph.allTasks.findAll { task ->
+        def name = task.name
+        name ==~ /(?i)(compile.*(kotlin|javawithjavac)|bundle.*classes.*|package(Debug|DebugAndroidTest)|assemble(Debug|DebugAndroidTest))/
+    }
+    if (!forbidden.empty) {
+        throw new GradleException("Unexpected source-producing tasks in shared APK graph: ${forbidden*.path}")
+    }
+    def task = graph.allTasks.find { it.path == ':app:connectedDebugAndroidTest' }
+    // Only use the actual configured class collection. AGP owns the test
+    // discovery predicate (including private resource/build-config collections).
+    // Never imitate or override that predicate; the focused recipient must
+    // execute real selected tests and return complete matching XML.
+    def compiledRoots = {
+        def roots = task.classes.files.findAll { it.exists() }
+        if (roots.empty) {
+            throw new GradleException('No compiled test class roots to retain or consume')
+        }
+        roots
+    }
+    if (System.getenv('GITHUB_JOB') == 'prepare') {
+        def root = gradle.rootProject.rootDir.toPath()
+        def roots = compiledRoots().collect {
+            root.relativize(it.toPath()).toString()
+        }.sort()
+        // Use the JDK line-oriented writer rather than escaped Groovy strings.
+        java.nio.file.Files.write(
+            gradle.rootProject.file('app/build/full99/connected-class-roots.txt').toPath(),
+            roots, java.nio.charset.StandardCharsets.UTF_8)
+    } else {
+        task.doFirst {
+            compiledRoots()
+        }
+    }
+    logger.lifecycle('Verified shared APK recipient task graph: ' + paths.join(', '))
+}

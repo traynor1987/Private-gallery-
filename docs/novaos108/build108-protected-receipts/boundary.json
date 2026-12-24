@@ -1,0 +1,672 @@
+{
+  "schema": 1,
+  "scope": "independent bounded security-sensitive source delta and retained-test identity review; no product edits, signing, publication, or paid API",
+  "source": "aed34ee7e3f69e29cf5372e7761b76591979e696",
+  "source_tree": "96ca2e0f25061e0c64db6eb1883190ae0e6073be",
+  "previous_certified_production": "ab722d69e95fd9d50c4ec5528220b352e7a3e8af",
+  "comparison": {
+    "changed_paths": 82,
+    "removed_paths": 0,
+    "retained_modified_test_files": [
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/HiddenSpaceDashboardUiTest.kt",
+        "oldBlob": "6c88bfc037ba854d0cce360853a9060d591e6c81",
+        "newBlob": "21044fcdec68a93ba87c9002ace772aee09dbf6b",
+        "old": 4,
+        "new": 5,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/backup/BackupRuntimeTest.kt",
+        "oldBlob": "d68208ea8b3cf0bfc9dd6acb3c65d09b5815315e",
+        "newBlob": "52b5add70dbe411e32ad93ac6e38107c7bc99698",
+        "old": 15,
+        "new": 16,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore77Test.kt",
+        "oldBlob": "549807a7bddfcacf10b08895c8e210293c3b5f4b",
+        "newBlob": "e23e5af4bdae36d08090ad90776a3c171296db3a",
+        "old": 22,
+        "new": 24,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/CompanionReminderReview107UiTest.kt",
+        "oldBlob": "0819240a6c7ec46724bfce834f80b12503cbb4b2",
+        "newBlob": "9c290992d0e16ee1242605d435073beed66634b9",
+        "old": 7,
+        "new": 10,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherHomeLibraryPager73UiTest.kt",
+        "oldBlob": "235a2b18fb4ac8098f83d9db9f261ec94bd210a7",
+        "newBlob": "f51a3881f28cde7a6bf989b28eedd91831fb2ea6",
+        "old": 23,
+        "new": 23,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherLibrary73UiTest.kt",
+        "oldBlob": "0ca914c670f3f3ba6be4a25a3c54c766adeea5a1",
+        "newBlob": "b442160691f7aa88eb2449219a8de50b8c68d6eb",
+        "old": 8,
+        "new": 8,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/LauncherUnreadBadge107UiTest.kt",
+        "oldBlob": "96c6b9abd91cc73b49d92cfe9a27da5542f97634",
+        "newBlob": "ea957fc882e84f4489a0320079461a94b89c4dee",
+        "old": 2,
+        "new": 3,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaCompanion107UiTest.kt",
+        "oldBlob": "dd53a3fc52206f81e196f741b1799c4562608798",
+        "newBlob": "dee891e844fa846680c74258fa6be1670b04f50f",
+        "old": 2,
+        "new": 3,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt",
+        "oldBlob": "a25c94955ce56449948c6affe9a10eaab6cb4418",
+        "newBlob": "b3b3086a3691c2e1364b96d1088e0046c0f03775",
+        "old": 25,
+        "new": 26,
+        "removed": []
+      },
+      {
+        "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NotificationCentreAndroid17Test.kt",
+        "oldBlob": "9a4c778f085bcb75f5a1c6719b414d362f36fc76",
+        "newBlob": "bdd512ff8a42392950bcd9c431f664eaac4bdc17",
+        "old": 8,
+        "new": 8,
+        "removed": []
+      },
+      {
+        "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionMessageReminderPolicyTest.java",
+        "oldBlob": "3fb834689a49e1bc75f6c8e68a4246bdd20ab833",
+        "newBlob": "c9e3d90850a9a0036d1613330659ed62281c4d24",
+        "old": 4,
+        "new": 5,
+        "removed": []
+      },
+      {
+        "path": "app/src/test/java/uk/co/traynor/privategallery/core/companion/CompanionOutsidePolicyTest.java",
+        "oldBlob": "6e691d23bf75a5af4c88263f24cebea62372054b",
+        "newBlob": "8ecdb71ed5c5db9fec09c9e24da5bc66bd9b269a",
+        "old": 4,
+        "new": 5,
+        "removed": []
+      },
+      {
+        "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/LauncherLibrary73Test.kt",
+        "oldBlob": "565e7626adbaa3f2692aeb50d7dcf4ad10446263",
+        "newBlob": "6805c490f5b7ac54b42e89531ea93b602cdb5aa6",
+        "old": 11,
+        "new": 12,
+        "removed": []
+      },
+      {
+        "path": "app/src/test/java/uk/co/traynor/privategallery/launcher/WhatsUpConversationsTest.kt",
+        "oldBlob": "06c84689639f9421a48248f90671542269637629",
+        "newBlob": "b018f963509959724d2892193e938f8e78757b94",
+        "old": 20,
+        "new": 21,
+        "removed": []
+      }
+    ],
+    "old_annotated_methods": 155,
+    "new_annotated_methods": 169,
+    "method_identities_removed": 0,
+    "qualification_scope_note": "Method presence alone is not coverage-equivalence. Modified launcher UI assertions reflect intended UI behavior; no workflow/inventory or removed test path in compare; full retained eight-shard cert plus new tests remain required. Corrected-source delta independently reviewed; no test identity removal, 5 focused repairs passed model-equipped. Exact corrected-source prerequisite receipts and fresh full certification required.",
+    "corrected_delta_review": {
+      "schema": 1,
+      "review_scope": "Independent read-only correction delta and carried-forward scope review; not release approval or full certification.",
+      "baseline_source": "d1833589e5601be50ca503d6ca79424d26bfd96c",
+      "baseline_tree": "79eff505cc205ab8d2f2ea688327dd6e2a60c364",
+      "previous_product_source": "e4f2ec2bc0499cb02fc39247d41491a80b6aebdb",
+      "previous_product_tree": "1bdea165fa573e84ba7c667d077c0adf8f0686ea",
+      "product_source": "aed34ee7e3f69e29cf5372e7761b76591979e696",
+      "product_tree": "96ca2e0f25061e0c64db6eb1883190ae0e6073be",
+      "product_delta_sha256": "7a346efbfd0ba0b0f1a55445fb5829008861abc4f01435711eece26610311681",
+      "prior_product_delta_sha256": "8da3c7cf2411ddb0bcbfed87870a44f2a72f4211a39b692d820461cf691d49ec",
+      "correction_delta_sha256": "7818b6f759ed1d043fc057ad312438ab2b9dc365f8fb40674c6d0df756b7a6e1",
+      "baseline_to_candidate_path_count": 82,
+      "old_to_candidate_comparison": {
+        "ahead_by": 2,
+        "behind_by": 0,
+        "changed_paths": 5
+      },
+      "delta": [
+        {
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaLauncher70UiTest.kt",
+          "oldTests": 9,
+          "newTests": 9,
+          "removed": [],
+          "added": [],
+          "oldBlob": "c130d04e4523fcd5aae483b042c5f78e5d45880e",
+          "newBlob": "161061d551f28bfd3541861ba266167107691c21"
+        },
+        {
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/NovaLauncher72GesturesTest.kt",
+          "oldTests": 9,
+          "newTests": 9,
+          "removed": [],
+          "added": [],
+          "oldBlob": "7e93fc6e1896846ecd16dc5f8e849e1e0ffcb25c",
+          "newBlob": "a6eb8cdf3cea7e5cee32f1047d33ce8064b55b15"
+        },
+        {
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/launcher/WhatsUpLauncherTest.kt",
+          "oldTests": 26,
+          "newTests": 26,
+          "removed": [],
+          "added": [],
+          "oldBlob": "b3b3086a3691c2e1364b96d1088e0046c0f03775",
+          "newBlob": "d1f2cdd6b6946b6231d37aa05006ff7dcdd265bc"
+        },
+        {
+          "path": "app/src/androidTest/java/uk/co/traynor/privategallery/novaos2/NovaUtilitiesApi37Test.kt",
+          "oldTests": 19,
+          "newTests": 19,
+          "removed": [],
+          "added": [],
+          "oldBlob": "aa34e082aa9d3d620c417cde3c489bcf4f05713f",
+          "newBlob": "69e863765f4417e2df251e12dfb9255b398017df"
+        },
+        {
+          "path": "app/src/main/res/raw/discover_roadmap.json",
+          "oldTests": 0,
+          "newTests": 0,
+          "removed": [],
+          "added": [],
+          "oldBlob": "8fc666d321cbfeed994362d653d80e0674809418",
+          "newBlob": "17546535cd469da4c8f9576b1bd3e8cc268a76f7"
+        }
+      ],
+      "analysis_by_file": [
+        "NovaLauncher70UiTest.kt: real OnClick semantics action asserted successful; drawer search displayed; protected result and absent approved-only result assertions retained. Physical drawer-center tap replaced with deterministic semantics invocation.",
+        "NovaLauncher72GesturesTest.kt: deterministic drawer OnClick plus app display assertion; drag touch and home drop assertions unaffected.",
+        "WhatsUpLauncherTest.kt: explicit protected bubble expansion and dedicated unmerged view action; prior hidden-before/visible-after/other-bubble-remaining assertions retained plus added body hidden before explicit reveal and unrelated protected body not present after reveal.",
+        "NovaUtilitiesApi37Test.kt: provisional next-build heading now 109; former 107 and 108 headings absent and all same roadmap item assertions retained. Historical test method name unchanged.",
+        "discover_roadmap.json: just sourceBuild 107\u2192108 and targetBuild 108\u2192109; roadmap items unchanged. No behavior, access, permissions or signing changes."
+      ],
+      "unchanged_security_blobs": {
+        "docs/novaos107/build107-required-coverage-inventory.json": "76bafdd2736a6c0754c7fad188ef97d7a5053b87",
+        "docs/novaos107/owned-runtime-production-pins.json": "54cb6417971eb46305e040e6945818623c58499a",
+        "docs/novaos107/photo-model-release-admission.json": "c965943d2a5e46272079469dbc28c6a0a7557946"
+      },
+      "reviewed_boundary_blob_paths_changed": 0,
+      "corrected_diagnostic": {
+        "run": 51642016295,
+        "workflow_id": 467183582,
+        "job": 159626744730,
+        "wrapper": "d2884822f1ba89821822fdccd0f36cc44d73095a",
+        "wrapper_blobs": {
+          ".github/workflows/novaos108-repaired-model-delta-v1.yml": "dff754efa24a506329574747b0a8b04c0471f2ae",
+          "scripts/qualification-producer-pin.json": "0222b42219ce78e48473048dc7742fef9f6cd947",
+          "scripts/qualification_input_bundle.py": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2",
+          "scripts/qualification_producer_receipt.py": "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+        },
+        "artifact": 17792086498,
+        "artifact_name": "novaos108-corrected-model-delta-metadata",
+        "artifact_size": 10697,
+        "artifact_digest": "9d2dba0c16a79908df9974c2c837202de98b204cfdb902d7280defed38e122dd",
+        "status": "success",
+        "expected_and_observed_cases": 5,
+        "debug_identity": "Intentional historical debug fixture versionCode 71 / 1.7.38.7-TEST-ONLY, enforced by reviewed diagnostic workflow and app/build.gradle.kts lines 314\u2013320. Separate unsigned release lane expects 108 / 2.6.5. Do not claim the diagnostic is a signed or release-code APK.",
+        "full_security_prerequisite_satisfied": false,
+        "member_sha256": {
+          "android-inventory.json": "7ff876c0c539b965f01ff5f091412ac320df475cbb57db45a15a54084b4b157a",
+          "android17-sdk-source.properties": "95f5afa020739d89c1fb08c7f8ecfb5da55e81f5c6834bbedb306bf7153b19b4",
+          "android17-sdk.json": "26996353f2706c3b58ef78282f48d66ed8925c0ac6eb4846e4003c771f21f9e8",
+          "app-debug-androidTest.apk.debug-certs.txt": "d34de93c5686a6526e1af6e7ffd6c3b150bcec7b78990a900b604ecc075c5fc3",
+          "app-debug.apk.debug-certs.txt": "d34de93c5686a6526e1af6e7ffd6c3b150bcec7b78990a900b604ecc075c5fc3",
+          "debug-apk-sha256.txt": "483c07f6c1ab99c371a8d1767b37e7c2455349013509268bf5199fb5a1c37e1d",
+          "effective-debug-manifest-sha256.txt": "704f7d2857eb5bdfdfb313874146583424b6a539cd94c954d4525ebe05b99426",
+          "model-package.json": "e1b0365edf931fed979506495c4e0b9fea044e0c7a40f6bdbb5d6746603be03f",
+          "network-scope.txt": "e4646dfef32fe660dbcd579de0c73747d731eb7619cf2741fe0b549c2b5230d6",
+          "producer-reuse.json": "a20ac3747ed5d2e9b9ecc16de3dbe36c7a739f28a0a552ceed3d822661158510",
+          "provenance.txt": "7dbb0ec8d70274079987be066b18e3aa12e22eeda6fc451ae65b1983339a94ef",
+          "runtime-evidence.txt": "c71078744be22d6b007dda1edfb3a5373d36f7798b9a0e69ad82626133efee31",
+          "semantic.json": "29c6bd4c211760965909c70daddf530ffe74a6565218191ba017a3dd04510275",
+          "semantic.python-versions.txt": "53c24acd850642189c8231330e3327e9644d818c90b9e0362d76a7519faed2fa",
+          "sensitive.json": "519b4b2ab6c774aad4362102dc5ccd829f99864215893f578bb242c60d41df0a",
+          "sensitive.python-versions.txt": "87eb124c90e5f61eaea04967dd1f17c8674a52300e7296cce99f09e709fae8ee",
+          "version-code.txt": "826b6832e45ba17d625debc95ae8554e148550b00c05b47fa8f7be1c555bc83c",
+          "version-name.txt": "7635165585204deace6beaa1b6e0f00a6fe55ae25ecf8b3a3c3c064996ad1fa0"
+        },
+        "member_sizes": {
+          "android-inventory.json": 1451,
+          "android17-sdk-source.properties": 343,
+          "android17-sdk.json": 217,
+          "app-debug-androidTest.apk.debug-certs.txt": 311,
+          "app-debug.apk.debug-certs.txt": 311,
+          "debug-apk-sha256.txt": 240,
+          "effective-debug-manifest-sha256.txt": 246,
+          "model-package.json": 5893,
+          "network-scope.txt": 75,
+          "producer-reuse.json": 529,
+          "provenance.txt": 247,
+          "runtime-evidence.txt": 48,
+          "semantic.json": 13336,
+          "semantic.python-versions.txt": 541,
+          "sensitive.json": 8228,
+          "sensitive.python-versions.txt": 547,
+          "version-code.txt": 3,
+          "version-name.txt": 19
+        },
+        "android_inventory": {
+          "count": 5,
+          "exact": true,
+          "expected": [
+            "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#approvedOnlyDrawerHidesBlockedSearchResultsWhileProtectionIsActive",
+            "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#drawerSearchExposesBlockedAppForPlatformDecisionAndWorkspaceShortcut",
+            "uk.co.traynor.privategallery.launcher.NovaLauncher72GesturesTest#drawerHoldAndMoveCanDropOntoAnEmptyHomePage",
+            "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
+            "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap"
+          ],
+          "observed": [
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#approvedOnlyDrawerHidesBlockedSearchResultsWhileProtectionIsActive",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaLauncher70UiTest#drawerSearchExposesBlockedAppForPlatformDecisionAndWorkspaceShortcut",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.NovaLauncher72GesturesTest#drawerHoldAndMoveCanDropOntoAnEmptyHomePage",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.launcher.WhatsUpLauncherTest#rendersFictionalThreadsOnCoverAndInnerDisplays",
+              "status": "pass"
+            },
+            {
+              "case": "uk.co.traynor.privategallery.novaos2.NovaUtilitiesApi37Test#innerDiscoverShowsTheProvisionalWaveERoadmap",
+              "status": "pass"
+            }
+          ],
+          "pass": true,
+          "required_count": 5,
+          "scope": "SYNTHETIC_DEBUG_DIAGNOSTIC_ONLY"
+        },
+        "producer_reuse": {
+          "artifact_id": 17474357042,
+          "artifact_sha256": "a5197ce8de035565287ccd0a01e2afa892eb50ff1294ffd0fef6b8b5a72dbd4a",
+          "bundle_sha256": "9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055",
+          "entries": 34,
+          "job_id": 156980411552,
+          "metadata_id": 17473934747,
+          "metadata_sha256": "baf1b0d836521a55d27717a92f615af9d239f4b0cd63c5f7d4309efc3b6727ee",
+          "run": 50860394209,
+          "scope": "REUSED_EXACT_ADMITTED_INPUTS_ONLY",
+          "source": "cc1560b8ff46787f8f60632f7d9f688c79d1099b",
+          "wrapper": "573974514239a970bc403c8a3417c755dd3eaf61"
+        },
+        "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e"
+      },
+      "v3_wrapper": {
+        "source": "d7f7c61a43c785f6523f14bc5f0556ab1c28e4f9",
+        "overlay_paths": [
+          ".github/workflows/novaos-security-shards.yml",
+          "docs/novaos108/build108-protected-receipts/boundary.json",
+          "docs/novaos108/build108-protected-receipts/exact-qualification-pins.json",
+          "docs/novaos108/build108-protected-receipts/expected-decoded-manifest-107-witness.xml",
+          "docs/novaos108/build108-protected-receipts/expected-decoded-manifest-108.xml",
+          "docs/novaos108/build108-protected-receipts/preview.json",
+          "docs/novaos108/build108-protected-scope.json",
+          "docs/novaos108/protected-certification-migration/v4-origin.json",
+          "docs/novaos2/review/build106-protected-scope.json",
+          "docs/novaos2/review/build106-security-inventory.json",
+          "scripts/check_camera.sh",
+          "scripts/check_home2_host.sh",
+          "scripts/cleanup_hidden_vpn_fixture1762.sh",
+          "scripts/collect_novaos_security_shards.py",
+          "scripts/novaos107_connected_classes.py",
+          "scripts/novaos107_connected_graph.gradle",
+          "scripts/novaos107_qualified_preview_metadata.py",
+          "scripts/novaos107_recipient_probe.py",
+          "scripts/novaos107_release_sidecar.py",
+          "scripts/novaos107_source_manifest_boundary.py",
+          "scripts/novaos_build106_scope.py",
+          "scripts/novaos_build107_package_receipt.py",
+          "scripts/novaos_build108_prerequisites.py",
+          "scripts/novaos_build108_qualification_receipts.py",
+          "scripts/novaos_build108_scope.py",
+          "scripts/novaos_build108_v4_origin.py",
+          "scripts/novaos_security_companions.py",
+          "scripts/novaos_security_shard_evidence.py",
+          "scripts/novaos_security_shard_runtime.py",
+          "scripts/prepare_novaos107_security_approved_inputs.sh",
+          "scripts/qualification-producer-pin.json",
+          "scripts/qualification_input_bundle.py",
+          "scripts/qualification_producer_receipt.py",
+          "scripts/run_novaos_security_connected.sh",
+          "scripts/run_novaos_security_shard.sh",
+          "scripts/setup_hidden_vpn_fixture1762.sh",
+          "scripts/tests/test_novaos_security_shard_wiring.py",
+          "scripts/verify_novaos107_retained_inventory.py",
+          "scripts/verify_novaos107_retained_inventory_test.py",
+          "scripts/verify_novaos_fixture_context.sh",
+          "scripts/verify_novaos_security_context.sh",
+          "tests/home2/verify_space_preferences.py"
+        ],
+        "migration": [
+          "Move exact protected branch from review/novaos-build108-certified-security-v3 to review/novaos-build108-certified-security-v4 in workflow, novaos_build108_scope.py, evidence, context shell, shard shell, connected shell, wiring tests.",
+          "Update four explicit workflow repo-variable prefixes from NOVAOS_BUILD108_V3_ to NOVAOS_BUILD108_V4_ including env and every non-disabled job guard; leave internal env names unchanged.",
+          "Update reviewed product source/tree/raw delta and independent scope digest everywhere checked; preserve exact parent, ancestry, complete overlay allowlist, clean-checkout, no model/inventory modifications, required owner push/attempt and recipient reauthentication.",
+          "Keep historical source-only and focused/model/release authenticated original source/tree/receipt digests unchanged. Explicitly bind their carry-forward to exact old\u2192new five-blob correction and the independently authenticated corrected model-equipped receipt. Do not relabel historical release APK hash as a new product APK.",
+          "Preserve all eight required shard inventories and fail-closed authentication, same job/step checks, disabled companions, no signer or publication. Prior passing shard receipts remain historical evidence; do not aggregate them as new exact-tree receipts without explicit reviewed carry-forward."
+        ]
+      },
+      "conclusion": "Bounded correction and unchanged required inventory independently reviewed. No weakening of authorization tests; no product source change beyond provisional roadmap metadata. Exact original provenance and all required shard checks still mandatory. No signing, publication, repo write, or paid API performed."
+    }
+  },
+  "manifest_evidence": {
+    "source_manifest_git_blob": "9915a31535c4106d171ed7645fa3a0358f249c4e",
+    "previous_decoded_sha256": "a34ce929e497b6ae9702aec83aea829d6682b9b0d5f2e0038fbeb63536faec86",
+    "expected_version_only_sha256": "4e1f81b186006985ef355835877ca970957289d9d4530c8cf7009bfeaf5d3c57",
+    "actual_merged_contract_sha256_from_unsigned_receipt": "bac0dcc51bdbe830f6d489fa283eff382e44170f1ff2d496289f91610304d491",
+    "source_declarations_checked": 74,
+    "exact_candidate_raw_independently_decoded": false,
+    "raw_apk_retained": false,
+    "previous_canonical_contract_sha256": "123e84ee9efbce3e4f154e16e299f65df34a6ceb15d0d817b261238553dcada5",
+    "independently_reproduced_expected_canonical_sha256": "bac0dcc51bdbe830f6d489fa283eff382e44170f1ff2d496289f91610304d491",
+    "independently_verified_exact_version_only_transform": true,
+    "independently_accepted_expected_witness": true,
+    "original_authenticated_raw_run": 50925198627,
+    "original_authenticated_decoded_run": 50935020157,
+    "original_raw_artifact_sha256": "ea54910e53fd1442dd2e619ed6b62b1102e810ee81b7f4432763667d6202c0eb",
+    "original_decoded_artifact_sha256": "312d42593d879a62b0ad749de19ca58b0e1165e2b33c55b8043ee02f344985e6",
+    "original_criterion_ref": "a7d25ef2fa79059658787bec9a093c95a4cc11f6:scripts/novaos107_v23_package_receipt.py"
+  },
+  "evidence": {
+    "model_rehearsal_run": 51646090092,
+    "unsigned_package_run": 51646109012,
+    "unsigned_package_receipt_artifact_id": 17792629325,
+    "unsigned_package_sha256": "93c70beba399cf45f2a2054d6107fb4f286d6c227017d26582cce35c327ea3a3",
+    "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e"
+  },
+  "domains": [
+    {
+      "domain": "AI-local-authority-no-paid",
+      "status": "pass-bounded-source-delta",
+      "review": "Local-only paths remain separate; scoped automatic lane is deliberately new, only remote-provider revision / explicit per-conversation future grant and separate historical confirmation. Excludes disallowed, sensitive/link rows; status must prove budget-only, durable reserve before body, uncertainty not retried, transport HTTPS and rechecks access. Gateway's dedicated route has explicit enable and atomic both monetary ceilings; legacy quota/expiry gates not changed. Reviewed no paid call. Actual live account cap/provider billing and captured message availability not independently verified.",
+      "reviewed_paths": [
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisClient.kt",
+          "git_blob_sha": "50840e53fb0f4a95a454e01688c84eca459b7cca"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisLedger.kt",
+          "git_blob_sha": "c7bc4842d6915f9bb71354d6028c292485eccc04"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/CloudTeacherProtocol.kt",
+          "git_blob_sha": "c34880ef6b974c7554cde22641280cb1d27bc9d4"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianAnalysisReceiptPaging.kt",
+          "git_blob_sha": "b9931285d9bbaa632cb06cfd0c1669bb21aa18e7"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+          "git_blob_sha": "b96ee19021743f12cca439f29f72579067508532"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianIncomingMessageAnalysisPolicy.kt",
+          "git_blob_sha": "4751b2b1221abcf5a140d43da13664ae74943503"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisDispatcher.kt",
+          "git_blob_sha": "573d3c54a0b17899114d52d9542ab203925e4437"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt",
+          "git_blob_sha": "51ccbb49f2392fcbe7afe2255dd33b97a61aa33e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt",
+          "git_blob_sha": "253bdec4dcda710eed69ce04e83643ff1ab5185e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt",
+          "git_blob_sha": "170c5a65548d39f8c21892905985d10010b24620"
+        },
+        {
+          "path": "scripts/cloud_gateway_worker/gateway.mjs",
+          "git_blob_sha": "40548d867e7f2ae8f795f6eb11df39b247923a2d"
+        },
+        {
+          "path": "scripts/cloud_teacher/budget.py",
+          "git_blob_sha": "f5cdc6eafa0645f96e03c966829c01815b22810e"
+        },
+        {
+          "path": "scripts/cloud_teacher/protocol.py",
+          "git_blob_sha": "13a7d1bdf4c724e1e12d6372b9b3e4918fbe35e3"
+        },
+        {
+          "path": "scripts/cloud_teacher/server.py",
+          "git_blob_sha": "c3ab0b4bae83ccf7e3e258719d2772d6361689d4"
+        }
+      ]
+    },
+    {
+      "domain": "effective-test-edition-isolation",
+      "status": "pass-bounded-source-delta",
+      "review": "Version-only Gradle delta: unchanged test flavor. Automatic scope read/grant, queue scheduler and unlock receiver have explicit TEST_EDITION denial; historical cloud uses same scheduler allowed gate. Device gallery route maps device Gallery in private spaces rather than Vault. Existing effective isolation must still run full Android suite; no production release from test.",
+      "reviewed_paths": [
+        {
+          "path": "app/build.gradle.kts",
+          "git_blob_sha": "aef860efb546374a7a057019bd973686acae34a6"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt",
+          "git_blob_sha": "c52060c7e57be55a64d221c6fb87423c40b5c265"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+          "git_blob_sha": "b96ee19021743f12cca439f29f72579067508532"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt",
+          "git_blob_sha": "51ccbb49f2392fcbe7afe2255dd33b97a61aa33e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt",
+          "git_blob_sha": "c81289955dd852bce8558ac21165440b937f0a24"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt",
+          "git_blob_sha": "253bdec4dcda710eed69ce04e83643ff1ab5185e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/WhatsUpHistoryReviewWizard.kt",
+          "git_blob_sha": "170c5a65548d39f8c21892905985d10010b24620"
+        }
+      ]
+    },
+    {
+      "domain": "encrypted-backup-compatibility",
+      "status": "pass-bounded-source-delta",
+      "review": "Opt-in Primary only, reader 6 declared for new entry; prior overloads default false and old schemas retain readers. Authenticated encrypted archive, strict metadata schema, raw captures, pending work, scope, credentials not exported. Restore validates plan + exact authority, commits via authorized write, merges dedup fail closed first, revokes existing scope and queue, only attaches matching eligible existing rows. No full on-device restore proof yet.",
+      "reviewed_paths": [
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupCoordinator.kt",
+          "git_blob_sha": "468dceea2ff973bcbc81a76a485d71e3119b8ad6"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt",
+          "git_blob_sha": "c0543548bc1f51b47c606bafcf234e8bd44414f0"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupProgress.kt",
+          "git_blob_sha": "3202e8d5092aeed47ac22977b0dc090810371303"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableNovaMessageMemory.kt",
+          "git_blob_sha": "fa345f3b492851fa747b5af25b5a1a8db5a059df"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianAnalysisReceiptPaging.kt",
+          "git_blob_sha": "b9931285d9bbaa632cb06cfd0c1669bb21aa18e7"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+          "git_blob_sha": "b96ee19021743f12cca439f29f72579067508532"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/home2/BackupUi.kt",
+          "git_blob_sha": "c57f32493af289d43a45e05000db18b9e74bb330"
+        }
+      ]
+    },
+    {
+      "domain": "guardian-camera-sms-notification",
+      "status": "pass-bounded-source-delta",
+      "review": "No camera/SMS permission or manifest delta. Notification listener registers unexported unlock receiver only non-test edition and unregisters; notification capture changes revoke existing grant; exact newly durable IDs only, old protected/paused/concealed/unavailable sources excluded; lock deferral metadata only, remote unlocked. Companion exact process-local expiring one-use opaque handoff; no raw ID in intent. Existing camera/SMS runtime coverage still required.",
+      "reviewed_paths": [
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionIncomingSignal.kt",
+          "git_blob_sha": "58113e501194961073690c506c726798bda9602c"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/companion/CompanionReviewHandoff.java",
+          "git_blob_sha": "fb6014cee4951285e204d99c9fe4768239a673ed"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCapture.kt",
+          "git_blob_sha": "f5f7b5de1511bc22d146f9321cf4055c62277302"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+          "git_blob_sha": "b96ee19021743f12cca439f29f72579067508532"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianIncomingMessageAnalysisPolicy.kt",
+          "git_blob_sha": "4751b2b1221abcf5a140d43da13664ae74943503"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianMessageAnalysisScheduler.kt",
+          "git_blob_sha": "51ccbb49f2392fcbe7afe2255dd33b97a61aa33e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianNotificationListener.kt",
+          "git_blob_sha": "c81289955dd852bce8558ac21165440b937f0a24"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/GuardianInboxActivity.kt",
+          "git_blob_sha": "253bdec4dcda710eed69ce04e83643ff1ab5185e"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/launcher/NovaLauncherActivity.kt",
+          "git_blob_sha": "44478e108291e39af5ea8f188651dd2faa943d1e"
+        },
+        {
+          "path": "app/src/main/AndroidManifest.xml",
+          "git_blob_sha": "9915a31535c4106d171ed7645fa3a0358f249c4e"
+        }
+      ]
+    },
+    {
+      "domain": "inherited-browser-vpn",
+      "status": "pass-no-domain-source-delta",
+      "review": "No core browser, VPN, Tor, native dependency or manifest source change in exact compare. MainActivity changed route to same phone media path in Hidden/Primary; no new browser authority. Prior review inherited; runtime suite + package checks retained, not independently exercised on device.",
+      "reviewed_paths": [
+        {
+          "path": "app/build.gradle.kts",
+          "git_blob_sha": "aef860efb546374a7a057019bd973686acae34a6"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/MainActivity.kt",
+          "git_blob_sha": "c52060c7e57be55a64d221c6fb87423c40b5c265"
+        },
+        {
+          "path": "app/src/main/AndroidManifest.xml",
+          "git_blob_sha": "9915a31535c4106d171ed7645fa3a0358f249c4e"
+        }
+      ]
+    },
+    {
+      "domain": "main-release-manifest",
+      "status": "pass-expected-witness-actual-merged",
+      "review": "Original 107 verification criterion independently checked at wrapper a7d25ef2fa79059658787bec9a093c95a4cc11f6 scripts/novaos107_v23_package_receipt.py lines 33\u201340: expected decoded XML SHA256 and canonical contract equality to actual unsigned-package receipt plus authenticated prior raw/decoded origins; not fresh final APK decode. Candidate raw source manifest Git blob exactly equals 107, version-only Gradle changes. Independently reproduced exact old\u2192new expected witness byte substitution (only versionCode 107\u2192108, versionName 2.6.0\u21922.6.5), no DTD/entity declarations; reproduced canonical hashes using same recursive sorted-element/attribute/text function, both equal original and final receipt. Authenticated original raw/decoded artifact identities and 74 final candidate source declarations as evidenced in exact unsigned receipt. ACCEPT exact 108 expected decoded witness under same 107 criterion. Fresh independent decode of actual build108 APK NOT performed; APK not retained.",
+      "reviewed_paths": [
+        {
+          "path": "app/build.gradle.kts",
+          "git_blob_sha": "aef860efb546374a7a057019bd973686acae34a6"
+        },
+        {
+          "path": "app/src/main/AndroidManifest.xml",
+          "git_blob_sha": "9915a31535c4106d171ed7645fa3a0358f249c4e"
+        }
+      ]
+    },
+    {
+      "domain": "model-runtime-notices",
+      "status": "pass-no-domain-source-delta",
+      "review": "No model/runtime/notices/assets/dependency-pin modifications in compared paths; unsigned package receipt records pinned model/runtime, ABI and native verification. Model rehearsal exact candidate passed; independently verified unchanged source scope only, not model binary execution.",
+      "reviewed_paths": [
+        {
+          "path": "app/build.gradle.kts",
+          "git_blob_sha": "aef860efb546374a7a057019bd973686acae34a6"
+        }
+      ]
+    },
+    {
+      "domain": "no-production-signing-publication",
+      "status": "pass-bounded-observed-receipt",
+      "review": "No signing/release workflow or signing configuration delta. Exact unsigned verification package receipt signed=false, APK not retained, cleanup completed; no signing/publishing/API performed by this reviewer. Certification test gate must preserve no-sign/no-publish; no authorization granted.",
+      "reviewed_paths": [
+        {
+          "path": "app/build.gradle.kts",
+          "git_blob_sha": "aef860efb546374a7a057019bd973686acae34a6"
+        }
+      ]
+    },
+    {
+      "domain": "recovery",
+      "status": "pass-bounded-source-delta",
+      "review": "Encrypted immutable receipt pages authenticated header references ciphertext digest and verified plaintext; publish header only after durable pages and readback, orphan cleanup after publication. Preserve prior ledger/no resend on interrupted result or backup restore; portable restore receipts before advisory and no resurrected capture/scope. No recovery protocol file change. On-device recovery and exact backup compatibility still need retained tests.",
+      "reviewed_paths": [
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupCoordinator.kt",
+          "git_blob_sha": "468dceea2ff973bcbc81a76a485d71e3119b8ad6"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt",
+          "git_blob_sha": "c0543548bc1f51b47c606bafcf234e8bd44414f0"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupProgress.kt",
+          "git_blob_sha": "3202e8d5092aeed47ac22977b0dc090810371303"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableNovaMessageMemory.kt",
+          "git_blob_sha": "fa345f3b492851fa747b5af25b5a1a8db5a059df"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/brain/AutomaticMessageAnalysisLedger.kt",
+          "git_blob_sha": "c7bc4842d6915f9bb71354d6028c292485eccc04"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianAnalysisReceiptPaging.kt",
+          "git_blob_sha": "b9931285d9bbaa632cb06cfd0c1669bb21aa18e7"
+        },
+        {
+          "path": "app/src/main/java/uk/co/traynor/privategallery/core/guardian/GuardianCaptureStore.kt",
+          "git_blob_sha": "b96ee19021743f12cca439f29f72579067508532"
+        }
+      ]
+    }
+  ],
+  "conclusion": "No blocking security-sensitive source regression identified within reviewed changed paths. Manifest expected witness independently accepted with exact actual merged contract receipt under original 107 semantics. Do not treat bounded source/inherited artifact review as independent fresh actual APK byte decode, signed package verification, gateway deployment/live paid validation, or on-device full certification; all retained gates still required."
+}
