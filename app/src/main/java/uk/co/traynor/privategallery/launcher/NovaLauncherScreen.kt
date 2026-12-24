@@ -1501,6 +1501,13 @@ internal fun LauncherHome(
                     val controlsAllowed = !atGuardian && !atLibrary && !normalControlsPaused &&
                         gestures.drag == null && gestures.menu == null
                     val notificationAction = LocalNotificationSwipe.current
+                    val liveFooterControls by rememberUpdatedState(controlsAllowed)
+                    val liveNotificationAction by rememberUpdatedState(notificationAction)
+                    var footerAttached by remember { mutableStateOf(false) }
+                    DisposableEffect(Unit) {
+                        footerAttached = true
+                        onDispose { footerAttached = false }
+                    }
                     // Keep the page indicator as a compact navigation/gesture surface. No
                     // redundant Apps button or bell; screen-reader actions remain available.
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1513,10 +1520,14 @@ internal fun LauncherHome(
                         Box(Modifier.weight(1f).then(if (controlsAllowed) Modifier
                             .testTag("launcher-open-drawer")
                             .semantics {
-                                onClick(label = "Open app drawer") { openDrawer(false); true }
-                                notificationAction?.let { notification ->
+                                onClick(label = "Open app drawer") {
+                                    if (!footerAttached || !liveFooterControls) false else { openDrawer(false); true }
+                                }
+                                if (notificationAction != null) {
                                     customActions = listOf(CustomAccessibilityAction("Open Nova notifications") {
-                                        notification(); true
+                                        val currentAction = liveNotificationAction
+                                        if (!footerAttached || !liveFooterControls || currentAction == null) false
+                                        else { currentAction(); true }
                                     })
                                 }
                             }
@@ -1525,7 +1536,7 @@ internal fun LauncherHome(
                                 detectVerticalDragGestures(
                                     onDragStart = { distance = 0f },
                                     onVerticalDrag = { _, delta -> distance += delta },
-                                    onDragEnd = { if (distance < -60.dp.toPx()) openDrawer(false) },
+                                    onDragEnd = { if (footerAttached && liveFooterControls && distance < -60.dp.toPx()) openDrawer(false) },
                                 )
                             } else Modifier)) {
                             LauncherDots(pager.pageCount, pager.currentPage, accent, libraryLast = libraryPage != null,
