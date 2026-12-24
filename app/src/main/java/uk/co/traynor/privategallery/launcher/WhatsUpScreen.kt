@@ -131,6 +131,7 @@ internal fun WhatsUpScreen(
     reviewHistoryBatch: (suspend (Set<String>, () -> Boolean) -> LocalHistoryReviewBatch?)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
     loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
+    remoteMessageReview: RemoteMessageReviewActions? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -184,7 +185,7 @@ internal fun WhatsUpScreen(
     }
     if (showHistoryReview && reviewHistoryBatch != null) {
         WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
-            onBack = { showHistoryReview = false })
+            onBack = { showHistoryReview = false }, remote = remoteMessageReview)
         return
     }
     if (showSettings) {
