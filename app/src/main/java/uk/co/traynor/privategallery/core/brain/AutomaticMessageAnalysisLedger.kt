@@ -2,6 +2,8 @@ package uk.co.traynor.privategallery.core.brain
 
 import java.util.UUID
 
+private val analysisSourceKey = Regex("[a-f0-9]{64}")
+
 /** Durable admission state, deliberately independent of message deletion and network retry.
  * A receipt with no verified result is an UNKNOWN outcome, not work awaiting another POST.
  * Bounded storage fails closed instead of evicting receipts and reopening spent capacity. */
@@ -16,7 +18,7 @@ internal data class AutomaticMessageReceipt(
         require(UUID.fromString(scopeId).toString() == scopeId)
         require(UUID.fromString(requestId).toString() == requestId)
         require(reservedMicroUsd in 1L..100_000_000L && sourceKeys.size in 1..2 &&
-            sourceKeys.all { it.matches(Regex("[a-f0-9]{64}")) })
+            sourceKeys.all { it.matches(analysisSourceKey) })
     }
     override fun toString() = "AutomaticMessageReceipt(redacted)"
 }
@@ -26,9 +28,10 @@ internal data class AutomaticMessageAnalysisLedger(
     val receipts: List<AutomaticMessageReceipt> = emptyList(),
 ) {
     init {
-        require(receipts.size <= MAX_RECEIPTS && receipts.map { it.requestId }.distinct().size == receipts.size)
-        val allKeys = receipts.flatMap { it.sourceKeys }
-        require(allKeys.distinct().size == allKeys.size)
+        require(receipts.size <= MAX_RECEIPTS)
+        val requests = HashSet<String>(receipts.size)
+        val keys = HashSet<String>(receipts.size * 2)
+        require(receipts.all { receipt -> requests.add(receipt.requestId) && receipt.sourceKeys.all(keys::add) })
     }
 
     /** New consent does not erase earlier reservations. An expired or revoked scope is
@@ -67,5 +70,8 @@ internal data class AutomaticMessageAnalysisLedger(
 
     override fun toString() = "AutomaticMessageAnalysisLedger(redacted)"
 
-    companion object { const val MAX_RECEIPTS = 255 }
+    // Bound independent of other metadata archives; never evict a completed or uncertain source key.
+    // Encrypted archive also retains its independent hard byte cap. A future paged exact index
+    // can extend capacity without forgetting prior reservations or replay identities.
+    companion object { const val MAX_RECEIPTS = 8191 }
 }
