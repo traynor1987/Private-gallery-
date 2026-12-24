@@ -1,4 +1,4 @@
-# Marker-free retry with exact retained APKs; bounded post-install failure diagnostics only.
+# Marker-free retry with exact retained production APK and dual-version Notes/Tasks fixture.
 # Exact named upload action boundaries prevent overlap at rounded GitHub step seconds.
 # Marker-free preflight authenticates the certified candidate and preparation receipts.
 # This rehearsal lane uses the existing original signer and retains only its verified receipt.

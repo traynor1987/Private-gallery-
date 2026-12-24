@@ -48,13 +48,13 @@ def preparation(api):
     require(fixture_run["run_attempt"] == 1 and owner(fixture_run["actor"]) and owner(fixture_run["triggering_actor"]),
             "Corrected fixture must be the first exact owner run")
     fixture = latest_job(api, fixture_run, FIXTURE_JOB_NAME, {"Authenticate frozen product and original release evidence",
-        "Advance and correct the populated fixture for the actual Build 106 install action",
+        "Advance and correct populated fixture for Build 106 install and Notes/Tasks ABI",
         "Compile baseline ABI instrumentation without production credentials", FIXTURE_UPLOAD,
         "Clean disposable unsigned worktrees"})
     require(app["id"] == APP_JOB and fixture["id"] == FIXTURE_JOB, "Wrong preparation jobs")
     for identity, name, digest, size, run_id, head, branch in (
           (APP_ARTIFACT, "novaos107-rehearsal-app-attempt-1", APP_ARCHIVE, 103281242, PREP_RUN, PREP_SOURCE, PREP_BRANCH),
-          (FIXTURE_ARTIFACT, "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_ARCHIVE, FIXTURE_ARCHIVE_SIZE, FIXTURE_RUN, FIXTURE_SOURCE, FIXTURE_BRANCH)):
+          (FIXTURE_ARTIFACT, "novaos107-rehearsal-fixture-v3-attempt-1", FIXTURE_ARCHIVE, FIXTURE_ARCHIVE_SIZE, FIXTURE_RUN, FIXTURE_SOURCE, FIXTURE_BRANCH)):
         meta = api.get(f"actions/artifacts/{identity}")
         source = meta["workflow_run"]
         require(meta["id"] == identity and meta["name"] == name and meta["size_in_bytes"] == size
@@ -85,7 +85,7 @@ def verify_fixture_receipt(raw):
             and r["baseline"] == BASELINE and r["baseline_tree"] == BASELINE_TREE
             and r["prior_controls"] == "f8ea05fac160e3060f0f09800aae381cb7197c6e"
             and r["prior_fixture_sha256"] == "2c251f0c0274eb00b22251973b13639edb47a86e69e7b38304248c95c780996a"
-            and r["fixture_sha256"] == "f7f3c9a1b92c5f60e1a5ed5c3e8580c27e894597bce552a5dc1bf1f7eea65eee"
+            and r["fixture_sha256"] == "24fbabee059c7ee16bed43944262c302b169cd96e57d9691fd682b89aa51cd9d"
             and r["instrumentation_sha256"] == FIXTURE_SHA256, "Wrong populated fixture provenance")
     return r
 
@@ -97,7 +97,7 @@ def authenticate_evidence(api):
              "producer-reuse.json", "android17-sdk.json", "cleanup.txt"}, 1 << 20)
     verify_app_receipt(text["unsigned-package-receipt.json"], text["producer-reuse.json"])
     fixture_data = artifact(api, fixture_run, fixture, ArtifactPin(FIXTURE_RUN, 1, FIXTURE_JOB, FIXTURE_ARTIFACT, FIXTURE_ARCHIVE),
-             "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_UPLOAD,
+             "novaos107-rehearsal-fixture-v3-attempt-1", FIXTURE_UPLOAD,
              {"android17-sdk-source.properties", "android17-sdk.json", FIXTURE_MEMBER, "fixture-inputs.json"}, 32 << 20)
     verify_fixture_receipt(fixture_data["fixture-inputs.json"])
     same_digest(fixture_data[FIXTURE_MEMBER], FIXTURE_SHA256, "corrected baseline fixture bytes")
@@ -167,7 +167,7 @@ def collect(api, root, tools, authority):
     verify_app_receipt(app_data[APP_REC_MEMBER], app_data[PRODUCER_MEMBER])
     same_digest(app_data[APP_MEMBER], APP_SHA256, "unsigned app bytes")
     fixture_data = artifact(api, fixture_run, fixture, ArtifactPin(FIXTURE_RUN, 1, FIXTURE_JOB, FIXTURE_ARTIFACT, FIXTURE_ARCHIVE),
-             "novaos107-rehearsal-fixture-v2-attempt-1", FIXTURE_UPLOAD,
+             "novaos107-rehearsal-fixture-v3-attempt-1", FIXTURE_UPLOAD,
              {"android17-sdk-source.properties", "android17-sdk.json", FIXTURE_MEMBER, "fixture-inputs.json"}, 32 << 20)
     verify_fixture_receipt(fixture_data["fixture-inputs.json"])
     same_digest(fixture_data[FIXTURE_MEMBER], FIXTURE_SHA256, "baseline fixture bytes")
