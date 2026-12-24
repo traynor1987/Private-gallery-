@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -249,13 +250,13 @@ class LauncherHomeLibraryPager73UiTest {
         library.assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         homeApp(2).assertIsDisplayed()
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
     }
 
     @Test fun coverDrawerShortcutOpensPagerLibraryAndBackReturnsToDrawer() {
         showLauncher()
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-open-library").performClick()
         library.assertIsDisplayed()
         pager.assertIsDisplayed()
@@ -414,7 +415,7 @@ class LauncherHomeLibraryPager73UiTest {
 
         library.performTouchInput { swipeRight() }
         assertEquals(initial, dock.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         dock.assertIsNotDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -429,7 +430,7 @@ class LauncherHomeLibraryPager73UiTest {
         showLauncher()
         val dock = compose.onNodeWithTag("launcher-shared-dock")
         val homeBounds = settledBounds(dock)
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         dock.assertIsNotDisplayed()
 
         compose.mainClock.autoAdvance = false
@@ -466,7 +467,7 @@ class LauncherHomeLibraryPager73UiTest {
         compose.onNodeWithTag("launcher-library-categories").assertIsDisplayed()
         library.performTouchInput { swipeRight() }
         assertEquals(homeBounds, dock.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         dock.assertIsNotDisplayed()
     }

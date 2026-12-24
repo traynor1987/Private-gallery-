@@ -79,12 +79,21 @@ class WhatsUpLauncherTest {
             .setClass(context, NovaLauncherActivity::class.java)
         ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
             home.onActivity { assertTrue(isSecure(it)) }
-            compose.onNodeWithTag("launcher-open-drawer").performClick()
-            // Build 108 keeps search on the App Library regardless of the saved Home/drawer search placement.
-            compose.onNodeWithTag("launcher-open-library").performClick()
+            // Use the real 108 home pager gesture, not a tap on its footer
+            // (the footer's child page dots consume touch; its drawer action is accessibility-only).
+            val pager = compose.onNodeWithTag("launcher-home-pages")
+            val library = compose.onNodeWithTag("launcher-app-library")
+            val savedLayout = launcher.read()
+            val maxSwipes = maxOf(savedLayout.cover.pages.size, savedLayout.inner.pages.size, 1) + 2
+            repeat(maxSwipes) {
+                if (!library.isDisplayed()) pager.performTouchInput { swipeLeft() }
+            }
+            library.assertIsDisplayed()
             compose.onNodeWithTag("launcher-library-search").performClick().performTextInput("What")
             val component = LauncherBuiltIn.WHATS_UP.app(context.packageName).component
-            compose.onNodeWithTag("launcher-app-$component").performClick()
+            val result = compose.onNode(hasTestTag("launcher-app-$component") and
+                hasAnyAncestor(hasTestTag("launcher-app-library")))
+            result.assertIsDisplayed().performClick()
             waitForLockScreen()
             compose.onNodeWithText("Readable fixture").assertDoesNotExist()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
