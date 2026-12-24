@@ -1,6 +1,8 @@
 package uk.co.traynor.privategallery.launcher
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -71,7 +73,7 @@ internal fun CompanionNotificationReviewPane(
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Nova Companion", style = MaterialTheme.typography.headlineMedium)
+        Text("Message reminders", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = close) { Text("Close") }
         if (!authenticated) {
             Text("Unlock Guardian to inspect an eligible captured notification. No message previews appear here.")
@@ -108,6 +110,8 @@ internal fun CompanionNotificationReviewPane(
                 }
             } else key(row.id) {
                 fun stillSelected(): Boolean = currentAllowed() && selected == row.id && rows.any { it.id == row.id }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${sourceLabel(row)} · ${date.format(Date(row.arrivedAt))}")
                 if (row.companionReminderEligible() && stillSelected()) {
                     val hints = row.practicalIntents
@@ -142,6 +146,7 @@ internal fun CompanionNotificationReviewPane(
                     },
                 )
                 TextButton(onClick = ::retireSelection) { Text("Choose another notification") }
+                }
             }
         } else if (loadFailed && currentAllowed()) Text("Could not load eligible notifications. Retrying locally…")
         else Text("Message reminder review is unavailable under current protection or capture settings.")
