@@ -1,0 +1,30 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_EXACT_PRODUCER",
+  "wrapper_tree": "5cf105eabb34d967532463b96f74e9b3800e9b98",
+  "workflow_id": 462818654,
+  "job_id": 156980411552,
+  "metadata_id": 17473934747,
+  "metadata_size": 6219,
+  "metadata_sha256": "baf1b0d836521a55d27717a92f615af9d239f4b0cd63c5f7d4309efc3b6727ee",
+  "bundle_artifact_id": 17474357042,
+  "bundle_artifact_size": 78643475,
+  "bundle_artifact_sha256": "a5197ce8de035565287ccd0a01e2afa892eb50ff1294ffd0fef6b8b5a72dbd4a",
+  "bundle_sha256": "9d87bf7006cd13b20a9574604c7e0010624570d23d4377c5f83878add18a0055",
+  "bundle_size": 78643323,
+  "wrapper_blobs": {
+    ".github/scripts/novaos107_qualification_producer.sh": "767466dc0d3a22fa0ae206657bd68789f6000ddb",
+    ".github/workflows/novaos107-qualification-producer.yml": "a4d861c9f2721b9ae11806bc7951e65ec7e5198b",
+    "scripts/prepare_novaos107_rebuilt_private_test_inputs.sh": "7af77a5b8492662cb29ce98dc5b270ee0a32ccbb",
+    "scripts/qualification_input_bundle.py": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2",
+    "scripts/test_qualification_input_bundle.py": "d9edc87af69574d7db40d30280c82e6ca626492a"
+  },
+  "provenance_sha256": {
+    ".github/workflows/novaos107-qualification-producer.yml": "3f76a3d20de136882cd0ab8e29ca58086987a41e53272d0efc765910424b100a",
+    ".github/scripts/novaos107_qualification_producer.sh": "6d1ab0597f7d79a42fb4527ca17953478ad41db0cda8c644758906f746fb0198",
+    "scripts/qualification_input_bundle.py": "96915cc490e84537fc3ae4111932b4f3d81745626c579a7475940e9ca32b3c59",
+    "scripts/test_qualification_input_bundle.py": "10840c6edf125acec5ec5e26d5bbfecdb9908dbf7d4d37da8916e5c5536018b9",
+    "scripts/prepare_novaos107_rebuilt_private_test_inputs.sh": "f7506df0643faf34f8d3fbd409e11c089a2a37039f5349788d4d0c7e3f9b243d",
+    "docs/novaos107/photo-model-release-admission.json": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+    "docs/novaos107/owned-runtime-production-pins.json": "c83d587d07f37a072b6edcbb8344ede8fa3713fc779dcab52116d6dbeb65ed07"
+  }
+}
