@@ -878,6 +878,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (ids.isEmpty() || ids.size > 32 || !stillAuthorized()) return@synchronized null
         val concealed = whatsUpConcealedConversations()
         val pause = GuardianWhatsUpPause.current(context)
+        fun currentScope() = stillAuthorized() && GuardianWhatsUpPause.current(context) == pause
         val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
             whatsUpRows(days, now), showSenders = false)
         val eligible = entries.filterNot { entry ->
@@ -888,7 +889,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         var saved = 0
         var reused = 0
         for (stored in retained) {
-            if (!stillAuthorized()) return@synchronized null
+            if (!currentScope()) return@synchronized null
             val id = stored.getString("id")
             if (id !in ids || id !in eligible || stored.optBoolean("deleted") || stored.has("hold")) continue
             if (decodeLocalHistoryPatterns(stored) != null) {
@@ -902,8 +903,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
         if (saved + reused > ids.size) return@synchronized null
         // Capacity refusal leaves the whole batch uncommitted, not partly counted as complete.
-        if (saved > 0 && (!fits(retained) || !writeAdaptiveGuarded(retained, stillAuthorized))) return@synchronized null
-        if (!stillAuthorized()) return@synchronized null
+        if (saved > 0 && (!fits(retained) || !writeAdaptiveGuarded(retained, ::currentScope))) return@synchronized null
+        if (!currentScope()) return@synchronized null
         LocalHistoryReviewBatch(saved, reused, ids.size - saved - reused)
     }
 
