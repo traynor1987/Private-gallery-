@@ -9,6 +9,45 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class GuardianCaptureStore77Test {
+    @Test fun practicalIntentCapturePersistsWithoutBypassingGuardian() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = GuardianCaptureStore(context)
+        store.clear()
+        try {
+            store.resetLearning()
+            val now = guardianInboxClock(context)
+            val message = "Can you buy a loaf of bread?"
+            val event = GuardianCaptureEvent(0, "shortcut:practical-intent-fixture", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "fixture", message)), captureAccount = "MAIN_WHATSAPP")
+            assertTrue(store.append(event, 7, now.wall, assess = false, clock = now).allDurable)
+            assertTrue(store.inboxRows(7, now).single().practicalIntents.isEmpty())
+            store.assessCaptured(event, 7, now, classifyWithoutExamples = true)
+            val row = GuardianCaptureStore(context).inboxRows(7, now).single()
+            assertEquals(GuardianAssessment.UNCERTAIN, row.assessment)
+            assertEquals(GuardianAssessmentReason.INSUFFICIENT_CONTEXT, row.assessmentReason)
+            assertFalse(row.mayShowWhatsUpBody())
+            assertTrue(row.mayOpenInWhatsUpThread())
+            assertEquals(setOf("#shopping", "#reminder", "#question"), row.practicalIntents.map { it.tag() }.toSet())
+            assertFalse(row.reviewed)
+            val encrypted = File(context.noBackupFilesDir, GuardianCaptureStore.ARCHIVE_NAME)
+            val before = encrypted.readBytes()
+            assertFalse(before.decodeToString().contains(message))
+            assertFalse(before.decodeToString().contains("practicalIntentV1"))
+            assertEquals(0, store.append(event, 7, now.wall, assess = false, clock = now).added)
+            assertArrayEquals(before, encrypted.readBytes())
+            assertTrue(store.labelConversationMessage(row.id, GuardianAssessment.UPSETTING, 7, now))
+            assertTrue(store.inboxRows(7, now).single().practicalIntents.isEmpty())
+            assertTrue(store.labelConversationMessage(row.id, null, 7, now))
+            assertTrue(store.reviewInboxMessage(row.id, GuardianInboxAction.HOLD, 7, now))
+            val held = GuardianCaptureStore(context).inboxRows(7, now).single()
+            assertFalse(held.mayOpenInWhatsUpThread())
+            assertTrue(held.practicalIntents.isEmpty())
+        } finally {
+            store.clear()
+            store.resetLearning()
+        }
+    }
+
     @Test fun automaticAlertPreviewUsesCurrentArchivePolicyAfterOwnerActions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = GuardianCaptureStore(context)
