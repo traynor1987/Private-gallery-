@@ -373,7 +373,7 @@ private fun WhatsUpCloudReviewWizard(
                 }, modifier = Modifier.testTag("whats-up-cloud-revoke")) { Text("Revoke cloud consent") }
                 Text("Provider: ${choice?.provider?.title ?: "Unavailable"}")
                 choice?.let { Text("Data recipients: ${it.provider.dataRecipients}.") }
-                if (current?.configured != true) Text("Select and configure a remote assistant provider, and permit assistant review, before granting cloud consent.")
+                if (current?.configured != true) Text("Cloud consent needs a configured remote provider with permission to review, an authenticated private reader, and active capture access. Remote submission is unavailable in test edition.")
                 Text("Future captures only from the selected existing conversations. New conversations are not included automatically. Only readable eligible text may be submitted. Protected, concealed, paused, deleted, unavailable, or excluded sensitive text and links are not submitted. AI interpretations may be wrong; your protection decisions are not changed.")
                 Text("Limit: $MESSAGE_ANALYSIS_SCOPE_REQUESTS requests or US\$0.10 reserved, whichever comes first; expires after $MESSAGE_ANALYSIS_SCOPE_HOURS hours. Actual provider billing is not independently verified. The provider may impose lower limits. Revocation prevents future transmission; it cannot recall data already sent.")
             }
