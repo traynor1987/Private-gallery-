@@ -184,15 +184,39 @@ async function reserve(env, id, limits) {
   `).bind(id, RESERVATION, limits.expires, limits.requests, limits.ceiling, limits.monthly, limits.budgetOnly ? 1 : 0).first();
 }
 
-async function mark(env, id, outcome) {
+async function mark(env, id, outcome, measured = null) {
+  if (measured !== null && (outcome !== "completed" || !Number.isSafeInteger(measured) ||
+      measured < 1 || measured > RESERVATION)) throw new PricingMismatch("Invalid settlement");
   await env.LEDGER.prepare(`
     UPDATE assistant_requests
-    SET outcome = ?1, completed_at = CASE WHEN ?1 = 'completed' THEN CAST(unixepoch('subsec') * 1000 AS INTEGER) END
+    SET outcome = ?1, completed_at = CASE WHEN ?1 = 'completed' THEN CAST(unixepoch('subsec') * 1000 AS INTEGER) END,
+        reserved_micro_usd = CASE WHEN ?1 = 'completed' AND ?3 IS NOT NULL THEN ?3 ELSE reserved_micro_usd END
     WHERE request_id = ?2 AND outcome = 'reserved'
-  `).bind(outcome, id).run();
+  `).bind(outcome, id, measured).run();
 }
 
 class PricingMismatch extends Error {}
+
+// Match the existing reviewed Luna pricing in cloud_teacher/protocol.py. Only a
+// fully accounted, exact-model standard-tier response can release unused bound.
+// Missing metadata or an unrecognised price class retains the full reservation.
+function measuredMessageCost(reply) {
+  const usage = reply.usage;
+  if (reply.model !== MODEL || reply.service_tier !== "default" ||
+      (reply.tool_usage != null && (typeof reply.tool_usage !== "object" || Array.isArray(reply.tool_usage) ||
+        Object.keys(reply.tool_usage).length !== 0)) ||
+      !Number.isSafeInteger(usage?.input_tokens) || usage.input_tokens < 1 || usage.input_tokens > 1_050_000 ||
+      !Number.isSafeInteger(usage?.output_tokens) || usage.output_tokens < 1 || usage.output_tokens > OUTPUT_TOKENS ||
+      !Number.isSafeInteger(usage?.total_tokens) || usage.total_tokens !== usage.input_tokens + usage.output_tokens ||
+      usage.input_tokens_details?.cached_tokens !== 0 || usage.input_tokens_details?.cache_write_tokens !== 0 ||
+      !Number.isSafeInteger(usage.output_tokens_details?.reasoning_tokens) ||
+      usage.output_tokens_details.reasoning_tokens < 0 ||
+      usage.output_tokens_details.reasoning_tokens > usage.output_tokens) return null;
+  const [inputRate, outputRate] = usage.input_tokens <= 272_000 ? [100_000, 500_000] : [200_000, 1_000_000];
+  const cost = Math.ceil((usage.input_tokens * inputRate + usage.output_tokens * outputRate) / 1_000_000);
+  if (cost > RESERVATION) throw new PricingMismatch("Usage exceeded reservation");
+  return cost;
+}
 
 async function answer(env, message, messageAnalysis = false) {
   const result = await fetch("https://api.openai.com/v1/responses", {
@@ -223,7 +247,7 @@ async function answer(env, message, messageAnalysis = false) {
   if (!text || text.length > 4000 || /[\u0000-\u0008\u000B-\u001F]/u.test(text)) {
     throw new Error("Invalid assistant reply");
   }
-  return text;
+  return { text, measured: messageAnalysis ? measuredMessageCost(reply) : null };
 }
 
 export default {
@@ -259,15 +283,15 @@ export default {
         return fail(402, "budget_exhausted");
       }
       try {
-        const text = await answer(env, approved.message, messageAnalysis);
+        const { text, measured } = await answer(env, approved.message, messageAnalysis);
         const result = messageAnalysis ? {
           source: "message_prediction", analysis: parseMessageAnalysis(text), scope_id: approved.scope,
           message_analysis_protocol: 1, message_analysis_budget_only: true,
         } : { source: "assistant_prediction", answer: text };
-        await mark(env, approved.id, "completed");
+        await mark(env, approved.id, "completed", measured);
         return json({
           ...await status(env, limits), request_id: approved.id, ...result,
-          usage_cost_micro_usd: null, provider_billing_verified: false,
+          usage_cost_micro_usd: measured, provider_billing_verified: false,
         });
       } catch (error) {
         if (error instanceof PricingMismatch) {
