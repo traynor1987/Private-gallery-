@@ -82,7 +82,7 @@ function integer(value, max) {
   return numeric <= max ? numeric : 0;
 }
 
-function policy(env, now) {
+function policy(env, now, budgetOnly = false) {
   const expires = typeof env.ALLOWANCE_EXPIRES_UTC === "string" &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(env.ALLOWANCE_EXPIRES_UTC)
     ? Date.parse(env.ALLOWANCE_EXPIRES_UTC) : 0;
@@ -90,9 +90,9 @@ function policy(env, now) {
   const monthly = integer(env.MONTHLY_LIMIT_MICRO_USD, MAX_MONTHLY_LIMIT);
   const requests = integer(env.APPROVED_REQUEST_LIMIT, 100_000);
   return {
-    now, ceiling, monthly, requests, expires,
+    now, ceiling, monthly, requests, expires, budgetOnly,
     funded: env.ANALYSIS_ENABLED === "true" && Boolean(env.OPENAI_API_KEY) &&
-      expires > now && ceiling >= RESERVATION && monthly >= RESERVATION && requests > 0,
+      ceiling >= RESERVATION && monthly >= RESERVATION && (budgetOnly || expires > now && requests > 0),
   };
 }
 
@@ -110,7 +110,7 @@ async function status(env, limits) {
     assistant_available: true, assistant_context_max_chars: CONTEXT_LIMIT,
     cloud_teacher: { manual_only: true, automatic_uploads: false, automatic_analysis_enabled: false },
     budget: {
-      expired: !(limits.expires > limits.now), paid_requests_halted: totals.halted !== 0,
+      expired: !limits.budgetOnly && !(limits.expires > limits.now), paid_requests_halted: totals.halted !== 0,
       funded_allowance_micro_usd: limits.ceiling,
       configured_spending_limit_micro_usd: limits.ceiling,
       configured_ceiling_micro_usd: limits.ceiling,
@@ -119,7 +119,7 @@ async function status(env, limits) {
       monthly_spending_limit_micro_usd: limits.monthly,
       monthly_exposure_micro_usd: totals.monthly,
       monthly_remaining_micro_usd: Math.max(0, limits.monthly - totals.monthly),
-      approved_requests_remaining: Math.max(0, limits.requests - totals.count),
+      approved_requests_remaining: limits.budgetOnly ? null : Math.max(0, limits.requests - totals.count),
     },
   };
 }
@@ -168,19 +168,20 @@ async function approvedBody(request, messageAnalysis = false) {
 }
 
 async function reserve(env, id, limits) {
-  // A single SQLite statement makes the quota check and UUID claim indivisible.
+  // A single SQLite statement makes all monetary checks and the UUID claim indivisible.
+  // The dedicated message route bypasses only legacy count/expiry checks.
   return env.LEDGER.prepare(`
     INSERT INTO assistant_requests (request_id, reserved_at, reserved_micro_usd, outcome)
     SELECT ?1, CAST(unixepoch('subsec') * 1000 AS INTEGER), ?2, 'reserved'
-    WHERE unixepoch('subsec') * 1000 < ?3
+    WHERE (?7 = 1 OR unixepoch('subsec') * 1000 < ?3)
       AND (SELECT pricing_halted FROM assistant_gateway WHERE singleton = 1) = 0
-      AND (SELECT COUNT(*) FROM assistant_requests) < ?4
+      AND (?7 = 1 OR (SELECT COUNT(*) FROM assistant_requests) < ?4)
       AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests) + ?2 <= ?5
       AND (SELECT COALESCE(SUM(reserved_micro_usd), 0) FROM assistant_requests
         WHERE outcome <> 'completed' OR completed_at >= unixepoch('now', 'start of month') * 1000) + ?2 <= ?6
     ON CONFLICT (request_id) DO NOTHING
     RETURNING request_id
-  `).bind(id, RESERVATION, limits.expires, limits.requests, limits.ceiling, limits.monthly).first();
+  `).bind(id, RESERVATION, limits.expires, limits.requests, limits.ceiling, limits.monthly, limits.budgetOnly ? 1 : 0).first();
 }
 
 async function mark(env, id, outcome) {
@@ -241,14 +242,14 @@ export default {
     if (!await authenticated(request, env.OWNER_TOKEN)) return fail(401, "authentication_required");
     try {
       if (request.method === "GET") {
-        const current = await status(env, policy(env, Date.now()));
+        const current = await status(env, policy(env, Date.now(), messageStatus));
         return json(messageStatus ? { ...current, message_analysis_protocol: 1,
-          message_analysis_enabled: current.analysis_enabled && env.MESSAGE_ANALYSIS_ENABLED === "true" } : current);
+          message_analysis_budget_only: true, message_analysis_enabled: current.analysis_enabled && env.MESSAGE_ANALYSIS_ENABLED === "true" } : current);
       }
       const approved = await approvedBody(request, messageAnalysis);
       if (!approved) return fail(400, "invalid_approved_excerpt_or_request_identity");
-      const limits = policy(env, Date.now());
-      if (!limits.funded || Date.now() >= limits.expires) return fail(503, "analysis_disabled");
+      const limits = policy(env, Date.now(), messageAnalysis);
+      if (!limits.funded || !messageAnalysis && Date.now() >= limits.expires) return fail(503, "analysis_disabled");
       if (messageAnalysis && env.MESSAGE_ANALYSIS_ENABLED !== "true") return fail(503, "message_analysis_disabled");
       if (!await reserve(env, approved.id, limits)) {
         const exists = await env.LEDGER.prepare("SELECT 1 FROM assistant_requests WHERE request_id = ?1")
@@ -261,7 +262,7 @@ export default {
         const text = await answer(env, approved.message, messageAnalysis);
         const result = messageAnalysis ? {
           source: "message_prediction", analysis: parseMessageAnalysis(text), scope_id: approved.scope,
-          message_analysis_protocol: 1,
+          message_analysis_protocol: 1, message_analysis_budget_only: true,
         } : { source: "assistant_prediction", answer: text };
         await mark(env, approved.id, "completed");
         return json({
