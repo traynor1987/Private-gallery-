@@ -1212,6 +1212,11 @@ private fun MessageBubble(
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                if (showNovaTag && !cooling && row.practicalIntents.isNotEmpty()) {
+                    Text(row.practicalIntents.joinToString(" · ") { it.tag() },
+                        Modifier.testTag("whats-up-practical-tags-${row.id}"),
+                        style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
                 if (CompanionMessageReminderPolicy.looksActionable(content)) reminderReview?.invoke(content)
             }
             if (hidden && expanded) {
