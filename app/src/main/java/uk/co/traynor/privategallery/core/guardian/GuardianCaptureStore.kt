@@ -1921,7 +1921,11 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val plain = cipher.doFinal(blob, 1 + IV_BYTES, blob.size - 1 - IV_BYTES)
         return try {
             val rows = JSONArray(plain.toString(Charsets.UTF_8))
-            require(rows.length() <= if (alias == KEY_ALIAS) MAX_CAPTURE_RECORDS else MAX_RECORDS)
+            require(rows.length() <= when {
+                alias == KEY_ALIAS -> MAX_CAPTURE_RECORDS
+                analysisLedger -> AutomaticMessageAnalysisLedger.MAX_RECEIPTS + 1 // header plus immutable receipts
+                else -> MAX_RECORDS
+            })
             List(rows.length(), rows::getJSONObject)
         } finally {
             plain.fill(0)
