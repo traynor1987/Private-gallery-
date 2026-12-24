@@ -106,8 +106,10 @@ internal object GuardianMessageAnalysisScheduler {
         val connection = currentConnection(app) ?: return
         val choice = connection.second
         val days = GuardianCapture.retention(app)
+        val generation = GuardianCapture.messageAnalysisCaptureGeneration()
+        // The dispatcher/store independently verify the exact ledger scope on every body/claim/commit.
         fun authorized(): Boolean = allowed(app) && GuardianCapture.retention(app) == days &&
-            currentConnection(app) == connection && store.readMessageAnalysisScope() == scope
+            GuardianCapture.messageAnalysisCaptureGeneration() == generation && currentConnection(app) == connection
         repeat(MAX_DEFERRED_INCOMING_MESSAGES) {
             if (!authorized()) return
             val candidate = store.takeDeferredIncomingMessageAnalysis(scope, choice, days,
