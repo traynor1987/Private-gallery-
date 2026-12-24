@@ -64,6 +64,7 @@ import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.LocalHistoryReviewBatch
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationSource
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
@@ -124,6 +125,8 @@ internal fun WhatsUpScreen(
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)? = null,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
+    historyReviewEntries: List<WhatsUpConversationEntry> = emptyList(),
+    reviewHistoryBatch: (suspend (Set<String>, () -> Boolean) -> LocalHistoryReviewBatch?)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
@@ -153,6 +156,7 @@ internal fun WhatsUpScreen(
     }
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
+    var showHistoryReview by remember { mutableStateOf(false) }
     LaunchedEffect(thread?.key) {
         if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
@@ -171,7 +175,15 @@ internal fun WhatsUpScreen(
     // Authenticated composition only: keep list navigation while opening a thread on cover,
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
-    BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
+    BackHandler(showHistoryReview || showSettings || thread != null) {
+        if (showHistoryReview) showHistoryReview = false
+        else if (showSettings) showSettings = false else onBack()
+    }
+    if (showHistoryReview && reviewHistoryBatch != null) {
+        WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
+            onBack = { showHistoryReview = false })
+        return
+    }
     if (showSettings) {
         val matched = accountEntries.filter { it.trustKeys.any(trusted::contains) }
         val unavailable = trusted.filter { selectedAccount == ALL_MESSAGES || it.account == selectedAccount } -
@@ -183,6 +195,7 @@ internal fun WhatsUpScreen(
             },
             onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
             onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false },
+            onHistoryReview = if (reviewHistoryBatch != null) ({ showHistoryReview = true }) else null,
             nativeMessagingOptions = nativeMessagingOptions)
         return
     }
@@ -544,6 +557,7 @@ private fun WhatsUpSettings(
     failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
     canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
+    onHistoryReview: (() -> Unit)?,
     nativeMessagingOptions: (@Composable () -> Unit)?,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -557,6 +571,13 @@ private fun WhatsUpSettings(
                 WhatsUpOpening.entries.forEach { option ->
                     FilterChip(selected = option == opening, onClick = { onOpening(option) },
                         label = { Text(option.label) })
+                }
+            }
+            if (onHistoryReview != null) {
+                Text("Message Intelligence", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = onHistoryReview, enabled = canChangeAlerts(),
+                    modifier = Modifier.fillMaxWidth().testTag("whats-up-history-open")) {
+                    Text("Review captured history")
                 }
             }
             Text("Notification routing", style = MaterialTheme.typography.titleMedium)
@@ -1211,6 +1232,10 @@ private fun MessageBubble(
                         Text("Open link · ${WhatsUpLinkPolicy.parse(url)?.host.orEmpty()}",
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                if (showNovaTag && !cooling && !row.localHistoryPatterns.isNullOrEmpty()) {
+                    Text(row.localHistoryPatterns.joinToString(" · ") { "Local cue: " + it.label },
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
                 if (showNovaTag && !cooling && row.practicalIntents.isNotEmpty()) {
                     Text(row.practicalIntents.joinToString(" · ") { it.tag() },
