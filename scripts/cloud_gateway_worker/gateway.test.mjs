@@ -57,7 +57,7 @@ function upstream(t, options = {}) {
     return Response.json({
       model: "gpt-6-luna", status: "completed", service_tier: "default",
       usage: { input_tokens: 24, output_tokens: 10, input_tokens_details: { cached_tokens: options.cached ?? 0 } },
-      output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "Fictional reply" }] }],
+      output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: options.analysis ? JSON.stringify(options.analysis) : "Fictional reply" }] }],
     });
   });
   return () => calls;
@@ -148,4 +148,53 @@ test("public health identifies the independent Worker without exposing configura
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await response.json(), { status: "ok", service: "nova-openai-gateway" });
+});
+
+const MESSAGE_STATUS = "https://gateway.example/messages/status";
+const MESSAGE_ENDPOINT = "https://gateway.example/messages/analyze";
+const scoped = id => ({ ...question(id), protocol_version: 1, scope_id: "12345678-1234-1234-1234-123456789001" });
+const advisory = { assessment: "UNCERTAIN", uncertainty: "HIGH", patterns: [], intents: ["QUESTION"], summary: "Fictional question." };
+
+test("message analysis is independently disabled, authenticated and bounded", async t => {
+  const { send, database } = fixture(t);
+  const calls = upstream(t, { analysis: advisory });
+  assert.equal((await send(undefined, "wrong", MESSAGE_STATUS)).status, 401);
+  const status = await (await send(undefined, TOKEN, MESSAGE_STATUS)).json();
+  assert.equal(status.message_analysis_enabled, false);
+  assert.equal(status.message_analysis_protocol, 1);
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  assert.equal((await send(scoped(1), TOKEN)).status, 400);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM assistant_requests").get().n, 0);
+  assert.equal(calls(), 0);
+});
+
+test("message analysis shares existing ledger, validates output and cannot replay", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const calls = upstream(t, { analysis: advisory });
+  const status = await (await send(undefined, TOKEN, MESSAGE_STATUS)).json();
+  assert.equal(status.message_analysis_enabled, true);
+  assert.equal((await send(scoped(1), "wrong", MESSAGE_ENDPOINT)).status, 401);
+  for (const body of [{ ...scoped(1), consent: false }, { ...scoped(1), scope_id: "wrong" },
+    { ...scoped(1), message: "password abc" }, { ...scoped(1), message: "Use 1234" },
+    { ...scoped(1), message: "Visit https://example.test" }])
+    assert.equal((await send(body, TOKEN, MESSAGE_ENDPOINT)).status, 400);
+  const responses = await Promise.all([send(scoped(1), TOKEN, MESSAGE_ENDPOINT), send(scoped(1), TOKEN, MESSAGE_ENDPOINT)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+  const result = await responses.find(r => r.status === 200).json();
+  assert.deepEqual(result.analysis, advisory);
+  assert.equal(result.source, "message_prediction");
+  assert.equal(result.scope_id, scoped(1).scope_id);
+  assert.equal(result.request_id, scoped(1).request_id);
+  assert.equal((await send(question(1))).status, 409);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n FROM assistant_requests").get().n, 1);
+  assert.equal(calls(), 1);
+});
+
+test("invalid automatic model advisory retains uncertain reservation", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const calls = upstream(t, { analysis: { ...advisory, intents: ["EXECUTE"] } });
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 502);
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 409);
+  assert.equal(database.prepare("SELECT outcome FROM assistant_requests").get().outcome, "uncertain");
+  assert.equal(calls(), 1);
 });
