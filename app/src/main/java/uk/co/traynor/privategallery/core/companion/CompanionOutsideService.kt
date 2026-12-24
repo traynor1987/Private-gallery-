@@ -295,9 +295,14 @@ class CompanionOutsideService : Service() {
         val marker=action(if(open)"Review captured notification" else "Review"){
             val expected=signalLease
             scope.launch {
-                if(CompanionIncomingSignal.check(this@CompanionOutsideService,expected,::signalSurfaceAllowed,consume=true) &&
-                    signalSurfaceAllowed()) openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService)}
-                else { signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(false) }
+                val token=CompanionIncomingSignal.reviewToken(this@CompanionOutsideService,expected,::signalSurfaceAllowed)
+                if(token!=null && signalSurfaceAllowed()){
+                    val opened=openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this@CompanionOutsideService,token)}
+                    if(!opened)CompanionIncomingSignal.discardReview(token)
+                }else{
+                    CompanionIncomingSignal.discardReview(token)
+                    signalButton?.visibility=android.view.View.GONE; orbDrawable?.attention(false)
+                }
             }
         }.apply{
             contentDescription="Review captured notification"
@@ -316,11 +321,11 @@ class CompanionOutsideService : Service() {
         dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
         try{wm.addView(content,params);window=content;signalButton=marker;orbDrawable=drawable}catch(_:Exception){endSession()}
     }
-    private fun openPrivate(intent:()->Intent){
-        if(!permitted())return
+    private fun openPrivate(intent:()->Intent):Boolean{
+        if(!permitted())return false
         hide()
         // Existing entry points reauthenticate; no private data in this window.
-        runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+        return runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.isSuccess
     }
     private fun hide(){
         CompanionIncomingSignal.close(signalLease);signalLease=null;signalButton=null;orbDrawable=null
