@@ -1672,6 +1672,19 @@ class GuardianInboxActivity : ComponentActivity() {
                     ) { job?.isActive == true && current() } }.getOrDefault(emptyList())
                 }
             },
+            openConversation = { row, stillSelected ->
+                if (!current() || !stillSelected()) false else {
+                    val stillRetained = withContext(Dispatchers.IO) {
+                        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                        runCatching { GuardianCaptureStore(applicationContext).companionNotificationReviewRows(
+                            GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext)
+                        ) { job?.isActive == true && current() && stillSelected() }.any { it.id == row.id } }.getOrDefault(false)
+                    }
+                    if (!stillRetained || !current() || !stillSelected()) false else runCatching {
+                        startActivity(whatsUpIntent(this@GuardianInboxActivity, row.id))
+                    }.isSuccess
+                }
+            },
             loadAdvisories = { ids, stillSelected ->
                 withContext(Dispatchers.IO) {
                     val job = kotlinx.coroutines.currentCoroutineContext()[Job]
