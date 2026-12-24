@@ -102,6 +102,13 @@ class LauncherHomeLibraryPager73UiTest {
         assertTrue("Applying Christmas Edition renders a different Home background",
             regularPixel != holiday[3, holiday.height / 2])
         captureNovaSystem(if (wide) "christmas-home-inner" else "christmas-home-cover")
+        val count = if (wide) state.inner.pages.size else state.cover.pages.size
+        repeat(count) { pager.performTouchInput { swipeLeft() } }
+        library.assertIsDisplayed()
+        val libraryHoliday = surface.captureToImage().toPixelMap()
+        assertEquals(holiday[3, holiday.height / 2], libraryHoliday[3, libraryHoliday.height / 2])
+        repeat(count) { pager.performTouchInput { swipeRight() } }
+        homeApp(visibleIndex).assertIsDisplayed()
         compose.runOnIdle { state = state.copy(appearance = original.appearance) }
         assertEquals(original.cover, state.cover)
         assertEquals(original.inner, state.inner)
@@ -439,14 +446,28 @@ class LauncherHomeLibraryPager73UiTest {
     }
 
     @Test fun coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer() {
+        // A saved legacy preference must no longer put the dock on App Library.
         state = state.copy(dockOptions = LauncherDockOptions(showInLibrary = true))
         showLauncher()
         val dock = compose.onNodeWithTag("launcher-shared-dock")
         val homeBounds = dock.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Apps").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-open-notifications").assertDoesNotExist()
         repeat(3) { pager.performTouchInput { swipeLeft() } }
         library.assertIsDisplayed()
+        dock.assertIsNotDisplayed()
+        compose.onNodeWithTag("launcher-library-drawer").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-library-categories").performTouchInput {
+            swipeDown(startY = height * .18f, endY = height * .82f)
+        }
+        compose.onNodeWithTag("launcher-library-alphabetical-list").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-library-cancel-search").performClick()
+        compose.onNodeWithTag("launcher-library-categories").assertIsDisplayed()
+        library.performTouchInput { swipeRight() }
         assertEquals(homeBounds, dock.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("launcher-library-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         dock.assertIsNotDisplayed()
     }
 
