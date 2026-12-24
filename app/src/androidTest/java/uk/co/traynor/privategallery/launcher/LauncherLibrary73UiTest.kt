@@ -188,6 +188,8 @@ class LauncherLibrary73UiTest {
 
         compose.onNodeWithTag("launcher-library-search").performClick()
         compose.onNodeWithTag("launcher-library-alphabetical-list").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-library-alphabetical-index")
+            .performScrollToNode(hasContentDescription("Jump to Z"))
         compose.onNodeWithContentDescription("Jump to Z").performClick()
         compose.waitUntil(5_000) { compose.onNodeWithTag("launcher-app-${zed.component}").isDisplayed() }
         compose.onNodeWithTag("launcher-library-search").performTextInput("Zed")
