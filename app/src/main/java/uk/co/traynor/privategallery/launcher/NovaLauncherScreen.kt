@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,6 +60,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onLongClick
@@ -619,7 +621,6 @@ private fun LauncherRuntime(
             runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
             surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
                 !(if (isInner) innerGuardian else coverGuardian) &&
-                (if (isInner) innerLibrary else coverLibrary) == null &&
                 companionPagerGate?.invoke() == true,
             !launcherProtected && sanctuaryStatus == null,
             folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
@@ -654,7 +655,7 @@ private fun LauncherRuntime(
 
         val unreadCounts = rememberLauncherUnreadCounts(surface == LauncherSurface.HOME && !launcherProtected &&
             sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
-            !intelligenceSelected && !librarySelected && !lensArmed && folder == null && homeFolder == null)
+            !intelligenceSelected && !lensArmed && folder == null && homeFolder == null)
         CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
@@ -670,7 +671,7 @@ private fun LauncherRuntime(
                     (surface == LauncherSurface.HOME && (guardianSelected || intelligenceSelected))) null
                 else when (surface) {
                     LauncherSurface.HOME -> gestures.sourceAt(position, currentPage, drawer = librarySelected,
-                        includeDock = librarySelected && state.dockOptions.showInLibrary && !state.dockOptions.locked)
+                        includeDock = false)
                     LauncherSurface.DRAWER, LauncherSurface.LIBRARY -> gestures.sourceAt(position, currentPage, drawer = true)
                     else -> null
                 }
@@ -1175,7 +1176,7 @@ internal fun LauncherHome(
     DisposableEffect(pager, firstHome, libraryIndex) {
         onCompanionPagerGate {
             !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
-                pager.currentPage in firstHome until libraryIndex
+                pager.currentPage in firstHome until (libraryIndex + if (libraryPage != null) 1 else 0)
         }
         onDispose { onCompanionPagerGate(null) }
     }
@@ -1238,7 +1239,7 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        val seasonalHome = !atLibrary && !atGuardian && !atIntelligence
+        val seasonalHome = !atGuardian && !atIntelligence
         if (!seasonalHome || appearance.christmasPalette == LauncherChristmasPalette.OFF) {
             if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
             else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
@@ -1484,7 +1485,7 @@ internal fun LauncherHome(
                         // Both special pages precede Home. Keep the footer hidden between them, too.
                         val left = (guardianIndex ?: intelligenceIndex)
                             ?.let { (position - it).coerceIn(0f, 1f) } ?: 1f
-                        val right = if (libraryPage == null || state.dockOptions.showInLibrary) 1f
+                        val right = if (libraryPage == null) 1f
                             else (libraryIndex - position).coerceIn(0f, 1f)
                         val homeFraction = minOf(left, right)
                         val height = (footer.height * homeFraction).roundToInt()
@@ -1496,9 +1497,46 @@ internal fun LauncherHome(
                         }
                     }.padding(horizontal = if (wide) 26.dp else 14.dp),
                 ) {
-                    LauncherDots(pager.pageCount, pager.currentPage, accent, libraryLast = libraryPage != null,
-                        guardianIndex = guardianIndex, intelligenceIndex = intelligenceIndex, firstHome = firstHome) {
-                        scope.launch { pager.moveForTheme(it, motion) }
+                    val controlsAllowed = !atGuardian && !atLibrary && !normalControlsPaused &&
+                        gestures.drag == null && gestures.menu == null
+                    val notificationAction = LocalNotificationSwipe.current
+                    // Keep the page indicator as a compact navigation/gesture surface. No
+                    // redundant Apps button or bell; screen-reader actions remain available.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (controlsAllowed && onControlCentre != null && wide) {
+                            IconButton(onClick = onControlCentre,
+                                modifier = Modifier.testTag("launcher-footer-control-centre")) {
+                                Icon(Icons.Default.Dashboard, "Open Control Centre from Home footer", tint = Color.White)
+                            }
+                        }
+                        Box(Modifier.weight(1f).then(if (controlsAllowed) Modifier
+                            .testTag("launcher-open-drawer")
+                            .semantics {
+                                onClick(label = "Open app drawer") { openDrawer(false); true }
+                                notificationAction?.let { notification ->
+                                    customActions = listOf(CustomAccessibilityAction("Open Nova notifications") {
+                                        notification(); true
+                                    })
+                                }
+                            }
+                            .pointerInput(Unit) {
+                                var distance = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { distance = 0f },
+                                    onVerticalDrag = { _, delta -> distance += delta },
+                                    onDragEnd = { if (distance < -60.dp.toPx()) openDrawer(false) },
+                                )
+                            } else Modifier)) {
+                            LauncherDots(pager.pageCount, pager.currentPage, accent, libraryLast = libraryPage != null,
+                                guardianIndex = guardianIndex, intelligenceIndex = intelligenceIndex, firstHome = firstHome) {
+                                scope.launch { pager.moveForTheme(it, motion) }
+                            }
+                        }
+                        if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                            pager.currentPage in firstHome until libraryIndex) {
+                            NovaLensHoldControl(exiting = false, allowed = lensHoldAllowed, onToggle = onLensHold,
+                                modifier = Modifier)
+                        }
                     }
                     if (appearance.dock != LauncherDock.HIDDEN &&
                         (layout.dock.isNotEmpty() || gestures.drag != null && !state.dockOptions.locked)
@@ -1506,43 +1544,12 @@ internal fun LauncherHome(
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             LauncherSharedDock(
                                 layout.dock, appearance, state.dockOptions, apps, decisions, compact, gestures,
-                                onItem, ::visible, smartMembers, active = !atGuardian && (!atLibrary || state.dockOptions.showInLibrary),
+                                onItem, ::visible, smartMembers, active = !atGuardian && !atLibrary,
                                 onFolder = onFolder,
                             )
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.Center) {
-                        if (!atLibrary && !atGuardian) TextButton(
-                            onClick = { onDrawer(false) },
-                            modifier = Modifier.heightIn(min = 46.dp).testTag("launcher-open-drawer"),
-                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                        ) {
-                            Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Apps")
-                        }
-                        val notificationAction = LocalNotificationSwipe.current
-                        if (!atLibrary && !atGuardian && !normalControlsPaused &&
-                            gestures.drag == null && gestures.menu == null) {
-                            Row(Modifier.align(Alignment.CenterStart)) {
-                                if (notificationAction != null) IconButton(onClick = notificationAction,
-                                    modifier = Modifier.testTag("launcher-open-notifications")) {
-                                    Icon(Icons.Default.Notifications, "Open Notifications", tint = Color.White)
-                                }
-                                // A second route below any top camera cutout. Do not change the
-                                // existing header Dashboard action or the independent Notifications gesture.
-                                if (onControlCentre != null && wide) IconButton(onClick = onControlCentre,
-                                    modifier = Modifier.testTag("launcher-footer-control-centre")) {
-                                    Icon(Icons.Default.Dashboard, "Open Control Centre from Home footer", tint = Color.White)
-                                }
-                            }
-                        }
-                        if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
-                            pager.currentPage in firstHome until libraryIndex) {
-                            NovaLensHoldControl(exiting = false, allowed = lensHoldAllowed, onToggle = onLensHold,
-                                modifier = Modifier.align(Alignment.CenterEnd))
-                        }
-                    }
+                    Spacer(Modifier.height(5.dp))
                 }
             }
         }
