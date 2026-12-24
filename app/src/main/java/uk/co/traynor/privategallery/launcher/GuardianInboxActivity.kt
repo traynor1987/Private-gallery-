@@ -150,6 +150,7 @@ class GuardianInboxActivity : ComponentActivity() {
     private var safeCategory by mutableStateOf<GuardianNoticeKind?>(null)
     private var safeCentre by mutableStateOf(false)
     private var companionNotificationReview = false
+    private var companionReviewToken: String? = null
     private var whatsUp = false
     private val whatsUpSanctuary by lazy { SanctuaryStore.get(applicationContext) }
     private var safeSettings by mutableStateOf(false)
@@ -233,6 +234,9 @@ class GuardianInboxActivity : ComponentActivity() {
         whatsUp = intent.getBooleanExtra(WHATS_UP, false)
         if (whatsUp) nativeRoleObserver = nativeMessagingRole.observeRoleChanges(::updateNativeRole)
         companionNotificationReview = !whatsUp && intent.getBooleanExtra(COMPANION_NOTIFICATION_REVIEW, false)
+        companionReviewToken = if (companionNotificationReview) intent.getStringExtra(COMPANION_REVIEW_TOKEN)
+            ?.takeIf { it.length == 36 && runCatching { java.util.UUID.fromString(it).toString() == it }.getOrDefault(false) } else null
+        intent.removeExtra(COMPANION_REVIEW_TOKEN)
         safeCentre = !whatsUp && !companionNotificationReview && intent.getBooleanExtra(SAFE_CENTRE, false)
         linkedMessageId = if (whatsUp || companionNotificationReview) null else intent.getStringExtra(LINKED_MESSAGE)
         intent.removeExtra(LINKED_MESSAGE)
@@ -461,6 +465,8 @@ class GuardianInboxActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.discardReview(companionReviewToken)
+        companionReviewToken = null
         if (whatsUp) {
             clearWhatsUpProof()
             biometrics.cancel()
@@ -1663,6 +1669,14 @@ class GuardianInboxActivity : ComponentActivity() {
             canReview = ::current,
             unlock = ::authenticate,
             close = ::finish,
+            claimAttention = if (companionReviewToken != null) ({
+                if (!current()) null else {
+                    val token = companionReviewToken
+                    companionReviewToken = null
+                    uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.claimReview(
+                        applicationContext, token, current())
+                }
+            }) else null,
             sourceLabel = { row -> appLabel(row.conversation) },
             load = {
                 withContext(Dispatchers.IO) {
@@ -2512,9 +2526,13 @@ class GuardianInboxActivity : ComponentActivity() {
             }
 
         private const val COMPANION_NOTIFICATION_REVIEW = "guardian-companion-notification-review"
-        /** Data-free entry marker only. Exact source selection occurs after Guardian authentication. */
-        internal fun companionNotificationReviewIntent(context: android.content.Context) =
-            Intent(context, GuardianInboxActivity::class.java).putExtra(COMPANION_NOTIFICATION_REVIEW, true)
+        private const val COMPANION_REVIEW_TOKEN = "guardian-companion-review-token"
+        /** Generic entry or opaque process-local handoff. No capture ID travels in the Intent;
+         * the selected source must still be eligible after authentication. */
+        internal fun companionNotificationReviewIntent(context: android.content.Context, token: String? = null) =
+            Intent(context, GuardianInboxActivity::class.java).putExtra(COMPANION_NOTIFICATION_REVIEW, true).apply {
+                if (token != null) putExtra(COMPANION_REVIEW_TOKEN, token)
+            }
 
         private const val SAFE_CENTRE = "guardian-safe-centre"
         internal fun safeNotificationsIntent(context: android.content.Context) =
