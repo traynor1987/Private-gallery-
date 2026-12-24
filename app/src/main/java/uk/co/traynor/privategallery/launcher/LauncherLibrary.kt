@@ -414,12 +414,12 @@ private fun LibraryAlphabeticalList(
             val alphabet = remember(index) {
                 (('A'..'Z').map { it.toString() } + index.keys.filter { it != "#" } + "#").distinct()
             }
-            BoxWithConstraints(Modifier.width(34.dp).fillMaxHeight()
-                .testTag("launcher-library-alphabetical-index")) {
+            BoxWithConstraints(Modifier.width(34.dp).fillMaxHeight()) {
                 val textHeight = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
                 val minHeight = maxOf(18.dp, textHeight + 2.dp)
                 val rowHeight = ((maxHeight - 8.dp) / alphabet.size).coerceAtLeast(minHeight)
-                LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyColumn(Modifier.fillMaxSize().testTag("launcher-library-alphabetical-index"),
+                    contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(alphabet, key = { it }) { letter ->
                         val position = index[letter]
                         Box(
