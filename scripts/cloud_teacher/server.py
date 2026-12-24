@@ -210,12 +210,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             budget = getattr(self.server, "budget", None)
             try:
-                report = budget.status() if budget else None
+                report = budget.status(budget_only=self.path == "/messages/status") if budget else None
             except (OSError, ValueError, sqlite3.Error):
                 self.send_failure(503, 'budget_unavailable')
                 return
             self.send_json({"status": "authenticated", "model": self.server.model,
-                            **({"message_analysis_protocol": 1, "message_analysis_enabled":
+                            **({"message_analysis_protocol": 1, "message_analysis_budget_only": True, "message_analysis_enabled":
                                 bool(self.server.analysis_enabled and getattr(self.server, "message_analysis_enabled", False))}
                                if self.path == "/messages/status" else {}),
                             "analysis_enabled": self.server.analysis_enabled,
@@ -363,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.cost_bound > self.server.budget.reserve_amount:
                 self.send_failure(503, 'budget_bound_unavailable')
                 return
-            reservation = self.server.budget.begin_request(request_id, digest)
+            reservation = self.server.budget.begin_request(request_id, digest, budget_only=message_analysis)
             if reservation['decision'] in ('duplicate', 'conflict'):
                 self.send_failure(409, 'request_already_reserved' if reservation['decision']=='duplicate' else 'request_identity_conflict')
                 return
@@ -403,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.server.budget.mark_uncertain(request_id)
             response = {"analysis": result.lesson, "source": "message_prediction", "scope_id": scope_id,
-                        "message_analysis_protocol": 1} if message_analysis else {"answer": result.advice, "source": "assistant_prediction"} if assistant else {
+                        "message_analysis_protocol": 1, "message_analysis_budget_only": True} if message_analysis else {"answer": result.advice, "source": "assistant_prediction"} if assistant else {
                 "advice": result.advice, "lesson": result.lesson, "source": "model_prediction",
             }
             self.send_json({**response, "request_id": request_id,
@@ -411,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
                             "provider_billing_verified": False,
                             "status": "authenticated", "model": self.server.model,
                             "analysis_enabled": self.server.analysis_enabled,
-                            "budget": self.server.budget.status()})
+                            "budget": self.server.budget.status(budget_only=message_analysis)})
         except (OSError, ValueError, TypeError, sqlite3.Error):
             self.send_failure(503, 'budget_reconciliation_required')
 
