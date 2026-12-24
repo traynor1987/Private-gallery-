@@ -1530,7 +1530,19 @@ class GuardianInboxActivity : ComponentActivity() {
                                     sendToNova = { request, consent ->
                                         val current = checkNotNull(thread)
                                         sendWhatsUpNova(current, request, consent)
-                                    }, nativeMessagingOptions = if (currentRole != null &&
+                                    },
+                                    historyReviewEntries = entries.filterNot(::whatsUpThreadConcealed),
+                                    reviewHistoryBatch = { ids, stillRunning ->
+                                        withContext(Dispatchers.IO) {
+                                            fun authorized() = stillRunning() && canReview() && whatsUpConcealmentLoaded
+                                            if (!authorized()) null else runCatching {
+                                                val ctx = applicationContext
+                                                GuardianCaptureStore(ctx).reviewLocalHistoryBatch(
+                                                    ids, GuardianCapture.retention(ctx), guardianInboxClock(ctx), ::authorized)
+                                            }.getOrNull()
+                                        }
+                                    },
+                                    nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
                                         {
                                             NovaFeaturePanel(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
