@@ -27,14 +27,25 @@ internal data class AutomaticMessageAnalysisScope(
         require(provider != AssistantProvider.LOCAL_ONLY)
         require(selectionRevision.isNotBlank() && connectionRevision.isNotBlank())
         require(expiresAtMillis > 0 && conversationIds.isNotEmpty() &&
-            conversationIds.size <= 4096 && conversationIds.all { it.isNotBlank() && it.length <= 256 })
-        require(maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L)
+            conversationIds.all { it.isNotBlank() && it.length <= 256 })
+        require(persistentBudgetOnly || (maxRequests in 1..100_000 && maxReservationMicroUsd in 1L..100_000_000L && expiresAtMillis != Long.MAX_VALUE))
     }
+    /** Existing finite grants stay finite; only explicit new consent creates this policy. */
+    val persistentBudgetOnly: Boolean get() = expiresAtMillis == Long.MAX_VALUE &&
+        maxRequests == Int.MAX_VALUE && maxReservationMicroUsd == Long.MAX_VALUE
+
     fun allows(choice: AssistantProviderChoice, conversation: String, now: Long): Boolean =
         now >= 1L && now < expiresAtMillis && choice.provider == provider &&
             choice.selectionRevision == selectionRevision && choice.connectionRevision == connectionRevision &&
             choice.manualAccess.allowsReview() && conversation in conversationIds
     override fun toString() = "AutomaticMessageAnalysisScope(redacted)"
+
+    companion object {
+        fun persistent(id: String, provider: AssistantProvider, selectionRevision: String,
+            connectionRevision: String, conversationIds: Set<String>) = AutomaticMessageAnalysisScope(
+            id, provider, selectionRevision, connectionRevision, Long.MAX_VALUE, conversationIds.toSet(),
+            Int.MAX_VALUE, Long.MAX_VALUE)
+    }
 }
 
 internal data class AutomaticMessageAnalysisReply(
@@ -123,15 +134,18 @@ internal class AutomaticMessageAnalysisClient(
             val current = try { CloudTeacherStatus.parse(status) }
                 catch (_: Exception) { throw CloudTeacherException(CloudFailure.INVALID_STATUS) }
             if (status.opt("message_analysis_protocol") != 1 || status.opt("message_analysis_enabled") != true ||
-                !current.canAnalyze) throw CloudTeacherException(CloudFailure.DISABLED)
+                !(if (scope.persistentBudgetOnly) status.opt("message_analysis_budget_only") == true &&
+                    current.canAnalyzeMoneyOnly else current.canAnalyze)) throw CloudTeacherException(CloudFailure.DISABLED)
             val bound = current.reservation ?: throw CloudTeacherException(CloudFailure.INVALID_STATUS)
-            if (bound > scope.maxReservationMicroUsd) throw CloudTeacherException(CloudFailure.BUDGET)
+            if (!scope.persistentBudgetOnly && bound > scope.maxReservationMicroUsd) throw CloudTeacherException(CloudFailure.BUDGET)
             if (!permitted()) throw CloudTeacherException(CloudFailure.DISABLED)
             val response = execute(configuration, "/messages/analyze", configuration.token, payload, true) {
                 if (!permitted() || !claimed.compareAndSet(false, true) || !reserve(bound) || !permitted())
                     throw CancellationException("Automatic message analysis authority changed")
             }
             if (!claimed.get() || !permitted()) throw CancellationException()
+            if (scope.persistentBudgetOnly && response.opt("message_analysis_budget_only") != true)
+                throw CloudTeacherException(CloudFailure.INVALID_RESPONSE)
             return try { AutomaticMessageAnalysisPolicy.response(response, scope, requestId) }
                 catch (_: Exception) { throw CloudTeacherException(CloudFailure.INVALID_RESPONSE) }
         } finally { payload.fill(0) }
