@@ -65,6 +65,58 @@ class BackupRuntimeTest {
   fun metadataFile()=if(isHidden)File(context.noBackupFilesDir,"hidden-media-v1/metadata-00000000-0000-0000-0000-000000000000.enc")else File(context.filesDir,"vault/vault-index.enc")
   override fun close(){backup.close();session.lock();key.fill(0)}
  }
+ /** Synthetic, disconnected memory only. No real message, credential, provider or live consent. */
+ @Test fun readerSixMergesNovaDedupHistoryThroughAuthenticatedPortableBackupWithoutCreatingMessages() {
+  val root=File(base.cacheDir,"backup-nova-memory-${UUID.randomUUID()}").apply{mkdirs()}
+  val key="synthetic Build 108 memory recovery phrase".toCharArray()
+  val completed=uk.co.traynor.privategallery.core.brain.AutomaticMessageReceipt(
+   UUID.randomUUID().toString(),setOf("a".repeat(64)),UUID.randomUUID().toString(),12L,true)
+  val unknown=uk.co.traynor.privategallery.core.brain.AutomaticMessageReceipt(
+   UUID.randomUUID().toString(),setOf("b".repeat(64)),UUID.randomUUID().toString(),13L,false)
+  val memory=PortableNovaMessageMemory(listOf(completed,unknown),listOf(PortableNovaAdvisory(
+   completed.sourceKeys.single(),completed,uk.co.traynor.privategallery.core.brain.AssistantProvider.OPENAI_GATEWAY,
+   uk.co.traynor.privategallery.core.brain.CloudLesson("LOW_RISK",emptyList(),"LOW","Fictional bread request",null),
+   setOf("SHOPPING"))))
+  val memoryBytes=memory.encode()
+  val manifest=org.json.JSONObject().put("schema",BackupPolicy.manifestSchema(6)).put("minReader",6)
+   .put("maxReader",6).put("owner","primary").put("minNovaVersion",BackupPolicy.minimumVersion(6))
+   .put("maxNovaVersion",BackupPolicy.maximumVersion(6)).put("created",System.currentTimeMillis())
+   .toString().encodeToByteArray()
+  val collections=BackupMedia.collections(VaultIndexSnapshot(emptyList()))
+  fun entry(name:String, bytes:ByteArray)=PortableArchive.Entry(org.json.JSONObject().put("category",name).toString().encodeToByteArray()){it.write(bytes)}
+  try {
+   val file=File(root,"nova-memory.enc")
+   FileOutputStream(file).use{out->PortableArchive.write(out,key.copyOf(),listOf(entry("manifest",manifest),
+    entry("collections",collections),entry(BackupPolicy.NOVA_MEMORY_ENTRY,memoryBytes)),{true})}
+   val provider=LocalFile(file)
+   assertFalse(file.readBytes().decodeToString().contains("Fictional bread request"))
+   Fixture(scoped(File(root,"hidden")),true,ByteArray(32){35}).use{hidden->
+    assertThrows(Exception::class.java){hidden.backup.preview(provider,key.copyOf())}
+    assertThrows(Exception::class.java){hidden.backup.exportWithProgress(LocalFile(File(root,"forbidden.enc")),key.copyOf(),
+     includeNovaMemory=true,onProgress={})}
+   }
+   Fixture(scoped(File(root,"target")),false,ByteArray(32){36}).use{target->
+    target.backup.preview(provider,key.copyOf()).use{plan->
+     assertTrue(plan.includesNovaMemory);assertEquals(2,plan.novaMemoryReceipts);assertEquals(1,plan.novaMemoryAdvisories)
+     val result=target.backup.restoreNovaMemory(plan)
+     assertEquals(NovaMemoryRestoreResult(2,0,1),result)
+     assertEquals(NovaMemoryRestoreResult(0,0,1),target.backup.restoreNovaMemory(plan))
+    }
+    val store=uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore(target.context)
+    assertNull(store.readMessageAnalysisScope())
+    val exported=LocalFile(File(root,"roundtrip.enc"))
+    target.backup.exportWithProgress(exported,key.copyOf(),includeNovaMemory=true,onProgress={})
+    target.backup.preview(exported,key.copyOf()).use{plan->
+     assertTrue(plan.includesNovaMemory);assertEquals(2,plan.novaMemoryReceipts);assertEquals(0,plan.novaMemoryAdvisories)
+    }
+    val default=LocalFile(File(root,"default.enc"))
+    target.backup.export(default,key.copyOf())
+    target.backup.preview(default,key.copyOf()).use{assertFalse(it.includesNovaMemory)}
+   }
+  }finally {
+   key.fill('\u0000');memoryBytes.fill(0);manifest.fill(0);collections.fill(0);root.deleteRecursively()
+  }
+ }
  @Test fun readerFiveRestoresDesktopOnlyToAuthenticatedPrimary() {
   val root=File(base.cacheDir,"backup-desktop-${UUID.randomUUID()}").apply{mkdirs()}
   val before=DesktopSettings()
