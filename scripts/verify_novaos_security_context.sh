@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Unsigned exact-source security lane. The approved source pin is set after the focused preview.
 set -euo pipefail
+if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos108-shard2-recovery-v1 ]]; then
+    [[ "$#" == 1 && "$1" == shard ]]
+    exec python3 -B scripts/novaos108_shard2_recovery.py guard
+fi
 case "${GITHUB_REF:-}" in
     refs/heads/review/novaos-build101-security) build=101 ;;
     refs/heads/review/novaos-build102-security) build=102 ;;

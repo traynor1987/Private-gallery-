@@ -19,7 +19,7 @@ fi
 out=app/build/full99
 sha256sum --check "$out/debug-inputs.sha256"
 args=(-x :app:packageDebug -x :app:packageDebugAndroidTest)
-if [[ "${GITHUB_REF:-}" == "$v11" ]]; then
+if [[ "${GITHUB_REF:-}" == "$v11" || "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos108-shard2-recovery-v1 ]]; then
     # AGP 9.3.3 still introduces compile tasks through non-APK providers.
     # Keep manifest/resource inputs available; only remove code producers.
     # The prepare job already compiled, linted and discovered these exact APKs.

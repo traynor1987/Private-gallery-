@@ -24,7 +24,8 @@ def guard():
     if os.environ.get("GITHUB_ACTIONS") != "true" or not os.environ.get("GITHUB_RUN_ID"):
         raise SystemExit("Disposable GitHub runner only")
     caller = os.environ.get("GITHUB_WORKFLOW_REF", "")
-    if (os.environ.get("GITHUB_REF") == "refs/heads/review/novaos100-whats-up-pr-first-checks-v11"
+    if (os.environ.get("GITHUB_REF") == "refs/heads/diagnostic/novaos108-shard2-recovery-v1"
+            or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos100-whats-up-pr-first-checks-v11"
             or caller.startswith("traynor1987/Private-gallery-/.github/workflows/novaos100-whats-up-full.yml@")
             or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build101-security"
             or os.environ.get("GITHUB_REF") == "refs/heads/review/novaos-build102-security"
@@ -337,4 +338,3 @@ if __name__ == "__main__":
             evidence.write_text("Controlled onion setup failed: " + type(error).__name__ + "; numeric bootstrap phases=" + ",".join(phases) + "\n")
             stop(fixture_root)
             raise
-

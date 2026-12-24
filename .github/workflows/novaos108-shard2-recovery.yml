@@ -1,0 +1,108 @@
+name: NovaOS Build 108 exact shard 2 recovery
+on:
+  push:
+    branches: [diagnostic/novaos108-shard2-recovery-v1]
+permissions:
+  contents: read
+  actions: read
+env:
+  NOVAOS_BUILD108_SOURCE: '${{ vars.NOVAOS_BUILD108_V4_SOURCE }}'
+  NOVAOS_BUILD108_TREE: '${{ vars.NOVAOS_BUILD108_V4_TREE }}'
+  NOVAOS_BUILD108_SCOPE_SHA256: '${{ vars.NOVAOS_BUILD108_V4_SCOPE_SHA256 }}'
+  NOVAOS_BUILD108_SECURITY_REVIEW_SHA256: '${{ vars.NOVAOS_BUILD108_V4_SECURITY_REVIEW_SHA256 }}'
+  NOVAOS108_SHARD2_RECOVERY_SOURCE: '${{ vars.NOVAOS108_SHARD2_RECOVERY_SOURCE }}'
+  NOVAOS_SECURITY_SHARD: '2'
+  NOVAOS99_ORIGIN_RECEIPTS: 'true'
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  shard:
+    name: Recover exact Android 17 security shard 2
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' &&
+          github.event_name == 'push' && github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+          github.ref == 'refs/heads/diagnostic/novaos108-shard2-recovery-v1' && github.run_attempt == '1' &&
+          github.sha == vars.NOVAOS108_SHARD2_RECOVERY_SOURCE && github.event.before == 'd8dc519e467a43ed9414178083d3068b31c14dd2' && !github.event.created && !github.event.deleted && !github.event.forced &&
+          vars.NOVAOS_BUILD108_V4_SOURCE == 'd8dc519e467a43ed9414178083d3068b31c14dd2' &&
+          vars.NOVAOS_BUILD108_V4_TREE == '590fc35b0f7078eb76c6612d5f567850b3106080' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Verify recovery controls
+        run: PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 -m unittest discover -s scripts/tests -p test_novaos108_shard2_recovery.py
+      - name: Authenticate original prepared inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos108_shard2_recovery.py admit
+      - name: Prepare the same Android 17 toolchain
+        timeout-minutes: 38
+        uses: ./.github/actions/novaos-security-toolchain
+      - name: Start disposable security fixtures
+        id: fixtures
+        timeout-minutes: 32
+        run: bash scripts/run_novaos_security_shard.sh fixture_tools
+      - name: Run Android security shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash scripts/run_novaos_security_shard.sh run_shard
+      - name: Remove disposable security fixtures
+        if: always() && steps.fixtures.outcome != 'skipped'
+        run: bash scripts/run_novaos_security_shard.sh remove_fixtures
+      - name: Verify recovered shard results
+        run: python3 -B scripts/novaos108_shard2_recovery.py retain
+      - name: Retain recovered shard 2 evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-recovery-shard-2-attempt-1
+          path: app/build/security-shard-evidence
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain failed shard diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-recovery-failed-shard-2-attempt-1
+          path: |
+            app/build/full99
+            app/build/hidden-space/routes
+            app/build/hidden-vpn1762
+            app/build/acceptance-diagnostics
+          if-no-files-found: ignore
+
+  aggregate:
+    name: Authenticate original seven and recovered eighth shard
+    needs: shard
+    if: >-
+      ${{ needs.shard.result == 'success' && github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.event_name == 'push' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.ref == 'refs/heads/diagnostic/novaos108-shard2-recovery-v1' &&
+          github.run_attempt == '1' && github.sha == vars.NOVAOS108_SHARD2_RECOVERY_SOURCE && github.event.before == 'd8dc519e467a43ed9414178083d3068b31c14dd2' && !github.event.created && !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Authenticate and aggregate exact cross-run security evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos108_shard2_recovery.py aggregate
+      - name: Retain exact recovery aggregate evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-recovery-aggregate-attempt-1
+          path: app/build/security-aggregate
+          retention-days: 14
+          if-no-files-found: error
