@@ -1,0 +1,158 @@
+name: NovaOS 108 exact APK five-failure isolation
+on:
+  push:
+    branches: [diagnostic/novaos108-five-failure-isolation-v1]
+    paths: [.github/workflows/novaos108-five-failure-isolation-v1.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.event_name == 'push' && github.run_attempt == 1 && github.event.before == 'aed34ee7e3f69e29cf5372e7761b76591979e696' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: tor-private-apps
+            selectors: 'uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess'
+          - lane: editor
+            selectors: 'uk.co.traynor.privategallery.ui.AiEditorFlowTest#localResultUsesSharedAiSaveCopyWithLocalProvenanceAndNoConsent,uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#longCombinePromptCanBeRetriedUnchangedWithGuidanceOff'
+          - lane: browser-layout
+            selectors: 'uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#landscapeDarkDiagnosticsLongReportKeepsActionsReachableAndIndependent,uk.co.traynor.privategallery.core.browser.hidden.HiddenNativePresentation1762Test#nativeChildUsesParentThemeAndHiddenCapturePolicyWithoutCrossProcessPreferenceRead'
+    name: Isolate ${{ matrix.lane }}
+    env:
+      EXACT_SOURCE: aed34ee7e3f69e29cf5372e7761b76591979e696
+      CASES: '${{ matrix.selectors }}'
+      LANE: '${{ matrix.lane }}'
+      NOVAOS99_ORIGIN_RECEIPTS: 'true'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Bind exact product and authenticated original APK bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXACT_SOURCE"
+          test "$(git diff --name-only "$EXACT_SOURCE" HEAD)" = '.github/workflows/novaos108-five-failure-isolation-v1.yml'
+          git checkout --detach "$EXACT_SOURCE"
+          mkdir -m 700 "$RUNNER_TEMP/focused-receipt"
+          printf 'DIAGNOSTIC_ONLY_NOT_CERTIFICATION\nsource=%s\nartifact=17795369032\nworkflow=%s\n' "$EXACT_SOURCE" "$GITHUB_SHA" > "$RUNNER_TEMP/focused-receipt/provenance.txt"
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/traynor1987/Private-gallery-/actions/artifacts/17795369032/zip' -o "$RUNNER_TEMP/original.zip"
+          echo "af0bc6dea701c7fa41569a37e09c87da47c0ff2c4e7d1417c50526b43bc24e72  $RUNNER_TEMP/original.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/original.zip" app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/app.apk"
+          unzip -p "$RUNNER_TEMP/original.zip" app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$RUNNER_TEMP/test.apk"
+          printf '50de719f2dc2589159f7d95e7161c9c2b65e1b8f97f24d718c10ba8ee24825c5  %s/app.apk\nc9e742d4aaa57598924bc91eae49502128c7ac0b66c9670af1bd5a86a9242ea2  %s/test.apk\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/apks.sha256"
+          sha256sum -c "$RUNNER_TEMP/apks.sha256"
+          rm "$RUNNER_TEMP/original.zip"
+      - name: Prepare same API 37 emulator
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          bash .github/scripts/prepare_api37_emulator_image.sh --bounded
+      - name: Start controlled onion fixture for Tor case only
+        if: matrix.lane == 'tor-private-apps'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tor curl python3-cryptography
+          python3 scripts/ci_onion_probe.py --evidence179
+      - name: Create isolated direct instrumentation diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/focused-device.sh" <<'DEVICE'
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          out="$RUNNER_TEMP/focused-receipt"
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
+          sha256sum -c "$RUNNER_TEMP/apks.sha256"
+          if [[ "$LANE" == tor-private-apps ]]; then python3 scripts/ci_onion_probe.py --verify full; fi
+          IFS=, read -ra cases <<< "$CASES"
+          status=0
+          for i in "${!cases[@]}"; do
+            case="${cases[$i]}"
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            adb shell settings put system font_scale 1.0
+            adb shell settings put secure immersive_mode_confirmations confirmed
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell input keyevent KEYCODE_HOME
+            adb install --no-streaming -r "$RUNNER_TEMP/app.apk"
+            adb install --no-streaming -r -t "$RUNNER_TEMP/test.apk"
+            test "$(adb shell pm clear uk.co.traynor.privategallery.hiddenprototype | tr -d '\r')" = Success
+            test "$(adb shell pm clear uk.co.traynor.privategallery.hiddenprototype.test | tr -d '\r')" = Success
+            args=()
+            if [[ "$LANE" == tor-private-apps ]]; then
+              args=(-e hiddenOnionProbeUrl "$HIDDEN_ONION_PROBE_URL" -e hiddenOnionProbeExpected "$HIDDEN_ONION_PROBE_EXPECTED" -e hiddenTorControlDiagnostics true)
+              python3 scripts/build99_tor_origin.py begin "$case" "$out/case-$i"
+            fi
+            raw="$RUNNER_TEMP/instrument-$i.txt"
+            rc=0
+            adb shell am instrument -w -r -e class "$case" -e novaosSecurityDisposableReminderFixture true "${args[@]}" uk.co.traynor.privategallery.hiddenprototype.test/androidx.test.runner.AndroidJUnitRunner > "$raw" 2>&1 || rc=$?
+            python3 - "$raw" "$out/case-$i.json" "$case" "$rc" <<'PY' || status=1
+          import json,re,sys
+          from pathlib import Path
+          raw,path,case,rc=sys.argv[1:]
+          text=Path(raw).read_text(errors='replace').replace('\r','')
+          cls,method=case.split('#')
+          exact=('INSTRUMENTATION_STATUS: class='+cls in text and 'INSTRUMENTATION_STATUS: test='+method in text)
+          passed=(rc=='0' and exact and bool(re.search(r'(?m)^OK \(1 test\)\s*$',text)) and 'FAILURES!!!' not in text and 'INSTRUMENTATION_FAILED' not in text)
+          failure=[]
+          for line in text.splitlines():
+              if any(k in line for k in ('Exception:', 'AssertionError:', 'Reason:', 'Test failed')):
+                  line=re.sub(r'https?://\S+','[synthetic endpoint]',line)
+                  failure.append(line[:400])
+          result=dict(case=case,exact=exact,passed=passed,exit_code=int(rc),failure=failure[:20])
+          Path(path).write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          sys.exit(0 if passed else 1)
+          PY
+            if [[ "$LANE" == tor-private-apps ]]; then
+              # Preserve the observed origin result even if direct instrumentation does not export AGP additional output.
+              python3 scripts/build99_tor_origin.py end "$case" "$out/case-$i" || true
+            fi
+            rm -f "$raw"
+          done
+          sha256sum -c "$RUNNER_TEMP/apks.sha256"
+          exit "$status"
+          DEVICE
+          chmod 500 "$RUNNER_TEMP/focused-device.sh"
+      - name: Run exact failure cases on fresh Android 17 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          avd-name: build101-security
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-boot-timeout: 1200
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder -camera-back emulated -camera-front emulated
+          script: bash "$RUNNER_TEMP/focused-device.sh"
+      - name: Stop disposable onion fixture
+        if: always() && matrix.lane == 'tor-private-apps'
+        run: |
+          if test -d "$RUNNER_TEMP/private-gallery-onion-probe"; then python3 scripts/ci_onion_probe.py --stop; fi
+      - name: Retain sanitized diagnostic receipts only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-isolation-${{ matrix.lane }}
+          path: ${{ runner.temp }}/focused-receipt/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Clean runner-local APKs
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/test.apk" "$RUNNER_TEMP/original.zip"
