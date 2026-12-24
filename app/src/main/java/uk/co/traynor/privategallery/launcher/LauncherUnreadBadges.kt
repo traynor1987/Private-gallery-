@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.messaging.NativeSms
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
@@ -129,14 +130,19 @@ internal class LauncherCapturedUnread(private val context: Context) {
         val rows = store.whatsUpRows(GuardianCapture.retention(app), now)
         val concealed = store.whatsUpConcealedConversations()
         val pause = GuardianWhatsUpPause.current(app)
-        val count = whatsUpConversationEntries(rows, showSenders = false)
-            .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any { pause?.blocks(it) == true } }
-            .sumOf { entry -> entry.messages.count {
-                !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
-            } }
+        val count = capturedLauncherUnreadCount(rows, concealed) { pause?.blocks(it) == true }
         count.takeIf { allowed() }
     }.getOrNull()
 }
+
+internal fun capturedLauncherUnreadCount(
+    rows: List<GuardianInboxRow>, concealed: Map<String, Set<String>>,
+    blocked: (GuardianInboxRow) -> Boolean,
+): Int = whatsUpConversationEntries(rows, showSenders = false)
+    .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any(blocked) }
+    .sumOf { entry -> entry.messages.count {
+        !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
+    } }
 
 internal val LocalLauncherUnreadCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
@@ -199,6 +205,12 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             changed++
         }
     }
+    LaunchedEffect(active, captured) {
+        if (active && captured) GuardianWhatsUpPause.state.collectLatest {
+            count = null
+            changed++
+        }
+    }
     LaunchedEffect(active, changed, reader, capturedReader, captured) {
         if (!active) return@LaunchedEffect
         while (isActive) {
@@ -206,7 +218,7 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             // Captured mode takes precedence; combining with carrier totals would double count SMS.
             val current = withContext(Dispatchers.IO) { if (captured) capturedReader.count() else reader.count() }
             if (epoch == changed) count = current?.takeIf { if (captured) capturedReader.allowed() else reader.allowed() }
-            delay(if (captured) 2_000L else 5_000L)
+            delay(5_000L)
         }
     }
     return if (active && (!captured || capturedReader.allowed())) count?.takeIf { it > 0 }?.let {
