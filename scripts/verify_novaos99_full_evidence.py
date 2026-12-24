@@ -149,7 +149,7 @@ def integrated_tor_binary_evidence(build, source, apk, provenance_path):
                 arm64_runtime_receipt_sha256=sha256_file(proof), tor_provenance_sha256=provenance_hash)
 
 
-def verify(build, source, tree, *, whats_up_build100=False, sms_role=False):
+def verify(build, source, tree, *, whats_up_build100=False, sms_role=False, native_route_source=None):
     if whats_up_build100:
         from novaos_build100_whats_up import FEATURE_CASES
 
@@ -209,7 +209,10 @@ def verify(build, source, tree, *, whats_up_build100=False, sms_role=False):
             and "readerAlive=true" not in observations, "Missing Tor control observer lifecycle")
 
     routes = build / "hidden-space" / "routes"
-    same_text(routes / "source-sha.txt", source)
+    if native_route_source is not None:
+        require(re.fullmatch(r"[a-f0-9]{40}", native_route_source) and native_route_source != source,
+                "Invalid separate native route execution identity")
+    same_text(routes / "source-sha.txt", native_route_source or source)
     verified = set(broad)
     for fixture, classes in (("vpn", VPN_CLASSES), ("tor", (TOR_CLASS,))):
         cases = xml_cases(routes / fixture)

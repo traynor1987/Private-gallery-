@@ -115,6 +115,22 @@ def original_attempt_jobs(run, attempts):
                     "Duplicate or mismatched Actions job")
             ids.add(job["id"])
             seen.add(name)
+            if run["head_branch"] == BUILD108_BRANCH and name in {
+                    "Build 101 focused API 37 companion",
+                    "Build 101 final-four API 37 reproduction",
+                    "Build 101 prepared API 37 comparison"}:
+                # These three jobs are statically disabled in the pinned 108
+                # workflow. GitHub may relist their old completed_at with a
+                # newly assigned started_at. They never executed, and are
+                # ineligible as evidence. Do not relax time checks for any
+                # executed job, including a companion in any other build.
+                require(job["status"] == "completed" and job["conclusion"] == "skipped"
+                        and job.get("steps") == [] and all(job.get(k) is None for k in
+                        ("runner_id", "runner_name", "runner_group_name")),
+                        f"Disabled Build 108 companion unexpectedly executed: {name}")
+                utc_timestamp(job.get("started_at"), f"{name} skip record")
+                utc_timestamp(job.get("completed_at"), f"{name} skip completion")
+                continue
             previous = executions.get(name)
             if previous is not None:
                 start = utc_timestamp(job.get("started_at"), f"{name} start")

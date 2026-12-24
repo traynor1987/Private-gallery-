@@ -34,7 +34,11 @@ MODEL = BUILD / "generated/evidence179Assets/tessdata/eng.traineddata"
 APK_INPUTS = (APP, TEST, APP.with_name("output-metadata.json"), TEST.with_name("output-metadata.json"))
 # The Build 108 clean-source gate rejects all untracked checkout files.
 # Keep transient authenticated evidence under the already ignored build root.
-EVIDENCE_ROOT = BUILD if SECURITY_BUILDS.get(os.environ.get("GITHUB_REF", "").removeprefix("refs/heads/")) == 108 else Path(".")
+RECOVERY_REF = "refs/heads/diagnostic/novaos108-shard2-recovery-v2"
+def is_recovery():
+    return os.environ.get("GITHUB_REF") == RECOVERY_REF
+
+EVIDENCE_ROOT = BUILD if is_recovery() or SECURITY_BUILDS.get(os.environ.get("GITHUB_REF", "").removeprefix("refs/heads/")) == 108 else Path(".")
 STAGE = EVIDENCE_ROOT / "security-inputs"
 SHARD_EVIDENCE = EVIDENCE_ROOT / "security-shard-evidence"
 SUMMARY = EVIDENCE_ROOT / "security-aggregate"
@@ -86,6 +90,11 @@ def write_json(path, data):
 
 
 def context(mode, *, collector_bootstrap=False):
+    if is_recovery():
+        require(mode == "shard" and not collector_bootstrap, "Recovery is shard-2 execution only")
+        from novaos108_shard2_recovery import guard, SOURCE, TREE, ORIGINAL_RUN
+        guard("shard")
+        return SOURCE, TREE, str(ORIGINAL_RUN)
     command = ["bash", "scripts/verify_novaos_security_context.sh", mode]
     if collector_bootstrap and SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 108:
         command.append("collector-bootstrap")
@@ -210,8 +219,14 @@ def verify_build103_cases(regressions, additions):
                 f"Build 104 {platform} cases must add new coverage")
 
 
-def plan_directory(root, source, tree, run):
-    build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
+def plan_directory(root, source, tree, run, *, recovery_repo=None):
+    if recovery_repo is not None:
+        from novaos108_shard2_recovery import SOURCE, TREE, ORIGINAL_RUN
+        require(is_recovery() and (source, tree, str(run)) == (SOURCE, TREE, str(ORIGINAL_RUN)),
+                "Wrong recovery plan source")
+        build = 108
+    else:
+        build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
     for version in range(102, min(build, 104) + 1):
         wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
@@ -265,12 +280,12 @@ def plan_directory(root, source, tree, run):
     if build == 108:
         from novaos_build108_scope import scope_pin
         from verify_novaos107_retained_inventory import RECORD, verify_candidate
-        scope = scope_pin(REPO, source, tree,
+        scope = scope_pin(recovery_repo or REPO, source, tree,
                           authenticated_preview=root / OUT / "focused-preview.json")
         verify_candidate(RECORD.read_bytes(), json.dumps(plan).encode(), source, tree, int(run))
         from novaos_build107_package_receipt import from_reviewed_checkout
         receipt = root / OUT / "photo-package-verification.json"
-        from_reviewed_checkout(REPO, root / APP, receipt, scope)
+        from_reviewed_checkout(recovery_repo or REPO, root / APP, receipt, scope)
         plan.update(scope_sha256=scope["sha256"], product_source=scope["product_source"],
                     product_tree=scope["product_tree"], model_admission_sha256=scope["model_admission_sha256"],
                     required_inventory_sha256=scope["required_inventory_sha256"],
@@ -306,7 +321,7 @@ def verify_input_hashes(root, plan):
 def materialize_prepare(root):
     verify_apk_metadata(root)
     inputs = (*APK_INPUTS, MODEL, OUT / "debug-inputs.sha256", OUT / "toolchain.json")
-    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 108:
+    if is_recovery() or SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 108:
         # receive_prepare independently authenticated the staged prerequisite and
         # checked its exact scope; downstream shard gates consume this same receipt.
         inputs += (OUT / "focused-preview.json",)
@@ -336,6 +351,47 @@ def select(plan, shard):
     print(fixtures[0] if fixtures else "")
 
 
+# Keep the original logical batch and plan bytes unchanged. Only split the
+# three confirmed isolated UI cases into clean, separately reported subruns.
+ISOLATED_UI_CASES = (
+    "uk.co.traynor.privategallery.ui.AiEditorFlowTest#localResultUsesSharedAiSaveCopyWithLocalProvenanceAndNoConsent",
+    "uk.co.traynor.privategallery.ui.AiEditorProfessionalTest#longCombinePromptCanBeRetriedUnchangedWithGuidanceOff",
+    "uk.co.traynor.privategallery.ui.BrowserModalSurfaces1762Test#landscapeDarkDiagnosticsLongReportKeepsActionsReachableAndIndependent",
+)
+
+
+def recovery_parts(plan, selection):
+    work = shard_work(plan, 2)
+    require(selection in [part for task in work for part in task["selections"]],
+            "Partition must be an original shard 2 selection")
+    classes = {}
+    for task in work:
+        for case in task["cases"]:
+            classes.setdefault(case.split("#", 1)[0], set()).add(case)
+    expected = expand(selection, classes)
+    isolated = [case for case in ISOLATED_UI_CASES if case in expected]
+    if not isolated:
+        return [selection]
+    require(len(isolated) == len(ISOLATED_UI_CASES) and selection not in TOR_ORIGINS,
+            "Unexpected reviewed UI batch")
+    remaining = []
+    for name in selection.split(","):
+        matches = expand(name, classes)
+        rest = matches - set(isolated)
+        if rest == matches:
+            remaining.append(name)
+        else:
+            remaining.extend(sorted(rest))
+    parts = isolated + ([",".join(remaining)] if remaining else [])
+    seen = set()
+    for part in parts:
+        cases = expand(part, classes)
+        require(not seen.intersection(cases), "Duplicate subrun identity")
+        seen.update(cases)
+    exact_cases(seen, expected, "Complete logical batch partition")
+    return parts
+
+
 def expect_storage(path, source, budget):
     result = read_json(path)
     require(result["source"] == source and result["sdk"] == "37" and result["avd"] == "build101-security"
@@ -346,14 +402,19 @@ def expect_storage(path, source, budget):
         require_budget(result["guest_total_bytes"], result["guest_available_bytes"], result["host_available_bytes"])
 
 
-def verify_shard_reports(root, shared, plan, shard):
+def verify_shard_reports(root, shared, plan, shard, *, execution_source=None):
+    if execution_source is not None:
+        require(is_recovery() and shard == 2 and execution_source == os.environ.get("GITHUB_SHA")
+                and [task["fixture"] for task in shard_work(plan, shard) if task["fixture"]] == ["native-routes"],
+                "Only admitted native-route shard 2 may use separate recovery execution")
+    report_source = execution_source or plan["source"]
     out = root / OUT
     for filename in ("sdk.txt", "android-release.txt", "build-fingerprint.txt"):
         same_text(out / filename, (shared / OUT / filename).read_text().strip())
     for phase in ("before", "after"):
-        validate_media(read_json(out / f"media-{phase}.json"), plan["source"])
+        validate_media(read_json(out / f"media-{phase}.json"), report_source)
     for stage, budget in (("before", True), ("before-broad", True), ("after", False)):
-        expect_storage(out / f"storage-{stage}.json", plan["source"], budget)
+        expect_storage(out / f"storage-{stage}.json", report_source, budget)
     same_text(out / "runtime-exit-status.txt", "0")
     same_text(out / "fixture-cleanup-status.txt", "0")
     require(read_json(out / "toolchain-proof.json") == {"sha256": plan["toolchain_sha256"], "decision": "PASS"},
@@ -376,6 +437,17 @@ def verify_shard_reports(root, shared, plan, shard):
         same_text(batch / "gradle-status.txt", "0")
         cases = xml_cases(batch)
         exact_cases(cases, expand(selection, classes), "Exact shard batch")
+        if execution_source is not None:
+            parts = recovery_parts(plan, selection)
+            if len(parts) > 1:
+                require({x.name for x in batch.iterdir()} ==
+                        {"gradle-status.txt"} | {f"part-{n}" for n in range(1,len(parts)+1)},
+                        "Unexpected split batch evidence")
+                for n, part in enumerate(parts, 1):
+                    path = batch / f"part-{n}"
+                    same_text(path / "selection.txt", part)
+                    same_text(path / "gradle-status.txt", "0")
+                    exact_cases(xml_cases(path), expand(part, classes), "Exact isolated part")
         origin = batch / "origin-receipt.json"
         if origin.exists():
             require(selection in TOR_ORIGINS and selection not in origin_receipts,
@@ -396,7 +468,7 @@ def verify_shard_reports(root, shared, plan, shard):
         fixture = task["fixture"]
         if fixture == "native-routes":
             routes = root / BUILD / "hidden-space/routes"
-            same_text(routes / "source-sha.txt", plan["source"])
+            same_text(routes / "source-sha.txt", report_source)
             same_text(routes / "apk-sha256.txt", f"{plan['app_sha256']}  {APP}")
             cases = set()
             for name, group in (("vpn", VPN_CLASSES), ("tor", (TOR_CLASS,))):
@@ -451,8 +523,10 @@ def verify_shard_reports(root, shared, plan, shard):
     return verified
 
 
-def retain_shard(shared, plan, shard, attempt):
-    actual = verify_shard_reports(Path("."), shared, plan, shard)
+def retain_shard(shared, plan, shard, attempt, *, recovery=None):
+    require((recovery is not None) == is_recovery(), "Use distinct recovery receipt")
+    actual = verify_shard_reports(Path("."), shared, plan, shard,
+                                  execution_source=recovery["source"] if recovery else None)
     SHARD_EVIDENCE.mkdir()
     for path in (*[OUT / name for name in SHARD_REPORTS], OUT / "broad-results",
                  OUT / "tor-publication.json", OUT / "broad-vpn-observations", OUT / "sms-role",
@@ -463,13 +537,15 @@ def retain_shard(shared, plan, shard, attempt):
         "schema": 1, "decision": "PASS", "shard": shard, "attempt": attempt,
         **{key: plan[key] for key in BINDINGS}, "plan_sha256": sha256_file(shared / "plan.json"),
         "android_cases": sorted(actual), "files": artifact_manifest(SHARD_EVIDENCE),
+        **({"recovery_execution": recovery} if recovery else {}),
     })
 
 
-def full_proof(staging, shared, shards, plan):
+def full_proof(staging, shared, shards, plan, *, recovery_source=None):
     copytree(shared / BUILD, staging / BUILD)
     for shard, archive in sorted(shards.items()):
-        verify_shard_reports(archive, shared, plan, shard)
+        verify_shard_reports(archive, shared, plan, shard,
+                             execution_source=recovery_source if shard == 2 else None)
         out = archive / OUT
         for directory in sorted((out / "broad-results").iterdir()):
             copytree(directory, staging / OUT / "broad-results" / f"batch-{shard}-{directory.name[6:]}")
@@ -498,7 +574,7 @@ def full_proof(staging, shared, shards, plan):
     try:
         os.chdir(staging)
         verify(BUILD, plan["source"], plan["tree"], whats_up_build100=True,
-               sms_role=(OUT / "sms-role").is_dir())
+               sms_role=(OUT / "sms-role").is_dir(), native_route_source=recovery_source)
         proof = read_json(OUT / "receipt.json")
     finally:
         os.chdir(previous)

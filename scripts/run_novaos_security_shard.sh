@@ -196,28 +196,54 @@ broad_batches() {
         batch=$((batch + 1))
         dest="$out/broad-results/batch-$batch"
         mkdir -p "$dest"
-        adb shell wm size 1200x1800
-        adb shell wm density 160
-        adb shell input keyevent KEYCODE_WAKEUP
-        adb shell wm dismiss-keyguard
-        adb install --no-streaming -r "$debug"
-        [[ $(adb shell pm clear "$app_id" | tr -d '\r') == Success ]]
-        stock_home_preflight
-        rm -rf "$reports" "$additional"
+        local -a parts
+        local part_list part part_num=0 target part_status
+        parts=("$selection")
+        if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos108-shard2-recovery-v2 ]]; then
+            part_list=$(PYTHONPATH=scripts python3 -B -c 'import sys; from novaos_security_shard_runtime import recovery_parts, read_json, STAGE; print("\n".join(recovery_parts(read_json(STAGE / "plan.json"), sys.argv[1])))' "$selection")
+            mapfile -t parts <<< "$part_list"
+        fi
         status=0
-        python3 scripts/build99_tor_origin.py begin "$selection" "$dest"
-        if [[ -f "$dest/origin-begin.json" ]]; then
+        for part in "${parts[@]}"; do
+            part_num=$((part_num + 1))
+            target="$dest"
+            if ((${#parts[@]} > 1)); then
+                target="$dest/part-$part_num"
+                mkdir -p "$target"
+                printf '%s\n' "$part" > "$target/selection.txt"
+            fi
+            adb shell wm size 1200x1800
+            adb shell wm density 160
+            if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos108-shard2-recovery-v2 ]]; then
+                adb shell settings put system font_scale 1.0
+            fi
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
-        fi
-        bash scripts/run_android_instrumentation_with_diagnostics.sh \
-            "-Pandroid.testInstrumentationRunnerArguments.class=$selection" \
-            "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
-            -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
-            -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true \
-            -Pandroid.enableAdditionalTestOutput=true || status=$?
-        if [[ -d "$reports" ]]; then cp -a "$reports/." "$dest/"; else status=1; fi
-        python3 scripts/build99_tor_origin.py end "$selection" "$dest" || status=1
+            adb install --no-streaming -r "$debug"
+            [[ $(adb shell pm clear "$app_id" | tr -d '\r') == Success ]]
+            if [[ "${GITHUB_REF:-}" == refs/heads/diagnostic/novaos108-shard2-recovery-v2 ]]; then
+                adb install --no-streaming -r -t "$tests"
+                [[ $(adb shell pm clear "$app_id.test" | tr -d '\r') == Success ]]
+            fi
+            stock_home_preflight
+            rm -rf "$reports" "$additional"
+            part_status=0
+            python3 scripts/build99_tor_origin.py begin "$part" "$target"
+            if [[ -f "$target/origin-begin.json" ]]; then
+                adb shell input keyevent KEYCODE_WAKEUP
+                adb shell wm dismiss-keyguard
+            fi
+            bash scripts/run_android_instrumentation_with_diagnostics.sh \
+                "-Pandroid.testInstrumentationRunnerArguments.class=$part" \
+                "-Pandroid.testInstrumentationRunnerArguments.hiddenVpnConfig=$config" \
+                -Pandroid.testInstrumentationRunnerArguments.hiddenVpnOrigin=http://fixture.invalid \
+                -Pandroid.testInstrumentationRunnerArguments.hiddenTorControlDiagnostics=true \
+                -Pandroid.enableAdditionalTestOutput=true || part_status=$?
+            if [[ -d "$reports" ]]; then cp -a "$reports/." "$target/"; else part_status=1; fi
+            python3 scripts/build99_tor_origin.py end "$part" "$target" || part_status=1
+            printf '%s\n' "$part_status" > "$target/gradle-status.txt"
+            if ((part_status != 0)); then status=1; fi
+        done
         printf '%s\n' "$status" > "$dest/gradle-status.txt"
         if ((status != 0)); then broad_status=1; fi
     done
