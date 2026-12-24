@@ -125,6 +125,57 @@ class HiddenSpaceDashboardUiTest {
         }
     }
 
+    @Test fun modernDeviceGalleryAndVaultRemainDistinctWithinAuthenticatedHiddenSpace() {
+        val activity = compose.activity
+        val state = ViewModelProvider(activity)[ProtectedSessionState::class.java]
+        fun visible(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.runOnIdle { openHiddenSpaceFixtureDashboard(activity, state, modern = true) }
+            val hiddenAuthority = state.hidden.session.authentication()
+            compose.waitUntil(15_000) { visible("private-modern-workspace") }
+            compose.onNodeWithTag("private-modern-workspace")
+                .performScrollToNode(hasTestTag("workspace-destination-photos"))
+            compose.onNodeWithTag("workspace-destination-photos").assertIsDisplayed().performClick()
+            compose.waitUntil(15_000) { visible("device-gallery") }
+            compose.onNodeWithTag("device-gallery").assertIsDisplayed()
+            compose.onNodeWithText("Device Gallery").assertIsDisplayed()
+
+            fun assertOnlyHiddenAuthenticated() {
+                assertTrue(state.hidden.selected)
+                assertTrue(state.hidden.authenticated)
+                assertTrue(state.hidden.session.isAuthenticationCurrent(hiddenAuthority))
+                assertFalse(state.primaryGallery)
+                assertFalse(state.session.isUnlocked)
+                assertNull(state.key)
+            }
+            compose.runOnIdle {
+                assertOnlyHiddenAuthenticated()
+                assertFalse(state.hidden.visible)
+            }
+
+            // The very same source switch must work from either gallery without
+            // requiring a Primary credential or admitting a different owner.
+            compose.onNodeWithContentDescription("Gallery sources").performClick()
+            compose.onNodeWithText("Hidden Gallery").performClick()
+            compose.waitUntil(15_000) { !visible("device-gallery") }
+            compose.runOnIdle {
+                assertOnlyHiddenAuthenticated()
+                assertTrue(state.hidden.visible)
+                assertEquals(Route.VAULT, state.hidden.destination)
+            }
+            compose.onNodeWithContentDescription("Gallery sources").performClick()
+            compose.onNodeWithText("Device Gallery").performClick()
+            compose.waitUntil(15_000) { visible("device-gallery") }
+            compose.onNodeWithTag("device-gallery").assertIsDisplayed()
+            compose.runOnIdle {
+                assertOnlyHiddenAuthenticated()
+                assertFalse(state.hidden.visible)
+            }
+        } finally {
+            compose.runOnIdle { activity.panicExit() }
+        }
+    }
+
     private fun openOverviewFromWorkspace() {
         compose.waitUntil(5_000) { compose.onNodeWithTag("hidden-workspace-pager").isDisplayed() }
         compose.onNodeWithTag("hidden-space-apps").assertDoesNotExist()
