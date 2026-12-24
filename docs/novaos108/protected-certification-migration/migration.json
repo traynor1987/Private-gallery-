@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "scope": "DRAFT_NOT_ADMITTED",
+  "final_product": {
+    "source": "e4f2ec2bc0499cb02fc39247d41491a80b6aebdb",
+    "tree": "1bdea165fa573e84ba7c667d077c0adf8f0686ea"
+  },
+  "reference": {
+    "wrapper": "a7d25ef2fa79059658787bec9a093c95a4cc11f6",
+    "workflow": ".github/workflows/novaos-security-shards.yml"
+  },
+  "workflow": {
+    "template": "build108-security-lane.template.yml",
+    "registered": false,
+    "prepare": "disabled",
+    "recipient_probe": "disabled",
+    "shards": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "aggregate": "disabled"
+  },
+  "required_pending": [
+    "Authenticate exact final model-bearing focused 21 Android + 13 JVM artifact, not restricted proof alone",
+    "Independently review exact final unsigned production-equivalent merged and decoded manifests; authenticate successful unsigned-only package origin",
+    "Review Build108 source delta and nine semantic boundary domains using exact model/manifest/Guardian/backup/no-paid credentials evidence",
+    "Port every branch/scope/source/receipt callsite and compare the entire retained exact case and fixture inventory to Build107 (no removal; separately approve new Build108 cases)",
+    "Bind exact final review JSON SHA256 and overlay path inventory; independent owner pin and exact wrapper commit/tree; verify the entire collector chain",
+    "Run prepare then independently authenticated recipient probe then all eight shards; authenticate aggregate"
+  ],
+  "owner_variables": [
+    "NOVAOS_BUILD108_SOURCE",
+    "NOVAOS_BUILD108_TREE",
+    "NOVAOS_BUILD108_SCOPE_SHA256",
+    "NOVAOS_BUILD108_SECURITY_REVIEW_SHA256"
+  ],
+  "callsite_migrations": {
+    "scripts/novaos_build107_scope.py": "108 exact product-parent, baseline delta, overlay allowlist, clean checkout, unchanged runtime/model/inventory pins and independent owner scope pin",
+    "scripts/novaos_build107_v23_prerequisites.py": "108 local git-bound reviewed records and independently authenticate V4 + exact model-equipped and production-equivalent unsigned package; only complete origin may admit",
+    "scripts/collect_novaos_security_shards.py": "108 collect preview, verify exact scope, prepare and independent recipient/shard/aggregate origin; retain read-only authenticated collector",
+    "scripts/novaos_security_shard_evidence.py": "108 branch/run/event/artifact guard; preserve receipt verification",
+    "scripts/novaos_security_shard_runtime.py": "108 exact runtime input/plan and APK receipt; no lower verification",
+    "scripts/verify_novaos_security_context.sh": "108 owner context scope and exact wrapper",
+    "scripts/run_novaos_security_shard.sh": "108 same producer, emulator setup, shard fixtures and preserved probes",
+    "scripts/prepare_novaos107_security_approved_inputs.sh": "same authenticated admitted producer and runtime pins with 108 scope identity",
+    "scripts/verify_novaos107_retained_inventory.py": "retain exact case/fixture inventory and compare final 108 inventory",
+    "scripts/novaos107_recipient_probe.py": "bind recipient to newly authenticated 108 scope; preserve probe checks",
+    "scripts/novaos107_v23_domain_review.py": "actual review of 108 domain evidence",
+    "scripts/novaos107_v23_semantic_boundaries.py": "bind required static/authenticated domain evidence for 108"
+  }
+}

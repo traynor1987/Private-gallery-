@@ -1,0 +1,11 @@
+# Build108 protected eight-shard migration (inactive)
+
+This is a concrete source-only focused receipt authenticator and disabled topology review template, not an admitted certification lane. The only completed evidence pinned here is V4 36/36. Its authenticated result deliberately remains partial. Unit tests exercise synthetic fixtures, not the actual remote artifact. The actual receipt authentication uses the established read-only collector (including upload job log and bytes), and must be run before admission.
+
+The reference workflow from Build107 is retained with its prepare, recipient probe, eight-shard matrix and aggregate structure; all active job expressions additionally contain literal false and use unbound Build108 review pins. It is outside .github/workflows and cannot dispatch. Existing script paths in the template are migration callsites, not assertions of completed porting. See migration.json. The independent model/unsigned package and domain reviews must be completed, all collector integrations and their tests migrated, and retained case and fixture inventory independently verified before active workflow installation.
+
+The Build107 certified reference requires real successful unsigned production-equivalent package proof (not the restricted diagnostic) and owner-authenticated exact focused model-bearing proof. Build108 model qualification in progress is run 51608827192; no outcome is assumed. Prior approved producer output must be reused exactly. Production keys, signing, publishing, main and release branches are outside this scope.
+
+Final owner actions, only after review and migration: bind NOVAOS_BUILD108_SOURCE to the exact reviewed wrapper commit, NOVAOS_BUILD108_TREE to its tree, and NOVAOS_BUILD108_SCOPE_SHA256 and NOVAOS_BUILD108_SECURITY_REVIEW_SHA256 to the independently reviewed exact frozen scope digest. Then the authorized owner pushes the one reviewed wrapper to the dedicated certification branch; never reuses old Build107 pins. Successful prepare and independently authenticated recipient probe precede the eight parallel shards. Aggregate authenticates the original evidence. No signing or publication is permitted.
+
+Local test: python3 -m unittest discover -s docs/novaos108/protected-certification-migration -v
