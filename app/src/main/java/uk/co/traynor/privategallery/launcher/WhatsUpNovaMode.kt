@@ -78,9 +78,26 @@ internal data class NovaPrivateTurn(
     val providerChoice: AssistantProviderChoice? = null,
     val reviewedExcerpts: Map<String, String> = evidence,
     val reviewedDates: Map<String, LocalDate> = emptyMap(),
+    val approvedPayloadFingerprint: String? = null,
+    val reused: Boolean = false,
 ) {
     override fun toString() = "NovaPrivateTurn(redacted)"
 }
+internal fun novaReviewFingerprint(payload: String): String = java.util.HexFormat.of().formatHex(
+    java.security.MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)))
+
+/** Session-only reuse; durable background memory is separately consented and scoped. */
+internal fun reusableNovaReview(turns: List<NovaPrivateTurn>, consent: NovaConsent): NovaPrivateTurn? {
+    if (!consent.analysis || consent.providerChoice == null) return null
+    val fingerprint = novaReviewFingerprint(consent.payload)
+    return turns.lastOrNull { turn ->
+        turn.analysis && !turn.onDevice && turn.question == consent.question &&
+            turn.providerChoice == consent.providerChoice && turn.evidence == consent.excerpts &&
+            turn.reviewedExcerpts == consent.reviewedExcerpts && turn.reviewedDates == consent.reviewedDates &&
+            turn.approvedPayloadFingerprint == fingerprint
+    }
+}
+
 internal class NovaConsent(
     val question: String, val payload: String, val excerpts: Map<String, String> = emptyMap(),
     val omitted: Int = 0,
@@ -287,12 +304,13 @@ internal fun WhatsUpNovaComposer(
                 }
             }
             if (consent != null) {
+                val cachedReview = if (onDevice) null else reusableNovaReview(state.turns, consent)
                 Text(if (consent.analysis) "${consent.excerpts.size} captured messages approved only after your confirmation."
                     else "No captured messages included.", style = MaterialTheme.typography.bodySmall)
                 val clipped = consent.reviewedExcerpts.count { (id, text) -> consent.excerpts[id] != text }
                 if (clipped > 0) Text("$clipped excerpts are shortened; only the displayed wording will be reviewed.",
                     style = MaterialTheme.typography.bodySmall)
-                Text(if (onDevice) "Review these excerpts on this device?" else
+                Text(if (cachedReview != null) "Reuse the matching review from this session? No new provider request." else if (onDevice) "Review these excerpts on this device?" else
                     "Send the text below to ${provider.dataRecipients}? One paid request may be used.",
                     style = MaterialTheme.typography.bodySmall)
                 if (consent.omitted > 0) {
@@ -335,6 +353,22 @@ internal fun WhatsUpNovaComposer(
                             }
                             return@Button
                         }
+                        if (cachedReview != null) {
+                            pendingWork = scope.launch {
+                                try {
+                                    val current = prepare(consent.excerpts.keys)
+                                    if (!canUse() || latestConcealed || providers.choice() != choice) return@launch
+                                    if (novaEvidenceStillAuthorized(consent.excerpts, current, true)) {
+                                        state.addTurn(cachedReview.copy(reused = true))
+                                    } else state.error = "Message access changed. Review the selection again."
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    state.error = "Could not reopen the previous review."
+                                } finally { state.busy = false }
+                            }
+                            return@Button
+                        }
                         val request = IntelligenceRequest(IntelligenceQuestion(consent.question), provider, choice)
                         state.request = request
                         pendingWork = scope.launch {
@@ -343,7 +377,8 @@ internal fun WhatsUpNovaComposer(
                                 if (request.active && canUse() && providers.choice() == choice) {
                                     if (answer.cloud) {
                                         state.addTurn(NovaPrivateTurn(answer.question, answer.answer, consent.analysis, consent.excerpts,
-                                            providerChoice = choice, reviewedExcerpts = consent.reviewedExcerpts, reviewedDates = consent.reviewedDates))
+                                            providerChoice = choice, reviewedExcerpts = consent.reviewedExcerpts, reviewedDates = consent.reviewedDates,
+                                            approvedPayloadFingerprint = novaReviewFingerprint(consent.payload)))
                                     } else state.error = answer.answer
                                 }
                             } catch (cancelled: CancellationException) {
@@ -357,7 +392,7 @@ internal fun WhatsUpNovaComposer(
                                 }
                             }
                         }
-                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (onDevice) "Review on this device" else "Send to ${provider.title}") }
+                    }, modifier = Modifier.testTag("whats-up-nova-approve")) { Text(if (cachedReview != null) "Reuse previous review" else if (onDevice) "Review on this device" else "Send to ${provider.title}") }
                 }
             } else if (state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -663,6 +698,7 @@ internal fun WhatsUpNovaReply(
     Surface(shape = RoundedCornerShape(18.dp), color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth().testTag("whats-up-nova-reply")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (turn.reused && verified) Text("Reused review · no new provider request", style = MaterialTheme.typography.labelSmall)
             if (turn.analysis && (!verified || !freshAllowed())) {
                 // Even the generated answer can repeat sensitive source phrases.
                 // Hide the entire previous turn, including the question, on denial.
