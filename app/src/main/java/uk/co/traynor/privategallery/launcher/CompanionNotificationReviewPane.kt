@@ -17,10 +17,11 @@ import kotlinx.coroutines.CancellationException
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
 import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
 
-/** Exact owner-selected notification review. The pane receives metadata and a derived title,
- * never the notification body; no list or title appears while Guardian authentication is absent.
+/** Exact owner-selected notification review. The pane receives metadata, saved AI advisory
+ * and a derived reminder title, never the notification body. No private results appear while Guardian authentication is absent.
  */
 @Composable
 internal fun CompanionNotificationReviewPane(
@@ -32,6 +33,8 @@ internal fun CompanionNotificationReviewPane(
     load: suspend () -> List<GuardianInboxRow>,
     prepare: suspend (GuardianInboxRow, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?,
     open: (CompanionMessageReminderPolicy.Suggestion, () -> Boolean) -> Boolean,
+    loadAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
+    openConversation: ((GuardianInboxRow) -> Unit)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentLoad by rememberUpdatedState(load)
@@ -73,13 +76,13 @@ internal fun CompanionNotificationReviewPane(
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Message reminders", style = MaterialTheme.typography.headlineMedium)
+        Text("Nova message assistant", style = MaterialTheme.typography.headlineMedium)
         TextButton(onClick = close) { Text("Close") }
         if (!authenticated) {
             Text("Unlock Guardian to inspect an eligible captured notification. No message previews appear here.")
             Button(onClick = unlock, modifier = Modifier.testTag("companion-notification-unlock")) { Text("Unlock Guardian") }
         } else if (active && currentAllowed()) {
-            Text("Review eligible captured notifications privately. Nova can suggest a reminder on this device; nothing is saved automatically.")
+            Text("Review messages privately. Nova shows saved AI summaries when available and can suggest reminders on this device. Nothing is saved automatically.")
             val date = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
             val row = rows.singleOrNull { it.id == selected }
             if (row == null) {
@@ -109,7 +112,10 @@ internal fun CompanionNotificationReviewPane(
                     }
                 }
             } else key(row.id) {
-                fun stillSelected(): Boolean = currentAllowed() && selected == row.id && rows.any { it.id == row.id }
+                fun stillSelected(): Boolean = currentAllowed() && selected == row.id &&
+                    rows.any { it == row && it.companionReminderEligible() }
+                val advisory = rememberScopedMessageAdvisories(setOf(row.id), row, stillSelected(),
+                    ::stillSelected, loadAdvisories)[row.id]
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${sourceLabel(row)} · ${date.format(Date(row.arrivedAt))}")
@@ -124,7 +130,26 @@ internal fun CompanionNotificationReviewPane(
                         Intent.GREETING in hints -> "This appears to be a greeting."
                         else -> null
                     }
-                    if (summary != null) {
+                    if (advisory != null) {
+                        Card(Modifier.fillMaxWidth().testTag("companion-cloud-summary")) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                row.senderName?.let { Text("Reported sender: $it", style = MaterialTheme.typography.bodySmall) }
+                                ScopedMessageAdvisoryCard(advisory)
+                                if (advisory.intents.any { it in setOf("SHOPPING", "REMINDER") }) {
+                                    Text("Review a possible reminder below. Nova will check the exact captured message locally before you can save it.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (advisory.intents.any { it in setOf("QUESTION", "PLANNING", "SHARED_LINK", "GREETING") }
+                                    && openConversation != null) {
+                                    OutlinedButton(onClick = {
+                                        if (stillSelected()) openConversation(row)
+                                    }, modifier = Modifier.testTag("companion-open-conversation")) {
+                                        Text("Open conversation in WhatsUp")
+                                    }
+                                }
+                            }
+                        }
+                    } else if (summary != null) {
                         Card(Modifier.fillMaxWidth().testTag("companion-practical-summary")) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("On-device message summary", style = MaterialTheme.typography.labelLarge)
