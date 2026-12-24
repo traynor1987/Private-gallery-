@@ -2,20 +2,25 @@ package uk.co.traynor.privategallery.home2
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -89,6 +94,7 @@ internal fun NovaCalendarScreen(
     var store by remember(space) { mutableStateOf<NovaCalendarLibrary?>(null) }
     var snapshot by remember(space) { mutableStateOf<NovaCalendarLibrary.Snapshot?>(null) }
     var tasks by remember(space) { mutableStateOf<List<NovaTask>>(emptyList()) }
+    var taskDatesReady by remember(space) { mutableStateOf(false) }
     var editor by remember(space) { mutableStateOf<CalendarEdit?>(null) }
     var editorBaseline by remember(space) { mutableStateOf<CalendarEdit?>(null) }
     var focus by navigation::focus
@@ -126,6 +132,7 @@ internal fun NovaCalendarScreen(
             store = library
             snapshot = saved
             tasks = dueTasks.getOrDefault(emptyList())
+            taskDatesReady = dueTasks.isSuccess
             val requested = openEventId?.let { id -> saved.events.find { it.id == id } }
             if (requested != null) showEditor(CalendarEdit(requested))
             if (openDay != null) {
@@ -207,27 +214,36 @@ internal fun NovaCalendarScreen(
             ) {
                 WorkspaceSearch(query, { query = it }, "Search visible events", Modifier.fillMaxWidth(),
                 enabled = !busy && snapshot != null)
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        CalendarDates(focus, mode, onDate = { focus = it })
-                    }
-                }
-                if (!hidden && sendToAndroidCalendar != null) NovaAndroidCalendarDay(space, focus, displayZone)
+                val agenda = remember(events, tasks, query) { novaCalendarVisibleAgenda(events, tasks, query) }
+                val month = YearMonth.from(focus)
                 val weekStart = focus.with(TemporalAdjusters.previousOrSame(WeekFields.of(Locale.getDefault()).firstDayOfWeek))
                 val dates = when (mode) {
                     CalendarView.MONTH, CalendarView.DAY -> listOf(focus)
                     CalendarView.WEEK -> List(7) { weekStart.plusDays(it.toLong()) }
                     CalendarView.AGENDA -> List(30) { focus.plusDays(it.toLong()) }
                 }
-                val search = query.trim()
-                val visibleEvents = events.filter { it.title.contains(search, true) || it.description.contains(search, true) }
-                val visibleTasks = tasks.filter { !it.completed && it.title.contains(search, true) }.groupBy { it.due }
+                val providerDates = if (mode == CalendarView.MONTH) (1..month.lengthOfMonth()).map(month::atDay) else dates
+                val android = if (!hidden && sendToAndroidCalendar != null)
+                    NovaAndroidCalendarRange(space, providerDates, displayZone)
+                else AndroidCalendarPresentation(NovaAndroidCalendarRangePolicy.Availability.HIDDEN)
+                val monthMarkers = remember(agenda, month, mode, displayZone, android.report, query) {
+                    if (mode == CalendarView.MONTH)
+                        mergeAndroidCalendarMarkers(agenda.monthMarkers(month, displayZone), android.report, query)
+                    else emptyMap()
+                }
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        CalendarDates(focus, mode, monthMarkers, android.report != null, onDate = { focus = it })
+                    }
+                }
                 var anyVisible = false
                 for (date in dates) {
-                    val matches = visibleEvents.flatMap { it.occurrencesOn(date, displayZone) }.sortedBy { it.start }
-                    val due = visibleTasks[date].orEmpty()
-                    if (matches.isEmpty() && due.isEmpty()) continue
-                    anyVisible = true
+                    val matches = agenda.eventsOn(date, displayZone)
+                    val due = agenda.tasksByDate[date].orEmpty()
+                    val device = android.report?.day(date, query)
+                    val deviceVisible = device?.events?.isNotEmpty() == true
+                    if (matches.isEmpty() && due.isEmpty() && !deviceVisible && device?.truncated != true) continue
+                    if (matches.isNotEmpty() || due.isNotEmpty() || deviceVisible) anyVisible = true
                     Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
                         style = MaterialTheme.typography.titleSmall)
                     due.forEach { task ->
@@ -236,6 +252,7 @@ internal fun NovaCalendarScreen(
                             onOpenLink(NovaCoreLink.Record(NovaCoreApp.TASKS, task.id))
                         }) { Text("Task due · " + task.title) }
                     }
+                    if (device != null) NovaAndroidCalendarAgendaRows(device)
                     matches.forEach { occurrence ->
                         val event = occurrence.event
                         CoreWorkspaceCard(onClick = { status = null; showEditor(CalendarEdit(event)) },
@@ -269,7 +286,7 @@ internal fun NovaCalendarScreen(
                         }
                     }
                 }
-                if (!anyVisible && !busy && snapshot != null) Text("No NovaOS events or task due dates in this view")
+                NovaCalendarEmptyNotice(anyVisible, !busy && snapshot != null && taskDatesReady, android.availability)
             }
         } else {
             val candidate = current.build()
@@ -388,7 +405,34 @@ internal fun NovaCalendarScreen(
 }
 
 @Composable
-private fun CalendarDates(date: LocalDate, mode: CalendarView, onDate: (LocalDate) -> Unit) {
+internal fun NovaAndroidCalendarAgendaRows(day: DeviceDay) {
+    day.events.forEach { event ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(event.title, style = MaterialTheme.typography.titleMedium)
+            Text("Android Calendar · ${event.time} · Read-only", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    if (day.truncated) Text("More Android events exist for this date; results are incomplete.")
+}
+
+@Composable
+internal fun NovaCalendarEmptyNotice(anyVisible: Boolean, localReady: Boolean,
+    provider: NovaAndroidCalendarRangePolicy.Availability) {
+    when (NovaAndroidCalendarRangePolicy.emptyState(anyVisible, localReady, provider)) {
+        NovaAndroidCalendarRangePolicy.EmptyState.PRIVATE_ONLY -> Text("No private NovaOS events or task due dates in this view.")
+        NovaAndroidCalendarRangePolicy.EmptyState.COMBINED -> Text("No matching NovaOS or Android events or task due dates in this view.")
+        NovaAndroidCalendarRangePolicy.EmptyState.NONE -> Unit
+    }
+}
+
+@Composable
+private fun CalendarDates(
+    date: LocalDate,
+    mode: CalendarView,
+    markers: Map<LocalDate, NovaCalendarDayMarker>,
+    showAndroidMarkers: Boolean,
+    onDate: (LocalDate) -> Unit,
+) {
     val locale = Locale.getDefault()
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = { onDate(mode.shift(date, -1)) }) { Text("Previous") }
@@ -415,23 +459,70 @@ private fun CalendarDates(date: LocalDate, mode: CalendarView, onDate: (LocalDat
                     val cell = gridStart.plusDays((7 * week + day).toLong())
                     val cellLabel = cell.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
                     if (cell.month == date.month) {
+                        val marker = markers[cell]
+                        val dayModifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                            contentDescription = cellLabel
+                            marker?.let { stateDescription = it.accessibilityLabel() }
+                        }
                         if (cell == date) {
-                            Button(onClick = { onDate(cell) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                .semantics { contentDescription = cellLabel }, contentPadding = PaddingValues(0.dp)) {
-                                Text(cell.dayOfMonth.toString())
+                            Button(onClick = { onDate(cell) }, modifier = dayModifier, contentPadding = PaddingValues(0.dp)) {
+                                CalendarMarkedDay(cell.dayOfMonth, marker, selected = true)
                             }
                         } else {
-                            TextButton(onClick = { onDate(cell) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                .semantics { contentDescription = cellLabel }, contentPadding = PaddingValues(0.dp)) {
-                                Text(cell.dayOfMonth.toString())
+                            TextButton(onClick = { onDate(cell) }, modifier = dayModifier, contentPadding = PaddingValues(0.dp)) {
+                                CalendarMarkedDay(cell.dayOfMonth, marker, selected = false)
                             }
                         }
                     } else Spacer(Modifier.weight(1f))
                 }
             }
         }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            CalendarMarkerKey(event = true, label = "Nova event")
+            CalendarMarkerKey(event = false, label = "Task due")
+            if (showAndroidMarkers) Row(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                CalendarAndroidMarker(selected = false)
+                Text("Android event", style = MaterialTheme.typography.labelSmall)
+            }
+        }
     } else {
         Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun CalendarMarkedDay(day: Int, marker: NovaCalendarDayMarker?, selected: Boolean) {
+    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        Text(day.toString())
+        Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            if ((marker?.eventCount ?: 0) > 0) CalendarMarker(event = true, selected = selected)
+            if ((marker?.taskCount ?: 0) > 0) CalendarMarker(event = false, selected = selected)
+            if ((marker?.androidEventCount ?: 0) > 0) CalendarAndroidMarker(selected)
+        }
+    }
+}
+
+@Composable
+private fun CalendarMarker(event: Boolean, selected: Boolean) {
+    val color = if (selected) MaterialTheme.colorScheme.onPrimary
+        else if (event) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+    Box(Modifier.size(5.dp).background(color, if (event) CircleShape else RoundedCornerShape(1.dp)))
+}
+
+@Composable
+private fun CalendarAndroidMarker(selected: Boolean) {
+    val color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary
+    Box(Modifier.size(6.dp).border(1.dp, color, CircleShape))
+}
+
+@Composable
+private fun CalendarMarkerKey(event: Boolean, label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        CalendarMarker(event, selected = false)
+        Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -444,8 +535,8 @@ private fun CalendarEditFields(value: CalendarEdit, enabled: Boolean, onEdit: (C
     CoreWorkspaceDateField(value.date, "Date", enabled, onChange = { onEdit(value.copy(date = it)) })
     FilterChip(value.allDay, { onEdit(value.copy(allDay = !value.allDay)) }, { Text("All day") }, enabled = enabled)
     if (!value.allDay) {
-        OutlinedTextField(value.time, { onEdit(value.copy(time = it.take(5))) },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Start time (HH:MM)") }, singleLine = true, enabled = enabled)
+        CoreWorkspaceTimeField(value.time, "Start time (HH:MM)", enabled,
+            onChange = { onEdit(value.copy(time = it)) })
         OutlinedTextField(value.zone, { onEdit(value.copy(zone = it.take(100))) },
             modifier = Modifier.fillMaxWidth(), label = { Text("Time zone (e.g. Europe/London)") },
             singleLine = true, enabled = enabled)

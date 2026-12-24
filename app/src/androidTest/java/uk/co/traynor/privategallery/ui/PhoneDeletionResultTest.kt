@@ -54,11 +54,21 @@ class PhoneDeletionResultTest {
         compose.runOnIdle {field("pendingSourceDeletion",listOf(uri));field("pendingVerifiedPhoneCopies",1)}
         compose.activityRule.scenario.recreate()
         compose.runOnIdle {
+            // Recreation loses the presentation receipt. A late/duplicate result may not
+            // synthesize counts or disclose the retired selection to a different Space.
+            finish(Activity.RESULT_OK)
             finish(Activity.RESULT_OK)
             @Suppress("UNCHECKED_CAST")
             val status=MainActivity::class.java.getDeclaredField("phoneMoveStatus\$delegate").apply {isAccessible=true}.get(compose.activity) as MutableState<String>
-            assertTrue(status.value.contains("Counts are unavailable"))
-            assertTrue(status.value.contains("No further deletion was requested"))
+            assertEquals("No retired selection status may be retained","",status.value)
+            val visibleStatus=MainActivity::class.java.getDeclaredMethod("currentPhoneMoveStatus").apply {isAccessible=true}.invoke(compose.activity)
+            assertEquals("No retired selection status may be displayed","",visibleStatus)
+            val pending=MainActivity::class.java.getDeclaredField("pendingSourceDeletion").apply {isAccessible=true}.get(compose.activity) as List<*>
+            assertTrue("A result without a receipt must not recreate a deletion request",pending.isEmpty())
+            assertEquals(0,MainActivity::class.java.getDeclaredField("pendingVerifiedPhoneCopies").apply {isAccessible=true}.getInt(compose.activity))
+            assertNull(MainActivity::class.java.getDeclaredField("pendingSourceDeletionCompletion").apply {isAccessible=true}.get(compose.activity))
         }
+        compose.waitForIdle()
+        assertArrayEquals(byteArrayOf(1,2,3),compose.activity.contentResolver.openInputStream(uri)!!.use {it.readBytes()})
     }
 }

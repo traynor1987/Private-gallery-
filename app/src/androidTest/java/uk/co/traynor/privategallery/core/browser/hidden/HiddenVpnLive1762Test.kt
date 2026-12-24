@@ -550,7 +550,9 @@ class HiddenVpnLive1762Test {
                 waitFor("Second reload still requires confirmation") {nodes().any {it.text?.toString()=="Resend form data?"}}
                 click("Resend")
                 waitFor("Explicit resend performs exactly another form request") {evidence(network,origin).getJSONArray("events").let {events ->(0 until events.length()).count {events.getJSONObject(it).optString("path")=="/form-result"}}>formEventsBefore}
-                navigateDocument("$origin/upload","Choose Hidden upload");click("Choose Hidden upload",websiteTouch=true)
+                navigateDocument("$origin/upload","Choose Hidden upload")
+                 waitFor("Dedicated Hidden upload document is visible") {nodes().any {it.text?.toString()=="Hidden upload fixture" && it.isVisibleToUser}}
+                 click("Choose Hidden upload",websiteTouch=true)
                 waitFor("Hidden vault chooser") {nodes().any {it.text?.toString()=="CI eligible upload.png" || it.contentDescription?.toString()=="CI eligible upload.png"}}
                 waitFor("Eligible encrypted Hidden thumbnail is available in the shared picker") {
                     var tile=nodes().firstOrNull {it.contentDescription?.toString()=="CI eligible upload.png" && it.isVisibleToUser && it.isEnabled}

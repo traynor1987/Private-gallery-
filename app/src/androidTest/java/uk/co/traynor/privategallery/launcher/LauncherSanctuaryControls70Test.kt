@@ -165,10 +165,12 @@ class LauncherSanctuaryControls70Test {
                 compose.onAllNodesWithText("Release to continue").fetchSemanticsNodes().isNotEmpty()
             }
             hold.performTouchInput { up() }
+            compose.onNodeWithTag("sanctuary-hold-verified").performScrollTo().assertIsDisplayed()
             review.performScrollTo().assertIsNotEnabled()
             compose.onNodeWithTag("sanctuary-end-pin").performScrollTo().performTextInput(fixturePin)
             compose.onNodeWithText("Verify PIN").performScrollTo().performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Verify PIN").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("sanctuary-pin-verified").performScrollTo().assertIsDisplayed()
             review.performScrollTo().assertIsEnabled().performClick()
             compose.runOnIdle { assertEquals(sessionId, store.current.value?.id) }
             compose.onNodeWithTag("sanctuary-confirm-end").performClick()
@@ -272,6 +274,35 @@ class LauncherSanctuaryControls70Test {
                 }
             }.commit()
             if (keys.isConfigured) PrimaryCredentialFixture.clearPin(app)
+        }
+    }
+
+    @Test fun innerExpiryRetiresAnOpenManualExitWithoutReportingEarlyEnd() {
+        val elapsed = java.util.concurrent.atomic.AtomicLong(120_000L)
+        val store = SanctuaryStore(object : SanctuaryPersistence {
+            override fun read(): SanctuarySnapshot? = null
+            override fun write(value: SanctuarySnapshot): Boolean = true
+        }) { SanctuaryTime(1_000_000_000L + elapsed.get(), elapsed.get(), 1) }
+        check(store.startFoldTest(SanctuaryMode.GAMING))
+        var ended = 0
+        var phoneOpened = 0
+        compose.setContent {
+            LauncherSanctuaryExitDialog(store, { ended++ }, {}, onPhone = { phoneOpened++ })
+        }
+        compose.onNodeWithTag("sanctuary-exit-phone").performScrollTo().performClick()
+        compose.onNodeWithTag("sanctuary-end-phrase").performScrollTo().performTextInput(SanctuaryStore.END_PHRASE)
+        compose.onNodeWithTag("sanctuary-end-review").performScrollTo().assertIsNotEnabled()
+        elapsed.addAndGet(300_001L)
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("There is no active Sanctuary session.").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("sanctuary-end-review").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, ended)
+            assertEquals(1, phoneOpened)
+            assertEquals(null, store.current.value)
+            assertEquals(uk.co.traynor.privategallery.core.sanctuary.SanctuaryOutcome.EXPIRED,
+                store.history().last().outcome)
         }
     }
 }

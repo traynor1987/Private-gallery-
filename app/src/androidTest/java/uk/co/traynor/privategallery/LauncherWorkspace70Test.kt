@@ -72,15 +72,16 @@ class LauncherWorkspace70Test {
 
             compose.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithTag("preview-home").assertIsDisplayed()
-            compose.onNodeWithTag("app-vault").performClick()
-            compose.onNodeWithTag("nova-navigation").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Lock Space").performClick()
+            compose.onNodeWithTag("workspace-tab-vault").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("workspace-navigation").assertIsDisplayed()
+            compose.onNodeWithTag("workspace-tab-lock-now").assertIsDisplayed().performClick()
             compose.runOnIdle {
                 val state = ViewModelProvider(activity)[ProtectedSessionState::class.java]
                 assertFalse(state.session.isUnlocked)
                 assertFalse(state.hidden.session.isUnlocked)
             }
             compose.onNodeWithTag("nova-navigation").assertDoesNotExist()
+            compose.onNodeWithTag("workspace-navigation").assertDoesNotExist()
         } finally {
             instrumentation.runOnMainSync { destination?.finish() }
             instrumentation.waitForIdleSync()

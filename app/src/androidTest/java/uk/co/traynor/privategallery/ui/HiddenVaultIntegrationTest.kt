@@ -323,6 +323,7 @@ class HiddenVaultIntegrationTest {
                             // Capture Home authority after the departing media presentation retires.
                             DisposableEffect(hidden) {
                                 val access = EvidenceAccess.hidden(context, session) { hidden.selected && hidden.authenticated }
+                                uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(context, access)
                                 homeAccess.value = access
                                 onDispose { access.close() }
                             }

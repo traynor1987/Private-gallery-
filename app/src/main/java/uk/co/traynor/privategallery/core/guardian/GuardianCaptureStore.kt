@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.guardian
 
 import android.content.Context
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import android.os.SystemClock
 import uk.co.traynor.privategallery.core.brain.CloudLesson
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
@@ -69,6 +70,7 @@ internal data class GuardianInboxRow(
     val whatsUpRepost: String? = null,
     val whatsUpRead: Boolean = false,
     val whatsUpHeld: Boolean = false,
+    val adaptiveDismissedKey: String? = null,
 )
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
@@ -80,6 +82,7 @@ internal fun guardianDiagnosticRows(rows: List<GuardianInboxRow>): List<Guardian
     rows.mapIndexed { index, row -> GuardianInboxRow("preview-$index", 0, row.section, 0) }
 
 internal enum class GuardianInboxAction { READY, HOLD, ARCHIVE, RESTORE, DELETE }
+internal enum class GuardianAdaptiveActionResult { HELD, ALREADY_PROTECTED, REVIEW_CONTROLS, MAIN_ROWS_PAUSED, REJECTED }
 
 internal fun guardianInboxClock(context: Context) = GuardianInboxClock(
     System.currentTimeMillis(), SystemClock.elapsedRealtime(),
@@ -752,6 +755,19 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .map { inboxRow(it, now, days) }
         }
 
+    /** Automation is only a What's Up display pause, after an exact newly durable local capture.
+     * No archive mutation or existing Guardian hold change. */
+    internal fun considerWhatsUpPause(event: GuardianCaptureEvent, addedIds: Set<String>, days: Int,
+        mayCommit: () -> Boolean) = synchronized(lock) {
+        if (addedIds.isEmpty() || event.app != GUARDIAN_WHATSAPP || event.captureAccount != "MAIN_WHATSAPP" ||
+            event.requiresContactConsent || GuardianWhatsUpPause.current(context)?.active != false || !mayCommit()) return@synchronized
+        val now = guardianInboxClock(context)
+        val fresh = notificationRows(event, days, now).filter { it.id in addedIds }
+        for (row in fresh) {
+            if (GuardianWhatsUpPause.activate(context, row, mayCommit)) break
+        }
+    }
+
     fun captureDiagnostics(now: GuardianInboxClock): GuardianCaptureDiagnostics = synchronized(lock) {
         val rows = read().filterNot { it.optBoolean("deleted") }
         val latest = rows.maxByOrNull { it.getLong("capturedAt") }
@@ -932,6 +948,82 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (metadata.section == GuardianInboxSection.COOLING || metadata.assessment == null) null else row.getString("text")
     }
 
+    /** Metadata-only shortlist for a separately authenticated owner-selected notification review.
+     * Reconstruct the exact current conversation grouping before testing concealment; do not
+     * admit a newly arrived row merely because its ID was not in a previous concealed set. */
+    private fun companionNotificationCandidates(
+        days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): List<Pair<GuardianInboxRow, JSONObject>> {
+        if (!allowed()) return emptyList()
+        val rows = retainedRows(days, now.wall).filterNot { it.optBoolean("deleted") }
+        val metadata = rows.map { inboxRow(it, now, days) }
+        val concealed = whatsUpConcealedConversations()
+        val threads = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(metadata, false)
+        val eligibleIds = threads.filterNot { entry ->
+            entry.stableId in concealed || concealed.values.any { ids -> ids.any(entry.sourceIds::contains) }
+        }.flatMap { it.sourceIds }.toSet()
+        val monitored = monitoredContacts()
+        val pause = GuardianWhatsUpPause.current(context)
+        return metadata.zip(rows).filter { (row, stored) ->
+            allowed() && row.id in eligibleIds && !stored.has("hold") && row.companionReminderEligible() &&
+                pause?.blocks(row) != true && GuardianCapture.automaticReminderSourceAllowed(context, row, monitored)
+        }.sortedByDescending { it.first.arrivedAt }.take(30).takeIf { allowed() }.orEmpty()
+    }
+
+    fun companionNotificationReviewRows(days: Int, now: GuardianInboxClock, allowed: () -> Boolean): List<GuardianInboxRow> =
+        synchronized(lock) { companionNotificationCandidates(days, now, allowed).map { it.first } }
+
+    fun companionNotificationReviewSuggestion(
+        id: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): CompanionMessageReminderPolicy.Suggestion? = synchronized(lock) {
+        val (_, stored) = companionNotificationCandidates(days, now, allowed).singleOrNull { it.first.id == id }
+            ?: return@synchronized null
+        if (!allowed()) return@synchronized null
+        CompanionMessageReminderPolicy.suggestSelectedNotification(true, true, true, true, false) {
+            if (allowed()) stored.getString("text") else null
+        }.orElse(null)?.takeIf { allowed() }
+    }
+
+    /** Read-only current per-source eligibility for an already displayed automatic offer.
+     * No new message body is returned or analysed, and no capture or state mutation is performed. */
+    fun automaticCompanionReminderSourceCurrent(
+        id: String, threadStableId: String, days: Int, now: GuardianInboxClock, allowed: () -> Boolean,
+    ): Boolean = synchronized(lock) {
+        if (!allowed()) return@synchronized false
+        val stored = retainedRows(days, now.wall).firstOrNull {
+            it.getString("id") == id && !it.optBoolean("deleted")
+        } ?: return@synchronized false
+        val row = inboxRow(stored, now, days)
+        if (stored.has("hold") || !row.companionReminderEligible() || !row.whatsUpRead) return@synchronized false
+        val concealed = whatsUpConcealedConversations()
+        if (threadStableId in concealed || concealed.values.any { id in it }) return@synchronized false
+        allowed() && GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts()) && allowed()
+    }
+
+    /** Fresh metadata and exact owner-visible body must agree in a single archive read.
+     * Never reclassifies, reveals, writes, or forwards a message for the companion. */
+    fun companionReminderSuggestion(
+        id: String, visibleBody: String, threadStableId: String?, days: Int, now: GuardianInboxClock,
+        automatic: Boolean = false, allowed: () -> Boolean,
+    ): CompanionMessageReminderPolicy.Suggestion? = synchronized(lock) {
+        if (!allowed() || visibleBody.isBlank() || visibleBody.length > 220) return@synchronized null
+        val stored = retainedRows(days, now.wall).firstOrNull {
+            it.getString("id") == id && !it.optBoolean("deleted")
+        } ?: return@synchronized null
+        val row = inboxRow(stored, now, days)
+        if (stored.has("hold") || !row.companionReminderEligible()) return@synchronized null
+        if (automatic && (!row.whatsUpRead || !GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts())))
+            return@synchronized null
+        val concealed = whatsUpConcealedConversations()
+        if (threadStableId?.let { it in concealed } == true || concealed.values.any { id in it }) return@synchronized null
+        if (!allowed()) return@synchronized null
+        val review = CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false)
+        val suggestion = CompanionMessageReminderPolicy.suggest(review) {
+            if (allowed()) stored.getString("text").takeIf { it == visibleBody } else null
+        }.orElse(null)
+        suggestion.takeIf { allowed() && (!automatic || GuardianCapture.automaticReminderSourceAllowed(context, row, monitoredContacts())) }
+    }
+
     fun reviewInboxMessage(id: String, action: GuardianInboxAction, days: Int, now: GuardianInboxClock): Boolean =
         synchronized(lock) {
             val rows = retainedRows(days, now.wall)
@@ -958,6 +1050,99 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             }
             true
         }
+
+    /** Save only a per-message presentation choice. No raw text, teaching, hold or automation
+     * preference is changed. Re-check the exact recommendation and active owner at commit. */
+    fun setAdaptiveSuggestionDismissed(
+        expected: AdaptiveGuardianPolicy.Recommendation, dismissed: Boolean, days: Int,
+        mayCommit: () -> Boolean,
+    ): Boolean = synchronized(lock) {
+        val key = AdaptiveGuardianActionPolicy.presentationKey(expected) ?: return@synchronized false
+        val rows = retainedRows(days, guardianInboxClock(context).wall)
+        val stored = rows.firstOrNull { it.optString("id") == expected.source().messageId() &&
+            !it.optBoolean("deleted") } ?: return@synchronized false
+        val settings = GuardianAdaptiveSettings.read(context)
+        val profile = adaptiveGuardianMainProfile(context)
+        fun guard(): Boolean = runCatching {
+            val now = guardianInboxClock(context)
+            val live = inboxRow(stored, now, days).adaptiveRecommendation(settings, true, profile, now.wall)
+            AdaptiveGuardianActionPolicy.presentationFeedbackAllowed(expected, live,
+                mayCommit() && GuardianCapture.isEnabled(context) && GuardianCapture.includesMain(context) &&
+                    uk.co.traynor.privategallery.novaos2.LauncherEnvironment.current(context) ==
+                        uk.co.traynor.privategallery.novaos2.LauncherEnvironment.NORMAL &&
+                    GuardianNotificationListener.hasConnectedAccess(context) &&
+                    GuardianAdaptiveSettings.read(context) == settings && adaptiveGuardianMainProfile(context) == profile)
+        }.getOrDefault(false)
+        if (!guard()) return@synchronized false
+        val old = stored.opt("adaptiveDismissed") as? String
+        if (dismissed) {
+            if (old == key) return@synchronized guard()
+            stored.put("adaptiveDismissed", key)
+        } else {
+            // A stale restore cannot erase a dismissal of a different recommendation.
+            if (old != key) return@synchronized false
+            stored.remove("adaptiveDismissed")
+        }
+        fits(rows) && writeAdaptiveGuarded(rows, ::guard)
+    }
+
+    /** Apply a fresh, exact one-shot approval under the same lock as the encrypted archive.
+     * Broader recommendations may return the authenticated controls handoff or, only after
+     * distinct owner approval, pause exact verified Main display rows without changing any hold. */
+    internal fun dispatchAdaptiveAction(
+        permit: AdaptiveGuardianActionPolicy.Permit,
+        action: AdaptiveGuardianActionPolicy.Action,
+        days: Int,
+        mayCommit: () -> Boolean,
+    ): GuardianAdaptiveActionResult = synchronized(lock) {
+        try {
+            val rows = retainedRows(days, guardianInboxClock(context).wall)
+            val stored = rows.firstOrNull { it.getString("id") == permit.source().messageId() && !it.optBoolean("deleted") }
+            val now = guardianInboxClock(context)
+            val settings = GuardianAdaptiveSettings.read(context)
+            val profile = adaptiveGuardianMainProfile(context)
+            val metadata = stored?.let { inboxRow(it, now, days) }
+            val current = metadata?.adaptiveRecommendation(settings, true, profile, now.wall)
+            fun authorized() = runCatching {
+                mayCommit() && GuardianCapture.isEnabled(context) && GuardianNotificationListener.hasAccess(context) &&
+                    GuardianAdaptiveSettings.read(context) == settings && adaptiveGuardianMainProfile(context) == profile
+            }.getOrDefault(false)
+            if (!AdaptiveGuardianActionPolicy.consume(permit, current, action, authorized(), SystemClock.elapsedRealtime()) ||
+                !authorized() || metadata == null || stored == null || current == null ||
+                metadata.adaptiveDismissedKey == AdaptiveGuardianActionPolicy.presentationKey(current)) {
+                return@synchronized GuardianAdaptiveActionResult.REJECTED
+            }
+            fun stillCurrentAtCommit() = AdaptiveGuardianActionPolicy.validAtCommit(
+                permit, metadata.adaptiveRecommendation(settings, true, profile, guardianInboxClock(context).wall),
+                action, authorized(), SystemClock.elapsedRealtime(),
+            )
+            if (!stillCurrentAtCommit()) return@synchronized GuardianAdaptiveActionResult.REJECTED
+            if (action == AdaptiveGuardianActionPolicy.Action.REVIEW_SANCTUARY_CONTROLS) {
+                return@synchronized GuardianAdaptiveActionResult.REVIEW_CONTROLS
+            }
+            if (action == AdaptiveGuardianActionPolicy.Action.PAUSE_VERIFIED_MAIN_ROWS) {
+                val paused = GuardianWhatsUpPause.startMainRowsReviewed(context, settings,
+                    current, permit, ::stillCurrentAtCommit)
+                return@synchronized if (paused) GuardianAdaptiveActionResult.MAIN_ROWS_PAUSED
+                    else GuardianAdaptiveActionResult.REJECTED
+            }
+            if (metadata.remainingMillis > 0L || stored.has("hold"))
+                return@synchronized GuardianAdaptiveActionResult.ALREADY_PROTECTED
+            val minutes = AdaptiveGuardianActionPolicy.newHoldMinutes(current, stored.has("hold"), metadata.remainingMillis,
+                metadata.reviewed || stored.optBoolean("holdReviewed"))
+            if (minutes <= 0) return@synchronized GuardianAdaptiveActionResult.REJECTED
+            val duration = minutes * 60_000L
+            // Use the existing elapsed/wall/boot hold representation. Never reuse or extend a previous hold.
+            stored.put("hold", JSONObject().put("wall", now.wall + duration)
+                .put("elapsed", now.elapsed + duration).put("boot", now.boot))
+            if (!fits(rows) || !writeAdaptiveGuarded(rows, ::stillCurrentAtCommit)) {
+                return@synchronized GuardianAdaptiveActionResult.REJECTED
+            }
+            GuardianAdaptiveActionResult.HELD
+        } finally {
+            AdaptiveGuardianActionPolicy.retire(permit)
+        }
+    }
 
     fun usesConversationContext() = context.getSharedPreferences("nova_guardian_capture", Context.MODE_PRIVATE)
         .getBoolean("use_local_context", true)
@@ -1038,7 +1223,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             cloudState(row, now.wall), row.optString("captureAccount").takeIf(String::isNotBlank),
             if (row.has("partialCapture")) row.optBoolean("partialCapture") else null,
             row.optJSONArray("learningHistory")?.length() ?: 0,
-            row.optInt("assessmentVersion").takeIf { it > 0 }, reason)
+            row.optInt("assessmentVersion").takeIf { it > 0 }, reason,
+            adaptiveDismissedKey = (row.opt("adaptiveDismissed") as? String)?.takeIf { it.length <= 64 })
     }
 
     private fun rowConversation(row: JSONObject) = GuardianConversationKey(
@@ -1421,6 +1607,20 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         } finally {
             plain.fill(0)
         }
+    }
+
+    /** This path alone has an owner approval that can expire while encrypting/writing. */
+    private fun writeAdaptiveGuarded(rows: List<JSONObject>, mayCommit: () -> Boolean): Boolean {
+        if (!mayCommit()) return false
+        if (alias == KEY_ALIAS) preserveRecovery()
+        if (!mayCommit()) return false
+        val blob = encode(rows)
+        require(blob.size <= MAX_BYTES)
+        if (!guardianGuardedAtomicWrite(atomic, blob, mayCommit)) return false
+        check(readBlob()?.contentEquals(blob) == true)
+        if (alias == KEY_ALIAS) archiveRevision.value += 1
+        if (!fixture && !contacts && !phoneShield && !callHistory && !peace) knowledgeRevision.value += 1
+        return true
     }
 
     private fun writeArchive(rows: List<JSONObject>) {

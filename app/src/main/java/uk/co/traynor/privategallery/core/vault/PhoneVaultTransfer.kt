@@ -24,17 +24,29 @@ internal class PhoneVaultTransfer(
 
     fun copy(uri: Uri): VaultItem = copy(uri, Long.MAX_VALUE) { true }
 
-    fun copy(uri: Uri, maxBytes: Long, acceptsMime: (String) -> Boolean): VaultItem {
-        check(authorized())
+    fun copy(uri: Uri, maxBytes: Long, acceptsMime: (String) -> Boolean): VaultItem =
+        copyInternal(uri,maxBytes,acceptsMime,null,null)
+
+    /** Fresh Primary destination only: exact reviewed source size and revision. */
+    fun copyReviewedPhoto(uri:Uri,expectedBytes:Long,revisionCurrent:()->Boolean):VaultItem {
+        check(primary!=null&&target==null&&authorized()&&revisionCurrent())
+        require(uk.co.traynor.privategallery.core.photointelligence.ReviewedPhotoInputStream.validSize(expectedBytes))
+        return copyInternal(uri,expectedBytes,{it.startsWith("image/")},expectedBytes,revisionCurrent)
+    }
+
+    private fun copyInternal(uri:Uri,maxBytes:Long,acceptsMime:(String)->Boolean,expectedBytes:Long?,revisionCurrent:(()->Boolean)?):VaultItem {
+        check(authorized()&&revisionCurrent?.invoke()!=false)
         val item=target?.import(uri) ?: when(val result=VaultImportCoordinator(primary!!).acquire(VaultImportSource(
             displayName=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {if(it.moveToFirst())it.getString(0)else null} ?: "Imported media",
             mimeType=(context.contentResolver.getType(uri) ?: "application/octet-stream")
                 .also { require(acceptsMime(it)) { "Unsupported Primary Vault import type" } },
             openStream={
+                check(authorized()&&revisionCurrent?.invoke()!=false)
                 val input = checkNotNull(context.contentResolver.openInputStream(uri))
-                if (maxBytes == Long.MAX_VALUE) input else LimitedFileInput(input, maxBytes)
+                if(expectedBytes!=null)uk.co.traynor.privategallery.core.photointelligence.ReviewedPhotoInputStream(input,expectedBytes,authorized,checkNotNull(revisionCurrent))
+                else if (maxBytes == Long.MAX_VALUE) input else LimitedFileInput(input, maxBytes)
             },sourceReference=uri.toString(),
-            isCancelled={!authorized()},publishIfAllowed={ commit -> publish {check(authorized());commit()} },
+            isCancelled={!authorized()},publishIfAllowed={ commit -> publish {check(authorized()&&revisionCurrent?.invoke()!=false);commit()} },
         ))) {
             is ImportResult.Imported -> result.item
             is ImportResult.Duplicate -> result.existing
@@ -43,7 +55,8 @@ internal class PhoneVaultTransfer(
             val buffer=ByteArray(64*1024)
             try { while(input.read(buffer)>=0) check(authorized()) } finally {buffer.fill(0)}
         }
-        check(authorized())
+        check(authorized()&&revisionCurrent?.invoke()!=false)
+        check(expectedBytes==null||item.plaintextSize==expectedBytes)
         verifiedCopies[item]=uri
         return item
     }

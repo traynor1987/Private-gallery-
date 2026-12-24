@@ -3,6 +3,8 @@ package uk.co.traynor.privategallery.home2
 import android.content.ClipData
 import android.content.Intent
 import android.content.ContentResolver
+import android.graphics.Bitmap
+import uk.co.traynor.privategallery.core.home2.NoteAttachmentPreviewPolicy
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -25,6 +27,9 @@ internal data class NovaFile(
 ) {
     val directory get() = mimeType == Document.MIME_TYPE_DIR
     fun supports(flag: Int) = flags and flag != 0
+
+    /** Exact provider-observed identity and metadata; unknown fields stay unknown. */
+    fun matchesSelection(observed: NovaFile): Boolean = this == observed
 }
 
 internal fun acceptsPrimaryVaultFile(mime: String): Boolean =
@@ -70,23 +75,33 @@ internal class NovaFilesAccess(
 
     private fun uri(file: NovaFile): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, file.id)
 
+    private fun requireCurrentSelection(file: NovaFile, write: Boolean = false) {
+        requireAccess(write)
+        check(file.matchesSelection(query(uri(file)).single())) {
+            "The selected document changed. Refresh the folder and select it again."
+        }
+        requireAccess(write)
+    }
+
     fun authorizedFileUri(file: NovaFile): Uri {
-        requireAccess()
         require(!file.directory && !file.supports(Document.FLAG_VIRTUAL_DOCUMENT))
+        requireCurrentSelection(file)
         return uri(file)
     }
 
     data class Preview(val text: String, val truncated: Boolean)
 
-    fun preview(file: NovaFile): Preview {
-        require(file.mimeType.startsWith("text/") || file.mimeType == "application/json")
+    fun preview(file: NovaFile, active: () -> Boolean = { true }): Preview {
+        require(!file.supports(Document.FLAG_VIRTUAL_DOCUMENT) &&
+            (file.mimeType.startsWith("text/") || file.mimeType == "application/json"))
+        check(active())
         val buffer = ByteArray(PREVIEW_LIMIT + 1)
         try {
             val fileUri = authorizedFileUri(file)
             val count = checkNotNull(resolver.openInputStream(fileUri)).use { input ->
                 var size = 0
                 while (size < buffer.size) {
-                    check(stillAuthorized())
+                    check(stillAuthorized() && active())
                     val read = input.read(buffer, size, buffer.size - size)
                     if (read < 0) break
                     if (read == 0) throw IOException("Provider made no progress")
@@ -94,13 +109,50 @@ internal class NovaFilesAccess(
                 }
                 size
             }
-            requireAccess()
+            check(active())
+            requireCurrentSelection(file)
             val text = String(buffer, 0, minOf(count, PREVIEW_LIMIT), Charsets.UTF_8)
             require(text.none { it == '\u0000' }) { "Provider returned binary data" }
             return Preview(text, count > PREVIEW_LIMIT)
         } finally {
             buffer.fill(0)
         }
+    }
+
+    /** Exact current source, bounded JPEG/PNG decode. No cache, copy or URI leaves this provider. */
+    fun previewImage(file: NovaFile, active: () -> Boolean): Bitmap? {
+        require(NovaFilesPreviewPolicy.supportsImage(file.mimeType, file.bytes, file.supports(Document.FLAG_VIRTUAL_DOCUMENT)))
+        val buffer = ByteArray(NovaFilesPreviewPolicy.MAX_ENCODED_BYTES + 1)
+        var bitmap: Bitmap? = null
+        try {
+            check(active())
+            val fileUri = authorizedFileUri(file)
+            val count = checkNotNull(resolver.openInputStream(fileUri)).use { input ->
+                var size = 0
+                while (size < buffer.size) {
+                    check(stillAuthorized() && active())
+                    val read = input.read(buffer, size, buffer.size - size)
+                    if (read < 0) break
+                    if (read == 0) throw IOException("Provider made no progress")
+                    size += read
+                }
+                size
+            }
+            if (!NovaFilesPreviewPolicy.validByteCount(file.bytes, count)) return null
+            check(active())
+            requireCurrentSelection(file)
+            bitmap = NovaFilesImagePreview.decode(file.mimeType, buffer, count) ?: return null
+            check(active())
+            requireCurrentSelection(file)
+            return bitmap.also { bitmap = null }
+        } finally {
+            buffer.fill(0)
+            bitmap?.recycle()
+        }
+    }
+
+    fun verifyPreviewSelection(file: NovaFile) {
+        authorizedFileUri(file)
     }
 
     fun root(): NovaFile {
@@ -117,7 +169,7 @@ internal class NovaFilesAccess(
     private fun query(target: Uri, limit: Int = Int.MAX_VALUE): List<NovaFile> {
         val cursor = resolver.query(target, PROJECTION, null, null, null)
             ?: throw IOException("The provider did not return a folder listing")
-        return cursor.use {
+        val result = cursor.use {
             val id = it.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
             val name = it.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
             val mime = it.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
@@ -134,6 +186,9 @@ internal class NovaFilesAccess(
                 }
             }
         }
+        // Do not publish a listing obtained during a grant/authority transition.
+        requireAccess()
+        return result
     }
 
     fun createFolder(parent: NovaFile, input: String) {
@@ -151,13 +206,14 @@ internal class NovaFilesAccess(
         val name = checkedName(input)
         if (name == file.name) return
         checkAvailable(parent, name, exceptId = file.id)
-        requireAccess(write = true)
+        requireCurrentSelection(file, write = true)
         checkNotNull(DocumentsContract.renameDocument(resolver, uri(file), name))
     }
 
     fun delete(file: NovaFile) {
         requireAccess(write = true)
         require(file.id != rootId && file.supports(Document.FLAG_SUPPORTS_DELETE))
+        requireCurrentSelection(file, write = true)
         check(DocumentsContract.deleteDocument(resolver, uri(file)))
     }
 
@@ -166,7 +222,7 @@ internal class NovaFilesAccess(
         require(file.id != rootId && !file.directory && parent.id != destination.id)
         require(file.supports(Document.FLAG_SUPPORTS_MOVE) && destination.supports(Document.FLAG_DIR_SUPPORTS_CREATE))
         checkAvailable(destination, file.name)
-        requireAccess(write = true)
+        requireCurrentSelection(file, write = true)
         checkNotNull(DocumentsContract.moveDocument(resolver, uri(file), uri(parent), uri(destination)))
     }
 
@@ -175,7 +231,7 @@ internal class NovaFilesAccess(
         require(!file.directory && destination.directory && destination.supports(Document.FLAG_DIR_SUPPORTS_CREATE))
         checkAvailable(destination, file.name)
         check(active())
-        requireAccess(write = true)
+        requireCurrentSelection(file, write = true)
         val created = checkNotNull(DocumentsContract.createDocument(resolver, uri(destination),
             file.mimeType.ifBlank { "application/octet-stream" }, "NovaOS-incomplete-" + UUID.randomUUID()))
         var verified = false
@@ -192,6 +248,7 @@ internal class NovaFilesAccess(
                             check(active() && stillAuthorized())
                             val size = input.read(buffer)
                             if (size < 0) break
+                            if (size == 0) throw IOException("Provider made no progress")
                             output.write(buffer, 0, size)
                             digest.update(buffer, 0, size)
                             count += size
@@ -211,6 +268,7 @@ internal class NovaFilesAccess(
                         check(active() && stillAuthorized())
                         val size = input.read(buffer)
                         if (size < 0) break
+                        if (size == 0) throw IOException("Provider made no progress")
                         digest.update(buffer, 0, size)
                     }
                 } finally {
@@ -221,7 +279,7 @@ internal class NovaFilesAccess(
             check(MessageDigest.isEqual(expected, actual))
             checkAvailable(destination, file.name)
             check(active())
-            requireAccess(write = true)
+            requireCurrentSelection(file, write = true)
             checkNotNull(DocumentsContract.renameDocument(resolver, created, file.name))
             verified = true
         } finally {

@@ -79,7 +79,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalFoundationApi::class)
 @Composable internal fun NovaPreview(data:PreviewData,pool:PreviewBrowserModel,mind:MindData,audio:MindAudio,widgets:WidgetData,searchHistory:NovaSearchHistory,video:NovaVideoModel,onPickImage:()->Unit,onOpen:(String)->Unit,filesDir:File,onNative:(String)->Unit,onLock:()->Unit,onPanic:()->Unit,externalRecentsRequest:Int=0,onRecentsConsumed:()->Unit={},onBackup:()->Unit={},workspaceProjection:Profile?=null,filesPicker:NovaFilesPicker?=null,coreAppRequest:NovaCoreApp?=null,onCoreAppRequestConsumed:()->Unit={},onImportPrimaryFile:((android.net.Uri,(String)->Unit)->Unit)?=null,verifyNotebookPin:((CharArray)->Boolean)?=null,onCloseStandaloneCoreApp:(()->Unit)?=null,workspaceSpace:SpaceContext?=null,initialWorkspaceTab:WorkspaceTab=WorkspaceTab.SPACE,
  onWorkspaceChrome:(PrivateWorkspaceAppearance,WorkspaceTab)->Unit={_,_->},
- customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={},coreNavigation:PrivateCoreNavigation?=null){
+ customiseHome:Boolean=false,onCustomiseHomeConsumed:()->Unit={},coreNavigation:PrivateCoreNavigation?=null,initialReminderDraft:Boolean=false){
  val state=data.state
  val hidden=state.current=="hidden"
  val appearance = currentNovaAppearance()
@@ -439,6 +439,7 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)){
      if(!modern && privateSpace?.current()==true)ActionRow("Workspace appearance",Icons.Default.Palette){launch("workspace-appearance")}
      Text("Home tools",style=MaterialTheme.typography.titleMedium)
+     if(!modern && !hidden) privateSpace?.let { PrimaryMemoryConsentReview(it) }
      ActionRow("Widget Centre",Icons.Default.Widgets){launch("widgets")}
 
      if(sanctuaryStore!=null)ActionRow("Sanctuary",Icons.Default.Security){screen="sanctuary-settings"}
@@ -584,7 +585,8 @@ private val lightColors=lightColorScheme(primary=Color(0xFF285F65),secondary=Col
          "nova-tasks"->if(permitSanctuaryRoute("nova-tasks")) {
           (localContext as? uk.co.traynor.privategallery.core.home2.SpaceContext)?.let { space ->
            NovaTasksScreen(space, onBack=closeCoreApp, navigation = navigation.tasks,
-            openTaskId=linkedRecord?.takeIf { it.app == NovaCoreApp.TASKS }?.id, onOpenLink=openCoreLink)
+            openTaskId=linkedRecord?.takeIf { it.app == NovaCoreApp.TASKS }?.id, onOpenLink=openCoreLink,
+            initialReminderDraft=initialReminderDraft)
           }
          }
          "nova-calendar"->if(permitSanctuaryRoute("nova-calendar")) {

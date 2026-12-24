@@ -81,6 +81,7 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuarySession
 import uk.co.traynor.privategallery.core.sanctuary.SanctuaryStore
 import uk.co.traynor.privategallery.core.sanctuary.panicSanctuaryPersonalApps
 import uk.co.traynor.privategallery.privateCoreAppEntryIntent
+import uk.co.traynor.privategallery.privateTaskReminderDraftIntent
 import uk.co.traynor.privategallery.privateNovaUpdatesIntent
 import uk.co.traynor.privategallery.privateWorkspaceEntryIntent
 import uk.co.traynor.privategallery.novaos2.LauncherNovaSystemsActions
@@ -344,6 +345,17 @@ class NovaLauncherActivity : ComponentActivity() {
             openPrivateAt = ::openPrivateIntelligence,
             openDestination = ::openIntelligenceDestination,
             openEvidence = { id -> openIntelligenceEvidence(id) },
+            openMessages = {
+                novaSystemForegroundAllowed() && intelligenceResumed() && intelligencePrivateAllowed(this) &&
+                    launchApp(LauncherBuiltIn.WHATS_UP.app(packageName).component)
+            },
+            openReminderDraft = {
+                novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.TASKS.app(packageName).component, reminderDraft = true)
+            },
+            openNotificationReminderReview = {
+                novaSystemForegroundAllowed() && launchApp(LauncherBuiltIn.SAFE_NOTIFICATIONS.app(packageName).component,
+                    notificationReminderReview = true)
+            },
         )
         val systems = LauncherNovaSystemsActions(
             foregroundAllowed = ::novaSystemForegroundAllowed,
@@ -729,9 +741,14 @@ class NovaLauncherActivity : ComponentActivity() {
         component: String,
         placement: DesktopPlacement? = null,
         authenticated: LauncherAppLockKey? = null,
+        reminderDraft: Boolean = false,
+        notificationReminderReview: Boolean = false,
     ): Boolean {
         val target = apps.firstOrNull { it.component == component } ?: return false
         val builtIn = LauncherBuiltIn.find(packageName, component)
+        if (notificationReminderReview && (builtIn != LauncherBuiltIn.SAFE_NOTIFICATIONS || placement != null ||
+                !novaSystemForegroundAllowed() || !uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.allowed(this))) return false
+        if (reminderDraft && (builtIn != LauncherBuiltIn.TASKS || placement != null || !novaSystemForegroundAllowed())) return false
         if(BuildConfig.NOVAOS_TEST_EDITION && builtIn in setOf(LauncherBuiltIn.SANCTUARY, LauncherBuiltIn.SAFE_NOTIFICATIONS, LauncherBuiltIn.WHATS_UP)) {
             message("Device-wide controls are disabled in Test Edition.")
             return false
@@ -760,12 +777,13 @@ class NovaLauncherActivity : ComponentActivity() {
         if (builtIn != null) {
             when (builtIn) {
                 LauncherBuiltIn.SANCTUARY -> openSanctuary()
-                LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(GuardianInboxActivity.safeNotificationsIntent(this))
+                LauncherBuiltIn.SAFE_NOTIFICATIONS -> startActivity(if (notificationReminderReview)
+                    GuardianInboxActivity.companionNotificationReviewIntent(this) else GuardianInboxActivity.safeNotificationsIntent(this))
                 LauncherBuiltIn.WHATS_UP -> startActivity(GuardianInboxActivity.whatsUpIntent(this))
                 LauncherBuiltIn.PRIMARY_GALLERY -> startActivity(privateWorkspaceEntryIntent(this, primaryGallery = true))
                 else -> {
                     val coreApp = builtIn.coreApp
-                    if (coreApp != null) startActivity(privateCoreAppEntryIntent(this, coreApp))
+                    if (coreApp != null) startActivity(if (reminderDraft) privateTaskReminderDraftIntent(this) else privateCoreAppEntryIntent(this, coreApp))
                     else activeUtility = builtIn
                 }
             }
@@ -961,6 +979,7 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun openAndroidHomeSettings() {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         if (!SanctuaryLauncherPolicy.openHomeSettings(this)) {
             message("Open Settings from Android Quick Settings, then Apps and Default apps to change your Home app.")
         }
@@ -1281,10 +1300,14 @@ class NovaLauncherActivity : ComponentActivity() {
             return
         }
         val edit = LocalEditHomeWidget.current
+        val footprint = widget.footprint?.span ?: model.homePage(widget.wide, widget.page).widgets[widget.id]?.span
         AndroidView(
-            update = { it.onEdit = edit },
+            update = { it.onEdit = edit; it.updateFootprint(footprint) },
             factory = { context ->
-                GuardedWidgetFrame(context, widget.id, provider).also { widgetFrames += it }
+                GuardedWidgetFrame(context, widget.id, provider).also { frame ->
+                    frame.updateFootprint(footprint)
+                    widgetFrames += frame
+                }
             },
             modifier = modifier.fillMaxWidth(),
             onReset = null,
@@ -1302,6 +1325,13 @@ class NovaLauncherActivity : ComponentActivity() {
         private val widget = runCatching { widgetHost.createView(context, id, provider) }.getOrNull()
         private val bounds = LauncherWidgetBounds(context, provider)
         private var dimensions: SizeF? = null
+        private var footprint: LauncherCellSpan? = null
+
+        fun updateFootprint(next: LauncherCellSpan?) {
+            if (footprint == next) return
+            footprint = next
+            requestLayout()
+        }
 
         init {
             if (SanctuaryLauncherPolicy.launcherProtectionActive(context)) disableContent()
@@ -1344,8 +1374,12 @@ class NovaLauncherActivity : ComponentActivity() {
             } else super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val host = widget ?: return
             if (childCount == 0 || measuredWidth <= 0 || measuredHeight <= 0) return
-            val width = bounds.horizontal.hostSize(measuredWidth)
-            val height = bounds.vertical.hostSize(measuredHeight)
+            val size = runCatching {
+                bounds.horizontal.hostSize(measuredWidth, footprint?.columns ?: 0) to
+                    bounds.vertical.hostSize(measuredHeight, footprint?.rows ?: 0)
+            }.getOrElse { disableContent(); return }
+            val (width, height) = size
+            if (width > 16_384 || height > 16_384) { disableContent(); return }
             if (host.isLayoutRequested || host.measuredWidth != width || host.measuredHeight != height) {
                 host.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
@@ -1354,15 +1388,17 @@ class NovaLauncherActivity : ComponentActivity() {
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             val host = widget ?: return
-            if (childCount == 0 || width <= 0 || height <= 0) return
-            // A saved footprint may be smaller than the provider minimum after folding.
-            // Keep its ID and cell, and fit the entire measured child including click targets.
+            if (childCount == 0 || width <= 0 || height <= 0 || intercept()) return
+            // A Fold's cells can be narrower than the provider's target viewport. Preserve
+            // the native content layout and scale its real views (and click targets) together.
+            // An intentional smaller span still uses the provider's min-resize range.
             val w = host.measuredWidth
             val h = host.measuredHeight
+            if (w <= 0 || h <= 0) return
             val x = (width - w) / 2
             val y = (height - h) / 2
             host.layout(x, y, x + w, y + h)
-            val scale = minOf(1f, width.toFloat() / w, height.toFloat() / h)
+            val scale = LauncherWidgetViewportPolicy.fitScale(width, height, w, h)
             host.scaleX = scale
             host.scaleY = scale
             val density = resources.displayMetrics.density

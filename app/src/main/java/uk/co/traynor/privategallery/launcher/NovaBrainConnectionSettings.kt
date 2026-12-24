@@ -20,6 +20,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import uk.co.traynor.privategallery.core.brain.*
 import uk.co.traynor.privategallery.intelligence.IntelligenceCloud
@@ -39,8 +40,29 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
     val selection = remember(context) { AssistantProviderSelection(context) }
     var provider by remember { mutableStateOf(selection.current()) }
     var error by remember { mutableStateOf(false) }
+    val manualChoice = rememberAssistantProviderChoice(selection)
+    val manualScope = rememberCoroutineScope()
+    var manualSaving by remember { mutableStateOf(false) }
+    var manualError by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestCanUse by rememberUpdatedState(canUse)
+    val reviewAllowed = canUse()
+    var accessOverview by remember { mutableStateOf<ManualAssistantAccessOverview?>(null) }
+    var overviewRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(context, lifecycle, manualChoice, reviewAllowed, overviewRefresh) {
+        accessOverview = null
+        if (reviewAllowed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                if (latestCanUse()) {
+                    val read = withContext(Dispatchers.IO) { runCatching { selection.manualAccessOverview() }.getOrNull() }
+                    if (latestCanUse()) accessOverview = read
+                }
+                awaitCancellation()
+            } finally { accessOverview = null }
+        }
+    }
     fun select(choice: AssistantProvider) {
-        if (canUse() && provider != choice) {
+        if (canUse() && !manualSaving && provider != choice) {
             error = !selection.select(choice)
             if (!error) {
                 provider = choice
@@ -65,14 +87,80 @@ internal fun NovaBrainConnectionSettings(canUse: () -> Boolean = { true }, onCon
                 }
             }
             if (error) Text("The provider choice could not be saved.", color = MaterialTheme.colorScheme.error)
+            if (reviewAllowed) {
+                ManualAssistantAccessOverviewPanel(accessOverview?.takeIf { it.selected == provider }) {
+                    if (canUse()) overviewRefresh++
+                }
+            }
             if (provider == AssistantProvider.LOCAL_ONLY) {
                 NovaFeaturePanel(Modifier.fillMaxWidth()) {
                     Text("Local-only is active. Nova commands and on-device Guardian protection stay available.")
                 }
             } else key(provider) {
+                if (manualChoice.provider == provider) {
+                    NovaFeaturePanel(Modifier.fillMaxWidth()) {
+                        val access = manualChoice.manualAccess
+                        val presentation = ManualAssistantAccessPolicy.presentation(access)
+                        Text("Manual cloud assistant access", style = MaterialTheme.typography.titleMedium)
+                        Text("Applies to Ask Nova and What’s Up questions sent to this provider. Every question and exact excerpt still requires explicit approval. Guardian’s separate controls are unchanged.")
+                        if (presentation == ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED) {
+                            Text("Restriction unavailable · blocked. Confirm Don’t allow to restore a restrictive record before changing it.",
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("manual-assistant-restriction-unavailable"))
+                        }
+                        ManualAssistantAccessPolicy.Decision.values().forEach { decision ->
+                            FilterChip(selected = when (presentation) {
+                                    ManualAssistantAccessPolicy.Presentation.ASK_EVERY_TIME -> decision == ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME
+                                    ManualAssistantAccessPolicy.Presentation.DENIED -> decision == ManualAssistantAccessPolicy.Decision.DENY
+                                    ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED -> false
+                                },
+                                enabled = !manualSaving && canUse() &&
+                                    (presentation != ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED ||
+                                        decision == ManualAssistantAccessPolicy.Decision.DENY),
+                                onClick = {
+                                    if (canUse() && !manualSaving && ManualAssistantAccessPolicy.canChoose(access, decision)) {
+                                        val expected = manualChoice
+                                        manualSaving = true
+                                        manualError = false
+                                        manualScope.launch {
+                                            try {
+                                                manualError = !withContext(Dispatchers.IO) { selection.setManualAccess(expected, decision) }
+                                            } catch (cancelled: CancellationException) { throw cancelled }
+                                            catch (_: Exception) { manualError = true }
+                                            finally { manualSaving = false }
+                                            onConfigurationChanged()
+                                        }
+                                    }
+                                },
+                                label = { Text(if (decision == ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME) "Ask every time" else "Don’t allow") },
+                                modifier = Modifier.testTag("manual-assistant-${decision.name.lowercase(java.util.Locale.ROOT)}"))
+                        }
+                        if (manualError) Text("Could not confirm the change. Check the current selection before sending anything.", color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 NovaProviderConnectionCard(provider, canUse, onConfigurationChanged, connection, clock, assistant)
             }
         }
+    }
+}
+
+@Composable
+internal fun ManualAssistantAccessOverviewPanel(overview: ManualAssistantAccessOverview?, refresh: (() -> Unit)? = null) {
+    fun label(status: ManualAssistantAccessPolicy.Presentation?) = when (status) {
+        ManualAssistantAccessPolicy.Presentation.ASK_EVERY_TIME -> "Ask every time"
+        ManualAssistantAccessPolicy.Presentation.DENIED -> "Don’t allow"
+        ManualAssistantAccessPolicy.Presentation.UNAVAILABLE_BLOCKED -> "Unavailable · blocked"
+        null -> "Unavailable"
+    }
+    NovaFeaturePanel(Modifier.fillMaxWidth().testTag("manual-assistant-access-overview")) {
+        Text("Saved manual assistant restrictions", style = MaterialTheme.typography.titleMedium)
+        Text("Nova Brain Server · " + label(overview?.novaBrain),
+            modifier = Modifier.testTag("manual-assistant-overview-nova-brain"))
+        Text("OpenAI API gateway · " + label(overview?.openAiGateway),
+            modifier = Modifier.testTag("manual-assistant-overview-openai-gateway"))
+        Text("These are provider-wide restrictions, not account or workspace grants. Every external question still requires exact approval. Change a restriction in its provider controls; Local-only keeps manual cloud requests off.",
+            style = MaterialTheme.typography.bodySmall)
+        refresh?.let { TextButton(onClick = it) { Text("Refresh saved restrictions") } }
     }
 }
 

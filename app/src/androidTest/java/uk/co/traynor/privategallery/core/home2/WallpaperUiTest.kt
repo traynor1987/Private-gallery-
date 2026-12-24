@@ -119,6 +119,7 @@ class WallpaperUiTest {
   val access=f.access()
   val ownerRequests=java.util.concurrent.atomic.AtomicInteger()
   var connected:PreviewData?=null
+  uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(f.context, access)
   compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides f.context){IntegratedHome(access,true,{}, {}, {},null,null,onThemeConnection={connected=it},wallpaperOwnerFactory={ownerRequests.incrementAndGet();f.owner()})}}
   compose.onNodeWithTag("app-wallpaper").performClick()
   compose.onNodeWithTag("wallpaper-editor").assertIsDisplayed()
@@ -222,6 +223,7 @@ class WallpaperUiTest {
  @Test fun supplied_owner_factory_denial_never_falls_back_to_home_access() {
   val f=Fixture(compose.activity,false).also{fixture=it};val access=f.access()
   var requests=0
+  uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(f.context, access)
   compose.setContent{if(attached)CompositionLocalProvider(LocalContext provides f.context){IntegratedHome(access,true,{}, {}, {},null,null,wallpaperOwnerFactory={requests++;null})}}
   compose.onNodeWithTag("app-wallpaper").performClick()
   compose.waitForIdle()

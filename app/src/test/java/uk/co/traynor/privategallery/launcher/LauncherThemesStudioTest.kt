@@ -83,4 +83,187 @@ class LauncherThemesStudioTest {
         assertEquals(8, split.gridFor(true).columns(true))
         assertEquals(6, cover.gridFor(true).columns(true))
     }
+
+    @Test fun oldInactiveSnowRemainsOffAndExplicitOwnerWallpaperSnowPersists() {
+        val old = LauncherAppearance(wallpaper = LauncherWallpaper.DEVICE, snowfall = LauncherSnowfall.LIGHT)
+        assertEquals(LauncherSnowfall.OFF, old.effectiveSnowfall())
+        val oldBytes = LauncherThemePresetCodec.encode(old)
+        assertFalse(JSONObject(oldBytes.decodeToString()).getJSONObject("appearance").has("snowOnOwnerWallpaper"))
+        assertEquals(old, LauncherThemePresetCodec.decode(oldBytes))
+        val chosen = old.withSnowfall(LauncherSnowfall.MEDIUM)
+        assertEquals(LauncherSnowfall.MEDIUM, chosen.effectiveSnowfall())
+        assertEquals(LauncherWallpaper.DEVICE, chosen.wallpaper)
+        assertEquals(chosen, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(chosen)))
+        val state = NovaLauncherState(configured = true, appearance = chosen)
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(LauncherSnowfall.OFF, chosen.withSnowfall(LauncherSnowfall.OFF).effectiveSnowfall())
+        assertFalse(chosen.withSnowfall(LauncherSnowfall.OFF).snowOnOwnerWallpaper)
+        val paletteOnly = old.copy(christmasPalette = LauncherChristmasPalette.MIDNIGHT_BLUE)
+        assertEquals(LauncherSnowfall.LIGHT, paletteOnly.effectiveSnowfall())
+        assertEquals(LauncherSnowfall.OFF, paletteOnly.copy(christmasPalette = LauncherChristmasPalette.OFF).effectiveSnowfall())
+    }
+
+    @Test fun malformedIndependentSnowOptInCannotBeActivated() {
+        val selected = LauncherAppearance(snowfall = LauncherSnowfall.HEAVY, snowOnOwnerWallpaper = true)
+        val invalid = JSONObject(LauncherLayoutCodec.encode(NovaLauncherState(appearance = selected), false)).apply {
+            getJSONObject("appearance").put("snowOnOwnerWallpaper", "true")
+        }
+        val recovered = LauncherLayoutCodec.decode(invalid.toString(), false).appearance
+        assertFalse(recovered.snowOnOwnerWallpaper)
+        assertEquals(LauncherSnowfall.OFF, recovered.effectiveSnowfall())
+        val preset = JSONObject(LauncherThemePresetCodec.encode(selected).decodeToString()).apply {
+            getJSONObject("appearance").put("snowOnOwnerWallpaper", "true")
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+    }
+
+    @Test fun legacyPortableLayoutAndBackupOmitOnlyIndependentSnowOptIn() {
+        val selected = LauncherAppearance(wallpaper = LauncherWallpaper.DEVICE,
+            snowfall = LauncherSnowfall.HEAVY, snowOnOwnerWallpaper = true)
+        val original = NovaLauncherState(configured = true, appearance = selected,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App("example.notes/.Main")))))
+        val legacyProjection = original.copy(appearance = selected.copy(snowOnOwnerWallpaper = false))
+        val portable = LauncherLayoutCodec.encode(original, portable = true)
+        assertEquals(LauncherLayoutCodec.encode(legacyProjection, portable = true), portable)
+        val appearance = JSONObject(portable).getJSONObject("appearance")
+        // Exact Build 106 optional appearance key inventory, in addition to required keys.
+        val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
+        val legacyAllowed = required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has)
+        assertEquals(legacyAllowed, appearance.keys().asSequence().toSet())
+        assertFalse(appearance.has("snowOnOwnerWallpaper"))
+        assertEquals("HEAVY", appearance.getString("snowfall"))
+        val restored = LauncherLayoutCodec.decode(portable, portable = true)
+        assertEquals(legacyProjection.appearance, restored.appearance)
+        assertEquals(original.cover, restored.cover)
+        assertEquals(original.inner, restored.inner)
+        assertEquals(LauncherSnowfall.OFF, restored.appearance.effectiveSnowfall())
+        assertEquals(selected, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(original, false), false).appearance)
+        assertEquals(selected, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(selected)))
+
+        val archive = uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(original)
+        val legacyArchive = uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacyProjection)
+        assertEquals(legacyArchive.decodeToString(), archive.decodeToString())
+        assertEquals(portable, JSONObject(archive.decodeToString()).getJSONObject("layout").toString())
+        assertFalse(JSONObject(archive.decodeToString()).getJSONObject("layout").getJSONObject("appearance").has("snowOnOwnerWallpaper"))
+
+        val seasonal = original.copy(appearance = selected.copy(christmasPalette = LauncherChristmasPalette.WINTER_WHITE))
+        val seasonalLegacy = seasonal.copy(appearance = seasonal.appearance.copy(snowOnOwnerWallpaper = false))
+        val seasonalPortable = LauncherLayoutCodec.encode(seasonal, portable = true)
+        assertEquals(LauncherLayoutCodec.encode(seasonalLegacy, portable = true), seasonalPortable)
+        val seasonalRestored = LauncherLayoutCodec.decode(seasonalPortable, portable = true)
+        assertEquals(LauncherChristmasPalette.WINTER_WHITE, seasonalRestored.appearance.christmasPalette)
+        assertEquals(LauncherSnowfall.HEAVY, seasonalRestored.appearance.effectiveSnowfall())
+        assertEquals(seasonal.appearance, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(seasonal, false), false).appearance)
+        assertEquals(seasonal.appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(seasonal.appearance)))
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonalLegacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(seasonal).decodeToString())
+    }
+
+    @Test fun denseFolderPreviewIsLocalAndPortableLayoutKeepsLegacyFolderKeys() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.EXPANDED, labels = false, opaque = false,
+            iconSize = LauncherIconSize.LARGE, previewDensity = LauncherFolderPreviewDensity.THREE_BY_THREE)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(configured = true, appearance = appearance,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.App("example.notes/.Main")))))
+        val legacy = state.copy(appearance = appearance.copy(studio = appearance.studio.copy(
+            folder = folder.copy(previewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO))))
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(appearance)))
+        val portable = LauncherLayoutCodec.encode(state, true)
+        assertEquals(LauncherLayoutCodec.encode(legacy, true), portable)
+        val keys = JSONObject(portable).getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").keys().asSequence().toSet()
+        assertEquals(setOf("mode", "labels", "opaque", "iconSize"), keys)
+        val restored = LauncherLayoutCodec.decode(portable, true)
+        assertEquals(legacy.appearance, restored.appearance)
+        assertEquals(state.cover, restored.cover)
+        assertEquals(state.inner, restored.inner)
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(state).decodeToString())
+    }
+
+    @Test fun malformedDensePreferenceFallsBackLocallyWithoutLosingOtherFolderSettings() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false, opaque = false,
+            previewDensity = LauncherFolderPreviewDensity.THREE_BY_THREE)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder, look = LauncherLook.FLOATING))
+        val state = NovaLauncherState(appearance = appearance)
+        val local = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("previewDensity", "UNKNOWN")
+        }
+        val recovered = LauncherLayoutCodec.decode(local.toString(), false).appearance
+        assertEquals(appearance.copy(studio = appearance.studio.copy(folder =
+            folder.copy(previewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO))), recovered)
+        val preset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("previewDensity", "UNKNOWN")
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+    }
+
+    @Test fun independentFolderTileStylePersistsLocallyAndPresetsWithoutChangingLayouts() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false,
+            tileShape = LauncherFolderTileShape.CIRCLE, tileFinish = LauncherFolderTileFinish.GLASS, tileColor = 0x7044CC)
+        val appearance = LauncherAppearance(iconShape = LauncherIconShape.ROUNDED,
+            studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(configured = true, appearance = appearance,
+            cover = LauncherLayout(pages = listOf(listOf(LauncherItem.Folder("Work", listOf("example.notes/.Main"))))))
+        assertEquals(state, LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, false), false))
+        assertEquals(appearance, LauncherThemePresetCodec.decode(LauncherThemePresetCodec.encode(appearance)))
+        val legacy = state.copy(appearance = appearance.copy(studio = appearance.studio.copy(folder = folder.copy(
+            tileShape = LauncherFolderTileShape.MATCH_HOME, tileFinish = LauncherFolderTileFinish.MATCH_THEME, tileColor = null))))
+        assertEquals(LauncherLayoutCodec.encode(legacy, true), LauncherLayoutCodec.encode(state, true))
+        assertEquals(uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(legacy).decodeToString(),
+            uk.co.traynor.privategallery.core.backup.PortableLauncherWorkspace.encode(state).decodeToString())
+        val restored = LauncherLayoutCodec.decode(LauncherLayoutCodec.encode(state, true), true)
+        assertEquals(legacy.appearance, restored.appearance)
+        assertEquals(state.cover, restored.cover)
+        val visual = launcherFolderTileVisual(appearance, folder)
+        assertEquals(.50f, visual.cornerFraction, .001f)
+        assertEquals(.20f, visual.background.alpha, .005f)
+        assertEquals(.26f, visual.border!!.alpha, .005f)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, launcherFolderTileVisual(appearance,
+            folder.copy(tileFinish = LauncherFolderTileFinish.SOLID, tileColor = 0xffffff)).foreground)
+    }
+
+    @Test fun invalidFolderTileFieldsRecoverLocallyAndRejectStrictPreset() {
+        val folder = LauncherFolderAppearance(mode = LauncherFolderMode.LIST, labels = false,
+            tileShape = LauncherFolderTileShape.CIRCLE, tileColor = 0x000000)
+        val appearance = LauncherAppearance(studio = LauncherStudioStyle(folder = folder))
+        val state = NovaLauncherState(appearance = appearance)
+        val badLocal = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder")
+                .put("tileColor", -1).put("tileFinish", "UNKNOWN")
+        }
+        val recovered = LauncherLayoutCodec.decode(badLocal.toString(), false).appearance
+        assertEquals(appearance.copy(studio = appearance.studio.copy(folder = folder.copy(tileColor = null))), recovered)
+        val preset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", 0x1000000)
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(preset.toString().encodeToByteArray()) }
+
+        // Local optional recovery accepts only the well-formed negative decimal tileColor token.
+        val localText = badLocal.toString()
+        listOf("--1", "-01", "-1.0", "-1e1", "-0", "-").forEach { invalid ->
+            val malformed = localText.replace("\"tileColor\":-1", "\"tileColor\":$invalid")
+            assertNotEquals(localText, malformed)
+            assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(malformed, false) }
+        }
+        val duplicate = localText.replace("\"tileColor\":-1", "\"tileColor\":-1,\"tileColor\":-2")
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(duplicate, false) }
+        val wrongPath = JSONObject(LauncherLayoutCodec.encode(state, false)).apply {
+            getJSONObject("appearance").getJSONObject("studio").apply {
+                remove("folder")
+                put("other", JSONObject().put("tileColor", -1))
+            }
+        }
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(wrongPath.toString(), false) }
+        val negativeSchema = JSONObject(LauncherLayoutCodec.encode(state, false)).put("schema", -1)
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(negativeSchema.toString(), false) }
+        val negativePortable = JSONObject(LauncherLayoutCodec.encode(state, true)).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", -1)
+        }
+        assertThrows(Exception::class.java) { LauncherLayoutCodec.decode(negativePortable.toString(), true) }
+        val negativePreset = JSONObject(LauncherThemePresetCodec.encode(appearance).decodeToString()).apply {
+            getJSONObject("appearance").getJSONObject("studio").getJSONObject("folder").put("tileColor", -1)
+        }
+        assertThrows(Exception::class.java) { LauncherThemePresetCodec.decode(negativePreset.toString().encodeToByteArray()) }
+    }
 }

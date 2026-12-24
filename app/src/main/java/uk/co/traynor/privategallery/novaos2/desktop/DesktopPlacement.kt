@@ -51,5 +51,10 @@ internal fun Activity.startDesktopApp(app: LauncherApp, placement: DesktopPlacem
             ActivityOptions.makeBasic().setLaunchDisplayId(placement.displayId).toBundle()
         }
     }
-    startActivity(intent, options)
+    // This path resolves only the personal profile; recheck the optional Guardian pause at handoff.
+    uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.withNovaLaunchPolicy(
+        this, component.packageName, true) {
+        startActivity(intent, options)
+    }
 }.isSuccess
+

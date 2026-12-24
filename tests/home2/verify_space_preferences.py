@@ -64,6 +64,7 @@ kt.write_text(r"""package uk.co.traynor.privategallery.core.home2
 import android.content.*
 import java.io.File
 import java.util.UUID
+import uk.co.traynor.privategallery.core.backup.BackupPolicy
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.home2.*
 fun main(args:Array<String>){
@@ -288,7 +289,10 @@ fun main(args:Array<String>){
    }
    val deniedCore=EvidenceAccess(File(root,"code81-denied-restore"),EvidenceAccess.Owner.HIDDEN)
    SpaceContext(base,deniedCore).use { target ->
-    check(runCatching{target.restoreBackupValues(coreArchive)}.isFailure)
+    check(runCatching {
+     BackupPolicy.requireOwner(owner.spaceId,target.spaceId)
+     target.restoreBackupValues(coreArchive)
+    }.exceptionOrNull() is IllegalArgumentException)
     check(target.backupValues().keys.none { it in prefixes })
    }
   } finally { coreArchive.values.forEach{it.fill(0)} }
@@ -304,7 +308,24 @@ fun main(args:Array<String>){
   val notes=NovaNotesLibrary(hiddenOwner)
   check(notes.read().notes.isEmpty())
   check(notes.save(notes.read(),listOf(hiddenDraft))!=null)
-  check(hiddenOwner.backupValues().keys.none { it.startsWith("preferences:nova-core-") })
+  val hiddenArchive=hiddenOwner.backupValues()
+  try {
+   check("preferences:${NovaCoreApp.NOTES.namespace}" in hiddenArchive)
+   check(BackupPolicy.readerFor(hiddenArchive.keys,hiddenOwner.spaceId)==4)
+   val hiddenRestore=EvidenceAccess(File(root,"hidden-core-restore"),EvidenceAccess.Owner.HIDDEN)
+   SpaceContext(base,hiddenRestore).use { target ->
+    BackupPolicy.requireOwner(hiddenOwner.spaceId,target.spaceId)
+    target.restoreBackupValues(hiddenArchive)
+    check(NovaNotesLibrary(target).read().notes==listOf(hiddenDraft))
+   }
+   SpaceContext(base,code81Access).use { target ->
+    check(runCatching {
+     BackupPolicy.requireOwner(hiddenOwner.spaceId,target.spaceId)
+     target.restoreBackupValues(hiddenArchive)
+    }.exceptionOrNull() is IllegalArgumentException)
+    check(NovaNotesLibrary(target).read().notes.none { it.body==hiddenDraft.body })
+   }
+  } finally { hiddenArchive.values.forEach{it.fill(0)} }
  }
  check(hiddenCoreAccess.root.walkTopDown().filter{it.isFile}.none{it.readBytes().toString(Charsets.ISO_8859_1).contains(hiddenDraft.body)})
  SpaceContext(base,code81Access).use { owner ->
@@ -316,7 +337,7 @@ fun main(args:Array<String>){
   hiddenCoreAccess.retire()
   check(runCatching{notes.read()}.isFailure)
  }
- println("PASS: Hidden Notes use separate encrypted records, stay outside portable settings, and retire with Hidden authority")
+ println("PASS: Hidden Notes use separate encrypted records, restore only in Hidden, and retire with Hidden authority")
  println("PASS: Code 81 draft recovery, atomic save, stale writes, corruption and owner isolation, recurrence, retention and scoped backup restore")
  root.deleteRecursively();println("PASS: encrypted types, copies, merge, listeners, owner/name AAD, corruption preservation, wallpaper, commit revocation, stale handles, lease closure")
 }
@@ -324,7 +345,16 @@ fun main(args:Array<String>){
 production=[root/'app/src/main/java/uk/co/traynor/privategallery/home2/CalculatorData.kt',root/'app/src/main/java/uk/co/traynor/privategallery/home2/ArcadeData.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/PortablePreferenceSchema.kt',
     root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/SettingsDirectoryTransaction.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/BackupPolicy.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/backup/PortableWidgets.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/crypto/VaultCipher.kt',root/'app/src/main/java/uk/co/traynor/privategallery/core/home2/SpacePreferences.kt']
 code81_sources = root/'app/src/main/java/uk/co/traynor/privategallery'
-production += [code81_sources/'core/home2/NovaCoreAppDocuments.kt']
+production += [code81_sources/'core/home2/NovaCoreAppDocuments.kt',code81_sources/'novaos2/HealthRecords.kt']
+# Compile the exact enum declarations without importing the Compose dashboard.
+workspace = (code81_sources/'home2/PrivateWorkspaceDashboard.kt').read_text()
+enums = work/'WorkspaceAppearanceEnums.kt'
+declarations = re.findall(
+    r"(?ms)^internal enum class PrivateWorkspace(?:Layout|Tone)\b[^\n]*\{.*?^}", workspace,
+)
+assert len(declarations) == 2, "Workspace appearance enum declarations changed"
+enums.write_text("package uk.co.traynor.privategallery.home2\n" + "\n".join(declarations) + "\n")
+production.append(enums)
 production += [code81_sources/'home2'/name for name in (
     'NovaNotesLibrary.kt', 'NovaTaskLibrary.kt', 'NovaCalendarLibrary.kt', 'NovaClipboardLibrary.kt',
 )]

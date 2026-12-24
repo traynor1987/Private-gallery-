@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog as ComposeAlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +36,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
@@ -99,49 +106,161 @@ internal fun acceptedNovaShare(intent: Intent): String? {
     return parseNovaSharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
 }
 
-private data class NovaExport(val uri: Uri, val text: String)
+private class NovaOutboundReview(val token: NovaShareReviewGate.Token, val uri: Uri?)
 private enum class ShareDestination { NOTES, TASKS, CLIPBOARD }
 
 @Composable
 internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> Unit, canUse: () -> Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val ownerLifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle by ownerLifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    var text by remember { mutableStateOf(inbound.orEmpty()) }
-    var title by remember { mutableStateOf(novaShareTitle(text)) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var working by remember { mutableStateOf(false) }
-    var outgoing by remember { mutableStateOf<String?>(null) }
-    var export by remember { mutableStateOf<NovaExport?>(null) }
+    val gate = remember(space) { NovaShareReviewGate() }
+    val foreground = remember(space, ownerLifecycle) { AtomicBoolean(ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var retired by remember(space) { mutableStateOf(false) }
+    var text by remember(space) { mutableStateOf(if (space.spaceId == "primary") inbound.orEmpty() else "") }
+    var title by remember(space) { mutableStateOf(novaShareTitle(text)) }
+    var status by remember(space) { mutableStateOf<String?>(null) }
+    var working by remember(space) { mutableStateOf(false) }
+    var pickingDocument by remember(space) { mutableStateOf(false) }
+    var selectedDocument by remember(space) { mutableStateOf<Uri?>(null) }
+    var review by remember(space) { mutableStateOf<NovaOutboundReview?>(null) }
+    var writePermit by remember(space) { mutableStateOf<AtomicBoolean?>(null) }
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val queued = outgoing
-        outgoing = null
-        if (uri?.scheme == "content" && queued != null) export = NovaExport(uri, queued)
-        else working = false
+        if (pickingDocument && uri?.scheme == "content" && !uri.authority.isNullOrBlank() && space.current()) {
+            selectedDocument = uri
+        } else working = false
+        pickingDocument = false
     }
 
-    fun authorized() = resumed && space.spaceId == "primary" && space.current() && canUse()
+    fun authorized() = !retired && foreground.get() && ownerLifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        space.spaceId == "primary" && space.current() && canUse()
 
-    LaunchedEffect(resumed, export) {
-        val current = export ?: return@LaunchedEffect
-        if (!resumed) return@LaunchedEffect
-        val written = if (!authorized()) false else withContext(Dispatchers.IO) {
-            runCatching {
-                val payload = current.text.toByteArray(Charsets.UTF_8)
-                try {
-                    check(space.current() && canUse())
-                    val stream = checkNotNull(context.contentResolver.openOutputStream(current.uri, "w"))
-                    stream.use {
-                        check(space.current() && canUse())
-                        it.write(payload)
-                    }
-                } finally { payload.fill(0) }
-            }.isSuccess
-        }
-        export = null
+    fun cancelReview() {
+        gate.revoke()
+        review = null
         working = false
-        status = if (written) "Text saved in the selected document." else "Text write could not be completed."
+        status = "Share approval cancelled."
+    }
+
+    DisposableEffect(gate, ownerLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && !retired) foreground.set(true)
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                foreground.set(false)
+                gate.revoke()
+                writePermit?.set(false)
+                if (review != null) cancelReview()
+            }
+        }
+        ownerLifecycle.addObserver(observer)
+        val disposed = AtomicBoolean(false)
+        val retirement = space.onRetire {
+            foreground.set(false)
+            gate.revoke()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (!disposed.get()) {
+                    retired = true
+                    writePermit?.set(false)
+                    review = null
+                    selectedDocument = null
+                    pickingDocument = false
+                    working = false
+                    text = ""
+                    title = ""
+                    status = null
+                }
+            }
+        }
+        onDispose {
+            disposed.set(true)
+            retirement.close()
+            foreground.set(false)
+            gate.revoke()
+            writePermit?.set(false)
+            ownerLifecycle.removeObserver(observer)
+        }
+    }
+
+    fun openReview(uri: Uri?) {
+        val body = parseNovaSharedText(text) ?: run { working = false; return }
+        val target = uri?.toString().orEmpty()
+        val operation = if (uri == null) NovaShareReviewGate.Operation.ANDROID_CHOOSER else NovaShareReviewGate.Operation.DOCUMENT_WRITE
+        val token = gate.issue(operation, body, target, SystemClock.elapsedRealtime(), authorized())
+        if (token == null) { working = false; return }
+        working = true
+        status = null
+        review = NovaOutboundReview(token, uri)
+    }
+
+    // Choosing a document alone never authorizes writing text. Await a fresh
+    // explicit review in the returned, still-authenticated Primary screen.
+    LaunchedEffect(resumed, selectedDocument) {
+        val uri = selectedDocument ?: return@LaunchedEffect
+        if (!resumed) return@LaunchedEffect
+        selectedDocument = null
+        if (authorized()) openReview(uri) else working = false
+    }
+    LaunchedEffect(review) {
+        val pending = review ?: return@LaunchedEffect
+        delay(NovaShareReviewGate.REVIEW_MILLIS)
+        if (review === pending) {
+            cancelReview()
+            status = "Share approval expired. Review again."
+        }
+    }
+
+    fun completeReview(pending: NovaOutboundReview) {
+        val body = parseNovaSharedText(text)
+        val uri = pending.uri
+        val operation = if (uri == null) NovaShareReviewGate.Operation.ANDROID_CHOOSER else NovaShareReviewGate.Operation.DOCUMENT_WRITE
+        if (review !== pending || body == null ||
+            !gate.consume(pending.token, operation, body, uri?.toString().orEmpty(), SystemClock.elapsedRealtime(), authorized())) {
+            cancelReview()
+            return
+        }
+        review = null
+        if (uri == null) {
+            working = false
+            if (!authorized()) return
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
+            val chooser = Intent.createChooser(send, "Share this text").putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, NovaShareTargetActivity::class.java)))
+            status = if (runCatching { context.startActivity(chooser) }.isSuccess)
+                "Choose a recipient in Android Share." else "Android Share is unavailable."
+            return
+        }
+        val permit = AtomicBoolean(true)
+        writePermit = permit
+        scope.launch {
+            val written = withContext(Dispatchers.IO) {
+                runCatching {
+                    fun current() = permit.get() && foreground.get() && space.current() && canUse()
+                    val payload = body.toByteArray(Charsets.UTF_8)
+                    try {
+                        check(current())
+                        val stream = checkNotNull(context.contentResolver.openOutputStream(uri, "w"))
+                        stream.use {
+                            var offset = 0
+                            while (offset < payload.size) {
+                                check(current())
+                                val count = minOf(1024, payload.size - offset)
+                                it.write(payload, offset, count)
+                                offset += count
+                            }
+                            check(current())
+                        }
+                        check(current())
+                    } finally { payload.fill(0) }
+                }.isSuccess
+            }
+            permit.set(false)
+            writePermit = null
+            working = false
+            if (authorized()) status = if (written) "Text saved in the selected document."
+                else "Text write was interrupted or unavailable; the selected document may be incomplete."
+        }
     }
 
     fun save(destination: ShareDestination) {
@@ -196,27 +315,42 @@ internal fun NovaShareHub(space: SpaceContext, inbound: String?, onBack: () -> U
             if (text.length > NOVA_SHARE_TASK_LIMIT) Text("Tasks accept up to 4,096 characters.")
             OutlinedButton(onClick = { save(ShareDestination.CLIPBOARD) }, enabled = selectable != null && !working,
                 modifier = Modifier.fillMaxWidth()) { Text("Save to Nova Clipboard as sensitive") }
+            Text("Android Files may create an empty document before you approve writing.", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = {
-                val body = selectable ?: return@OutlinedButton
-                if (!authorized() || working) return@OutlinedButton
-                outgoing = body
+                if (selectable == null || !authorized() || working) return@OutlinedButton
+                pickingDocument = true
                 working = true
                 status = null
                 if (runCatching { saveFile.launch("nova-share.txt") }.isFailure) {
-                    outgoing = null
+                    pickingDocument = false
                     working = false
                     status = "Android Files is unavailable."
                 }
             }, enabled = selectable != null && !working, modifier = Modifier.fillMaxWidth()) { Text("Save as a text file") }
             OutlinedButton(onClick = {
-                val body = selectable ?: return@OutlinedButton
-                if (!authorized() || working) return@OutlinedButton
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
-                val chooser = Intent.createChooser(send, "Share this text").putExtra(
-                    Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, NovaShareTargetActivity::class.java)))
-                if (runCatching { context.startActivity(chooser) }.isFailure) status = "Android Share is unavailable."
+                if (selectable == null || !authorized() || working) return@OutlinedButton
+                openReview(null)
             }, enabled = selectable != null && !working, modifier = Modifier.fillMaxWidth()) { Text("Choose an app to share with") }
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            review?.let { pending ->
+                ComposeAlertDialog(
+                    onDismissRequest = ::cancelReview,
+                    modifier = Modifier.testTag("nova-share-outbound-confirmation"),
+                    title = { Text(if (pending.uri == null) "Confirm external share" else "Confirm document write") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (pending.uri == null)
+                                "Android Share will receive this exact text. Select the recipient there; NovaOS cannot recall text after handoff."
+                            else "This text will be written only to the document you selected in Android Files. The provider may keep it outside NovaOS.")
+                            Text(parseNovaSharedText(text).orEmpty())
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = ::cancelReview) { Text("Cancel") } },
+                    confirmButton = { TextButton(onClick = { completeReview(pending) }) {
+                        Text(if (pending.uri == null) "Approve and choose recipient" else "Approve writing this text")
+                    } },
+                )
+            }
         }
     }
 }

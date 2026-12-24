@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import uk.co.traynor.privategallery.core.backup.*
 import uk.co.traynor.privategallery.core.crypto.RecoveryKey
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
@@ -38,7 +40,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var selected by remember(owner){mutableStateOf<Uri?>(null)}
  var automaticTree by remember(owner){mutableStateOf<Uri?>(null)}
  var automaticArmed by remember(owner){mutableStateOf(false)}
+ var automaticUnavailable by remember(owner){mutableStateOf(false)}
  var automaticDays by remember(owner){mutableIntStateOf(1)}
+ var preferredClock by remember(owner){mutableStateOf(false)}
+ var preferredTime by remember(owner){mutableStateOf("09:00")}
  var restoring by remember(owner){mutableStateOf(false)}
  var recovery by remember(owner){mutableStateOf("")}
  var saved by remember(owner){mutableStateOf(false)}
@@ -50,6 +55,8 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
+ var exportProgress by remember(owner){mutableStateOf<MutableStateFlow<BackupProgress?>?>(null)}
+ var exportStage by remember(owner){mutableStateOf<BackupProgress?>(null)}
  var notice by remember(owner){mutableStateOf<BackupNotice?>(null)}
  var history by remember(owner){mutableStateOf<BackupCoordinator.HistorySnapshot?>(null)}
  var storage by remember(owner){mutableStateOf<Long?>(null)}
@@ -58,10 +65,11 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var wifi by remember(owner){mutableStateOf(true)}
  var schedule by remember(owner){mutableStateOf("")}
  val closeCallback by rememberUpdatedState(onClose)
- fun retire(){job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
+ fun clearProgress(){exportProgress=null;exportStage=null}
+ fun retire(){clearProgress();job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
- fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,block:suspend (BackupCoordinator)->String){
-  val captured=active?:return;if(busy)return;busy=true;notice=null
+ fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,progress:MutableStateFlow<BackupProgress?>?=null,block:suspend (BackupCoordinator)->String){
+  val captured=active?:return;if(busy)return;busy=true;notice=null;clearProgress();exportProgress=progress
   job=scope.launch {
    try{
     val (message,snapshot,updatedStorage)=withContext(Dispatchers.IO){
@@ -70,7 +78,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
     ensureActive()
     var completed=false
-    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;busy=false;completed=true}}
+    captured.access.publishIfCurrent{if(active===captured){notice=BackupNotice(message);history=snapshot;if(refreshStorage)storage=updatedStorage;clearProgress();busy=false;completed=true}}
     if(completed)afterSuccess?.invoke()
    }
    catch(cancelled:CancellationException){throw cancelled}
@@ -78,11 +86,25 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     val failedHistory=withContext(Dispatchers.IO){runCatching{captured.historySnapshot()}.getOrNull()}
     if(active===captured&&captured.current())captured.access.publishIfCurrent{
      notice=BackupNotice("The operation failed or was interrupted. Existing media is preserved. The destination document may be incomplete.",failed=true)
-     history=failedHistory;busy=false
+     history=failedHistory;clearProgress();busy=false
     }
    }
   }
   job?.invokeOnCompletion{secret?.fill('\u0000')}
+ }
+ // Only the currently active operation and its coordinator may publish progress.
+ LaunchedEffect(active,exportProgress){
+  val captured=active?:return@LaunchedEffect
+  val progress=exportProgress?:return@LaunchedEffect
+  progress.collect{stage->
+   // A worker can emit StateFlow progress; Compose test dispatchers may resume collection there.
+   // Enter Main before touching the owner-bound UI or its publication fence.
+   withContext(Dispatchers.Main.immediate){
+    if(active===captured&&exportProgress===progress&&busy)captured.access.publishIfCurrent{
+     if(active===captured&&exportProgress===progress&&busy)exportStage=stage
+    }
+   }
+  }
  }
  val create=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->pending?.takeIf{!it.delivered&&!it.restore&&!it.tree}?.let{it.delivered=true;it.uri=uri;delivered=it}}
  val open=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->pending?.takeIf{!it.delivered&&it.restore&&!it.tree}?.let{it.delivered=true;it.uri=uri;delivered=it}}
@@ -111,7 +133,18 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     charging=preferences.getBoolean("charging",true);wifi=preferences.getBoolean("wifi",true)
     automaticDays=preferences.getInt("days",1).takeIf{it==1||it==7}?:1
    }
-   automaticArmed=runCatching{AutomaticBackupSettings.armed(coordinator.space)}.getOrDefault(false)
+   automaticUnavailable=false
+   automaticArmed=runCatching{AutomaticBackupSettings.read(coordinator.space)?.use{config->
+    automaticUnavailable=runCatching{config.preferredMinute!=BackupSchedule.preferredMinute(context)}.getOrDefault(true)
+    if(delivered==null){
+     preferredClock=config.preferredMinute!=null
+     preferredTime=config.preferredMinute?.let{java.time.LocalTime.of(it/60,it%60).toString()}?:"09:00"
+    }
+    true
+   }?:run{
+    if(delivered==null){preferredClock=false;preferredTime="09:00"}
+    false
+   }}.getOrElse{automaticUnavailable=true;false}
    schedule=BackupSchedule.status(context)
   }
   val ticket=delivered;pending=null;delivered=null
@@ -144,8 +177,20 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
    Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("nova-backup"),horizontalAlignment=Alignment.CenterHorizontally){
     BackupTopBar(busy,onClose={dismiss()})
     if(busy){
-     LinearProgressIndicator(Modifier.fillMaxWidth().testTag("backup-progress"))
-     Text("Working securely…",Modifier.padding(6.dp),style=MaterialTheme.typography.labelMedium)
+     val progress=exportStage
+     val fraction=progress?.fraction
+     if(fraction==null)LinearProgressIndicator(Modifier.fillMaxWidth().testTag("backup-progress"))
+     else LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth().testTag("backup-progress"))
+     Text(progress?.let{if(it.stage.ordinal<BackupExportStage.entries.size)"Step ${it.stage.ordinal+1} of ${BackupExportStage.entries.size} · ${backupStageLabel(it.stage)}" else backupStageLabel(it.stage)}?:"Working securely…",
+      Modifier.padding(6.dp).testTag("backup-progress-stage"),style=MaterialTheme.typography.labelMedium)
+     if(progress!=null){
+      val bytes=progress.bytesDone
+      val total=progress.totalBytes
+      if(bytes!=null) Text(if(total==null)"$bytes bytes read" else "$bytes / $total bytes · ${(bytes*100/total)}% of this step",
+       Modifier.testTag("backup-progress-bytes"),style=MaterialTheme.typography.bodySmall)
+      if(progress.filesDone!=null) Text("${progress.filesDone} / ${progress.totalFiles} media payloads processed",Modifier.testTag("backup-progress-files"),style=MaterialTheme.typography.bodySmall)
+     }
+     Text("Cancel stops further work. Check history before retrying an interrupted restore.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(4.dp))
     }
     Column(
      Modifier.widthIn(max=840.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(top=8.dp,bottom=20.dp),
@@ -164,8 +209,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         OutlinedTextField(recovery,{recovery=it.take(1024)},label={Text("Recovery key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         Button(enabled=!busy&&recovery.isNotBlank(),onClick={
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
-         operation(secret){captured->
-          val candidate=captured.preview(SafBackupProvider(context,uri,captured.access),secret)
+         val progress=MutableStateFlow<BackupProgress?>(null)
+         operation(secret,progress=progress){captured->
+          val candidate=captured.preview(SafBackupProvider(context,uri,captured.access),secret,onProgress={progress.value=it})
           withContext(Dispatchers.Main.immediate){
            if(active===captured&&captured.access.publishIfCurrent{plan=candidate})Unit else candidate.close()
           }
@@ -187,8 +233,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
          val withHealth = coordinator.owner == "primary" && includeHealth
          includeHealth = false
-         operation(secret){captured->
-          val receipt=captured.export(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth)
+         val progress=MutableStateFlow<BackupProgress?>(null)
+         operation(secret,progress=progress){captured->
+          val receipt=captured.exportWithProgress(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,
+           onProgress={progress.value=it})
           "Destination verified · ${receipt.items} media items · ${backupSizeDisplay(receipt.bytes)}\nSHA-256 ${receipt.sha256}"
          }
         }){Text("Encrypt and verify destination")}
@@ -254,9 +302,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
      BackupOverviewDetails(history,storage)
      if(coordinator.owner=="primary"&&!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION){
       BackupSection("Automatic local backup"){
-       Text(if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+       Text(if(automaticUnavailable)"Unavailable · blocked"else if(automaticArmed)"Enabled"else "Off",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text(
-        if(automaticArmed)"$schedule\nA due backup runs when Home is foreground, this Space is unlocked and the chosen conditions are met. Lock, Panic or background cancels active work. No archive is created while locked."
+        if(automaticUnavailable)"The schedule could not be validated. Automatic backup is blocked while validation fails. Reconfigure or turn off before trying again."
+        else if(automaticArmed)"$schedule\nA due backup runs when Home is foreground, this Space is unlocked and the chosen conditions are met. Lock, Panic or background cancels active work. No archive is created while locked."
         else "Choose a folder and save its recovery key to enable scheduled backups. The folder and key are kept encrypted in this Space and excluded from portable backups.",
         style=MaterialTheme.typography.bodyMedium,
        )
@@ -265,6 +314,17 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("Daily" to 1,"Weekly" to 7).forEach{(label,days)->FilterChip(automaticDays==days,{automaticDays=days},label={Text(label)},enabled=!busy)}
        }
+       Row(verticalAlignment=Alignment.CenterVertically){
+        Checkbox(preferredClock,{preferredClock=it},enabled=!busy,modifier=Modifier.testTag("backup-preferred-clock"));Text("Preferred local start time")
+       }
+       val minute=if(preferredClock)AutomaticBackupPolicy.parsePreferredMinute(preferredTime)else null
+       val validTime=!preferredClock||minute!=null
+       if(preferredClock){
+        CoreWorkspaceTimeField(preferredTime,"Time (HH:mm)",!busy,{preferredTime=it},
+         invalid=!validTime,errorText="Choose a valid 24-hour time.")
+        Text("After the backup becomes due, wait until this local clock time, then use the next eligible unlocked foreground session. This is not an exact alarm.",
+         style=MaterialTheme.typography.bodySmall)
+       }else Text("Any time when due and otherwise eligible.",style=MaterialTheme.typography.bodySmall)
        OutlinedButton(enabled=!busy,onClick={plan?.close();plan=null;pending=BackupPickerTicket(false,true);tree.launch(null)}){Text("Choose automatic backup folder")}
        if(automaticTree!=null){
         Text("Save this recovery key outside this device. It protects future automatic backups in the selected folder.")
@@ -272,28 +332,30 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Row(verticalAlignment=Alignment.CenterVertically){
          Checkbox(saved,{saved=it},enabled=!busy,modifier=Modifier.testTag("automatic-key-saved"));Text("I saved the automatic backup recovery key")
         }
-        Button(enabled=!busy&&saved&&recovery.isNotBlank(),onClick={
-         val secret=recovery.toCharArray();recovery="";val destination=automaticTree!!;val days=automaticDays;val charge=charging;val network=wifi
+        Button(enabled=!busy&&saved&&recovery.isNotBlank()&&validTime,onClick={
+         val secret=recovery.toCharArray();recovery="";val destination=automaticTree!!;val days=automaticDays;val charge=charging;val network=wifi;val clock=minute
          operation(secret){captured->
-          AutomaticBackupSettings.arm(context,captured.space,destination,secret,days,charge,network)
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticTree=null;saved=false;automaticArmed=true;schedule=BackupSchedule.status(context)}}
+          AutomaticBackupSettings.arm(context,captured.space,destination,secret,days,charge,network,clock)
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticTree=null;saved=false;automaticArmed=true;automaticUnavailable=false;schedule=BackupSchedule.status(context)}}
           "Automatic backups enabled. Keep the recovery key safe; future files are verified after writing."
          }
         }){Text("Enable automatic backup")}
        }
        if(automaticArmed){
-        OutlinedButton(enabled=!busy,onClick={
-         val days=automaticDays;val charge=charging;val network=wifi
+        OutlinedButton(enabled=!busy&&validTime,onClick={
+         val days=automaticDays;val charge=charging;val network=wifi;val clock=minute
          operation{captured->
-          checkNotNull(AutomaticBackupSettings.read(captured.space)).use{config->AutomaticBackupSettings.arm(context,captured.space,config.tree,config.recovery.copyOf(),days,charge,network)}
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{schedule=BackupSchedule.status(context)}}
+          checkNotNull(AutomaticBackupSettings.read(captured.space)).use{config->AutomaticBackupSettings.arm(context,captured.space,config.tree,config.recovery.copyOf(),days,charge,network,clock)}
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticUnavailable=false;schedule=BackupSchedule.status(context)}}
           "Automatic schedule updated."
          }
         }){Text("Save schedule restrictions")}
+       }
+       if(automaticArmed||automaticUnavailable){
         TextButton(enabled=!busy,onClick={
          operation{captured->
           AutomaticBackupSettings.disable(context,captured.space)
-          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticArmed=false;schedule=BackupSchedule.status(context)}}
+          withContext(Dispatchers.Main.immediate){captured.access.publishIfCurrent{automaticArmed=false;automaticUnavailable=false;preferredClock=false;preferredTime="09:00";schedule=BackupSchedule.status(context)}}
           "Automatic backups disabled."
          }
         }){Text("Turn automatic backup off")}
@@ -311,8 +373,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
    confirmButton={TextButton(onClick={
     confirmFull=false
     val candidate=plan?:return@TextButton
-    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null){captured->
-     val result=captured.restoreAll(candidate,restoreFavourite)
+    val progress=MutableStateFlow<BackupProgress?>(null)
+    operation(refreshStorage=true,afterSuccess=if(candidate.settings>0)({dismiss();onSettingsRestored()})else null,progress=progress){captured->
+     val result=captured.restoreAll(candidate,restoreFavourite,onProgress={progress.value=it})
      val remindersReady=!result.settingsRestored||captured.owner!="primary"||runCatching {
       NovaReminders.syncTasks(captured.space,NovaTaskLibrary(captured.space).read().tasks)
       NovaReminders.syncCalendar(captured.space,NovaCalendarLibrary(captured.space).read().events)
@@ -362,13 +425,12 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     TextButton(onClick={
      confirmSettings=false
      val candidate=plan?:return@TextButton
-     operation{captured->
+     operation(afterSuccess={dismiss();onSettingsRestored()}){captured->
       captured.restoreSettings(candidate)
       val remindersRestored = captured.owner != "primary" || runCatching {
        NovaReminders.syncTasks(captured.space, NovaTaskLibrary(captured.space).read().tasks)
        NovaReminders.syncCalendar(captured.space, NovaCalendarLibrary(captured.space).read().events)
       }.isSuccess
-      withContext(Dispatchers.Main.immediate){dismiss();onSettingsRestored()}
       if (remindersRestored) "Supported settings restored."
       else "Settings restored. Reopen Tasks and Calendar to restore Android reminders."
      }
@@ -378,4 +440,20 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
   )
   }
  }
+}
+
+private fun backupStageLabel(stage:BackupWorkStage)=when(stage){
+ BackupWorkStage.PREPARING->"Preparing backup"
+ BackupWorkStage.ENCRYPTING->"Encrypting archive"
+ BackupWorkStage.HASHING->"Checking encrypted archive"
+ BackupWorkStage.WRITING->"Writing encrypted destination"
+ BackupWorkStage.VERIFYING->"Authenticating destination"
+ BackupWorkStage.RECORDING->"Saving verification receipt"
+ BackupWorkStage.READING_ARCHIVE->"Reading selected encrypted archive"
+ BackupWorkStage.AUTHENTICATING_ARCHIVE->"Authenticating archive and preview"
+ BackupWorkStage.RESTORING_APPS->"Restoring saved app definitions"
+ BackupWorkStage.RESTORING_SETTINGS->"Replacing supported settings"
+ BackupWorkStage.RESTORING_LAUNCHER->"Restoring Nova Home layouts"
+ BackupWorkStage.RESTORING_DESKTOP->"Restoring Desktop layouts"
+ BackupWorkStage.RESTORING_MEDIA->"Adding media and collections"
 }

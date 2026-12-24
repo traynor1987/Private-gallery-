@@ -10,6 +10,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -21,6 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.guardian.companionReminderEligible
+import uk.co.traynor.privategallery.core.guardian.GuardianTagEvidencePolicy
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +36,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -39,10 +49,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
+import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianActionPolicy
+import uk.co.traynor.privategallery.core.guardian.AdaptiveGuardianPolicy
+import uk.co.traynor.privategallery.core.guardian.adaptiveGuardianMainProfile
+import uk.co.traynor.privategallery.core.guardian.adaptiveRecommendation
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_PHONE_MESSAGES_ACCOUNT
 import uk.co.traynor.privategallery.core.guardian.guardianCaptureSourceLabel
 import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
@@ -99,6 +114,16 @@ internal fun WhatsUpScreen(
     onConceal: () -> Unit,
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
+    onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)? = null,
+    onAdaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean, () -> Boolean) -> Boolean)? = null,
+    canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)? = null,
+    prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)? = null,
+    automaticReminderAllowed: () -> Boolean = { false },
+    automaticSourceReady: (String) -> Boolean = { false },
+    prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)? = null,
+    openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
 ) {
     val stream = rememberLazyListState()
@@ -136,6 +161,9 @@ internal fun WhatsUpScreen(
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
+    // Authenticated composition only: keep list navigation while opening a thread on cover,
+    // but discard it when switching provider, overview mode, or leaving the authenticated reader.
+    val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
     BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
     if (showSettings) {
         val matched = accountEntries.filter { it.trustKeys.any(trusted::contains) }
@@ -160,7 +188,7 @@ internal fun WhatsUpScreen(
                     else Modifier.weight(1f)
                 WhatsUpList(
                     accountEntries,
-                    accounts, selectedAccount, thread?.key, stream, failure.takeIf { thread == null },
+                    accounts, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
                     onAccount = { account ->
                         requestedAccount = account
                         if (thread != null) onBack()
@@ -211,6 +239,16 @@ internal fun WhatsUpScreen(
                     onReassess = { onReassess(thread) },
                     onConceal = onConceal, modifier = Modifier.weight(1f), nova = nova,
                     prepareNovaExcerpts = prepareNovaExcerpts, sendToNova = sendToNova, canUseNova = canChangeAlerts,
+                    onAdaptiveAction = onAdaptiveAction,
+                    onAdaptiveDismissal = onAdaptiveDismissal,
+                    canReviewReminderSuggestion = canReviewReminderSuggestion,
+                    prepareReminderSuggestion = prepareReminderSuggestion,
+                    openReminderSuggestion = openReminderSuggestion,
+                    automaticReminderAllowed = automaticReminderAllowed,
+                    automaticSourceReady = automaticSourceReady,
+                    prepareAutomaticReminder = prepareAutomaticReminder,
+                    recheckAutomaticReminder = recheckAutomaticReminder,
+                    openAutomaticReminder = openAutomaticReminder,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -222,6 +260,12 @@ internal fun WhatsUpScreen(
     }
 }
 
+private class WhatsUpListNavigation {
+    var query by mutableStateOf<String?>(null)
+    var filter by mutableStateOf(WhatsUpFilter.ALL)
+    var filtering by mutableStateOf(false)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WhatsUpList(
@@ -230,6 +274,7 @@ private fun WhatsUpList(
     selectedAccount: String,
     selectedThread: WhatsUpConversationKey?,
     state: LazyListState,
+    navigation: WhatsUpListNavigation,
     failure: String?,
     onAccount: (String) -> Unit,
     onSelect: (WhatsUpConversationEntry) -> Unit,
@@ -241,9 +286,9 @@ private fun WhatsUpList(
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    var query by remember(selectedAccount, showOverview) { mutableStateOf<String?>(null) }
-    var filter by remember(selectedAccount, showOverview) { mutableStateOf(WhatsUpFilter.ALL) }
-    var filtering by remember(selectedAccount, showOverview) { mutableStateOf(false) }
+    val query = navigation.query
+    val filter = navigation.filter
+    val filtering = navigation.filtering
     val term = query.orEmpty().trim()
     val shown = remember(entries, term, filter, trusted) {
         entries.filter { entry ->
@@ -257,7 +302,7 @@ private fun WhatsUpList(
     }
     val scope = rememberCoroutineScope()
     BackHandler((query != null || filtering) && selectedThread == null) {
-        if (filtering) filtering = false else query = null
+        if (filtering) navigation.filtering = false else navigation.query = null
     }
     val premium = LocalNovaPremium.current
     Column(modifier.fillMaxHeight().background(whatsUpBackground())) {
@@ -271,7 +316,7 @@ private fun WhatsUpList(
                     Text(if (showOverview) "Your captured activity" else "Captured on this device",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
-                if (!showOverview) IconButton(onClick = { query = if (query == null) "" else null }) {
+                if (!showOverview) IconButton(onClick = { navigation.query = if (query == null) "" else null }) {
                     if (query == null) Icon(Icons.Outlined.Search, "Search conversations")
                     else Icon(Icons.Outlined.Close, "Close search")
                 }
@@ -305,30 +350,26 @@ private fun WhatsUpList(
                     }
                 }
             }
-            FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                accounts.forEach { account -> WhatsUpAccountChip(account, selectedAccount, onAccount) }
-                if (!showOverview) {
-                    FilterChip(selected = filter != WhatsUpFilter.ALL, onClick = { filtering = !filtering },
-                        shape = CircleShape, label = { Text(filter.label) },
-                        trailingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) },
-                        modifier = Modifier.testTag("whats-up-filter"))
-                }
+            if (!showOverview) {
+                FilterChip(selected = filter != WhatsUpFilter.ALL, onClick = { navigation.filtering = !filtering },
+                    shape = CircleShape, label = { Text(filter.label) },
+                    trailingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) },
+                    modifier = Modifier.testTag("whats-up-filter"))
             }
             // A focusable popup would suspend the authenticated reader.
             if (filtering) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (option in WhatsUpFilter.entries) {
                     FilterChip(selected = option == filter, label = { Text(option.label) },
                         modifier = Modifier.testTag("whats-up-filter-${option.name}"), onClick = {
-                            filter = option
-                            filtering = false
+                            navigation.filter = option
+                            navigation.filtering = false
                             scope.launch { state.scrollToItem(0) }
                         })
                 }
             }
             query?.let { value ->
                 OutlinedTextField(value, {
-                    query = it.take(100)
+                    navigation.query = it.take(100)
                     scope.launch { state.scrollToItem(0) }
                 }, singleLine = true,
                     label = { Text("Search by conversation name") },
@@ -337,10 +378,10 @@ private fun WhatsUpList(
         }
         failure?.let { WhatsUpError(it) }
         if (showOverview) {
-            WhatsUpOverview(entries, trusted, onSelect, onSettings)
-            return@Column
-        }
-        LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("whats-up-conversations"),
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                WhatsUpOverview(entries, trusted, onSelect, onSettings)
+            }
+        } else LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxWidth().testTag("whats-up-conversations"),
             contentPadding = PaddingValues(start = 9.dp, end = 9.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(shown, key = { it.stableId }) { entry ->
@@ -398,6 +439,62 @@ private fun WhatsUpList(
             if (shown.isEmpty()) item {
                 Text(if (entries.isEmpty()) "No captured conversations" else "No matching conversations",
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        WhatsUpProviderBar(accounts, selectedAccount) { account ->
+            if (account != selectedAccount) {
+                onAccount(account)
+                if (!showOverview) scope.launch { state.scrollToItem(0) }
+            }
+        }
+    }
+}
+
+/** Navigation filters captured sources, not conversation types; unavailable sources remain selectable. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String, onAccount: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainer, tonalElevation = 2.dp) {
+        Column(Modifier.fillMaxWidth().testTag("whats-up-provider-bar")) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                accounts.forEach { account ->
+                    val selected = account == selectedAccount
+                    val label = when (account) {
+                        ALL_MESSAGES -> "All messages"
+                        MAIN_ACCOUNT -> "WhatsApp"
+                        DUAL_ACCOUNT -> "WhatsApp FE"
+                        GUARDIAN_MESSENGER_ACCOUNT -> "Messenger"
+                        GUARDIAN_PHONE_MESSAGES_ACCOUNT -> "SMS"
+                        else -> "Other"
+                    }
+                    val symbol = when (account) {
+                        ALL_MESSAGES -> Icons.Outlined.GridView
+                        MAIN_ACCOUNT -> Icons.Outlined.ChatBubbleOutline
+                        DUAL_ACCOUNT -> Icons.Outlined.Groups
+                        GUARDIAN_MESSENGER_ACCOUNT -> Icons.Outlined.Forum
+                        GUARDIAN_PHONE_MESSAGES_ACCOUNT -> Icons.Outlined.Sms
+                        else -> Icons.Outlined.MoreHoriz
+                    }
+                    Surface(selected = selected, onClick = { onAccount(account) },
+                        modifier = Modifier.weight(1f).heightIn(min = 64.dp)
+                            .testTag("whats-up-provider-$account"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) colors.primaryContainer else Color.Transparent,
+                        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 1.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                            Icon(symbol, null, Modifier.size(20.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                }
             }
         }
     }
@@ -693,11 +790,109 @@ private fun WhatsUpThread(
     prepareNovaExcerpts: suspend (Set<String>) -> Map<String, String>,
     sendToNova: suspend (IntelligenceRequest, NovaConsent) -> IntelligenceExchange,
     canUseNova: () -> Boolean,
+    onAdaptiveAction: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action, () -> Boolean) -> String?)?,
+    onAdaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean, () -> Boolean) -> Boolean)?,
+    canReviewReminderSuggestion: ((GuardianInboxRow, String) -> Boolean)?,
+    prepareReminderSuggestion: (suspend (GuardianInboxRow, String) -> CompanionMessageReminderPolicy.Suggestion?)?,
+    openReminderSuggestion: (suspend (GuardianInboxRow, String, String) -> Boolean)?,
+    automaticReminderAllowed: () -> Boolean,
+    automaticSourceReady: (String) -> Boolean,
+    prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
+    recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
+    openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
+    val adaptiveContext = LocalContext.current
+    val adaptiveSettings = rememberGuardianAdaptiveSettings()
+    val latestConcealed by rememberUpdatedState(concealed)
+    val latestNovaAccess by rememberUpdatedState(canUseNova)
+    val latestAction by rememberUpdatedState(onAdaptiveAction)
+    val latestDismissal by rememberUpdatedState(onAdaptiveDismissal)
+    val latestVisible by rememberUpdatedState(visible)
+    val latestAdaptiveSettings by rememberUpdatedState(adaptiveSettings)
+    val latestCanReviewReminder by rememberUpdatedState(canReviewReminderSuggestion)
+    val latestPrepareReminder by rememberUpdatedState(prepareReminderSuggestion)
+    val latestOpenReminder by rememberUpdatedState(openReminderSuggestion)
+    val latestAutomaticAllowed by rememberUpdatedState(automaticReminderAllowed)
+    val latestAutomaticSourceReady by rememberUpdatedState(automaticSourceReady)
+    val latestAutoPrepare by rememberUpdatedState(prepareAutomaticReminder)
+    val latestAutoRecheck by rememberUpdatedState(recheckAutomaticReminder)
+    val latestAutoOpen by rememberUpdatedState(openAutomaticReminder)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window = LocalWindowInfo.current
+    var autoReminders by remember(thread.key) { mutableStateOf(false) }
+    fun sessionAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && latestAutomaticAllowed()
+    fun autoAllowed(row: GuardianInboxRow, source: String): Boolean = autoReminders && sessionAllowed() &&
+        latestAutomaticSourceReady(row.id) &&
+        list.layoutInfo.visibleItemsInfo.any { it.key == "message-${row.id}" } &&
+        latestCanReviewReminder?.invoke(row, source) == true
+    DisposableEffect(thread.key, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY)
+                autoReminders = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { autoReminders = false; lifecycle.removeObserver(observer) }
+    }
+    val sessionNow = sessionAllowed()
+    LaunchedEffect(sessionNow, autoReminders) {
+        while (autoReminders) {
+            if (!sessionAllowed()) { autoReminders = false; break }
+            delay(250L)
+        }
+    }
+    fun adaptiveStillAllowed() = nova.enabled && !latestConcealed && latestNovaAccess()
+    var adaptiveNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val adaptiveAuthorized = nova.enabled && !concealed && adaptiveSettings.enabled && canUseNova()
+    val adaptiveProfile = if (adaptiveAuthorized) adaptiveGuardianMainProfile(adaptiveContext) else -1L
+    val recommendationNow = adaptiveNow
+    LaunchedEffect(adaptiveAuthorized) {
+        if (adaptiveAuthorized) {
+            do {
+                adaptiveNow = System.currentTimeMillis()
+                delay(15_000L)
+            } while (true)
+        }
+    }
     LaunchedEffect(nova.turns.size, nova.enabled) {
         if (nova.enabled && nova.turns.isNotEmpty()) list.scrollToItem(0)
+    }
+    val selectableIds = if (nova.enabled && !concealed && canUseNova()) thread.messages.asSequence()
+        .filter { row ->
+            row.section != GuardianInboxSection.COOLING && row.remainingMillis == 0L &&
+                ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || revealed?.first == row.id)
+        }.map { it.id }.toSet() else emptySet()
+    val currentSelectableIds by rememberUpdatedState(selectableIds)
+    LaunchedEffect(selectableIds) {
+        // Keep off-screen selected messages only while their current exact source is still readable.
+        // A revoked body must vanish from selection as well as from the bubble.
+        nova.selected = nova.selected.intersect(selectableIds)
+    }
+    fun toggleNovaSelection(rowId: String) {
+        if (!nova.enabled || nova.busy || nova.consent != null || nova.datePickerOpen ||
+            latestConcealed || !latestNovaAccess() || rowId !in currentSelectableIds) return
+        nova.options = true
+        nova.range = NovaAnalysisRange.SELECTED
+        nova.selected = if (rowId in nova.selected) nova.selected - rowId else nova.selected + rowId
+    }
+    var selectedLink by remember(thread.key, concealed, revealed?.first) { mutableStateOf<WhatsUpLinkSelection?>(null) }
+    val link = selectedLink
+    if (link != null) {
+        val row = thread.messages.singleOrNull { it.id == link.id }
+        val source = row?.takeUnless { it.section == GuardianInboxSection.COOLING }?.let {
+            revealed?.takeIf { reveal -> reveal.first == it.id }?.second
+                ?: bodies[it.id].takeIf { _ -> !concealed &&
+                    (it.mayShowWhatsUpBody() || (it.id in opened && it.mayOpenInWhatsUpThread())) }
+        }
+        if (!concealed && canUseNova() && source == link.source) {
+            Box(modifier.fillMaxHeight()) {
+                WhatsUpLinkReader(link, prepareNovaExcerpts, canUseNova, onClose = { selectedLink = null })
+            }
+            return
+        }
+        LaunchedEffect(link) { selectedLink = null }
     }
     Column(modifier.fillMaxHeight().imePadding().testTag("whats-up-thread")) {
         Row(Modifier.fillMaxWidth().padding(start = if (split) 14.dp else 4.dp, end = 12.dp, top = 6.dp, bottom = 7.dp),
@@ -727,7 +922,7 @@ private fun WhatsUpThread(
             }
             FilterChip(selected = nova.enabled, onClick = {
                 nova.enabled = !nova.enabled
-                if (!nova.enabled) nova.dismiss()
+                if (!nova.enabled) { autoReminders = false; nova.dismiss() }
             }, label = { Text(if (nova.enabled) "Nova on" else "Nova off", maxLines = 1) },
                 modifier = Modifier.testTag("whats-up-nova-mode"))
             Spacer(Modifier.weight(1f))
@@ -757,7 +952,7 @@ private fun WhatsUpThread(
                     DropdownMenuItem(
                         text = { Text("Conceal all") }, enabled = canConceal,
                         leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
-                        onClick = { showVisibility = false; onConcealThread(true) },
+                        onClick = { showVisibility = false; autoReminders = false; onConcealThread(true) },
                     )
                     if (trusted) DropdownMenuItem(
                         text = { Text("Reassess saved messages on device") },
@@ -765,6 +960,15 @@ private fun WhatsUpThread(
                     )
                 }
             }
+        }
+        if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(selected = autoReminders, onClick = {
+                    if (sessionAllowed()) autoReminders = !autoReminders else autoReminders = false
+                }, label = { Text("Companion reminder offers") }, modifier = Modifier.testTag("whats-up-companion-auto"))
+            }
+            if (autoReminders) Text("On-device, in this open conversation only. Nova checks visible, safe messages for possible reminders. Nothing is saved automatically.",
+                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         }
         val guarded = thread.messages.filter { !it.mayOpenInWhatsUpThread() && it.id != revealed?.first }
         if (guarded.isNotEmpty()) {
@@ -776,14 +980,18 @@ private fun WhatsUpThread(
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         failure?.let { WhatsUpError(it) }
-        Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
+        val editingDates = nova.enabled && nova.datePickerOpen && !concealed
+        if (!editingDates) Box(Modifier.fillMaxWidth().weight(1f).background(whatsUpThreadColor())) {
             val scope = rememberCoroutineScope()
             LazyColumn(state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().testTag("guardian-conversation-history"),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
                 if (nova.enabled && !concealed) nova.turns.asReversed().forEachIndexed { index, turn ->
-                    item(key = "nova-${nova.turns.size - index}") { WhatsUpNovaReply(turn) }
+                    item(key = "nova-${nova.turns.size - index}") {
+                        WhatsUpNovaReply(turn, sourceAccessKey = thread.messages to revealed?.first,
+                            prepareSources = prepareNovaExcerpts, canUseSources = canUseNova)
+                    }
                 }
                 visible.forEachIndexed { index, row ->
                     item(key = "message-${row.id}") {
@@ -794,11 +1002,43 @@ private fun WhatsUpThread(
                                 row.mayOpenInWhatsUpThread() && !row.mayShowWhatsUpBody() && !concealed,
                             sender = row.senderName.takeIf { showSenders && thread.key.group == true },
                             onExpand = { onExpand(row.id) }, onView = { onView(row) }, onConceal = onConceal,
-                            onSelectForNova = if (nova.enabled && nova.options && !concealed &&
-                                ((row.mayShowWhatsUpBody() && bodies.containsKey(row.id)) || explicit != null)) ({
-                                nova.range = NovaAnalysisRange.SELECTED
-                                nova.selected = if (row.id in nova.selected) nova.selected - row.id else nova.selected + row.id
-                            }) else null, selectedForNova = row.id in nova.selected)
+                            reminderReview = if (!concealed && row.companionReminderEligible() &&
+                                prepareReminderSuggestion != null && openReminderSuggestion != null) ({ source ->
+                                key(row.id, source) {
+                                    CompanionReminderReview(
+                                        canReview = { !latestConcealed && latestNovaAccess() && latestCanReviewReminder?.invoke(row, source) == true },
+                                        prepare = { latestPrepareReminder?.invoke(row, source) },
+                                        openApproved = { excerpt -> latestOpenReminder?.invoke(row, source, excerpt) == true },
+                                        automaticOffer = autoReminders,
+                                        automaticAllowed = { autoAllowed(row, source) },
+                                        prepareAutomatic = { latestAutoPrepare?.invoke(row, source) { autoAllowed(row, source) } },
+                                        recheckAutomatic = { latestAutoRecheck?.invoke(row, source) { autoAllowed(row, source) } == true },
+                                        openAutomatic = { excerpt -> latestAutoOpen?.invoke(row, source, excerpt) { autoAllowed(row, source) } == true },
+                                    )
+                                }
+                            }) else null,
+                            onOpenLink = if (!concealed && canUseNova()) ({ source, url ->
+                                selectedLink = WhatsUpLinkSelection(row.id, source, url)
+                            }) else null,
+                            onSelectForNova = if (!nova.busy && nova.consent == null && !nova.datePickerOpen &&
+                                row.id in selectableIds) ({ toggleNovaSelection(row.id) }) else null,
+                            selectedForNova = row.id in nova.selected,
+                            showNovaTag = nova.enabled && !concealed,
+                            recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
+                                row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
+                            } else null,
+                            adaptiveAllowed = ::adaptiveStillAllowed,
+                            adaptiveDispatch = if (onAdaptiveAction != null) ({ permit, action ->
+                                latestAction?.let { it(permit, action, ::adaptiveStillAllowed) }
+                            }) else null,
+                            adaptiveDismissal = if (onAdaptiveDismissal != null) ({ proposed, dismiss ->
+                                fun allowed() = adaptiveStillAllowed() && latestVisible.any { current ->
+                                    current.id == proposed.source().messageId() &&
+                                        current.adaptiveRecommendation(latestAdaptiveSettings, true,
+                                            adaptiveGuardianMainProfile(adaptiveContext), System.currentTimeMillis()) == proposed
+                                }
+                                latestDismissal?.invoke(proposed, dismiss, ::allowed) == true
+                            }) else null)
                     }
                     val date = dateOf(row.time)
                     if (descending.getOrNull(index + 1)?.let { dateOf(it.time) } != date) {
@@ -821,10 +1061,12 @@ private fun WhatsUpThread(
                 }
             }
         }
-        if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first, prepareNovaExcerpts, sendToNova, canUseNova)
+        if (nova.enabled) WhatsUpNovaComposer(nova, thread.messages, concealed, revealed?.first,
+            prepareNovaExcerpts, sendToNova, canUseNova, modifier = if (editingDates) Modifier.weight(1f) else Modifier)
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     row: GuardianInboxRow,
@@ -839,6 +1081,13 @@ private fun MessageBubble(
     onConceal: () -> Unit,
     onSelectForNova: (() -> Unit)? = null,
     selectedForNova: Boolean = false,
+    showNovaTag: Boolean = false,
+    recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
+    adaptiveAllowed: () -> Boolean = { false },
+    adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
+    adaptiveDismissal: (suspend (AdaptiveGuardianPolicy.Recommendation, Boolean) -> Boolean)? = null,
+    onOpenLink: ((String, String) -> Unit)? = null,
+    reminderReview: (@Composable (String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val cooling = row.section == GuardianInboxSection.COOLING
@@ -848,6 +1097,7 @@ private fun MessageBubble(
     val loading = body == null && canShowSafe
     val hidden = body == null && !loading
     val name = if (hidden) "Hidden message" else "Viewed on this device"
+    val currentSelection by rememberUpdatedState(onSelectForNova)
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
@@ -860,7 +1110,8 @@ private fun MessageBubble(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (sender != null) Text(sender, color = colors.primary, style = MaterialTheme.typography.labelMedium)
             if (onSelectForNova != null) FilterChip(selected = selectedForNova, onClick = onSelectForNova,
-                label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") })
+                label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") },
+                modifier = Modifier.testTag("whats-up-nova-select-${row.id}"))
 
             if (hidden || revealed != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -869,7 +1120,26 @@ private fun MessageBubble(
                 }
             }
             if (loading) Text("Loading message…", style = MaterialTheme.typography.bodyMedium)
-            body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            body?.let { content ->
+                val gesture = if (onSelectForNova != null && !cooling) {
+                    Modifier.testTag("whats-up-message-select-gesture-${row.id}")
+                        .combinedClickable(
+                            onClick = { currentSelection?.invoke() },
+                            onLongClick = { currentSelection?.invoke() },
+                            onClickLabel = "Select or deselect message for Nova",
+                            onLongClickLabel = "Select or deselect message for Nova",
+                        )
+                } else Modifier
+                Text(content, modifier = gesture, style = MaterialTheme.typography.bodyMedium)
+                if (onOpenLink != null) WhatsUpLinkPolicy.visibleLinks(content).forEach { url ->
+                    TextButton(onClick = { onOpenLink(content, url) },
+                        modifier = Modifier.testTag("whats-up-link-${row.id}")) {
+                        Text("Open link · ${WhatsUpLinkPolicy.parse(url)?.host.orEmpty()}",
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                reminderReview?.invoke(content)
+            }
             if (hidden && expanded) {
                 val warning = when {
                     cooling -> row.availableAfter?.let { "Cooling down until ${timeOf(it)}." }
@@ -886,6 +1156,53 @@ private fun MessageBubble(
                 }
                 if (!cooling) Button(onClick = onView, modifier = Modifier.testTag("whats-up-view-${row.id}")) {
                     Text("View")
+                }
+            }
+            // These tags use existing local Guardian metadata only. No message text is
+            // inferred, no cloud request is made, and no visibility gate is changed.
+            if (showNovaTag) {
+                val warning = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
+                    row.assessment == GuardianAssessment.UPSETTING || row.ownerLabel == GuardianAssessment.UPSETTING ||
+                    row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
+                val lowRisk = !warning && row.mayShowWhatsUpBody()
+                val label = when {
+                    warning -> "Nova · Warning"
+                    lowRisk -> "Nova · Low risk"
+                    row.assessment == null -> "Nova · Not assessed"
+                    else -> "Nova · Caution"
+                }
+                val bubbleBackground = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
+                val dark = bubbleBackground.luminance() < .35f
+                val tagColor = when {
+                    warning -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
+                    lowRisk -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
+                    else -> if (dark) Color(0xFFFFD58A) else Color(0xFF795300)
+                }
+                Row(Modifier.testTag("whats-up-nova-tag-${row.id}"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
+                }
+                val reason = when (row.assessmentReason) {
+                    GuardianAssessmentReason.ROUTINE -> GuardianTagEvidencePolicy.Reason.ROUTINE
+                    GuardianAssessmentReason.OWNER_EXAMPLES -> GuardianTagEvidencePolicy.Reason.OWNER_EXAMPLES
+                    GuardianAssessmentReason.CONCERNING_CUE -> GuardianTagEvidencePolicy.Reason.CONCERNING_CUE
+                    GuardianAssessmentReason.INSUFFICIENT_CONTEXT -> GuardianTagEvidencePolicy.Reason.INSUFFICIENT_CONTEXT
+                    null -> null
+                }
+                GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
+                    row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
+                    row.assessment == GuardianAssessment.UNCERTAIN, reason))
+                recommendation?.let { proposed ->
+                    key(proposed) {
+                        val persist: (suspend (Boolean) -> Boolean)? = if (adaptiveDismissal == null) null
+                            else { dismiss -> adaptiveDismissal(proposed, dismiss) }
+                        GuardianAdaptiveRecommendationCard(proposed, adaptiveAllowed,
+                            priorMessageProtection = row.whatsUpHeld || row.section == GuardianInboxSection.PROTECTED,
+                            activeMessageCooldown = row.remainingMillis > 0L,
+                            savedDismissal = row.adaptiveDismissedKey == AdaptiveGuardianActionPolicy.presentationKey(proposed),
+                            persistDismissal = persist, dispatch = adaptiveDispatch)
+                    }
                 }
             }
             if (revealed != null) {

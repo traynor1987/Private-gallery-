@@ -20,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -76,7 +79,8 @@ class LauncherThemesStudioUiTest {
         compose.onNodeWithTag("theme-preview-cover").assertIsDisplayed()
         compose.onNodeWithText("Inner preview").performClick()
         compose.onNodeWithText("iOS-inspired").performClick()
-        compose.onNodeWithText("Light").performScrollTo().performClick()
+        compose.onNode(hasText("Light") and hasAnyAncestor(hasTestTag("launcher-options-Light and dark appearance")))
+            .performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Apply theme").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(LauncherLook.FLOATING, state.value.appearance.studio.look)
@@ -132,6 +136,50 @@ class LauncherThemesStudioUiTest {
             assertEquals(LauncherLook.FLOATING, state.value.appearance.studio.look)
             assertEquals(snapshot, state.value.copy(appearance = snapshot.appearance))
         }
+    }
+
+    @Test fun coverSeasonalVillageAndIndependentSnowKeepExistingWallpaperAndLayout() {
+        val apps = previewApps()
+        val snapshot = homeState(apps).let { base ->
+            base.copy(appearance = base.appearance.copy(wallpaper = LauncherWallpaper.DEVICE,
+                snowfall = LauncherSnowfall.LIGHT, studio = base.appearance.studio.copy(motion = LauncherMotion.REDUCED)))
+        }
+        val reducedWindow = mutableStateOf(false)
+        showHome(apps, snapshot, reducedWindow)
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.withSnowfall(LauncherSnowfall.MEDIUM))
+        }
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(LauncherWallpaper.DEVICE, state.value.appearance.wallpaper)
+            state.value = state.value.copy(appearance = state.value.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.MIDNIGHT_BLUE))
+        }
+        compose.onNodeWithTag("launcher-christmas-village").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.withSnowfall(LauncherSnowfall.OFF))
+        }
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(appearance = state.value.appearance.copy(
+                christmasPalette = LauncherChristmasPalette.OFF).withSnowfall(LauncherSnowfall.OFF))
+            assertEquals(snapshot, state.value.copy(appearance = snapshot.appearance))
+        }
+        compose.onNodeWithTag("launcher-wallpaper-snow-overlay").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-christmas-village-static-layer", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("launcher-wallpaper-snow-particle-layer", useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun previewApps(): List<LauncherApp> = listOf(

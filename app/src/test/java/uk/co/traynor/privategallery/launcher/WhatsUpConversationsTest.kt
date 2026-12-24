@@ -34,6 +34,50 @@ class WhatsUpConversationsTest {
         val ordinary = novaLocalWordingReview(NovaConsent("Follow-up", "", mapOf("three" to "See you soon.")))
         assertTrue(ordinary.reply.startsWith("Behaviour signal: none"))
         assertFalse(ordinary.reply.contains("Safety:"))
+
+        // The bytes approved by the owner, not unshown suffixes from the archive,
+        // are the only evidence that Nova may interpret.
+        val archived = "A".repeat(520) + " I will hurt you."
+        val source = row("source", 1L, GuardianInboxSection.READY, main)
+        val excluded = row("excluded", 2L, GuardianInboxSection.COOLING, main)
+        val selected = NovaAnalysisRange.SELECTED.rows(listOf(source, excluded), setOf("source"),
+            java.time.LocalDate.of(2026, 12, 19), java.time.ZoneOffset.UTC, null, null)
+        val consent = checkNotNull(novaAnalysisConsent("Review this selection", selected,
+            mapOf(source.id to archived, excluded.id to "Excluded"), java.time.ZoneOffset.UTC))
+        assertEquals(setOf(source.id), consent.excerpts.keys)
+        assertEquals(archived, consent.excerpts.getValue(source.id)) // fresh archive read must still match
+        assertFalse(consent.payload.contains("I will hurt you."))
+        assertFalse(consent.payload.contains("Excluded"))
+        assertTrue(consent.payload.contains("[E1]"))
+        assertFalse(novaLocalWordingReview(consent).reply.contains("Threat"))
+        assertEquals("A".repeat(480), consent.reviewedExcerpts.getValue(source.id))
+        assertTrue(novaEvidenceStillAuthorized(consent.excerpts, consent.excerpts, true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, consent.excerpts, false))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, emptyMap(), true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts, mapOf(source.id to "Changed"), true))
+        assertFalse(novaEvidenceStillAuthorized(consent.excerpts,
+            consent.excerpts + (excluded.id to "Unapproved"), true))
+    }
+
+    @Test fun exactSourceLabelsDatesAndDuplicateRefusal() {
+        val zone = java.time.ZoneId.of("Europe/London")
+        val earlier = row("earlier", java.time.Instant.parse("2026-12-19T23:00:00Z").toEpochMilli(),
+            GuardianInboxSection.READY, main)
+        val later = row("later", java.time.Instant.parse("2026-12-20T10:00:00Z").toEpochMilli(),
+            GuardianInboxSection.READY, main)
+        val bodies = linkedMapOf("earlier" to "After everything I have done for you.", "later" to "I will hurt you.")
+        val consent = checkNotNull(novaAnalysisConsent("Review", listOf(earlier, later), bodies, zone))
+        assertEquals(listOf("later", "earlier"), consent.reviewedExcerpts.keys.toList())
+        assertEquals(listOf("later", "earlier"), consent.reviewedDates.keys.toList())
+        assertEquals(java.time.LocalDate.of(2026, 12, 20), consent.reviewedDates["later"])
+        assertEquals(java.time.LocalDate.of(2026, 12, 19), consent.reviewedDates["earlier"])
+        assertTrue(consent.payload.contains("[E1] 2026-12-20"))
+        assertTrue(consent.payload.contains("[E2] 2026-12-19"))
+        val reply = novaLocalWordingReview(consent)
+        assertEquals(consent.reviewedDates, reply.reviewedDates)
+        assertTrue(reply.reply.contains("[E1] Threat"))
+        assertTrue(reply.reply.contains("[E2] Guilt-tripping"))
+        assertNull(novaAnalysisConsent("Review", listOf(earlier, earlier.copy(time = later.time)), bodies, zone))
     }
 
     private val main = GuardianConversationKey("com.whatsapp", 1, "synthetic")
@@ -341,6 +385,40 @@ class WhatsUpConversationsTest {
         assertEquals(setOf(direct.id), primary.openedIds(trusted, emptySet()))
         assertEquals(setOf(inferred.id), primary.openedIds(emptySet(), setOf(inferred.id, dualCapture.id)))
         assertTrue(conversations.single { dualCapture.id in it.sourceIds }.openedIds(trusted, emptySet()).isEmpty())
+    }
+
+    @Test fun explicitLocalReassessmentAdmitsExactLegacyPersonButNeverInheritsTrust() {
+        val person = main.copy(conversation = "person-key:fixture")
+        val verified = row("verified", 9, GuardianInboxSection.READY, person).copy(
+            captureAccount = "MAIN_WHATSAPP",
+            whatsUpIdentity = GuardianWhatsUpIdentity(false, setOf(person.conversation)),
+        )
+        val old = row("old", 1, GuardianInboxSection.HISTORY, person)
+        val wrongAccount = old.copy(id = "dual", captureAccount = "DUAL_MESSENGER", conversation = person.copy(profile = 2))
+        val wrongPerson = old.copy(id = "stranger", conversation = person.copy(conversation = "person-key:stranger"))
+        val hold = old.copy(id = "held", whatsUpHeld = true)
+        val threat = old.copy(id = "threat", patterns = setOf(NovaBrainPattern.THREAT))
+        val protected = old.copy(id = "protected", section = GuardianInboxSection.PROTECTED)
+        val reviewed = old.copy(id = "reviewed", ownerLabel = GuardianAssessment.LOW_RISK)
+        val group = old.copy(id = "group", whatsUpIdentity = GuardianWhatsUpIdentity(true))
+        val concerning = old.copy(id = "concerning", assessmentReason = GuardianAssessmentReason.CONCERNING_CUE)
+        val partial = old.copy(id = "partial", partialCapture = true)
+        val mismatch = old.copy(id = "mismatch", whatsUpIdentity = GuardianWhatsUpIdentity(false,
+            setOf("person-key:someone-else")))
+        val rows = listOf(old, verified, wrongAccount, wrongPerson, hold, threat, protected, reviewed, group, concerning, partial, mismatch)
+        val entries = whatsUpConversationEntries(rows, true)
+        val trusted = setOf(GuardianTrustedContactKey(person, "MAIN_WHATSAPP"))
+        val exact = entries.single { verified.id in it.sourceIds }
+        assertEquals(setOf("verified"), exact.openedIds(trusted, emptySet()))
+        assertEquals(setOf("verified", "old"), exact.localReassessmentIds(trusted))
+        assertTrue(exact.localReassessmentIds(emptySet()).isEmpty())
+        for (other in entries.filterNot { it == exact }) {
+            assertTrue(other.localReassessmentIds(trusted).isEmpty())
+        }
+        // A conflicting account on the same profile prevents attribution of legacy rows.
+        val contradictory = verified.copy(id = "conflict", captureAccount = "DUAL_MESSENGER")
+        val conflictEntries = whatsUpConversationEntries(rows + contradictory, true)
+        assertFalse(conflictEntries.any { old.id in it.localReassessmentIds(trusted) })
     }
 
     @Test fun cachedPreviewCannotOverrideCurrentIndividualAssessmentOrHold() {

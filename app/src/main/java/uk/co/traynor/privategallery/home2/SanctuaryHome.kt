@@ -198,6 +198,9 @@ internal fun SanctuaryHome(
         SanctuaryHero(current, remaining, protectionStatus, selected, presets.getValue(selected), premium)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sanctuary-feedback")) }
         if (current == null) {
+            if (activity != null) SanctuaryAutomaticGuardianEntry {
+                if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
+            }
             SanctuaryTitle("Choose your mode")
             val onSelect: (SanctuaryMode) -> Unit = { selected = it; message = null }
             if (wide) {
@@ -303,8 +306,8 @@ internal fun SanctuarySettings(
     val context = LocalContext.current.applicationContext
     val activeSession = session
     val rules = remember(activeSession?.id) { activeSession?.let { sanctuaryChallenges(context, it.mode) } ?: SanctuaryChallenges() }
-    var challengeReady by remember(activeSession?.id) { mutableStateOf(rules.passed(false, false, false)) }
     val sessionId = session?.id
+    var manualProof by remember(sessionId) { mutableStateOf<SanctuaryManualExitProof?>(null) }
     val pauseRequest = remember(sessionId) { mutableStateOf<CancellationSignal?>(null) }
     var pauseUnavailable by remember(sessionId) { mutableStateOf(false) }
     val policyRevision by SanctuaryLauncherPolicy.state().collectAsState()
@@ -321,7 +324,7 @@ internal fun SanctuarySettings(
         challengeAttempt++
         phrase = ""
         confirming = false
-        challengeReady = rules.passed(false, false, false)
+        manualProof = null
         failure = false
     }
     DisposableEffect(lifecycle, sessionId) {
@@ -336,7 +339,15 @@ internal fun SanctuarySettings(
     })?.let { launch ->
         { resetExitChallenge(); launch() }
     }
-    LaunchedEffect(store, session?.id) { store.refresh() }
+    LaunchedEffect(store, sessionId) {
+        while (sessionId != null && store.refresh()?.id == sessionId) {
+            delay(1000)
+        }
+        store.refresh()
+    }
+    fun manualExitReady(): Boolean = manualProof?.permits(
+        sessionId, challengeAttempt, phrase == SanctuaryStore.END_PHRASE,
+    ) == true
     val title = if (exitOnly) "End Sanctuary early" else "Sanctuary settings"
     SanctuaryScaffold(title, "Session and recovery", onBack, "sanctuary-settings", sessionKey = sessionId) {
         SanctuaryTitle("End session")
@@ -347,7 +358,7 @@ internal fun SanctuarySettings(
                 Text("Phone and emergency access")
             }
             if (phoneUnavailable) Text("Use Android's lock-screen Emergency call option.")
-            Text("${session?.mode?.label} is active. Type the phrase below to continue.")
+            Text("${session?.mode?.label} is active. Early exit requires the confirmation phrase, Primary Vault PIN and five-second hold.")
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(SanctuaryStore.END_PHRASE, Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold)
             }
@@ -361,18 +372,19 @@ internal fun SanctuarySettings(
             activeSession?.let {
                 val attempt = challengeAttempt
                 key(it.id, attempt) {
-                    SanctuaryChallengeSteps(it, rules) { ready ->
-                        if (challengeAttempt == attempt && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            challengeReady = ready
+                    SanctuaryChallengeSteps(it, rules, attempt) { proof ->
+                        if (challengeAttempt == attempt && sessionId == proof.sessionId &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            manualProof = proof
                         }
                     }
                 }
             }
             Button(
                 onClick = {
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady) confirming = true
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && manualExitReady()) confirming = true
                 },
-                enabled = phrase == SanctuaryStore.END_PHRASE && challengeReady,
+                enabled = manualExitReady(),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("sanctuary-end-review"),
             ) { Text("Review end session") }
             if (failure) Text("The session could not be ended.", color = MaterialTheme.colorScheme.error)
@@ -398,7 +410,12 @@ internal fun SanctuarySettings(
                 if (pauseUnavailable) Text("Could not start authentication. Check your Android screen lock.", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (!exitOnly && activeSession == null) SanctuaryChallengeSettings(context)
+        if (!exitOnly && activeSession == null) {
+            if (activity != null) SanctuaryAutomaticGuardianEntry {
+                if (store.refresh() == null) activity.startActivity(GuardianInboxActivity.whatsUpIntent(activity))
+            }
+            SanctuaryChallengeSettings(context)
+        }
         if (activeSession != null && activity != null && !rules.passed(false, false, false)) {
             SanctuaryChallengeRecovery(activity, store, activeSession.id, onEnded)
         }
@@ -407,7 +424,7 @@ internal fun SanctuarySettings(
             Text("Review personal impact in Guardian")
         }
     }
-    if (confirming) {
+    if (confirming && sessionId != null) {
         PanicHomeAlertDialog(
             onDismissRequest = ::resetExitChallenge,
             title = { Text("End this Sanctuary session?") },
@@ -421,9 +438,10 @@ internal fun SanctuarySettings(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val approved = confirming && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && challengeReady
+                    val approved = confirming && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && manualExitReady()
                     confirming = false
-                    if (approved && sessionId != null && store.end(phrase, sessionId)) onEnded() else failure = true
+                    if (approved && store.end(phrase, sessionId)) onEnded()
+                    else { resetExitChallenge(); failure = true }
                 }, modifier = Modifier.testTag("sanctuary-confirm-end")) { Text("End session") }
             },
             dismissButton = { TextButton(onClick = ::resetExitChallenge) { Text("Keep session") } },
@@ -933,6 +951,18 @@ private fun SanctuaryHistory(store: SanctuaryStore, onBack: () -> Unit) {
     }
 }
 
+/** A neutral route only: availability/activation status stays behind What’s Up authentication.
+ * No permission grant, cancellation, message metadata or automatic manual-session entry here. */
+@Composable
+internal fun SanctuaryAutomaticGuardianEntry(onReview: () -> Unit) {
+    SanctuaryMenuRow(
+        "Automatic Guardian pause",
+        "Review or change one-time Main WhatsApp permission in authenticated What’s Up. Separate from manual Sanctuary modes.",
+        onReview,
+        "sanctuary-review-automatic-guardian",
+    )
+}
+
 @Composable
 private fun SanctuaryMenuRow(title: String, subtitle: String, onClick: () -> Unit, tag: String) {
     Surface(
@@ -961,3 +991,4 @@ private fun SanctuaryRecoveryNote() {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+

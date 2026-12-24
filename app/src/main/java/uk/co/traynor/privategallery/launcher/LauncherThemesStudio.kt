@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,8 +159,13 @@ internal fun LauncherThemesStudio(
         LauncherOptions("Christmas palette", LauncherChristmasPalette.entries, draft.christmasPalette, {
             draft = draft.copy(christmasPalette = it)
         })
-        if (draft.christmasPalette != LauncherChristmasPalette.OFF) {
-            LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.snowfall, { draft = draft.copy(snowfall = it) })
+        LauncherOptions("Snowfall", LauncherSnowfall.entries, draft.effectiveSnowfall(), { draft = draft.withSnowfall(it) })
+        if (draft.christmasPalette == LauncherChristmasPalette.OFF) {
+            Text("Snowfall overlays your selected wallpaper without replacing it.",
+                style = MaterialTheme.typography.bodySmall)
+            if (draft.snowOnOwnerWallpaper) Text(
+                "This independent snowfall choice is saved locally and in theme presets. Compatible layout and backup exports do not carry the opt-in; select snowfall again after restoring.",
+                style = MaterialTheme.typography.bodySmall)
         }
         LauncherOptions("Wallpaper preset", LauncherWallpaper.entries, draft.wallpaper, { draft = draft.copy(wallpaper = it) })
         if (draft.wallpaper == LauncherWallpaper.DEVICE) TextButton(onClick = onDeviceWallpaper, enabled = enableDocuments) {
@@ -343,7 +349,7 @@ private fun ThemeAccentPicker(rgb: Int?, onApply: (Int) -> Unit) {
 }
 
 @Composable
-private fun LauncherThemePreview(
+internal fun LauncherThemePreview(
     appearance: LauncherAppearance,
     folder: LauncherFolderAppearance,
     apps: List<LauncherApp>,
@@ -362,10 +368,11 @@ private fun LauncherThemePreview(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.then(if (inner) Modifier else Modifier.widthIn(max = 350.dp))
                 .fillMaxWidth().clip(shape).testTag(if (inner) "theme-preview-inner" else "theme-preview-cover")) {
-                if (appearance.christmasPalette != LauncherChristmasPalette.OFF) {
-                    LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
-                } else if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
-                else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
+                if (appearance.christmasPalette == LauncherChristmasPalette.OFF) {
+                    if (selectedWallpaper == null) Box(Modifier.matchParentSize().background(Color(0xFF172638)))
+                    else WallpaperSurface(Wallpaper(builtin = selectedWallpaper), context.filesDir, Modifier.matchParentSize())
+                }
+                LauncherChristmasWallpaper(appearance, Modifier.matchParentSize(), animate = false)
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LauncherThemeClock(appearance, compact = true)
                     LauncherStyledWidget(appearance.studio.widgetFrame, minHeight = 48) { modifier ->
@@ -398,16 +405,21 @@ private fun LauncherThemePreview(
                     ) {
                         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = if (folder.opaque) MaterialTheme.colorScheme.surfaceContainerHigh
-                                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .73f), shape = RoundedCornerShape(12.dp)) {
-                                val folderIconSize = (32 * (folder.iconSize ?: appearance.iconSize).previewScale).dp
-                                Box(Modifier.padding(6.dp), contentAlignment = Alignment.Center) {
-                                    if (floating && shown.isNotEmpty()) {
-                                        LauncherFolderPreview(shown, Modifier.size(folderIconSize), appearance = appearance)
-                                    } else {
-                                        Icon(Icons.Default.Folder, "Folder preview", Modifier.size(folderIconSize),
-                                            tint = MaterialTheme.colorScheme.primary)
-                                    }
+                            val densePreview = folder.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
+                            val folderSize = ((if (densePreview) 68 else 56) * appearance.iconSize.previewScale).dp
+                            val visual = launcherFolderTileVisual(appearance, folder)
+                            val shape = RoundedCornerShape(folderSize * visual.cornerFraction)
+                            Box(Modifier.size(folderSize).clip(shape).background(visual.background)
+                                .then(visual.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+                                .testTag("launcher-folder-studio-${folder.tileShape.name}-${folder.tileFinish.name}"),
+                                contentAlignment = Alignment.Center) {
+                                val folderApps = if (densePreview) apps.distinctBy(LauncherApp::component).take(9) else shown
+                                if ((appearance.iconStyle == LauncherIconStyle.FULL_ICONS || floating || densePreview) && folderApps.isNotEmpty()) {
+                                    val previewSize = LauncherFolderPreviewGeometry.fit(folderSize.value, visual.cornerFraction, .88f).dp
+                                    LauncherFolderPreview(folderApps, Modifier.size(previewSize), appearance = appearance,
+                                        density = folder.previewDensity)
+                                } else {
+                                    Icon(Icons.Default.Folder, "Folder preview", Modifier.size(folderSize * .53f), tint = visual.foreground)
                                 }
                             }
                             if (folder.labels) Text(folder.mode.label, color = Color.White, style = MaterialTheme.typography.labelMedium)

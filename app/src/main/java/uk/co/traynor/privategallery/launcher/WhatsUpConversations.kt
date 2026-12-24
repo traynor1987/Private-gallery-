@@ -14,6 +14,8 @@ import java.util.HexFormat
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_MESSENGER_ACCOUNT
 import uk.co.traynor.privategallery.core.guardian.GUARDIAN_WHATSAPP
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
+import uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason
 import uk.co.traynor.privategallery.core.guardian.GuardianConversationKey
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
@@ -68,6 +70,34 @@ internal fun WhatsUpConversationEntry.openedIds(
             row.whatsUpIdentity?.group != true &&
             (captureAccount != GUARDIAN_MESSENGER_ACCOUNT || messengerDirectId(row) == thread?.conversation))
     }.mapTo(hashSetOf()) { it.id }
+}
+
+/**
+ * This ID set is only for the owner's explicit on-device reassess action. Unlike openedIds,
+ * it can ask the local classifier to review an account-less historical WhatsApp record when an
+ * exact previously trusted stable person key, app and profile match a currently verified thread.
+ * It does NOT grant trust, reveal content, confer account provenance, or authorize notifications.
+ * A shortcut-only, ambiguous account, group, owner-labelled, held or concerning row stays excluded.
+ */
+internal fun WhatsUpConversationEntry.localReassessmentIds(trusted: Set<GuardianTrustedContactKey>): Set<String> {
+    val verified = trustKeys.intersect(trusted)
+    if (verified.isEmpty()) return emptySet()
+    val alreadyEligible = openedIds(trusted, emptySet())
+    if (captureAccount !in whatsUpAccounts || key.group != false || thread?.app != GUARDIAN_WHATSAPP) {
+        return alreadyEligible
+    }
+    return alreadyEligible + messages.asSequence().filter { row ->
+        row.captureAccount == null && verified.any { it.account == captureAccount && it.thread == row.conversation } &&
+            row.whatsUpIdentity?.let { identity ->
+                !identity.group && row.conversation?.conversation?.let(identity.directAliases::contains) == true &&
+                    verified.map { it.thread.conversation }.containsAll(identity.directAliases)
+            } != false &&
+            row.section !in setOf(GuardianInboxSection.COOLING, GuardianInboxSection.PROTECTED) &&
+            row.remainingMillis == 0L && !row.whatsUpHeld && row.ownerLabel == null &&
+            row.partialCapture != true && row.assessment != GuardianAssessment.UPSETTING &&
+            row.originalAssessment != GuardianAssessment.UPSETTING &&
+            row.assessmentReason != GuardianAssessmentReason.CONCERNING_CUE && row.patterns.orEmpty().isEmpty()
+    }.map { it.id }.toSet()
 }
 
 private val whatsUpAccounts = setOf("MAIN_WHATSAPP", "DUAL_MESSENGER")

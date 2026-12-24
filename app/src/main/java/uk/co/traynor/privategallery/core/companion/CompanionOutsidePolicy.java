@@ -1,0 +1,63 @@
+package uk.co.traynor.privategallery.core.companion;
+
+import java.util.Set;
+
+/** Ephemeral generic shortcut overlay; no message access or automatic action. */
+public final class CompanionOutsidePolicy {
+    private CompanionOutsidePolicy() {}
+    public static final Set<String> SUPPORTED=Set.of("com.google.android.youtube","com.google.android.apps.youtube.music");
+    public static final long SESSION_MILLIS=60*60_000L;
+    public static final Set<Integer> SUPPORTED_MINUTES=Set.of(15,30,60);
+    public record State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
+            boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now,boolean paused) {
+        public State(boolean optedIn,boolean permission,boolean notifications,boolean unlocked,
+                boolean screenOn,boolean normalMode,boolean defaultHome,long expires,long now) {
+            this(optedIn,permission,notifications,unlocked,screenOn,normalMode,defaultHome,expires,now,false);
+        }
+    }
+
+    /** Immutable reviewed scope, with no session authority or expiry token. */
+    public static final class StartSelection {
+        private final Set<String> apps;
+        private final int minutes;
+        private StartSelection(Set<String> apps,int minutes){this.apps=Set.copyOf(apps);this.minutes=minutes;}
+        public Set<String> apps(){return apps;}
+        public int minutes(){return minutes;}
+    }
+    public static StartSelection reviewSelection(Set<String> apps,int minutes) {
+        return validApps(apps)&&SUPPORTED_MINUTES.contains(minutes)?new StartSelection(apps,minutes):null;
+    }
+    public static boolean canConfirmStart(State current,StartSelection reviewed,Set<String> selected,int minutes,
+            boolean explicitlyConfirmed) {
+        return explicitlyConfirmed&&canRun(current)&&!current.paused()&&reviewed!=null&&validApps(selected)&&
+            reviewed.apps().equals(selected)&&reviewed.minutes()==minutes;
+    }
+    /** An explicitly selected duration may only shorten the existing one-hour cap. */
+    public static long expiryFor(long now,int minutes) {
+        if(now<0||!SUPPORTED_MINUTES.contains(minutes)||now>Long.MAX_VALUE-minutes*60_000L)return -1L;
+        return now+minutes*60_000L;
+    }
+    /** Rounded-up minutes avoid suggesting an active session has already expired. */
+    public static int remainingMinutes(long expires,long now) {
+        if(now<0||expires<=now||expires-now>SESSION_MILLIS)return 0;
+        return (int)((expires-now+59_999L)/60_000L);
+    }
+    /** Revisions and expiry are immutable for one explicit command; old controls cannot act. */
+    public static boolean matchesPauseCommand(String currentToken,long currentExpiry,long currentRevision,
+            String commandToken,long commandExpiry,long commandRevision) {
+        return currentToken!=null&&!currentToken.isEmpty()&&currentExpiry>0&&currentRevision>=0&&
+            currentToken.equals(commandToken)&&currentExpiry==commandExpiry&&currentRevision==commandRevision;
+    }
+    public static boolean canChangePause(State s,boolean paused){
+        return canRun(s)&&s.paused()!=paused;
+    }
+    public static boolean validApps(Set<String> apps){return apps!=null&&!apps.isEmpty()&&apps.stream().allMatch(app->app!=null&&SUPPORTED.contains(app));}
+    public static boolean canRun(State s){return s!=null&&s.optedIn&&s.permission&&s.notifications&&s.unlocked&&
+            s.screenOn&&s.normalMode&&s.defaultHome&&s.now>=0&&s.expires>s.now&&s.expires-s.now<=SESSION_MILLIS;}
+    public static boolean canShow(State s,Set<String> apps,String foreground){
+        return canRun(s)&&!s.paused()&&validApps(apps)&&foreground!=null&&apps.contains(foreground);
+    }
+    public static boolean canAct(State s,Set<String> apps,String foreground,long observedAt){
+        return canShow(s,apps,foreground)&&observedAt>=0&&s.now>=observedAt&&s.now-observedAt<=1_000L;
+    }
+}

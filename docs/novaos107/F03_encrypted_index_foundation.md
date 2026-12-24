@@ -1,0 +1,11 @@
+# F03 encrypted incremental vault-index foundation (review only)
+
+Exact source parent: `5969120d851281e03c522ec1a456251678440cae`. This is an uncalled Java record-codec foundation, not an implemented persistent index or release admission. No source/model assets, real photos, queries, network, storage, file naming, scans or transfer behavior changed.
+
+The fixed-size authenticated encrypted record contains only an image embedding and sensitive score. AAD binds exact authenticated vault space, item ID, content revision, semantic/sensitive/tokenizer pins and positive index generation, with length-prefixed ASCII fields. The codec uses provider-generated GCM parameters and refuses binaries outside the fixed envelope, wrong key, wrong context, tampering, stale generation, invalid values or revoked authority. Caller-owned image input is snapshotted; local temporary buffers and retired record copies are best-effort wiped. No plaintext index files are created. The returned Record rechecks current authority on access, but callers must still use the existing atomic live authority lease and close/wipe on lock, transfer and cancellation. Java cannot guarantee full heap erasure, and caller-owned copies must be wiped.
+
+Independent review identified the mutable input, record access and AndroidKeyStore caller-IV issues. The revised code snapshots, rechecks authority and uses provider-generated IV; actual AndroidKeyStore compatibility is not claimed.
+
+Host evidence: JDK 21 compiler with source/target 17 (release 17 platform image not available), 36 synthetic assertions passed, including key/context/revision/model/generation mismatch, tamper, expired authority, invalid vector and score, record retirement, nonce uniqueness and snapshot behavior. Android compilation/keystore/device checks not executed.
+
+Outstanding before F03 completion: protected per-space key derivation/access with actual repository authority, authenticated index catalogue and atomic encrypted storage, reset/deletion and rollback/replay protection, explicit opt-in, bounded incremental scan/invalidation, model version/source tracking, no plaintext/cache/backup leakage, full lifecycle and physical tests. Existing session-local review remains unchanged. No production admission/signing/publication.

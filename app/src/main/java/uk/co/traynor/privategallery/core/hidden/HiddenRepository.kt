@@ -324,6 +324,18 @@ internal class HiddenRepository(context: Context, private val session: HiddenSes
     internal fun <T> withTransferSource(id:String, cancelled:()->Boolean, consume:(VaultItem,InputStream)->T):T = operation {op ->
         readOriginalSource(VaultPresentationStore(root,"hidden",op.key()).decorate(listOf(completeItem(id,op))).single(),op,cancelled,consume)
     }
+    /** Read-only bounded original for authenticated photo classification.
+     * The bound is checked before legacy records may decrypt their payload.
+     * Existing EOF verification authenticates the full original; no thumbnail
+     * cache, egress, state mutation or deletion is performed. */
+    internal fun <T> withPhotoReviewOriginal(id:String,maxBytes:Int,cancelled:()->Boolean,
+        consume:(VaultItem,InputStream)->T):T = operation {op ->
+        require(maxBytes in 1..16*1024*1024)
+        check(!cancelled())
+        val item=completeItem(id,op)
+        require(item.mimeType.startsWith("image/")&&item.plaintextSize in 1..maxBytes.toLong())
+        readOriginalSource(item,op,cancelled,consume)
+    }
     internal fun <T> withBackupSource(id:String,cancelled:()->Boolean,consume:(VaultItem,InputStream)->T):T = operation {op ->
         val item=snapshot(op).items.single{it.id==id&&it.state in setOf(VaultItemState.COMPLETE,VaultItemState.TRASHED)}
         readOriginalSource(item,op,cancelled,consume)

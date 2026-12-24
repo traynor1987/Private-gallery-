@@ -113,7 +113,7 @@ internal class NativeSms(context: Context) {
     private val app = context.applicationContext
     private val resolver = app.contentResolver
 
-    fun hasRole(): Boolean = runCatching {
+    fun hasRole(): Boolean = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && runCatching {
         app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&
             app.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true &&
             (app.packageName != uk.co.traynor.privategallery.home2.NOVA_PACKAGE ||

@@ -322,7 +322,7 @@ internal fun <T : Enum<T>> LauncherOptions(
     selected: T,
     change: (T) -> Unit,
 ) {
-    Column {
+    Column(Modifier.testTag("launcher-options-$title")) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { choice ->

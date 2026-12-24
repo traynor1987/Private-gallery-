@@ -35,4 +35,16 @@ class LauncherWidgetBounds104Test {
         assertTrue(axis.spans(30f, 4, 1).isEmpty())
         assertEquals(listOf(2, 3), axis.spans(92.5f, 4, 2))
     }
+
+    @Test fun providerTargetFourByOneRetainsRealInitialViewportAfterFoldAndRevertsForSmallerSpan() {
+        // Model a responsive 4 × 1 media provider with smaller min-resize dimensions.
+        val x = LauncherWidgetBounds.Axis(320, 120, 680, 4, true, 16)
+        val y = LauncherWidgetBounds.Axis(80, 48, 225, 1, true, 16)
+        assertEquals(336, x.hostSize(260, 4))
+        assertEquals(96, y.hostSize(72, 1))
+        assertEquals(260, x.hostSize(260, 3))
+        assertEquals(160, x.hostSize(160, 2))
+        assertEquals(500, x.hostSize(500, 4))
+        assertEquals(LauncherCellSpan(4, 1), LauncherCellSpan(x.spans(92.5f, 4, null).first(), y.spans(96f, 5, null).first()))
+    }
 }

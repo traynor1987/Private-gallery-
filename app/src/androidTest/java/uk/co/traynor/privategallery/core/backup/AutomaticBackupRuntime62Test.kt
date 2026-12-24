@@ -41,6 +41,36 @@ class AutomaticBackupRuntime62Test {
    AutomaticBackupSettings.disable(f.context,f.coordinator.space);due();assertFalse(runner.runIfEligible());assertFalse(AutomaticBackupSettings.armed(f.coordinator.space))
   }
  }
+ @Test fun preferredClockIsSeparateEncryptedAndCannotRunBeforePreferredTimeOrWithMismatchedMarker()=fixture{f->
+  val destination=tree()
+  val time=java.time.LocalTime.now().plusMinutes(15)
+  val minute=time.hour*60+time.minute
+  AutomaticBackupSettings.arm(f.context,f.coordinator.space,destination,key.copyOf(),1,false,false,minute)
+  val config=f.coordinator.space.getSharedPreferences(AutomaticBackupSettings.NAME,0)
+  assertEquals(setOf("schema","armed","tree","recovery","days","charging","wifi"),config.all.keys)
+  checkNotNull(AutomaticBackupSettings.read(f.coordinator.space)).use{
+   assertEquals(minute,it.preferredMinute);assertArrayEquals(key,it.recovery)
+  }
+  assertEquals(minute,BackupSchedule.preferredMinute(f.context))
+  assertFalse(f.coordinator.space.backupValues().keys.any{it.contains(AutomaticBackupSettings.CLOCK_NAME)})
+  assertThrows(Exception::class.java){f.coordinator.space.restoreBackupValues(mapOf("preferences:${AutomaticBackupSettings.CLOCK_NAME}" to byteArrayOf(1)))}
+  due()
+  AutomaticBackupController(f.context,f.access).use{runner->
+   assertFalse(runner.runIfEligible());runner.resume()
+   assertFalse("Preferred clock is in the future",runner.runIfEligible())
+   val prefs=context.getSharedPreferences("nova-backup-due",0)
+   assertEquals(0L,prefs.getLong("attempt",0))
+   prefs.edit().putInt("preferredMinute",(minute+1)%1440).commit()
+   assertFalse("A mismatched unencrypted scheduling marker cannot start backup",runner.runIfEligible())
+   assertEquals(0L,prefs.getLong("attempt",0))
+   assertFalse(f.coordinator.history().contains("Last successful backup"))
+  }
+  AutomaticBackupSettings.disable(f.context,f.coordinator.space)
+  assertTrue(f.coordinator.space.getSharedPreferences(AutomaticBackupSettings.CLOCK_NAME,0).all.isEmpty())
+  assertNull(BackupSchedule.preferredMinute(f.context))
+  AutomaticBackupSettings.arm(f.context,f.coordinator.space,destination,key.copyOf(),1,false,false)
+  checkNotNull(AutomaticBackupSettings.read(f.coordinator.space)).use{assertNull(it.preferredMinute)}
+ }
  @Test fun failedScheduledDestinationWaitsForBoundedRetryAndNeverClaimsVerified()=fixture{f->
   AutomaticBackupSettings.arm(f.context,f.coordinator.space,tree(),key.copyOf(),1,false,false);due();BackupDocuments62.call("next-mode","fail-write")
   var first:String?=null;var second:String?=null

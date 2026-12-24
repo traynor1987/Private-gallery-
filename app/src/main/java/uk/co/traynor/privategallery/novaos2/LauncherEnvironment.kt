@@ -13,7 +13,14 @@ import androidx.compose.runtime.setValue
 internal enum class LauncherEnvironment {
     NORMAL, DRIVING, DESKTOP;
 
-    fun activate(context: Context) = preferences(context).edit().putString(KEY, name).apply()
+    fun activate(context: Context) {
+        preferences(context).edit().putString(KEY, name).apply()
+        // Non-normal Home surfaces must never inherit a pending outside-app or adaptive grant.
+        if(this!=NORMAL){
+            runCatching { uk.co.traynor.privategallery.core.companion.CompanionOutsideService.stop(context.applicationContext) }
+            uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause.revoke()
+        }
+    }
 
     companion object {
         private const val KEY = "environment"

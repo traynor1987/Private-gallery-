@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
 import uk.co.traynor.privategallery.launcher.LauncherApp
 import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
 
@@ -72,25 +73,26 @@ internal object SanctuaryLauncherPolicy {
         val settings = store.launcherSettings()
         val essential = SanctuaryGuardian.essentialPackages(context)
         val paused = session?.let(::isPaused) == true
-        return apps.associate { app -> app.component to appDecision(app, session, settings, essential, paused) }
+        return apps.associate { app -> app.component to appDecision(context, app, session, settings, essential, paused) }
     }
 
     /** Recheck the original profile-aware target immediately before invoking LauncherApps. */
     fun appDecision(context: Context, app: LauncherApp): Decision {
         val store = SanctuaryStore.get(context)
         val session = store.refresh()
-        return appDecision(app, session, store.launcherSettings(), SanctuaryGuardian.essentialPackages(context),
+        return appDecision(context, app, session, store.launcherSettings(), SanctuaryGuardian.essentialPackages(context),
             session?.let(::isPaused) == true)
     }
 
     private fun appDecision(
-        app: LauncherApp,
+        context: Context, app: LauncherApp,
         session: SanctuarySession?,
         settings: SanctuaryLauncherSettings,
         essential: Set<String>,
         paused: Boolean,
     ): Decision = when {
         !validSanctuaryAppIdentity(app.component, app.packageName, app.profileSerial) -> Decision.UNAPPROVED
+        app.profile == null && GuardianWhatsUpPause.blocksNovaLaunch(context, app.packageName, true) -> Decision.UNAPPROVED
         session != null && !paused && app.profileSerial == null &&
             app.packageName == SANCTUARY_NATIVE_WHATSAPP -> Decision.UNAPPROVED
         app.profileSerial == null && app.packageName in essential -> Decision.ESSENTIAL
@@ -122,8 +124,9 @@ internal object SanctuaryLauncherPolicy {
 
     fun openEmergencyPhone(context: Context): Boolean = SanctuaryGuardian.openPhone(context)
 
-    @Suppress("UNUSED_PARAMETER")
     fun launcherResumed(context: Context) {
+        // Elapsed time continues during deep sleep, but Handler scheduling uses uptime.
+        GuardianWhatsUpPause.current(context)
         visible = true
         SanctuaryAccessibility.signalPolicyChange()
     }
@@ -228,3 +231,4 @@ internal fun isSanctuaryFriendsWhatsApp(component: String): Boolean =
     LauncherAppIdentity.parse(component)?.let {
         it.profileSerial != null && it.flattenedComponent.substringBefore('/') == SANCTUARY_NATIVE_WHATSAPP
     } == true
+

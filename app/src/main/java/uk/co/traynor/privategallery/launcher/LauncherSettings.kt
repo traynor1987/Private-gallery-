@@ -91,6 +91,14 @@ internal fun LauncherSettings(
     lensZoom: Float = 2f,
     onLensZoom: ((Float) -> Unit)? = null,
     armLens: (() -> Unit)? = null,
+    lensHomeShortcut: Boolean? = null,
+    onLensHomeShortcut: (Boolean) -> Unit = {},
+    companionEnabled: Boolean? = null,
+    companionAvailable: Boolean = false,
+    onCompanionEnabled: (Boolean) -> Unit = {},
+    reminderWidgetEnabled: Boolean? = null,
+    reminderWidgetAvailable: Boolean = false,
+    onReminderWidgetEnabled: (Boolean) -> Unit = {},
 ) {
     var confirmDockReset by remember { mutableStateOf(false) }
     var foldSetup by remember(category) { mutableStateOf<FoldLayoutSetup?>(null) }
@@ -195,6 +203,15 @@ internal fun LauncherSettings(
                             LauncherToggle("Show launcher header", state.homeOptions.showHeader) { shown ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeader = shown)))
                             }
+                            if (!protectedBySanctuary) {
+                                val context = LocalContext.current
+                                val badge = LauncherUnreadBadgePreference.observe(context)
+                                LauncherToggle("Unread carrier badge (What’s Up)", badge) {
+                                    LauncherUnreadBadgePreference.set(context, it)
+                                }
+                                Text("Shows local unread SMS/MMS Inbox items on unlocked Home, dock and visible folders only when Nova already holds Android’s SMS role and read permission. Other apps’ unread totals are unavailable. No messages are marked read.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->
                                 actions.save(state.copy(homeOptions = state.homeOptions.copy(showHeading = shown)))
                             }
@@ -213,6 +230,18 @@ internal fun LauncherSettings(
                                     enabled = !state.homeOptions.layoutLocked,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Widget Centre") }
+                            }
+                            if (!protectedBySanctuary) reminderWidgetEnabled?.let { enabled ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("nova-reminder-widget-setting")
+                                    .toggleable(value = enabled, enabled = enabled || reminderWidgetAvailable,
+                                        role = Role.Switch, onValueChange = onReminderWidgetEnabled),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Reminders widget on Home", Modifier.weight(1f))
+                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || reminderWidgetAvailable)
+                                }
+                                Text("Open private Tasks from the fixed start-page widget. No task titles, times or counts appear on Home. This device-only choice is not included in layout export.",
+                                    style = MaterialTheme.typography.bodySmall)
                             }
                             LauncherOptions("Grid density", LauncherGrid.entries, state.appearance.gridFor(wide), {
                                 val appearance = state.appearance
@@ -257,10 +286,41 @@ internal fun LauncherSettings(
                             HorizontalDivider(Modifier.padding(vertical = 12.dp))
                             Text("Nova Lens", style = MaterialTheme.typography.titleMedium)
                             NovaLensZoomSetting(lensZoom, onZoom)
+                            lensHomeShortcut?.let { enabled ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("nova-lens-home-available")
+                                    .toggleable(value = enabled, enabled = enabled || armLens != null,
+                                        role = Role.Switch, onValueChange = onLensHomeShortcut),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Keep Lens shortcut on Home", Modifier.weight(1f))
+                                    Switch(checked = enabled, onCheckedChange = null, enabled = enabled || armLens != null)
+                                }
+                                Text("Hold Lens for five seconds to pause Home controls and magnify repeatedly. Hold Lens off or use Android Back to exit. Not available in other apps or on protected screens.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             if (armLens == null) {
                                 Text("Available on unprotected Home when screen capture is allowed.",
                                     style = MaterialTheme.typography.bodySmall)
                             } else OutlinedButton(onClick = armLens) { Text("Magnify Home") }
+                            Text("For magnification in other apps, use Android Settings → Accessibility → Magnification. Android controls its own shortcut; Nova Lens does not capture other apps.",
+                                style = MaterialTheme.typography.bodySmall)
+                            val settingsComponent = NovaLensSystemHandoffPolicy.select(
+                                !protectedBySanctuary && armLens != null &&
+                                    !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
+                                apps.filter { it.packageName == "com.android.settings" && it.profile == null }
+                                    .map { it.component },
+                            )
+                            // Use the existing launcher route, not a special Settings intent:
+                            // the existing app lock, platform and launch policy still apply.
+                            if (settingsComponent != null) OutlinedButton(
+                                onClick = { actions.launchApp(settingsComponent) },
+                                modifier = Modifier.testTag("nova-lens-android-settings"),
+                            ) { Text("Open Android Settings") }
+                        }
+                        companionEnabled?.let { enabled ->
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                            NovaCompanionSetting(enabled, companionAvailable, onCompanionEnabled)
+                            CompanionOutsideSetting(enabled,companionAvailable)
                         }
                     }
 

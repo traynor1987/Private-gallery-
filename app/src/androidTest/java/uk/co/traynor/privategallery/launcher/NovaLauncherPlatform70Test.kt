@@ -273,6 +273,118 @@ class NovaLauncherPlatform70Test {
         }
     }
 
+
+    @Test fun realResponsiveWidgetFixtureRetainsProviderTitleAndArtistAtFourByOneAndRebindsNoIdOnResize() {
+        val store = NovaLauncherStore(context)
+        val original = store.read()
+        val manager = context.getSystemService(AppWidgetManager::class.java)
+        val provider = manager.getInstalledProvidersForProfile(android.os.Process.myUserHandle())
+            .single { it.provider == ComponentName(instrumentation.context.packageName, LauncherWidgetFixture70::class.java.name) }
+        val host = AppWidgetHost(context, NovaLauncherActivity.WIDGET_HOST_ID)
+        // This fixture must not replace any owner placement or delete any existing host ID.
+        org.junit.Assume.assumeTrue("Isolated empty widget fixture required", original.widgets.isEmpty() && host.appWidgetIds.isEmpty())
+        val id = host.allocateAppWidgetId()
+        val previousDefaultReminder = store.askForDefaultHome()
+        try {
+            // A non-default launcher may show its first-open Home-role dialog above the actual
+            // provider. Isolate this widget geometry test from that separately verified flow.
+            assertTrue(store.setAskForDefaultHome(false))
+            instrumentation.uiAutomation.adoptShellPermissionIdentity(android.Manifest.permission.BIND_APPWIDGET)
+            try {
+                assertTrue("Synthetic provider bind must be allowed on isolated test runner",
+                    manager.bindAppWidgetIdIfAllowed(id, provider.provider))
+            } finally { instrumentation.uiAutomation.dropShellPermissionIdentity() }
+            val widget = LauncherWidget(id, provider.provider.flattenToString(), false, page = 0)
+            val base = NovaLauncherState(configured = true, separateDisplays = false,
+                cover = LauncherLayout(pages = listOf(emptyList())))
+            val placed = checkNotNull(base.placeWidget(widget, 0, LauncherCellSpan(4, 1), LauncherCell(0, 0)))
+            assertTrue(store.save(placed))
+            var wideWidth = 0
+            withLauncher { activity ->
+                // The contract is native provider rendering, not input focus or accessibility
+                // exposure. The launcher is already independently observed RESUMED by withLauncher.
+                // Keep the exact host ID, provider, viewport, real text, attachment and visible
+                // geometry checks, and record every predicate so a failure is actionable.
+                var native = "not sampled"
+                try {
+                    await("Provider received detail viewport and returned its own title and artist") {
+                        val options = manager.getAppWidgetOptions(id)
+                        wideWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                        val providerMatches = manager.getAppWidgetInfo(id)?.provider == provider.provider
+                        var rendered = false
+                        instrumentation.runOnMainSync {
+                            fun descendants(view: android.view.View): Sequence<android.view.View> = sequence {
+                                yield(view)
+                                if (view is android.view.ViewGroup) {
+                                    for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+                                }
+                            }
+                            val hosts = descendants(activity.window.decorView)
+                                .filterIsInstance<android.appwidget.AppWidgetHostView>()
+                                .filter { it.appWidgetId == id }.toList()
+                            val actualHost = hosts.singleOrNull()
+                            val resumed = ActivityLifecycleMonitorRegistry.getInstance()
+                                .getActivitiesInStage(Stage.RESUMED).any { it === activity }
+                            val hostRect = android.graphics.Rect()
+                            val hostVisible = actualHost != null && actualHost.isShown &&
+                                actualHost.isAttachedToWindow && actualHost.width > 0 && actualHost.height > 0 &&
+                                actualHost.getGlobalVisibleRect(hostRect) && !hostRect.isEmpty
+                            val labels = actualHost?.let { descendants(it).filterIsInstance<android.widget.TextView>().toList() }
+                                ?: emptyList()
+                            fun visibleLabel(text: String): Pair<Boolean, String> {
+                                val matching = labels.filter { it.text.toString() == text }
+                                var visible = false
+                                val detail = matching.joinToString(";") { label ->
+                                    val rect = android.graphics.Rect()
+                                    val hasRect = label.getGlobalVisibleRect(rect) && !rect.isEmpty
+                                    val shown = label.isShown && label.isAttachedToWindow && label.alpha > 0f &&
+                                        label.width > 0 && label.height > 0 && hasRect &&
+                                        android.graphics.Rect.intersects(hostRect, rect)
+                                    visible = visible || shown
+                                    "shown=${label.isShown},attached=${label.isAttachedToWindow},alpha=${label.alpha},size=${label.width}x${label.height},rect=$rect,visible=$shown"
+                                }
+                                return visible to "matches=${matching.size}[$detail]"
+                            }
+                            val title = visibleLabel("Fixture track title")
+                            val artist = visibleLabel("Fixture artist")
+                            rendered = resumed && hostVisible && title.first && artist.first
+                            native = "width=$wideWidth,provider=$providerMatches,resumed=$resumed,focus=${activity.hasWindowFocus()},hosts=${hosts.size},hostVisible=$hostVisible,hostRect=$hostRect,title=${title.second},artist=${artist.second}"
+                        }
+                        wideWidth >= 300 && providerMatches && rendered
+                    }
+                    android.util.Log.i("NovaWidgetFixture70", "Verified native detail: $native")
+                } catch (failure: AssertionError) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    val callbacks = shell("logcat -d -s NovaWidgetFixture70:I '*:S'").lineSequence()
+                        .filter { "Published provider variants for widget $id " in it }.take(8).joinToString("\n")
+                    throw AssertionError("Synthetic provider viewport ${wideWidth}x${height}dp; $native\n$callbacks", failure)
+                }
+                assertEquals(LauncherCellSpan(4, 1), store.read().widgets.single().footprint?.span)
+            }
+            val resized = checkNotNull(placed.placeWidget(placed.widgets.single(), 0,
+                LauncherCellSpan(2, 1), LauncherCell(0, 0)))
+            assertTrue(store.save(resized))
+            withLauncher {
+                await("Provider receives newly measured compact viewport") {
+                    val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    width > 0 && width < wideWidth
+                }
+                assertEquals(id, store.read().widgets.single().id)
+                assertEquals(LauncherCellSpan(2, 1), store.read().widgets.single().footprint?.span)
+                assertEquals(setOf(id), host.appWidgetIds.toSet())
+                assertEquals(provider.provider, manager.getAppWidgetInfo(id)?.provider)
+            }
+        } finally {
+            try {
+                assertTrue(store.save(original))
+                assertTrue(store.setAskForDefaultHome(previousDefaultReminder))
+            } finally {
+                if (id in host.appWidgetIds) host.deleteAppWidgetId(id)
+            }
+        }
+    }
+
     private fun withLauncher(
         intent: Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(home),
         block: (NovaLauncherActivity) -> Unit,

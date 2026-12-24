@@ -35,13 +35,21 @@ class AiCredentialStore private constructor(private val context: Context, privat
         try { stream.write(cipher.iv); stream.write(encrypted); atomic.finishWrite(stream) }
         catch (failure: Throwable) { atomic.failWrite(stream); throw failure }
     }
-    fun read(id: String): ByteArray? {
+    fun read(id: String): ByteArray? = readWithKey(id, ::key)
+
+    /** Status-only read for the two existing manual restriction records.
+     * A missing KeyStore alias must fail closed, not create a replacement key. */
+    internal fun readExistingManualRestriction(id: String): ByteArray? {
+        require(id == "manual-assistant-nova-brain" || id == "manual-assistant-openai-gateway")
+        return readWithKey(id, ::existingKey)
+    }
+    private fun readWithKey(id: String, protectionKey: () -> SecretKey): ByteArray? {
         val source = file(id)
         if (!source.exists()) return null
         require(source.length() in 29..8220)
         val encrypted = source.readBytes()
         return Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, encrypted.copyOfRange(0,12)))
+            init(Cipher.DECRYPT_MODE, protectionKey(), GCMParameterSpec(128, encrypted.copyOfRange(0,12)))
             updateAAD(id.toByteArray()); doFinal(encrypted,12,encrypted.size-12)
         }
     }
@@ -136,6 +144,11 @@ class AiCredentialStore private constructor(private val context: Context, privat
             }
         }
         override fun close() { cleanOwnedCiphertext() }
+    }
+    private fun existingKey(): SecretKey = synchronized(KEY_GATE) {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        store.getKey(alias, null) as? SecretKey
+            ?: throw IllegalStateException("Credential protection key is unavailable.")
     }
     private fun key(): SecretKey = synchronized(KEY_GATE) {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

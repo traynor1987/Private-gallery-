@@ -33,6 +33,9 @@ class HiddenHostRoutingTest {
                 state.hidden.select()
                 assertTrue(state.hidden.session.complete(state.hidden.session.beginAuthentication(), ByteArray(32) { 7 }))
                 state.hidden.authenticated = true
+                uk.co.traynor.privategallery.core.evidence.EvidenceAccess.hidden(activity, state.hidden.session) { state.hidden.selected && state.hidden.authenticated }.use { access ->
+                    uk.co.traynor.privategallery.selectLegacyWorkspaceForTest(activity, access)
+                }
                 activity.returnPrivateHome()
             }
             test(state)

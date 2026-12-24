@@ -68,7 +68,21 @@ internal fun SanctuaryChallengeSettings(context: Context) {
 }
 
 @Composable
-internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: SanctuaryChallenges, onReady: (Boolean) -> Unit) {
+internal fun SanctuaryChallengeSteps(
+    session: SanctuarySession,
+    rules: SanctuaryChallenges,
+    onReady: (Boolean) -> Unit,
+) = SanctuaryChallengeSteps(session, rules, 0) {
+    onReady(it.optionalChallengesPassed)
+}
+
+@Composable
+internal fun SanctuaryChallengeSteps(
+    session: SanctuarySession,
+    rules: SanctuaryChallenges,
+    attempt: Int,
+    onProof: (SanctuaryManualExitProof) -> Unit,
+) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     // A fixed puzzle per session and difficulty prevents cycling by reopening the screen.
@@ -86,6 +100,7 @@ internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: Sanctuary
         ))
     }
     fun updateBoard(value: String) {
+        onProof(SanctuaryManualExitProof(session.id, attempt))
         board = value
         prefs.edit().putString("draft_session", session.id)
             .putString("draft_difficulty", rules.sudoku.name).putString("draft_board", value).apply()
@@ -99,11 +114,17 @@ internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: Sanctuary
     var holdStart by remember { mutableStateOf<Long?>(null) }
     var held by remember(session.id) { mutableStateOf(false) }
     var phrase by remember(session.id) { mutableStateOf("") }
-    val reportReady by rememberUpdatedState(onReady)
-    LaunchedEffect(solved, pinVerified, held, phrase, rules) { reportReady(rules.passed(solved, pinVerified, held, phrase)) }
+    val proof = SanctuaryManualExitProof(
+        session.id, attempt, pinVerified, held,
+        rules.passed(solved, pinVerified, held, phrase),
+    )
+    SideEffect { onProof(proof) }
     if (rules.extraPhrase.isNotEmpty()) {
         Text(rules.extraPhrase)
-        OutlinedTextField(phrase, { phrase = it.take(96) }, label = { Text("Extra confirmation phrase") }, singleLine = true)
+        OutlinedTextField(phrase, {
+            onProof(SanctuaryManualExitProof(session.id, attempt))
+            phrase = it.take(96)
+        }, label = { Text("Extra confirmation phrase") }, singleLine = true)
     }
     if (rules.sudoku != SanctuarySudoku.OFF) {
         Text("Sudoku · ${rules.sudoku.label}")
@@ -164,6 +185,7 @@ internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: Sanctuary
         }) { Text("Verify PIN") }
         if (pinError) Text("PIN could not be verified.")
     }
+    if (pinVerified) Text("Primary Vault PIN verified", Modifier.testTag("sanctuary-pin-verified"))
     if (rules.hold && !held) LauncherExitHold(
         holdStart, onStart = { holdStart = SystemClock.elapsedRealtime(); true },
         onEnd = { released ->
@@ -172,6 +194,7 @@ internal fun SanctuaryChallengeSteps(session: SanctuarySession, rules: Sanctuary
             if (released && started != null && SystemClock.elapsedRealtime() - started >= 5000L) held = true
         }, tag = "sanctuary-end-hold",
     )
+    if (held) Text("Five-second hold completed", Modifier.testTag("sanctuary-hold-verified"))
 }
 
 @Composable

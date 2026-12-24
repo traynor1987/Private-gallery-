@@ -1,0 +1,730 @@
+{
+  "schema": 1,
+  "status": "approved",
+  "model_sources": {
+    "semantic": {
+      "license": "MIT",
+      "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+      "export": "NovaOS reproducible source export v2",
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "asset": "semantic-uint8.onnx",
+      "sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+      "license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "source_checkpoint_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "source_config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+      "export_recipe_commit": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+      "export_recipe_path": ".github/scripts/novaos107_tinyclip_source_export_v2.py",
+      "size_bytes": 24775439
+    },
+    "sensitive": {
+      "license": "Apache-2.0",
+      "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+      "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "export": "NovaOS reproducible sensitive source export v1",
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "asset": "sensitive.onnx",
+      "sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+      "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+      "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "source_checkpoint_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "source_config_sha256": "ae848d1dca0aeccd38f2ebb4b1bb47219cdc7f34e3ddc50c8d6430abe74d79b4",
+      "export_recipe_commit": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+      "export_recipe_path": ".github/scripts/novaos107_sensitive_source_export.py",
+      "size_bytes": 6637319
+    },
+    "tokenizer": {
+      "asset": "tokenizer.json",
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "sha256": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+      "size_bytes": 3642073,
+      "original_clip_vocab_blob": "7b5088a527f720063f044eb928eee315f63b2fc0"
+    }
+  },
+  "required_notices": {
+    "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "CoFiPruning-MIT-observed.txt": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+    "cxxopts-LICENSE.txt": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+    "Eigen-COPYING.APACHE.txt": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+    "Eigen-COPYING.BSD.txt": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+    "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+    "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+    "Eigen-Source-Availability.txt": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a",
+    "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+    "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+    "KleidiAI-ARM64-attribution.txt": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+    "Model-export-tool-attribution.txt": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675",
+    "Model-Provenance.txt": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59",
+    "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+    "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+    "NDK-r28-root-NOTICE.txt": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+    "NDK-r28-sysroot-NOTICE.txt": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+    "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "OpenCLIP-MIT-observed.txt": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+    "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de",
+    "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+    "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+    "utf8-range-LICENSE.txt": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
+  },
+  "approval": {
+    "reviewer": "NovaOS independent engineering reviewer (ChatGPT Build 107 certification review)",
+    "review_receipt": "docs/novaos107/photo-model-attribution-review/final-qualification-notice-engineering-receipt.json",
+    "review_receipt_sha256": "a93a9a09ef1e929f0295a1cbd940b84538cbbf83128df6ea43195a7be7dd9399",
+    "source_commit": "385c637026c10726d0f95a52067e694e00ea49e8",
+    "source_tree": "ad1a57ea2c2da97c44e9dbae98acb51faad6fee9",
+    "notice_source_commit": "5ce6aa14fba4f9ab45e5257e3c417d0783423725",
+    "scope": "Temporary standard public-repository qualification artifacts only; exact identified model/tokenizer/owned-runtime and complete notice bytes. No production signing, production release publication, paid AI, or automatic protected workflow activation.",
+    "owner_all_temporary_qualification_artifact_recipients_confirmed": true
+  },
+  "verified_diagnostics": [
+    "50527603663",
+    "50533760247",
+    "50614359367"
+  ],
+  "pending": [
+    "Physical Fold ARM64 runtime and owner photo review accuracy; no physical ARM64 execution claimed.",
+    "Exact packaged qualification byte/notice verification and independently authenticated focused preview, before any protected eight-shard invocation.",
+    "Complete mandatory security, backup, scope and eight-shard certification; populated original-key upgrade rehearsal and separate production approval remain outside this model redistribution disposition."
+  ],
+  "candidate_notice_digests": {
+    "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+    "CoFiPruning-MIT-observed.txt": "7735771cbaf9bbaedc38935d08ae54b0f9ea0891d910bff6bb99e63e0e0dd8bc",
+    "cxxopts-LICENSE.txt": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+    "Eigen-COPYING.APACHE.txt": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+    "Eigen-COPYING.BSD.txt": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+    "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+    "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+    "Eigen-Source-Availability.txt": "749d188ecf70b1991d7048d82ba772461eaf75a8a38e0c646f3d2bbdaf55068a",
+    "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+    "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+    "KleidiAI-ARM64-attribution.txt": "3a71564c5524b2a841a6215a218b2eb19edf96f3800c0ee390fd3ca1dfbc3194",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+    "Model-export-tool-attribution.txt": "fdceaf8570335e9c58c006eebeab91090c03314579aef22dc6ee7761a3ee9675",
+    "Model-Provenance.txt": "7fb41d985ecc78b3a13ac73ae3b9d3bf9318af182f302a5876aa45c8298aaf59",
+    "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1",
+    "NDK-r28-NOTICE.toolchain.txt": "69f10d9ba1dd4b21b886b680926056ba43fe37dbbb7e41edf548a39125a17f2a",
+    "NDK-r28-root-NOTICE.txt": "d8bfe075f09b1a64be034327085219f894133c5f13bf14fd026fb8eb60e44d32",
+    "NDK-r28-sysroot-NOTICE.txt": "00342a7dc1370cd33e613f24e6367feb5c001c1858f8e14f73cc9b0ab106e6f5",
+    "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+    "OpenCLIP-MIT-observed.txt": "4a5b4f13ea4792a8211a69f32d2b460b6d520e57cd23c6301e707c76a6e97a55",
+    "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "d91482662db537145846b38d6184e63d4d0762322186945a7d0df51ff05222de",
+    "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+    "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+    "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+    "utf8-range-LICENSE.txt": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074"
+  },
+  "runtime": {
+    "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+    "license": "MIT",
+    "upstream_commit": "f217402897f40ebba457e2421bc0a4702771968e",
+    "aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "evidence_artifact_id": 17380758887,
+    "notice_inventory_evidence": {
+      "run_id": "50537989757",
+      "artifact_id": 17330485697,
+      "artifact_sha256": "f3e891be2576ffea34173d1efba146382d4c5bd86548a0f64cda76e0184e7495",
+      "aar_standalone_license_or_notice_entries": 0,
+      "android_media_revision_test": "failed old checked-exception gate; successor independent verification pending"
+    },
+    "native_source_review": {
+      "status": "historical_publisher_analysis_not_selected",
+      "inventory": "docs/novaos107/photo-model-attribution-review/native-source-inventory.json",
+      "review_notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
+      "source_build_vcpkg_baseline": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+      "exact_binary_linkage_attested": false,
+      "supplemental_notices_status": "conservative exact allowlist expanded; all still pending independent review and distribution approval",
+      "corrected_android_transfer_evidence": {
+        "run_id": "50541321911",
+        "source_commit": "78e72fde7648775b3567220d6682452e4052c834",
+        "artifact_id": 17330674984,
+        "artifact_sha256": "59feee4582324136e9ccdc98348b9dea0c3a0f0da961a38c0f415f2619691c0f",
+        "aar_and_apk_library_digests_equal": true,
+        "standalone_aar_license_notice_entries": 0,
+        "arm64_runtime_verified": false,
+        "libraries": {
+          "arm64-v8a/libonnxruntime.so": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e",
+          "arm64-v8a/libonnxruntime4j_jni.so": "5614bd018cca9031c4dbcfc2a3bece42fae52861a92ff09c4bd2491bd93ac758",
+          "x86_64/libonnxruntime.so": "e3e67500ac56271802355bad3a46dcfcb90ce6392d9c4793b5a2c48da0d2a4e9",
+          "x86_64/libonnxruntime4j_jni.so": "bc96f7f9245dbf66110dccab9394c9283188ce28c4ad6d8ba3dc1ded842b9324"
+        }
+      },
+      "v4_x86_64_diagnostic": {
+        "run_id": "50622202439",
+        "job_id": "156202192474",
+        "artifact_id": 17365803278,
+        "artifact_sha256": "63ae18672f577cf653ba3b5b341883dadc341e522ae5df9331a1eb68866b4b03",
+        "wrapper": "b35c7fc6ff8377b4e09c96a0c1c0012ac7b2d5c5",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "vcpkg_registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "abi": "x86_64",
+        "source_build_passed": true,
+        "linked_archive_extraction_rows": 1230,
+        "distinct_extracted_archive_names": 52,
+        "linkage_evidence_sha256": "5b66c82baa7fdd213fa3aca1b8dfd8854029a010f46ec40401085e9d69d95947",
+        "link_commands_sha256": "33f7f93cb931d7a277b280afb8fc65b17a40b6584d7e5d5079f035309889a39c",
+        "vcpkg_status_sha256": "f569064e220d27ea5e283c5d2c6442740fdef28db4058621bf9a7737ca585e29",
+        "publisher_comparison_sha256": "09619222e3a0c888b7cb97d6971d21dcdd3db16fbc9d35f73f585bc7ae799535",
+        "local_unstripped_sha256": {
+          "libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+          "libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+        },
+        "publisher_exact_match": false,
+        "exact_publisher_linkage_attested": false,
+        "arm64_verified": false,
+        "release_admitted": false,
+        "scope": "Independently rehashed text-only artifact from source-built x86_64 configuration, actual LLD archive extraction and vcpkg inventory. Both unstripped native hashes differ from shipped publisher AAR entries; no stripped comparison yet. Does not prove actual publisher linkage or license coverage for shipped binaries."
+      },
+      "v5_dual_abi_diagnostic": {
+        "run_id": "50626463420",
+        "wrapper": "cdb62a7fa3d71eee5eadaa67f8997c8a6433ec87",
+        "source": "f217402897f40ebba457e2421bc0a4702771968e",
+        "vcpkg_tool": "b02e341c927f16d991edbd915d8ea43eac52096c",
+        "vcpkg_registry": "a29711cc86340a43c054cd37b8bd2871332a01e9",
+        "ndk": "28.0.13004108",
+        "abis": {
+          "x86_64": {
+            "job_id": "156215389930",
+            "artifact_id": 17368430888,
+            "artifact_sha256": "4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722",
+            "owned_aar_inventory_sha256": "845be6a880c57c1c90fd4440c4fe972861bf6983363047db1ea0a34da2530046",
+            "linkage_sha256": "5b66c82baa7fdd213fa3aca1b8dfd8854029a010f46ec40401085e9d69d95947",
+            "archive_rows": 1230,
+            "archives": 52,
+            "native_sha256": {
+              "libonnxruntime.so": "53086f5b2bc50838cebe064af8a7ce826b7d579bcf1f18c942dba99ce2723501",
+              "libonnxruntime4j_jni.so": "0f56c31438a06aa16450667ddf4a883032fd1a7e0d9e440c60c232a6dfc9f708"
+            }
+          },
+          "arm64-v8a": {
+            "job_id": "156215389706",
+            "artifact_id": 17367879241,
+            "artifact_sha256": "10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce",
+            "owned_aar_inventory_sha256": "d10213a9407a0bec534cac976b51fc9544f2050480c5f40697851c63ba447391",
+            "linkage_sha256": "fb8f4996ff93f71b4ec4ca1a562193ad8c06a59bb1048e988706c45560f1c2d6",
+            "archive_rows": 1200,
+            "archives": 53,
+            "native_sha256": {
+              "libonnxruntime.so": "51e1f8b84883a44a49f8e1df06b9b0056fbcfad724b6a6b8013d855774026cab",
+              "libonnxruntime4j_jni.so": "d6fbd689a40b315c6748b6e7e2b359479df08fefc0be2530a36145b6c52cd7a2"
+            },
+            "kleidiai_extracted_objects": 10
+          }
+        },
+        "matching_java_class_entries_per_abi": 59,
+        "common_nonnative_entries_identical": 13,
+        "owned_java_inventory_sha256": "b9680db4eea206ba635b0e1da21a81d0b7e488bbbfb1309e7109f3fb685cb896",
+        "publisher_aar_inventory_sha256": "1578664cbfb3ee4c122091d30cfc30a9e131498a8ee8133d57997ff62eaadbe5",
+        "component_metadata_hashes_verified_per_abi": 88,
+        "ndk_notice_hashes_verified_per_abi": 6,
+        "publisher_native_exact_matches": 0,
+        "strip_variants_match": false,
+        "release_admitted": false,
+        "arm64_runtime_verified": false,
+        "scope": "Both exact source-build diagnostics passed; independent artifact hash verification, actual linker extraction, AAR/Java inventory and installed notices captured. All four native outputs differ from publisher including strip variants. Owned Java classes match publisher; common entries equal across local ABIs. No AAR or native binary distributed; owned-source replacement requires reproducible deterministic AAR identity, associated notice/source disposition, exact pin review and runtime/physical qualification."
+      },
+      "v6_owned_canonical_diagnostic": {
+        "run_id": "50632685075",
+        "job_id": "156234874737",
+        "wrapper": "7ea4864ed5cdaaf1b037298b4a04607ff30b1cc2",
+        "artifact_id": 17372871454,
+        "artifact_sha256": "078d822397ffae955639f52e82386f688873cc4f8233366137f7d1f85e09811c",
+        "merge_report_sha256": "e26bad4878b5146e8efee3ebadea05e74c2540efa78c779b987ab79cd805a629",
+        "canonical_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+        "canonical_aar_bytes": 41165668,
+        "entries": 17,
+        "java_class_entries": 59,
+        "repeat_evidence_checks_per_abi": 7,
+        "all_exact": true,
+        "raw_input_aar_zip_matches_v5": false,
+        "normalized_entries_match_v5": true,
+        "binary_retained": false,
+        "release_admitted": false,
+        "scope": "Exact source/link/tool and native payload reproducibility across x86_64 and ARM64, canonical in-memory merged AAR hash. No APK or binary retained; no owned-runtime Android execution or recipient notice and distribution approval."
+      },
+      "current_owned_runtime_disposition": "See qualification disposition and reviewed owned runtime pin record; historical publisher linkage is not inferred."
+    },
+    "publisher_package_evidence": {
+      "coordinate": "Microsoft.ML.OnnxRuntime 1.22.0",
+      "package_sha256": "d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a",
+      "signature_exit": 0,
+      "author_signature_certificate_sha256": "566A31882BE208BE4422F7CFD66ED09F5D4524A5994F50CCC8B05EC0528C1353",
+      "repository_signature_certificate_sha256": "1F4B311D9ACC115C8DC8018B5A49E00FCE6DA8E2855F9F014CA6F34570BC482D",
+      "aar_entry": "runtimes/android/native/onnxruntime.aar",
+      "aar_bytes": 28515295,
+      "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "matching_maven_aar": true,
+      "notices": {
+        "LICENSE": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+        "ThirdPartyNotices.txt": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6"
+      },
+      "run_id": "50614461134",
+      "artifact_id": 17360309962,
+      "artifact_sha256": "73ed2fb423735b14058c45f9ac5796e26a67b420eb4c514a8d11c5b0f425d5ab",
+      "per_abi_sbom_present": false,
+      "scope": "Exact AAR identity and signed publisher package notice pins, not complete linked-component attestation",
+      "normalization": {
+        "method": "CRLF to LF only; no other edits",
+        "license_normalized_sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+        "notices_normalized_sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+        "normalized_matches_existing": true
+      }
+    },
+    "historical_publisher_selection": {
+      "coordinate": "com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+      "aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "evidence_artifact_id": 17328433411,
+      "scope": "Historical publisher diagnostic retained; not current runtime selection."
+    },
+    "owned_source": {
+      "kind": "novaos-owned-two-abi-v6-reviewed",
+      "review_record": "docs/novaos107/owned-runtime-production-pins.json",
+      "review_record_sha256": "c83d587d07f37a072b6edcbb8344ede8fa3713fc779dcab52116d6dbeb65ed07",
+      "source_commit": "f217402897f40ebba457e2421bc0a4702771968e",
+      "scope": "Exact reviewed deterministic V6 merged AAR; V8 packaged native/model identity and synthetic x86_64 evidence."
+    }
+  },
+  "metadata_evidence": {
+    "run_id": "50537692356",
+    "source_commit": "e6f3195e9cf2bf7eeb61e2e332e6f81d443d7eb3",
+    "artifact_id": 17330210075,
+    "artifact_sha256": "d474159881b916c47b5f07c0d281cb780b05cdf2b38e5dd360ded34d85219ce4"
+  },
+  "exact_source_card_digests": {
+    "tinyclip-export": {
+      "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+      "license": "mit",
+      "readme_sha256": "b5a6cc513ffe2190354ff91a21f474eb6d24893c698527ba6b841c86c1b51933",
+      "separate_license_or_notice_file": false
+    },
+    "tinyclip-upstream-observed": {
+      "revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "license": "mit",
+      "readme_sha256": "f0358aa986c559a7d80a147b65c1c40892f14ba02920fa2a01903a2347b36f7f",
+      "separate_license_or_notice_file": false
+    },
+    "marqo-export": {
+      "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+      "license": "apache-2.0",
+      "readme_sha256": "0378193c923ce90668d7bccb885781bd281e389764d66fd650c861be3cf63229",
+      "separate_license_or_notice_file": false
+    },
+    "marqo-upstream": {
+      "revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "license": "apache-2.0",
+      "readme_sha256": "619f379b00af55e69da0ebaf1ba3f9dda1980e20433a391815e85aa24e475c90",
+      "separate_license_or_notice_file": false
+    },
+    "timm-upstream-observed": {
+      "revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "license": "apache-2.0",
+      "readme_sha256": "28d089502fa780be9e45a977e0ca15c91c92e204f345bf95e23efe2aecd71895",
+      "separate_license_or_notice_file": false
+    }
+  },
+  "tokenizer_lineage_evidence": {
+    "run_id": "50541560172",
+    "source_commit": "61f359970df8b30deea6d927b344bf358346862b",
+    "artifact_id": 17331366989,
+    "artifact_sha256": "839ab53d494ff816249c0886be636e74f9a241429e93c82d7cdc562c35b79491",
+    "vocabulary_ids": 49408,
+    "ordered_merge_pairs": 48894,
+    "export_observed_upstream_canonical_tables_equal": true,
+    "scope": "BPE tables only; not model checkpoint provenance or release approval"
+  },
+  "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/",
+  "model_checkpoint_pointer_review": {
+    "status": "historical_comparison_graph_lineage_retained_selected_self_exports_expressly_dispositioned",
+    "notes": "docs/novaos107/photo-model-attribution-review/native-model-review.md",
+    "tinyclip": {
+      "observed_pytorch_revision": "74d7c575bc5e76cc4c4830bf461518c5c130f474",
+      "observed_pytorch_sha256": "45d832b8c61a631df7b739fecd3fe895a92e57e3a3f318ede459ee0ca6e9c565",
+      "safetensors_pr_revision": "78ba87575a35049b13759cca5756ca2c7683daa9",
+      "safetensors_sha256": "9339ee3d736344d0ddcaa6c03edc9f89688f08caaea5401220885233da726fcc",
+      "safetensors_merged_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+      "exact_export_checkpoint_attested": false,
+      "immutable_license_reference": "https://github.com/microsoft/Cream/blob/4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9/TinyCLIP/LICENSE",
+      "lineage_probe_evidence": {
+        "run_ids": [
+          "50614221406",
+          "50614461134"
+        ],
+        "artifact_ids": [
+          17361506189,
+          17360309962
+        ],
+        "artifact_sha256": [
+          "dd4213dff8a14fab076f6f4eda55591069b3e99034a7055d36a8f7ea58e21f84",
+          "73ed2fb423735b14058c45f9ac5796e26a67b420eb4c514a8d11c5b0f425d5ab"
+        ],
+        "source_tensors": 224,
+        "source_elements": 23446291,
+        "direct_or_transpose_tensors": 221,
+        "direct_or_transpose_elements": 23395661,
+        "exact_transformed_tensors": 2,
+        "exact_transformed_elements": 50433,
+        "unmatched_sequential_position_ids_elements": 197,
+        "float_matrix_candidates": 84,
+        "exact_uint8_matrix_matches": 84,
+        "scope": "All source elements except deterministic sequential position IDs mapped by exact value, transpose, exp or reshape; same-name float matrix quantization matched. Not complete graph equivalence or deployed exporter attestation."
+      },
+      "experimental_source_export": {
+        "run_id": "50620445017",
+        "artifact_id": 17364220591,
+        "artifact_sha256": "7d9db58bf492012a4d7c5a91b51363001cdb47f1774f8f7e7ab7cbec158429eb",
+        "wrapper": "dea3d334c244181b385dcb5097ea39b930c54456",
+        "parameter_count": 222,
+        "parameter_elements": 23446017,
+        "config_sha256": "c586d856dbd5589b67525db9e791ee0917402405672c7773aead373efb7d7bca",
+        "experimental_fp32": {
+          "sha256": "41dd51c1d0f7e2fdd829ce0ca4ec5782d8b0c135801c9cb9adea55f8b4184623",
+          "bytes": 94140445
+        },
+        "experimental_uint8": {
+          "sha256": "da059666c8be21f9e90250dd1cdfe1074055195891968871e604ca5ca0429241",
+          "bytes": 62929593
+        },
+        "same_run_repeat": true,
+        "fp32_reference_max_abs": 0,
+        "synthetic_inputs": 3,
+        "uint8_reference_min_cosine": 0.9886757838383232,
+        "uint8_reference_max_abs": 0.4448099136352539,
+        "scope": "Private experimental source export, exact learned parameter load and synthetic CPU output parity only; no independent rebuild yet, no approved replacement model, no accuracy/Android/distribution clearance",
+        "successor_wrapper": "04a4decf34746a475bdadbc314aa575cb09a15f5",
+        "successor_initial_wrapper": "e0a7690e27e1fc820ede8d907f33dd3a72787d1f",
+        "successor_run_id": "50620809259",
+        "mobile_uint8_rebuild": {
+          "run_id": "50620809259",
+          "artifact_id": 17363762260,
+          "artifact_sha256": "7bbc98eb4c1a5d86fb6282d34c5974a9dfcf72464da0e544d4ea70009dc30ef3",
+          "wrapper": "04a4decf34746a475bdadbc314aa575cb09a15f5",
+          "independent_fp32_rebuild_matches_v1": true,
+          "fp32_sha256": "41dd51c1d0f7e2fdd829ce0ca4ec5782d8b0c135801c9cb9adea55f8b4184623",
+          "uint8_sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+          "uint8_bytes": 24775439,
+          "parameter_count": 222,
+          "parameter_elements": 23446017,
+          "same_run_repeat_uint8": true,
+          "reference_fp32_max_abs": 0,
+          "reference_uint8_min_cosine": 0.9917368727762237,
+          "reference_uint8_max_abs": 0.29209423065185547,
+          "source_uint8_min_cosine": 0.9978248310945004,
+          "source_uint8_max_abs": 0.2972726821899414,
+          "scope": "Rebuilt from pinned safe checkpoint; exact independent FP32 bytes, deterministic same-run candidate UINT8, synthetic CPU comparisons only. Distinct unadmitted candidate; Android, further independent UINT8 rebuild, accuracy, attribution and runtime evidence outstanding.",
+          "android_independent_rebuild": {
+            "run_id": "50621424684",
+            "artifact_id": 17364203408,
+            "artifact_sha256": "eaaa567ddba3208e6a0cb35bec5f7ff2cd8d9c544fc36178185598f679b61082",
+            "source": "670f1a7d3ccbfa1d85cd50dec90be6b6e83ad83c",
+            "wrapper": "380d0f6263940f1d00e42f401ef714fb71b46ad0",
+            "uint8_sha256": "6a95ce9f2dbbe621b68820d56625a811624d075f4553ef0b115abc9ecb8a11d9",
+            "uint8_bytes": 24775439,
+            "debug_apk_sha256": "59e5906d8c6e37c5af8a938fb0f65e0351cedca9449bba9a9d6c6c3e162b610c",
+            "instrumentation_sha256": "112b228f6a91b404c2ce8ba7028dd7a730919791b97e6051e903d26d906a522f",
+            "android_tests": {
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "x86_64_runtime_verified": true,
+            "arm64_runtime_verified": false,
+            "diagnostic_only": true,
+            "release_admitted": false,
+            "scope": "Second independent exact UINT8 rebuild, packaged debug byte checks, synthetic CPU inference and three encrypted vault review/transfer methods on Android 17 x86_64. Android and model bytes discarded, metadata only. No physical accuracy or distribution approval."
+          }
+        }
+      },
+      "superseded_community_candidate": {
+        "license": "MIT",
+        "upstream": "https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M",
+        "export": "https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX",
+        "revision": "9463a9c508a344c837ffefe9d724f3827bf2dc79",
+        "asset": "semantic-uint8.onnx",
+        "sha256": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+        "license_reference": "https://github.com/microsoft/Cream/blob/main/TinyCLIP/LICENSE",
+        "upstream_observed_revision": "a2a8c6eaa2549ad66eb7c31b85022bf58273a26c",
+        "notice_candidate_sha256": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059"
+      },
+      "self_export_candidate_pin_preparation": {
+        "status": "semantic_pin_preparation_verified_combined_notice_pending_independent_review",
+        "prior_notice_candidate_sha256": "b72f28c674623ba3ff41759f28c461eba912aedcdf93e1650e4a22508706d059",
+        "updated_notice_candidate_sha256": "cf8bdb064bb62d4864ebbf0c6fcc3ad05d97ff0ad4be1a87a5965b7ff2752625",
+        "historical_review_scope": "Original community and semantic-only notice receipts are historical; the combined candidate notice requires independent review. No approval implied.",
+        "compile_receipt": {
+          "run_id": "50626947802",
+          "artifact_id": 17366168201,
+          "artifact_sha256": "41580a46ab65f4df1fa553ce07687d3734772899ac1f288b7303fb1b30d9cc2a",
+          "source": "25046e789fcd80474571381a87c7d63d1c5cf1d3",
+          "wrapper": "654718664c91833dacfec4d5d0ddabfb2baf8086",
+          "host_java_assertions_passed": 10,
+          "host_python_tests_passed": 11,
+          "restricted_manifest_verified": true,
+          "pending_admission_refused": true,
+          "scope": "Compile only; no actual model bytes, APK or release approval."
+        },
+        "combined_candidate_notice_sha256": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b"
+      }
+    },
+    "marqo": {
+      "source_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+      "source_safetensors_sha256": "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce",
+      "previous_source_safetensors_sha256": "97e913495d9ee41d6fe302e97ebdb16ea323d02287f87c97fcfc58f5f1a7b767",
+      "source_revision_declared_by_export": true,
+      "source_weights_independently_verified": true,
+      "tensor_lineage_evidence": {
+        "run_id": "50614785999",
+        "artifact_id": 17361920781,
+        "artifact_sha256": "8d670ab584c3ce223e43a5ce1ff6d002dbac3c96b5711be2a858b6e184772e4e",
+        "source_tensors": 152,
+        "matched_tensors": 152,
+        "source_elements": 5597762,
+        "matched_elements": 5597762,
+        "scope": "Exact source byte digest, exact value/reshape/transpose/reconstructed quantization mapping only; no full graph equivalence or training-data rights review"
+      },
+      "experimental_source_reconstruction": {
+        "run_id": "50626669689",
+        "artifact_id": 17366023876,
+        "artifact_sha256": "d55525d58cb0495ab02bd75dc230b15a33df32c324596fa68e6592a5e2e8dfbd",
+        "wrapper": "847b34598b5c1cfa2a67421b4827831c437706d9",
+        "matched_tensors": 152,
+        "matched_elements": 5597762,
+        "repeat_fp32_sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367",
+        "repeat_fp32_bytes": 22472582,
+        "repeat_int8_sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+        "repeat_int8_bytes": 6637319,
+        "fp32_source_max_abs_logit_error": 7.153e-07,
+        "int8_community_max_abs_softmax_error": 0.001969,
+        "synthetic_inputs": 3,
+        "all_same_sfw_class": true,
+        "conv_integer": false,
+        "scope": "Same-run reproducible private safe-source export; exact source state load and synthetic three-input CPU comparison only. Not independent rebuild, Android qualification, broader sensitivity accuracy, training rights or distribution clearance."
+      },
+      "superseded_community_candidate": {
+        "license": "Apache-2.0",
+        "upstream": "https://huggingface.co/Marqo/nsfw-image-detection-384",
+        "upstream_revision": "0c26ec22111b83f106d72a55f611ec35962bcb65",
+        "export": "https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx",
+        "revision": "8a2d1b7d93d38688c6f9a38767c16acd7de4280b",
+        "asset": "sensitive.onnx",
+        "sha256": "20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d",
+        "earlier_upstream": "https://huggingface.co/timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k",
+        "earlier_upstream_observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce"
+      },
+      "independent_rebuild_android": {
+        "run_id": "50627141260",
+        "artifact_id": 17367305532,
+        "artifact_sha256": "297b8247dc2ca5b6b564c221d03df447353e97afa0fc19cf9f09c0fc69ad0587",
+        "source": "670f1a7d3ccbfa1d85cd50dec90be6b6e83ad83c",
+        "wrapper": "566c30d28cbc60806fbbafe78fc6c1eb6d0e490d",
+        "fp32_sha256": "9d22d35b12239410b320425179ce3c1fd2a2ff0455254cc0e47ff00404fb6367",
+        "int8_sha256": "8b0c0b894c7ca9bc895f7e20f519099abd129740b562222d2575ca6f9ef2b507",
+        "int8_bytes": 6637319,
+        "source_tensors": 152,
+        "source_elements": 5597762,
+        "android_tests_passed": 1,
+        "android_tests_failed": 0,
+        "android_tests_skipped": 0,
+        "abi": "x86_64",
+        "arm64_runtime_verified": false,
+        "old_semantic_pin": "10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a",
+        "publisher_aar_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+        "scope": "Independent exact rebuild and synthetic Android CPU inference only; actual model accuracy, earlier fine-tune/training rights, combined-candidate verification and distribution admission remain outstanding."
+      },
+      "self_export_candidate_pin_preparation": {
+        "status": "pending_independent_review",
+        "combined_candidate_notice_sha256": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b"
+      }
+    },
+    "timm": {
+      "observed_revision": "04f38f7a725adc1d53a71a943395bd47041f66ce",
+      "observed_safetensors_sha256": "71e1fde304f87907d1956f576b6400c182581a7fb76d0ec9349115672212e49b",
+      "exact_finetune_base_attested": false
+    },
+    "selected_self_export_disposition": "Approved for exact limited qualification weight redistribution using published checkpoint grants; earlier teacher/base checkpoint and training-data rights not independently warranted; community comparison graphs not packaged."
+  },
+  "notice_candidate_paths": {
+    "CLIP-tokenizer-MIT.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/CLIP-tokenizer-MIT.txt",
+    "CoFiPruning-MIT-observed.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/CoFiPruning-MIT-observed.txt",
+    "cxxopts-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/cxxopts-LICENSE.txt",
+    "Eigen-COPYING.APACHE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.APACHE.txt",
+    "Eigen-COPYING.BSD.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.BSD.txt",
+    "Eigen-COPYING.MINPACK.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.MINPACK.txt",
+    "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.MPL2.txt",
+    "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-COPYING.README.txt",
+    "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Eigen-Source-Availability.txt",
+    "fp16-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/fp16-LICENSE.txt",
+    "fxdiv-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/fxdiv-LICENSE.txt",
+    "KleidiAI-ARM64-attribution.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/KleidiAI-ARM64-attribution.txt",
+    "KleidiAI-v1.4.0-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/KleidiAI-v1.4.0-Apache-2.0.txt",
+    "Marqo-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Marqo-Apache-2.0.txt",
+    "Model-export-tool-attribution.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Model-export-tool-attribution.txt",
+    "Model-Provenance.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Model-Provenance.txt",
+    "ms-gsl-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ms-gsl-LICENSE.txt",
+    "NDK-r28-LLVM-prebuilt-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-LLVM-prebuilt-NOTICE.txt",
+    "NDK-r28-NOTICE.toolchain.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-NOTICE.toolchain.txt",
+    "NDK-r28-root-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-root-NOTICE.txt",
+    "NDK-r28-sysroot-NOTICE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/NDK-r28-sysroot-NOTICE.txt",
+    "ONNXRuntime-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ONNXRuntime-LICENSE.txt",
+    "ONNXRuntime-ThirdPartyNotices.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/ONNXRuntime-ThirdPartyNotices.txt",
+    "OpenCLIP-MIT-observed.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/OpenCLIP-MIT-observed.txt",
+    "optional-lite-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/optional-lite-LICENSE.txt",
+    "Owned-ORT-vcpkg-target-copyrights.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/Owned-ORT-vcpkg-target-copyrights.txt",
+    "psimd-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/psimd-LICENSE.txt",
+    "pthreadpool-observed-later-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/pthreadpool-observed-later-LICENSE.txt",
+    "TinyCLIP-MIT.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/TinyCLIP-MIT.txt",
+    "utf8-range-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/notices/utf8-range-LICENSE.txt"
+  },
+  "independent_review_2026_12_20": {
+    "source_commit": "0d932283379f3743cc73218df8b84d08916092bd",
+    "review_result": "pending_no_approval",
+    "notice_digests_verified": 20,
+    "notice_digests_expected": 20,
+    "verified_run_ids": [
+      "50614221406",
+      "50614461134",
+      "50614785999",
+      "50541321911"
+    ],
+    "verified_artifact_ids": [
+      17361506189,
+      17360309962,
+      17361920781,
+      17330674984
+    ],
+    "github_release_inventory": {
+      "url": "https://api.github.com/repos/microsoft/onnxruntime/releases/tags/v1.22.0",
+      "listed_asset_count": 13,
+      "android_per_abi_sbom_listed": false
+    },
+    "scope": "Independent read-only review rehashed exact candidate notice bytes, checked successful run and unexpired artifact metadata against recorded digests; no linkage attestation or exporter attestation; not distribution approval",
+    "v18_runtime": {
+      "run_id": "50614359367",
+      "source_commit": "138aabe9ebb4b814a032add2b957a340fa9ab0be",
+      "conclusion": "success",
+      "scope": "model-equipped synthetic Hidden vault review and encrypted transfer; x86_64, not ARM64 or distribution"
+    },
+    "v19_partial": {
+      "run_id": "50616476481",
+      "source_commit": "0d932283379f3743cc73218df8b84d08916092bd",
+      "debug_compilation": "success",
+      "restricted_manifest_and_compilation": "success",
+      "scope": "observed completed steps only; Android and full workflow not yet certified"
+    },
+    "combined_model_diagnostic": {
+      "run_id": "50633345430",
+      "artifact_id": 17369965206,
+      "artifact_sha256": "649061bb0cde31aa85e2fb9e5a8b6ecead6af6e91114cf120d07848a6d0832b7",
+      "source": "bd8f391b5570c5215313cec770a95cf022d2ec13",
+      "wrapper": "f57e930df27fd01a8455fa78db6f4d0dc5a4ffaa",
+      "android_passed": 4,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "runtime_sha256": "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2",
+      "arm64_runtime_verified": false,
+      "release_admitted": false,
+      "scope": "Exact both self-exported model bytes packaged and executed on x86_64 Android 17 original publisher runtime; encrypted vault review and transfer, restricted compiler and manifest passed. Not evidence of replacement owned-runtime inference or physical Fold accuracy."
+    }
+  },
+  "historical_20_notice_review_candidate": {
+    "candidate_notice_digests": {
+      "CLIP-tokenizer-MIT.txt": "987e63b32f6c89ff5160e429458a872ff048e6860b590a3912e938f9da8f14db",
+      "Marqo-Apache-2.0.txt": "4bebd04f269afe8437d003b4254204bd841dcb8106b96cb72158803ff9d711c2",
+      "Model-Provenance.txt": "f504fda4c07418e701adfed91158527d956b38ace5764a59d4fdda98d144d19b",
+      "ONNXRuntime-LICENSE.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "ONNXRuntime-ThirdPartyNotices.txt": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",
+      "TinyCLIP-MIT.txt": "583acc0d9c74def18ec24e56964421bf1fac1fa2d60451e75e6681d5ae58a3f6",
+      "fxdiv-LICENSE.txt": "7cac00006125b1486a27e4801ed66357236e984c540bd323945ab7b66b078ec3",
+      "utf8-range-LICENSE.txt": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+      "cxxopts-LICENSE.txt": "aa324fbe633a96546bebca975fbbab65caa175894bd00cfa13d7335e7363400c",
+      "ms-gsl-LICENSE.txt": "4c21dc82a1c7186ea754fd59d504c00947953a3401fe8e24eaa44109ef8e2555",
+      "fp16-LICENSE.txt": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf",
+      "psimd-LICENSE.txt": "984ce1e0b8ee89d234e28b960381f240e03a07a8031f35012f9c3256f56964e2",
+      "optional-lite-LICENSE.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "pthreadpool-observed-later-LICENSE.txt": "57814a606b4d0fb087d9a534919084b6c11b58a4174cb5a4aef200187780dc3a",
+      "Eigen-COPYING.APACHE.txt": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+      "Eigen-COPYING.BSD.txt": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+      "Eigen-COPYING.MINPACK.txt": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+      "Eigen-COPYING.MPL2.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "Eigen-COPYING.README.txt": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+      "Eigen-Source-Availability.txt": "ddebf831aa4669112b3f0a05787bb37cf83fe588b667887ef9405bbeb910e88e"
+    },
+    "candidate_notice_path": "docs/novaos107/photo-model-attribution-review/"
+  },
+  "owned_runtime_review_candidate": {
+    "source_commit": "6d6d436da500e70b6022d5c184c9af9c17659c1e",
+    "path": "docs/novaos107/photo-model-attribution-review/v8-staged-notice-candidate/owned-runtime-pin-review-candidate.json",
+    "status": "reviewed_for_exact_qualification",
+    "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+    "note": "Reviewed exact V6 canonical AAR pins, V5 source/link and notices, V8 repeated native and diagnostic packaged identity; historical publisher not selected. Physical ARM64 runtime and production acceptance remain pending."
+  },
+  "corresponding_source_access_review": {
+    "run_id": 50790822402,
+    "artifact_id": 17433386234,
+    "artifact_sha256": "29297354e894ef53568c472e0be08d584a503d629454393d5f38caed38442e8c",
+    "source_commit": "dbebfd6d82672b679ef75b59bb39cece0eedab3f",
+    "wrapper_commit": "fd4125d0ce6fafde633def0621eba148d037de96",
+    "exact_manifest_sha256": "3178736c04685b6f3eb00b5a631e72d5648ed8237fb1bc22a4ddb8f6aa5d6009",
+    "matched_files": 1891,
+    "owner_fallback_commitment": {
+      "accepted": true,
+      "date": "2026-12-21",
+      "scope": "Every recipient of the temporary standard public-repository qualification artifact, exact covered source on request if either route ceases working, reasonable timely fallback at no more than distribution cost.",
+      "all_temporary_qualification_artifact_recipients": true,
+      "request_channel": "Existing public repository Issues chosen as implementation of the source request route; owner did not separately name Issues; repository issue #132 verified open/readable.",
+      "explicit_owner_confirmation": [
+        "Assistant explicitly asked: You can simply say \"Yes, cover all test-artifact recipients.\"",
+        "Owner replied: Yes, just yes",
+        "Owner then explicitly stated: James explicitly approved the Eigen source-access commitment covering all temporary qualification artifact recipients. Record that approval, finalize model redistribution admission"
+      ]
+    },
+    "individual_device_retrieval": false,
+    "distribution_approval": true,
+    "distribution_scope": "Temporary standard qualification artifacts only; production release/signing not authorized."
+  },
+  "disposition_qualification_2026_12_21": {
+    "source_commit": "385c637026c10726d0f95a52067e694e00ea49e8",
+    "notice_source_commit": "5ce6aa14fba4f9ab45e5257e3c417d0783423725",
+    "review_receipt": "docs/novaos107/photo-model-attribution-review/final-qualification-notice-engineering-receipt.json",
+    "sha256": "a93a9a09ef1e929f0295a1cbd940b84538cbbf83128df6ea43195a7be7dd9399",
+    "owned_runtime_pin_record_sha256": "c83d587d07f37a072b6edcbb8344ede8fa3713fc779dcab52116d6dbeb65ed07",
+    "notice_count": 30,
+    "training_and_earlier_checkpoint_uncertainty": "Expressly dispositioned for limited ordinary reliance on published model-weight license declarations; no upstream legal warranty or training-dataset redistribution rights claimed.",
+    "distribution_scope": "Temporary qualification artifacts only; owner expressly approved all recipients. Production release/signing not authorized."
+  },
+  "historical_20_notice_candidate_paths": {
+    "TinyCLIP-MIT.txt": "docs/novaos107/photo-model-attribution-review/TinyCLIP-MIT.txt",
+    "CLIP-tokenizer-MIT.txt": "docs/novaos107/photo-model-attribution-review/CLIP-tokenizer-MIT.txt",
+    "Marqo-Apache-2.0.txt": "docs/novaos107/photo-model-attribution-review/Marqo-Apache-2.0.txt",
+    "Model-Provenance.txt": "docs/novaos107/photo-model-attribution-review/Model-Provenance.txt",
+    "ONNXRuntime-ThirdPartyNotices.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-ThirdPartyNotices.txt",
+    "ONNXRuntime-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/ONNXRuntime-LICENSE.txt",
+    "fxdiv-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fxdiv-LICENSE.txt",
+    "utf8-range-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/utf8-range-LICENSE.txt",
+    "cxxopts-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/cxxopts-LICENSE.txt",
+    "ms-gsl-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/ms-gsl-LICENSE.txt",
+    "fp16-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/fp16-LICENSE.txt",
+    "psimd-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/psimd-LICENSE.txt",
+    "optional-lite-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/optional-lite-LICENSE.txt",
+    "pthreadpool-observed-later-LICENSE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/pthreadpool-observed-later-LICENSE.txt",
+    "Eigen-COPYING.APACHE.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.APACHE.txt",
+    "Eigen-COPYING.BSD.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.BSD.txt",
+    "Eigen-COPYING.MINPACK.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MINPACK.txt",
+    "Eigen-COPYING.MPL2.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.MPL2.txt",
+    "Eigen-COPYING.README.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-COPYING.README.txt",
+    "Eigen-Source-Availability.txt": "docs/novaos107/photo-model-attribution-review/additional-component-notices/Eigen-Source-Availability.txt"
+  }
+}

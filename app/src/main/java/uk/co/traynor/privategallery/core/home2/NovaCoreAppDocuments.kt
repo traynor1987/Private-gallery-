@@ -74,6 +74,19 @@ internal class NovaCoreAppDocuments(space: SpaceContext, app: NovaCoreApp) {
     }
 }
 
+/** Stable encrypted-note palette IDs; unknown restored values fail closed. */
+internal enum class NovaNoteColor(val storageId: String, val label: String) {
+    DEFAULT("default", "Theme"),
+    BLUE("blue", "Blue"),
+    GREEN("green", "Green"),
+    AMBER("amber", "Amber");
+
+    companion object {
+        fun fromStorage(value: String): NovaNoteColor =
+            requireNotNull(entries.firstOrNull { it.storageId == value })
+    }
+}
+
 internal data class NovaNoteAttachment(val id: String, val name: String, val mime: String, val content: String) {
     fun readBytes(): ByteArray {
         require(id.isNotBlank() && id.length <= 80 && name.isNotBlank() && name.length <= 160)
@@ -146,7 +159,7 @@ internal object NovaCoreAppBackup {
                 }
                 NovaCoreApp.TASKS -> {
                     keys(value, "tasks")
-                    records(value.getJSONArray("tasks"), validate = ::task)
+                    records(value.getJSONArray("tasks")) { task(it, owner) }
                 }
                 NovaCoreApp.CALENDAR -> {
                     keys(value, "events")
@@ -204,21 +217,22 @@ internal object NovaCoreAppBackup {
     }
 
     private fun note(value: JSONObject) {
-        keys(value, "id", "title", "body", "pinned", "notebook", "tags", "attachments")
+        keys(value, "id", "title", "body", "pinned", "notebook", "tags", "attachments", "color")
         id(value)
         text(value, "title", 200)
         text(value, "body", 32_000)
         flag(value, "pinned")
         optional(value, "notebook") { text(value, "notebook", 120) }
         optional(value, "tags") { text(value, "tags", 200) }
+        optional(value, "color") { NovaNoteColor.fromStorage(text(value, "color", 16)) }
         optional(value, "attachments") {
             records(value.getJSONArray("attachments"), NovaNoteAttachment.MAX_COUNT) { NovaNoteAttachment.decode(it) }
         }
     }
 
-    private fun task(value: JSONObject) {
+    private fun task(value: JSONObject, owner: String) {
         keys(value, "id", "title", "description", "project", "due", "priority", "completed", "repeat", "repeatDay",
-            "nextCreated", "tags", "subtasks", "noteId", "remindAt")
+            "nextCreated", "tags", "subtasks", "noteId", "remindAt", "persistentReminder")
         id(value)
         text(value, "title", 200)
         text(value, "description", 4_096)
@@ -228,6 +242,12 @@ internal object NovaCoreAppBackup {
         optional(value, "remindAt") {
             require(due.isNotEmpty())
             require(runCatching { LocalTime.parse(text(value, "remindAt", 20)) }.isSuccess)
+        }
+        optional(value, "persistentReminder") {
+            flag(value, "persistentReminder")
+            if (value.getBoolean("persistentReminder")) {
+                require(owner == "primary" && due.isNotEmpty() && value.has("remindAt"))
+            }
         }
         require(text(value, "priority", 12) in setOf("NONE", "LOW", "NORMAL", "HIGH"))
         flag(value, "completed")

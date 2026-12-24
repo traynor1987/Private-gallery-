@@ -1,0 +1,27 @@
+package uk.co.traynor.privategallery.launcher;
+
+/** Native provider geometry. No playback metadata is generated or queried here. */
+final class LauncherWidgetViewportPolicy {
+    private LauncherWidgetViewportPolicy() {}
+
+    static int hostDimension(int available, int initial, int minimum, Integer maximum,
+            int targetCells, int placedCells, int padding) {
+        if (available < 0 || minimum < 1 || padding < 0 || maximum != null && maximum < minimum)
+            throw new IllegalArgumentException("Invalid native widget geometry");
+        int ceiling = maximum == null ? Integer.MAX_VALUE - padding : Math.min(maximum, Integer.MAX_VALUE - padding);
+        if (ceiling < minimum) throw new IllegalArgumentException("Native widget dimension overflow");
+        int requestedMinimum = minimum;
+        // At the declared target footprint (e.g. 4 x 1), keep the provider's initial
+        // content viewport if the Fold's physical cells are smaller. A deliberately
+        // smaller placement still receives the ordinary min-resize viewport.
+        if (targetCells > 0 && placedCells >= targetCells && initial > minimum)
+            requestedMinimum = Math.min(initial, ceiling);
+        int content = Math.max(requestedMinimum, Math.min(ceiling, Math.max(0, available - padding)));
+        return content + padding;
+    }
+
+    static float fitScale(int width, int height, int childWidth, int childHeight) {
+        if (width <= 0 || height <= 0 || childWidth <= 0 || childHeight <= 0) return 0f;
+        return Math.min(1f, Math.min((float) width / childWidth, (float) height / childHeight));
+    }
+}

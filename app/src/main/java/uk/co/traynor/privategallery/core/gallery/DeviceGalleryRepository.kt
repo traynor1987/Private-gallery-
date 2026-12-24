@@ -18,6 +18,8 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
@@ -67,7 +69,10 @@ class DeviceGalleryRepository(context: Context) {
     private val thumbnails = object : android.util.LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
-    fun clearThumbnailCache() { thumbnails.evictAll() }
+    private val thumbnailEpoch = DeviceThumbnailEpoch()
+    fun captureThumbnailEpoch(): Long = thumbnailEpoch.snapshot()
+    fun isThumbnailEpochCurrent(epoch: Long): Boolean = thumbnailEpoch.current(epoch)
+    fun clearThumbnailCache() { thumbnailEpoch.retire { thumbnails.evictAll() } }
     /** One Pager preserves refresh anchors. Observers invalidate its source, not the whole flow. */
     fun pagedItems(albumId: String? = null, sort:MediaSort=MediaSort.NEWEST): Flow<PagingData<DeviceMediaItem>> = flow {
         var activeSource: MediaStorePagingSource? = null
@@ -76,7 +81,7 @@ class DeviceGalleryRepository(context: Context) {
             initialLoadSize = DeviceGalleryPagePolicy.PAGE_SIZE,
             prefetchDistance = DeviceGalleryPagePolicy.PAGE_SIZE / 2,
             maxSize = DeviceGalleryPagePolicy.MAX_RESIDENT_ITEMS, enablePlaceholders = false),
-        pagingSourceFactory = { MediaStorePagingSource(appContext.contentResolver, albumId, sort) { thumbnails.evictAll() }.also { activeSource = it } },
+        pagingSourceFactory = { MediaStorePagingSource(appContext.contentResolver, albumId, sort) { clearThumbnailCache() }.also { activeSource = it } },
     ).flow) } finally { activeSource?.invalidate() }
     }
 
@@ -189,22 +194,45 @@ class DeviceGalleryRepository(context: Context) {
         }
     }
 
-    suspend fun thumbnail(item: DeviceMediaItem, size: Int): Bitmap? = withContext(Dispatchers.IO) {
+    /**
+     * MediaStore permissions can narrow while the process remains alive. A cache hit is never a
+     * replacement for current provider access, and a retired decode cannot refill the cache.
+     */
+    suspend fun thumbnail(item: DeviceMediaItem, size: Int, epoch: Long = captureThumbnailEpoch()): Bitmap? = withContext(Dispatchers.IO) {
+        if(size !in 1..1024 || !thumbnailEpoch.current(epoch))return@withContext null
         val cacheKey = "${item.uri}:$size"
-        thumbnails.get(cacheKey)?.let { return@withContext it }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appContext.contentResolver.loadThumbnail(item.uri, Size(size, size), null)
-            } else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                appContext.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                val largest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-                var sample = 1
-                while (largest / (sample * 2) >= size) sample *= 2
-                appContext.contentResolver.openInputStream(item.uri)?.use {
-                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        val readable = runCatching {
+            appContext.contentResolver.openFileDescriptor(item.uri,"r")?.use { true } ?: false
+        }.getOrDefault(false)
+        currentCoroutineContext().ensureActive()
+        if(!readable) {
+            thumbnailEpoch.ifCurrent(epoch) { thumbnails.remove(cacheKey) }
+            return@withContext null
+        }
+        thumbnailEpoch.ifCurrent(epoch) { thumbnails.get(cacheKey) }?.let { return@withContext it }
+        if(!thumbnailEpoch.current(epoch))return@withContext null
+        var decoded:Bitmap?=null
+        try {
+            decoded = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    appContext.contentResolver.loadThumbnail(item.uri, Size(size, size), null)
+                } else {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    appContext.contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val largest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+                    var sample = 1
+                    while (largest / (sample * 2) >= size) sample *= 2
+                    appContext.contentResolver.openInputStream(item.uri)?.use {
+                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
                 }
-            }
-        }.getOrNull()?.also { thumbnails.put(cacheKey, it) }
+            }.getOrNull()
+            currentCoroutineContext().ensureActive()
+            val owned=decoded ?: return@withContext null
+            if(thumbnailEpoch.ifCurrent(epoch) { thumbnails.put(cacheKey,owned);true }==true) {
+                decoded=null // cache and caller may now both own references
+                owned
+            } else null
+        } finally { decoded?.recycle() }
     }
 }

@@ -109,6 +109,37 @@ class Home2IntegrationTest {
   fun originalClockVisible() = SpaceContext(context, access).use { WidgetData(it).clockVisible(spaceId) }
   override fun close() { access.close(); session.lock(); vaultKey.fill(0); root.deleteRecursively() }
  }
+ @Test fun androidCalendarVisibilityPersistsOnlyInsideAuthenticatedPrimary() {
+  SpaceFixture(false, compose.activity).use { f ->
+   SpaceContext(f.context, f.access).use { space ->
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.read(space))
+    assertTrue(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.write(space, true))
+   }
+   SpaceContext(f.context, f.access).use { reopened ->
+    assertTrue(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.read(reopened))
+    assertTrue(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.write(reopened, false))
+   }
+   SpaceContext(f.context, f.access).use { reopened ->
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.read(reopened))
+   }
+  }
+ }
+ @Test fun androidCalendarVisibilityDeniesHiddenAndRetiredAuthority() {
+  SpaceFixture(true, compose.activity).use { f ->
+   SpaceContext(f.context, f.access).use { space ->
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.read(space))
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.write(space, true))
+   }
+  }
+  SpaceFixture(false, compose.activity).use { f ->
+   SpaceContext(f.context, f.access).use { space ->
+    assertTrue(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.write(space, true))
+    f.access.close()
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.read(space))
+    assertFalse(uk.co.traynor.privategallery.home2.AndroidCalendarVisibility.write(space, false))
+   }
+  }
+ }
  private fun showHome(hidden: Boolean = false, records: List<PrivateAppCatalog.App> = emptyList(), onSwitch:(()->Unit)?=null,
   followActivityLifecycle: Boolean = false): SpaceFixture {
   val f = SpaceFixture(hidden, compose.activity).also { fixture = it }

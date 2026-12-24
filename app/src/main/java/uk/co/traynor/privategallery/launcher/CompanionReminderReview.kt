@@ -1,0 +1,145 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+
+/** Inline (not a new window), ephemeral and owner requested. A suggestion confers no authority. */
+@Composable
+internal fun CompanionReminderReview(
+    canReview: () -> Boolean,
+    prepare: suspend () -> CompanionMessageReminderPolicy.Suggestion?,
+    openApproved: suspend (String) -> Boolean,
+    automaticOffer: Boolean = false,
+    automaticAllowed: () -> Boolean = { false },
+    prepareAutomatic: (suspend () -> CompanionMessageReminderPolicy.Suggestion?)? = null,
+    openAutomatic: (suspend (String) -> Boolean)? = null,
+    recheckAutomatic: (suspend () -> Boolean)? = null,
+) {
+    val currentAllowed by rememberUpdatedState(canReview)
+    val currentPrepare by rememberUpdatedState(prepare)
+    val currentOpen by rememberUpdatedState(openApproved)
+    val currentAutoAllowed by rememberUpdatedState(automaticAllowed)
+    val currentAutoPrepare by rememberUpdatedState(prepareAutomatic)
+    val currentAutoOpen by rememberUpdatedState(openAutomatic)
+    val currentAutoRecheck by rememberUpdatedState(recheckAutomatic)
+    val currentAutoOffer by rememberUpdatedState(automaticOffer)
+    val scope = rememberCoroutineScope()
+    var suggestion by remember { mutableStateOf<CompanionMessageReminderPolicy.Suggestion?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var request by remember { mutableStateOf<Job?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var revision by remember { mutableLongStateOf(0L) }
+    var automaticOrigin by remember { mutableStateOf(false) }
+    fun liveAllowed(): Boolean = currentAllowed() && (!automaticOrigin || (currentAutoOffer && currentAutoAllowed()))
+    suspend fun sourceStillAllowed(): Boolean {
+        if (!automaticOrigin || !liveAllowed()) return false
+        val check = currentAutoRecheck ?: return false
+        val allowed = try { check() } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { false }
+        return allowed && liveAllowed()
+    }
+    fun retire() {
+        revision++
+        request?.cancel()
+        request = null
+        suggestion = null
+        status = null
+        busy = false
+        automaticOrigin = false
+    }
+    fun startReview(automatic: Boolean) {
+        if (!currentAllowed() || busy || suggestion != null ||
+            (automatic && (!currentAutoOffer || !currentAutoAllowed() || currentAutoPrepare == null || currentAutoRecheck == null))) return
+        automaticOrigin = automatic
+        busy = true
+        status = null
+        val started = ++revision
+        request = scope.launch {
+            try {
+                val result = if (automatic) currentAutoPrepare?.invoke() else currentPrepare()
+                if (started != revision || !liveAllowed()) return@launch
+                if (automatic && result != null && !sourceStillAllowed()) return@launch
+                if (started == revision && liveAllowed()) {
+                    suggestion = result
+                    status = if (result == null && !automatic) "No clear reminder suggestion from this message." else null
+                }
+            } finally { if (started == revision) busy = false }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { revision++; request?.cancel() } }
+    // Retire a displayed excerpt as soon as live authority or visibility is withdrawn.
+    LaunchedEffect(suggestion, busy) {
+        while (suggestion != null || busy) {
+            if (!liveAllowed()) {
+                retire()
+                break
+            }
+            delay(250)
+        }
+    }
+    // The visible suggestion is derived from a live per-source grant, not just the global
+    // toggle. The host suspends for read-only archive metadata and current consent on IO.
+    LaunchedEffect(suggestion, automaticOrigin) {
+        val shown = suggestion ?: return@LaunchedEffect
+        if (!automaticOrigin) return@LaunchedEffect
+        while (suggestion === shown && automaticOrigin) {
+            if (!sourceStillAllowed()) {
+                if (suggestion === shown && automaticOrigin) retire()
+                break
+            }
+            delay(750)
+        }
+    }
+    val allowedNow = canReview()
+    LaunchedEffect(allowedNow) {
+        if (!allowedNow) retire()
+    }
+    val autoNow = allowedNow && automaticOffer && automaticAllowed()
+    LaunchedEffect(autoNow) {
+        if (autoNow) startReview(true)
+        else if (automaticOrigin) retire()
+    }
+    if (!allowedNow) return
+    val shown = suggestion.takeIf { !automaticOrigin || autoNow }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (shown == null) {
+            TextButton(enabled = !busy, onClick = {
+                startReview(false)
+            }, modifier = Modifier.testTag("companion-review-reminder")) { Text("Suggest reminder") }
+        } else {
+            Text(if (automaticOrigin) "Nova Companion found a possible reminder" else "Possible reminder", style = MaterialTheme.typography.labelLarge)
+            Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
+            Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then review and choose a reminder time.",
+                style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled = !busy, onClick = {
+                if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton
+                val fromAutomatic = automaticOrigin
+                busy = true
+                val started = ++revision
+                request = scope.launch {
+                    try {
+                        val opened = if (fromAutomatic) currentAutoOpen?.invoke(shown.excerpt()) == true else currentOpen(shown.excerpt())
+                        if (started == revision && liveAllowed()) {
+                            suggestion = null
+                            if (!opened) status = "The source or access changed. Review again."
+                        }
+                    } finally { if (started == revision) busy = false }
+                }
+            }, modifier = Modifier.testTag("companion-open-approved-reminder")) { Text("Review title in Primary") }
+            TextButton(enabled = !busy, onClick = { retire() }) { Text("Dismiss suggestion") }
+        }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}

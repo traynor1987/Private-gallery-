@@ -16,9 +16,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
+import uk.co.traynor.privategallery.core.companion.CompanionReminderPolicy
 import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.NovaCoreApp
@@ -27,6 +33,7 @@ import uk.co.traynor.privategallery.core.home2.SpaceContext
 private data class TaskEditor(
     val task: NovaTask, val dueText: String, val newSubtask: String = "",
     val reminderText: String = task.remindAt?.toString().orEmpty(),
+    val reminderOnly: Boolean = false,
 )
 private data class ProjectEditor(val original: String, val name: String)
 private enum class TaskConfirmation { DELETE, DISCARD }
@@ -36,6 +43,8 @@ internal class NovaTaskNavigation {
     var view by mutableStateOf(NovaTaskView.ALL)
     var query by mutableStateOf("")
     val listScroll = LazyListState()
+    // This state is owned by the existing authenticated workspace navigation lease only.
+    var companionReminderOpened = false
 }
 
 @Composable
@@ -45,6 +54,9 @@ internal fun NovaTasksScreen(
     openTaskId: String? = null,
     onOpenLink: ((NovaCoreLink) -> Unit)? = null,
     navigation: NovaTaskNavigation = remember(space) { NovaTaskNavigation() },
+    initialReminderDraft: Boolean = false,
+    takeApprovedReminderTitle: (() -> String?)? = null,
+    transferredReminderAuthority: (() -> Boolean)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val hidden = space.spaceId == "hidden"
@@ -59,9 +71,27 @@ internal fun NovaTasksScreen(
     var query by navigation::query
     var status by remember(space) { mutableStateOf<String?>(null) }
     var loading by remember(space) { mutableStateOf(true) }
+    var reviewAssistantRead by remember(space) { mutableStateOf(false) }
     var reload by remember(space) { mutableIntStateOf(0) }
     var confirmation by remember(space) { mutableStateOf<TaskConfirmation?>(null) }
-    LaunchedEffect(space, reload, openTaskId) {
+    var deliveryStates by remember(space, snapshot) { mutableStateOf<Map<String, CompanionReminderPolicy.DeliveryState>>(emptyMap()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Delivery changes independently of task text (alarm dispatch and snooze); never infer it from wall time.
+    LaunchedEffect(space, snapshot, lifecycle, loading) {
+        val saved = snapshot ?: return@LaunchedEffect
+        if (loading || hidden || saved.tasks.none { it.persistentReminder && !it.completed }) return@LaunchedEffect
+        while (space.current()) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { NovaReminders.taskDeliveryStates(space, saved.tasks) }
+                }
+                if (!space.current() || snapshot !== saved) return@LaunchedEffect
+                deliveryStates = result.getOrDefault(emptyMap())
+            } else deliveryStates = emptyMap()
+            delay(3_000)
+        }
+    }
+    LaunchedEffect(space, reload, openTaskId, initialReminderDraft) {
         loading = true
         val result = withContext(Dispatchers.IO) {
             runCatching { NovaTaskLibrary(space).let { it to it.read() } }
@@ -75,6 +105,13 @@ internal fun NovaTasksScreen(
             snapshot = saved
             val requested = openTaskId?.let { id -> saved.tasks.find { it.id == id } }
             if (requested != null) editor = TaskEditor(requested, requested.due?.toString().orEmpty())
+            if (CompanionReminderPolicy.mayOpenDraft(space.spaceId == "primary", space.current(), true,
+                    initialReminderDraft, navigation.companionReminderOpened, openTaskId != null || editor != null)) {
+                navigation.companionReminderOpened = true
+                val approvedTitle = takeApprovedReminderTitle?.takeIf { transferredReminderAuthority?.invoke() == true }?.invoke()
+                editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), approvedTitle.orEmpty(),
+                    persistentReminder = true), LocalDate.now().toString(), reminderOnly = true)
+            }
             status = when {
                 openTaskId != null && requested == null -> "The linked task is unavailable."
                 reminderError -> "Android reminders could not be updated."
@@ -90,6 +127,7 @@ internal fun NovaTasksScreen(
         loading = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching {
+                check(transferredReminderAuthority?.invoke() != false)
                 library.save(previous, tasks)?.let { saved ->
                     saved to (hidden || runCatching { NovaReminders.syncTasks(space, saved.tasks) }.isSuccess)
                 }
@@ -127,6 +165,7 @@ internal fun NovaTasksScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CoreWorkspaceHeader("Nova Tasks", enabled = !loading, onBack = { if (editor != null) closeEditor() else onBack() })
+        if (reviewAssistantRead) TaskAssistantDenialDialog(space) { reviewAssistantRead = false }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (!loading && snapshot == null) TextButton(onClick = { reload++ }) { Text("Try again") }
@@ -138,6 +177,9 @@ internal fun NovaTasksScreen(
                     status = null
                     editor = TaskEditor(NovaTask(UUID.randomUUID().toString(), ""), "")
                 }) { Text("New task") }
+                TextButton(enabled = !loading && snapshot != null, onClick = {
+                    if (space.current()) reviewAssistantRead = true
+                }) { Text("Assistant access") }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NovaTaskView.entries.forEach { tab ->
@@ -196,7 +238,7 @@ internal fun NovaTasksScreen(
                             Checkbox(task.completed, onCheckedChange = { completed ->
                                 persist(completeNovaTask(savedTasks, task.id, completed),
                                     if (completed) "Task completed" else "Task reopened")
-                            }, enabled = !loading)
+                            }, enabled = !loading, modifier = Modifier.testTag("task-completion"))
                             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                                 Text(task.title, style = MaterialTheme.typography.titleMedium,
                                     textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None)
@@ -211,6 +253,39 @@ internal fun NovaTasksScreen(
                                 )
                                 if (details.isNotEmpty()) Text(details.joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium)
+                                if (!hidden && task.persistentReminder && !task.completed) {
+                                    val delivery = deliveryStates[task.id]
+                                    Text(when (delivery) {
+                                        CompanionReminderPolicy.DeliveryState.DUE -> "Reminder due"
+                                        CompanionReminderPolicy.DeliveryState.SNOOZED -> "Reminder snoozed"
+                                        CompanionReminderPolicy.DeliveryState.SCHEDULED -> "Reminder scheduled"
+                                        else -> "Reminder status unavailable"
+                                    }, style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.testTag("task-reminder-delivery-state"))
+                                    if (delivery == CompanionReminderPolicy.DeliveryState.DUE) {
+                                        TextButton(enabled = !loading, onClick = {
+                                            if (!space.current() || loading) return@TextButton
+                                            loading = true
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    runCatching { NovaReminders.snoozeTask(space, task, 15) }
+                                                }
+                                                if (!space.current()) return@launch
+                                                val refreshed = withContext(Dispatchers.IO) {
+                                                    runCatching { NovaReminders.taskDeliveryStates(space, savedTasks) }
+                                                }
+                                                if (!space.current() || snapshot?.tasks != savedTasks) return@launch
+                                                deliveryStates = refreshed.getOrDefault(emptyMap())
+                                                status = when {
+                                                    result.isFailure -> "Reminder could not be snoozed. Reopen Tasks to refresh."
+                                                    result.getOrNull() == true -> "Reminder snoozed for 15 minutes"
+                                                    else -> "No current outstanding reminder to snooze."
+                                                }
+                                                loading = false
+                                            }
+                                        }, modifier = Modifier.testTag("task-reminder-snooze")) { Text("Snooze reminder 15 min") }
+                                    }
+                                }
                                 if (onOpenLink != null) {
                                     task.noteId?.let { id ->
                                         TextButton(enabled = !loading, onClick = {
@@ -236,26 +311,75 @@ internal fun NovaTasksScreen(
             val invalidDate = date.isNotEmpty() && due == null
             val reminderText = current.reminderText.trim()
             val reminder = reminderText.takeIf(String::isNotEmpty)?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-            val invalidReminder = reminderText.isNotEmpty() && (reminder == null || due == null)
+            val futureReminder = CompanionReminderPolicy.futureTime(due, reminder, ZoneId.systemDefault(), Instant.now())
+            val invalidReminder = if (current.reminderOnly) !futureReminder
+                else reminderText.isNotEmpty() && (reminder == null || due == null)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (current.reminderOnly) Text("New reminder · Nothing is saved until you choose Save reminder.",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("companion-reminder-draft"))
                 OutlinedTextField(task.title, { editor = current.copy(task = task.copy(title = it.take(200))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !loading)
+                if (current.reminderOnly && !hidden && space.current()) {
+                    Text("Quick reminder: type “Remind me to buy bread tomorrow at 12:00” as the title, or choose a date and time yourself.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val quick = CompanionReminderPolicy.quickDraft(task.title, ZoneId.systemDefault(), Instant.now()).orElse(null)
+                    if (quick != null) {
+                        Text("Review details: ${quick.title()} · ${quick.date() ?: "choose a date"} · ${quick.time() ?: "choose a time"}. Nothing is saved.",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("companion-quick-reminder-preview"))
+                        OutlinedButton(enabled = !loading, onClick = {
+                            if (editor !== current || !space.current() || space.spaceId != "primary") return@OutlinedButton
+                            val fresh = CompanionReminderPolicy.quickDraft(task.title, ZoneId.systemDefault(), Instant.now()).orElse(null)
+                            if (fresh == null || fresh.title() != quick.title() || fresh.date() != quick.date() || fresh.time() != quick.time()) {
+                                status = "Reminder details changed. Review the date and time again."
+                                return@OutlinedButton
+                            }
+                            editor = current.copy(task = task.copy(title = fresh.title()),
+                                dueText = fresh.date()?.toString().orEmpty(), reminderText = fresh.time()?.toString().orEmpty())
+                            status = null
+                        }, modifier = Modifier.testTag("companion-quick-reminder-apply")) { Text("Use these details") }
+                    }
+                }
+                if (current.reminderOnly && !hidden) {
+                    CompanionOwnerTextReminder(space, task.id, enabled = !loading,
+                        onApply = { title ->
+                            val latest = editor
+                            if (loading || latest == null || !latest.reminderOnly ||
+                                latest.task.id != task.id || !companionOwnerReviewAllowed(space)) false
+                            else {
+                                editor = latest.copy(task = latest.task.copy(title = title))
+                                true
+                            }
+                        })
+                }
                 OutlinedTextField(task.description, { editor = current.copy(task = task.copy(description = it.take(4096))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, enabled = !loading)
                 OutlinedTextField(task.project, { editor = current.copy(task = task.copy(project = it.take(120))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Project") }, singleLine = true, enabled = !loading)
                 CoreWorkspaceDateField(current.dueText, "Due date", !loading,
                     onChange = { editor = current.copy(dueText = it) }, invalid = invalidDate)
-                OutlinedTextField(current.reminderText, { editor = current.copy(reminderText = it.take(8)) },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Reminder time (HH:MM, optional)") },
-                    supportingText = { if (invalidReminder) Text("Enter a valid time and set a due date.") },
-                    isError = invalidReminder, singleLine = true, enabled = !loading)
+                CoreWorkspaceTimeField(current.reminderText,
+                    if (current.reminderOnly) "Reminder time (HH:MM)" else "Reminder time (HH:MM, optional)",
+                    !loading, onChange = { editor = current.copy(reminderText = it) },
+                    invalid = invalidReminder, errorText = if (current.reminderOnly) "Choose an unambiguous future date and time." else "Enter a valid time and set a due date.",
+                    maxLength = 8)
                 if (reminder != null) {
                     if (hidden) Text("Due reminders appear in Hidden Space.")
-                    else NovaReminderPermission(space, !loading)
+                    else {
+                        NovaReminderPermission(space, !loading, persistent = task.persistentReminder)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(task.persistentReminder, onCheckedChange = { checked ->
+                                editor = current.copy(task = task.copy(persistentReminder = checked))
+                            }, enabled = !loading)
+                            Column {
+                                Text("Keep reminder until completed")
+                                Text("Notification contains no task details. Android may allow dismissal.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
                 OutlinedTextField(task.tags, { editor = current.copy(task = task.copy(tags = it.take(200))) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Tags") }, singleLine = true, enabled = !loading)
@@ -313,14 +437,21 @@ internal fun NovaTasksScreen(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(enabled = !loading && task.title.isNotBlank() && task.subtasks.all { it.title.isNotBlank() } &&
                         subtaskTitle.isBlank() && !invalidDate && !invalidReminder && (task.repeat == NovaTaskRepeat.NONE || due != null), onClick = {
+                        if (current.reminderOnly && (!space.current() || space.spaceId != "primary" ||
+                                transferredReminderAuthority?.invoke() == false ||
+                                !CompanionReminderPolicy.futureTime(due, reminder, ZoneId.systemDefault(), Instant.now()))) {
+                            status = "Choose an unambiguous future reminder time while Primary Space is unlocked."
+                            return@Button
+                        }
                         val updated = task.copy(title = task.title.trim(), project = task.project.trim(), due = due, remindAt = reminder,
+                            persistentReminder = !hidden && due != null && reminder != null && task.persistentReminder,
                             subtasks = task.subtasks.map { it.copy(title = it.title.trim()) },
                             repeatDay = if (due == task.due) task.repeatDay else due?.dayOfMonth)
                         val tasks = if (savedTasks.any { it.id == task.id }) {
                             savedTasks.map { if (it.id == task.id) updated else it }
                         } else savedTasks + updated
-                        persist(tasks, "Task saved")
-                    }) { Text("Save task") }
+                        persist(tasks, if (current.reminderOnly) "Reminder saved" else "Task saved")
+                    }) { Text(if (current.reminderOnly) "Save reminder" else "Save task") }
                     TextButton(enabled = !loading, onClick = { closeEditor() }) { Text("Back to tasks") }
                     if (savedTasks.any { it.id == task.id }) {
                         TextButton(enabled = !loading, onClick = { confirmation = TaskConfirmation.DELETE }) { Text("Delete") }

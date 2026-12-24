@@ -69,6 +69,8 @@ internal data class NovaPrivacySnapshot(
     val storage: NovaPrivacyStorage?,
     val lockScreenNotifications: String? = null,
     val defaultMessagingRole: Boolean? = null,
+    val calendar: NovaPrivacyAccess = NovaPrivacyAccess.UNAVAILABLE,
+    val media: NovaPrivacyMedia = NovaPrivacyMedia.UNAVAILABLE,
 )
 
 internal data class NovaPrivacyStorage(val appDataBytes: Long, val cacheBytes: Long)
@@ -79,6 +81,8 @@ internal fun NovaPrivacySnapshot.diagnostics(): String = listOf(
     "Camera permission: ${camera.label}",
     "Microphone permission: ${microphone.label}",
     "Contacts permission: ${contacts.label}",
+    "Calendar permission: ${calendar.label}",
+    "Media permissions: ${media.label}",
     "Location permission: ${location.label}",
     "Post notifications: ${notifications.label}",
     "Guardian: ${guardian.label}",

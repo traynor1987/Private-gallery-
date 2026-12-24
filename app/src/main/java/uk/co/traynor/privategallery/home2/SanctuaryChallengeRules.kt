@@ -13,6 +13,21 @@ internal data class SanctuaryChallenges(
         (sudoku == SanctuarySudoku.OFF || solved) && (!pin || verifiedPin) && (!hold || held) && (extraPhrase.isEmpty() || phrase == extraPhrase)
 }
 
+// A non-persisted proof bound to one reviewed session and one visible attempt.
+// The ordinary manual route always requires PIN and hold, even if a legacy
+// preference or accidentally weakened challenge object says otherwise.
+internal data class SanctuaryManualExitProof(
+    val sessionId: String,
+    val attempt: Int,
+    val pinVerified: Boolean = false,
+    val holdVerified: Boolean = false,
+    val optionalChallengesPassed: Boolean = false,
+) {
+    fun permits(sessionId: String?, attempt: Int, phraseMatches: Boolean): Boolean =
+        sessionId != null && sessionId == this.sessionId && attempt == this.attempt &&
+            phraseMatches && pinVerified && holdVerified && optionalChallengesPassed
+}
+
 internal fun sanctuarySudokuSolved(puzzle: SudokuGame, board: String): Boolean {
     if (board.length != 81 || board.any { it !in '0'..'9' }) return false
     var game = puzzle

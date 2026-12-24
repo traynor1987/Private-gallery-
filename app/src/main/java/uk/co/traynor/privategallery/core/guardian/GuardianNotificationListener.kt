@@ -37,6 +37,21 @@ import uk.co.traynor.privategallery.launcher.GuardianAlertDelivery
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 import uk.co.traynor.privategallery.launcher.LauncherAppIdentity
 
+/**
+ * Guardian captures supported message text, not arbitrary provider pictures or historical bundles.
+ * Never dismiss the sole Android original when that material has not been retained.
+ */
+internal fun guardianTextOnlyNotificationEnvelope(notification: Notification): Boolean = runCatching {
+    val extras = notification.extras
+    GuardianNotificationRetentionPolicy.textOnlyEnvelope(
+        extras.containsKey(Notification.EXTRA_PICTURE),
+        extras.containsKey(Notification.EXTRA_PICTURE_ICON),
+        extras.getString(Notification.EXTRA_TEMPLATE) == Notification.BigPictureStyle::class.java.name,
+        extras.containsKey(Notification.EXTRA_HISTORIC_MESSAGES) &&
+            extras.getParcelableArray(Notification.EXTRA_HISTORIC_MESSAGES, Bundle::class.java)?.isEmpty() != true,
+    )
+}.getOrDefault(false)
+
 /** Owner-started diagnostics and separately authorised Main WhatsApp capture. */
 internal class GuardianNotificationListener : NotificationListenerService() {
     private val changedRetries = LinkedHashMap<String, Pair<Long, Int>>()
@@ -145,7 +160,10 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         sanctuaryNotices?.cancel()
         sanctuaryNotices = CoroutineScope(Dispatchers.Main.immediate).launch {
             SanctuaryStore.get(applicationContext).current.collect { session ->
-                if (session != null) GuardianSafeNotifications.cancelWhatsUp(applicationContext)
+                if (session != null) {
+                    GuardianSafeNotifications.cancelWhatsUp(applicationContext)
+                    GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext)
+                }
             }
         }
         if (SystemClock.elapsedRealtime() >= deadline && probe != null) stopProbe()
@@ -239,11 +257,13 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         sanctuaryNotices?.cancel()
+        runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
     }
 
     override fun onDestroy() {
         sanctuaryNotices?.cancel()
+        runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
         callWorker.shutdownNow()
         super.onDestroy()
@@ -409,6 +429,8 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     }
                     val onDurable: ((GuardianDurableNotification) -> Unit)? = if (isWhatsApp && account == ProbeAccount.MAIN) {
                         { outcome -> dismissStoredWhatsApp(sbn, received, armed, outcome, trace = trace) }
+                    } else if (isMessenger && GuardianSafeNotifications.messengerDuplicateEnabled(this)) {
+                        { outcome -> deliverMessengerDuplicate(sbn, received, outcome) }
                     } else null
                     GuardianCapture.record(this, received, GuardianConversationKey(received.app, serial, received.conversation), trace, onDurable)
                 } else if (isWhatsApp) {
@@ -581,6 +603,39 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         handler.postDelayed({ verify() }, 150)
     }
 
+    // Duplicate-only: no call to the WhatsApp replacement/cancellation path, even when
+    // Messenger is upsetting or held. Revalidate the active original after durable capture.
+    private fun deliverMessengerDuplicate(original: StatusBarNotification, captured: GuardianCaptureEvent,
+        outcome: GuardianDurableNotification) {
+        val selected = outcome.messengerDuplicate ?: return
+        if (outcome.quietCollection || connectedListener !== this ||
+            !GuardianCapture.messengerCaptureEnabled(this) || !hasAccess(this) ||
+            !GuardianSafeNotifications.messengerDuplicateEnabled(this)) return
+        runCatching {
+            val current = getActiveNotifications(arrayOf(original.key)).singleOrNull() ?: return
+            val personal = Process.myUserHandle()
+            val users = getSystemService(UserManager::class.java) ?: return
+            val personalSerial = users.getSerialNumberForUser(personal)
+            val currentSerial = users.getSerialNumberForUser(current.user)
+            val uid = packageManager.getApplicationInfo(GUARDIAN_MESSENGER, 0).uid
+            val originalVerified = current.key == original.key && current.postTime == original.postTime &&
+                current.packageName == GUARDIAN_MESSENGER && current.opPkg == GUARDIAN_MESSENGER &&
+                current.user == personal && current.uid == uid && currentSerial == personalSerial &&
+                !isSummary(current) && guardianMessengerNotificationEvent(current.notification, currentSerial,
+                    captured.observedAt, conversationShortcut(current, currentRanking)) == captured
+            if (!originalVerified) return
+            val currentRow = GuardianCaptureStore(this).notificationRows(captured, GuardianCapture.retention(this),
+                guardianInboxClock(this)).singleOrNull { it.id == selected.id } ?: return
+            val identity = currentRow.conversation ?: return
+            if (!GuardianMessengerDuplicatePolicy.permits(GuardianCapture.messengerCaptureEnabled(this),
+                GuardianSafeNotifications.messengerDuplicateEnabled(this), hasAccess(this), originalVerified,
+                outcome.quietCollection, !currentRow.reviewed && currentRow.partialCapture != true &&
+                    currentRow.assessment != null && currentRow.section != GuardianInboxSection.HISTORY, personalSerial, captured.profileSerial, identity.profile,
+                captured.conversation, identity.conversation, identity.app, currentRow.captureAccount)) return
+            GuardianSafeNotifications.postMessengerDuplicate(this, currentRow)
+        }
+    }
+
     private fun deliverReplacement(row: GuardianInboxRow, allowPreview: Boolean, mode: GuardianPresentationMode, trace: Long?): String {
         fun reportDelivery(message: String) = GuardianPipelineDiagnostics.update(trace) { it.copy(delivery = message) }
         fun active() = runCatching { GuardianSafeNotifications.replacementActive(this, row) }.getOrDefault(false)
@@ -619,12 +674,15 @@ internal class GuardianNotificationListener : NotificationListenerService() {
 
     private fun allNotificationMessagesRetained(notification: Notification, captured: GuardianCaptureEvent): Boolean =
         runCatching {
+            if (!guardianTextOnlyNotificationEnvelope(notification)) return@runCatching false
             val bundles = notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
                 ?: return@runCatching false
             val entries = Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles)
             val self = notification.extras.getParcelable(Notification.EXTRA_MESSAGING_PERSON, Person::class.java)
             entries.size == bundles.size &&
-                entries.all { entry -> entry.senderPerson != null && !entry.text.isNullOrBlank() && entry.dataUri == null } &&
+                entries.all { entry -> GuardianNotificationRetentionPolicy.textOnlyEntry(
+                    entry.senderPerson != null, entry.text, entry.dataUri != null, entry.dataMimeType,
+                ) } &&
                 entries.count { !guardianIsOwnMessage(self, it.senderPerson) } == captured.entries.size
         }.getOrDefault(false)
 
@@ -971,8 +1029,12 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         private var probeFriendsSerial: Long? = null
         private val timeout = Runnable { stopProbe() }
 
-        fun hasAccess(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
+        fun hasAccess(context: Context): Boolean = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && context.getSystemService(NotificationManager::class.java)
             ?.isNotificationListenerAccessGranted(ComponentName(context, GuardianNotificationListener::class.java)) == true
+
+        /** A transient listener disconnect must not silently carry automatic consent into a new binding. */
+        internal fun hasConnectedAccess(context: Context): Boolean =
+            connectedListener != null && status.value.connected && hasAccess(context)
 
         internal fun configuredFriendsSerial(context: Context): Long? =
             SanctuaryStore.get(context).launcherSettings().friendsWhatsApp
@@ -1009,6 +1071,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                     listener.mainAttempts.clear()
                 }
                 connectedListener = null
+                GuardianWhatsUpPause.revoke()
                 mainTest = null
                 mainTestRemoved = false
             }
@@ -1221,3 +1284,4 @@ internal fun guardianOriginalIneligibility(notification: Notification, clearable
     notification.visibility == Notification.VISIBILITY_SECRET -> "Secret original excluded"
     else -> null
 }
+

@@ -1,0 +1,8 @@
+Eigen candidate source availability notice — REQUIRES INDEPENDENT DISTRIBUTION DISPOSITION
+Candidate native runtime: ONNX Runtime Android 1.22.0.
+Exact Eigen source ref selected by the reviewed ORT vcpkg portfile: 1d8b82b0740839c0de7f1242a3585e3390ff5f33
+Official source archive: https://gitlab.com/libeigen/eigen/-/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip
+Exact accessible mirror: https://github.com/eigenteam/eigen-git-mirror/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
+Reviewed ORT portfile: https://github.com/microsoft/onnxruntime/blob/f217402897f40ebba457e2421bc0a4702771968e/cmake/vcpkg-ports/eigen3/portfile.cmake
+Portfile archive SHA-512: 26a0d86ece9a28c93d64ee3e6ff96276b096a80e34fa2f3c474638824ffa2c56e582d9b2b9ffbb73b18a28b4828b827654b65a3471bc83505c48feab26fb836d
+Includes the five exact COPYING source notices in the candidate inventory. Actual linked per-ABI components and required corresponding source/modifications remain subject to independent review. This candidate text is not release approval or a representation of exact compiled linkage.

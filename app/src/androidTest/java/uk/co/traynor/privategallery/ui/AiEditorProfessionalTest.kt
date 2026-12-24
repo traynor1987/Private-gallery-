@@ -336,6 +336,10 @@ class AiEditorProfessionalTest {
         compose.setContent { PhotoEditor("original", { _, done -> done(Result.success(original.copyOf())) },
             onCancel = {}, onSave = { _, _, _ -> }, provider = provider) }
         compose.onNodeWithText("AI Edit").performClick()
+        compose.runOnUiThread {
+            assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                compose.activity.window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+        }
         compose.onNodeWithText("Describe your change").performScrollTo().performClick().performTextInput("Keep the blue")
         compose.runOnUiThread {
             androidx.core.view.WindowInsetsControllerCompat(compose.activity.window, compose.activity.window.decorView)

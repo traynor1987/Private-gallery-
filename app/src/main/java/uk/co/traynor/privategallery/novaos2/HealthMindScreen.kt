@@ -73,6 +73,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import uk.co.traynor.privategallery.BuildConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,10 +167,31 @@ internal fun HealthMindScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var selectedMetric by rememberSaveable { mutableStateOf(ConnectedMetric.STEPS) }
-    var reading by remember { mutableStateOf<HealthReadResult?>(null) }
-    var metricJob by remember { mutableStateOf<Job?>(null) }
-    val healthConnectAvailable = remember(base) { base.getSystemService(HealthConnectManager::class.java) != null }
-    var metricPermission by remember { mutableStateOf(metricPermissionGranted(base, selectedMetric)) }
+    var sourceDayOffset by remember(space) { mutableStateOf(0) }
+    var sourceZone by remember(space) { mutableStateOf(ZoneId.systemDefault()) }
+    val sourceSelection = HealthConnectSelection(selectedMetric, today.minusDays(sourceDayOffset.toLong()), sourceZone)
+    var reading by remember(space) { mutableStateOf<HealthConnectReceipt?>(null) }
+    var metricJob by remember(space) { mutableStateOf<Job?>(null) }
+    var readLease by remember(space) { mutableStateOf<Any?>(null) }
+    var pendingPermission by remember(space) { mutableStateOf<ConnectedMetric?>(null) }
+    var sourceMessage by remember(space) { mutableStateOf<String?>(null) }
+    val healthConnectAvailable = remember(base) { !BuildConfig.NOVAOS_TEST_EDITION &&
+        runCatching { base.getSystemService(HealthConnectManager::class.java) != null }.getOrDefault(false) }
+    var metricPermission by remember(space) { mutableStateOf(healthConnectAvailable && metricPermissionGranted(base, selectedMetric)) }
+    fun retireRead() {
+        readLease = null
+        metricJob?.cancel()
+        metricJob = null
+        reading = null
+    }
+    fun selectSource(metric: ConnectedMetric = selectedMetric, offset: Int = sourceDayOffset) {
+        retireRead()
+        sourceMessage = null
+        selectedMetric = metric
+        sourceDayOffset = offset.coerceIn(0, HealthConnectReadPolicy.MAX_DAYS - 1)
+        metricPermission = healthConnectAvailable && metricPermissionGranted(base, metric)
+    }
+    fun currentSource() = HealthConnectSelection(selectedMetric, today.minusDays(sourceDayOffset.toLong()), sourceZone)
     var exportUri by remember { mutableStateOf<Uri?>(null) }
     var confirmation by remember { mutableStateOf<HealthConfirmation?>(null) }
     var metricDialog by remember { mutableStateOf(false) }
@@ -178,8 +201,14 @@ internal fun HealthMindScreen(
     var habitToDelete by remember { mutableStateOf<HealthHabit?>(null) }
 
     val requestMetricPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        metricPermission = granted && metricPermissionGranted(base, selectedMetric)
-        if (!metricPermission) reading = HealthReadResult.PermissionDenied
+        val requested = pendingPermission
+        pendingPermission = null
+        if (requested != null && requested == selectedMetric && tab == HealthTab.DATA && space.current()) {
+            retireRead()
+            metricPermission = granted && metricPermissionGranted(base, requested)
+            sourceMessage = if (metricPermission) "Access granted. Choose Read to get the selected measurement."
+                else "Access declined. Manual entry remains available."
+        }
     }
     val requestNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notifications = NovaReminders.canNotify(base)
@@ -193,14 +222,14 @@ internal fun HealthMindScreen(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     today = LocalDate.now()
-                    metricPermission = metricPermissionGranted(base, selectedMetric)
+                    sourceZone = ZoneId.systemDefault()
+                    metricPermission = healthConnectAvailable && metricPermissionGranted(base, selectedMetric)
                     notifications = NovaReminders.canNotify(base)
                     resumed = true
                 }
-                Lifecycle.Event.ON_PAUSE -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     resumed = false
-                    metricJob?.cancel()
-                    reading = null
+                    retireRead()
                     confirmation = null
                     metricDialog = false
                     goalDialog = false
@@ -214,16 +243,48 @@ internal fun HealthMindScreen(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            metricJob?.cancel()
+            retireRead()
+            pendingPermission = null
         }
+    }
+    LaunchedEffect(space, resumed, tab, selectedMetric, sourceDayOffset, healthConnectAvailable) {
+        if (tab != HealthTab.DATA || !resumed || !healthConnectAvailable) {
+            retireRead()
+            return@LaunchedEffect
+        }
+        while (resumed && space.current() && tab == HealthTab.DATA) {
+            if (!authorized()) {
+                retireRead()
+                delay(500)
+                continue
+            }
+            val nowToday = LocalDate.now()
+            val zone = ZoneId.systemDefault()
+            if (today != nowToday || sourceZone != zone) {
+                retireRead()
+                today = nowToday
+                sourceZone = zone
+            }
+            val currentGrant = metricPermissionGranted(base, selectedMetric)
+            if (metricPermission != currentGrant) {
+                retireRead()
+                metricPermission = currentGrant
+                sourceMessage = if (currentGrant) "Access granted. Choose Read to get the selected measurement."
+                    else "Access was removed. Manual entry remains available."
+            }
+            delay(500)
+        }
+        retireRead()
     }
     LaunchedEffect(space, resumed) {
         if (!resumed || !authorized()) return@LaunchedEffect
         val log = withContext(Dispatchers.IO) { runCatching { store.read() } }
+        if (!authorized()) return@LaunchedEffect
         records = log.getOrNull()
         loading = false
         if (log.isFailure) error = "The health log could not be read. Existing data has been preserved."
         val result = withContext(Dispatchers.IO) { runCatching { routine.time() } }
+        if (!authorized()) return@LaunchedEffect
         routineAvailable = result.isSuccess
         routineTime = result.getOrNull()
     }
@@ -249,17 +310,37 @@ internal fun HealthMindScreen(
     }
 
     fun readMetric() {
-        if (!authorized() || !healthConnectAvailable || metricJob?.isActive == true) return
-        if (!metricPermissionGranted(base, selectedMetric)) {
-            requestMetricPermission.launch(selectedMetric.permission)
+        if (!authorized() || tab != HealthTab.DATA || !healthConnectAvailable ||
+            metricJob?.isActive == true || pendingPermission != null) return
+        val selected = currentSource()
+        retireRead()
+        sourceMessage = null
+        if (!metricPermissionGranted(base, selected.metric)) {
+            metricPermission = false
+            pendingPermission = selected.metric
+            runCatching { requestMetricPermission.launch(selected.metric.permission) }.onFailure {
+                pendingPermission = null
+                sourceMessage = "Health Connect permission could not be requested."
+            }
             return
         }
+        metricPermission = true
+        val lease = Any()
+        readLease = lease
         metricJob = scope.launch {
             try {
-                val result = withTimeoutOrNull(8000) { readHealthMetric(base, selectedMetric) } ?: HealthReadResult.Unavailable
-                if (authorized()) reading = result
+                val result = withTimeoutOrNull(8000) {
+                    readHealthMetric(base, selected.metric, zone = selected.zone, date = selected.date,
+                        stillAuthorized = { authorized() && tab == HealthTab.DATA && readLease === lease &&
+                            currentSource() == selected })
+                } ?: HealthReadResult.Unavailable
+                if (HealthConnectReadPolicy.mayPublish(selected.policyKey(), currentSource().policyKey(),
+                        authorized() && tab == HealthTab.DATA,
+                        metricPermissionGranted(base, selected.metric), readLease === lease)) {
+                    reading = HealthConnectReceipt(selected, result)
+                }
             } finally {
-                metricJob = null
+                if (readLease === lease) metricJob = null
             }
         }
     }
@@ -382,43 +463,50 @@ internal fun HealthMindScreen(
                     HealthTab.BREATHE -> BreathingExercise()
                     HealthTab.DATA -> {
                         NovaSystemSection("Health Connect") {
-                            if (!healthConnectAvailable) Text("Health Connect is unavailable on this device.")
+                            if (!healthConnectAvailable) Text(if (BuildConfig.NOVAOS_TEST_EDITION)
+                                "Health Connect is disabled in Test Edition. Manual tracking is available."
+                                else "Health Connect is unavailable on this device.")
                             else {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ConnectedMetric.entries.forEach { metric ->
-                                        FilterChip(selected = selectedMetric == metric, enabled = metricJob?.isActive != true,
-                                            onClick = {
-                                                selectedMetric = metric
-                                                reading = null
-                                                metricPermission = metricPermissionGranted(base, metric)
-                                            }, label = { Text(metric.label) })
+                                        FilterChip(selected = selectedMetric == metric, enabled = pendingPermission == null,
+                                            onClick = { selectSource(metric = metric) }, label = { Text(metric.label) })
                                     }
                                 }
-                                Text("Today's total or average covers midnight to now. Access is requested separately for each measurement.")
-                                reading?.let { result ->
-                                    Text(when (result) {
-                                        is HealthReadResult.Available -> "${selectedMetric.label}: ${selectedMetric.format(result.value)} today · Health Connect"
-                                        HealthReadResult.None -> "Health Connect has no records for this measurement today."
-                                        HealthReadResult.PermissionDenied -> "Permission denied. Manual entry is available."
-                                        HealthReadResult.Unavailable -> "Health Connect could not read this measurement."
-                                    }, Modifier.testTag("health-steps-status"))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { selectSource(offset = sourceDayOffset + 1) },
+                                        enabled = sourceDayOffset < HealthConnectReadPolicy.MAX_DAYS - 1 && pendingPermission == null) { Text("Earlier") }
+                                    Text(sourceSelection.date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
+                                        modifier = Modifier.weight(1f).testTag("health-source-date"))
+                                    TextButton(onClick = { selectSource(offset = sourceDayOffset - 1) },
+                                        enabled = sourceDayOffset > 0 && pendingPermission == null) { Text("Later") }
                                 }
-                                Button(onClick = ::readMetric, enabled = metricJob?.isActive != true, modifier = Modifier.testTag("health-steps-connect")) {
+                                TextButton(onClick = { selectSource(offset = 0) }, enabled = pendingPermission == null) { Text("Today") }
+                                Text("One selected local day, up to the last seven days. Today is midnight to now. Health Connect may limit readable history; access is separate for each measurement.")
+                                Text(if (metricPermission) "Selected measurement access granted" else "Selected measurement access not granted")
+                                sourceMessage?.let { Text(it) }
+                                HealthConnectedReading(sourceSelection, reading, authorized() && tab == HealthTab.DATA,
+                                    metricPermission && metricPermissionGranted(base, selectedMetric))
+                                if (metricJob?.isActive == true) Text("Reading selected measurement…")
+                                Button(onClick = ::readMetric, enabled = metricJob?.isActive != true && pendingPermission == null && authorized(),
+                                    modifier = Modifier.testTag("health-steps-connect")) {
                                     Text(if (metricPermission) "Read ${selectedMetric.label.lowercase()}" else "Allow ${selectedMetric.label.lowercase()} access")
                                 }
                                 TextButton(onClick = {
+                                    if (!authorized()) return@TextButton
+                                    retireRead()
                                     if (!runCatching { base.startActivity(Intent(HEALTH_CONNECT_SETTINGS)) }.isSuccess) {
                                         error = "Health Connect settings could not be opened."
                                     }
-                                }) { Text("Health Connect settings") }
+                                }) { Text("Manage or revoke access in Health Connect") }
                             }
-                            Text("Samsung Health and Galaxy Watch measurements can appear here when Samsung Health shares them with Health Connect. WHOOP data can be entered manually.")
+                            Text("Supported Health Connect aggregates: steps, exercise duration, sleep duration, average heart rate and average resting heart rate. Other measurements can be entered manually when available in your log.")
                         }
                         NovaSystemSection("Your data") {
                             Text("Use these records for personal tracking. Consult a qualified professional for medical decisions.")
-                            Text("Your manual measurements, goals and habits are encrypted in Primary Space. Imported measurements stay on this screen and aren’t included in exports.")
+                            Text("Your manual measurements, goals and habits are encrypted in Primary Space. Read-only Health Connect results are temporary and are never stored, exported or restored.")
                             OutlinedButton(onClick = { confirmation = HealthConfirmation.EXPORT }, enabled = !busy && log != null && mind != null) { Text("Export a readable JSON copy") }
-                            Text("Include your manual Health log when creating an encrypted Nova Backup archive. This option applies to one backup and starts off. Scheduled backups omit the Health log.")
+                            Text("Include your manual Health log when creating an encrypted Nova Backup archive. This option applies to one backup and starts off. Scheduled backups omit the Health log. On authorized Primary restoration, included manual records reopen here; Health Connect access must be reviewed on the device separately.")
                             Text("Choose readable JSON to use your data outside NovaOS.")
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_HEALTH }, enabled = !busy) { Text("Delete health log") }
                             TextButton(onClick = { confirmation = HealthConfirmation.ERASE_MIND }, enabled = !busy && mind != null) { Text("Delete mood and journal") }
@@ -469,6 +557,20 @@ internal fun HealthMindScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun HealthConnectedReading(current: HealthConnectSelection, receipt: HealthConnectReceipt?,
+    authorized: Boolean, permission: Boolean) {
+    if (receipt == null || !HealthConnectReadPolicy.mayPublish(receipt.selection.policyKey(),
+            current.policyKey(), authorized, permission, true)) return
+    val result = receipt.result
+    Text(when (result) {
+        is HealthReadResult.Available -> "${current.metric.label}: ${current.metric.format(result.value)} · Health Connect"
+        HealthReadResult.None -> "No readable Health Connect aggregate was returned for this date."
+        HealthReadResult.PermissionDenied -> "Permission denied. Manual entry is available."
+        HealthReadResult.Unavailable -> "Health Connect could not read this measurement for the selected date."
+    }, Modifier.testTag("health-steps-status"))
 }
 
 @Composable

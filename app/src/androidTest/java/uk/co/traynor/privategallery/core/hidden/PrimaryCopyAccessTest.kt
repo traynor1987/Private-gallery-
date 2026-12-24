@@ -55,6 +55,31 @@ class PrimaryCopyAccessTest {
             root.deleteRecursively()
         }
     }
+    @Test fun reviewedMoveRefusesChangedDigestAndCannotResumeWithoutNewReview() = fixture {ctx,hidden,primary,items ->
+        val photo=items.first()
+        val revision=uk.co.traynor.privategallery.core.photointelligence.PhotoVaultRevision.identity(photo.plaintextSha256,photo.plaintextSize)
+        val reviewed=uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy.Item(
+            uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy.Source.PRIMARY,photo.id,revision)
+        PrimaryCopyAccess(ctx,hidden).use {access ->
+            access.authenticate("123456".toCharArray())
+            val wrong=uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy.Item(
+                reviewed.source(),reviewed.id(),(if(revision[0]=='0')"1" else "0")+revision.substring(1))
+            val result=access.transferReviewedPhotos(listOf(wrong),{false}) {_,_->}
+            assertEquals(0,result.verified);assertEquals(0,result.moved);assertEquals(1,result.failed)
+            val record=access.history().single()
+            assertTrue(record.reviewBound)
+            assertTrue(runCatching {access.resume(record.id,{false}) {_,_->}}.isFailure)
+            assertTrue(primary.items().any{it.id==photo.id})
+            assertTrue(HiddenRepository(ctx,hidden).items().isEmpty())
+            val matched=access.transferReviewedPhotos(listOf(reviewed),{false}) {_,_->}
+            assertEquals(1,matched.verified);assertEquals(1,matched.moved);assertEquals(0,matched.failed)
+            val target=HiddenRepository(ctx,hidden)
+            val copy=target.items().single();target.verify(copy.id)
+            assertArrayEquals(photo.plaintextSha256,copy.plaintextSha256)
+            assertTrue(primary.recentlyDeleted().any{it.id==photo.id})
+            assertTrue(primary.items().any{it.id==items.last().id})
+        }
+    }
     @Test fun copyAndHiddenEditKeepCaptureDateAndAssignDestinationAddition() = fixture { ctx, hidden, primary, _ ->
         val bytes=photo()
         try {

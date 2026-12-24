@@ -87,9 +87,12 @@ class NovaPrivacyDashboardUiTest {
     @Test fun permissionsSectionRoutesAndroidGrantsAndHealthToTheirOwnControls() {
         var requestedSettings: String? = null
         var openedHealth = false
+        var openedWorkspace = false
         compose.setContent {
             Build106ReviewTheme(true) {
-                NovaPermissionsContent(fixture(), null, {}, { requestedSettings = it }, { openedHealth = true })
+                NovaPermissionsContent(fixture().copy(media = NovaPrivacyMedia.SELECTED, calendar = NovaPrivacyAccess.OFF),
+                    null, {}, { requestedSettings = it }, { openedHealth = true },
+                    openWorkspace = { openedWorkspace = true })
             }
         }
         compose.onNodeWithTag("nova-permissions-access").assertIsDisplayed()
@@ -99,6 +102,11 @@ class NovaPrivacyDashboardUiTest {
         compose.runOnIdle { assertEquals(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, requestedSettings) }
         compose.onNodeWithText("Manage Health Connect access").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(true, openedHealth) }
+        compose.onNodeWithText(NovaPrivacyMedia.SELECTED.label).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Review Android access history").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Settings.ACTION_PRIVACY_SETTINGS, requestedSettings) }
+        compose.onNodeWithText("Open workspace to review Nova Tasks").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, openedWorkspace) }
         compose.onNodeWithText("Review and confirm each send.").performScrollTo().assertIsDisplayed()
     }
 
@@ -109,6 +117,7 @@ class NovaPrivacyDashboardUiTest {
         val heading = compose.onNodeWithText("NovaOS app permissions").fetchSemanticsNode().boundsInRoot
         val file = File(File(context.cacheDir, "novaos2-captures").apply { mkdirs() }, "$name.png")
         compose.waitUntil(timeoutMillis = 5_000) {
+            val focus = novaFixtureFocus() ?: return@waitUntil false
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             try {
                 // Reject transient blank surfaces by requiring actual light background and dark type
@@ -123,7 +132,9 @@ class NovaPrivacyDashboardUiTest {
                     }
                 }
                 if (dark < 16 || light < 16) false else {
+                    if (novaFixtureFocus() != focus) return@waitUntil false
                     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    File(context.cacheDir, "novaos2-capture-focus.tsv").appendText("$name.png\t$focus\n")
                     true
                 }
             } finally { bitmap.recycle() }

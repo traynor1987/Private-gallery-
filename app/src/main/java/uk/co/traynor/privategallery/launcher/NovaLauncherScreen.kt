@@ -1,6 +1,9 @@
 package uk.co.traynor.privategallery.launcher
 
 import uk.co.traynor.privategallery.core.update.NovaInstalledUpdate
+import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.intelligence.IntelligenceTab
+import uk.co.traynor.privategallery.intelligence.IntelligenceDestination
 import uk.co.traynor.privategallery.ui.LocalNovaPremium
 import uk.co.traynor.privategallery.ui.novaPanel
 import uk.co.traynor.privategallery.ui.novaScene
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,6 +46,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -56,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -213,6 +220,22 @@ private fun LauncherRuntime(
         onDispose { lifecycle.removeObserver(observer); intelligenceConversation.clear() }
     }
     val guardianContext = LocalContext.current
+    val reminderWidgetOptedIn = LauncherReminderWidgetPreference.observe(guardianContext)
+    val companionPreferences = remember(guardianContext) {
+        guardianContext.getSharedPreferences("nova-companion", android.content.Context.MODE_PRIVATE)
+    }
+    var companionEnabled by remember(companionPreferences) {
+        mutableStateOf(!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && runCatching { companionPreferences.getBoolean("enabled", false) }.getOrDefault(false))
+    }
+    var companionPagerGate by remember(homeGeneration) { mutableStateOf<(() -> Boolean)?>(null) }
+    var companionResumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            companionResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var guardianOptions by remember(guardianContext) { mutableStateOf(GuardianHomeOptions.read(guardianContext)) }
     var coverGuardian by rememberSaveable(homeGeneration) { mutableStateOf(false) }
     var innerGuardian by rememberSaveable(homeGeneration) { mutableStateOf(false) }
@@ -221,8 +244,14 @@ private fun LauncherRuntime(
     var systemPage by rememberSaveable(homeGeneration) { mutableStateOf<NovaSystemId?>(null) }
     val lensAllowed = novaLensAllowed()
     var lensArmed by remember(homeGeneration) { mutableStateOf(false) }
+    var lensRepeat by remember(homeGeneration) { mutableStateOf(false) }
+    var lensRepeatWide by remember(homeGeneration) { mutableStateOf<Boolean?>(null) }
+    fun retireLens() { lensArmed = false; lensRepeat = false; lensRepeatWide = null }
     val lensPreferences = remember(guardianContext) {
         guardianContext.getSharedPreferences("nova-lens", android.content.Context.MODE_PRIVATE)
+    }
+    var lensHomeShortcut by remember(lensPreferences) {
+        mutableStateOf(runCatching { lensPreferences.getBoolean("home-shortcut", false) }.getOrDefault(false))
     }
     var lensZoom by remember(lensPreferences) {
         mutableFloatStateOf(lensPreferences.getFloat("zoom", 2f).coerceIn(novaLensZoomRange))
@@ -421,6 +450,7 @@ private fun LauncherRuntime(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= LauncherExpandedWidth.dp
         if (showSystems && novaSystems != null && environment != LauncherEnvironment.NORMAL) {
+            LaunchedEffect(environment) { retireLens() }
             val host = NovaSystemHost(state, apps, decisions, actions, wide, availableSystems,
                 ::closeSystems, ::openSystems, novaSystems)
             fun exitMode() {
@@ -461,10 +491,12 @@ private fun LauncherRuntime(
             if (isInner) innerLibrary = null else coverLibrary = null
             systemPage = null
             showHome()
+            lensRepeat = false
+            lensRepeatWide = null
             lensArmed = true
         }
         LaunchedEffect(canArmLens, homeVisible) {
-            if (!canArmLens || !homeVisible) lensArmed = false
+            if (!canArmLens || !homeVisible) retireLens()
         }
         val reportHomeVisibility by rememberUpdatedState(onHomeSurfaceVisible)
         DisposableEffect(homeVisible) {
@@ -502,9 +534,18 @@ private fun LauncherRuntime(
             if (!state.homeOptions.layoutLocked) surface = LauncherSurface.EDIT
         }
 
+        val companionPanelMaxHeight = (maxHeight - 176.dp).coerceIn(120.dp, 440.dp)
         val screenWidth = constraints.maxWidth
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var companionOnStart by remember(homeGeneration, isInner, wide) { mutableStateOf(false) }
+        var companionBubbleBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
+        var companionPanelBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
+        fun companionBounds(child: LayoutCoordinates?): Rect? = runCatching {
+            rootCoordinates?.takeIf { it.isAttached && child?.isAttached == true }?.let { root ->
+                child?.let { root.localBoundingBoxOf(it, clipBounds = true) }
+            }
+        }.getOrNull()
         val gestures = remember(screenWidth, isInner, homeGeneration, rightToLeft) {
             LauncherIconGestures(rightToLeft) { rootCoordinates }
         }
@@ -530,6 +571,61 @@ private fun LauncherRuntime(
                 item.visibleOnHome({ canDisplay(it) }, smartState?.showHomeRecents != false, smartState?.showSuggestions != false)
             }
         val activeDrag = gestures.drag
+        fun repeatLensEligible() = lensHomeShortcut && canArmLens && homeVisible && companionResumed &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            companionPagerGate?.invoke() == true && folder == null && homeFolder == null &&
+            gestures.menu == null && gestures.drag == null && editingFolder == null && categoryEditor == null && updateWelcome == null
+        fun repeatLensLiveEligible() = repeatLensEligible() &&
+            runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false)
+        val repeatLensAllowed = repeatLensEligible()
+        LaunchedEffect(repeatLensAllowed, wide) {
+            if (lensRepeat && (!repeatLensAllowed || lensRepeatWide != wide)) retireLens()
+        }
+        fun companionUnlocked() = runCatching {
+            val keyguard = guardianContext.getSystemService(android.app.KeyguardManager::class.java)
+            keyguard != null && !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked
+        }.getOrDefault(false)
+        fun companionForegroundAllowed() = runCatching {
+            companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                companionUnlocked() && intelligencePrivateAllowed(guardianContext) &&
+                novaSystems?.foregroundAllowed() == true
+        }.getOrDefault(false)
+        val reminderTasksComponent = LauncherBuiltIn.TASKS.app(guardianContext.packageName).component
+        fun reminderWidgetUnprotected() = !launcherProtected && sanctuaryStatus == null && runCatching {
+            !uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.launcherProtectionActive(guardianContext)
+        }.getOrDefault(false)
+        fun reminderWidgetNormal() = environment == LauncherEnvironment.NORMAL && runCatching {
+            LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL
+        }.getOrDefault(false)
+        fun reminderWidgetTasksAvailable() = appsByComponent[reminderTasksComponent]?.let { app ->
+            !launcherProtected && (decisions.forLauncherApp(app)?.canLaunch != false)
+        } == true
+        fun reminderWidgetSettingAllowed() =
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION &&
+                !state.homeOptions.layoutLocked && companionForegroundAllowed() &&
+                reminderWidgetNormal() && reminderWidgetUnprotected() && reminderWidgetTasksAvailable()
+        fun reminderWidgetCanOpen() = LauncherReminderWidgetPolicy.canUse(
+            LauncherReminderWidgetPreference.enabled(guardianContext),
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION,
+            companionForegroundAllowed(), reminderWidgetNormal(), reminderWidgetUnprotected(),
+            homeVisible && currentPage == layout.startPage && companionPagerGate?.invoke() == true,
+            folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
+                editingFolder == null && categoryEditor == null && !lensArmed && updateWelcome == null,
+            reminderWidgetTasksAvailable(),
+        )
+        fun companionState() = CompanionPolicy.State(
+            !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && companionEnabled, companionResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+            companionUnlocked(),
+            runCatching { LauncherEnvironment.current(guardianContext) == LauncherEnvironment.NORMAL }.getOrDefault(false),
+            surface == LauncherSurface.HOME && !intelligenceSelectedAcrossDisplays &&
+                !(if (isInner) innerGuardian else coverGuardian) &&
+                (if (isInner) innerLibrary else coverLibrary) == null &&
+                companionPagerGate?.invoke() == true,
+            !launcherProtected && sanctuaryStatus == null,
+            folder == null && homeFolder == null && gestures.menu == null && gestures.drag == null &&
+                editingFolder == null && categoryEditor == null && !lensArmed && updateWelcome == null,
+            intelligence != null && companionForegroundAllowed(),
+        )
         LauncherDefaultHomePrompt(
             defaultHomeUi,
             safeSurface = surface == LauncherSurface.HOME && !librarySelected && !guardianSelected && folder == null && editingFolder == null &&
@@ -556,11 +652,21 @@ private fun LauncherRuntime(
             }
         }
 
-        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications) {
+        val unreadCounts = rememberLauncherUnreadCounts(surface == LauncherSurface.HOME && !launcherProtected &&
+            sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
+            !intelligenceSelected && !librarySelected && !lensArmed && folder == null && homeFolder == null)
+        CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
             findSource = { position ->
-                if (lensArmed || folder != null || gestures.menu != null ||
+                // Do not synchronously query authority during unrelated Home touch events.
+                val hitCompanion = companionBubbleBounds?.takeIf { it.contains(position) }
+                    ?: companionPanelBounds?.takeIf { it.contains(position) }
+                val companionOwnsPointer = hitCompanion?.let { bounds ->
+                    CompanionPolicy.ownsPointer(companionState(), bounds.left, bounds.top, bounds.right, bounds.bottom,
+                        position.x, position.y)
+                } == true
+                if (companionOwnsPointer || lensArmed || folder != null || gestures.menu != null ||
                     (surface == LauncherSurface.HOME && (guardianSelected || intelligenceSelected))) null
                 else when (surface) {
                     LauncherSurface.HOME -> gestures.sourceAt(position, currentPage, drawer = librarySelected,
@@ -599,14 +705,14 @@ private fun LauncherRuntime(
                 LauncherSurface.HOME -> key(isInner, homeGeneration, guardianOptions.showPage, intelligence != null) {
                     LauncherHome(
                         state, layout, wide, currentPage, appsByComponent, decisions, actions, launcherProtected,
-                        onPage = updatePage, onDrawer = ::openDrawer,
-                        onSettings = { surface = LauncherSurface.SETTINGS },
+                        onPage = updatePage, onDrawer = { search -> if (!lensRepeat) openDrawer(search) },
+                        onSettings = { if (!lensRepeat) surface = LauncherSurface.SETTINGS },
                         onControlCentre = if (showSystems && NovaSystemId.CONTROL in availableSystems) {
-                            { openSystems(NovaSystemId.CONTROL); Unit }
+                            { if (!lensRepeat) openSystems(NovaSystemId.CONTROL); Unit }
                         } else null,
-                        onEdit = ::openHomeEditor,
-                        onItem = { open(it) },
-                        onFolder = { item, slot -> open(item, slot, isInner) },
+                        onEdit = { if (!lensRepeat) openHomeEditor() },
+                        onItem = { if (!lensRepeat) open(it) },
+                        onFolder = { item, slot -> if (!lensRepeat) open(item, slot, isInner) },
                         gestures = gestures,
                         dragPageRequest = dragPageRequest.takeIf { activeDrag != null },
                         librarySelected = librarySelected,
@@ -640,6 +746,20 @@ private fun LauncherRuntime(
                         animateDockEntrance = animateDockOnReturn,
                         intelligenceSelected = intelligenceSelected,
                         onIntelligenceSelected = { intelligenceSelectedAcrossDisplays = it },
+                        onCompanionPagerGate = { companionPagerGate = it },
+                        normalControlsPaused = lensRepeat && lensArmed,
+                        showLensHold = repeatLensAllowed && !lensArmed,
+                        onLensHold = {
+                            if (!lensArmed && repeatLensLiveEligible()) {
+                                lensRepeatWide = wide
+                                lensRepeat = true
+                                lensArmed = true
+                            }
+                        },
+                        lensHoldAllowed = { !lensArmed && repeatLensLiveEligible() },
+                        reminderWidgetVisible = reminderWidgetOptedIn && reminderWidgetCanOpen(),
+                        reminderWidgetAllowed = ::reminderWidgetCanOpen,
+                        reminderWidgetOpen = { actions.launchApp(reminderTasksComponent) },
                         intelligencePage = intelligence?.let { bridge ->
                             { active ->
                                 // The adjacent page has no shortcuts, launch authority or private data to load.
@@ -799,6 +919,28 @@ private fun LauncherRuntime(
                             lensPreferences.edit().putFloat("zoom", it).apply()
                         },
                         armLens = if (canArmLens) ::armLens else null,
+                        lensHomeShortcut = lensHomeShortcut,
+                        onLensHomeShortcut = { selected ->
+                            if ((!selected || canArmLens) && runCatching {
+                                    lensPreferences.edit().putBoolean("home-shortcut", selected).commit()
+                                }.getOrDefault(false)) {
+                                lensHomeShortcut = selected
+                                if (!selected) retireLens()
+                            }
+                        },
+                        companionEnabled = companionEnabled.takeIf { !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && intelligence != null && novaSystems != null },
+                        companionAvailable = !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed(),
+                        onCompanionEnabled = { enabled ->
+                            if (!uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && !launcherProtected && sanctuaryStatus == null && companionForegroundAllowed() &&
+                                runCatching { companionPreferences.edit().putBoolean("enabled", enabled).commit() }.getOrDefault(false)) {
+                                companionEnabled = enabled
+                            }
+                        },
+                        reminderWidgetEnabled = reminderWidgetOptedIn.takeIf { !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION },
+                        reminderWidgetAvailable = reminderWidgetSettingAllowed(),
+                        onReminderWidgetEnabled = { enabled ->
+                            LauncherReminderWidgetPreference.set(guardianContext, enabled, ::reminderWidgetSettingAllowed)
+                        },
                         wide = wide,
                     )
                 }
@@ -912,8 +1054,50 @@ private fun LauncherRuntime(
                     }
                 }, onDismiss = { categoryEditor = null })
             }
-            if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null) {
-                NovaLensOverlay(lensZoom, onDismiss = { lensArmed = false })
+            val companionBridge = intelligence
+            if (companionBridge != null && CompanionPolicy.canShow(companionState())) {
+                key(homeGeneration, isInner, wide) {
+                    NovaCompanion(
+                        canNavigate = { destination ->
+                            CompanionPolicy.canNavigate(companionState(), destination) &&
+                                (destination !in setOf(CompanionPolicy.Destination.ASK_NOVA, CompanionPolicy.Destination.BRIEFING) ||
+                                    companionBridge.openPrivateAt != null) &&
+                                (destination != CompanionPolicy.Destination.NEW_REMINDER || companionBridge.openReminderDraft != null) &&
+                                (destination != CompanionPolicy.Destination.MESSAGES || companionBridge.openMessages != null)
+                        },
+                        onDestination = { destination ->
+                            if (!CompanionPolicy.canNavigate(companionState(), destination)) false
+                            else when (destination) {
+                                CompanionPolicy.Destination.NEW_REMINDER -> companionBridge.openReminderDraft?.invoke() == true
+                                CompanionPolicy.Destination.ASK_NOVA -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.ASK_NOVA); true } ?: false
+                                CompanionPolicy.Destination.BRIEFING -> companionBridge.openPrivateAt?.let { it(IntelligenceTab.BRIEFING); true } ?: false
+                                CompanionPolicy.Destination.GUARDIAN -> companionBridge.openDestination(IntelligenceDestination.GUARDIAN)
+                                CompanionPolicy.Destination.HELD -> companionBridge.openDestination(IntelligenceDestination.HELD)
+                                CompanionPolicy.Destination.MESSAGES -> companionBridge.openMessages?.invoke() == true
+                                CompanionPolicy.Destination.NOTES -> companionBridge.openDestination(IntelligenceDestination.NOTES)
+                                CompanionPolicy.Destination.TASKS -> companionBridge.openDestination(IntelligenceDestination.TASKS)
+                                CompanionPolicy.Destination.CALENDAR -> companionBridge.openDestination(IntelligenceDestination.CALENDAR)
+                                CompanionPolicy.Destination.NOTIFICATIONS -> companionBridge.openDestination(IntelligenceDestination.NOTIFICATIONS)
+                            }
+                        },
+                        signalSurfaceAllowed = { CompanionPolicy.canShow(companionState()) },
+                        onSignalReview = companionBridge.openNotificationReminderReview,
+                        modifier = Modifier.align(if (companionOnStart) Alignment.BottomStart else Alignment.BottomEnd)
+                            .padding(start = if (companionOnStart) 16.dp else 0.dp,
+                                end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp),
+                        onBubblePositioned = { child -> companionBubbleBounds = companionBounds(child) },
+                        onPanelPositioned = { child -> companionPanelBounds = companionBounds(child) },
+                        panelMaxHeight = companionPanelMaxHeight,
+                        onStartSide = companionOnStart,
+                        onMoveSide = { if (CompanionPolicy.canShow(companionState())) companionOnStart = !companionOnStart },
+                    )
+                }
+            }
+            if (lensArmed && canArmLens && homeVisible && folder == null && gestures.menu == null &&
+                (!lensRepeat || (repeatLensAllowed && lensRepeatWide == wide))) {
+                NovaLensOverlay(lensZoom, onDismiss = ::retireLens, repeatMode = lensRepeat,
+                    stillEligible = { lensArmed && canArmLens && homeVisible &&
+                        (!lensRepeat || (repeatLensLiveEligible() && lensRepeatWide == wide)) })
             }
             if (surface == LauncherSurface.HOME && activeDrag != null &&
                 (activeDrag.origin.item as? LauncherItem.App)?.let { canDisplay(it.component) } != false
@@ -966,6 +1150,14 @@ internal fun LauncherHome(
     onIntelligenceSelected: (Boolean) -> Unit = {},
     intelligencePage: (@Composable (active: Boolean) -> Unit)? = null,
     onControlCentre: (() -> Unit)? = null,
+    onCompanionPagerGate: ((() -> Boolean)?) -> Unit = {},
+    normalControlsPaused: Boolean = false,
+    showLensHold: Boolean = false,
+    onLensHold: () -> Unit = {},
+    lensHoldAllowed: () -> Boolean = { false },
+    reminderWidgetVisible: Boolean = false,
+    reminderWidgetAllowed: () -> Boolean = { false },
+    reminderWidgetOpen: () -> Unit = {},
 ) {
     DisposableEffect(gestures) { onDispose { gestures.clearHome() } }
     val pages = layout.pages.ifEmpty { listOf(listOf(LauncherItem.Workspace)) }
@@ -980,6 +1172,13 @@ internal fun LauncherHome(
         else -> firstHome + currentPage.coerceIn(0, pages.lastIndex)
     }
     val pager = rememberPagerState(initialPage = initialPage) { libraryIndex + if (libraryPage == null) 0 else 1 }
+    DisposableEffect(pager, firstHome, libraryIndex) {
+        onCompanionPagerGate {
+            !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                pager.currentPage in firstHome until libraryIndex
+        }
+        onDispose { onCompanionPagerGate(null) }
+    }
     val scope = rememberCoroutineScope()
     val motion = state.appearance.studio.motion
     val footerEntrance = remember { Animatable(if (animateDockEntrance && motion != LauncherMotion.REDUCED) 0f else 1f) }
@@ -1025,7 +1224,10 @@ internal fun LauncherHome(
     val editLayout by rememberUpdatedState(onEdit)
     fun visible(item: LauncherItem) = item.visibleOnHome(isAppVisible, showHomeRecents, showSuggestions)
 
-    BoxWithConstraints(Modifier.fillMaxSize().testTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag(if (wide) "nova-launcher-inner" else "nova-launcher-cover")
+        .then(if (normalControlsPaused) Modifier.clearAndSetSemantics {
+            contentDescription = "Home controls paused while Nova Lens is active"
+        } else Modifier)) {
         val compact = maxHeight < 530.dp
         val homeWidth = maxWidth.value
         val homeHeight = maxHeight.value
@@ -1036,11 +1238,13 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        if (appearance.christmasPalette != LauncherChristmasPalette.OFF && !atLibrary && !atGuardian && !atIntelligence) {
-            LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(), animate = !protectedBySanctuary)
-        } else if (builtin == null) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
-        } else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        val seasonalHome = !atLibrary && !atGuardian && !atIntelligence
+        if (!seasonalHome || appearance.christmasPalette == LauncherChristmasPalette.OFF) {
+            if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
+            else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        }
+        if (seasonalHome) LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(),
+            animate = !protectedBySanctuary && !normalControlsPaused && !pager.isScrollInProgress && gestures.drag == null)
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
             .background(Color.Black.copy(alpha = .54f)))
 
@@ -1057,7 +1261,7 @@ internal fun LauncherHome(
                             else -> "home-${it - firstHome}"
                         }
                     },
-                    userScrollEnabled = gestures.drag == null,
+                    userScrollEnabled = gestures.drag == null && !normalControlsPaused,
                 ) { page ->
                     if (page == intelligenceIndex) {
                         intelligencePage?.invoke(atIntelligence)
@@ -1116,6 +1320,15 @@ internal fun LauncherHome(
                                 Spacer(Modifier.width(8.dp))
                                 Text("Search apps")
                             }
+                        }
+                        fun reminderWidgetPageAllowed() = index == layout.startPage &&
+                            pager.currentPage == page && pager.settledPage == page && !pager.isScrollInProgress &&
+                            !protectedBySanctuary && !normalControlsPaused && !homeMenu
+                        if (reminderWidgetVisible && reminderWidgetPageAllowed()) {
+                            LauncherReminderHomeWidget(
+                                allowed = { reminderWidgetPageAllowed() && reminderWidgetAllowed() },
+                                open = reminderWidgetOpen,
+                            )
                         }
                         val pageScroll = rememberScrollState()
                         val widgetTouch = remember { WidgetTouchOrigin() }
@@ -1307,6 +1520,27 @@ internal fun LauncherHome(
                             Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Apps")
+                        }
+                        val notificationAction = LocalNotificationSwipe.current
+                        if (!atLibrary && !atGuardian && !normalControlsPaused &&
+                            gestures.drag == null && gestures.menu == null) {
+                            Row(Modifier.align(Alignment.CenterStart)) {
+                                if (notificationAction != null) IconButton(onClick = notificationAction,
+                                    modifier = Modifier.testTag("launcher-open-notifications")) {
+                                    Icon(Icons.Default.Notifications, "Open Notifications", tint = Color.White)
+                                }
+                                // A second route below any top camera cutout. Do not change the
+                                // existing header Dashboard action or the independent Notifications gesture.
+                                if (onControlCentre != null && wide) IconButton(onClick = onControlCentre,
+                                    modifier = Modifier.testTag("launcher-footer-control-centre")) {
+                                    Icon(Icons.Default.Dashboard, "Open Control Centre from Home footer", tint = Color.White)
+                                }
+                            }
+                        }
+                        if (showLensHold && !pager.isScrollInProgress && pager.currentPage == pager.settledPage &&
+                            pager.currentPage in firstHome until libraryIndex) {
+                            NovaLensHoldControl(exiting = false, allowed = lensHoldAllowed, onToggle = onLensHold,
+                                modifier = Modifier.align(Alignment.CenterEnd))
                         }
                     }
                 }
@@ -1595,6 +1829,15 @@ internal fun LauncherTile(
         is LauncherItem.SmartFolder -> item.name
         LauncherItem.Workspace -> "Open NovaOS"
     }
+    val unreadCounts = LocalLauncherUnreadCounts.current
+    val unreadMembers = when (item) {
+        is LauncherItem.App -> listOfNotNull(app)
+        is LauncherItem.Folder -> if (unreadCounts.isEmpty()) emptyList() else folderMembers(item)
+        is LauncherItem.SmartFolder -> if (unreadCounts.isEmpty()) emptyList() else smartMembers(item)
+        LauncherItem.Workspace -> emptyList()
+    }
+    val unread = if (blocked || unreadCounts.isEmpty()) 0 else LauncherUnreadBadgePolicy.forMembers(
+        unreadMembers.filter { decisions.forLauncherApp(it)?.canLaunch != false }.map(LauncherApp::component), unreadCounts)
     val haptics = LocalHapticFeedback.current
     val registration = remember(origin) { Any() }
     val bounds = if (interactive && gestures != null) {
@@ -1606,7 +1849,7 @@ internal fun LauncherTile(
             .then(if (app != null) Modifier.testTag("launcher-app-${app.component}") else Modifier)
             .semantics {
                 val described = app?.profileLabel?.let { "$label, $it" } ?: label
-                contentDescription = if (blocked) "$described, blocked by Sanctuary" else described
+                contentDescription = if (blocked) "$described, blocked by Sanctuary" else if (unread > 0 && !expandedSmartFolder) "$described, $unread unread carrier messages" else described
                 if (interactive && gestures != null) {
                     onLongClick(label = "Options for $label") { gestures.showMenu(registration); true }
                 }
@@ -1630,45 +1873,71 @@ internal fun LauncherTile(
             }
             val size = if (fullTileIcon) minOf(maxWidth, maxHeight)
                 else minOf(if (compact) target * .85f else target, (maxWidth - 6.dp).coerceAtLeast(28.dp))
-            val shape = if (fullTileIcon) RoundedCornerShape(size * .23f) else when (appearance.iconShape) {
-                LauncherIconShape.ROUNDED -> RoundedCornerShape(size * .30f)
-                LauncherIconShape.CIRCLE -> CircleShape
-                LauncherIconShape.SQUIRCLE -> RoundedCornerShape(size * .41f)
+            val folderPrefs = if (item is LauncherItem.Folder || item is LauncherItem.SmartFolder)
+                appearance.studio.folder ?: LauncherFolderAppearance() else null
+            val folderVisual = folderPrefs?.let { launcherFolderTileVisual(appearance, it, fullTileIcon) }
+            val cornerFraction = folderVisual?.cornerFraction ?: if (fullTileIcon) .23f else when (appearance.iconShape) {
+                LauncherIconShape.ROUNDED -> .30f
+                LauncherIconShape.CIRCLE -> .50f
+                LauncherIconShape.SQUIRCLE -> .41f
             }
+            val shape = if (cornerFraction == .50f) CircleShape
+                else RoundedCornerShape(size * cornerFraction)
             val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
             val frostedFolder = !blocked && item !is LauncherItem.App &&
                 appearance.christmasPalette != LauncherChristmasPalette.OFF
-            val background = if (frostedFolder) ChristmasFrost else
+            val background = folderVisual?.background ?: if (frostedFolder) ChristmasFrost else
                 launcherAccent(appearance).copy(alpha = if (blocked) .19f else .29f)
-            Box(
-                Modifier.size(size).then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (item) {
-                    is LauncherItem.App -> LauncherAppIcon(
-                        checkNotNull(app),
-                        Modifier.size(if (nativeArtwork) size else size * .69f)
-                            .testTag("launcher-app-artwork-${item.component}"),
-                    )
-                    is LauncherItem.Folder -> {
-                        val members = folderMembers(item)
-                        val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
-                            appearance.studio.look == LauncherLook.FLOATING
-                        if (members.isEmpty() || !showMembers) {
-                            Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = Color.White)
-                        } else LauncherFolderPreview(members, Modifier.size(size * .88f), decisions, appearance = appearance)
+            Box(Modifier.size(size)) {
+                Box(
+                    Modifier.fillMaxSize().then(if (nativeArtwork) Modifier else Modifier.clip(shape).background(background)
+                        .then(folderVisual?.border?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+                        .then(folderPrefs?.let {
+                            Modifier.testTag("launcher-folder-tile-${it.tileShape.name}-${it.tileFinish.name}")
+                        } ?: Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (item) {
+                        is LauncherItem.App -> LauncherAppIcon(
+                            checkNotNull(app),
+                            Modifier.size(if (nativeArtwork) size else size * .69f)
+                                .testTag("launcher-app-artwork-${item.component}"),
+                        )
+                        is LauncherItem.Folder -> {
+                            val members = folderMembers(item)
+                            val previewDensity = appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO
+                            val showMembers = appearance.iconStyle == LauncherIconStyle.FULL_ICONS ||
+                                appearance.studio.look == LauncherLook.FLOATING || previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE
+                            if (members.isEmpty() || !showMembers) {
+                                Icon(Icons.Default.Folder, null, Modifier.size(size * .53f), tint = folderVisual?.foreground ?: Color.White)
+                            } else {
+                                val previewSize = LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .88f).dp
+                                LauncherFolderPreview(members, Modifier.size(previewSize), decisions,
+                                    appearance = appearance, density = previewDensity)
+                            }
+                        }
+                        is LauncherItem.SmartFolder -> LauncherFolderPreview(
+                            smartMembers(item), Modifier.size(LauncherFolderPreviewGeometry.fit(size.value, cornerFraction, .8f).dp),
+                            decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
+                            emptyTint = (folderVisual?.foreground ?: Color.White).copy(alpha = .82f),
+                        )
+                        LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
                     }
-                    is LauncherItem.SmartFolder -> LauncherFolderPreview(
-                        smartMembers(item), Modifier.size(size * .8f), decisions, appearance,
-                    )
-                    LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
+                    if (blocked) {
+                        Box(Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = .4f)))
+                        Surface(
+                            Modifier.align(Alignment.BottomStart).padding(2.dp), shape = CircleShape,
+                            color = Color(0xFF273550), contentColor = Color.White,
+                        ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
+                    }
                 }
-                if (blocked) {
-                    Box(Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = .4f)))
-                    Surface(
-                        Modifier.align(Alignment.BottomStart).padding(2.dp), shape = CircleShape,
-                        color = Color(0xFF273550), contentColor = Color.White,
-                    ) { Icon(Icons.Default.Lock, null, Modifier.padding(3.dp).size(13.dp)) }
+                if (unread > 0) {
+                    Surface(Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread")
+                        .clearAndSetSemantics { }, shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF8D192A), contentColor = Color.White) {
+                        Text(if (unread > 99) "99+" else unread.toString(), Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
             }
         }

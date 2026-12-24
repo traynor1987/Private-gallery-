@@ -1,0 +1,116 @@
+set -euo pipefail
+umask 077
+root="$RUNNER_TEMP/nova107-ort"
+merge="$RUNNER_TEMP/nova107-owned-repeat"
+helper="$GITHUB_WORKSPACE/diagnostics/novaos107/owned-aar-review"
+# No source/native binary cache, no build credentials, no native upload.
+# Recreate the original V5 build directory for each architecture to
+# prevent path-dependent native hash differences; preserve only two
+# AARs in private runner-local scratch until the metadata merge.
+unset V5_ARTIFACT_TOKEN GH_TOKEN GITHUB_TOKEN
+original_path="$PATH"
+for TARGET_ABI in x86_64 arm64-v8a; do
+  test ! -e "$root"
+  mkdir -p "$root/evidence" "$root/downloads"
+  export VCPKG_DOWNLOADS="$root/downloads" VCPKG_INSTALLATION_ROOT="$root/vcpkg"
+  export PATH="$original_path"
+  (
+    set -euo pipefail
+    root="$RUNNER_TEMP/nova107-ort"
+    cd "$root"
+    git init -q ort
+    git -C ort remote add origin https://github.com/microsoft/onnxruntime.git
+    git -C ort -c protocol.file.allow=never fetch --depth=1 origin "$ORT_COMMIT"
+    git -C ort checkout --detach "$ORT_COMMIT"
+    test "$(git -C ort rev-parse HEAD)" = "$ORT_COMMIT"
+    git init -q vcpkg
+    git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+    git -C vcpkg -c protocol.file.allow=never fetch --depth=1 origin "$VCPKG_COMMIT"
+    git -C vcpkg checkout --detach "$VCPKG_COMMIT"
+    test "$(git -C vcpkg rev-parse HEAD)" = "$VCPKG_COMMIT"
+    git -C vcpkg fetch --depth=1 origin a29711cc86340a43c054cd37b8bd2871332a01e9
+    git -C ort submodule status --recursive > evidence/submodule-status.txt
+    cp ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json evidence/
+    sha256sum ort/cmake/vcpkg.json ort/cmake/vcpkg-configuration.json > evidence/source-manifest-sha256.txt
+    ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+    ./vcpkg/vcpkg version | tee evidence/vcpkg-version.txt
+    sha256sum ./vcpkg/vcpkg > evidence/vcpkg-tool-sha256.txt
+    python3 -m venv "$root/venv"
+    "$root/venv/bin/pip" install --only-binary=:all: cmake==3.31.6 ninja==1.11.1.4 packaging==24.2 wheel==0.45.1 setuptools==75.8.0 numpy==2.2.6 sympy==1.13.3 mpmath==1.3.0 flatbuffers==25.2.10 pytest==8.3.5 pluggy==1.5.0 iniconfig==2.0.0 cerberus==1.3.7 psutil==7.0.0
+    "$root/venv/bin/pip" freeze > evidence/python-versions.txt
+    test -x "${JAVA_HOME_17_X64:?}/bin/java"
+    export JAVA_HOME="$JAVA_HOME_17_X64"
+    "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-34"
+    ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+    test -f "$ndk/source.properties"
+    grep -F "$NDK_VERSION" "$ndk/source.properties"
+    cp "$ndk/source.properties" evidence/ndk-source.properties
+    { "$root/venv/bin/python" --version; "$root/venv/bin/cmake" --version; "$root/venv/bin/ninja" --version; "$JAVA_HOME/bin/java" -version; "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version; } > evidence/tool-versions.txt 2>&1
+    set -euo pipefail
+    root="$RUNNER_TEMP/nova107-ort"
+    export PATH="$root/venv/bin:$VCPKG_INSTALLATION_ROOT:$PATH"
+    # Upstream build.py prioritizes this Azure-style scratch path over automatic GHA binary caching.
+    # The publisher uses Azure; keep ALL public source builds uncached and no token inheritance.
+    export AGENT_TEMPDIRECTORY="$root/buildtrees"
+    mkdir -p "$AGENT_TEMPDIRECTORY"
+    test "$VCPKG_BINARY_SOURCES" = clear
+    cd "$root/ort"
+    # Publisher's private internal asset cache is deliberately omitted. No cached native binary allowed.
+    # LLD's --why-extract gives actual archive-member extraction rather than inferred notice membership.
+    # Each relevant link receives a separate evidence file; no production binary substitution.
+    cat > "$root/native-link-launcher" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+for ((i=0;i+1<${#args[@]};i++)); do
+  if [[ "${args[i]}" == -o ]]; then
+    name="$(basename "${args[i+1]}")"
+    case "$name" in
+      libonnxruntime.so*) exec "$@" "-Wl,--why-extract=$PWD/ort.why-extract.tsv" ;;
+      libonnxruntime4j_jni.so*) exec "$@" "-Wl,--why-extract=$PWD/jni.why-extract.tsv" ;;
+    esac
+  fi
+done
+exec "$@"
+SH
+    chmod 700 "$root/native-link-launcher"
+    args=(--config Release --android --android_api 24 --android_abi "$TARGET_ABI" --android_sdk_path "$ANDROID_SDK_ROOT" --android_ndk_path "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" --cmake_generator=Ninja --parallel 2 --enable_lto --build_java --build_shared_lib --use_nnapi --use_xnnpack --skip_tests --skip_submodule_sync --use_vcpkg --build_dir "$root/build" --cmake_extra_defines "CMAKE_CXX_LINKER_LAUNCHER=$root/native-link-launcher" "CMAKE_C_LINKER_LAUNCHER=$root/native-link-launcher")
+    printf '%q ' python tools/ci_build/build.py "${args[@]}" > "$root/evidence/configure-command.txt"
+    python tools/ci_build/build.py "${args[@]}" 2>&1 | tee "$root/evidence/build-log.txt"
+    b="$root/build/Release"
+    local_aar="$b/java/build/android/outputs/aar/onnxruntime-release.aar"
+    test -s "$local_aar"
+    cp "$local_aar" "$merge/private/$TARGET_ABI.aar"
+    cp "$b/ort.why-extract.tsv" "$root/evidence/ort.why-extract.tsv"
+    cp "$b/jni.why-extract.tsv" "$root/evidence/jni.why-extract.tsv"
+    cp "$b/vcpkg_installed/vcpkg/status" "$root/evidence/vcpkg-status.txt"
+    "$root/venv/bin/ninja" -C "$b" -t commands onnxruntime onnxruntime4j_jni > "$root/evidence/ninja-commands.txt"
+    grep -E ' -o [^ ]*libonnxruntime[^ ]*\.so' "$root/evidence/ninja-commands.txt" > "$root/evidence/native-link-commands.txt"
+    (cd "$root/downloads"; find . -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$root/evidence/downloaded-source-and-tool-sha256.txt"
+    ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+    llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
+    sha256sum "$llvm"/bin/{clang,ld.lld,llvm-strip,llvm-readelf} > "$root/evidence/native-tool-sha256.txt"
+    PYTHONPATH="$helper" python3 -B - "$merge/private" "$root/evidence" "$TARGET_ABI" <<'VERIFY'
+import hashlib, json, pathlib, sys, zipfile
+import owned_aar_inventory as owned
+private, evidence = map(pathlib.Path,sys.argv[1:3])
+abi=sys.argv[3]
+sha={'x86_64':'4495ddbfd3c8f9167916770afc82efa6d925cf73acbe2be178548e733a94b722','arm64-v8a':'10d6ab92d4f6614e4b9cc3c9d5c5f374debc1802f2d4c351d48a5b1ff50f03ce'}[abi]
+raw=owned.bounded_file(private/f'{abi}-v5.zip')
+result=owned.verify_input(abi,owned.bounded_file(private/f'{abi}.aar'),raw,sha,set())[-1]
+checks=['ort.why-extract.tsv','jni.why-extract.tsv','native-link-commands.txt','vcpkg-status.txt','source-manifest-sha256.txt','downloaded-source-and-tool-sha256.txt','native-tool-sha256.txt']
+with zipfile.ZipFile(private/f'{abi}-v5.zip') as archive:
+    report={}
+    for name in checks:
+        current=(evidence/name).read_bytes()
+        prior=archive.read(name)
+        digest=lambda x:hashlib.sha256(x).hexdigest()
+        report[name]={'current_sha256':digest(current),'v5_sha256':digest(prior),'exact':current==prior}
+(evidence/'repeat-comparison.json').write_text(json.dumps({'abi':abi,'verified_input':result,'evidence_checks':report},indent=2,sort_keys=True)+'\n')
+if not all(row['exact'] for row in report.values()):
+    raise SystemExit('V5 source/linker/tool evidence mismatch')
+VERIFY
+  ) 2>&1 | tee "$merge/evidence/$TARGET_ABI-build-log.txt"
+  cp "$root/evidence/repeat-comparison.json" "$merge/evidence/$TARGET_ABI-repeat-comparison.json"
+  rm -rf -- "$root"
+done

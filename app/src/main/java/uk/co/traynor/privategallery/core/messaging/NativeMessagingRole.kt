@@ -116,6 +116,7 @@ internal class NativeMessagingRole(context: Context) {
     }
 
     private fun roleVariantAvailable(): Boolean {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return false
         val emulator = Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("sdk_gphone")
         return nativeMessagingVariant(app.packageName, emulator) &&
             packages.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) &&

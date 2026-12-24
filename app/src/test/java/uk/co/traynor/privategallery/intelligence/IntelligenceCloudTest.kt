@@ -249,4 +249,118 @@ class IntelligenceCloudTest {
         assertTrue(text.length <= ASSISTANT_QUESTION_LIMIT)
     }
 
+    @Test fun oneLedgerIdRejectsChangedApprovedContextButAllowsExactRetry() {
+        val question = IntelligenceQuestion("What happened?")
+        val choice = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection-a", "connection-a")
+        var checks = 0
+        val submitted = mutableListOf<Pair<String, String>>()
+        val client = IntelligenceCloud(get = { checks++; status().http() }, post = { _, bytes, authorise ->
+            authorise()
+            val payload = JSONObject(bytes.decodeToString())
+            submitted += payload.getString("request_id") to payload.getString("message")
+            if (submitted.size == 1) throw IOException("Lost response")
+            BrainResponse(409, byteArrayOf())
+        })
+        val approved = "Fictional quote A\nOwner question: What happened?"
+        fun submit(text: String) = IntelligenceRequest(question, choice.provider, choice)
+            .execute({ configuration }, { true }, client, approvedText = text)
+        assertFalse(submit(approved).cloud)
+        assertFalse(submit(approved.replace("quote A", "quote B")).cloud)
+        assertEquals(1, checks)
+        assertEquals(listOf(question.id to approved), submitted)
+        assertEquals(CloudFailure.ALREADY_RESERVED.userMessage, submit(approved).answer)
+        assertEquals(2, checks)
+        assertEquals(listOf(question.id to approved, question.id to approved), submitted)
+    }
+
+    @Test fun contradictoryProviderChoiceRefusesBeforeCredentialReadOrNetwork() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "selection-a", "connection-a")
+        val request = IntelligenceRequest(IntelligenceQuestion("Fictional"), AssistantProvider.NOVA_BRAIN, choice)
+        var reads = 0
+        var requests = 0
+        val client = IntelligenceCloud(
+            get = { requests++; status().http() },
+            post = { _, _, _ -> requests++; BrainResponse(409, byteArrayOf()) },
+            gatewayHealth = { requests++; JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http() },
+        )
+        assertFalse(request.execute({ reads++; configuration }, { true }, client).cloud)
+        assertEquals(0, reads)
+        assertEquals(0, requests)
+    }
+
+    @Test fun choiceLessRetryCannotCrossProviderOnSameOrigin() {
+        val question = IntelligenceQuestion("Fictional")
+        var statusReads = 0
+        var posts = 0
+        var healthReads = 0
+        val client = IntelligenceCloud(
+            get = {
+                statusReads++
+                status().put("cloud_teacher", JSONObject().put("manual_only", true)
+                    .put("automatic_uploads", false).put("automatic_analysis_enabled", false)).http()
+            },
+            post = { _, _, check -> check(); posts++; throw IOException("Lost response") },
+            gatewayHealth = {
+                healthReads++
+                JSONObject("""{"status":"ok","service":"nova-openai-gateway"}""").http()
+            },
+        )
+        assertFalse(IntelligenceRequest(question).execute({ configuration }, { true }, client).cloud)
+        assertFalse(IntelligenceRequest(question, AssistantProvider.OPENAI_GATEWAY)
+            .execute({ configuration }, { true }, client).cloud)
+        assertEquals(1, statusReads)
+        assertEquals(1, posts)
+        assertEquals(0, healthReads)
+    }
+
+    @Test fun retryBindingDistinguishesExactUnicodeCodeUnitsWithoutNormalisation() {
+        val question = IntelligenceQuestion("Fictional")
+        val choice = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection-a", "connection-a")
+        val approved = "Caf\u00e9\uD800"
+        assertTrue(question.bind(configuration.origin, choice, approved))
+        assertFalse(question.bind(configuration.origin, choice, "Cafe\u0301\uD800"))
+        assertFalse(question.bind(configuration.origin, choice, "Caf\u00e9\uD801"))
+        assertFalse(question.bind(configuration.origin, choice, "Caf\u00e9?"))
+        assertTrue(question.bind(configuration.origin, choice, approved))
+    }
+
+    @Test fun manualAssistantDenyRefusesBeforeCredentialReadOrNetwork() {
+        val denial = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(
+            uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.Decision.DENY)
+        for (provider in listOf(AssistantProvider.NOVA_BRAIN, AssistantProvider.OPENAI_GATEWAY)) {
+            val choice = AssistantProviderChoice(provider, "selection", "connection", denial)
+            val question = IntelligenceQuestion("Fictional")
+            val request = IntelligenceRequest(question, provider, choice)
+            assertFalse(question.bind(configuration.origin, choice))
+            val client = IntelligenceCloud(
+                get = { error("Denied request cannot access authenticated status") },
+                gatewayHealth = { error("Denied request cannot access gateway") },
+                post = { _, _, _ -> error("Denied request cannot send") },
+            )
+            val result = request.execute({ error("Denied request cannot access credentials") }, { true }, client)
+            assertFalse(result.cloud)
+            assertTrue(result.answer.contains("denied"))
+        }
+    }
+
+    @Test fun manualAssistantRevocationAndReallowCannotReuseReviewedQuestion() {
+        val policy = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.Decision.ASK_EVERY_TIME
+        val original = AssistantProviderChoice(AssistantProvider.NOVA_BRAIN, "selection", "connection",
+            uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(policy))
+        val later = original.copy(manualAccess = uk.co.traynor.privategallery.core.brain.ManualAssistantAccessPolicy.fresh(policy))
+        val question = IntelligenceQuestion("Synthetic question")
+        var current = original
+        val client = IntelligenceCloud(get = { status().http() }, post = { _, _, check ->
+            current = later
+            check()
+            error("Revocation followed by Ask must still stop the original review")
+        })
+        assertThrows(CancellationException::class.java) {
+            IntelligenceRequest(question, original.provider, original)
+                .execute({ configuration }, { current == original }, client)
+        }
+        assertFalse(question.bind(configuration.origin, later))
+    }
+
 }
+

@@ -98,6 +98,61 @@ spent no allowance. On a funded host, paid chat also requires the existing
 analysis approval and enough remaining budget. Confirm a single synthetic
 question in the app only after the owner approves that paid check.
 
+## C02 encrypted Primary memory: deployment preparation, not admission
+
+The memory service is separate from paid analysis. The reviewed source adds exact
+`/memory/status` and `/memory/sync` proxy locations (only the latter has a
+300 KiB opaque-body limit), an independently mounted owner-only
+`memory-state` volume and a fixed private database path. Existing service routes,
+TLS/authentication, rate limits, budget volume and paid-analysis gates remain as
+before. Standard staging and a staging-model configuration refuse memory, even if
+an approval flag is accidentally present. Production memory is also off unless
+the owner separately authorises the deployment and its non-secret
+`NOVA_CLOUD_MEMORY_SYNC_APPROVED=true` setting.
+
+Before any VPS change:
+
+- Confirm the existing host has migrated to a supported Ubuntu LTS; do not infer
+  the current OS from historical setup notes. Verify existing DNS, certificate,
+  route allowlist, owner access and encrypted backup/retention policy.
+- Use a clean exact reviewed revision. Run `python3 qualify-memory-local.py` first
+  in this directory: this creates a disposable local token and database, tests
+  actual server process restarts, exact authenticated sealed receipt and terminal
+  revocation, and never reads owner settings, contacts a VPS or enables paid AI.
+- Preserve the existing budget/owner-token configuration and service. No new
+  paid setting, funded credit, analysis permission or OpenAI key is required by
+  memory. Never place settings or tokens in the repository.
+- The checked-in proxy and Compose files are deployment preparation only; review
+  the proposed site change, run `nginx -t` and obtain deployment authorisation
+  before applying/reloading that site. Keep actual production memory disabled
+  until the isolated VPS and Android device acceptance/retention/rollback gates pass.
+
+For an explicitly authorised **read-only** verification on the VPS, use the
+existing owner token file locally. The verifier sends GET only, prints booleans
+only, and refuses redirects/proxies and unrecognised origins:
+
+```sh
+sudo python3 verify-memory-status.py --expect disabled
+sudo python3 verify-memory-status.py --origin https://brain.jamestraynor.co.uk --expect disabled
+```
+
+Once separate deployment approval and isolated end-to-end qualification are
+recorded, the operator may configure the memory approval flag and review the
+fixed volume permissions/retention separately. The same status verifier with
+`--expect enabled` verifies authenticated capability, **not** actual data safety,
+storage rollback protection or release admission. An enabled capability alone
+cannot activate the app; its independent production gate remains closed pending
+qualified device/restart evidence. Do not use owner memory for the first test.
+
+Before image rollback, remove the opt-in setting, redeploy the reviewed
+memory-off image (or stop the service), verify disabled, then use the ordinary
+rollback procedure. The rollback script refuses the opt-in setting or a running
+memory-enabled service. Preserve the `memory-state` volume separately from the
+budget volume; never remove it or restore an older copy as ordinary rollback.
+A retained SQLite database and normal process restart do not prove protection
+against whole-disk/VPS snapshot or Android keyring rollback. Remote deletion
+does not establish erasure of old snapshots, backups or replicas.
+
 ## Historical independent Ubuntu gateway
 
 Build 106 uses the [independent Cloudflare Worker](../cloud_gateway_worker/DEPLOYMENT.md).

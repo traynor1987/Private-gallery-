@@ -127,6 +127,7 @@ internal fun GuardianHomeSettings(
                     TextButton(onClick = onDiagnostics) { Text("Guardian Health and Diagnostics") }
                 }
             }
+            GuardianAdaptiveSettingsCard()
             LauncherToggle("Show Sanctuary Countdown", options.countdown) { onChange(options.copy(countdown = it)) }
             LauncherToggle("Show Ready Message Count", options.ready) { onChange(options.copy(ready = it)) }
             LauncherToggle("Show Cooling Down Count", options.cooling) { onChange(options.copy(cooling = it)) }

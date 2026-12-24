@@ -122,7 +122,7 @@ internal object LauncherLayoutCodec {
             .put("separateDisplays", state.separateDisplays)
             .put("cover", layout(state.cover))
             .put("inner", layout(state.inner))
-            .put("appearance", appearanceJson(appearance))
+            .put("appearance", appearanceJson(appearance, includeLocalAppearanceOptions = !portable))
             .put("drawer", JSONObject()
                 .put("orientation", drawer.orientation.name)
                 .put("search", drawer.search.name)
@@ -179,7 +179,7 @@ internal object LauncherLayoutCodec {
 
     fun decode(raw: String, portable: Boolean): NovaLauncherState {
         require(raw.length in 1..MAX_LAUNCHER_BACKUP_BYTES)
-        checkDepth(raw)
+        val hasNegativeLocalFolderTileColor = checkDepth(raw, recoverLocalFolderTileColor = !portable)
         val reader = JSONTokener(raw)
         val root = reader.nextValue() as? JSONObject ?: error("Invalid launcher file")
         require(reader.nextClean() == '\u0000')
@@ -189,6 +189,12 @@ internal object LauncherLayoutCodec {
         require(root.string("type") == TYPE && root.number("schema") == SCHEMA)
 
         val appearance = root.getJSONObject("appearance")
+        if (hasNegativeLocalFolderTileColor) {
+            // Anchor the one permitted negative integer to the actual local appearance field.
+            // No other object can borrow the optional RGB recovery exception.
+            val negativeRgb = appearance.getJSONObject("studio").getJSONObject("folder").get("tileColor")
+            require(negativeRgb is Int && negativeRgb < 0)
+        }
         val drawer = root.getJSONObject("drawer")
         drawer.requireKeys(setOf("orientation", "search", "sort", "folders", "frequent", "shortcutSearch"))
 
@@ -261,7 +267,9 @@ internal object LauncherLayoutCodec {
         return if (!portable && !root.has("dockOptions")) state.withoutRedundantSmartFolderPages() else state
     }
 
-    internal fun appearanceJson(appearance: LauncherAppearance): JSONObject = JSONObject()
+    // Portable layout/archive schema 1 still advertises the Build 106 reader. The
+    // new local appearance options must not introduce unknown fields in that payload.
+    internal fun appearanceJson(appearance: LauncherAppearance, includeLocalAppearanceOptions: Boolean = true): JSONObject = JSONObject()
         .put("wallpaper", appearance.wallpaper.name)
         .put("theme", appearance.theme.name)
         .put("accent", appearance.accent.name)
@@ -274,6 +282,7 @@ internal object LauncherLayoutCodec {
         .apply {
             if (appearance.christmasPalette != LauncherChristmasPalette.OFF) put("christmasPalette", appearance.christmasPalette.name)
             if (appearance.snowfall != LauncherSnowfall.OFF) put("snowfall", appearance.snowfall.name)
+            if (includeLocalAppearanceOptions && appearance.snowOnOwnerWallpaper) put("snowOnOwnerWallpaper", true)
             val style = appearance.studio
             if (style != LauncherStudioStyle()) put("studio", JSONObject()
                 .put("look", style.look.name)
@@ -286,13 +295,22 @@ internal object LauncherLayoutCodec {
                     style.schedule?.let { put("schedule", JSONObject().put("light", it.lightHour).put("dark", it.darkHour)) }
                     style.folder?.let { folder -> put("folder", JSONObject()
                         .put("mode", folder.mode.name).put("labels", folder.labels).put("opaque", folder.opaque)
-                        .apply { folder.iconSize?.let { put("iconSize", it.name) } }) }
+                        .apply {
+                            folder.iconSize?.let { put("iconSize", it.name) }
+                            if (includeLocalAppearanceOptions && folder.previewDensity != LauncherFolderPreviewDensity.TWO_BY_TWO)
+                                put("previewDensity", folder.previewDensity.name)
+                            if (includeLocalAppearanceOptions) {
+                                if (folder.tileShape != LauncherFolderTileShape.MATCH_HOME) put("tileShape", folder.tileShape.name)
+                                if (folder.tileFinish != LauncherFolderTileFinish.MATCH_THEME) put("tileFinish", folder.tileFinish.name)
+                                folder.tileColor?.let { put("tileColor", it) }
+                            }
+                        }) }
                 })
         }
 
     internal fun readAppearance(appearance: JSONObject, recoverOptional: Boolean = false): LauncherAppearance {
         val required = setOf("wallpaper", "theme", "accent", "iconShape", "iconSize", "labels", "grid", "dock")
-        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall").filter(appearance::has))
+        appearance.requireKeys(required + setOf("iconStyle", "studio", "christmasPalette", "snowfall", "snowOnOwnerWallpaper").filter(appearance::has))
         return LauncherAppearance(
             wallpaper = LauncherWallpaper.valueOf(appearance.string("wallpaper")),
             theme = LauncherTheme.valueOf(appearance.string("theme")),
@@ -306,12 +324,17 @@ internal object LauncherLayoutCodec {
                 else LauncherIconStyle.FULL_ICONS,
             studio = when {
                 !appearance.has("studio") -> LauncherStudioStyle()
-                recoverOptional -> runCatching { readStudioStyle(appearance.getJSONObject("studio")) }
+                recoverOptional -> runCatching { readStudioStyle(appearance.getJSONObject("studio"), recoverOptional = true) }
                     .getOrDefault(LauncherStudioStyle())
                 else -> readStudioStyle(appearance.getJSONObject("studio"))
             },
             christmasPalette = readSeasonalValue(appearance, "christmasPalette", LauncherChristmasPalette.OFF, recoverOptional),
             snowfall = readSeasonalValue(appearance, "snowfall", LauncherSnowfall.OFF, recoverOptional),
+            snowOnOwnerWallpaper = when {
+                !appearance.has("snowOnOwnerWallpaper") -> false
+                recoverOptional -> runCatching { appearance.boolean("snowOnOwnerWallpaper") }.getOrDefault(false)
+                else -> appearance.boolean("snowOnOwnerWallpaper")
+            },
         )
     }
 
@@ -323,7 +346,7 @@ internal object LauncherLayoutCodec {
         else enumValueOf<T>(appearance.string(key))
     }
 
-    private fun readStudioStyle(style: JSONObject): LauncherStudioStyle {
+    private fun readStudioStyle(style: JSONObject, recoverOptional: Boolean = false): LauncherStudioStyle {
         val required = setOf("look", "typeface", "widgetFrame", "motion")
         style.requireKeys(required + setOf("innerGrid", "customAccent", "schedule", "folder").filter(style::has))
         return LauncherStudioStyle(
@@ -339,11 +362,19 @@ internal object LauncherLayoutCodec {
             } else null,
             folder = if (style.has("folder")) style.getJSONObject("folder").let {
                 val keys = setOf("mode", "labels", "opaque")
-                it.requireKeys(if (it.has("iconSize")) keys + "iconSize" else keys)
+                it.requireKeys(keys + setOf("iconSize", "previewDensity", "tileShape", "tileFinish", "tileColor").filter(it::has))
                 LauncherFolderAppearance(
                     mode = LauncherFolderMode.valueOf(it.string("mode")),
                     iconSize = if (it.has("iconSize")) LauncherIconSize.valueOf(it.string("iconSize")) else null,
                     labels = it.boolean("labels"), opaque = it.boolean("opaque"),
+                    previewDensity = readSeasonalValue(it, "previewDensity", LauncherFolderPreviewDensity.TWO_BY_TWO, recoverOptional),
+                    tileShape = readSeasonalValue(it, "tileShape", LauncherFolderTileShape.MATCH_HOME, recoverOptional),
+                    tileFinish = readSeasonalValue(it, "tileFinish", LauncherFolderTileFinish.MATCH_THEME, recoverOptional),
+                    tileColor = when {
+                        !it.has("tileColor") -> null
+                        recoverOptional -> runCatching { it.number("tileColor").also { n -> require(n in 0..0xffffff) } }.getOrNull()
+                        else -> it.number("tileColor").also { n -> require(n in 0..0xffffff) }
+                    },
                 )
             } else null,
         )
@@ -508,11 +539,12 @@ internal object LauncherLayoutCodec {
     private fun JSONObject.number(key: String): Int = get(key) as Int
 
     /** Bound nesting before asking the platform JSON reader to descend into an imported document. */
-    internal fun checkDepth(raw: String) {
+    internal fun checkDepth(raw: String, recoverLocalFolderTileColor: Boolean = false): Boolean {
         var inString = false
         var escaped = false
         var depth = 0
-        for (character in raw) {
+        var negativeLocalFolderTileColor = false
+        for ((index, character) in raw.withIndex()) {
             if (inString) {
                 require(character >= ' ')
                 if (escaped) escaped = false
@@ -522,9 +554,38 @@ internal object LauncherLayoutCodec {
                 '"' -> inString = true
                 '{', '[' -> require(++depth <= 8)
                 '}', ']' -> require(--depth >= 0)
+                '-' -> {
+                    require(recoverLocalFolderTileColor && !negativeLocalFolderTileColor && depth == 4 &&
+                        isNegativeLocalFolderTileColor(raw, index))
+                    negativeLocalFolderTileColor = true
+                }
                 else -> require(character in " \t\r\n:,0123456789truefalsn")
             }
         }
         require(!inString && depth == 0)
+        return negativeLocalFolderTileColor
+    }
+
+    /** Local recovery may drop a malformed, negative optional folder RGB without losing other settings.
+     * Permit only an actual negative decimal integer for the literal tileColor field at folder depth.
+     * Structural values and portable layout/theme parsing retain the original lexical guard. */
+    private fun isNegativeLocalFolderTileColor(raw: String, sign: Int): Boolean {
+        val whitespace = " \t\r\n"
+        var colon = sign - 1
+        while (colon >= 0 && raw[colon] in whitespace) colon--
+        if (colon < 0 || raw[colon] != ':') return false
+        var keyEnd = colon - 1
+        while (keyEnd >= 0 && raw[keyEnd] in whitespace) keyEnd--
+        val key = "\"tileColor\""
+        val keyStart = keyEnd - key.length + 1
+        if (keyStart < 0 || raw.substring(keyStart, keyEnd + 1) != key) return false
+        var beforeKey = keyStart - 1
+        while (beforeKey >= 0 && raw[beforeKey] in whitespace) beforeKey--
+        if (beforeKey < 0 || raw[beforeKey] !in "{,") return false
+        var end = sign + 1
+        if (end >= raw.length || raw[end] !in '1'..'9') return false
+        while (end < raw.length && raw[end] in '0'..'9') end++
+        while (end < raw.length && raw[end] in whitespace) end++
+        return end < raw.length && raw[end] in ",}"
     }
 }

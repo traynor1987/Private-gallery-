@@ -376,6 +376,22 @@ fun PhotoEditor(
         action()
     }
     if (!editorVisible) return
+    // The default (unspecified) Android window adjustment may pan the entire editor
+    // above its top save/navigation actions when the prompt gains an IME. Resize the
+    // viewport instead so the inset-aware layout and its tool scroll keep them reachable.
+    val editorWindow = androidx.activity.compose.LocalActivity.current?.window
+    DisposableEffect(editorWindow) {
+        val initialMode = editorWindow?.attributes?.softInputMode
+        val resizeMode = initialMode?.let { mode ->
+            (mode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        if (resizeMode != null && resizeMode != initialMode) editorWindow?.setSoftInputMode(resizeMode)
+        onDispose {
+            if (initialMode != null && resizeMode != initialMode &&
+                editorWindow?.attributes?.softInputMode == resizeMode) editorWindow?.setSoftInputMode(initialMode)
+        }
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing).imePadding().testTag("photo-editor")) {
         NovaAppHeader("Photo Editor", vaultLabel, onBack = leave, actions = {
             FilledTonalButton(onClick = ::save, enabled = source != null && (if (aiResult != null) resultPreview else preview) != null && !busy) { Text("Save copy") }

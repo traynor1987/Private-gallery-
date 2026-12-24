@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.home2
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,14 +37,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.home2.NovaNoteAttachment
+import uk.co.traynor.privategallery.core.home2.NovaNoteAttachmentPreview
+import uk.co.traynor.privategallery.core.home2.NovaNoteColor
 
 private enum class NotesConfirmation { DELETE, DISCARD }
 
 private data class NotebookRequest(val name: String, val protect: Boolean? = null)
+private data class NoteAttachmentPreviewRequest(val noteId: String, val attachment: NovaNoteAttachment)
 
 @Composable
 internal fun NovaNotesDraft(
@@ -62,11 +71,15 @@ internal fun NovaNotesDraft(
     var draft by remember(space) { mutableStateOf<NovaNotesLibrary.Draft?>(null) }
     var notebook by remember(space) { mutableStateOf<String?>(null) }
     var sortByTitle by remember(space) { mutableStateOf(false) }
+    // Presentation only: never retain this across a replacement authentication.
+    var gridView by remember(space) { mutableStateOf(true) }
     val undo = remember(space) { mutableStateListOf<NovaNote>() }
     val redo = remember(space) { mutableStateListOf<NovaNote>() }
     var query by remember(space) { mutableStateOf("") }
     var status by remember(space) { mutableStateOf<String?>(null) }
-    var attachmentPreview by remember(space) { mutableStateOf<NovaNoteAttachment?>(null) }
+    var attachmentPreview by remember(space) { mutableStateOf<NoteAttachmentPreviewRequest?>(null) }
+    var linkedTaskRequest by remember(space) { mutableStateOf<NovaNoteLinkedTaskRequest?>(null) }
+    var summaryRequest by remember(space) { mutableStateOf<NovaNoteLocalSummaryRequest?>(null) }
     var showSnippets by remember(space) { mutableStateOf(false) }
     var showLinks by remember(space) { mutableStateOf(false) }
     var resolveConflict by remember(space) { mutableStateOf(false) }
@@ -78,6 +91,13 @@ internal fun NovaNotesDraft(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(space, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                attachmentPreview = null
+                linkedTaskRequest?.retire()
+                linkedTaskRequest = null
+                summaryRequest?.retire()
+                summaryRequest = null
+            }
             if (event == Lifecycle.Event.ON_STOP) {
                 unlockedNotebooks = emptySet()
                 notebookRequest = null
@@ -91,15 +111,31 @@ internal fun NovaNotesDraft(
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            linkedTaskRequest?.retire()
+            summaryRequest?.retire()
+            lifecycle.removeObserver(observer)
+        }
     }
 
     fun lockedNotebook(note: NovaNote): String? =
         snapshot?.requiredProtection(note)?.firstOrNull { it !in unlockedNotebooks }
 
     fun canSee(note: NovaNote): Boolean = lockedNotebook(note) == null
+    fun attachmentAllowed(request: NoteAttachmentPreviewRequest): Boolean =
+        space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            editor?.let { current -> current.id == request.noteId && canSee(current) &&
+                current.attachments.any { it == request.attachment } } == true
+
+    fun summaryAllowed(request: NovaNoteLocalSummaryRequest): Boolean =
+        request.active() && !busy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            editor?.let { current -> request.matches(current) && draft?.note == null &&
+                snapshot?.notes?.singleOrNull { it.id == current.id } == current &&
+                snapshot?.requiredProtection(current)?.isEmpty() == true } == true
 
     LaunchedEffect(space, reload, openNoteId) {
+        summaryRequest?.retire()
+        summaryRequest = null
         busy = true
         val result = withContext(Dispatchers.IO) {
             runCatching { NovaNotesLibrary(space).let { store -> Triple(store, store.read(), runCatching { store.readDraft() }) } }
@@ -290,7 +326,11 @@ internal fun NovaNotesDraft(
                     }) { Text(if (protectedTab) "Remove notebook protection" else "Protect notebook") }
                 }
             }
-            FilterChip(sortByTitle, { sortByTitle = !sortByTitle }, { Text("Sort by title") })
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(!gridView, { gridView = false }, { Text("List") }, modifier = Modifier.testTag("notes-list-view"))
+                FilterChip(gridView, { gridView = true }, { Text("Grid") }, modifier = Modifier.testTag("notes-grid-view"))
+                FilterChip(sortByTitle, { sortByTitle = !sortByTitle }, { Text("Sort by title") })
+            }
             val search = query.trim()
             val matching = saved.filter {
                 canSee(it) && (activeNotebook == null || notebookKey(it.notebook) == activeNotebook) &&
@@ -307,11 +347,15 @@ internal fun NovaNotesDraft(
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val columns = when {
+                    !gridView -> 1
                     maxWidth >= 650.dp -> 3
                     maxWidth >= 310.dp -> 2
                     else -> 1
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    Modifier.testTag(if (gridView) "notes-library-grid" else "notes-library-list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     val groups = listOf("Pinned" to filtered.filter { it.pinned },
                         (notebook ?: "Library") to filtered.filterNot { it.pinned })
                     for ((title, notes) in groups) {
@@ -320,12 +364,11 @@ internal fun NovaNotesDraft(
                         items(notes.chunked(columns), key = { it.first().id }) { group ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 group.forEach { item ->
-                                    val colors = MaterialTheme.colorScheme
+                                    val (background, foreground) = noteCardColors(item)
                                     WorkspaceNoteCard(
                                         item.title, item.body, item.notebook, item.tags,
                                         item.body.lineSequence().any { it.startsWith("- [") },
-                                        if (item.pinned) colors.primaryContainer else colors.secondaryContainer,
-                                        if (item.pinned) colors.onPrimaryContainer else colors.onSecondaryContainer,
+                                        background, foreground,
                                         Modifier.weight(1f), enabled = canEdit && pending?.note == null,
                                         onClick = {
                                             status = null
@@ -363,26 +406,66 @@ internal fun NovaNotesDraft(
                     label = { Text("Tags") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 NotesBodyEditor(note, canEdit, undo.isNotEmpty(), redo.isNotEmpty(),
                     onBody = { edit(note.copy(body = it)) }, onUndo = { undoOrRedo(false) }, onRedo = { undoOrRedo(true) })
+                Text("Note colour", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NovaNoteColor.entries.forEach { color ->
+                        FilterChip(note.color == color, { edit(note.copy(color = color)) }, { Text(color.label) },
+                            enabled = canEdit, modifier = Modifier.testTag("note-color-${color.storageId}"))
+                    }
+                }
                 TextButton(enabled = canEdit, onClick = { showSnippets = true }) { Text("Insert saved snippet") }
                 Text("Attachments", style = MaterialTheme.typography.titleSmall)
+                Text("${note.attachments.size} of ${NovaNoteAttachment.MAX_COUNT} files · up to ${NovaNoteAttachment.MAX_BYTES / 1024} KiB each",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("note-attachment-limit"))
+                if (note.attachments.size >= NovaNoteAttachment.MAX_COUNT) {
+                    Text("Attachment limit reached. Remove a file before adding another.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 note.attachments.forEach { attachment ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = !busy, onClick = { attachmentPreview = attachment },
+                        val request = NoteAttachmentPreviewRequest(note.id, attachment)
+                        TextButton(enabled = !busy && space.current(), onClick = {
+                            if (!busy && attachmentAllowed(request)) attachmentPreview = request
+                        },
                             modifier = Modifier.weight(1f)) { Text(attachment.name) }
-                        TextButton(enabled = canEdit, onClick = {
-                            edit(note.copy(attachments = note.attachments.filterNot { it.id == attachment.id }))
+                        TextButton(enabled = canEdit && space.current(), onClick = {
+                            val current = editor
+                            if (current != null && !busy && attachmentAllowed(request)) {
+                                attachmentPreview = null
+                                edit(current.copy(attachments = current.attachments.filterNot { it.id == attachment.id }))
+                            }
                         }) { Text("Remove") }
                     }
                 }
                 if (chooseAttachment != null) {
-                    TextButton(enabled = canEdit && note.attachments.size < NovaNoteAttachment.MAX_COUNT, onClick = {
-                        if (checkpoint(note) != null) chooseAttachment(note.id)
+                    TextButton(enabled = canEdit && space.current() && note.attachments.size < NovaNoteAttachment.MAX_COUNT, onClick = {
+                        val current = editor
+                        if (current != null && current.id == note.id && !busy && space.current() &&
+                            canSee(current) && current.attachments.size < NovaNoteAttachment.MAX_COUNT &&
+                            checkpoint(current) != null && space.current()) chooseAttachment(current.id)
                     }) { Text("Attach file (up to 24 KiB)") }
                 }
                 if (openFiles != null) {
                     TextButton(enabled = canEdit, onClick = {
                         if (checkpoint(note) != null) openFiles()
                     }) { Text("Browse Nova Files") }
+                }
+                if (draft?.note == null && saved.any { it == note } &&
+                    snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                    TextButton(enabled = canEdit && space.current(), modifier = Modifier.testTag("note-local-summary"), onClick = {
+                        if (!busy && space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            editor == note && draft?.note == null && snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                            summaryRequest?.retire()
+                            summaryRequest = NovaNoteLocalSummaryRequest(space, note)
+                        }
+                    }) { Text("Local summary") }
+                    TextButton(enabled = canEdit && space.current(), modifier = Modifier.testTag("note-create-task"), onClick = {
+                        if (!busy && space.current() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            editor == note && draft?.note == null && snapshot?.requiredProtection(note)?.isEmpty() == true) {
+                            linkedTaskRequest?.retire()
+                            linkedTaskRequest = NovaNoteLinkedTaskRequest(space, note)
+                        }
+                    }) { Text("Create linked task") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(note.pinned, { edit(note.copy(pinned = !note.pinned)) },
@@ -417,34 +500,201 @@ internal fun NovaNotesDraft(
         }
     }
 
-    attachmentPreview?.let { attachment ->
-        val bytes = remember(attachment) {
-            if (attachment.mime.startsWith("text/")) attachment.readBytes().let { bytes ->
-                try { bytes.decodeToString() } finally { bytes.fill(0) }
-            } else null
+    attachmentPreview?.let { request ->
+        LaunchedEffect(request, editor, unlockedNotebooks) {
+            while (attachmentPreview == request) {
+                if (!attachmentAllowed(request)) {
+                    attachmentPreview = null
+                    break
+                }
+                delay(120)
+            }
+        }
+        if (attachmentAllowed(request)) {
+            val attachment = request.attachment
+            val textPreview = remember(request) {
+                if (attachment.mime.startsWith("text/")) runCatching {
+                    attachment.readBytes().let { bytes ->
+                        try { bytes.decodeToString() } finally { bytes.fill(0) }
+                    }
+                }.getOrNull() else null
+            }
+            val bitmapState = remember(request) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            var bitmap by bitmapState
+            var finished by remember(request) { mutableStateOf(false) }
+            val imageSupported = NovaNoteAttachmentPreview.supports(attachment.mime)
+            DisposableEffect(request) {
+                // Read the latest owned value even if a just-finished decode was never rendered.
+                onDispose { bitmapState.value?.recycle() }
+            }
+            LaunchedEffect(request) {
+                if (!imageSupported || !attachmentAllowed(request)) return@LaunchedEffect
+                var owned: android.graphics.Bitmap? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (space.current()) owned = runCatching { NovaNoteAttachmentPreview.decode(attachment) }.getOrNull()
+                    }
+                    if (attachmentAllowed(request) && attachmentPreview == request) {
+                        bitmap = owned
+                        owned = null
+                        finished = true
+                    }
+                } finally { owned?.recycle() }
+            }
+            AlertDialog(
+                onDismissRequest = { attachmentPreview = null },
+                properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                title = { Text(attachment.name) },
+                text = {
+                    Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                        val image = bitmap
+                        when {
+                            image != null -> Image(image.asImageBitmap(), "Attached image preview",
+                                Modifier.fillMaxWidth().heightIn(max = 220.dp).testTag("note-attachment-image-preview"),
+                                contentScale = ContentScale.Fit)
+                            imageSupported && !finished -> Text("Loading local image preview…")
+                            imageSupported -> Text("Image preview unavailable. The encrypted attachment is unchanged.")
+                            textPreview != null -> Text(textPreview)
+                            else -> Text("${attachment.mime}. An encrypted copy is stored with this note.")
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { attachmentPreview = null }) { Text("Close") } },
+                dismissButton = {
+                    val note = editor
+                    if (note != null && snapshot?.requiredProtection(note)?.isEmpty() == true && exportAttachment != null) {
+                        TextButton(enabled = !busy && draft != null, onClick = {
+                            val current = editor
+                            if (current != null && !busy && attachmentAllowed(request) &&
+                                snapshot?.requiredProtection(current)?.isEmpty() == true &&
+                                checkpoint(current) != null && space.current()) {
+                                attachmentPreview = null
+                                exportAttachment(current.id, attachment)
+                            }
+                        }) { Text("Save a copy outside NovaOS") }
+                    }
+                },
+            )
+        }
+    }
+    summaryRequest?.let { request ->
+        var passages by remember(request) { mutableStateOf<List<String>?>(null) }
+        fun dismiss() {
+            request.retire()
+            passages = null
+            if (summaryRequest === request) summaryRequest = null
+        }
+        DisposableEffect(request) {
+            val retirement = space.onRetire {
+                request.retire()
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (summaryRequest === request) dismiss()
+                }
+            }
+            onDispose {
+                request.retire()
+                retirement.close()
+            }
+        }
+        LaunchedEffect(request) {
+            if (!summaryAllowed(request)) { dismiss(); return@LaunchedEffect }
+            // Extraction revalidates the encrypted source immediately before returning.
+            val extracted = withContext(Dispatchers.IO) { request.extract() }
+            val published = withContext(Dispatchers.Main.immediate) {
+                var accepted = false
+                if (extracted != null && summaryRequest === request && summaryAllowed(request)) {
+                    space.publishIfCurrent {
+                        if (summaryRequest === request && summaryAllowed(request)) {
+                            passages = extracted
+                            accepted = true
+                        }
+                    }
+                }
+                if (!accepted && summaryRequest === request) {
+                    dismiss()
+                    if (space.current()) status = "Local summary unavailable. The saved note is unchanged."
+                }
+                accepted
+            }
+            if (!published) return@LaunchedEffect
+            while (summaryRequest === request) {
+                delay(200)
+                // UI snapshots alone cannot detect saves, notebook protection or drafts
+                // written through another Notes library/Space wrapper.
+                val current = withContext(Dispatchers.IO) { request.sourceStillCurrent() }
+                val keep = withContext(Dispatchers.Main.immediate) {
+                    val allowed = current && summaryRequest === request && summaryAllowed(request)
+                    if (!allowed && summaryRequest === request) dismiss()
+                    allowed
+                }
+                if (!keep) break
+            }
+        }
+        if (summaryAllowed(request)) {
+            AlertDialog(
+                onDismissRequest = ::dismiss,
+                properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                title = { Text("Local extractive summary") },
+                text = {
+                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("First passages from the saved note, up to 3 × 160 characters. Later text may be omitted. No AI service or task action.")
+                        val result = passages
+                        when {
+                            result == null -> Text("Reading saved note locally…")
+                            result.isEmpty() -> Text("No text to summarise.")
+                            else -> result.forEachIndexed { index, excerpt ->
+                                Text(excerpt, modifier = Modifier.testTag("note-summary-passage-$index"))
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = ::dismiss) { Text("Close summary") } },
+            )
+        }
+    }
+    linkedTaskRequest?.let { request ->
+        var title by remember(request) { mutableStateOf("") }
+        fun dismiss() {
+            request.retire()
+            linkedTaskRequest = null
         }
         AlertDialog(
-            onDismissRequest = { attachmentPreview = null },
-            title = { Text(attachment.name) },
+            onDismissRequest = { if (!busy) dismiss() },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+            title = { Text("Create linked task") },
             text = {
-                Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                    Text(bytes ?: "${attachment.mime}. An encrypted copy is stored with this note.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter a task title. No note contents will be copied. The saved note stays unchanged.")
+                    OutlinedTextField(title, { if (it.length <= 200) title = it }, enabled = !busy,
+                        label = { Text("Task title") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("note-linked-task-title"))
                 }
             },
-            confirmButton = { TextButton(onClick = { attachmentPreview = null }) { Text("Close") } },
-            dismissButton = {
-                val note = editor
-                if (note != null && snapshot?.requiredProtection(note)?.isEmpty() == true && exportAttachment != null) {
-                    TextButton(enabled = !busy && draft != null, onClick = {
-                        if (checkpoint(note) != null) {
-                            attachmentPreview = null
-                            exportAttachment(note.id, attachment)
+            confirmButton = {
+                TextButton(enabled = !busy && title.isNotBlank(), modifier = Modifier.testTag("note-linked-task-confirm"), onClick = {
+                    if (!busy && linkedTaskRequest === request && space.current() &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        busy = true
+                        val confirmedTitle = title
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { runCatching { request.create(confirmedTitle) } }
+                            if (!space.current()) return@launch
+                            busy = false
+                            if (linkedTaskRequest !== request) return@launch
+                            dismiss()
+                            val link = result.getOrNull()
+                            status = if (link == null) "Task not created. Open the saved note and try again." else "Linked task created"
+                            // A due date and reminder are a separate explicit action in the existing Tasks editor.
+                            if (link != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onOpenLink?.invoke(link)
                         }
-                    }) { Text("Save a copy outside NovaOS") }
-                }
+                    }
+                }) { Text("Create task") }
             },
+            dismissButton = { TextButton(enabled = !busy, onClick = ::dismiss) { Text("Cancel") } },
         )
     }
+
     val linkedNote = editor
     if (showLinks && linkedNote != null && canSee(linkedNote) && onOpenLink != null) {
         NovaRelatedNoteItems(space, linkedNote.id, onOpen = { link ->
@@ -510,6 +760,22 @@ internal fun NovaNotesDraft(
             },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun noteCardColors(note: NovaNote): Pair<Color, Color> {
+    val theme = MaterialTheme.colorScheme
+    val dark = theme.surface.luminance() < 0.5f
+    return when (note.color) {
+        NovaNoteColor.DEFAULT -> if (note.pinned) theme.primaryContainer to theme.onPrimaryContainer
+            else theme.secondaryContainer to theme.onSecondaryContainer
+        NovaNoteColor.BLUE -> if (dark) Color(0xFF123B54) to Color(0xFFE1F3FF)
+            else Color(0xFFD6EDFF) to Color(0xFF102C42)
+        NovaNoteColor.GREEN -> if (dark) Color(0xFF203F32) to Color(0xFFDBF7E4)
+            else Color(0xFFDCEFD9) to Color(0xFF163828)
+        NovaNoteColor.AMBER -> if (dark) Color(0xFF513811) to Color(0xFFFFEECD)
+            else Color(0xFFFFE8BE) to Color(0xFF482B08)
     }
 }
 

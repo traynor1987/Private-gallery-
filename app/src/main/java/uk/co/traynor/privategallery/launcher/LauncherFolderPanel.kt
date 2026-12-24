@@ -58,12 +58,30 @@ internal enum class LauncherFolderMode(val label: String) {
     }
 }
 
+internal enum class LauncherFolderPreviewDensity(val columns: Int, val label: String) {
+    TWO_BY_TWO(2, "2 × 2"), THREE_BY_THREE(3, "3 × 3"),
+}
+
+internal enum class LauncherFolderTileShape(val label: String) {
+    MATCH_HOME("Match Home"), ROUNDED("Rounded"), CIRCLE("Circle"), SQUIRCLE("Squircle"),
+}
+
+internal enum class LauncherFolderTileFinish(val label: String) {
+    MATCH_THEME("Match theme"), GLASS("Glass"), SOLID("Solid"),
+}
+
 internal data class LauncherFolderAppearance(
     val mode: LauncherFolderMode = LauncherFolderMode.COMPACT,
     val iconSize: LauncherIconSize? = null,
     val labels: Boolean = true,
     val opaque: Boolean = true,
+    val previewDensity: LauncherFolderPreviewDensity = LauncherFolderPreviewDensity.TWO_BY_TWO,
+    val tileShape: LauncherFolderTileShape = LauncherFolderTileShape.MATCH_HOME,
+    val tileFinish: LauncherFolderTileFinish = LauncherFolderTileFinish.MATCH_THEME,
+    val tileColor: Int? = null,
 ) {
+    init { require(tileColor == null || tileColor in 0..0xffffff) }
+
     companion object {
         private fun prefs(context: Context) =
             context.getSharedPreferences("nova_launcher_folder_appearance", Context.MODE_PRIVATE)
@@ -90,6 +108,39 @@ internal fun LauncherFolderAppearanceSettings(appearance: LauncherFolderAppearan
     FolderChoice("Folder icon size", appearance.iconSize, listOf(null) + LauncherIconSize.entries, {
         it?.name?.lowercase()?.replaceFirstChar(Char::uppercaseChar) ?: "Match Home"
     }) { update(appearance.copy(iconSize = it)) }
+    FolderChoice("Home preview grid", appearance.previewDensity, LauncherFolderPreviewDensity.entries, LauncherFolderPreviewDensity::label) {
+        update(appearance.copy(previewDensity = it))
+    }
+    if (appearance.previewDensity == LauncherFolderPreviewDensity.THREE_BY_THREE) {
+        Text("Compact tiles use 2 × 2 when nine icons would be too small. Legacy-compatible layout and backup exports retain 2 × 2; select 3 × 3 again after restoring.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    FolderChoice("Home folder shape", appearance.tileShape, LauncherFolderTileShape.entries, LauncherFolderTileShape::label) {
+        update(appearance.copy(tileShape = it))
+    }
+    FolderChoice("Home folder finish", appearance.tileFinish, LauncherFolderTileFinish.entries, LauncherFolderTileFinish::label) {
+        update(appearance.copy(tileFinish = it))
+    }
+    var rgb by remember(appearance.tileColor) {
+        mutableStateOf(appearance.tileColor?.let { String.format(java.util.Locale.ROOT, "%06X", it) } ?: "")
+    }
+    val color = LauncherFolderTileStylePolicy.parseRgb(rgb)
+    OutlinedTextField(value = rgb, onValueChange = { rgb = it.take(8) },
+        label = { Text("Folder tile colour (RGB hex)") },
+        supportingText = { Text("Six digits, e.g. 7044CC. Empty uses the theme.") },
+        singleLine = true, isError = rgb.isNotEmpty() && color == null,
+        modifier = Modifier.fillMaxWidth().testTag("launcher-folder-tile-colour"))
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(enabled = color != null && color != appearance.tileColor,
+            onClick = { update(appearance.copy(tileColor = color)) }) { Text("Apply colour") }
+        TextButton(enabled = appearance.tileColor != null || rgb.isNotEmpty(),
+            onClick = { rgb = ""; update(appearance.copy(tileColor = null)) }) { Text("Match theme colour") }
+    }
+    if (appearance.tileShape != LauncherFolderTileShape.MATCH_HOME ||
+        appearance.tileFinish != LauncherFolderTileFinish.MATCH_THEME || appearance.tileColor != null) {
+        Text("These Home tile options are kept locally and in Theme presets. Legacy-compatible layout and backup exports use the default tile style; select your options again after restoring.",
+            style = MaterialTheme.typography.bodySmall)
+    }
     LauncherToggle("Show folder app labels", appearance.labels) { update(appearance.copy(labels = it)) }
     LauncherToggle("Solid folder background", appearance.opaque) { update(appearance.copy(opaque = it)) }
 }

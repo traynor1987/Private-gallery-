@@ -1,0 +1,20 @@
+# Wave E model CPU qualification and selected development candidate
+
+Status: synthetic CPU qualification passed; **not eligible for production admission**. Build 106 baseline, security evidence and the failed diagnostic remain immutable.
+
+- Failed signed-int8 candidate: run 50525314376, commit 9c3ace652c8254e55b920e0ae1a3b2192dbe7db2, exact byte checks passed but ONNX Runtime 1.22.1 could not instantiate the signed ConvInteger patch embedding. Artifact 17325095199 ZIP SHA-256 5e1ae3b653e0bd0ed76893c294f9687c96e6ac2b29d224cfb2d06c58669c7057.
+- Isolated successful run 50527603663, attempt 1, commit e1a19b599b6f7a6a15bed9d5a3d1bec916259833. Both candidate-pair gates passed. Exact downloaded artifact 17325182973 ZIP SHA-256 a5935fd765fc216024c4286b72030d929758b65e79468dd9e9a1fec121e0255d independently verified; provenance matched run, source and attempt. No owner data, release signing, or private network inference.
+- TinyCLIP upstream: https://huggingface.co/wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M (MIT; check notices before redistribution). Export: https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX pinned 9463a9c508a344c837ffefe9d724f3827bf2dc79; MIT-listed. Raw LFS pointers on the exact revision independently checked before execution.
+- Development preference: `onnx/model_uint8.onnx`, 24,281,512 bytes, SHA-256 `10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a`; observed finite synthetic results in 8.44/7.67/7.63ms, two-thread CPU ONNX Runtime 1.22.1. This variant still contains ConvInteger; successful Linux x86 CPU does not establish Android ARM64 kernel support.
+- Fallback only if separately qualified: `onnx/model.onnx`, 94,071,688 bytes, SHA-256 `31d28cb07209533d10fc4fef73ac324ce17de6741a2372e7e1531a4ac8fdaeb2`; inference 14.40/13.43/13.04ms. Same exact model revision and MIT listing, no ConvInteger. Do not silently switch shipping weights or auto-download.
+- Tokenizer `tokenizer.json` at same immutable revision observed SHA-256 `6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35` in both test receipts. Pin and independently verify this digest and associated config files before integration.
+- Sensitive candidate unchanged: Apache-2.0 listed Marqo-derived export https://huggingface.co/kasimtmc/nsfw-image-detection-384-onnx, pinned export revision 8a2d1b7d93d38688c6f9a38767c16acd7de4280b, upstream revision reported by exporter 0c26ec22111b83f106d72a55f611ec35962bcb65, `nsfw_vit_tiny_384_int8.onnx`, 6,661,897 bytes SHA-256 `20cc99a8986320972273253325975203f2a647ca0010a1ac9c869a0dbb9eb77d`. Inference 24.68/22.71/21.71ms with unsigned candidate and 26.34/21.06/19.21ms with FP32. Exporter documents retained FP32 convolution, labels NSFW/SFW and normalization. Accuracy not independently measured; swimwear and art can produce false positives.
+
+Both pairs passed ONNX graph checks, byte checks and finite synthetic output checks: semantic input image [1,3,224,224] and two text prompts, output logits [1,2], image embeddings [1,512], text embeddings [2,512]; sensitive input [1,3,384,384], output logits [1,2]. These times exclude decode, resize, model setup, transfer, Android runtime and database operations and cannot forecast actual Fold scan duration.
+
+## Remaining mandatory acceptance
+- Verify exact model and tokenizer/config bytes on Android ABI and CPU native library with pinned runtime, no external weights, restrictive offline distribution/installation and notices; review direct and transitive licenses. Compare fallback only if needed; do not execute unapproved paid tests.
+- Full real Android adapters, encrypted authority-bound review and existing copy-before-delete transfers; no plaintext caches, no cloud/photo uploads and no automatic deletion.
+- Exercise real-device functional acceptance, missing/corrupt model, changed source, lock/cancel/permission-denied, appropriate local photo-selection accuracy, false positives and throughput. No final admission until all existing release controls and this acceptance pass.
+
+Both receipts explicitly report `release_admitted=false`. No APK or app functionality change is claimed by this document.

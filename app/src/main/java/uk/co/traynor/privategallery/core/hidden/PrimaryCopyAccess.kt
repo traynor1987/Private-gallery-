@@ -7,6 +7,8 @@ import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
+import uk.co.traynor.privategallery.core.photointelligence.PhotoReviewPolicy
+import uk.co.traynor.privategallery.core.photointelligence.PhotoVaultRevision
 import uk.co.traynor.privategallery.core.security.PinVaultKeyStore
 import uk.co.traynor.privategallery.core.vault.AndroidVaultRepository
 import uk.co.traynor.privategallery.core.vault.VaultItem
@@ -59,6 +61,22 @@ internal class PrimaryCopyAccess(private val context: Context, private val hidde
     fun items(): List<VaultItem> = withPrimary { repository ->
         val items = repository.items().filter { it.state == VaultItemState.COMPLETE }
         checkActive(); items
+    }
+
+    /** Read-only status, not a key or authorization grant. Both Hidden and
+     * separate Primary authorities must remain current throughout review. */
+    internal fun isPhotoReviewAuthorized():Boolean = synchronized(monitor) {
+        !closed && key!=null && hidden.isCurrent(hiddenOperation)
+    }
+    internal fun <T> withPhotoReviewOriginal(id:String,maxBytes:Int,cancelled:()->Boolean,
+        consume:(VaultItem,java.io.InputStream)->T):T = withPrimary { repository ->
+        require(maxBytes in 1..16*1024*1024)
+        check(isPhotoReviewAuthorized()&&!cancelled())
+        repository.withPhotoReviewOriginal(id,maxBytes,{cancelled()||!isPhotoReviewAuthorized()}) { item,input->
+            require(item.mimeType.startsWith("image/")&&item.plaintextSize in 1..maxBytes.toLong())
+            check(isPhotoReviewAuthorized()&&!cancelled())
+            consume(item,input).also {check(isPhotoReviewAuthorized()&&!cancelled())}
+        }
     }
 
     /** Source thumbnails are local to this picker, never inserted into either vault's cache. */
@@ -115,7 +133,7 @@ internal class PrimaryCopyAccess(private val context: Context, private val hidde
     fun clearHistory() = synchronized(ioGate) {checkActive();journal().clearFinished()}
     fun cancelRecorded(id:String) = synchronized(ioGate) {checkActive();val j=journal();val op=j.load(id);op.status="CANCELLED";op.ended=System.currentTimeMillis();j.save(op)}
     fun resume(id:String,cancelled:()->Boolean,progress:(Int,Int)->Unit):Result = withPrimary {primary ->
-        val j=journal();val op=j.load(id);require(op.status!="CANCELLED")
+        val j=journal();val op=j.load(id);require(op.status!="CANCELLED"&&!op.reviewBound){"Reviewed transfers require a fresh photo review."}
         if(op.direction=="HIDDEN_TO_PRIMARY") {
             val owned=synchronized(monitor){checkActive();checkNotNull(key).copyOf()}
             var child:HiddenRestoreAccess?=null
@@ -139,10 +157,22 @@ internal class PrimaryCopyAccess(private val context: Context, private val hidde
         val j=journal();val op=j.create("PRIMARY_TO_HIDDEN",move,ids.distinct())
         runTransfer(primary,j,op,cancelled,progress)
     }
+    /** Only the exact reviewed image bytes may enter this non-resumable move.
+     * No scores, query or revision are persisted; fresh review is required after interruption. */
+    internal fun transferReviewedPhotos(items:List<PhotoReviewPolicy.Item>,cancelled:()->Boolean,
+                                        progress:(Int,Int)->Unit):Result = withPrimary { primary ->
+        check(isPhotoReviewAuthorized()&&!cancelled())
+        val revisions=PhotoVaultRevision.primaryMove(items)
+        val j=journal();val op=j.createReviewedPrimaryMove(revisions.keys.toList())
+        runTransfer(primary,j,op,cancelled,progress,revisions)
+    }
     private fun runTransfer(primary:AndroidVaultRepository,j:TransferJournal,op:TransferJournal.Operation,
-                            cancelled:()->Boolean,progress:(Int,Int)->Unit):Result {
+                            cancelled:()->Boolean,progress:(Int,Int)->Unit,
+                            reviewed:Map<String,String>?=null):Result {
+        check(op.reviewBound==(reviewed!=null))
+        check(reviewed==null||reviewed.keys==op.items.map{it.source}.toSet())
         checkActive()
-        val target=targetFactory(context,hidden) {publish -> synchronized(monitor) {checkActive();publish()}}
+        val target=targetFactory(context,hidden) {publish -> synchronized(monitor) {checkActive();if(op.reviewBound)check(!cancelled());publish()}}
         op.status="RUNNING";op.ended=0;j.save(op)
         var interrupted=false
         try {
@@ -173,8 +203,12 @@ internal class PrimaryCopyAccess(private val context: Context, private val hidde
                             record.phase="MOVED";j.save(op);progress(index+1,op.items.size);continue
                         }
                     }
-                    primary.withHiddenCopySource(record.source,{!isActive()}) {item,source ->
+                    primary.withHiddenCopySource(record.source,{!isActive()||(op.reviewBound&&cancelled())}) {item,source ->
                         checkActive()
+                        if(reviewed!=null){
+                            check(!cancelled()&&item.mimeType.startsWith("image/"))
+                            check(PhotoVaultRevision.identity(item.plaintextSha256,item.plaintextSize)==reviewed[record.source]){"Reviewed original changed"}
+                        }
                         val copied=existing ?: target.importMedia(item.displayName,item.mimeType,source,
                             createDistinctCopy=item.vaultOnly,origin=item.origin,vaultOnly=item.vaultOnly,
                             sourceReference=marker,capturedAtEpochMillis=item.capturedAtEpochMillis)

@@ -43,7 +43,18 @@ internal data class LauncherAppearance(
     val studio: LauncherStudioStyle = LauncherStudioStyle(),
     val christmasPalette: LauncherChristmasPalette = LauncherChristmasPalette.OFF,
     val snowfall: LauncherSnowfall = LauncherSnowfall.OFF,
+    // Prior versions could retain an inactive snowfall choice after turning the palette off.
+    // Do not activate that legacy choice over a regular wallpaper without new opt-in.
+    val snowOnOwnerWallpaper: Boolean = false,
 )
+
+internal fun LauncherAppearance.effectiveSnowfall(): LauncherSnowfall =
+    if (ChristmasSnowPolicy.snowSelected(christmasPalette != LauncherChristmasPalette.OFF,
+            snowOnOwnerWallpaper, snowfall != LauncherSnowfall.OFF)) snowfall else LauncherSnowfall.OFF
+
+internal fun LauncherAppearance.withSnowfall(selection: LauncherSnowfall): LauncherAppearance =
+    copy(snowfall = selection, snowOnOwnerWallpaper = if (christmasPalette == LauncherChristmasPalette.OFF)
+        selection != LauncherSnowfall.OFF else snowOnOwnerWallpaper && selection != LauncherSnowfall.OFF)
 
 internal data class LauncherDrawerOptions(
     val orientation: LauncherDrawerOrientation = LauncherDrawerOrientation.VERTICAL,

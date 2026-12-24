@@ -1,0 +1,13 @@
+# Wave E protected Device Gallery review and transfer candidate
+Development branch; not a release admission. No release or protected workflow changed.
+
+Verified prior diagnostics:
+- Failure 50525314376: INT8 TinyCLIP ConvInteger(10) not implemented in CPU runtime.
+- Replacement CPU run 50527603663 / e1a19b599b6f7a6a15bed9d5a3d1bec916259833: both pinned MIT-listed UINT8 and FP32 exports complete synthetic inference with retained sensitive candidate.
+- Corrected Android run 50533760247 / 86cf5bfc42b1742cb11ba3e6613ed5ef6d4610b6: five host tests, synthetic tokenizer parity and CPU inference, ARM64/x86_64 packaging and 16KB alignment passed. Artifact 17328433411. This receipt does not prove physical Fold runtime, accuracy, production distribution, or this new review host.
+
+New Device Gallery review route only appears in authenticated foreground Hidden space and only when explicit model provisioning supplies all three files. Runtime checks exact bytes on start. Review/preview stays in RAM with secure dialogs, protected page, owned panic callbacks, foreground close, and generation-bound authorization. Preview source revision is checked around bounded decode; stale/unreadable source is skipped without suppressing authority loss. Search is bounded English ASCII tokenization; no saved state, uploads, logs or background scanner. Only Hidden destination is currently attached; other destinations remain unavailable until separate authority integration.
+
+Move dispatch uses the existing PhoneVaultTransfer encrypted verification and Android native delete request. Exact reviewed source revision and live review authority are checked before copy, encrypted commit, after verified copy, after byte/digest deletion check, and before handing the delete list to Android. Native MediaStore deletion still requires explicit user confirmation and cannot offer an atomic conditional-delete transaction; therefore physical regression of changed originals and denial is mandatory. No copying or deletion is triggered by a model result. The route can be closed during work; expired transfers must fail closed. Added eight model-independent host assertions for live authority before/after source revision, false/missing/version mismatch and exceptions. Local Java host assertions passed; Android host wiring compilation and real photo transfer tests remain to be run.
+
+Still not complete: independently authenticated Primary and Hidden Vault scanning, actual product model provisioning/redistribution notices, real image accuracy, Fold ARM64 end-to-end offline scan/review/move and failure cases, permission revocation and screenshot/Recents/panic tests. No production publication.

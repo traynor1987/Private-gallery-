@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
 
 internal data class GuardianCaptureHealth(
     val enabled: Boolean = false,
@@ -33,6 +34,7 @@ internal data class GuardianDurableNotification(
     val safe: GuardianInboxRow?,
     val replacement: GuardianInboxRow?,
     val latestAssessment: GuardianAssessment?,
+    val messengerDuplicate: GuardianInboxRow? = null,
 )
 
 /** Serialises settings, archive writes and deletion without blocking Android's listener callbacks. */
@@ -77,9 +79,15 @@ internal object GuardianCapture {
         if (isDiscoveringContacts()) found.update { (listOf(contact) + it.filterNot { row -> row.key == contact.key }).take(20) }
     }
 
-    fun invalidatePending() { generation.incrementAndGet() }
+    fun invalidatePending() {
+        generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
+    }
 
-    fun isEnabled(context: Context) = prefs(context).getBoolean("enabled", false)
+    fun isEnabled(context: Context) = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && prefs(context).getBoolean("enabled", false)
+
+    internal fun messengerCaptureEnabled(context: Context) =
+        isEnabled(context) && prefs(context).getBoolean(MESSENGER_CAPTURE, false)
 
     fun refresh(context: Context) = manage(context) { app, _ ->
         runCatching { GuardianCloudJob.cancel(app) }
@@ -91,17 +99,22 @@ internal object GuardianCapture {
         prefs(context).edit().putBoolean("hold_uncertain_unlisted", enabled).apply()
     }
 
-    private fun includesMain(context: Context) = prefs(context).getBoolean("include_main_whatsapp", false)
+    internal fun includesMain(context: Context) = prefs(context).getBoolean("include_main_whatsapp", false)
 
     fun setEnabled(context: Context, enabled: Boolean, includeMain: Boolean = false) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             check(!enabled || GuardianNotificationListener.hasAccess(app))
             val settings = prefs(app).edit().putBoolean("enabled", enabled)
                 .putBoolean("include_main_whatsapp", enabled && includeMain)
             if (!enabled) settings.remove(FRIENDS_CONSENT_PROFILE).remove(MESSENGER_CAPTURE).remove(PHONE_CAPTURE_PACKAGE)
             check(settings.commit())
-            if (!enabled) GuardianNotificationListener.setAutomaticDismissal(app, false)
+            if (!enabled) {
+                GuardianNotificationListener.setAutomaticDismissal(app, false)
+                runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
+            }
         }
     }
 
@@ -113,6 +126,7 @@ internal object GuardianCapture {
     fun setFriendsCapture(context: Context, enabled: Boolean) {
         val requestedProfile = GuardianNotificationListener.configuredFriendsSerial(context)
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             val settings = prefs(app).edit()
             if (enabled) {
@@ -130,6 +144,7 @@ internal object GuardianCapture {
     ) {
         val phonePackage = if (source == GuardianNotificationSource.PHONE_MESSAGES && enabled) defaultPhonePackage(context) else null
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ ->
             check(canChange() && (!enabled || isEnabled(app) && GuardianNotificationListener.hasAccess(app)))
             val settings = prefs(app).edit()
@@ -141,6 +156,8 @@ internal object GuardianCapture {
                 } else settings.remove(PHONE_CAPTURE_PACKAGE)
             }
             check(settings.commit())
+            if (!enabled && source == GuardianNotificationSource.MESSENGER)
+                runCatching { GuardianSafeNotifications.setMessengerDuplicateEnabled(app, false) }
         }
     }
 
@@ -156,14 +173,40 @@ internal object GuardianCapture {
         }
     }
 
+    /** Recheck current source consent for automatic offers from already captured records.
+     * Unknown account/profile or possible excluded alias is not admitted. No capture occurs. */
+    fun automaticReminderSourceAllowed(context: Context, row: GuardianInboxRow, contacts: List<GuardianContact>): Boolean {
+        if (!isEnabled(context) || !GuardianNotificationListener.hasAccess(context)) return false
+        val key = row.conversation ?: return false
+        val personal = runCatching {
+            context.getSystemService(UserManager::class.java)?.getSerialNumberForUser(Process.myUserHandle())
+        }.getOrNull()?.takeIf { it >= 0L } ?: return false
+        val settings = prefs(context)
+        val account = row.captureAccount ?: return false
+        val approvedAccount = when (account) {
+            "MAIN_WHATSAPP" -> key.app == GUARDIAN_WHATSAPP && key.profile == personal && includesMain(context)
+            "DUAL_MESSENGER" -> key.app == GUARDIAN_WHATSAPP && key.profile != personal && friendsConsentProfile(context) == key.profile
+            else -> key.profile == personal && guardianServiceCaptureOptedIn(account, key.app,
+                settings.getBoolean(MESSENGER_CAPTURE, false), settings.getString(PHONE_CAPTURE_PACKAGE, null), defaultPhonePackage(context))
+        }
+        if (!approvedAccount) return false
+        val rule = contacts.singleOrNull { it.key == key }
+        val excluded = contacts.filter { it.key.app == key.app && it.key.profile == key.profile && (!it.enabled || !it.retain || it.quietCollection) }
+        if (excluded.any { it.key.conversation == key.conversation || it.key.conversation in row.whatsUpIdentity?.directAliases.orEmpty() } ||
+            (rule == null && excluded.isNotEmpty())) return false
+        return rule == null || (rule.enabled && rule.retain && !rule.quietCollection)
+    }
+
     fun setRetention(context: Context, days: Int) {
         require(days in GuardianRetention89.choices)
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, _ -> check(prefs(app).edit().putInt("retention", days).commit()) }
     }
 
     fun clear(context: Context) {
         generation.incrementAndGet()
+        GuardianWhatsUpPause.revoke()
         manage(context) { app, store ->
             store.clearInboxPreservingTraining(guardianInboxClock(app))
             uk.co.traynor.privategallery.launcher.GuardianSafeNotifications.cancel(app)
@@ -172,8 +215,10 @@ internal object GuardianCapture {
 
     fun record(context: Context, event: GuardianCaptureEvent, monitored: GuardianConversationKey, trace: Long? = null,
         onDurable: ((GuardianDurableNotification) -> Unit)? = null) {
+        if (uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION) return
         val app = context.applicationContext
         val expected = generation.get()
+        val signalCapture = uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.capture(app)
         val isWhatsApp = event.app == GUARDIAN_WHATSAPP
         val mainMessage = isWhatsApp && !event.requiresContactConsent
         fun captureStage(stage: GuardianCaptureStage) {
@@ -248,6 +293,18 @@ internal object GuardianCapture {
                 if (captured != null && (captured.added > 0 || captured.allDurable)) {
                     // Classification may fail independently. A durable row remains Awaiting Analysis.
                     runCatching { store.assessCaptured(event, days, now, classifyWithoutExamples = true) }
+                    if (captured.allDurable && !captured.partial && captured.added > 0) {
+                        runCatching { store.considerWhatsUpPause(event, captured.addedIds, days) {
+                            generation.get() == expected && isEnabled(app) &&
+                                GuardianNotificationListener.hasAccess(app) && includesMain(app)
+                        } }
+                        runCatching {
+                            uk.co.traynor.privategallery.core.companion.CompanionIncomingSignal.offer(
+                                app, signalCapture, captured.addedIds, store, days, guardianInboxClock(app)
+                            ) { generation.get() == expected && !quietCollection && isEnabled(app) &&
+                                GuardianNotificationListener.hasAccess(app) }
+                        }
+                    }
                 }
                 if (captured?.allDurable == true && onDurable != null && generation.get() == expected) {
                     val rows = runCatching { store.notificationRows(event, days, now) }.getOrDefault(emptyList())
@@ -271,7 +328,14 @@ internal object GuardianCapture {
                         it.copy(assessed = assessed, held = rows.count { row -> row.section == GuardianInboxSection.COOLING },
                             latest = latest?.assessment)
                     }
-                    val outcome = GuardianDurableNotification(quietCollection, held, safe, replacement, latest?.assessment)
+                    // The additional Messenger notice is eligible only for a newly stored, fully assessed
+                    // exact event row. Reprocessing an already archived notification cannot alert again.
+                    val messengerDuplicate = if (complete && !captured.partial && event.captureAccount == GUARDIAN_MESSENGER_ACCOUNT)
+                        rows.filter { it.id in captured.addedIds && it.partialCapture != true && !it.reviewed &&
+                            it.section != GuardianInboxSection.HISTORY }
+                            .maxByOrNull { it.time } else null
+                    val outcome = GuardianDurableNotification(quietCollection, held, safe, replacement,
+                        latest?.assessment, messengerDuplicate)
                     Handler(Looper.getMainLooper()).post {
                         if (generation.get() == expected && isEnabled(app)) onDurable(outcome)
                     }

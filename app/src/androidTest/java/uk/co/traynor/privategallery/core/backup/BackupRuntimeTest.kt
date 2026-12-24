@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.backup
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.*
 import java.util.UUID
@@ -36,6 +37,20 @@ class BackupRuntimeTest {
   override fun read()=FileInputStream(file)
   override fun write()=FileOutputStream(file)
  }
+ /** A deterministic, genuinely valid and poorly compressible PNG, not arbitrary bytes masquerading as text. */
+ private fun measuredBinaryOriginal(minimumBytes:Int):ByteArray {
+  val side=512
+  val random=kotlin.random.Random(107)
+  val pixels=IntArray(side*side){0xff000000.toInt() or random.nextInt(1 shl 24)}
+  val bitmap=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
+  return try{
+   bitmap.setPixels(pixels,0,side,0,0,side,side)
+   ByteArrayOutputStream().use{out->
+    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
+    out.toByteArray().also{assertTrue("Fixture must cover measured multi-chunk IO",it.size>=minimumBytes)}
+   }
+  }finally{pixels.fill(0);bitmap.recycle()}
+ }
  private class Fixture(val context:Context,val isHidden:Boolean,val key:ByteArray):AutoCloseable {
   val live=AtomicBoolean(true)
   val session=HiddenSession{100L}.also{check(it.complete(it.beginAuthentication(),key.copyOf()))}
@@ -43,7 +58,7 @@ class BackupRuntimeTest {
   val backup=BackupCoordinator(context,access)
   val primary=AndroidVaultRepository(context,key)
   val hidden=HiddenRepository(context,session)
-  fun insert(bytes:ByteArray,name:String="same-name.txt"):VaultItem=if(isHidden)hidden.importMedia(name,"text/plain",ByteArrayInputStream(bytes),true)else (primary.importVerified(VaultImportSource(name,"text/plain",{ByteArrayInputStream(bytes)},createDistinctCopy=true))as ImportResult.Imported).item
+  fun insert(bytes:ByteArray,name:String="same-name.txt",mime:String="text/plain"):VaultItem=if(isHidden)hidden.importMedia(name,mime,ByteArrayInputStream(bytes),true)else (primary.importVerified(VaultImportSource(name,mime,{ByteArrayInputStream(bytes)},createDistinctCopy=true))as ImportResult.Imported).item
   fun items()=if(isHidden)hidden.items()else primary.items()
   fun read(id:String)=if(isHidden)hidden.withTransferSource(id,{false}){_,stream->stream.readBytes()}else primary.withHiddenCopySource(id,{false}){_,stream->stream.readBytes()}
   fun addCollection(id:String){if(isHidden){val c=hidden.createCollection("Backed up collection");hidden.addItemsToCollection(c.id,listOf(id))}else{val c=primary.createCollection("Backed up collection");primary.addItemsToCollection(c.id,listOf(id))}}
@@ -260,6 +275,118 @@ class BackupRuntimeTest {
     }
    }}finally{root.deleteRecursively()}
   }
+ }
+ @Test fun exportReportsStagesInOrderAndDoesNotPublishSuccessUntilVerified(){
+  val root=File(base.cacheDir,"backup-progress-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic stage recovery key".toCharArray()
+  try{Fixture(scoped(root),false,ByteArray(32){19}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val receipt=source.backup.export(LocalFile(File(root,"archive")),secret,onStage={stage->
+    assertFalse(source.backup.history().contains("Last successful backup"))
+    stages+=stage
+   })
+   assertEquals(BackupExportStage.entries,stages)
+   assertTrue(source.backup.history().contains("Last successful backup"));assertTrue(receipt.bytes>0)
+   assertTrue(secret.all{it=='\u0000'})
+  }}finally{secret.fill('\u0000');root.deleteRecursively()}
+ }
+ @Test fun measuredPopulatedFullRestorePreservesOriginalsAndReportsOnlyRealWork(){
+  for(hidden in listOf(false,true)){
+   val root=File(base.cacheDir,"backup-measured-full-${UUID.randomUUID()}").apply{mkdirs()}
+   val key="synthetic full restore recovery phrase".toCharArray()
+   try{Fixture(scoped(File(root,"source")),hidden,ByteArray(32){17}).use{source->Fixture(scoped(File(root,"replacement")),hidden,ByteArray(32){27}).use{destination->
+    val payload=measuredBinaryOriginal(600_000)
+    val first=source.insert(payload,"measured-original.png","image/png");source.addCollection(first.id)
+    val existing=destination.insert("original".encodeToByteArray(),"existing.txt")
+    val owner=source.backup.owner
+    val journal=org.json.JSONArray().put(org.json.JSONObject().put("id",UUID.randomUUID().toString()).put("time",1000).put("text","measured synthetic journal").put("mood","").put("journal",true)).toString()
+    source.backup.space.getSharedPreferences("nova_mind_v1",0).edit().putString(owner,journal).commit()
+    destination.backup.space.getSharedPreferences("credentials",0).edit().putString("token","preserve").commit()
+    val file=File(root,"archive");val provider=LocalFile(file)
+    val updates=mutableListOf<BackupProgress>()
+    val receipt=source.backup.exportWithProgress(provider,key.copyOf(),onProgress={progress->
+     assertFalse(source.backup.history().contains("Last successful backup"))
+     updates+=progress
+    })
+    assertEquals(file.length(),receipt.bytes);assertEquals(1,receipt.items)
+    assertEquals(listOf(0,1),updates.filter{it.stage==BackupWorkStage.ENCRYPTING}.mapNotNull{it.filesDone})
+    for(stage in listOf(BackupWorkStage.HASHING,BackupWorkStage.WRITING,BackupWorkStage.VERIFYING)){
+     val measured=updates.filter{it.stage==stage}.mapNotNull{it.bytesDone}
+     assertEquals(0L,measured.first());assertEquals(receipt.bytes,measured.last())
+     assertEquals(measured.sorted(),measured);assertTrue(measured.size>=3)
+    }
+    assertTrue(source.backup.history().contains("Last successful backup"))
+    assertThrows(Exception::class.java){destination.backup.preview(provider,"wrong synthetic recovery phrase".toCharArray())}
+    val preview=mutableListOf<BackupProgress>()
+    destination.backup.preview(provider,key.copyOf(),onProgress={preview+=it}).use{plan->
+     val reading=preview.filter{it.stage==BackupWorkStage.READING_ARCHIVE}
+     assertTrue(reading.all{it.totalBytes==null});assertEquals(receipt.bytes,reading.last().bytesDone)
+     val authenticating=preview.filter{it.stage==BackupWorkStage.AUTHENTICATING_ARCHIVE}
+     assertEquals(receipt.bytes,authenticating.last().bytesDone);assertEquals(receipt.bytes,authenticating.last().totalBytes)
+     val sections=mutableListOf<BackupWorkStage>()
+     val result=destination.backup.restoreAll(plan,onProgress={sections+=it.stage})
+     assertEquals(1,result.mediaCopies);assertTrue(result.settingsRestored)
+     assertTrue(sections.contains(BackupWorkStage.RESTORING_SETTINGS));assertEquals(BackupWorkStage.RESTORING_MEDIA,sections.last())
+    }
+    assertArrayEquals("original".encodeToByteArray(),destination.read(existing.id))
+    val restored=destination.items().single{it.id!=existing.id};assertNotEquals(first.id,restored.id);assertArrayEquals(payload,destination.read(restored.id))
+    assertEquals(1,if(hidden)destination.hidden.collections().size else destination.primary.collections().size)
+    assertEquals(journal,destination.backup.space.getSharedPreferences("nova_mind_v1",0).getString(owner,null))
+    assertEquals("preserve",destination.backup.space.getSharedPreferences("credentials",0).getString("token",null))
+   }}}finally{key.fill('\u0000');root.deleteRecursively()}
+  }
+ }
+ @Test fun retirementDuringMeasuredDestinationWriteNeverPublishesVerification(){
+  val root=File(base.cacheDir,"backup-measured-cancel-${UUID.randomUUID()}").apply{mkdirs()}
+  val recovery="synthetic cancellation recovery phrase".toCharArray()
+  try{Fixture(scoped(root),false,ByteArray(32){39}).use{source->
+   val payload=measuredBinaryOriginal(700_000)
+   val original=source.insert(payload,"measured-original.png","image/png")
+   assertArrayEquals(payload,source.read(original.id))
+   val file=File(root,"archive");val updates=mutableListOf<BackupProgress>()
+   assertThrows(Exception::class.java){
+    source.backup.exportWithProgress(LocalFile(file),recovery,onProgress={progress->
+     updates+=progress
+     if(progress.stage==BackupWorkStage.WRITING&&(progress.bytesDone?:0)>0)source.live.set(false)
+    })
+   }
+   assertTrue(updates.any{it.stage==BackupWorkStage.WRITING&&(it.bytesDone?:0)>0})
+   assertFalse(updates.any{it.stage==BackupWorkStage.VERIFYING||it.stage==BackupWorkStage.RECORDING})
+   assertTrue(recovery.all{it=='\u0000'})
+   assertEquals(listOf(original.id),source.items().map{it.id})
+  }}finally{recovery.fill('\u0000');root.deleteRecursively()}
+ }
+ @Test fun exportStageVerificationFailureNeverReachesRecording(){
+  val root=File(base.cacheDir,"backup-progress-failure-${UUID.randomUUID()}").apply{mkdirs()}
+  try{Fixture(scoped(root),false,ByteArray(32){20}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val file=File(root,"archive")
+   val provider=object:BackupProvider{
+    override val label="Untrusted provider"
+    override fun write()=FileOutputStream(file)
+    override fun read():InputStream=throw IOException("Synthetic destination read failure")
+   }
+   assertThrows(IOException::class.java){source.backup.export(provider,"synthetic failure key".toCharArray(),onStage={stages+=it})}
+   assertEquals(BackupExportStage.entries.dropLast(1),stages)
+   assertFalse(source.backup.history().contains("Last successful backup"))
+   assertEquals(1,source.items().size)
+  }}finally{root.deleteRecursively()}
+ }
+ @Test fun exportRetiredAccessStopsBeforeDestinationWrite(){
+  val root=File(base.cacheDir,"backup-progress-retired-${UUID.randomUUID()}").apply{mkdirs()}
+  val secret="synthetic retired recovery key".toCharArray()
+  try{Fixture(scoped(root),false,ByteArray(32){22}).use{source->
+   source.insert("original".encodeToByteArray());val stages=mutableListOf<BackupExportStage>()
+   val file=File(root,"archive")
+   assertThrows(Exception::class.java){source.backup.export(LocalFile(file),secret,onStage={stage->
+    stages+=stage
+    if(stage==BackupExportStage.WRITING)source.live.set(false)
+   })}
+   assertEquals(BackupExportStage.entries.take(4),stages)
+   assertFalse(file.exists())
+   assertTrue(secret.all{it=='\u0000'})
+   assertEquals(1,source.items().size)
+  }}finally{secret.fill('\u0000');root.deleteRecursively()}
  }
  @Test fun providerTamperingNeverRecordsVerifiedDestination(){
   val root=File(base.cacheDir,"backup-provider-${UUID.randomUUID()}").apply{mkdirs()}
