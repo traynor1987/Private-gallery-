@@ -15,7 +15,7 @@ internal data class AutomaticMessageReceipt(
     init {
         require(UUID.fromString(scopeId).toString() == scopeId)
         require(UUID.fromString(requestId).toString() == requestId)
-        require(reservedMicroUsd > 0 && sourceKeys.size in 1..2 &&
+        require(reservedMicroUsd in 1L..100_000_000L && sourceKeys.size in 1..2 &&
             sourceKeys.all { it.matches(Regex("[a-f0-9]{64}")) })
     }
     override fun toString() = "AutomaticMessageReceipt(redacted)"
