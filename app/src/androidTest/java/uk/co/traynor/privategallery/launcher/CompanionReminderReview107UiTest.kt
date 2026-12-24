@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -103,8 +104,8 @@ class CompanionReminderReview107UiTest {
         compose.runOnIdle { assertEquals(0, reads); assertEquals(0, transfers) }
         compose.onNodeWithTag("companion-notification-review-now").performClick()
         compose.onNodeWithTag("companion-practical-summary").assertIsDisplayed()
-        compose.onNodeWithText("This message appears to contain a shopping request.").assertIsDisplayed()
-        compose.onNodeWithText("buy bread").assertIsDisplayed()
+        compose.onNodeWithText("This message appears to contain a shopping request.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("buy bread").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers); allowed.value = false }
         compose.onNodeWithTag("companion-practical-summary").assertDoesNotExist()
         compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
