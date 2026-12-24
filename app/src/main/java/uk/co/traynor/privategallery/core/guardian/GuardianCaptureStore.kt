@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.core.guardian
 
 import android.content.Context
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy
 import android.os.SystemClock
 import uk.co.traynor.privategallery.core.brain.CloudLesson
 import uk.co.traynor.privategallery.core.brain.NovaBrainConfiguration
@@ -71,6 +72,8 @@ internal data class GuardianInboxRow(
     val whatsUpRead: Boolean = false,
     val whatsUpHeld: Boolean = false,
     val adaptiveDismissedKey: String? = null,
+    // Practical hints from the encrypted archive are not safety labels or actionable grants.
+    val practicalIntents: Set<CompanionLocalIntentPolicy.Intent> = emptySet(),
 )
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
@@ -666,6 +669,9 @@ internal class GuardianCaptureStore private constructor(private val context: Con
                 .put("app", event.app).put("sensitivity", event.sensitivity.name).put("holdUncertain", event.holdUncertain)
                 .put("messageAt", entry.time).put("capturedAt", event.observedAt).put("text", entry.text)
             row.put("partialCapture", partial)
+            // Bounded on-device purpose classification happens on capture; no provider call,
+            // no extra text copy. A duplicate capture cannot replace its existing result.
+            if (id !in existing && id !in incoming) row.put("practicalIntentV1", CompanionLocalIntentPolicy.analyse(entry.text))
             event.captureAccount?.let { row.put("captureAccount", it) }
             event.whatsUpIdentity?.let {
                 row.put("whatsUpIdentity", JSONObject().put("group", it.group)
@@ -685,6 +691,11 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val addedIds = incoming.keys.filterTo(linkedSetOf()) { it in ids && it !in existing }
         val added = addedIds.size
         var withinCapacity = retained.size <= MAX_CAPTURE_RECORDS && fits(retained)
+        if (!withinCapacity && added > 0 && retained.size <= MAX_CAPTURE_RECORDS) {
+            // Optional intelligence must not make an otherwise admissible capture fail.
+            addedIds.forEach { incoming[it]?.remove("practicalIntentV1") }
+            withinCapacity = fits(retained)
+        }
         if (!withinCapacity && event.whatsUpIdentity != null && added > 0 && retained.size <= MAX_CAPTURE_RECORDS) {
             // Retry without optional metadata before rejecting this batch.
             addedIds.forEach { incoming[it]?.remove("whatsUpIdentity") }
@@ -1207,7 +1218,7 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         val section = guardianInboxSection(hold?.takeIf { remaining > 0 || !archived },
             review == "ready" || assessment == GuardianAssessment.LOW_RISK ||
                 (reason != null && assessment == GuardianAssessment.UNCERTAIN), now, archived)
-        return GuardianInboxRow(row.getString("id"), row.getLong("messageAt"),
+        val inbox = GuardianInboxRow(row.getString("id"), row.getLong("messageAt"),
             if (section == GuardianInboxSection.PENDING && assessment == GuardianAssessment.UNCERTAIN)
                 GuardianInboxSection.PROTECTED else section, remaining, assessment,
             guardianSenderDisplayName(row.optString("displayName")), row.getLong("capturedAt"),
@@ -1225,6 +1236,13 @@ internal class GuardianCaptureStore private constructor(private val context: Con
             row.optJSONArray("learningHistory")?.length() ?: 0,
             row.optInt("assessmentVersion").takeIf { it > 0 }, reason,
             adaptiveDismissedKey = (row.opt("adaptiveDismissed") as? String)?.takeIf { it.length <= 64 })
+        // Never surface purpose hints for partial, protected, upsetting or uncertain rows.
+        // Legacy rows use a cheap local-only fallback; existing protection remains decisive.
+        if (inbox.partialCapture != false || inbox.assessment != GuardianAssessment.LOW_RISK ||
+            !inbox.mayShowWhatsUpBody()) return inbox
+        val mask = if (row.has("practicalIntentV1")) row.optInt("practicalIntentV1", -1)
+            else CompanionLocalIntentPolicy.analyse(row.getString("text"))
+        return inbox.copy(practicalIntents = CompanionLocalIntentPolicy.decode(mask))
     }
 
     private fun rowConversation(row: JSONObject) = GuardianConversationKey(
