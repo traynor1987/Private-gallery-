@@ -10,6 +10,9 @@ import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.evidence.EvidenceCatalog
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.hidden.HiddenRepository
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
 import uk.co.traynor.privategallery.launcher.NovaLauncherStore
 import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.desktop.DesktopSettings
@@ -47,7 +50,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   else hidden().withBackupSource(item.id,{!current()},consume)
  }
  data class Receipt(val bytes:Long,val sha256:String,val items:Int)
- class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int,val includesHealth:Boolean,val includesLauncher:Boolean = false,val launcherWidgets:List<PortableLauncherWorkspace.WidgetPlacement> = emptyList(),val includesDesktop:Boolean = false):AutoCloseable {
+ class RestorePlan internal constructor(internal val archive:File,internal val secret:CharArray,val media:Int,val bytes:Long,val settings:Int,val names:List<String>,val created:Long,val apps:Int,val collections:Int,val includesHealth:Boolean,val includesLauncher:Boolean = false,val launcherWidgets:List<PortableLauncherWorkspace.WidgetPlacement> = emptyList(),val includesDesktop:Boolean = false,val includesNovaMemory:Boolean = false,val novaMemoryReceipts:Int = 0,val novaMemoryAdvisories:Int = 0):AutoCloseable {
   private val ended=AtomicBoolean()
   internal fun requireOpen(){check(!ended.get())}
   override fun close(){if(ended.compareAndSet(false,true)){secret.fill('\u0000');archive.delete()}}
@@ -56,7 +59,10 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
  private val retirement=access.onRetire{close()}
  fun export(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onStage:(BackupExportStage)->Unit={}):Receipt=
   exportWithProgress(provider,secret,includeHealth,onProgress={},onStage=onStage)
- fun exportWithProgress(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onProgress:(BackupProgress)->Unit,onStage:(BackupExportStage)->Unit={}):Receipt=credential(secret){key->
+ fun exportWithProgress(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,onProgress:(BackupProgress)->Unit,onStage:(BackupExportStage)->Unit={}):Receipt=
+  exportWithProgress(provider,secret,includeHealth,includeNovaMemory=false,onProgress=onProgress,onStage=onStage)
+ fun exportWithProgress(provider:BackupProvider,secret:CharArray,includeHealth:Boolean=false,includeNovaMemory:Boolean,onProgress:(BackupProgress)->Unit,onStage:(BackupExportStage)->Unit={}):Receipt=credential(secret){key->
+  require(!includeNovaMemory || owner=="primary")
   fun publish(progress:BackupProgress){checkCurrent();onProgress(progress);checkCurrent()}
   fun stage(value:BackupExportStage){checkCurrent();onStage(value);publish(BackupProgress(BackupWorkStage.valueOf(value.name)));checkCurrent()}
   checkCurrent();record("Unverified","Backup started",0)
@@ -71,8 +77,11 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    launcher?.let { metadata+=it }
    val desktop=if(owner=="primary")desktopStore().read()?.let { saved -> DesktopSettings.decode(saved).encode().encodeToByteArray() } else null
    desktop?.let { metadata+=it;require(it.size<=MAX_DESKTOP_LAYOUT_BYTES) }
+   val novaMemory=if(includeNovaMemory) GuardianCaptureStore(context).backupNovaMessageMemory(GuardianCapture.retention(context),guardianInboxClock(context),::current) else null
+   novaMemory?.let { metadata+=it }
    val sections=values.keys + listOfNotNull(
     BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf { launcher!=null }, BackupPolicy.DESKTOP_LAYOUT_ENTRY.takeIf { desktop!=null },
+    BackupPolicy.NOVA_MEMORY_ENTRY.takeIf { novaMemory!=null },
    )
    val reader=BackupPolicy.readerFor(sections,owner)
    val manifest=JSONObject().put("schema",BackupPolicy.manifestSchema(reader)).put("minReader",reader).put("maxReader",reader).put("owner",owner).put("minNovaVersion",BackupPolicy.minimumVersion(reader)).put("maxNovaVersion",BackupPolicy.maximumVersion(reader)).put("created",System.currentTimeMillis()).put("excluded",BackupPolicy.unsupported).toString().encodeToByteArray()
@@ -85,6 +94,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    values.forEach{(name,bytes)->entries+=entry("settings",bytes,name)}
    launcher?.let{entries+=entry(BackupPolicy.LAUNCHER_LAYOUT_ENTRY,it)}
    desktop?.let{entries+=entry(BackupPolicy.DESKTOP_LAYOUT_ENTRY,it)}
+   novaMemory?.let{entries+=entry(BackupPolicy.NOVA_MEMORY_ENTRY,it)}
    val catalogue=BackupApps(context,access).snapshot();metadata+=catalogue;entries+=entry("apps",catalogue)
    stage(BackupExportStage.ENCRYPTING)
    publish(BackupProgress(BackupWorkStage.ENCRYPTING,filesDone=0,totalFiles=items.size))
@@ -119,7 +129,7 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
    publish(BackupProgress(BackupWorkStage.READING_ARCHIVE,0))
    val reading=BackupByteMeter{done->publish(BackupProgress(BackupWorkStage.READING_ARCHIVE,done))}
    provider.read().use{input->FileOutputStream(file).use{out->copy(input,out,PortableArchive.MAX_TOTAL+64L*1024*1024,reading);out.fd.sync()}};reading.flush()
-   var manifestSeen=false;var minimumReader=1;var collectionSeen=false;var count=0;var bytes=0L;var created=0L;var apps=0;var appsSeen=false;var collectionCount=0;var launcherSeen=false;var desktopSeen=false;var launcherWidgets=emptyList<PortableLauncherWorkspace.WidgetPlacement>()
+   var manifestSeen=false;var minimumReader=1;var collectionSeen=false;var count=0;var bytes=0L;var created=0L;var apps=0;var appsSeen=false;var collectionCount=0;var launcherSeen=false;var desktopSeen=false;var novaMemorySeen=false;var novaMemoryReceipts=0;var novaMemoryAdvisories=0;var launcherWidgets=emptyList<PortableLauncherWorkspace.WidgetPlacement>()
    val names=mutableListOf<String>();val ids=hashSetOf<String>();val values=linkedMapOf<String,ByteArray>()
    try {
     val bytesToAuthenticate=file.length();require(bytesToAuthenticate>0)
@@ -143,19 +153,25 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
        val data=readBounded(payload,MAX_DESKTOP_LAYOUT_BYTES)
        try{DesktopSettings.decode(data.decodeToString(throwOnInvalidSequence=true));desktopSeen=true}finally{data.fill(0)}
       }
+      BackupPolicy.NOVA_MEMORY_ENTRY->{
+       require(owner=="primary"&&!novaMemorySeen)
+       val data=readBounded(payload,PortableNovaMessageMemory.MAX_BYTES)
+       try{val memory=PortableNovaMessageMemory.decode(data);novaMemoryReceipts=memory.receipts.size;novaMemoryAdvisories=memory.advisories.size;novaMemorySeen=true}finally{data.fill(0)}
+      }
       else->error("Unsupported archive category")
      }
     }}
     authenticating.flush()
     val sections=values.keys+listOfNotNull(
      BackupPolicy.LAUNCHER_LAYOUT_ENTRY.takeIf{launcherSeen}, BackupPolicy.DESKTOP_LAYOUT_ENTRY.takeIf{desktopSeen},
+     BackupPolicy.NOVA_MEMORY_ENTRY.takeIf{novaMemorySeen},
     )
     require(manifestSeen&&collectionSeen&&minimumReader>=BackupPolicy.readerFor(sections,owner));space.validateBackupValues(values);checkCurrent()
-    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets,desktopSeen).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
+    RestorePlan(file,key.copyOf(),count,bytes,values.size,names,created,apps,collectionCount,BackupPolicy.HEALTH_ENTRY in values,launcherSeen,launcherWidgets,desktopSeen,novaMemorySeen,novaMemoryReceipts,novaMemoryAdvisories).also{plan->plans.add(plan);try{checkCurrent()}catch(failure:Throwable){plans.remove(plan);plan.close();throw failure}}
    }finally{values.values.forEach{it.fill(0)}}
   }catch(failure:Throwable){file.delete();throw failure}
  }
- data class FullRestoreResult(val mediaCopies:Int,val appDefinitions:Int,val settingsRestored:Boolean,val launcherRestored:Boolean)
+ data class FullRestoreResult(val mediaCopies:Int,val appDefinitions:Int,val settingsRestored:Boolean,val launcherRestored:Boolean,val novaMemory:NovaMemoryRestoreResult?=null)
 
  /** Each section retains its own verification, commit and history entry. Media is added last. */
  fun restoreAll(plan:RestorePlan,restoreFavourite:Boolean=false,onProgress:(BackupProgress)->Unit={}):FullRestoreResult {
@@ -166,8 +182,9 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   if(plan.settings>0){stage(BackupWorkStage.RESTORING_SETTINGS);restoreSettings(plan)}
   if(plan.includesLauncher){stage(BackupWorkStage.RESTORING_LAUNCHER);restoreLauncher(plan)}
   if(plan.includesDesktop){stage(BackupWorkStage.RESTORING_DESKTOP);restoreDesktop(plan)}
+  val novaMemory=if(plan.includesNovaMemory){stage(BackupWorkStage.RESTORING_NOVA_MEMORY);restoreNovaMemory(plan)}else null
   val media=if(plan.media>0||plan.collections>0){stage(BackupWorkStage.RESTORING_MEDIA);restoreMedia(plan,restoreFavourite)}else 0
-  return FullRestoreResult(media,apps,plan.settings>0,plan.includesLauncher)
+  return FullRestoreResult(media,apps,plan.settings>0,plan.includesLauncher,novaMemory)
  }
  /** Media and settings are separate explicit restore actions, each with its own atomic commit. */
  fun restoreMedia(plan:RestorePlan,restoreFavourite:Boolean=false):Int {
@@ -249,6 +266,34 @@ internal class BackupCoordinator(private val context:Context,val access:Evidence
   } finally {
    data?.fill(0)
   }
+ }
+
+ /** Explicit authenticated restore. Portable memory contains no live cloud authority. */
+ fun restoreNovaMemory(plan:RestorePlan):NovaMemoryRestoreResult {
+  require(owner=="primary"&&plan.includesNovaMemory&&plans.contains(plan))
+  plan.requireOpen();checkCurrent()
+  record("Unverified","Nova memory restore in progress",0,"Nova memory restore")
+  var bytes:ByteArray?=null
+  try {
+   FileInputStream(plan.archive).use{input->PortableArchive.read(input,plan.secret.copyOf(),::current){meta,payload->
+    if(JSONObject(meta.decodeToString()).getString("category")==BackupPolicy.NOVA_MEMORY_ENTRY){
+     check(bytes==null);bytes=readBounded(payload,PortableNovaMessageMemory.MAX_BYTES)
+    }
+   }}
+   val memory=PortableNovaMessageMemory.decode(checkNotNull(bytes))
+   var result:NovaMemoryRestoreResult?=null
+   space.commitAuthorizedWrite {
+    checkCurrent()
+    result=GuardianCaptureStore(context).restoreNovaMessageMemory(memory,GuardianCapture.retention(context),guardianInboxClock(context),::current)
+   }
+   checkCurrent()
+   val restored=checkNotNull(result)
+   record("Verified","Merged ${restored.addedReceipts} dedup receipts; attached ${restored.attachedAdvisories} matching advisories; skipped ${restored.skippedAdvisories}; cloud consent off",0,"Nova memory restore")
+   return restored
+  }catch(failure:Throwable){
+   if(current())runCatching{record("Failed","Nova memory restore interrupted; imported dedup history may remain; check before retry",0,"Nova memory restore")}
+   throw failure
+  }finally{bytes?.fill(0)}
  }
 
  private fun desktopStore() = NovaSystemConfig(context, "desktop-mode")
