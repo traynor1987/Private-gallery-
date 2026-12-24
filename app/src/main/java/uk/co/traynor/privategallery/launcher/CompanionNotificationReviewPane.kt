@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import uk.co.traynor.privategallery.core.companion.CompanionMessageReminderPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent
@@ -34,12 +35,14 @@ internal fun CompanionNotificationReviewPane(
     prepare: suspend (GuardianInboxRow, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?,
     open: (CompanionMessageReminderPolicy.Suggestion, () -> Boolean) -> Boolean,
     loadAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
-    openConversation: ((GuardianInboxRow) -> Unit)? = null,
+    openConversation: (suspend (GuardianInboxRow, () -> Boolean) -> Boolean)? = null,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentLoad by rememberUpdatedState(load)
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(open)
+    val currentOpenConversation by rememberUpdatedState(openConversation)
+    val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<GuardianInboxRow>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var reviewNow by remember { mutableStateOf(false) }
@@ -116,6 +119,8 @@ internal fun CompanionNotificationReviewPane(
                     rows.any { it == row && it.companionReminderEligible() }
                 val advisory = rememberScopedMessageAdvisories(setOf(row.id), row, stillSelected(),
                     ::stillSelected, loadAdvisories)[row.id]
+                var openingThread by remember(row.id) { mutableStateOf(false) }
+                var openFailed by remember(row.id) { mutableStateOf(false) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${sourceLabel(row)} · ${date.format(Date(row.arrivedAt))}")
@@ -139,14 +144,6 @@ internal fun CompanionNotificationReviewPane(
                                     Text("Review a possible reminder below. Nova will check the exact captured message locally before you can save it.",
                                         style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (advisory.intents.any { it in setOf("QUESTION", "PLANNING", "SHARED_LINK", "GREETING") }
-                                    && openConversation != null) {
-                                    OutlinedButton(onClick = {
-                                        if (stillSelected()) openConversation(row)
-                                    }, modifier = Modifier.testTag("companion-open-conversation")) {
-                                        Text("Open conversation in WhatsUp")
-                                    }
-                                }
                             }
                         }
                     } else if (summary != null) {
@@ -158,6 +155,30 @@ internal fun CompanionNotificationReviewPane(
                                 Text("A purpose hint, not a safety assessment.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                    }
+                    // Link hints are also available locally: links/contact-like strings are
+                    // deliberately excluded from the paid message-analysis protocol.
+                    val conversationIntent = hints.any { it in setOf(Intent.QUESTION, Intent.PLANNING, Intent.SHARED_LINK, Intent.GREETING) } ||
+                        advisory?.intents?.any { it in setOf("QUESTION", "PLANNING", "SHARED_LINK", "GREETING") } == true
+                    if (conversationIntent && openConversation != null) {
+                        OutlinedButton(enabled = !openingThread, onClick = {
+                            if (stillSelected() && !openingThread) {
+                                openingThread = true
+                                openFailed = false
+                                scope.launch {
+                                    try {
+                                        val opened = currentOpenConversation?.invoke(row, ::stillSelected) == true
+                                        if (stillSelected()) openFailed = !opened
+                                    } catch (cancel: CancellationException) { throw cancel }
+                                    catch (_: Exception) { if (stillSelected()) openFailed = true }
+                                    finally { openingThread = false }
+                                }
+                            }
+                        }, modifier = Modifier.testTag("companion-open-conversation")) {
+                            Text("Open conversation in WhatsUp")
+                        }
+                        if (openFailed) Text("The conversation is no longer available. Review another message.",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 CompanionReminderReview(
