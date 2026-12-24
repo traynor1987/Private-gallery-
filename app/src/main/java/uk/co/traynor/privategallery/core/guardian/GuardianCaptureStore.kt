@@ -74,6 +74,8 @@ internal data class GuardianInboxRow(
     val adaptiveDismissedKey: String? = null,
     // Practical hints from the encrypted archive are not safety labels or actionable grants.
     val practicalIntents: Set<CompanionLocalIntentPolicy.Intent> = emptySet(),
+    // A distinct local history review, not a Guardian override or cloud response.
+    val localHistoryPatterns: Set<NovaBrainPattern>? = null,
 )
 
 internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
@@ -83,6 +85,25 @@ internal fun GuardianInboxRow.noticeKind(): GuardianNoticeKind =
 /** The export only needs section membership and layout-local list keys. */
 internal fun guardianDiagnosticRows(rows: List<GuardianInboxRow>): List<GuardianInboxRow> =
     rows.mapIndexed { index, row -> GuardianInboxRow("preview-$index", 0, row.section, 0) }
+
+internal data class LocalHistoryReviewBatch(val saved: Int, val reused: Int, val unavailable: Int)
+
+internal fun eligibleLocalHistoryReview(row: GuardianInboxRow): Boolean =
+    row.captureAccount != null && row.partialCapture == false && row.mayShowWhatsUpBody() &&
+        !row.whatsUpHeld && row.remainingMillis == 0L &&
+        row.section != GuardianInboxSection.COOLING && row.section != GuardianInboxSection.PROTECTED
+
+private fun decodeLocalHistoryPatterns(stored: JSONObject): Set<NovaBrainPattern>? {
+    val array = stored.optJSONArray("localHistoryReviewV1") ?: return null
+    if (array.length() > NovaBrainPattern.entries.size) return null
+    val labels = linkedSetOf<NovaBrainPattern>()
+    for (index in 0 until array.length()) {
+        val name = array.optString(index)
+        val pattern = NovaBrainPattern.entries.firstOrNull { it.name == name } ?: return null
+        if (!labels.add(pattern)) return null
+    }
+    return labels
+}
 
 internal enum class GuardianInboxAction { READY, HOLD, ARCHIVE, RESTORE, DELETE }
 internal enum class GuardianAdaptiveActionResult { HELD, ALREADY_PROTECTED, REVIEW_CONTROLS, MAIN_ROWS_PAUSED, REJECTED }
@@ -846,6 +867,46 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         }
     }
 
+    /**
+     * Foreground owner-requested, local-only review of a bounded captured history batch.
+     * Results are retained in the existing encrypted archive; raw body text never leaves this store.
+     * Rebuild grouping and concealment under the archive lock rather than trusting UI metadata.
+     */
+    fun reviewLocalHistoryBatch(
+        ids: Set<String>, days: Int, now: GuardianInboxClock, stillAuthorized: () -> Boolean,
+    ): LocalHistoryReviewBatch? = synchronized(lock) {
+        if (ids.isEmpty() || ids.size > 32 || !stillAuthorized()) return@synchronized null
+        val concealed = whatsUpConcealedConversations()
+        val pause = GuardianWhatsUpPause.current(context)
+        val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(
+            whatsUpRows(days, now), showSenders = false)
+        val eligible = entries.filterNot { entry ->
+            entry.stableId in concealed || concealed.values.any { sources -> sources.any(entry.sourceIds::contains) } ||
+                entry.messages.any { pause?.blocks(it) == true }
+        }.flatMap { entry -> entry.messages.filter(::eligibleLocalHistoryReview) }.associateBy { it.id }
+        val retained = retainedRows(days, now.wall)
+        var saved = 0
+        var reused = 0
+        for (stored in retained) {
+            if (!stillAuthorized()) return@synchronized null
+            val id = stored.getString("id")
+            if (id !in ids || id !in eligible || stored.optBoolean("deleted") || stored.has("hold")) continue
+            if (decodeLocalHistoryPatterns(stored) != null) {
+                reused++
+                continue
+            }
+            val body = stored.getString("text")
+            val labels = recogniseNovaBrainPatterns(body)
+            stored.put("localHistoryReviewV1", JSONArray(labels.map { it.name }))
+            saved++
+        }
+        if (saved + reused > ids.size) return@synchronized null
+        // Capacity refusal leaves the whole batch uncommitted, not partly counted as complete.
+        if (saved > 0 && (!fits(retained) || !writeAdaptiveGuarded(retained, stillAuthorized))) return@synchronized null
+        if (!stillAuthorized()) return@synchronized null
+        LocalHistoryReviewBatch(saved, reused, ids.size - saved - reused)
+    }
+
     /** Reclassify unresolved captures on-device while preserving any prior protection decision. */
     fun reassessWhatsUpHistory(ids: Set<String>, days: Int, now: GuardianInboxClock): Int = synchronized(lock) {
         val rows = retainedRows(days, now.wall)
@@ -1243,7 +1304,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (inbox.partialCapture != false || !inbox.mayOpenInWhatsUpThread()) return inbox
         val mask = if (row.has("practicalIntentV1")) row.optInt("practicalIntentV1", -1)
             else CompanionLocalIntentPolicy.analyse(row.getString("text"))
-        return inbox.copy(practicalIntents = CompanionLocalIntentPolicy.decode(mask))
+        return inbox.copy(practicalIntents = CompanionLocalIntentPolicy.decode(mask),
+            localHistoryPatterns = decodeLocalHistoryPatterns(row).takeIf { eligibleLocalHistoryReview(inbox) })
     }
 
     private fun rowConversation(row: JSONObject) = GuardianConversationKey(
