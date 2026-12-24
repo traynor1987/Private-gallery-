@@ -42,7 +42,6 @@ internal fun CompanionNotificationReviewPane(
     val currentPrepare by rememberUpdatedState(prepare)
     val currentOpen by rememberUpdatedState(open)
     val currentOpenConversation by rememberUpdatedState(openConversation)
-    val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<GuardianInboxRow>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var reviewNow by remember { mutableStateOf(false) }
@@ -115,6 +114,7 @@ internal fun CompanionNotificationReviewPane(
                     }
                 }
             } else key(row.id) {
+                val scope = rememberCoroutineScope()
                 fun stillSelected(): Boolean = currentAllowed() && selected == row.id &&
                     rows.any { it == row && it.companionReminderEligible() }
                 val advisory = rememberScopedMessageAdvisories(setOf(row.id), row, stillSelected(),
