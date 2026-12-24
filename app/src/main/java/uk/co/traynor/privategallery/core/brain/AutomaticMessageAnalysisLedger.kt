@@ -28,7 +28,6 @@ internal data class AutomaticMessageAnalysisLedger(
     val receipts: List<AutomaticMessageReceipt> = emptyList(),
 ) {
     init {
-        require(receipts.size <= MAX_RECEIPTS)
         val requests = HashSet<String>(receipts.size)
         val keys = HashSet<String>(receipts.size * 2)
         require(receipts.all { receipt -> requests.add(receipt.requestId) && receipt.sourceKeys.all(keys::add) })
@@ -38,7 +37,7 @@ internal data class AutomaticMessageAnalysisLedger(
      * replaced only by distinct explicit consent, never by reusing its spent scope ID. */
     fun grant(newScope: AutomaticMessageAnalysisScope, now: Long): AutomaticMessageAnalysisLedger? {
         if (now <= 0 || newScope.expiresAtMillis <= now || newScope.id == scope?.id ||
-            receipts.any { it.scopeId == newScope.id } || receipts.size >= MAX_RECEIPTS) return null
+            receipts.any { it.scopeId == newScope.id }) return null
         return copy(scope = newScope)
     }
 
@@ -50,12 +49,14 @@ internal data class AutomaticMessageAnalysisLedger(
         amount: Long, now: Long,
     ): AutomaticMessageAnalysisLedger? {
         if (scope != expected || !expected.allows(choice, conversationId, now) ||
-            amount <= 0 || receipts.size >= MAX_RECEIPTS ||
+            amount <= 0 ||
             receipts.any { it.requestId == requestId || it.sourceKeys.any(sourceKeys::contains) }) return null
-        val previous = receipts.filter { it.scopeId == expected.id }
-        if (previous.size >= expected.maxRequests) return null
-        val spent = previous.sumOf { it.reservedMicroUsd }
-        if (spent > expected.maxReservationMicroUsd || amount > expected.maxReservationMicroUsd - spent) return null
+        if (!expected.persistentBudgetOnly) {
+            val previous = receipts.filter { it.scopeId == expected.id }
+            if (previous.size >= expected.maxRequests) return null
+            val spent = previous.sumOf { it.reservedMicroUsd }
+            if (spent > expected.maxReservationMicroUsd || amount > expected.maxReservationMicroUsd - spent) return null
+        }
         val receipt = runCatching {
             AutomaticMessageReceipt(expected.id, sourceKeys.toSet(), requestId, amount)
         }.getOrNull() ?: return null
@@ -70,8 +71,4 @@ internal data class AutomaticMessageAnalysisLedger(
 
     override fun toString() = "AutomaticMessageAnalysisLedger(redacted)"
 
-    // Bound independent of other metadata archives; never evict a completed or uncertain source key.
-    // Encrypted archive also retains its independent hard byte cap. A future paged exact index
-    // can extend capacity without forgetting prior reservations or replay identities.
-    companion object { const val MAX_RECEIPTS = 8191 }
 }
