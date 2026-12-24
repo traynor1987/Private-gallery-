@@ -46,4 +46,35 @@ class AutomaticMessageAnalysisLedgerTest {
         assertNull(renewed.claim(newer, choice, "conversation", setOf(key),
             UUID.randomUUID().toString(), 100L, 20L))
     }
+
+    private fun historicReceipt(i: Int) = AutomaticMessageReceipt(
+        UUID(3L, 1L).toString(), setOf(i.toString(16).padStart(64, '0')),
+        UUID(4L, i.toLong()).toString(), 100L, completed = i % 2 == 0)
+
+    @Test fun enlargedReceiptArchivePreservesAllPriorUnknownAndCompletedKeys() {
+        val historic = (1..256).map(::historicReceipt)
+        val approved = requireNotNull(AutomaticMessageAnalysisLedger(receipts = historic).grant(scope, 10L))
+        assertEquals(historic, approved.receipts)
+        // Old completed and uncertain receipts both block re-use under a fresh scope.
+        for (old in historic.take(2)) {
+            assertNull(approved.claim(scope, choice, "conversation", old.sourceKeys,
+                request, 100L, 20L))
+        }
+        val next = requireNotNull(approved.claim(scope, choice, "conversation", setOf(key),
+            request, 100L, 20L))
+        assertEquals(historic, next.receipts.dropLast(1))
+        assertEquals(next.receipts, next.revoke().receipts)
+        // Prior scopes don't consume this grant's budget; its own reservations do.
+        assertNull(next.claim(scope, choice, "conversation", setOf(other),
+            UUID.randomUUID().toString(), 151L, 20L))
+    }
+
+    @Test fun maximumCapacityFailsClosedWithoutEvictingAnyReceipt() {
+        val historic = (1..AutomaticMessageAnalysisLedger.MAX_RECEIPTS).map(::historicReceipt)
+        val full = AutomaticMessageAnalysisLedger(scope, historic)
+        assertNull(full.claim(scope, choice, "conversation", setOf(key), request, 100L, 20L))
+        assertNull(full.revoke().grant(scope.copy(id = UUID.randomUUID().toString()), 20L))
+        assertEquals(historic, full.revoke().receipts)
+    }
+
 }
