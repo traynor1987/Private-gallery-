@@ -56,7 +56,12 @@ function upstream(t, options = {}) {
     if (options.fail) throw Error("Fixture upstream failure");
     return Response.json({
       model: "gpt-6-luna", status: "completed", service_tier: "default",
-      usage: { input_tokens: 24, output_tokens: 10, input_tokens_details: { cached_tokens: options.cached ?? 0 } },
+      usage: {
+        input_tokens: options.input ?? 24, output_tokens: options.output ?? 10,
+        input_tokens_details: { cached_tokens: options.cached ?? 0, ...(options.settle ? { cache_write_tokens: 0 } : {}) },
+        ...(options.settle ? { total_tokens: (options.input ?? 24) + (options.output ?? 10),
+          output_tokens_details: { reasoning_tokens: 0 } } : {}),
+      },
       output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: options.analysis ? JSON.stringify(options.analysis) : "Fictional reply" }] }],
     });
   });
@@ -235,4 +240,37 @@ test("message budget-only policy cannot use missing monetary configuration", asy
   assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
   assert.equal(database.prepare("SELECT COUNT(*) AS n FROM assistant_requests").get().n, 0);
   assert.equal(calls(), 0);
+});
+
+test("verified automatic usage releases only the unused reservation without resetting its UUID", async t => {
+  const { send, database } = fixture(t, {
+    MESSAGE_ANALYSIS_ENABLED: "true", APPROVED_REQUEST_LIMIT: "1",
+    CYCLE_LIMIT_MICRO_USD: "1000000", MONTHLY_LIMIT_MICRO_USD: "1000000",
+  });
+  const calls = upstream(t, { analysis: advisory, settle: true });
+  for (let i = 1; i <= 8; i++) {
+    const response = await send(scoped(i), TOKEN, MESSAGE_ENDPOINT);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.usage_cost_micro_usd, 8);
+    assert.equal(body.provider_billing_verified, false);
+  }
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 409);
+  assert.equal(database.prepare("SELECT COUNT(*) AS n, SUM(reserved_micro_usd) AS total FROM assistant_requests").get().n, 8);
+  assert.equal(database.prepare("SELECT SUM(reserved_micro_usd) AS total FROM assistant_requests").get().total, 64);
+  assert.equal(calls(), 8);
+  const status = await (await send(undefined, TOKEN, MESSAGE_STATUS)).json();
+  assert.equal(status.budget.remaining_micro_usd, 999936);
+  assert.equal(status.budget.request_reservation_micro_usd, 264000);
+});
+
+test("usage overrun retains full reservation and halts automatic traffic", async t => {
+  const { send, database } = fixture(t, { MESSAGE_ANALYSIS_ENABLED: "true" });
+  const calls = upstream(t, { analysis: advisory, input: 1_050_001, settle: true });
+  assert.equal((await send(scoped(1), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  assert.equal((await send(scoped(2), TOKEN, MESSAGE_ENDPOINT)).status, 503);
+  const row = database.prepare("SELECT outcome, reserved_micro_usd FROM assistant_requests").get();
+  assert.equal(row.outcome, "uncertain");
+  assert.equal(row.reserved_micro_usd, 264000);
+  assert.equal(calls(), 1);
 });
