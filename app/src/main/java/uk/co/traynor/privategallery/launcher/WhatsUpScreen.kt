@@ -889,7 +889,14 @@ private fun WhatsUpThread(
     val currentBodies by rememberUpdatedState(bodies)
     fun advisoryAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
-    val advisoryIds = if (advisoryForeground && advisoryAllowed()) visible.asSequence()
+    // Keep the read cache around the active history page, not every previously
+    // loaded body. The overlapping window avoids churning while a tag changes item height.
+    val messageIndex = remember(visible) { visible.mapIndexed { index, row -> "message-${row.id}" to index }.toMap() }
+    val advisoryPage by remember(list, messageIndex) {
+        derivedStateOf { (list.layoutInfo.visibleItemsInfo.mapNotNull { messageIndex[it.key as? String] }.minOrNull() ?: 0) / 64 }
+    }
+    val advisoryWindow = visible.drop((advisoryPage * 64 - 64).coerceAtLeast(0)).take(192)
+    val advisoryIds = if (advisoryForeground && advisoryAllowed()) advisoryWindow.asSequence()
         .filter { eligibleLocalHistoryReview(it) && it.id in bodies && it.id != revealed?.first }
         .map { it.id }.toSet() else emptySet()
     val liveAdvisoryIds by rememberUpdatedState(advisoryIds)
@@ -1177,7 +1184,7 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisorie
         }
         if (advisories.isNotEmpty()) {
             val cloud = advisories.values.groupingBy { it.concern() }.eachCount()
-            Text("AI advisory · ${advisories.size} readable messages reviewed · " +
+            Text("AI advisory · ${advisories.size} nearby readable messages analysed · " +
                 "${cloud[ScopedAdvisoryConcern.CAUTION] ?: 0} caution · ${cloud[ScopedAdvisoryConcern.HIGH] ?: 0} potentially upsetting",
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag("whats-up-cloud-meter"))
