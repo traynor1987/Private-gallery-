@@ -102,7 +102,8 @@ class NovaLauncher72GesturesTest {
         state = state.copy(cover = LauncherLayout())
         showLauncher()
         val home = compose.onNodeWithTag("launcher-home-pages").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
+        app(phone).assertIsDisplayed()
         val source = app(phone).fetchSemanticsNode().boundsInRoot
         app(phone).performTouchInput {
             down(center)

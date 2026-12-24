@@ -889,7 +889,7 @@ class WhatsUpLauncherTest {
                 selectConversation("Morgan Tate")
                 compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
                 compose.onNodeWithTag("whats-up-hidden-${viewable.id}").performClick()
-                compose.onNodeWithTag("whats-up-view-${viewable.id}").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-view-${viewable.id}").performScrollTo().assertIsDisplayed()
                 preview("cover-hidden")
                 compose.onNodeWithTag("whats-up-view-${viewable.id}").performClick()
                 waitFor("Can we talk about yesterday?")

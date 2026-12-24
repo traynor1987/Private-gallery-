@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -82,8 +83,8 @@ class NovaLauncher70UiTest {
 
         compose.onNodeWithContentDescription("Open NovaOS workspace").performClick()
         compose.runOnIdle { assertTrue(workspace) }
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
-        compose.onNodeWithTag("launcher-drawer-search").performTextInput("Music")
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
+        compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed().performTextInput("Music")
         compose.onNodeWithTag("launcher-app-${music.component}")
             .assert(hasContentDescription("Music test app, blocked by Sanctuary")).performClick()
         compose.onNodeWithTag("launcher-app-${phone.component}").assertDoesNotExist()
@@ -100,8 +101,8 @@ class NovaLauncher70UiTest {
                 true, true, actions(), launcherProtected = protectionActive,
             )
         }
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
-        compose.onNodeWithTag("launcher-drawer-search").performTextInput("Music")
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
+        compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed().performTextInput("Music")
         compose.onNodeWithTag("launcher-app-${music.component}").assertDoesNotExist()
         compose.onNodeWithText("No apps match your search").assertIsDisplayed()
         compose.runOnIdle { protectionActive = false }
