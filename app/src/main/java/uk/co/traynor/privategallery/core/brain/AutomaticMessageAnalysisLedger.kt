@@ -1,0 +1,71 @@
+package uk.co.traynor.privategallery.core.brain
+
+import java.util.UUID
+
+/** Durable admission state, deliberately independent of message deletion and network retry.
+ * A receipt with no verified result is an UNKNOWN outcome, not work awaiting another POST.
+ * Bounded storage fails closed instead of evicting receipts and reopening spent capacity. */
+internal data class AutomaticMessageReceipt(
+    val scopeId: String,
+    val sourceKeys: Set<String>,
+    val requestId: String,
+    val reservedMicroUsd: Long,
+    val completed: Boolean = false,
+) {
+    init {
+        require(UUID.fromString(scopeId).toString() == scopeId)
+        require(UUID.fromString(requestId).toString() == requestId)
+        require(reservedMicroUsd > 0 && sourceKeys.size in 1..2 &&
+            sourceKeys.all { it.matches(Regex("[a-f0-9]{64}")) })
+    }
+    override fun toString() = "AutomaticMessageReceipt(redacted)"
+}
+
+internal data class AutomaticMessageAnalysisLedger(
+    val scope: AutomaticMessageAnalysisScope? = null,
+    val receipts: List<AutomaticMessageReceipt> = emptyList(),
+) {
+    init {
+        require(receipts.size <= MAX_RECEIPTS && receipts.map { it.requestId }.distinct().size == receipts.size)
+        val allKeys = receipts.flatMap { it.sourceKeys }
+        require(allKeys.distinct().size == allKeys.size)
+    }
+
+    /** New consent does not erase earlier reservations. An expired or revoked scope is
+     * replaced only by distinct explicit consent, never by reusing its spent scope ID. */
+    fun grant(newScope: AutomaticMessageAnalysisScope, now: Long): AutomaticMessageAnalysisLedger? {
+        if (now <= 0 || newScope.expiresAtMillis <= now || newScope.id == scope?.id ||
+            receipts.any { it.scopeId == newScope.id } || receipts.size >= MAX_RECEIPTS) return null
+        return copy(scope = newScope)
+    }
+
+    fun revoke() = copy(scope = null)
+
+    fun claim(
+        expected: AutomaticMessageAnalysisScope, choice: AssistantProviderChoice,
+        conversationId: String, sourceKeys: Set<String>, requestId: String,
+        amount: Long, now: Long,
+    ): AutomaticMessageAnalysisLedger? {
+        if (scope != expected || !expected.allows(choice, conversationId, now) ||
+            amount <= 0 || receipts.size >= MAX_RECEIPTS ||
+            receipts.any { it.requestId == requestId || it.sourceKeys.any(sourceKeys::contains) }) return null
+        val previous = receipts.filter { it.scopeId == expected.id }
+        if (previous.size >= expected.maxRequests) return null
+        val spent = previous.sumOf { it.reservedMicroUsd }
+        if (spent > expected.maxReservationMicroUsd || amount > expected.maxReservationMicroUsd - spent) return null
+        val receipt = runCatching {
+            AutomaticMessageReceipt(expected.id, sourceKeys.toSet(), requestId, amount)
+        }.getOrNull() ?: return null
+        return copy(receipts = receipts + receipt)
+    }
+
+    fun complete(expected: AutomaticMessageAnalysisScope, requestId: String): AutomaticMessageAnalysisLedger? {
+        if (scope != expected || receipts.none { it.scopeId == expected.id && it.requestId == requestId && !it.completed })
+            return null
+        return copy(receipts = receipts.map { if (it.requestId == requestId) it.copy(completed = true) else it })
+    }
+
+    override fun toString() = "AutomaticMessageAnalysisLedger(redacted)"
+
+    companion object { const val MAX_RECEIPTS = 255 }
+}
