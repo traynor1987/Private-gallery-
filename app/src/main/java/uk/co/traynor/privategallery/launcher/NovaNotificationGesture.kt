@@ -38,8 +38,19 @@ internal fun Modifier.novaNotificationSwipe(
     atTop: () -> Boolean = { true },
     widgetTouch: WidgetTouchOrigin? = null,
 ): Modifier {
-    val action = LocalNotificationSwipe.current
-    if (!enabled || action == null) return this
+    val action = LocalNotificationSwipe.current ?: return this
+    return launcherDownSwipe(enabled, atTop, widgetTouch, action)
+}
+
+/** Reusable gesture arbitration; Library uses it to reveal apps instead of opening notifications. */
+@Composable
+internal fun Modifier.launcherDownSwipe(
+    enabled: Boolean = true,
+    atTop: () -> Boolean = { true },
+    widgetTouch: WidgetTouchOrigin? = null,
+    action: () -> Unit,
+): Modifier {
+    if (!enabled) return this
     val open by rememberUpdatedState(action)
     val canStart by rememberUpdatedState(atTop)
     return pointerInput(widgetTouch) {
