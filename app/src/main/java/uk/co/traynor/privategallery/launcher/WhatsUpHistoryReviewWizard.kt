@@ -26,7 +26,7 @@ internal fun localHistoryTargets(
     val rows = entries.asSequence().filter { entry ->
         when (scope) {
             LocalHistoryScope.ALL -> true
-            LocalHistoryScope.SERVICES -> entry.captureAccount in selected
+            LocalHistoryScope.SERVICES -> entry.captureAccount?.let { it in selected } == true
             LocalHistoryScope.CONVERSATIONS -> entry.stableId in selected
         }
     }.flatMap { it.messages.asSequence() }
