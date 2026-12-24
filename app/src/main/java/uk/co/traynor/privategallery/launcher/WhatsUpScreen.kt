@@ -68,6 +68,8 @@ import uk.co.traynor.privategallery.core.guardian.LocalHistoryReviewBatch
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationSource
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
+import uk.co.traynor.privategallery.core.guardian.eligibleLocalHistoryReview
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
@@ -128,6 +130,7 @@ internal fun WhatsUpScreen(
     historyReviewEntries: List<WhatsUpConversationEntry> = emptyList(),
     reviewHistoryBatch: (suspend (Set<String>, () -> Boolean) -> LocalHistoryReviewBatch?)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
+    loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
@@ -269,6 +272,7 @@ internal fun WhatsUpScreen(
                     prepareAutomaticReminder = prepareAutomaticReminder,
                     recheckAutomaticReminder = recheckAutomaticReminder,
                     openAutomaticReminder = openAutomaticReminder,
+                    loadMessageAdvisories = loadMessageAdvisories,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -836,6 +840,7 @@ private fun WhatsUpThread(
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
+    loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -872,6 +877,28 @@ private fun WhatsUpThread(
         lifecycle.addObserver(observer)
         onDispose { autoReminders = false; lifecycle.removeObserver(observer) }
     }
+    var advisoryForeground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            advisoryForeground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val currentBodies by rememberUpdatedState(bodies)
+    fun advisoryAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
+    val advisoryIds = if (advisoryForeground && advisoryAllowed()) visible.asSequence()
+        .filter { eligibleLocalHistoryReview(it) && it.id in bodies && it.id != revealed?.first }
+        .map { it.id }.toSet() else emptySet()
+    val liveAdvisoryIds by rememberUpdatedState(advisoryIds)
+    val advisorySources = visible.filter { it.id in advisoryIds }
+    val advisories = rememberScopedMessageAdvisories(advisoryIds, thread.key to advisorySources,
+        advisoryForeground && advisoryAllowed(), allowed = {
+            advisoryAllowed() && advisoryIds == liveAdvisoryIds && advisoryIds.all { id ->
+                id in currentBodies && latestVisible.any { it.id == id && eligibleLocalHistoryReview(it) }
+            }
+        }, load = loadMessageAdvisories)
     val sessionNow = sessionAllowed()
     LaunchedEffect(sessionNow, autoReminders) {
         while (autoReminders) {
@@ -992,7 +1019,7 @@ private fun WhatsUpThread(
                 }
             }
         }
-        if (!concealed) ConversationConcernMeter(thread.messages)
+        if (!concealed) ConversationConcernMeter(thread.messages, advisories)
         if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = autoReminders, onClick = {
@@ -1056,6 +1083,7 @@ private fun WhatsUpThread(
                                 row.id in selectableIds) ({ toggleNovaSelection(row.id) }) else null,
                             selectedForNova = row.id in nova.selected,
                             showNovaTag = nova.enabled && !concealed,
+                            advisory = advisories[row.id],
                             recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
                                 row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
                             } else null,
@@ -1112,7 +1140,7 @@ private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when
 
 /** A distribution of available, local Guardian assessments, not a diagnosis or a relationship score. */
 @Composable
-private fun ConversationConcernMeter(messages: List<GuardianInboxRow>) {
+private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisories: Map<String, ScopedMessageAdvisory>) {
     val counts = remember(messages) { messages.groupingBy(::guardianConcern108).eachCount() }
     val lower = counts[GuardianConcern108.LOWER] ?: 0
     val caution = counts[GuardianConcern108.CAUTION] ?: 0
@@ -1146,6 +1174,13 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>) {
                 Text("Higher concern", style = MaterialTheme.typography.labelSmall)
             }
         }
+        if (advisories.isNotEmpty()) {
+            val cloud = advisories.values.groupingBy { it.concern() }.eachCount()
+            Text("AI advisory · ${advisories.size} readable messages reviewed · " +
+                "${cloud[ScopedAdvisoryConcern.CAUTION] ?: 0} caution · ${cloud[ScopedAdvisoryConcern.HIGH] ?: 0} potentially upsetting",
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.testTag("whats-up-cloud-meter"))
+        }
         if (expanded) Text("$lower lower concern · $caution caution · $high flagged/protected · $unknown unassessed. " +
             "Based on saved local Guardian metadata, not a diagnosis. Protected messages remain hidden.",
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -1168,6 +1203,7 @@ private fun MessageBubble(
     onSelectForNova: (() -> Unit)? = null,
     selectedForNova: Boolean = false,
     showNovaTag: Boolean = false,
+    advisory: ScopedMessageAdvisory? = null,
     recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
     adaptiveAllowed: () -> Boolean = { false },
     adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
@@ -1185,10 +1221,12 @@ private fun MessageBubble(
     val name = if (hidden) "Hidden message" else "Viewed on this device"
     val currentSelection by rememberUpdatedState(onSelectForNova)
     val concern = guardianConcern108(row)
+    val visibleAdvisory = advisory.takeIf { showNovaTag && body != null && revealed == null &&
+        canShowSafe && eligibleLocalHistoryReview(row) }
     val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
-    val tint = when (concern) {
-        GuardianConcern108.HIGH -> Color(0xFFE34B58)
-        GuardianConcern108.CAUTION -> Color(0xFFE7AE36)
+    val tint = when {
+        concern == GuardianConcern108.HIGH || visibleAdvisory?.concern() == ScopedAdvisoryConcern.HIGH -> Color(0xFFE34B58)
+        concern == GuardianConcern108.CAUTION || visibleAdvisory?.concern() == ScopedAdvisoryConcern.CAUTION -> Color(0xFFE7AE36)
         else -> null
     }.takeIf { showNovaTag }
     val bubbleColor = if (tint == null) base else lerp(base, tint, .12f)
@@ -1242,6 +1280,15 @@ private fun MessageBubble(
                         Modifier.testTag("whats-up-practical-tags-${row.id}"),
                         style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 }
+                visibleAdvisory?.let { value ->
+                    ScopedMessageAdvisoryCard(value, showSummary = tagExpanded)
+                    TextButton(onClick = { tagExpanded = !tagExpanded }, contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag("whats-up-cloud-summary-${row.id}")) {
+                        Text(if (tagExpanded) "Hide AI summary" else "See AI summary", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                // A cloud intent alone cannot grant an action: the existing exact-source
+                // local suggestion and explicit confirmation must still permit the reminder.
                 if (CompanionMessageReminderPolicy.looksActionable(content)) reminderReview?.invoke(content)
             }
             if (hidden && expanded) {
@@ -1270,10 +1317,10 @@ private fun MessageBubble(
                     row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
                 val lowRisk = concern == GuardianConcern108.LOWER
                 val label = when {
-                    warning -> "Nova · Warning"
-                    lowRisk -> "Nova · Low risk"
-                    row.assessment == null -> "Nova · Not assessed"
-                    else -> "Nova · Caution"
+                    warning -> "Guardian · Warning"
+                    lowRisk -> "Guardian · Low risk"
+                    row.assessment == null -> "Guardian · Not assessed"
+                    else -> "Guardian · Caution"
                 }
                 val dark = bubbleColor.luminance() < .35f
                 val tagColor = when {
