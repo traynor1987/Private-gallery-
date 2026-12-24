@@ -161,6 +161,13 @@ internal fun WhatsUpScreen(
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
+    // Counts use the authenticated, deduplicated conversation snapshot, not the selected filter.
+    // They represent Nova's locally captured unread messages, not remote service receipts.
+    val unreadByAccount = remember(entries) {
+        val counts = entries.groupingBy { it.accountBucket() }
+            .fold(0) { count, entry -> count + entry.unreadCount }
+        counts + (ALL_MESSAGES to entries.sumOf { it.unreadCount })
+    }
     // Authenticated composition only: keep list navigation while opening a thread on cover,
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
@@ -188,7 +195,7 @@ internal fun WhatsUpScreen(
                     else Modifier.weight(1f)
                 WhatsUpList(
                     accountEntries,
-                    accounts, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
+                    accounts, unreadByAccount, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
                     onAccount = { account ->
                         requestedAccount = account
                         if (thread != null) onBack()
@@ -271,6 +278,7 @@ private class WhatsUpListNavigation {
 private fun WhatsUpList(
     entries: List<WhatsUpConversationEntry>,
     accounts: List<String>,
+    unreadByAccount: Map<String, Int>,
     selectedAccount: String,
     selectedThread: WhatsUpConversationKey?,
     state: LazyListState,
@@ -441,7 +449,7 @@ private fun WhatsUpList(
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
-        WhatsUpProviderBar(accounts, selectedAccount) { account ->
+        WhatsUpProviderBar(accounts, selectedAccount, unreadByAccount) { account ->
             if (account != selectedAccount) {
                 onAccount(account)
                 if (!showOverview) scope.launch { state.scrollToItem(0) }
@@ -453,7 +461,8 @@ private fun WhatsUpList(
 /** Navigation filters captured sources, not conversation types; unavailable sources remain selectable. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String, onAccount: (String) -> Unit) {
+private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String,
+    unreadByAccount: Map<String, Int>, onAccount: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, tonalElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().testTag("whats-up-provider-bar")) {
@@ -487,7 +496,13 @@ private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String, 
                         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 1.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                            Icon(symbol, null, Modifier.size(20.dp))
+                            val unread = unreadByAccount[account] ?: 0
+                            BadgedBox(badge = {
+                                if (unread > 0) Badge(
+                                    modifier = Modifier.testTag("whats-up-provider-unread-$account"),
+                                    containerColor = Color(0xFFB91C1C), contentColor = Color.White,
+                                ) { Text(if (unread > 99) "99+" else unread.toString()) }
+                            }) { Icon(symbol, null, Modifier.size(20.dp)) }
                             Text(label, style = MaterialTheme.typography.labelSmall,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
