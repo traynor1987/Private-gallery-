@@ -17,6 +17,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
@@ -263,6 +264,18 @@ class CompanionOutsideService : Service() {
         var dragHandle:Button?=null
         var drawable:CompanionOverlayOrb?=null
         if(open){
+            val current=permit?:return
+            val status=session.value?:return
+            val label=CompanionOutsidePolicy.foregroundContextLabel(
+                state(this,current.expires,status.paused),current.apps,foreground,observedAt)?:return
+            content.addView(TextView(this).apply {
+                text="$label\nApp context only; screen content not read."
+                setTextColor(Color.WHITE)
+                textSize=12f
+                gravity=Gravity.CENTER
+                setPadding(dp(8),dp(4),dp(8),dp(4))
+                maxLines=4
+            },LinearLayout.LayoutParams(dp(160),dp(72)))
             action("Ask Nova"){openPrivate{privateIntelligenceEntryIntent(this,IntelligenceTab.ASK_NOVA)}}
             action("New reminder"){openPrivate{privateTaskReminderDraftIntent(this)}}
             action("Message reminders"){openPrivate{GuardianInboxActivity.companionNotificationReviewIntent(this)}}
@@ -294,7 +307,7 @@ class CompanionOutsideService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT).apply{gravity=Gravity.LEFT or Gravity.TOP}
-        position(wm,content,params,if(open)dp(160) else dp(60),if(open)dp(288) else dp(60),update=false)
+        position(wm,content,params,if(open)dp(160) else dp(60),if(open)dp(360) else dp(60),update=false)
         content.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
             val w=right-left;val h=bottom-top
             if(window===content && (w!=oldRight-oldLeft || h!=oldBottom-oldTop))
