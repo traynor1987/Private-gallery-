@@ -1188,7 +1188,8 @@ internal class GuardianCaptureStore private constructor(private val context: Con
         if (!stillAuthorized()) return@synchronized false
         val archive = messageAnalysisArchive()
         val ledger = archive.decodeAnalysisLedger()
-        if (ledger.scope != scope || archive.analysisGrantManualRevision() != manualRevision(choice)) return@synchronized false
+        if (ledger.scope != scope || archive.analysisGrantManualRevision() != manualRevision(choice) ||
+            ledger.receipts.none { candidate.captureId in it.sourceKeys }) return@synchronized false
         val pending = archive.deferredIncomingMessages()
         val next = pending.filterNot { it.captureId == candidate.captureId && it.conversationId == candidate.conversationId }
         if (next == pending) return@synchronized true
