@@ -212,6 +212,18 @@ internal const val MESSAGE_ANALYSIS_SCOPE_HOURS = 24
 internal const val MESSAGE_ANALYSIS_SCOPE_REQUESTS = 50
 internal const val MESSAGE_ANALYSIS_SCOPE_MICRO_USD = 100_000L
 
+/** Freeze effective consent to the exact provider and conversations/captures reviewed. */
+internal data class RemoteGrantSelection(val choice: AssistantProviderChoice, val conversations: Set<String>) {
+    fun matches(current: AssistantProviderChoice?, targets: Set<String>): Boolean =
+        current == choice && targets == conversations && targets.isNotEmpty()
+}
+
+internal data class RemoteHistorySelection(val scopeId: String, val captures: List<String>) {
+    fun matches(currentScopeId: String?, currentTargets: List<String>, remaining: List<String>): Boolean =
+        currentScopeId == scopeId && if (remaining.isEmpty()) captures == currentTargets && captures.isNotEmpty()
+            else captures.containsAll(remaining)
+}
+
 internal data class RemoteMessageReviewStatus(
     val choice: AssistantProviderChoice,
     val configured: Boolean,
@@ -241,8 +253,8 @@ private fun WhatsUpCloudReviewWizard(
     var updating by remember { mutableStateOf(false) }
     var targeted by remember { mutableStateOf(LocalHistoryScope.ALL) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    var grantConsent by remember { mutableStateOf<Pair<AssistantProviderChoice, Set<String>>?>(null) }
-    var historyConsent by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var grantConsent by remember { mutableStateOf<RemoteGrantSelection?>(null) }
+    var historyConsent by remember { mutableStateOf<RemoteHistorySelection?>(null) }
     var run by remember { mutableStateOf<AtomicBoolean?>(null) }
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var total by remember { mutableIntStateOf(0) }
@@ -263,9 +275,8 @@ private fun WhatsUpCloudReviewWizard(
     val grantTargets = selectedEntries.mapTo(linkedSetOf()) { it.stableId }
     val historyTargets = selectedEntries.filter { it.stableId in activeScope?.conversationIds.orEmpty() }
         .flatMap { it.messages }.filter(::eligibleLocalHistoryReview).distinctBy { it.id }.map { it.id }
-    val grantConfirmed = choice != null && grantConsent == (choice to grantTargets)
-    val historyConfirmed = activeScope != null && historyConsent?.first == activeScope.id &&
-        (queue.isNotEmpty() || historyConsent?.second == historyTargets)
+    val grantConfirmed = grantConsent?.matches(choice, grantTargets) == true
+    val historyConfirmed = historyConsent?.matches(activeScope?.id, historyTargets, queue) == true
 
     suspend fun refresh() {
         current = latestRemote.status()
@@ -292,7 +303,7 @@ private fun WhatsUpCloudReviewWizard(
         val scope = activeScope ?: return
         if (!latestCanReview() || busy || !historyConfirmed) return
         if (queue.isEmpty()) {
-            queue = historyConsent?.second.orEmpty()
+            queue = historyConsent?.captures.orEmpty()
             total = queue.size
             saved = 0
             skipped = 0
@@ -343,7 +354,7 @@ private fun WhatsUpCloudReviewWizard(
                     !loaded -> "Checking saved consent…"
                     current == null -> "Consent is unavailable. Unlock and reopen to check."
                     activeScope != null -> "Consent saved for ${activeScope.conversationIds.size} conversations until ${DateFormat.getDateTimeInstance().format(Date(activeScope.expiresAtMillis))} (subject to remaining limits and provider availability)."
-                    current?.scope != null -> "Inactive: previous consent expired or the provider access changed."
+                    current?.scope != null -> "Inactive: consent expired, limits reached, or provider/capture access changed."
                     else -> "Off. Nothing is sent automatically without your separate consent."
                 }, Modifier.testTag("whats-up-cloud-consent-status"))
                 if (current?.scope != null) OutlinedButton(enabled = !busy && canReview(), onClick = {
@@ -408,7 +419,7 @@ private fun WhatsUpCloudReviewWizard(
                 Text("${grantTargets.size} selected conversations", Modifier.testTag("whats-up-cloud-target-count"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(grantConfirmed, enabled = !busy, onCheckedChange = { checked ->
-                        grantConsent = choice?.takeIf { checked }?.let { it to grantTargets.toSet() }
+                        grantConsent = choice?.takeIf { checked }?.let { RemoteGrantSelection(it, grantTargets.toSet()) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-grant-consent"))
                     Text("I allow the selected provider to receive eligible future captures in this scope under the limits above.")
@@ -440,7 +451,7 @@ private fun WhatsUpCloudReviewWizard(
                 Text("${historyTargets.size} potentially eligible retained captures (already claimed or excluded captures will be skipped).")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(historyConfirmed, enabled = !busy && activeScope != null, onCheckedChange = { checked ->
-                        historyConsent = activeScope?.takeIf { checked }?.let { it.id to historyTargets.toList() }
+                        historyConsent = activeScope?.takeIf { checked }?.let { RemoteHistorySelection(it.id, historyTargets.toList()) }
                     },
                         modifier = Modifier.testTag("whats-up-cloud-history-consent"))
                     Text("I also allow eligible previous captures in the selected, authorised conversations to be submitted.")
