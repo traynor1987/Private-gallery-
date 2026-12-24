@@ -18,8 +18,8 @@ import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.intelligence.OwnerPreviewStore
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 
-/** Exact future-only deferred admission. The encrypted ledger owns a bounded queue;
- * unlocking does not widen consent. Work is taken once before transport, never retried. */
+/** Exact future-only deferred admission. The encrypted ledger owns pending opportunities;
+ * unlocking does not widen consent. A durable receipt prevents duplicate paid requests. */
 internal object GuardianMessageAnalysisScheduler {
     private val worker = Executors.newSingleThreadExecutor()
     private val draining = AtomicBoolean(false)
@@ -115,9 +115,19 @@ internal object GuardianMessageAnalysisScheduler {
             val candidate = store.takeDeferredIncomingMessageAnalysis(scope, choice, days,
                 guardianInboxClock(app), ::authorized) ?: return
             if (!authorized()) return
-            GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId,
+            val outcome = GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId,
                 candidate.captureId, days, { guardianInboxClock(app) }, ::authorized,
                 { currentConnection(app) })
+            when (outcome) {
+                ScopedMessageDispatchOutcome.SAVED, ScopedMessageDispatchOutcome.UNCONFIRMED -> {
+                    if (!store.retireDeferredIncomingMessageAnalysis(scope, choice, candidate, ::authorized)) return
+                }
+                // A pre-reservation outage or changed authority leaves exact work pending.
+                // Do not spin at a monetary limit or unavailable gateway.
+                ScopedMessageDispatchOutcome.UNAVAILABLE, ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> return
+            }
         }
+        // This is a scheduling slice, not a quota: drain another slice only after progress.
+        if (authorized()) requested.set(true)
     }
 }
