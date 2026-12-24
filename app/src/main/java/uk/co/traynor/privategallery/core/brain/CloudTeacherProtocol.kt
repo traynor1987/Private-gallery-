@@ -38,14 +38,16 @@ internal data class CloudTeacherStatus(
     val expiresAt: Long? = null,
     val automaticAllowed: Boolean = false,
 ) {
-    val canAnalyze: Boolean get() = analysisEnabled && !staging && !expired && !halted &&
+    val canAnalyzeMoneyOnly: Boolean get() = analysisEnabled && !staging && !halted &&
         model in cloudTeacherBudgetModels &&
         fundedAllowance != null && cycleLimit != null && cycleCeiling != null &&
         cycleCeiling <= minOf(fundedAllowance, cycleLimit) &&
         monthlyLimit != null && monthlyLimit in 1L..100_000_000L && monthlyExposure != null &&
         reservation != null && reservation > 0 && remaining != null && remaining >= reservation &&
         remaining <= cycleCeiling && monthlyRemaining != null && monthlyRemaining >= reservation &&
-        monthlyRemaining <= (monthlyLimit-monthlyExposure).coerceAtLeast(0) &&
+        monthlyRemaining <= (monthlyLimit-monthlyExposure).coerceAtLeast(0)
+
+    val canAnalyze: Boolean get() = canAnalyzeMoneyOnly && !expired &&
         approvedRequestsRemaining != null && approvedRequestsRemaining > 0
 
     fun lines(): List<String> = buildList {
