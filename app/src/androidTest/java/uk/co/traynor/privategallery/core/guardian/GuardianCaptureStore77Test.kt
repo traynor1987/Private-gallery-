@@ -48,6 +48,44 @@ class GuardianCaptureStore77Test {
         }
     }
 
+    @Test fun localHistoryReviewReusesEncryptedResultAndRefusesConcealedHeldOrUnauthorisedRows() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = GuardianCaptureStore(context)
+        store.clear()
+        try {
+            val now = guardianInboxClock(context)
+            val event = GuardianCaptureEvent(0, "shortcut:history-review-fixture", now.wall,
+                listOf(GuardianCaptureEntry(now.wall, "fixture", "See you tomorrow.")),
+                captureAccount = "MAIN_WHATSAPP")
+            assertTrue(store.append(event, 7, now.wall, assess = false, clock = now).allDurable)
+            store.assessCaptured(event, 7, now, classifyWithoutExamples = true)
+            val ready = store.whatsUpRows(7, now).single()
+            assertTrue(eligibleLocalHistoryReview(ready))
+            val ids = setOf(ready.id)
+            val encrypted = File(context.noBackupFilesDir, GuardianCaptureStore.ARCHIVE_NAME)
+            val initial = encrypted.readBytes()
+            assertNull(store.reviewLocalHistoryBatch(ids, 7, now) { false })
+            assertArrayEquals(initial, encrypted.readBytes())
+            val entries = uk.co.traynor.privategallery.launcher.whatsUpConversationEntries(listOf(ready), false)
+            val thread = entries.single().stableId
+            store.setWhatsUpConversationConcealed(thread, ids, true)
+            try {
+                assertEquals(LocalHistoryReviewBatch(0, 0, 1), store.reviewLocalHistoryBatch(ids, 7, now) { true })
+                assertArrayEquals(initial, encrypted.readBytes())
+            } finally { store.setWhatsUpConversationConcealed(thread, ids, false) }
+            assertEquals(LocalHistoryReviewBatch(1, 0, 0), store.reviewLocalHistoryBatch(ids, 7, now) { true })
+            val reopened = GuardianCaptureStore(context)
+            assertEquals(emptySet<NovaBrainPattern>(), reopened.whatsUpRows(7, now).single().localHistoryPatterns)
+            val reviewed = encrypted.readBytes()
+            assertFalse(reviewed.decodeToString().contains("localHistoryReviewV1"))
+            assertEquals(LocalHistoryReviewBatch(0, 1, 0), reopened.reviewLocalHistoryBatch(ids, 7, now) { true })
+            assertArrayEquals(reviewed, encrypted.readBytes())
+            assertTrue(reopened.reviewInboxMessage(ready.id, GuardianInboxAction.HOLD, 7, now))
+            assertNull(reopened.whatsUpRows(7, now).single().localHistoryPatterns)
+            assertEquals(LocalHistoryReviewBatch(0, 0, 1), reopened.reviewLocalHistoryBatch(ids, 7, now) { true })
+        } finally { store.clear() }
+    }
+
     @Test fun automaticAlertPreviewUsesCurrentArchivePolicyAfterOwnerActions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = GuardianCaptureStore(context)
