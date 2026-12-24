@@ -34,6 +34,32 @@ class LauncherUnreadBadge107UiTest {
 
     @Test fun innerFolderAndDockUseExactKnownUnreadWithoutChangingLaunch() = verifyTileAndDock()
 
+    @Test fun coverAlphabeticalLibraryUsesTheSameCountAndRemovesItWhenUnavailable() {
+        val counts = mutableStateOf(mapOf(messages.component to 12))
+        val decisions = mutableStateOf(emptyMap<String, Decision>())
+        var launched: LauncherApp? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalLauncherUnreadCounts provides counts.value) {
+                val gestures = remember { LauncherIconGestures(false) { null } }
+                LauncherLibrary(
+                    LauncherAppearance(), launcherLibraryGroups(apps.values.toList()),
+                    selectedCategory = null, query = "What", onQuery = {},
+                    onCategory = {}, onBack = {}, onDrawer = {}, onApp = { launched = it },
+                    decisions = decisions.value, gestures = gestures, embedded = true,
+                )
+            }
+        }
+        val tag = "launcher-library-unread-${messages.component}"
+        compose.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("What’s Up, 12 unread messages").performClick()
+        compose.runOnIdle { assertEquals(messages, launched) }
+        compose.runOnIdle { decisions.value = mapOf(messages.component to Decision.UNAPPROVED) }
+        compose.onNodeWithTag(tag, useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { decisions.value = emptyMap(); counts.value = emptyMap() }
+        compose.onNodeWithTag(tag, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("What’s Up").assertIsDisplayed()
+    }
+
     private fun verifyTileAndDock() {
         val counts = mutableStateOf(mapOf(messages.component to 12))
         val decisions = mutableStateOf(emptyMap<String, Decision>())
@@ -57,17 +83,17 @@ class LauncherUnreadBadge107UiTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("Inbox, 12 unread carrier messages").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Inbox, 12 unread messages").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(folder, opened) }
-        compose.onNodeWithContentDescription("${smart.name}, 12 unread carrier messages").assertIsDisplayed()
+        compose.onNodeWithContentDescription("${smart.name}, 12 unread messages").assertIsDisplayed()
         compose.onNodeWithTag("launcher-shared-dock").assertIsDisplayed()
-        compose.onNodeWithContentDescription("What’s Up, 12 unread carrier messages").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("What’s Up, 12 unread messages").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(LauncherItem.App(messages.component), opened) }
         compose.onNodeWithContentDescription("Other").assertIsDisplayed()
         compose.runOnIdle { decisions.value = mapOf(messages.component to Decision.UNAPPROVED, messages.packageName to Decision.UNAPPROVED) }
-        compose.onNodeWithContentDescription("Inbox, 12 unread carrier messages").assertDoesNotExist()
-        compose.onNodeWithContentDescription("${smart.name}, 12 unread carrier messages").assertDoesNotExist()
-        compose.onNodeWithContentDescription("What’s Up, 12 unread carrier messages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Inbox, 12 unread messages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("${smart.name}, 12 unread messages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("What’s Up, 12 unread messages").assertDoesNotExist()
         compose.runOnIdle { decisions.value = emptyMap(); counts.value = emptyMap() }
         compose.onNodeWithContentDescription("Inbox").assertIsDisplayed()
         compose.onNodeWithContentDescription("What’s Up").assertIsDisplayed()
