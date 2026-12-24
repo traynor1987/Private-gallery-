@@ -1,0 +1,164 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 107 Notes and Tasks ABI fixture-only preparation
+on:
+  push:
+    branches: [diagnostic/novaos107-rehearsal-fixture-v3-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos107-rehearsal-fixture-v3-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  fixture:
+    name: Compile exact Build 106 populated-upgrade instrumentation
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos107-rehearsal-fixture-v3-once' &&
+          github.run_attempt == '1' && github.event.created &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate frozen product and original release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git show -s --format=%P HEAD)" == d1833589e5601be50ca503d6ca79424d26bfd96c ]]
+          [[ "$(git rev-parse 'd1833589e5601be50ca503d6ca79424d26bfd96c^{tree}')" == 79eff505cc205ab8d2f2ea688327dd6e2a60c364 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == .github/workflows/novaos107-rehearsal-fixture-v3.yml ]]
+          mkdir -m 700 "$RUNNER_TEMP/nova107-rehearsal-fixture"
+          gh api repos/traynor1987/Private-gallery-/actions/runs/51425159941 > "$RUNNER_TEMP/recovery-run.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17702573678 > "$RUNNER_TEMP/recovery-artifact.json"
+          gh api repos/traynor1987/Private-gallery-/actions/artifacts/17702573678/zip > "$RUNNER_TEMP/recovery-receipt.zip"
+          printf '%s  %s\n' 6b2dfc4f06449882392aac0d9284f4b5945353a97f5e50c56ded85cf5e9c120b "$RUNNER_TEMP/recovery-receipt.zip" | sha256sum -c
+          python3 -B - <<'PY'
+          import json,os,zipfile
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])
+          run=json.loads((p/"recovery-run.json").read_bytes())
+          art=json.loads((p/"recovery-artifact.json").read_bytes())
+          assert (run["id"],run["run_attempt"],run["conclusion"],run["head_sha"])==(51425159941,1,"success","bdba2c30e2d234a349bc82301305f3962281764d")
+          assert art["id"]==17702573678 and art["workflow_run"]["id"]==run["id"] and art["digest"]=="sha256:6b2dfc4f06449882392aac0d9284f4b5945353a97f5e50c56ded85cf5e9c120b" and not art["expired"]
+          with zipfile.ZipFile(p/"recovery-receipt.zip") as z:
+              assert z.namelist()==["receipt.json"]
+              r=json.loads(z.read("receipt.json"))
+          assert (r["decision"],r["product_source"],r["product_tree"],r["android_cases"],r["jvm_cases"])==("PASS","d1833589e5601be50ca503d6ca79424d26bfd96c","79eff505cc205ab8d2f2ea688327dd6e2a60c364",1650,1191)
+          assert [s["shard"] for s in r["shards"]]==list(range(1,9))
+          print("Exact 8-shard aggregate authenticated: 2841 passing cases")
+          PY
+          git fetch --no-tags origin refs/heads/main refs/heads/release-controls/novaos-build101
+          [[ "$(git rev-parse 'c043f704f42d86ba4993eef914b2c333ad1533ac^{tree}')" == d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e ]]
+          [[ "$(git rev-parse 'f8ea05fac160e3060f0f09800aae381cb7197c6e^{tree}')" == ac2cc617974b5deb82089a559ef8ce225076c492 ]]
+          git merge-base --is-ancestor c043f704f42d86ba4993eef914b2c333ad1533ac d1833589e5601be50ca503d6ca79424d26bfd96c
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-baseline" c043f704f42d86ba4993eef914b2c333ad1533ac
+          git worktree add --detach "$RUNNER_TEMP/rehearsal-prior-controls" f8ea05fac160e3060f0f09800aae381cb7197c6e
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - name: Prepare pinned Android 17 toolchain
+        run: |
+          set -euo pipefail
+          bash scripts/prime_gradle95_ci.sh
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          PYTHONPATH=scripts python3 -B -c 'from novaos_security_shard_runtime import prepare_compose; prepare_compose()'
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$RUNNER_TEMP/nova107-rehearsal-fixture/android17-sdk.json"
+      - name: Advance and correct populated fixture for Build 106 install and Notes/Tasks ABI
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import json,os
+          from prepare_novaos_build106_rehearsal_fixture import fixture_sources, FIXTURE_PATH, BUILD_PATH, adapted
+          from verify_compiled_upgrade1711 import BUILD_TARGET
+          root=Path(os.environ["RUNNER_TEMP"])
+          prior=root/"rehearsal-prior-controls"
+          baseline=root/"rehearsal-baseline"
+          prior_data=fixture_sources(prior)[FIXTURE_PATH]
+          changes=(
+            (b"Build 105 to versionCode 106",b"Build 106 to versionCode 107",1),
+            (b"baselineCode == 105 && candidateCode == 106",b"baselineCode == 106 && candidateCode == 107",1),
+            (b"Build105",b"Build106",3),
+            (b"v2.5.0/",b"v2.6.0/",1),
+            (b"assertEquals(106L,available",b"assertEquals(107L,available",1),
+            (b'assertEquals("2.5.0",available',b'assertEquals("2.6.0",available',1),
+            (b"original=105 candidate=106",b"original=106 candidate=107",1),
+            ("2.5.0 · Build 106 is installed.".encode(),"2.6.0 · Build 107 is installed.".encode(),1),
+          )
+          assert sha256(prior_data).hexdigest()=="2c251f0c0274eb00b22251973b13639edb47a86e69e7b38304248c95c780996a"
+          fixture=adapted(prior_data,changes)
+          assert sha256(fixture).hexdigest()=="fde19570ab161e7342b176be4b5fa56aa6ff3779ac19a3f35b5c0edcd89da328"
+          old = b'        val deadline=SystemClock.elapsedRealtime()+180_000\n        while(SystemClock.elapsedRealtime()<deadline) {\n            val state=updateState()\n'
+          new = b'        val deadline=SystemClock.elapsedRealtime()+180_000\n        var installRequested=false\n        var lastPhase: uk.co.traynor.privategallery.core.update.UpdatePhase?=null\n        while(SystemClock.elapsedRealtime()<deadline) {\n            val state=updateState()\n            if(state.phase!=lastPhase) {\n                instrumentation.sendStatus(0,android.os.Bundle().apply{putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,"NOVA_UPDATER_PHASE ${state.phase.name}\\n")})\n                lastPhase=state.phase\n            }\n            // Build 106 deliberately requires the second owner install action after verification.\n            // Invoke the existing production callback (same as the Install update button).\n            if(state.phase==uk.co.traynor.privategallery.core.update.UpdatePhase.READY && !installRequested) {\n                installRequested=true\n                invoke("downloadUpdate")\n            }\n'
+          assert fixture.count(old)==1
+          original=fixture
+          fixture=fixture.replace(old,new)
+          assert fixture.replace(new,old)==original
+          assert sha256(fixture).hexdigest()=="f7f3c9a1b92c5f60e1a5ed5c3e8580c27e894597bce552a5dc1bf1f7eea65eee"
+          notes_abi_changes = ((b'    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {', b'    // The same baseline-compiled fixture executes before and after the real APK upgrade.\n    // Select the exact installed-version constructor, not Kotlin\'s version-specific default/copy ABI.\n    private fun fixtureNote(id:String,title:String,body:String,pinned:Boolean=false,notebook:String="",tags:String="",\n                            attachments:List<uk.co.traynor.privategallery.core.home2.NovaNoteAttachment> = emptyList()): uk.co.traynor.privategallery.home2.NovaNote {\n        val type=uk.co.traynor.privategallery.home2.NovaNote::class.java\n        val signature=arrayOf<Class<*>>(String::class.java,String::class.java,String::class.java,java.lang.Boolean.TYPE,\n            String::class.java,String::class.java,List::class.java)\n        val values=arrayOf<Any>(id,title,body,pinned,notebook,tags,attachments)\n        val installed=context.packageManager.getPackageInfo(context.packageName,0).longVersionCode\n        return when(installed) {\n            106L -> type.getDeclaredConstructor(*signature).newInstance(*values)\n            107L -> {\n                val color=Class.forName("uk.co.traynor.privategallery.core.home2.NovaNoteColor")\n                val defaultColor=checkNotNull(color.enumConstants).single { (it as Enum<*>).name=="DEFAULT" }\n                type.getDeclaredConstructor(*signature, color).newInstance(*values, defaultColor)\n            }\n            else -> error("Unexpected Notes fixture runtime version")\n        }\n    }\n\n    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {'), (b'uk.co.traynor.privategallery.home2.NovaNote("upgrade-note","Upgrade note","Keep every encrypted word",true,"Upgrade notebook","upgrade",listOf(attachment))', b'fixtureNote("upgrade-note","Upgrade note","Keep every encrypted word",true,"Upgrade notebook","upgrade",listOf(attachment))'), (b'note.copy(body="Unsaved encrypted draft survives")', b'fixtureNote(note.id,note.title,"Unsaved encrypted draft survives",note.pinned,note.notebook,note.tags,note.attachments)'), (b'uk.co.traynor.privategallery.home2.NovaNote("upgrade-hidden-note", "Existing Hidden note", "Hidden note body")', b'fixtureNote("upgrade-hidden-note", "Existing Hidden note", "Hidden note body")'), (b'note.copy(body = "Existing encrypted Hidden draft")', b'fixtureNote(note.id,note.title,"Existing encrypted Hidden draft",note.pinned,note.notebook,note.tags,note.attachments)'))
+          for old,new in notes_abi_changes:
+              assert fixture.count(old)==1
+              fixture=fixture.replace(old,new)
+          assert sha256(fixture).hexdigest()=="51a5e71a2e277b7b6a4c3459ec2a25794bf790f4f7baca15192cf91b485162df"
+          task_abi_changes = ((b'    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {', b'    // Tasks added persistentReminder to the same cross-version model ABI.\n    private fun fixtureTask(noteId:String): uk.co.traynor.privategallery.home2.NovaTask {\n        val type=uk.co.traynor.privategallery.home2.NovaTask::class.java\n        val signature=arrayOf<Class<*>>(String::class.java,String::class.java,String::class.java,String::class.java,\n            java.time.LocalDate::class.java,uk.co.traynor.privategallery.home2.NovaTaskPriority::class.java,\n            java.lang.Boolean.TYPE,uk.co.traynor.privategallery.home2.NovaTaskRepeat::class.java,Int::class.javaObjectType,\n            java.lang.Boolean.TYPE,String::class.java,List::class.java,String::class.java,java.time.LocalTime::class.java)\n        val values=arrayOf<Any?>("upgrade-task","Upgrade task","","Upgrade project",java.time.LocalDate.of(2030,3,30),\n            uk.co.traynor.privategallery.home2.NovaTaskPriority.HIGH,false,uk.co.traynor.privategallery.home2.NovaTaskRepeat.WEEKLY,\n            null,false,"upgrade",listOf(uk.co.traynor.privategallery.home2.NovaSubtask("upgrade-subtask","Keep child")),noteId,java.time.LocalTime.of(10,0))\n        val installed=context.packageManager.getPackageInfo(context.packageName,0).longVersionCode\n        return when(installed) {\n            106L -> type.getDeclaredConstructor(*signature).newInstance(*values)\n            107L -> type.getDeclaredConstructor(*signature,java.lang.Boolean.TYPE).newInstance(*values,false)\n            else -> error("Unexpected Tasks fixture runtime version")\n        }\n    }\n\n    private fun coreApplicationState85(space:uk.co.traynor.privategallery.core.home2.SpaceContext,seed:Boolean) {'), (b'        val task=uk.co.traynor.privategallery.home2.NovaTask("upgrade-task","Upgrade task",project="Upgrade project",due=java.time.LocalDate.of(2030,3,30),priority=uk.co.traynor.privategallery.home2.NovaTaskPriority.HIGH,repeat=uk.co.traynor.privategallery.home2.NovaTaskRepeat.WEEKLY,tags="upgrade",subtasks=listOf(uk.co.traynor.privategallery.home2.NovaSubtask("upgrade-subtask","Keep child")),noteId=note.id,remindAt=java.time.LocalTime.of(10,0))', b'        val task=fixtureTask(note.id)'))
+          for old,new in task_abi_changes:
+              assert fixture.count(old)==1
+              fixture=fixture.replace(old,new)
+          assert sha256(fixture).hexdigest()=="24fbabee059c7ee16bed43944262c302b169cd96e57d9691fd682b89aa51cd9d"
+          # No prior test method, assertion or seeded payload is removed.
+          assert fixture.count(b"@Test")==prior_data.count(b"@Test")
+          assert fixture.count(b"assert")==prior_data.count(b"assert")
+          gradle=(baseline/BUILD_PATH).read_bytes()
+          assert gradle.count(BUILD_TARGET)==1
+          transformed=gradle.replace(BUILD_TARGET,b"")
+          target=baseline/FIXTURE_PATH
+          assert not target.exists()
+          target.parent.mkdir(parents=True,exist_ok=True)
+          target.write_bytes(fixture)
+          (baseline/BUILD_PATH).write_bytes(transformed)
+          info={"schema":1,"source":"d1833589e5601be50ca503d6ca79424d26bfd96c","tree":"79eff505cc205ab8d2f2ea688327dd6e2a60c364","baseline":"c043f704f42d86ba4993eef914b2c333ad1533ac","baseline_tree":"d015e32604f3a4ed66fd9fbc7ceeb39b27d31c7e","prior_controls":"f8ea05fac160e3060f0f09800aae381cb7197c6e","prior_fixture_sha256":sha256(prior_data).hexdigest(),"fixture_sha256":sha256(fixture).hexdigest(),"baseline_gradle_sha256":sha256(gradle).hexdigest(),"transformed_gradle_sha256":sha256(transformed).hexdigest()}
+          (root/"nova107-rehearsal-fixture/fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Compile baseline ABI instrumentation without production credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/rehearsal-baseline"
+          bash .github/scripts/retry_gradle_plugin_resolution.sh --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
+          ./gradlew --init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle" --no-daemon --console=plain -Pkotlin.incremental=false -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process --max-workers=2 :app:assembleDebugAndroidTest
+          install -m 0400 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/nova107-rehearsal-fixture/compiled-instrumentation.apk"
+          PYTHONPATH="$RUNNER_TEMP/rehearsal-prior-controls/scripts" python3 -B - <<'PY'
+          from pathlib import Path
+          from hashlib import file_digest
+          import os,json
+          from novaos_build106_rehearsal_runtime import check_fixture_manifest
+          root=Path(os.environ["RUNNER_TEMP"])/"nova107-rehearsal-fixture"
+          apk=root/"compiled-instrumentation.apk"
+          check_fixture_manifest(Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0",apk)
+          info=json.loads((root/"fixture-inputs.json").read_bytes())
+          with apk.open("rb") as f: info["instrumentation_sha256"]=file_digest(f,"sha256").hexdigest()
+          info["decision"]="COMPILED"
+          (root/"fixture-inputs.json").write_text(json.dumps(info,sort_keys=True)+"\n")
+          PY
+      - name: Retain authenticated temporary baseline fixture
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos107-rehearsal-fixture-v3-attempt-1
+          path: ${{ runner.temp }}/nova107-rehearsal-fixture
+          if-no-files-found: error
+          retention-days: 3
+      - name: Clean disposable unsigned worktrees
+        if: always()
+        run: |
+          set -euo pipefail
+          for dir in rehearsal-baseline rehearsal-prior-controls; do
+            if [[ -f "$RUNNER_TEMP/$dir/.git" ]]; then git worktree remove --force "$RUNNER_TEMP/$dir"; fi
+          done
+          rm -rf -- "$RUNNER_TEMP/nova107-rehearsal-fixture" "$RUNNER_TEMP/recovery-run.json" "$RUNNER_TEMP/recovery-artifact.json" "$RUNNER_TEMP/recovery-receipt.zip"
