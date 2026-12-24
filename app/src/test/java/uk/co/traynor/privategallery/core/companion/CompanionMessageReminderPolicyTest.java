@@ -4,6 +4,16 @@ public final class CompanionMessageReminderPolicyTest {
     private static final CompanionMessageReminderPolicy.ReviewState ALLOWED =
         new CompanionMessageReminderPolicy.ReviewState(true, true, true, true, false, false, false);
 
+    @org.junit.Test public void visibleHintIsConservativeAndDoesNotGrantAuthority() {
+        require(!CompanionMessageReminderPolicy.looksActionable("Hi"));
+        require(CompanionMessageReminderPolicy.looksActionable("Can you buy a loaf of bread?"));
+        require(!CompanionMessageReminderPolicy.looksActionable("Please do not buy a loaf"));
+        require(!CompanionMessageReminderPolicy.looksActionable(null));
+        require(CompanionMessageReminderPolicy.suggest(
+            new CompanionMessageReminderPolicy.ReviewState(false, true, true, true, false, false, false),
+            () -> "Can you buy a loaf of bread?").isEmpty());
+    }
+
     @org.junit.Test public void explicitGatePrecedesMessageRead() {
         for (int failed = 0; failed < 7; failed++) {
             var state = new CompanionMessageReminderPolicy.ReviewState(failed != 0, failed != 1,
