@@ -1,0 +1,45 @@
+name: NovaOS 108 protected rehearsal controls read-only review
+on:
+  push:
+    branches: [diagnostic/novaos108-control-review-once]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  verify:
+    if: ${{ github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' && github.actor_id == '16270479' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Verify exact review branch and receipt-only workflow
+        run: |
+          set -euo pipefail
+          [[ "$(git show -s --format=%P HEAD)" == 642d85abee929e5332c23e2f436d6dbd78b88e9e ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == .github/workflows/novaos108-control-review.yml ]]
+          printf 'Reviewed controls commit=%s tree=%s\n' "$(git rev-parse HEAD^)" "$(git rev-parse 'HEAD^^{tree}')"
+          cmp .github/workflows/novaos-release-approval.yml docs/novaos2/release-controls/build108-rehearsal.template.yml
+          git diff --stat fa63065d86fa6aa7eacabded3dbb4d7d13d38448 HEAD^
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build108_protected_rehearsal.py'
+      - name: Authenticate all preparation evidence and exact open product PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os,json
+          from pathlib import Path
+          from collect_novaos_whats_up_pr_first import GitHub
+          from novaos_build108_rehearsal_inputs import authenticate_evidence
+          from novaos_build108_release_assets import baseline_state,require_unused_tag,BASELINE_SOURCE
+          from novaos_build108_rehearsal_pins import CANDIDATE,CANDIDATE_TREE
+          api=GitHub(os.environ["GH_TOKEN"])
+          print("Exact preparation security evidence SHA256:", authenticate_evidence(api),flush=True)
+          baseline_state(api)
+          require_unused_tag(api)
+          pr=api.get("pulls/142")
+          if not (pr["id"]==7259247261 and pr["head"]["sha"]==CANDIDATE and pr["base"]["sha"]==BASELINE_SOURCE and pr["base"]["ref"]=="main" and pr["state"]=="open" and not pr["merged"] and not pr["draft"]):
+              raise ValueError("Exact open product PR changed")
+          print("PASS: all existing evidence and baseline authenticated; exact PR remains open",flush=True)
+          PY
