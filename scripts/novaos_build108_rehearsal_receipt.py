@@ -20,7 +20,7 @@ def verify_rehearsal_authority(authority):
     require(isinstance(authority, dict) and authority.get("stage") == STAGE
             and authority.get("source") == authority.get("build_source") == CANDIDATE
             and authority.get("tree") == CANDIDATE_TREE and authority.get("owner_id") == 16270479
-            and authority.get("pull_request") == 142 and authority.get("pull_request_id") == 7259247261
+            and authority.get("pull_request") == 142 and authority.get("pull_request_id") == 6038140680
             and authority.get("release_version") == "2.6.5" and authority.get("version_code") == CODE
             and authority.get("previous_version_code") == BASELINE_CODE and "rehearsal" in authority
             and authority["rehearsal"] is None and positive_int(authority.get("run_id"))
