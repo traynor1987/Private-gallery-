@@ -57,6 +57,17 @@ public final class CompanionMessageReminderPolicyTest {
         }
     }
 
+    @org.junit.Test public void explicitFloatingInputCanOfferTitleButDoesNotGrantPrimaryAccess() {
+        require(CompanionMessageReminderPolicy.suggestFloatingOwnerInput(false, true,
+            () -> { throw new AssertionError("Retired floating input read"); }).isEmpty());
+        require(CompanionMessageReminderPolicy.suggestFloatingOwnerInput(true, false,
+            () -> { throw new AssertionError("Unapproved floating input read"); }).isEmpty());
+        require(CompanionMessageReminderPolicy.suggestFloatingOwnerInput(true, true,
+            () -> "Remind me to buy bread.").orElseThrow().excerpt().equals("buy bread"));
+        require(CompanionMessageReminderPolicy.suggestFloatingOwnerInput(true, true,
+            () -> "Please do not buy bread.").isEmpty());
+    }
+
     @org.junit.Test public void selectedNotificationRequiresFreshExplicitAuthorityBeforeReading() {
         for (int denied = 0; denied < 5; denied++) {
             require(CompanionMessageReminderPolicy.suggestSelectedNotification(denied != 0, denied != 1,
@@ -81,5 +92,7 @@ public final class CompanionMessageReminderPolicyTest {
         test.literalBoundedSuggestionIsNotAParsedDueDate();
         test.selectedNotificationRequiresFreshExplicitAuthorityBeforeReading();
         test.ownerInputIsExplicitAndSeparatelyGated();
+        test.explicitFloatingInputCanOfferTitleButDoesNotGrantPrimaryAccess();
     }
 }
+

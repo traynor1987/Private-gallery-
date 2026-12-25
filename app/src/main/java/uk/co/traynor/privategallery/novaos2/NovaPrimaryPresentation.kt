@@ -42,6 +42,9 @@ internal object NovaPrimaryPresentation {
 
 internal fun openNovaPrimaryPresentation(context: Context, content: NovaPrimaryContent): Boolean {
     val action = NovaPrimaryPresentation.offer(content)
-    return runCatching { context.startActivity(privateWorkspaceEntryIntent(context).setAction(action)) }.isSuccess
+    return runCatching { context.startActivity(privateWorkspaceEntryIntent(context).setAction(action).apply {
+        if (context !is android.app.Activity) addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }) }.isSuccess
         .also { if (!it) NovaPrimaryPresentation.discard(action) }
 }
+
