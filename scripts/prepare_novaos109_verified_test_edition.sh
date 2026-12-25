@@ -3,9 +3,10 @@
 set -euo pipefail
 umask 077
 [[ $# == 2 ]] || { echo "Usage: $0 local-approved-model-input exact-ort-aar"; exit 2; }
-[[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "${GITHUB_REPOSITORY:-}" == traynor1987/NovaOS-Test-Delivery && "${GITHUB_REPOSITORY_ID:-}" == 1511445943 && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 cd "$(git rev-parse --show-toplevel)"
-[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+[[ "$(git rev-parse HEAD)" == "${NOVAOS_TEST_SOURCE:?}" ]]
+[[ "$(git rev-parse HEAD^{tree})" == "${NOVAOS_TEST_TREE:?}" ]]
 [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
 [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
 unset PYTHONOPTIMIZE
@@ -33,7 +34,7 @@ from pathlib import Path
 import sys
 from run_novaos109_test_edition import CASES, INSTALLER_NAME, verify_builder_receipt, require
 root=Path(sys.argv[1])
-source=os.environ["GITHUB_SHA"]
+source=os.environ["NOVAOS_TEST_SOURCE"]
 apk_sha,test_sha=verify_builder_receipt(root/"installer"/INSTALLER_NAME,
                                       root/"installer"/"instrumentation.apk",
                                       source,source)

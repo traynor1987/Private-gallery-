@@ -101,9 +101,11 @@ def main():
     args=cli.parse_args()
     # Refuse pending before touching APKs, emulator, or credentials.
     admission_pins(json.loads((ROOT/"docs/novaos107/photo-model-release-admission.json").read_text()))
-    require(os.environ.get("GITHUB_REPOSITORY")=="traynor1987/Private-gallery-" and
+    require(os.environ.get("GITHUB_REPOSITORY")=="traynor1987/NovaOS-Test-Delivery" and
+            os.environ.get("GITHUB_REPOSITORY_ID")=="1511445943" and
             os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","Use isolated repository CI only")
-    source_sha = os.environ.get("GITHUB_SHA")
+    source_sha = os.environ.get("NOVAOS_TEST_SOURCE")
+    require(run_tool("git","-C",ROOT,"rev-parse","HEAD^{tree}").strip()==os.environ.get("NOVAOS_TEST_TREE"),"Wrong exact source tree")
     actual_source = run_tool("git","-C",ROOT,"rev-parse","HEAD").strip()
     require(not run_tool("git","-C",ROOT,"status","--porcelain=v1","--untracked-files=all").strip(),
             "Journey checkout is not clean")

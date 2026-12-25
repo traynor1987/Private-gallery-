@@ -5,11 +5,12 @@
 set -euo pipefail
 umask 077
 [[ $# == 3 ]] || { echo "Usage: $0 local-model-input exact-ort-aar new-private-output"; exit 2; }
-[[ "${GITHUB_REPOSITORY:-}" == traynor1987/Private-gallery- && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "${GITHUB_REPOSITORY:-}" == traynor1987/NovaOS-Test-Delivery && "${GITHUB_REPOSITORY_ID:-}" == 1511445943 && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 # Check exact tracked source before importing any repository verification code.
-[[ "$(git rev-parse HEAD)" == "${GITHUB_SHA:?}" ]]
+[[ "$(git rev-parse HEAD)" == "${NOVAOS_TEST_SOURCE:?}" ]]
+[[ "$(git rev-parse HEAD^{tree})" == "${NOVAOS_TEST_TREE:?}" ]]
 [[ -z "$(git status --porcelain=v1 --untracked-files=all)" ]]
 [[ -z "$(git ls-files --others --ignored --exclude-standard -- app/src scripts)" ]]
 unset PYTHONOPTIMIZE
