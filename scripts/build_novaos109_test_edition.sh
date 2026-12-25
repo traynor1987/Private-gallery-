@@ -36,7 +36,7 @@ private_root=$(realpath -e "$RUNNER_TEMP")
 [[ -f "$RUNNER_TEMP/novaos100-compose-seed.gradle" ]]
 tmp=$(mktemp -d "$RUNNER_TEMP/nova109-test-edition.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
-bash scripts/prepare_novaos107_test_edition_assets.sh "$input" "$tmp/approved-assets"
+bash scripts/prepare_novaos109_test_edition_assets.sh "$input" "$tmp/approved-assets"
 # Never use the production variant, signing config, credentials, or release task.
 args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       -PnovaosTestEditionJourney=true -PnovaosJourneyVariant=rehearsalEdition
