@@ -95,8 +95,8 @@ class Budget:
             return False
 
     def begin_request(self, request_id, payload_digest, *, budget_only=False):
-        # Only the separately authorised message route selects persistent budget-only admission.
-        # Legacy manual and automatic-teacher paths retain their original cycle/count restrictions.
+        # Assistant chat and the separately authorised message route select persistent budget-only admission.
+        # Legacy Guardian manual and automatic-teacher paths retain their original cycle/count restrictions.
         if type(budget_only) is not bool:
             raise ValueError("Invalid budget admission mode")
         try:

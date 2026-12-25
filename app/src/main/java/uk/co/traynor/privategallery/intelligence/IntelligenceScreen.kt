@@ -374,7 +374,7 @@ private fun IntelligenceContent(
                     val status = IntelligenceCloud().status(configuration, provider)
                     status.unavailableFor(provider) ?: buildString {
                         append("${provider.title} is authenticated")
-                        status.budget.approvedRequestsRemaining?.let { append(" · $it approved requests remaining") }
+                        status.allowanceSummary?.let { append(" · $it") }
                     }
                 } catch (missing: IntelligenceRouteUnavailable) {
                     if (provider == AssistantProvider.OPENAI_GATEWAY)
@@ -481,6 +481,9 @@ private fun IntelligenceContent(
         val command = if (pendingDue != null && parsed is IntelligenceCommand.Ask)
             IntelligenceCommand.CreateTask(question.take(200), pendingDue) else parsed
         when (command) {
+            IntelligenceCommand.Greeting -> if (providers.current() == AssistantProvider.LOCAL_ONLY) {
+                respond(question, "Hi! I’m here on this device. How can I help?")
+            } else askCloud(IntelligenceQuestion(question), includeContext = true)
             IntelligenceCommand.Help -> respond(question,
                 "Try “My day”, “My shift”, “Important messages”, “Find shopping” or “Add task for tomorrow: Call the garage”. Other questions need cloud consent.")
             IntelligenceCommand.Clock -> respond(question, now.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)))
@@ -720,7 +723,11 @@ private fun IntelligenceContent(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
                         modifier = Modifier.fillMaxWidth(.94f)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (message.cloud) message.providerChoice?.provider?.title ?: "Nova · cloud" else "Nova · on device",
+                            Text(when {
+                                message.cloud -> message.providerChoice?.provider?.title ?: "Nova · cloud"
+                                message.providerChoice != null -> "${message.providerChoice.provider.title} · request unavailable"
+                                else -> "Nova · on device"
+                            },
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Text(message.answer, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -729,7 +736,7 @@ private fun IntelligenceContent(
                 if (privatePrompt) TextButton(onClick = { openPrivate?.invoke() }) { Text("Continue in private briefing") }
                 cloudCall?.let { call ->
                     QuestionBubble(call.question.text)
-                    Text("Waiting for Nova Brain…", color = MaterialTheme.colorScheme.primary)
+                    Text("Waiting for ${call.provider?.title ?: "Nova Brain"}…", color = MaterialTheme.colorScheme.primary)
                     TextButton(onClick = {
                         call.cancel()
                         cloudCall = null

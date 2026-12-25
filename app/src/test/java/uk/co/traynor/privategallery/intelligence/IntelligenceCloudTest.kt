@@ -198,6 +198,47 @@ class IntelligenceCloudTest {
         assertFalse(allowedToWrite)
     }
 
+    @Test fun authenticatedMonetaryChatAdmissionUsesDollarsNotLegacyRequestSlots() {
+        fun monetary() = status().put("assistant_budget_only", true).apply {
+            getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+        }
+        val ready = IntelligenceCloud(get = { monetary().http() }).status(configuration)
+        assertTrue(ready.monetaryOnly)
+        assertNull(ready.unavailableMessage)
+        assertTrue(ready.allowanceSummary.orEmpty().contains("spending allowance remaining"))
+        assertNotNull(ready.copy(budget = ready.budget.copy(remaining = 0)).unavailableMessage)
+        assertNotNull(ready.copy(budget = ready.budget.copy(monthlyRemaining = 0)).unavailableMessage)
+        assertNotNull(ready.copy(budget = ready.budget.copy(halted = true)).unavailableMessage)
+        assertNotNull(ready.copy(budget = ready.budget.copy(expired = true)).unavailableMessage)
+        assertNotNull(ready.copy(budget = ready.budget.copy(approvedRequestsRemaining = 0)).unavailableMessage)
+        assertNotNull(ready.copy(monetaryOnly = false).unavailableMessage)
+        val worker = ready.copy(provider = AssistantProvider.OPENAI_GATEWAY, manualOnly = true)
+        assertNull(worker.unavailableFor(worker.provider))
+        assertNotNull(worker.copy(manualOnly = false).unavailableFor(worker.provider))
+    }
+
+    @Test fun monetaryChatRequiresMatchingAuthenticatedReplyCapability() {
+        val requestId = UUID.randomUUID().toString()
+        fun monetary() = status().put("assistant_budget_only", true).apply {
+            getJSONObject("budget").put("approved_requests_remaining", JSONObject.NULL)
+        }
+        fun reply() = monetary().put("source", "assistant_prediction").put("request_id", requestId)
+            .put("provider_billing_verified", false).put("answer", "Hi there!")
+        val client = IntelligenceCloud(get = { monetary().http() }, post = { _, body, check ->
+            check()
+            assertEquals("Hi", JSONObject(body.decodeToString()).getString("message"))
+            reply().http()
+        })
+        val ready = client.status(configuration)
+        assertEquals("Hi there!", client.ask(configuration, "Hi", true, requestId, ready) { true })
+        val legacyReply = IntelligenceCloud(get = { monetary().http() }, post = { _, _, _ ->
+            reply().apply { remove("assistant_budget_only") }.http()
+        })
+        assertEquals(CloudFailure.INVALID_RESPONSE, assertThrows(CloudTeacherException::class.java) {
+            legacyReply.ask(configuration, "Hi", true, requestId, ready) { true }
+        }.failure)
+    }
+
     @Test fun contextualPromptRequiresAdvertisedSizeAndScopedDevelopmentBudget() {
         fun development() = status().put("model", "gpt-5.4-nano-2026-03-17")
             .put("assistant_context_max_chars", 4096).apply {

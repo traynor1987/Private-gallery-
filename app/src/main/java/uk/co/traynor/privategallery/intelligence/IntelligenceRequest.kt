@@ -83,7 +83,7 @@ internal class IntelligenceRequest(
         ),
         approvedText: String = question.text,
     ): IntelligenceExchange {
-        fun failure(reason: String) = IntelligenceExchange(question.text, reason)
+        fun failure(reason: String) = IntelligenceExchange(question.text, reason, providerChoice = choice)
         if (!active || !allowed()) throw CancellationException()
         val effectiveProvider = provider ?: AssistantProvider.NOVA_BRAIN
         if (choice != null && choice.provider != effectiveProvider) {

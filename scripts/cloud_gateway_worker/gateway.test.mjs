@@ -78,7 +78,8 @@ test("authenticated GET reports consent policy without a reservation or provider
   assert.equal(response.status, 200);
   const status = await response.json();
   assert.equal(status.cloud_teacher.manual_only, true);
-  assert.equal(status.budget.approved_requests_remaining, 3);
+  assert.equal(status.assistant_budget_only, true);
+  assert.equal(status.budget.approved_requests_remaining, null);
   assert.equal(status.assistant_context_max_chars, 4096);
   assert.equal(calls(), 0);
 });
@@ -95,7 +96,7 @@ test("missing consent, automatic mode, excessive input and disabled funding neve
 });
 
 test("concurrent UUID replay and quota races reserve one paid request only", async t => {
-  const { send, database } = fixture(t, { APPROVED_REQUEST_LIMIT: "1" });
+  const { send, database } = fixture(t, { APPROVED_REQUEST_LIMIT: "1", MONTHLY_LIMIT_MICRO_USD: "264000" });
   const calls = upstream(t);
   const responses = await Promise.all([send(question(1)), send(question(1)), send(question(2))]);
   assert.equal(responses.filter(response => response.status === 200).length, 1);
@@ -103,7 +104,8 @@ test("concurrent UUID replay and quota races reserve one paid request only", asy
   const reply = await responses.find(response => response.status === 200).json();
   assert.equal(reply.answer, "Fictional reply");
   assert.equal(reply.provider_billing_verified, false);
-  assert.equal(reply.budget.approved_requests_remaining, 0);
+  assert.equal(reply.assistant_budget_only, true);
+  assert.equal(reply.budget.approved_requests_remaining, null);
   assert.equal(calls(), 1);
   const row = database.prepare("SELECT * FROM assistant_requests").get();
   assert.deepEqual(Object.keys(row).sort(), ["completed_at", "outcome", "request_id", "reserved_at", "reserved_micro_usd"]);
@@ -219,7 +221,6 @@ test("message budget-only admission survives legacy expiry and request count but
   assert.equal(status.budget.configured_ceiling_micro_usd, 600000);
   assert.equal(status.budget.monthly_spending_limit_micro_usd, 528000);
   assert.equal(calls(), 0);
-  assert.equal((await send(question(1))).status, 503);
   const responses = await Promise.all([send(scoped(1), TOKEN, MESSAGE_ENDPOINT),
     send(scoped(2), TOKEN, MESSAGE_ENDPOINT), send(scoped(3), TOKEN, MESSAGE_ENDPOINT)]);
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 200, 402]);
@@ -229,10 +230,31 @@ test("message budget-only admission survives legacy expiry and request count but
   assert.equal(database.prepare("SELECT SUM(reserved_micro_usd) AS total FROM assistant_requests").get().total, 528000);
   assert.equal(calls(), 2);
   const manual = await (await send()).json();
-  assert.equal(manual.analysis_enabled, false);
-  assert.equal(manual.budget.expired, true);
-  assert.equal(manual.budget.approved_requests_remaining, 0);
+  assert.equal(manual.analysis_enabled, true);
+  assert.equal(manual.assistant_budget_only, true);
+  assert.equal(manual.budget.expired, false);
+  assert.equal(manual.budget.approved_requests_remaining, null);
+  assert.equal((await send(question(100))).status, 402);
   assert.equal(manual.message_analysis_budget_only, undefined);
+});
+
+test("assistant chat ignores legacy slots and expiry while enforcing the shared dollar ledger", async t => {
+  const { send, database } = fixture(t, {
+    ALLOWANCE_EXPIRES_UTC: "2001-01-01T00:00:00Z", APPROVED_REQUEST_LIMIT: "3",
+    CYCLE_LIMIT_MICRO_USD: "1000000", MONTHLY_LIMIT_MICRO_USD: "1000000",
+  });
+  const calls = upstream(t, { settle: true });
+  for (let i = 1; i <= 5; i++) {
+    const reply = await send(question(i));
+    assert.equal(reply.status, 200);
+    const body = await reply.json();
+    assert.equal(body.assistant_budget_only, true);
+    assert.equal(body.budget.approved_requests_remaining, null);
+    assert.equal(body.answer, "Fictional reply");
+  }
+  assert.equal((await send(question(1))).status, 409);
+  assert.equal(calls(), 5);
+  assert.equal(database.prepare("SELECT SUM(reserved_micro_usd) AS total FROM assistant_requests").get().total, 40);
 });
 
 test("message budget-only policy cannot use missing monetary configuration", async t => {
