@@ -543,6 +543,7 @@ private fun LauncherRuntime(
 
         val companionPanelMaxHeight = (maxHeight - 176.dp).coerceIn(120.dp, 440.dp)
         val screenWidth = constraints.maxWidth
+        val screenHeight = constraints.maxHeight
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         // Persist geometry only, globally normalized to the available travel distance.
@@ -1116,8 +1117,8 @@ private fun LauncherRuntime(
                             .absoluteOffset {
                                 val w = companionSize.width.takeIf { it > 0 } ?: companionBubbleSize
                                 val h = companionSize.height.takeIf { it > 0 } ?: companionBubbleSize
-                                val dx = (constraints.maxWidth - w - 2 * companionMargin).coerceAtLeast(0)
-                                val dy = (constraints.maxHeight - h - 2 * companionMargin).coerceAtLeast(0)
+                                val dx = (screenWidth - w - 2 * companionMargin).coerceAtLeast(0)
+                                val dy = (screenHeight - h - 2 * companionMargin).coerceAtLeast(0)
                                 IntOffset(companionMargin + (companionX * dx).roundToInt(),
                                     companionMargin + (companionY * dy).roundToInt())
                             }
