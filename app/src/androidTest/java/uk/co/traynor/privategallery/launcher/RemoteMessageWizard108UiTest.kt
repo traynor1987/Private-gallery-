@@ -73,4 +73,43 @@ class RemoteMessageWizard108UiTest {
         compose.runOnIdle { assertEquals(1, revokeCount); assertEquals(1, historyCount) }
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
     }
+
+    @Test fun retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val row = GuardianInboxRow("synthetic-retry", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.LOW_RISK,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:retry"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val entries = whatsUpConversationEntries(listOf(row), false)
+        val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            "synthetic-selection", "synthetic-connection", setOf(entries.single().stableId))
+        var attempts = 0
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _ -> error("Not local review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, true) },
+                        grant = { _, _, _ -> error("Already granted") },
+                        revoke = { error("Not revoked") },
+                        review = { _, capture, _ ->
+                            assertEquals(row.id, capture)
+                            attempts++
+                            if (attempts < 3) ScopedMessageDispatchOutcome.UNAVAILABLE else ScopedMessageDispatchOutcome.SAVED
+                        }))
+            }
+        }
+        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        reveal("whats-up-cloud-history-consent").performClick()
+        repeat(2) {
+            reveal("whats-up-cloud-history-start").performClick()
+            reveal("whats-up-cloud-history-progress").assertTextContains("0 of 1 checked", substring = true)
+        }
+        reveal("whats-up-cloud-history-start").performClick()
+        reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
+        compose.runOnIdle { assertEquals(3, attempts) }
+    }
 }
