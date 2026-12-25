@@ -1,0 +1,7 @@
+{
+  "status": "INDEPENDENTLY_REVIEWED_EXACT_BUILD109_PREREQUISITES",
+  "product_source": "1165cbdb7a54e2e8d4277113763c0b42e8278159",
+  "product_tree": "1b15e53c75b405b24bd1bd4f51ca91a2ed27eea1",
+  "qualification_validator_sha256": "2c9c24845b33851d5dd1864a790e5a3ead2dbb4770039c00fa4f8b430e9e8c66",
+  "qualification_pin_sha256": "f140f5b193c0eaf93d3adb487ad438a525ccf2a36f6a8997e6c4ab029cef6985"
+}
