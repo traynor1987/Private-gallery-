@@ -1,0 +1,37 @@
+name: NovaOS Build 108 read-only production controls validation
+on:
+  push:
+    branches: [diagnostic/novaos108-production-controls-check]
+    paths: [.github/workflows/novaos108-production-controls-check.yml]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 'eb7876452be4a8c1899c2fa840a446cb2fa5d397'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run exact host controls and checks
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build108_production.py'
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build108_protected_rehearsal.py'
+          python3 -m py_compile docs/build85/verify_live_build108.py
+      - name: Authenticate historical rehearsal receipt and exact product merge with live controls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from novaos_build108_production import readiness, REHEARSAL_HEAD
+          from collect_novaos_whats_up_pr_first import GitHub, canonical
+          api = GitHub(os.environ['GH_TOKEN'])
+          intent, policy = readiness(api, Path.cwd(), os.environ['GH_TOKEN'], 'eb7876452be4a8c1899c2fa840a446cb2fa5d397', REHEARSAL_HEAD)
+          print(canonical({'intent':intent,'activation_policy_sha256':policy,'production_authority':False}))
+          PY
