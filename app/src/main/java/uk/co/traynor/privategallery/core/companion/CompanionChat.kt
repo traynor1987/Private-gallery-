@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.core.companion
 
 import android.content.Context
+import java.util.Locale
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -59,7 +60,11 @@ internal class CompanionChat(
             state.value = state.value.copy(reminder = reminder)
             return
         }
-        when (val command = intelligenceCommand(text, LocalDate.now())) {
+        // Treat an ordinary greeting as conversation, not a request to open a workspace.
+        // Kept text-based so this controller also works with the legacy Help parser.
+        val greeting = text.lowercase(Locale.ROOT).trimEnd('!', '.', '?') in
+            setOf("hello", "hi", "hey", "hey nova", "hello nova", "hi nova", "good morning", "good afternoon", "good evening")
+        if (!greeting) when (val command = intelligenceCommand(text, LocalDate.now())) {
             IntelligenceCommand.Help -> {
                 append(IntelligenceExchange(text, "Hi! Ask me a question, paste a message for an explanation, or say “Remind me to call the garage”. I never read the app underneath."))
                 return
@@ -84,7 +89,8 @@ internal class CompanionChat(
         }
         val choice = runCatching { providers.choice() }.getOrNull()
         if (choice == null || choice.provider == AssistantProvider.LOCAL_ONLY) {
-            append(IntelligenceExchange(text, "Local-only is active or the provider is unavailable. I can identify simple reminder requests and answer the time without a network connection."))
+            append(IntelligenceExchange(text, if (greeting) "Hi! I’m Nova. Local commands are available; no cloud connection was used."
+                else "Local-only is active or the provider is unavailable. I can identify simple reminder requests and answer the time without a network connection."))
             return
         }
         if (!choice.manualAccess.allowsReview()) {
