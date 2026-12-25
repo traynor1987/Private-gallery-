@@ -89,14 +89,23 @@ def verify(origin, token, *, require_gateway=False, gateway_preflight=False, liv
         reserved = budget.get("request_reservation_micro_usd")
         remaining = budget.get("remaining_micro_usd")
         monthly = budget.get("monthly_remaining_micro_usd")
-        if (type(remaining_requests) is not int or remaining_requests < 1 or type(reserved) is not int
+        if (not admission_count_ok(status, remaining_requests, 1) or type(reserved) is not int
                 or reserved < 1 or type(remaining) is not int or remaining < reserved
                 or type(monthly) is not int or monthly < reserved):
             raise ValueError("Gateway budget cannot reserve an approved request.")
         result["approved_requests_remaining"] = remaining_requests
+        if status.get("assistant_budget_only") is True:
+            result["assistant_budget_only"] = True
+            result["remaining_micro_usd"] = remaining
     if live:
         result["live_synthetic_checks"] = run_live(probe, status)
     return result
+
+
+def admission_count_ok(status, remaining_requests, required):
+    if status.get("assistant_budget_only") is True:
+        return remaining_requests is None
+    return type(remaining_requests) is int and remaining_requests >= required
 
 
 def run_live(probe, status):
@@ -114,9 +123,10 @@ def run_live(probe, status):
     requests = budget.get("approved_requests_remaining")
     remaining = budget.get("remaining_micro_usd")
     monthly = budget.get("monthly_remaining_micro_usd")
-    if (type(reservation) is not int or reservation < 1 or type(requests) is not int or requests < required_requests
+    if (type(reservation) is not int or reservation < 1 or not admission_count_ok(status, requests, required_requests)
             or type(remaining) is not int or remaining < required_requests * reservation
-            or (monthly is not None and (type(monthly) is not int or monthly < required_requests * reservation))):
+            or ((monthly is not None or status.get("assistant_budget_only") is True)
+                and (type(monthly) is not int or monthly < required_requests * reservation))):
         raise ValueError("The current allowance cannot reserve all four synthetic requests.")
 
     def ask(label, message):
@@ -131,6 +141,7 @@ def run_live(probe, status):
         if (code != 200 or reply.get("request_id") != request_id
                 or reply.get("source") != "assistant_prediction" or reply.get("model") != model
                 or reply.get("provider_billing_verified") is not False
+                or (status.get("assistant_budget_only") is True and reply.get("assistant_budget_only") is not True)
                 or not isinstance(answer, str) or not 1 <= len(answer.strip()) <= 4000):
             raise ValueError(f"{label} returned HTTP {code} or failed response verification. "
                              "Check the production ledger before another run.")

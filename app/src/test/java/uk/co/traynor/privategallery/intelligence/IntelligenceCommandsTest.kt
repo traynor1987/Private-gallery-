@@ -58,8 +58,10 @@ class IntelligenceCommandsTest {
         assertEquals(LocalTime.of(18, 30), IntelligenceBriefingTimes(afterWork = LocalTime.of(18, 30)).windows().single().second)
     }
 
-    @Test fun greetingWorkClockAndDailyAgendaStayOffline() {
-        assertEquals(IntelligenceCommand.Help, intelligenceCommand("Hello Nova!", today))
+    @Test fun greetingIsDistinctFromHelpAndLocalCommands() {
+        assertEquals(IntelligenceCommand.Greeting, intelligenceCommand("Hello Nova!", today))
+        assertEquals(IntelligenceCommand.Greeting, intelligenceCommand("Hi", today))
+        assertEquals(IntelligenceCommand.Help, intelligenceCommand("help", today))
         assertEquals(IntelligenceCommand.Clock, intelligenceCommand("What time is it?", today))
         assertEquals(IntelligenceCommand.Work, intelligenceCommand("How many deliveries have I done?", today))
         assertEquals(IntelligenceCommand.Briefing(today), intelligenceCommand("My day", today))

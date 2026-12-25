@@ -259,7 +259,7 @@ budget database, monetary ceiling, confirmed funding and UTC monthly exposure
 as the other routes. It does not enforce the legacy approval-count or expiry
 configuration; the authenticated `/messages/status` advertises
 `message_analysis_budget_only: true`, null approved requests and no legacy
-expiry. Manual assistant and guardian routes retain their existing gates.
+expiry. Legacy Guardian teacher routes retain their existing gates.
 The overall paid-availability and `NOVA_CLOUD_MESSAGE_ANALYSIS_APPROVED` switches
 remain mandatory; this does not enable any deployed service.
 
@@ -268,3 +268,7 @@ the reservation as before. Existing configured dollar values must be preserved.
 No deployment, budget increase, ledger restart or paid synthetic request is
 authorised by this note.
 
+
+## Build 109 manual Nova chat budget
+
+The authenticated `/assistant/ask` route now advertises `assistant_budget_only: true` and a null legacy request count. Manual chat still requires exact owner-approved content and the enabled analysis service. Its existing funded-cycle ceiling, separate UTC monthly ceiling, reservation bound, duplicate identity and pricing halt remain unchanged. Guardian teacher and isolated Owner Preview routes keep their previous count/expiry rules. Preserve the deployed ledger and owner-approved monetary settings. Do not increase the budget or use live requests to test a source-only change.

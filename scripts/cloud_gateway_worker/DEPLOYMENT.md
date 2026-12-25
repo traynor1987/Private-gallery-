@@ -133,8 +133,7 @@ or OpenAI invoices.
 The separately enabled `/messages/analyze` route uses the same existing D1
 ledger and configured cumulative and monthly monetary limits. Its authenticated
 `/messages/status` reports `message_analysis_budget_only: true`, a null
-request-count allowance and no legacy expiry check. The legacy assistant route
-continues to enforce its existing count and expiry configuration. Explicit
+request-count allowance and no legacy expiry check. Explicit
 `MESSAGE_ANALYSIS_ENABLED = "true"` and overall paid-availability approval
 remain mandatory; no endpoint is enabled by this documentation.
 
@@ -151,3 +150,9 @@ reported tokens, not an independently verified invoice.
 Keep the existing database and monetary configuration. Do not add money,
 reset the ledger or enable live paid tests during source-only verification.
 Any other client/provider charges are outside this gateway ledger.
+
+## Build 109 manual Nova chat budget
+
+The authenticated `/assistant/ask` route advertises `assistant_budget_only: true` and uses the same persistent monetary ledger as message analysis. Legacy request count and expiry settings no longer gate manual chat. The existing cumulative and UTC monthly dollar caps remain in force, along with the explicit `ANALYSIS_ENABLED` setting, owner token, per-request consent, duplicate UUID rejection, reservation and pricing halt. Keep the current D1 database and configured monetary values; updating the app alone cannot change a deployed Worker. Do not deploy or send paid traffic as part of source-only verification.
+
+Manual chat uses the same conservative token-usage settlement as automatic message analysis. Incomplete or unverified usage retains the full reservation; this is not a verified provider invoice.
