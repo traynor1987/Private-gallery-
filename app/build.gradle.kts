@@ -13,6 +13,27 @@ val novaosBuild102Preview = providers.gradleProperty("novaosBuild102Preview").ma
 val novaosVersionCode = 109
 val novaosVersionName = "2.6.6"
 
+// Inactive exact-parent candidate derivative; never a normal release task.
+val unsignedCandidate = providers.gradleProperty("novaosUnsignedProductionCandidate").orNull == "true"
+val unsignedType = "unsignedProductionCandidate"
+val unsignedTask = "UnsignedProductionCandidate"
+val permanentKeys = listOf("PRIVATE_GALLERY_STORE_FILE", "PRIVATE_GALLERY_STORE_PASSWORD",
+  "PRIVATE_GALLERY_KEY_ALIAS", "PRIVATE_GALLERY_KEY_PASSWORD")
+if (unsignedCandidate) {
+  val approvedDerivative = System.getenv("NOVAOS_UNSIGNED_CANDIDATE_APPROVED")
+  val checkedOutDerivative = providers.exec {
+    workingDir(rootProject.projectDir)
+    commandLine("git", "rev-parse", "HEAD")
+  }.standardOutput.asText.get().trim()
+  check(approvedDerivative != null && approvedDerivative.matches(Regex("[0-9a-f]{40}")) &&
+    approvedDerivative == checkedOutDerivative) { "Exact reviewed candidate derivative must be explicitly activated" }
+  check(permanentKeys.none { providers.gradleProperty(it).isPresent || System.getenv(it) != null ||
+    System.getenv("ORG_GRADLE_PROJECT_$it") != null }) { "Permanent signing material must be entirely absent" }
+  check(!novaosBuild102Preview.get() && listOf("novaPhotoModelDiagnostic", "novaPhotoModelDiagnosticAssets",
+    "novaosTestEditionJourney", "novaosJourneyVariant", "novaos106OwnerInterfaceReview", "novaGuardianProbe",
+    "PRIVATE_GALLERY_ACCEPTANCE_DIAGNOSTICS").none { providers.gradleProperty(it).isPresent }) { "Variant overrides forbidden" }
+}
+
 // Build-supplied, independently admitted assets only. Never fetch model bytes in
 // Gradle or on a device, and never allow the debug-only diagnostic route into a
 // release asset source set.
@@ -41,6 +62,7 @@ fun verifyOwnedRuntimeArchive(): File {
   return archive
 }
 if (ownedPhotoRuntime != null) verifyOwnedRuntimeArchive()
+if (unsignedCandidate) check(ownedPhotoRuntime != null && approvedPhotoAssets != null) { "Exact admitted assets and runtime are required" }
 
 fun verifyOwnedRuntimeReview(admission: Map<*, *>) {
   val runtime = admission["runtime"] as? Map<*, *> ?: error("Missing admitted runtime")
@@ -195,6 +217,30 @@ val verifyReleasePhotoModelAdmission = tasks.register("verifyReleasePhotoModelAd
   }
 }
 
+val verifyUnsignedCandidateAdmission = if (unsignedCandidate) tasks.register("verifyUnsignedProductionCandidateAdmission") {
+  dependsOn(verifyReleasePhotoModelAdmission)
+  outputs.upToDateWhen { false }
+  doLast {
+    verifyApprovedPhotoAssets()
+    val owned = verifyOwnedRuntimeArchive().canonicalFile
+    fun resolved(name: String): Pair<Set<String>, List<Pair<String, String>>> {
+      val configuration = configurations.getByName(name)
+      check(configuration.incoming.resolutionResult.allComponents.none {
+        it.moduleVersion?.group == "com.microsoft.onnxruntime"
+      }) { "Publisher runtime forbidden" }
+      val components = configuration.incoming.resolutionResult.allComponents.map { it.id.displayName }.toSet()
+      val files = configuration.files
+      check(files.any { it.canonicalFile == owned }) { "Owned runtime missing from $name" }
+      check(files.all { it.isFile && !Files.isSymbolicLink(it.toPath()) }) { "Ambiguous classpath entry" }
+      // Preserve resolved order as well as identities: AAR manifest priority matters.
+      return components to files.map { it.name to sha256(it) }
+    }
+    for (suffix in listOf("RuntimeClasspath", "CompileClasspath")) {
+      check(resolved("release$suffix") == resolved("$unsignedType$suffix")) { "Candidate $suffix differs from Release" }
+    }
+  }
+} else null
+
 android {
   namespace = "uk.co.traynor.privategallery"
   compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -270,6 +316,16 @@ android {
       buildConfigField("boolean", "ACCEPTANCE_BROWSER_DIAGNOSTICS", acceptanceDiagnostics.toString())
       signingConfigs.findByName("release")?.let { signingConfig = it }
     }
+    if (unsignedCandidate) {
+      val releaseType = getByName("release")
+      check(!releaseType.isDebuggable && releaseType.signingConfig == null &&
+        releaseType.applicationIdSuffix.isNullOrEmpty() && releaseType.versionNameSuffix.isNullOrEmpty() && !acceptanceDiagnostics)
+      create(unsignedType) {
+        initWith(releaseType)
+        signingConfig = null
+        matchingFallbacks += listOf("release")
+      }
+    }
     getByName("debug") {
       val guardianProbe = providers.gradleProperty("novaGuardianProbe").orNull == "true"
       applicationIdSuffix = if (guardianProbe) ".capture77.guardianprobe" else ".hiddenprototype"
@@ -283,7 +339,24 @@ android {
   // Test Edition compiles its own inert implementation without notification APIs.
   sourceSets.named("debug") { kotlin.directories += "src/nativeMessaging/java" }
   sourceSets.named("release") { kotlin.directories += "src/nativeMessaging/java" }
+  if (unsignedCandidate) {
+    // Release has one source overlay in this reviewed product. A new file requires fresh review.
+    val releaseRoot = file("src/release")
+    check(releaseRoot.walkTopDown().filter { it.isFile }.map { it.relativeTo(releaseRoot).invariantSeparatorsPath }.toSet() ==
+      setOf("AndroidManifest.xml")) { "Unexpected Release source overlay; review required" }
+    check(!file("src/$unsignedType").exists()) { "Candidate must not have a separate source overlay" }
+    sourceSets.named(unsignedType) {
+      manifest.srcFile("src/release/AndroidManifest.xml")
+      kotlin.directories += "src/nativeMessaging/java"
+    }
+  }
   tasks.configureEach {
+    if (unsignedCandidate && name.contains(unsignedTask) && name != "verifyUnsignedProductionCandidateAdmission") {
+      dependsOn(checkNotNull(verifyUnsignedCandidateAdmission))
+      if (name.startsWith("package") || name.startsWith("merge") || name.startsWith("assemble")) {
+        doFirst { verifyApprovedPhotoAssets() }
+      }
+    }
     if (novaosVersionCode >= 107 && name in setOf(
         "mergeReleaseAssets","packageRelease","assembleRelease","bundleRelease","packageReleaseBundle","signReleaseBundle",
         "mergeRehearsalEditionAssets","packageRehearsalEdition","assembleRehearsalEdition","bundleRehearsalEdition",
@@ -308,6 +381,38 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+
+if (unsignedCandidate) {
+  // Keep Release/rehearsal configurations resolvable for comparison, but forbid their tasks.
+  gradle.taskGraph.whenReady {
+    for (task in allTasks) {
+      if (task.name == "verifyReleasePhotoModelAdmission" && task.path == ":app:verifyReleasePhotoModelAdmission") continue
+      // AGP emits signing-version metadata even for an unsigned APK. Admit only
+      // the exact pinned AGP task type/path with a null candidate signing config.
+      // Actual signing, key validation, Release tasks and publication remain forbidden.
+      val unsignedSigningMetadata = task.path == ":app:writeUnsignedProductionCandidateSigningConfigVersions"
+      if (unsignedSigningMetadata) {
+        check(task.javaClass.name == "com.android.build.gradle.internal.tasks.SigningConfigVersionsWriterTask_Decorated" &&
+          android.buildTypes.getByName(unsignedType).signingConfig == null &&
+          android.buildTypes.getByName("release").signingConfig == null &&
+          permanentKeys.none { providers.gradleProperty(it).isPresent || System.getenv(it) != null ||
+            System.getenv("ORG_GRADLE_PROJECT_$it") != null }) {
+          "Unexpected candidate signing-version metadata task/type or signing configuration: ${task.javaClass.name}"
+        }
+        println("Allowed unsigned-only signing-version metadata writer: ${task.path} ${task.javaClass.name}")
+      }
+      val candidate = task.name.contains(unsignedTask)
+      val remainder = task.name.replace(unsignedTask, "")
+      check((unsignedSigningMetadata || !remainder.contains("sign", ignoreCase = true)) && !remainder.contains("install", ignoreCase = true) &&
+        !remainder.contains("publish", ignoreCase = true) && !remainder.contains("upload", ignoreCase = true) &&
+        !remainder.contains("bundle", ignoreCase = true)) { "Forbidden candidate task: ${task.path}" }
+      check(candidate || !remainder.contains("release", ignoreCase = true) &&
+        !remainder.contains("debug", ignoreCase = true) && !remainder.contains("rehearsal", ignoreCase = true) &&
+        !remainder.contains("assemble", ignoreCase = true) && !remainder.contains("package", ignoreCase = true) &&
+        !remainder.contains("lint", ignoreCase = true)) { "Noncandidate task: ${task.path}" }
+    }
   }
 }
 
@@ -391,3 +496,4 @@ androidComponents.onVariants { variant ->
   )
 }
 tasks.named("preBuild").configure { dependsOn(prepareEvidence179Model) }
+
