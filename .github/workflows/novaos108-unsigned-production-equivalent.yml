@@ -1,0 +1,83 @@
+# Exact one-shot owner-authorized qualification; not production certification.
+name: NovaOS 108 protected rehearsal unsigned APK preparation
+on:
+  push:
+    branches: [diagnostic/novaos108-protected-rehearsal-app-once]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: novaos108-protected-rehearsal-app-once
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  manifest:
+    name: Exact reviewed unsigned production-equivalent package
+    if: >-
+      ${{ github.repository == 'traynor1987/Private-gallery-' &&
+          github.repository_id == '1374324372' && github.actor_id == '16270479' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/diagnostic/novaos108-protected-rehearsal-app-once' &&
+          github.event.sender.id == 16270479 && github.triggering_actor == 'traynor1987' &&
+          github.run_attempt == '1' &&
+          ((github.event.created && github.event.before == '0000000000000000000000000000000000000000') || (!github.event.created && github.event.before == 'aed34ee7e3f69e29cf5372e7761b76591979e696')) &&
+          !github.event.deleted && !github.event.forced }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Admit exact owner push and temporary qualification scope
+        id: guard
+        run: bash .github/scripts/novaos108_unsigned_production_equivalent.sh guard
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-2.*
+          key: novaos-security-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle*', 'gradle/**', 'gradle.properties', 'scripts/novaos_security_shard_runtime.py', '.github/scripts/retry_gradle_plugin_resolution.sh') }}
+      - name: Prepare pinned Android 17 toolchain
+        run: bash .github/scripts/novaos108_unsigned_production_equivalent.sh toolchain
+      - name: Authenticate prior independent manifest witnesses, version-only transform and admitted producer
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/novaos108_unsigned_production_equivalent.sh inputs
+      - name: Verify exact unsigned production-equivalent APK
+        run: bash .github/scripts/novaos108_unsigned_production_equivalent.sh package
+      - name: Transfer verified unsigned APK for the protected rehearsal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-rehearsal-app-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-rehearsal-app/app-unsigned.apk
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Dispose of runner-local admitted binaries
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(realpath -e "$RUNNER_TEMP")
+          [[ "$root" == "$RUNNER_TEMP" && "$root" != / ]]
+          rm -rf -- "$root"/novaos107-rehearsal-package.sh "$root"/nova107-rehearsal-app "$root"/novaos107-unsigned.* "$root"/nova107-package-work.* "$root/nova107-package.stdout" app/build/outputs/apk "$root/nova107-unsigned-package-inputs" "$root"/nova107-manifest-proof.* "$root"/nova107-guard-diagnostic.*
+          printf 'runner-local binaries and source inputs disposed\n' > "$root/nova107-unsigned-package-evidence/cleanup.txt"
+      - name: Retain exact bounded manifest text evidence
+        if: ${{ always() && steps.guard.outcome == 'success' && steps.inputs.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: novaos108-rehearsal-package-metadata-attempt-1
+          path: |
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-package-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/unsigned-preflight-auth.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/version-only-manifest-receipt.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/provenance.txt
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/producer-reuse.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/android17-sdk.json
+            ${{ runner.temp }}/nova107-unsigned-package-evidence/cleanup.txt
+          if-no-files-found: error
+          retention-days: 7
