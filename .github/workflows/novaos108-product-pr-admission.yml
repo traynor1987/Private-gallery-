@@ -1,0 +1,32 @@
+name: NovaOS 108 exact product PR admission diagnostic
+on:
+  push:
+    branches: [diagnostic/novaos108-product-pr-admission-once]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  verify:
+    if: ${{ github.repository_id == '1374324372' && github.actor_id == '16270479' && github.run_attempt == '1' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Verify exact product PR using existing protected admission implementation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PY'
+          import os,json
+          from pathlib import Path
+          from collect_novaos_whats_up_pr_first import GitHub
+          from novaos_build104_admission import verify_product
+          from novaos_build108_rehearsal_admission import PR,PR_ID,BASELINE_SOURCE
+          from novaos_build108_rehearsal_pins import CANDIDATE,CANDIDATE_TREE
+          api=GitHub(os.environ["GH_TOKEN"])
+          p=api.get("pulls/142")
+          print("Actual PR metadata:",json.dumps({"number":p["number"],"id":p["id"],"head":p["head"]["sha"],"base":p["base"]["sha"],"base_ref":p["base"]["ref"],"state":p["state"],"merged":p["merged"],"draft":p["draft"]},sort_keys=True),flush=True)
+          intent={"stage":"populated-rehearsal","pull_request":PR,"pull_request_id":PR_ID,"source":CANDIDATE,"tree":CANDIDATE_TREE,"controls":"642d85abee929e5332c23e2f436d6dbd78b88e9e","controls_tree":"8444e5ffdd6e1a773c4e51e2369ccb40f722f5f7"}
+          verify_product(api,Path.cwd(),intent,BASELINE_SOURCE)
+          print("PASS: protected product identity admission",flush=True)
+          PY
