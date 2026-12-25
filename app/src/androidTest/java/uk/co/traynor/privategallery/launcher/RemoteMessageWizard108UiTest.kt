@@ -32,7 +32,7 @@ class RemoteMessageWizard108UiTest {
         var revokeCount = 0
         compose.setContent {
             MaterialTheme {
-                WhatsUpHistoryReviewWizard(entries, { true }, { _, _ -> error("Not local review") }, {},
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, grant != null) },
                         grant = { selected, targets, allowed ->
@@ -45,12 +45,19 @@ class RemoteMessageWizard108UiTest {
                             true
                         },
                         revoke = { revokeCount++; grant = null; true },
-                        review = { scope, capture, allowed ->
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertTrue(!includeProtected)
                             assertEquals(grant, scope)
                             assertEquals(row.id, capture)
                             assertTrue(allowed())
                             historyCount++
                             ScopedMessageDispatchOutcome.SAVED
+                        },
+                        plan = { scope, targets, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(setOf(id), targets)
+                            assertTrue(all && !includeProtected && allowed())
+                            HistoryReviewPlan(mapOf(row.id to if (historyCount == 0) HistoryCaptureStatus.READY else HistoryCaptureStatus.SAVED))
                         }))
             }
         }
@@ -86,15 +93,24 @@ class RemoteMessageWizard108UiTest {
         var attempts = 0
         compose.setContent {
             MaterialTheme {
-                WhatsUpHistoryReviewWizard(entries, { true }, { _, _ -> error("Not local review") }, {},
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, true) },
                         grant = { _, _, _ -> error("Already granted") },
                         revoke = { error("Not revoked") },
-                        review = { _, capture, _ ->
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertTrue(!includeProtected)
+                            assertTrue(allowed())
                             assertEquals(row.id, capture)
                             attempts++
                             if (attempts < 3) ScopedMessageDispatchOutcome.UNAVAILABLE else ScopedMessageDispatchOutcome.SAVED
+                        },
+                        plan = { scope, targets, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(grant.conversationIds, targets)
+                            assertTrue(all && !includeProtected && allowed())
+                            HistoryReviewPlan(mapOf(row.id to if (attempts < 3) HistoryCaptureStatus.READY else HistoryCaptureStatus.SAVED))
                         }))
             }
         }
