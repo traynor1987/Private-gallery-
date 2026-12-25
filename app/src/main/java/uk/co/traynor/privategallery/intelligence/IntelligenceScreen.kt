@@ -88,6 +88,10 @@ import uk.co.traynor.privategallery.launcher.GuardianTheme
 import uk.co.traynor.privategallery.launcher.LauncherExpandedWidth
 import uk.co.traynor.privategallery.launcher.guardianCardColors
 import uk.co.traynor.privategallery.novaos2.NovaSurfaceBarAppearance
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.working.WorkingState
+import org.json.JSONObject
 
 internal enum class IntelligenceTab { BRIEFING, ASK_NOVA, INSIGHTS }
 
@@ -200,7 +204,20 @@ private fun IntelligenceContent(
     var cloudCall by remember { mutableStateOf<IntelligenceRequest?>(null) }
     var input by chatSession.input
     var localBusy by remember { mutableStateOf(false) }
-    val busy = localBusy || cloudCall != null
+    var memoryBusy by remember { mutableStateOf(false) }
+    var memoryReady by remember { mutableStateOf(false) }
+    var launcherMemoryId by remember { mutableStateOf<String?>(null) }
+    var primaryRememberedId by remember { mutableStateOf<String?>(null) }
+    val coverMemory = workspace == null && openPrivate != null && !protectedBySanctuary
+    val launcherMemory = remember(context, lifecycle, coverMemory) {
+        LauncherConversationMemory(context) {
+            coverMemory && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+                WorkingState.decode(NovaSystemConfig(context, "working-mode").read()?.let(::JSONObject))
+                    .active?.driving != true
+        }
+    }
+    val busy = localBusy || cloudCall != null || memoryBusy || ((coverMemory || workspace != null) && !memoryReady)
     var feedback by remember { mutableStateOf<String?>(null) }
     var confirmation by remember { mutableStateOf<IntelligenceConfirmation?>(null) }
     var manageMemory by remember { mutableStateOf(false) }
@@ -211,14 +228,18 @@ private fun IntelligenceContent(
     val today = now.toLocalDate()
 
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
-    DisposableEffect(lifecycle, ownerScope) {
+    DisposableEffect(lifecycle, ownerScope, workspace, coverMemory) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 confirmation = null
                 cloudCall?.cancel()
                 cloudCall = null
                 ownerScope.coroutineContext.cancelChildren()
-                if (workspace != null) {
+                memoryReady = false
+                memoryBusy = false
+                primaryRememberedId = null
+                launcherMemoryId = null
+                if (workspace != null || coverMemory) {
                     chatSession.clear()
                     saved = null
                     agenda = null
@@ -290,7 +311,7 @@ private fun IntelligenceContent(
             goal = null
         }
     }
-    LaunchedEffect(workspace, privateAllowed) {
+    LaunchedEffect(workspace, privateAllowed, coverMemory, lifecycle) {
         if (!privateAllowed) {
             saved = null
             if (openPrivate == null) {
@@ -299,13 +320,70 @@ private fun IntelligenceContent(
                 confirmation = null
             }
         }
-        if (privateAllowed) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            saved = withContext(Dispatchers.IO) { runCatching { workspace?.conversations() }.getOrNull() }
+        if (privateAllowed || coverMemory) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                if (privateAllowed) {
+                    val privateWorkspace = checkNotNull(workspace)
+                    val result = withContext(Dispatchers.IO) { runCatching {
+                        privateWorkspace.conversations() to privateWorkspace.rememberedConversation()
+                    } }
+                    if (privateWorkspace.permitted()) {
+                        result.getOrNull()?.let { (history, remembered) ->
+                            saved = history
+                            remembered?.let {
+                                chat = it.exchanges
+                                conversationId = it.id
+                                primaryRememberedId = it.id
+                            }
+                        }
+                    }
+                } else {
+                    val result = withContext(Dispatchers.IO) { runCatching { launcherMemory.load() } }
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && intelligencePrivateAllowed(context)) {
+                        result.getOrNull()?.let { remembered ->
+                            launcherMemoryId = remembered.id
+                            chat = remembered.exchanges
+                        }
+                        if (result.isFailure) feedback = "Encrypted launcher chat memory is unavailable."
+                    }
+                }
+            } finally {
+                memoryReady = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            }
         }
     }
 
     fun addExchange(exchange: IntelligenceExchange) {
         chat = (chat + exchange).takeLast(IntelligenceWorkspace.HISTORY_LIMIT)
+        val primaryId = primaryRememberedId?.takeIf { it == conversationId }
+        val launcherId = launcherMemoryId
+        // Only approved, successfully returned manual cloud questions enter shared cover history.
+        // Local summaries/Guardian results and synthetic preview replies are never bridged.
+        if (primaryId == null && (launcherId == null || !exchange.cloud || exchange.providerChoice == null)) return
+        val snapshot = chat
+        memoryBusy = true
+        ownerScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                if (primaryId != null && workspace != null) {
+                    val result = withContext(Dispatchers.IO) { workspace.appendRememberedConversation(primaryId, snapshot) }
+                    if (workspace.permitted()) {
+                        if (result == null) primaryRememberedId = null
+                        else saved = result
+                    }
+                } else if (coverMemory && launcherId != null) {
+                    val result = withContext(Dispatchers.IO) { launcherMemory.append(launcherId, exchange) }
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && intelligencePrivateAllowed(context)) {
+                        launcherMemoryId = result?.id
+                        if (result?.id != launcherId) chat = result?.exchanges.orEmpty()
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                feedback = "Chat memory could not save this reply."
+                primaryRememberedId = null
+                launcherMemoryId = null
+            } finally { memoryBusy = false }
+        }
     }
 
     fun respond(question: String, answer: String, cloud: Boolean = false) {
@@ -313,7 +391,7 @@ private fun IntelligenceContent(
     }
 
     fun <T> runWork(error: String, work: (Job) -> T, done: (T) -> Unit) {
-        if (localBusy || cloudCall != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (localBusy || memoryBusy || cloudCall != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         localBusy = true
         feedback = null
         ownerScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -688,14 +766,58 @@ private fun IntelligenceContent(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 TextButton(enabled = !busy, onClick = {
-                    chatSession.clear()
-                    feedback = null
-                    privatePrompt = false
+                    val id = launcherMemoryId
+                    if (workspace != null) {
+                        runWork("Could not start a new unsaved chat.", { workspace.stopRememberingConversation() }) {
+                            primaryRememberedId = null
+                            chatSession.clear()
+                            privatePrompt = false
+                        }
+                    } else if (coverMemory && id != null) {
+                        runWork("Could not clear remembered launcher chat.", { launcherMemory.newChat(id) }) {
+                            launcherMemoryId = it?.id
+                            chatSession.clear()
+                            chat = it?.exchanges.orEmpty()
+                            privatePrompt = false
+                        }
+                    } else {
+                        chatSession.clear()
+                        feedback = null
+                        privatePrompt = false
+                    }
                 }) { Text("New chat") }
                 if (privateAllowed) {
                     TextButton(onClick = { manageMemory = true }, enabled = !busy) { Text("Chat history") }
                 } else if (openPrivate != null && !protectedBySanctuary) {
                     TextButton(onClick = openPrivate, enabled = !busy) { Text("Unlock history") }
+                }
+            }
+            if (coverMemory && memoryReady) {
+                if (launcherMemoryId == null) {
+                    TextButton(enabled = !busy && confirmation == null, onClick = {
+                        confirm("Remember future launcher chats on this device?",
+                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 8 exchanges, not Primary or Hidden history. Backup is a separate Primary opt-in. Existing unsaved text is not copied.", "Remember future chats") {
+                            runWork("Could not enable encrypted launcher chat memory.", { launcherMemory.enable() }) {
+                                launcherMemoryId = it.id
+                                chat = it.exchanges
+                            }
+                        }
+                    }) { Text("Remember chats on this device") }
+                    if (feedback?.contains("memory", ignoreCase = true) == true) TextButton(enabled = !busy, onClick = {
+                        confirm("Delete launcher chat memory?", "This removes the saved launcher transcript.", "Delete memory") {
+                            runWork("Could not delete launcher chat memory.", { launcherMemory.disable() }) {
+                                launcherMemoryId = null; chatSession.clear()
+                            }
+                        }
+                    }) { Text("Delete launcher memory") }
+                } else {
+                    TextButton(enabled = !busy && confirmation == null, onClick = {
+                        confirm("Turn off and delete launcher chat memory?", "This removes the remembered conversation shared with Companion.", "Delete memory") {
+                            runWork("Could not delete launcher chat memory.", { launcherMemory.disable() }) {
+                                launcherMemoryId = null; chatSession.clear()
+                            }
+                        }
+                    }) { Text("Turn off & delete memory") }
                 }
             }
             val scroll = rememberScrollState()
@@ -824,7 +946,7 @@ private fun IntelligenceContent(
         GuardianAlertDialog(onDismissRequest = { manageMemory = false }, title = { Text("Chat history") },
             text = {
                 Column(Modifier.heightIn(max = 330.dp).verticalScroll(rememberScrollState())) {
-                    Text("Save up to ${IntelligenceWorkspace.CHAT_LIMIT} chats in encrypted Primary Space. Only the last ${IntelligenceWorkspace.HISTORY_LIMIT} replies per chat are saved. History stays on this device.")
+                    Text("Save up to ${IntelligenceWorkspace.CHAT_LIMIT} chats in encrypted Primary Space. Save & continue remembers this chat, including new replies, and resumes it after unlocking. Only the last ${IntelligenceWorkspace.HISTORY_LIMIT} replies per chat are saved. History stays on this device and is not backed up.")
                     when {
                         saved == null -> Text("History unavailable")
                         saved.orEmpty().isEmpty() -> Text("No saved conversation", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -837,6 +959,8 @@ private fun IntelligenceContent(
                                 chatSession.clear()
                                 chat = item.exchanges
                                 conversationId = item.id
+                                // Viewing an older saved chat does not implicitly enable auto-save.
+                                primaryRememberedId = primaryRememberedId?.takeIf { it == item.id }
                                 privatePrompt = false
                                 manageMemory = false
                             }) { Text("Load chat") }
@@ -845,6 +969,7 @@ private fun IntelligenceContent(
                                 confirm("Delete saved conversation?", item.exchanges.first().question, "Delete memory") {
                                     runWork("Could not delete chat.", { checkNotNull(workspace).changeConversation(item.id, null) }) {
                                         saved = it
+                                        if (primaryRememberedId == item.id) primaryRememberedId = null
                                         if (conversationId == item.id) chatSession.clear()
                                     }
                                 }
@@ -859,8 +984,11 @@ private fun IntelligenceContent(
                     val id = conversationId
                     manageMemory = false
                     runWork("Could not save. Check your history limit and unlock state.",
-                        { checkNotNull(workspace).changeConversation(id, snapshot) }) { saved = it }
-                }) { Text("Save current conversation") }
+                        { checkNotNull(workspace).changeConversation(id, snapshot) }) {
+                            saved = it
+                            primaryRememberedId = id
+                        }
+                }) { Text("Save & continue") }
             }, dismissButton = { TextButton(onClick = { manageMemory = false }) { Text("Close") } })
     }
     if (scheduleOpen && privateAllowed) IntelligenceScheduleDialog(context, onClose = { scheduleOpen = false }) { times ->
@@ -1045,3 +1173,4 @@ private fun IntelligenceScheduleDialog(context: Context, onClose: () -> Unit, on
         }) { Text("Save schedule") }
     }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
 }
+

@@ -52,6 +52,8 @@ class CompanionOutsideService : Service() {
     private var dockX=1f
     private var dockY=.5f
     private var chatPanel:CompanionChatPanel?=null
+    // Only retained for explicit minimize/reopen within this admitted surface.
+    private var minimizedDialogue = emptyList<uk.co.traynor.privategallery.intelligence.IntelligenceExchange>()
     private val screenOff=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent){endSession()}
     }
@@ -331,7 +333,10 @@ class CompanionOutsideService : Service() {
                 position(wm,content,params,w,h)
         }
         dragHandle?.let { bindBubbleDrag(it,wm,content,params) }
-        try{window=content;wm.addView(content,params);signalButton=marker;orbDrawable=drawable;content.requestFocus()}catch(_:Exception){endSession()}
+        try{
+            window=content;wm.addView(content,params);signalButton=marker;orbDrawable=drawable;content.requestFocus()
+            if(open){chatPanel?.restore(minimizedDialogue);minimizedDialogue=emptyList()}
+        }catch(_:Exception){endSession()}
     }
     private fun openPrivate(intent:()->Intent):Boolean{
         if(!permitted())return false
@@ -340,7 +345,9 @@ class CompanionOutsideService : Service() {
         return runCatching{startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}.isSuccess
     }
     private fun hide(keepSignal:Boolean=false){
-        chatPanel?.retire();chatPanel=null
+        val snapshot=chatPanel?.retire();chatPanel=null
+        if(keepSignal){if(snapshot!=null)minimizedDialogue=snapshot}
+        else minimizedDialogue=emptyList()
         if(!keepSignal){CompanionIncomingSignal.close(signalLease);signalLease=null}
         signalButton=null;orbDrawable=null
         val old=window;window=null
@@ -445,4 +452,5 @@ class CompanionOutsideService : Service() {
         @Synchronized fun stop(context:Context){pending=null;sessionState.value=null;context.stopService(Intent(context,CompanionOutsideService::class.java))}
     }
 }
+
 

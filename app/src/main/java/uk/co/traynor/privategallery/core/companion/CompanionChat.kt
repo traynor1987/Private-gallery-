@@ -19,7 +19,7 @@ import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
 import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import org.json.JSONObject
 
-/** Volatile, owner-entered dialogue only. This controller cannot read app/notification
+/** Owner-entered dialogue only. Explicitly opted-in launcher history is separate from Primary. This controller cannot read app/notification
  * content or task records. Every cloud send uses the current provider's existing
  * manual restriction, exact payload approval and authenticated request budget. */
 internal class CompanionChat(
@@ -33,10 +33,16 @@ internal class CompanionChat(
         val review: Review? = null,
         val reminder: CompanionMessageReminderPolicy.Suggestion? = null,
         val busy: Boolean = false,
+        val memoryReady: Boolean = false,
+        val memorySaving: Boolean = false,
+        val memoryId: String? = null,
+        val memoryError: Boolean = false,
     )
     private val providers = AssistantProviderSelection(context.applicationContext)
     private val preview = OwnerPreviewStore(context.applicationContext)
     private val state = MutableStateFlow(State())
+    private val memory = LauncherConversationMemory(context, ::active)
+    private var memoryOperation: Job? = null
     val current = state.asStateFlow()
     private var request: IntelligenceRequest? = null
     private var operation: Job? = null
@@ -49,8 +55,46 @@ internal class CompanionChat(
                 .read()?.let { JSONObject(it) }).active?.driving != true
     }.getOrDefault(false)
     fun providerTitle() = runCatching { providers.current().title }.getOrDefault("Provider unavailable")
+    /** Called only after the live panel is attached. No memory is read from a minimized orb. */
+    fun restoreRemembered(volatile: List<IntelligenceExchange> = emptyList()) {
+        if (!active() || state.value.memoryReady || state.value.memorySaving) return
+        state.value = state.value.copy(exchanges = volatile.takeLast(8))
+        memoryWork { memory.load() }
+    }
+    fun enableMemory() {
+        if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        // Consent starts a new durable thread; previous unsaved text is not silently copied.
+        memoryWork { memory.enable() }
+    }
+    fun disableMemory() {
+        if (!active() || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        memoryWork(clear = true) { memory.disable(); null }
+    }
+    fun newChat() {
+        if (!active() || state.value.memorySaving || state.value.busy || state.value.review != null) return
+        val id = state.value.memoryId
+        if (id == null) state.value = state.value.copy(exchanges = emptyList(), reminder = null)
+        else memoryWork(clear = true) { memory.newChat(id) }
+    }
+    private fun memoryWork(clear: Boolean = false, work: () -> ConversationMemoryCodec.Transcript?) {
+        state.value = state.value.copy(memorySaving = true, memoryError = false)
+        memoryOperation = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val result = withContext(Dispatchers.IO) { work() }
+                if (active()) state.value = state.value.copy(
+                    memoryReady = true, memoryId = result?.id,
+                    exchanges = result?.exchanges ?: if (clear) emptyList() else state.value.exchanges,
+                    reminder = if (clear) null else state.value.reminder)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (active()) state.value = state.value.copy(memoryReady = true, memoryError = true, memoryId = null)
+            } finally {
+                if (active()) state.value = state.value.copy(memorySaving = false)
+            }
+        }
+    }
     fun send(raw: String) {
-        if (!active() || state.value.busy || state.value.review != null) return
+        if (!active() || !state.value.memoryReady || state.value.memorySaving || state.value.busy || state.value.review != null) return
         val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
         if (text.isBlank()) return
         state.value = state.value.copy(reminder = null)
@@ -153,10 +197,16 @@ internal class CompanionChat(
     fun clearReminder() { state.value = state.value.copy(reminder = null) }
     fun retire() {
         attached = false
+        memoryOperation?.cancel()
+        memoryOperation = null
         cancelRequest()
         state.value = State()
     }
     private fun append(exchange: IntelligenceExchange) {
-        if (active()) state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(8))
+        if (!active()) return
+        state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(8))
+        val id = state.value.memoryId ?: return
+        memoryWork { memory.append(id, exchange) }
     }
 }
+
