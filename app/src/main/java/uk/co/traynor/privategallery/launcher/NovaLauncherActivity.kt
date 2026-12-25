@@ -698,7 +698,10 @@ class NovaLauncherActivity : ComponentActivity() {
     }
 
     private fun save(next: NovaLauncherState): Boolean {
-        val reconciled = next.reconcileUserFolders()
+        val reconciled = next.reconcileUserFolders().fixedHomePages() ?: run {
+            message("The selected Home grid has no room for all shortcuts and widgets.")
+            return false
+        }
         if (model.homeOptions.layoutLocked && (!model.cover.sameHomePages(reconciled.cover) ||
                 !model.inner.sameHomePages(reconciled.inner) || model.cover.startPage != reconciled.cover.startPage ||
                 model.inner.startPage != reconciled.inner.startPage || model.widgets != reconciled.widgets)) {

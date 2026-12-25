@@ -27,7 +27,7 @@ internal class NovaLauncherStore(context: Context) {
     fun read(): NovaLauncherState = synchronized(lock) {
         val raw = prefs.getString(LAUNCHER_STATE_KEY, null) ?: return@synchronized NovaLauncherState()
         val decoded = runCatching { LauncherLayoutCodec.decode(raw, portable = false) }.getOrDefault(NovaLauncherState())
-        val reconciled = decoded.reconcileUserFolders()
+        val reconciled = decoded.reconcileUserFolders().let { it.fixedHomePages() ?: it }
         if (decoded != reconciled && save(reconciled)) reconciled else decoded
     }
 
@@ -38,7 +38,8 @@ internal class NovaLauncherStore(context: Context) {
     }
 
     fun save(state: NovaLauncherState): Boolean = synchronized(lock) {
-        val encoded = runCatching { LauncherLayoutCodec.encode(state.reconcileUserFolders(), portable = false) }.getOrNull()
+        val fixed = state.reconcileUserFolders().fixedHomePages() ?: return@synchronized false
+        val encoded = runCatching { LauncherLayoutCodec.encode(fixed, portable = false) }.getOrNull()
             ?: return@synchronized false
         val update = prefs.edit().putString(LAUNCHER_STATE_KEY, encoded)
         if (state.newAppPlacement == LauncherNewAppPlacement.HOME) {
@@ -67,7 +68,7 @@ internal class NovaLauncherStore(context: Context) {
             app.component in addedComponents ||
                 (previous > 0 && time != null && time > previous && time <= observedAt)
         }.distinctBy { it.packageName to it.profileSerial }.map(LauncherApp::component)
-        val updated = current.withNewlyInstalledApps(newApps)
+        val updated = current.withNewlyInstalledApps(newApps).fixedHomePages() ?: return@synchronized null
         val update = prefs.edit().putLong(NEW_APPS_OBSERVED_AT, maxOf(previous, observedAt))
         if (current != updated) {
             val encoded = runCatching { LauncherLayoutCodec.encode(updated, portable = false) }.getOrNull()

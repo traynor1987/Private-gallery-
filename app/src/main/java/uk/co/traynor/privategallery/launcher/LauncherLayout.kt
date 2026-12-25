@@ -23,9 +23,10 @@ internal enum class LauncherTemplate { MINIMAL, CLASSIC, PRODUCTIVITY, GAMING }
 internal enum class LauncherStartingLayout { COPY_CURRENT, START_FRESH, TEMPLATE }
 
 internal enum class LauncherGrid(private val cover: Int, private val inner: Int, val rows: Int) {
-    COMPACT(5, 8, 6),
-    STANDARD(4, 6, 5),
-    SPACIOUS(3, 5, 4);
+    SPACIOUS(4, 4, 4),
+    STANDARD(4, 4, 5),
+    DENSE(5, 5, 5),
+    COMPACT(5, 5, 6);
 
     fun columns(wide: Boolean): Int = if (wide) inner else cover
 }
@@ -359,7 +360,9 @@ internal fun <T> List<T>.movingLauncherItem(from: Int, to: Int): List<T> =
     if (from == to || from !in indices || to !in indices) this
     else toMutableList().apply { add(to, removeAt(from)) }
 
-internal const val MAX_LAUNCHER_PAGES = 12
+// Legacy layouts held up to 12 × 48 shortcuts and 24 widgets. Fixed pages need
+// headroom to preserve those shortcuts and bindings when migrating to 4 × 4.
+internal const val MAX_LAUNCHER_PAGES = 64
 internal const val MAX_LAUNCHER_PAGE_ITEMS = 48
 internal const val MAX_LAUNCHER_DOCK_ITEMS = 8
 internal const val MAX_LAUNCHER_FOLDER_ITEMS = 48
@@ -446,3 +449,4 @@ private fun populatedLayout(
         favourites = dockApps.toSet(),
     )
 }
+

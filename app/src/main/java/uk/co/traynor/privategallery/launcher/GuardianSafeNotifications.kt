@@ -31,6 +31,8 @@ internal enum class GuardianAlertService(val label: String, val routingKey: Stri
     PHONE_MESSAGES("Phone Messages", "alert_routing_phone_messages"),
 }
 
+internal data class CentreWhatsUpPreview(val receipt: String, val text: String)
+
 internal object GuardianSafeNotifications {
     private const val CHANNEL = "guardian-safe-notifications"
     private const val SILENT_CHANNEL = "guardian-safe-silent"
@@ -40,6 +42,36 @@ internal object GuardianSafeNotifications {
     private const val ROW_TAG = "$TAG:"
     private const val MESSENGER_DUPLICATE_TAG = "${ROW_TAG}messenger-duplicate:"
     private const val MESSENGER_DUPLICATE = "messenger_duplicate"
+    private const val CENTRE_PREVIEW_RECEIPTS = "centre_preview_receipts"
+    private const val MAX_CENTRE_RECEIPTS = 128
+    private val validReceipt = Regex("[A-Za-z0-9_-]{43}")
+
+    // Only an opaque digest of the row identity is retained as a delivery receipt.
+    // Text, names and conversation identifiers remain in Guardian's encrypted archive.
+    private fun receiptFor(rowId: String): String = android.util.Base64.encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(rowId.encodeToByteArray()),
+        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+    )
+    private fun receipts(context: Context): List<String> = prefs(context)
+        .getString(CENTRE_PREVIEW_RECEIPTS, "").orEmpty().lineSequence()
+        .filter(validReceipt::matches).take(MAX_CENTRE_RECEIPTS).toList()
+
+    @Synchronized
+    private fun recordPreviewReceipt(context: Context, rowId: String, postedBody: Boolean) {
+        val receipt = receiptFor(rowId)
+        val before = receipts(context)
+        val remaining = before.filterNot { it == receipt }
+        val next = if (postedBody) listOf(receipt) + remaining else remaining
+        if (before == next) return
+        prefs(context).edit().putString(CENTRE_PREVIEW_RECEIPTS, next.take(MAX_CENTRE_RECEIPTS).joinToString("\n")).apply()
+    }
+
+    @Synchronized
+    internal fun forgetCentrePreview(context: Context, receipt: String) {
+        if (!validReceipt.matches(receipt)) return
+        val next = receipts(context).filterNot { it == receipt }
+        prefs(context).edit().putString(CENTRE_PREVIEW_RECEIPTS, next.joinToString("\n")).apply()
+    }
     private const val ID = 1
     private const val DISMISS = "uk.co.traynor.privategallery.GUARDIAN_REVIEW_LATER"
 
@@ -79,6 +111,7 @@ internal object GuardianSafeNotifications {
     fun cancelForRows(context: Context, ids: Set<String>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         ids.forEach {
+            recordPreviewReceipt(context, it, false)
             manager.cancel(ROW_TAG + it, ID)
             manager.cancel(MESSENGER_DUPLICATE_TAG + it, ID)
         }
@@ -265,25 +298,36 @@ internal object GuardianSafeNotifications {
             ?.take(320)?.trimEnd(Char::isHighSurrogate)?.takeIf(String::isNotBlank)
     }
 
-    /** The centre recomputes a preview from the current encrypted rules, never from posted extras. */
-    internal fun centreWhatsUpPreviews(context: Context): List<String> {
+    /** Recompute against current encrypted rules, never against cached notification text. */
+    internal fun centreWhatsUpPreviews(context: Context): List<String> =
+        centreWhatsUpPreviewFeed(context, dismissed = false).map(CentreWhatsUpPreview::text)
+
+    internal fun centreWhatsUpPreviewFeed(context: Context, dismissed: Boolean): List<CentreWhatsUpPreview> {
         val mode = presentationMode(context)
         if (!previewsEnabled(context, mode) || whatsAppBrand(context) != GuardianWhatsAppBrand.WHATS_UP ||
-            !GuardianCapture.isEnabled(context)
+            !GuardianCapture.isEnabled(context) ||
+            !uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed(context)
         ) return emptyList()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
-        // A sender-only alert cannot become a preview solely because the archive has since changed.
-        val ids = manager.activeNotifications.asSequence().filter { notice ->
+        val notices = manager.activeNotifications.filter { notice ->
             val icon = notice.notification.smallIcon
             notice.id == ID && icon?.type == android.graphics.drawable.Icon.TYPE_RESOURCE &&
-                icon.resId == R.drawable.ic_whats_up_notice &&
-                !notice.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).isNullOrBlank()
-        }.mapNotNull { notice -> notice.tag?.takeIf { it.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG) }.toSet()
-        if (ids.isEmpty()) return emptyList()
+                icon.resId == R.drawable.ic_whats_up_notice
+        }
+        // A sender-only notification is not proof that a body was delivered.
+        val activeIds = notices.mapNotNull { notice ->
+            notice.tag?.takeIf { it.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG)
+        }.toSet()
+        val bodyIds = notices.filter { !it.notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).isNullOrBlank() }
+            .mapNotNull { it.tag?.takeIf { tag -> tag.startsWith(ROW_TAG) }?.removePrefix(ROW_TAG) }.toSet()
+        val delivered = if (dismissed) receipts(context).toSet() else emptySet()
+        if (if (dismissed) delivered.isEmpty() else bodyIds.isEmpty()) return emptyList()
         val store = GuardianCaptureStore(context)
         val contacts = store.monitoredContacts().associateBy { it.key }
         return store.whatsUpRows(GuardianCapture.retention(context), guardianInboxClock(context))
-            .asSequence().filter { row -> row.id in ids }.sortedByDescending { it.arrivedAt }.take(4)
+            .asSequence().filter { row ->
+                if (dismissed) row.id !in activeIds && receiptFor(row.id) in delivered else row.id in bodyIds
+            }.sortedByDescending { it.arrivedAt }
             .mapNotNull { row ->
                 if (alertTarget(context, row) != GuardianAlertTarget.WHATS_UP_CONVERSATION ||
                     deliveryChannel(context, row).first != GuardianAlertDelivery.READY
@@ -291,8 +335,10 @@ internal object GuardianSafeNotifications {
                 val contact = contacts[row.conversation]
                 val sender = guardianAlertSender(contact?.alertSender ?: senderMode(context), row.senderName, contact?.alertAlias)
                 if (sender == null) return@mapNotNull null
-                whatsUpPreview(context, store, row, mode, allowTrustedRoutine = true)
-            }.toList()
+                whatsUpPreview(context, store, row, mode, allowTrustedRoutine = true)?.let {
+                    CentreWhatsUpPreview(receiptFor(row.id), it)
+                }
+            }.take(if (dismissed) 12 else 4).toList()
     }
 
     internal fun alertTarget(context: Context, row: GuardianInboxRow): GuardianAlertTarget {
@@ -306,7 +352,7 @@ internal object GuardianSafeNotifications {
     /** Use the existing per-profile authorization and silent channel, not Android device DND.
      * Final disclosure check and notify occur under the process-only pause lock; no archive reads here. */
     private fun postWithPauseCheck(context: Context, row: GuardianInboxRow, manager: NotificationManager,
-        tag: String, normal: Notification, route: PendingIntent): Boolean =
+        tag: String, normal: Notification, route: PendingIntent, postedBody: Boolean = false): Boolean =
         GuardianWhatsUpPause.withNovaNoticePolicy(context, row) { quiet ->
             if (quiet) {
                 if (deliveryChannel(context, row, quietMain = false).first != GuardianAlertDelivery.READY)
@@ -315,9 +361,11 @@ internal object GuardianSafeNotifications {
                 val notification = guardianQuietMainNotice(context, channel, route, retention(context), lockScreen(context))
                 // Replace only this row's own Nova notice, never remove another active notification.
                 manager.notify(tag, ID, notification)
+                recordPreviewReceipt(context, row.id, false)
             } else {
                 manager.cancel(TAG, ID)
                 manager.notify(tag, ID, normal)
+                recordPreviewReceipt(context, row.id, postedBody)
             }
             true
         }
@@ -415,7 +463,7 @@ internal object GuardianSafeNotifications {
                 .setColor(0xFF157BD6.toInt())
                 .setContentIntent(route)
                 .build()
-            return postWithPauseCheck(context, row, manager, tag, notification, route)
+            return postWithPauseCheck(context, row, manager, tag, notification, route, postedBody = carriesBody)
         }
         val optedIn = allowPreview && previewsEnabled(context, mode)
         val eligible = source != "Phone Messages" && row.section == GuardianInboxSection.READY &&

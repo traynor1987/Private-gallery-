@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -83,6 +86,9 @@ class LauncherUnreadBadge107UiTest {
                 }
             }
         }
+        // Assert actual drawn numeric text and badge nodes, not only parent descriptions.
+        compose.onAllNodesWithTag("launcher-carrier-unread-12", useUnmergedTree = true).assertCountEquals(3)
+        compose.onAllNodesWithText("12", useUnmergedTree = true).assertCountEquals(3)
         compose.onNodeWithContentDescription("Inbox, 12 unread messages").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(folder, opened) }
         compose.onNodeWithContentDescription("${smart.name}, 12 unread messages").assertIsDisplayed()
@@ -99,3 +105,4 @@ class LauncherUnreadBadge107UiTest {
         compose.onNodeWithContentDescription("What’s Up").assertIsDisplayed()
     }
 }
+

@@ -64,6 +64,8 @@ import uk.co.traynor.privategallery.core.sanctuary.SanctuaryLauncherPolicy.Decis
 import uk.co.traynor.privategallery.home2.Wallpaper
 import uk.co.traynor.privategallery.home2.WallpaperSurface
 
+internal val LocalLauncherPagerPageActive = androidx.compose.runtime.compositionLocalOf { true }
+
 private data class LibraryView(val category: LauncherCategory?, val searching: Boolean)
 
 private data class LibraryGridCells(val columns: Int) : GridCells {
@@ -160,7 +162,7 @@ internal fun LauncherLibrary(
         focus.clearFocus()
         onQuery("")
     }
-    BackHandler(enabled = browsingAlphabetically, onBack = ::closeAlphabeticalList)
+    BackHandler(enabled = LocalLauncherPagerPageActive.current && browsingAlphabetically, onBack = ::closeAlphabeticalList)
     val wallpaper = when (appearance.wallpaper) {
         LauncherWallpaper.OCEAN -> "Aurora"
         LauncherWallpaper.MIDNIGHT -> "Midnight"
