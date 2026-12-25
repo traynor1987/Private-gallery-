@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "status": "UNBOUND_NOT_ADMISSIBLE",
+  "product_source": null,
+  "product_tree": null,
+  "baseline_product_source": "aed34ee7e3f69e29cf5372e7761b76591979e696",
+  "baseline_product_tree": "96ca2e0f25061e0c64db6eb1883190ae0e6073be",
+  "product_delta_sha256": null,
+  "owner_fold_acceptance_issue": 145,
+  "owner_fold_acceptance_comment": null,
+  "owner_fold_acceptance_receipt_sha256": null,
+  "focused_android_receipt_sha256": null,
+  "model_qualified_receipt_sha256": null,
+  "unsigned_production_receipt_sha256": null,
+  "independent_domains_sha256": null,
+  "host_regression_receipt_sha256": null,
+  "model_admission_sha256": "86b4c7c60d1f0cdbe25285f7f8b225d20fe296f7c52fc3180e125465d8b00d94",
+  "runtime_aar_sha256": "8b33e6cf5cf80192121453faa766a19b60351a20e36e00a4d68033010d9b874e",
+  "required_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+  "overlay_paths": [],
+  "independent_security_review_sha256": null
+}

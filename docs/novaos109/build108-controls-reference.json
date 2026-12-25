@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "status": "HISTORICAL_CONTROLS_REFERENCE_ONLY_NOT_BUILD109_ADMISSION",
+  "baseline_product_source": "aed34ee7e3f69e29cf5372e7761b76591979e696",
+  "baseline_product_tree": "96ca2e0f25061e0c64db6eb1883190ae0e6073be",
+  "latest_protected_wrapper": "d8dc519e467a43ed9414178083d3068b31c14dd2",
+  "historical_run": 51653582784,
+  "historical_final_attempt": 3,
+  "historical_run_conclusion": "failure",
+  "retained_android_minimum": 1537,
+  "retained_jvm_minimum": 998,
+  "baseline_inventory_sha256": "773774e5b090dba9aa1e797368fd83d4004aabd9d7cb48fdb7294901937640cd",
+  "pins": [
+    {
+      "path": ".github/workflows/novaos-security-shards.yml",
+      "git_blob_sha": "e920e6847ad0415a168f7a7225b2f114446655c4"
+    },
+    {
+      "path": "docs/novaos107/build107-required-coverage-inventory.json",
+      "git_blob_sha": "76bafdd2736a6c0754c7fad188ef97d7a5053b87"
+    },
+    {
+      "path": "docs/novaos107/owned-runtime-production-pins.json",
+      "git_blob_sha": "54cb6417971eb46305e040e6945818623c58499a"
+    },
+    {
+      "path": "docs/novaos107/photo-model-release-admission.json",
+      "git_blob_sha": "c965943d2a5e46272079469dbc28c6a0a7557946"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-receipts/boundary.json",
+      "git_blob_sha": "d3463d07bd6d4a154ec37ffc83d8202cf2f70489"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-receipts/exact-qualification-pins.json",
+      "git_blob_sha": "ee483422cabb195ded854816c2fab535f3246d9a"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-receipts/expected-decoded-manifest-107-witness.xml",
+      "git_blob_sha": "8c668288fbd77d0659af5fb39eb012fff1aebdaf"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-receipts/expected-decoded-manifest-108.xml",
+      "git_blob_sha": "62731d15152cd3dc0bb953f7426925143f10d625"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-receipts/preview.json",
+      "git_blob_sha": "d8d2b698b2bdde890539527223aba50799ba8275"
+    },
+    {
+      "path": "docs/novaos108/build108-protected-scope.json",
+      "git_blob_sha": "acf6479570c2c5067fc003b0f2c7cc47be04ce31"
+    },
+    {
+      "path": "docs/novaos108/protected-certification-migration/v4-origin.json",
+      "git_blob_sha": "b9657bc1a012ce1e862af9c3ba50e27be992c710"
+    },
+    {
+      "path": "docs/novaos2/review/build106-protected-scope.json",
+      "git_blob_sha": "757d29f5466b623729a73a61ffaeae937ee3cf9e"
+    },
+    {
+      "path": "docs/novaos2/review/build106-security-inventory.json",
+      "git_blob_sha": "8d8d63eb4e6f869f5b30e95d356d4fbebe54fc96"
+    },
+    {
+      "path": "scripts/check_camera.sh",
+      "git_blob_sha": "a6dbc2c34c5f9011abb8344398ee41a79ccb90cd"
+    },
+    {
+      "path": "scripts/check_home2_host.sh",
+      "git_blob_sha": "8967e083f5a041ac703fa6806e373ae9518444e2"
+    },
+    {
+      "path": "scripts/cleanup_hidden_vpn_fixture1762.sh",
+      "git_blob_sha": "bbbdfbd6d4eadb273e6e6203fae5409a167a6314"
+    },
+    {
+      "path": "scripts/collect_novaos_security_shards.py",
+      "git_blob_sha": "8d17c04d17e90caf7f4077270ec13f2cb4121ee5"
+    },
+    {
+      "path": "scripts/novaos107_connected_classes.py",
+      "git_blob_sha": "c1113699e220a1c4524e427914c8d47840e440b9"
+    },
+    {
+      "path": "scripts/novaos107_connected_graph.gradle",
+      "git_blob_sha": "9d637fa77cd8357153862e60ddb1075518cce17e"
+    },
+    {
+      "path": "scripts/novaos107_qualified_preview_metadata.py",
+      "git_blob_sha": "8cf4136cf8425ec8ae13bd0746bc0f30cc334674"
+    },
+    {
+      "path": "scripts/novaos107_recipient_probe.py",
+      "git_blob_sha": "7a65d6b156190f76a2f5cd4e7fd34739e5838466"
+    },
+    {
+      "path": "scripts/novaos107_release_sidecar.py",
+      "git_blob_sha": "2b15d22cdf6e46778a40677cc5ff9733f953b7b5"
+    },
+    {
+      "path": "scripts/novaos107_source_manifest_boundary.py",
+      "git_blob_sha": "7a2d4ba41ad41a66ebde4146030c09e07d9a1aeb"
+    },
+    {
+      "path": "scripts/novaos_build106_scope.py",
+      "git_blob_sha": "7a36ee1437b56bbaa40f0211c377a5d65434ff3d"
+    },
+    {
+      "path": "scripts/novaos_build107_package_receipt.py",
+      "git_blob_sha": "d9474dc4df1fa7fdcc25a6478ebaeab294293c3a"
+    },
+    {
+      "path": "scripts/novaos_build108_prerequisites.py",
+      "git_blob_sha": "66ce9cf7362d77dc4b5f7867cf5c0e03dbd2302a"
+    },
+    {
+      "path": "scripts/novaos_build108_qualification_receipts.py",
+      "git_blob_sha": "c71586830a2f10a922639db0ad6222021ef9a16e"
+    },
+    {
+      "path": "scripts/novaos_build108_scope.py",
+      "git_blob_sha": "c2dd183c12b8228468aa003e443459a7f1e05c51"
+    },
+    {
+      "path": "scripts/novaos_build108_v4_origin.py",
+      "git_blob_sha": "d92531fb501c9d05e4f881a9b42cb4afeb4c5420"
+    },
+    {
+      "path": "scripts/novaos_security_companions.py",
+      "git_blob_sha": "ed4c22e2b915fe0308fda2d7b59015fd90cfdfda"
+    },
+    {
+      "path": "scripts/novaos_security_shard_evidence.py",
+      "git_blob_sha": "b086142e5543edbb5622a89e9f83f9ef367902e8"
+    },
+    {
+      "path": "scripts/novaos_security_shard_runtime.py",
+      "git_blob_sha": "3cb54c5f2f07d909900bd86c5f751e92e99251b6"
+    },
+    {
+      "path": "scripts/prepare_novaos107_security_approved_inputs.sh",
+      "git_blob_sha": "f4aada41aeacdff762fe481201fb1db19350dc9d"
+    },
+    {
+      "path": "scripts/qualification-producer-pin.json",
+      "git_blob_sha": "0222b42219ce78e48473048dc7742fef9f6cd947"
+    },
+    {
+      "path": "scripts/qualification_input_bundle.py",
+      "git_blob_sha": "072b3e3d3d9207a8be8f3df943dd6fcd9f6425a2"
+    },
+    {
+      "path": "scripts/qualification_producer_receipt.py",
+      "git_blob_sha": "60520492b9e5bde1b34ac40a09e61fbd9077c644"
+    },
+    {
+      "path": "scripts/run_novaos_security_connected.sh",
+      "git_blob_sha": "5b3657b1ef6b755c9313ba7af802f07c4fbbf05b"
+    },
+    {
+      "path": "scripts/run_novaos_security_shard.sh",
+      "git_blob_sha": "47b47689f56fb1819c7e349056e2c889dc97c582"
+    },
+    {
+      "path": "scripts/setup_hidden_vpn_fixture1762.sh",
+      "git_blob_sha": "113887e790eaad58c5aff9dfe6fe2bd1cc64aa35"
+    },
+    {
+      "path": "scripts/tests/test_novaos_security_shard_wiring.py",
+      "git_blob_sha": "a4750e39ade0ebe2a96f092734b480237dc4d5ed"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory.py",
+      "git_blob_sha": "84670f22515abb8830259c053da34d489b60c8ce"
+    },
+    {
+      "path": "scripts/verify_novaos107_retained_inventory_test.py",
+      "git_blob_sha": "1b4fd2fab2848ff73ef5a9e3ab1e0713a8832fa1"
+    },
+    {
+      "path": "scripts/verify_novaos_fixture_context.sh",
+      "git_blob_sha": "3a22befdf78299991207458ee9950e1df5f9e7a7"
+    },
+    {
+      "path": "scripts/verify_novaos_security_context.sh",
+      "git_blob_sha": "a9b40467fe99d8663190b2b598f53c25999a957d"
+    },
+    {
+      "path": "tests/home2/verify_space_preferences.py",
+      "git_blob_sha": "d4147dfce359350256c04e94763cd1bce9b3cd20"
+    }
+  ],
+  "notes": "All Build108-specific receipts and approval pins are historical; no authority transfers to Build109. Verify current product plus new cases and separately authenticate exact current receipts before enabling an owner-only protected workflow."
+}
