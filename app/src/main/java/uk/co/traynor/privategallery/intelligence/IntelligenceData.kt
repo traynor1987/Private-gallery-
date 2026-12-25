@@ -16,6 +16,7 @@ import uk.co.traynor.privategallery.novaos2.working.WorkingState
 import org.json.JSONArray
 import org.json.JSONObject
 import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
@@ -222,9 +223,10 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
         val raw = prefs.getString("entries", null) ?: return IntelligenceMemory(false, emptyList())
         val rows = JSONArray(raw)
         require(rows.length() <= HISTORY_LIMIT)
+        val choice = runCatching { AssistantProviderSelection(space.baseContext).choice() }.getOrNull()
         val entries = List(rows.length()) {
             val row = rows.getJSONObject(it)
-            IntelligenceExchange(row.getString("question"), row.getString("answer"), row.getBoolean("cloud"))
+            ConversationMemoryCodec.decode(row, choice)
         }
         verify()
         return IntelligenceMemory(true, entries)
@@ -235,7 +237,7 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
         val edit = space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).edit()
         if (!memory.enabled) edit.remove("entries")
         else edit.putString("entries", JSONArray(memory.exchanges.takeLast(HISTORY_LIMIT).map {
-            JSONObject().put("question", it.question).put("answer", it.answer).put("cloud", it.cloud)
+            ConversationMemoryCodec.encode(it)
         }).toString())
         verify()
         check(edit.commit())
@@ -248,13 +250,14 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
         val previous = memory()
         val recent = prefs.getString("conversations", null)?.let(::JSONArray) ?: JSONArray()
         require(recent.length() <= CHAT_LIMIT)
+        val choice = runCatching { AssistantProviderSelection(space.baseContext).choice() }.getOrNull()
         val result = List(recent.length()) { index ->
             val saved = recent.getJSONObject(index)
             val rows = saved.getJSONArray("exchanges")
             require(rows.length() in 1..HISTORY_LIMIT)
             SavedConversation(UUID.fromString(saved.getString("id")).toString(), List(rows.length()) {
                 val row = rows.getJSONObject(it)
-                IntelligenceExchange(row.getString("question"), row.getString("answer"), row.getBoolean("cloud"))
+                ConversationMemoryCodec.decode(row, choice)
             })
         }
         verify()
@@ -268,6 +271,11 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
             val old = conversations()
             if (id == "legacy") {
                 saveMemory(IntelligenceMemory(exchanges != null, exchanges.orEmpty()))
+                val edit = space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).edit()
+                if (exchanges != null) edit.putString(ACTIVE_CHAT, id)
+                else if (space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).getString(ACTIVE_CHAT, null) == id) edit.remove(ACTIVE_CHAT)
+                verify()
+                check(edit.commit())
             } else {
                 require(UUID.fromString(id).toString() == id)
                 val rest = old.filterNot { it.id == id || it.id == "legacy" }
@@ -277,16 +285,38 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
                 }
                 val encoded = JSONArray(next.map { chat ->
                     JSONObject().put("id", chat.id).put("exchanges", JSONArray(chat.exchanges.map { row ->
-                        JSONObject().put("question", row.question).put("answer", row.answer).put("cloud", row.cloud)
+                        ConversationMemoryCodec.encode(row)
                     }))
                 }).toString()
                 verify()
-                check(space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).edit().putString("conversations", encoded).commit())
+                val prefs = space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE)
+                val edit = prefs.edit().putString("conversations", encoded)
+                if (exchanges != null) edit.putString(ACTIVE_CHAT, id)
+                else if (prefs.getString(ACTIVE_CHAT, null) == id) edit.remove(ACTIVE_CHAT)
+                check(edit.commit())
             }
             conversations()
         }
 
+    /** Resume only a conversation the owner explicitly selected to remember. */
+    fun rememberedConversation(): SavedConversation? = synchronized(conversationLock) {
+        verify()
+        val id = space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).getString(ACTIVE_CHAT, null)
+        conversations().firstOrNull { it.id == id }.also { verify() }
+    }
+    fun stopRememberingConversation() = synchronized(conversationLock) {
+        verify()
+        check(space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).edit().remove(ACTIVE_CHAT).commit())
+    }
+    fun appendRememberedConversation(id: String, snapshot: List<IntelligenceExchange>): List<SavedConversation>? =
+        synchronized(conversationLock) {
+            verify()
+            if (space.getSharedPreferences(MEMORY, Context.MODE_PRIVATE).getString(ACTIVE_CHAT, null) != id) null
+            else changeConversation(id, snapshot)
+        }
+
     companion object {
+        private const val ACTIVE_CHAT = "active_chat"
         const val CHAT_LIMIT = 12
         private val conversationLock = Any()
         const val HISTORY_LIMIT = 24
@@ -300,3 +330,4 @@ internal class IntelligenceWorkspace(private val space: SpaceContext, private va
 internal data class IntelligenceMemory(val enabled: Boolean, val exchanges: List<IntelligenceExchange>)
 
 internal data class SavedConversation(val id: String, val exchanges: List<IntelligenceExchange>)
+
