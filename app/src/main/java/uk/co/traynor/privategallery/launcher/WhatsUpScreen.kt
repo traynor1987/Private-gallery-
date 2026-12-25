@@ -1141,12 +1141,11 @@ private fun WhatsUpThread(
 private enum class GuardianConcern108 { LOWER, CAUTION, HIGH, UNKNOWN }
 
 private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when {
-    row.whatsUpHeld || row.section == GuardianInboxSection.COOLING || row.remainingMillis > 0L ||
-        row.section == GuardianInboxSection.PROTECTED || row.assessment == GuardianAssessment.UPSETTING ||
-        row.ownerLabel == GuardianAssessment.UPSETTING || row.originalAssessment == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
-    row.assessment == GuardianAssessment.UNCERTAIN -> GuardianConcern108.UNKNOWN
-    row.assessment == null -> GuardianConcern108.UNKNOWN
-    row.mayShowWhatsUpBody() -> GuardianConcern108.LOWER
+    row.ownerLabel == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
+    row.ownerLabel == GuardianAssessment.LOW_RISK -> GuardianConcern108.LOWER
+    row.assessment == GuardianAssessment.UPSETTING && row.assessmentReason == GuardianAssessmentReason.CONCERNING_CUE &&
+        !row.patterns.isNullOrEmpty() -> GuardianConcern108.HIGH
+    row.assessment == GuardianAssessment.LOW_RISK -> GuardianConcern108.LOWER
     else -> GuardianConcern108.UNKNOWN
 }
 
@@ -1207,7 +1206,7 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisorie
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag("whats-up-cloud-meter"))
         }
-        if (expanded) Text("$lower lower concern · $caution caution · $high flagged/protected · $unknown unassessed. " +
+        if (expanded) Text("$lower lower concern · $caution caution · $high evidence-backed concern · $unknown unassessed. " +
             "Normal and unassessed messages add zero; protection is separate. Points use the strongest available cue per message and are not a diagnosis. Nearby AI evidence is shown separately; protected messages remain hidden.",
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
