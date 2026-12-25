@@ -119,7 +119,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-conversation-meter").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText("Guardian · Warning", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Guardian · Protected", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
