@@ -12,9 +12,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from xml.etree import ElementTree as ET
 
-from run_novaos106_test_edition import PACKAGE, adb, check_workspace, install_fresh, crash_log
+from run_novaos106_test_edition import PACKAGE, adb, install_fresh, crash_log
 from verify_novaos109_test_edition import check
 from photointelligence.stage_packaged_models import admission_pins
 
@@ -91,6 +92,56 @@ def verify_result(output, case):
             data={}
     require(started==[case] and passed==[case],"Unexpected method inventory")
 
+def wait_for_workspace_label(label, evidence, timeout=150):
+    """Require a live semantic node, not the legacy dump command's success wording."""
+    dump = "/data/local/tmp/novaos109-workspace.xml"
+    deadline = time.monotonic() + timeout
+    last_summary = ""
+    while time.monotonic() < deadline:
+        adb("shell", "rm", "-f", dump)
+        try:
+            result = adb("shell", "uiautomator", "dump", dump, check=False, timeout=35)
+            raw = adb("exec-out", "cat", dump, check=False, timeout=20)
+            last_summary = (result.stdout + result.stderr).strip()
+            if result.returncode == 0 and raw.returncode == 0:
+                root = ET.fromstring(raw.stdout)
+                (evidence/"workspace-last.xml").write_text(raw.stdout)
+                nodes = [n for n in root.iter("node") if n.get("package") == PACKAGE]
+                last_summary += " / labels: " + repr([(n.get("text"), n.get("content-desc")) for n in nodes if n.get("text") or n.get("content-desc")])
+                for node in nodes:
+                    if label in (node.get("text"), node.get("content-desc")):
+                        print(f"Verified live Test Edition label: {label}", flush=True)
+                        return node
+        except (ET.ParseError, subprocess.TimeoutExpired) as error:
+            last_summary = str(error)
+        if f"Process: {PACKAGE}," in crash_log():
+            break
+        time.sleep(1)
+    print(f"Workspace label {label!r} not found; last probe: {last_summary}", flush=True)
+    focus = adb("shell", "dumpsys", "window", "windows", check=False).stdout
+    print("\n".join(line for line in focus.splitlines() if "mCurrentFocus" in line or "mFocusedApp" in line), flush=True)
+    print(crash_log(), flush=True)
+    raise AssertionError(f"Test Edition did not display {label!r}")
+
+
+def check_workspace(apk, evidence):
+    install_fresh(apk)
+    adb("logcat", "-b", "crash", "-c")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    component = f"{PACKAGE}/uk.co.traynor.privategallery.TestEditionLauncherActivity"
+    start = adb("shell", "am", "start", "-W", "-n", component,
+                "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+    print(start.stdout, flush=True)
+    require("Status: ok" in start.stdout, start.stdout + start.stderr)
+    node = wait_for_workspace_label("Open Test Workspace", evidence)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    require(x2 > x1 and y2 > y1, "Workspace action has empty bounds")
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    wait_for_workspace_label("Set up NovaOS", evidence)
+    print("Fresh Test Edition opened its first-launch PIN screen.", flush=True)
+
+
 def main():
     require(sys.flags.optimize == 0, "Optimization disables verification assertions")
     cli=argparse.ArgumentParser(description=__doc__)
@@ -132,7 +183,7 @@ def main():
     # The installed production package must not exist on this disposable runner.
     require(not adb("shell","pm","path","uk.co.traynor.privategallery",check=False).stdout.strip(),"Production package present")
     try:
-        check_workspace(args.apk)
+        check_workspace(args.apk, args.evidence)
         for i,case in enumerate(CASES,1):
             install_fresh(args.apk)
             adb("uninstall",PACKAGE+".test",check=False)
@@ -141,6 +192,7 @@ def main():
                        PACKAGE+".test/androidx.test.runner.AndroidJUnitRunner",check=False,timeout=600)
             output=result.stdout+result.stderr
             (args.evidence/f"case-{i}.txt").write_text(output)
+            print(f"Exact test {case}:\n{output}", flush=True)
             require(result.returncode==0,"Instrumentation command failed")
             verify_result(output,case)
             require(digest(args.apk)==apk_sha and digest(args.tests)==test_sha,"APK changed during testing")
