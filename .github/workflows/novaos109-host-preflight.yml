@@ -1,0 +1,69 @@
+name: NovaOS 109 exact-source host and lint preflight (no signing)
+on:
+  push:
+    branches: ['diagnostic/novaos109-host-preflight-owner']
+    paths: ['.github/workflows/novaos109-host-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  host:
+    if: github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event_name == 'push' && github.run_attempt == 1 && github.event.before == vars.NOVAOS_BUILD109_FOCUS_SOURCE && vars.NOVAOS_BUILD109_FOCUS_TREE != '' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [testDebugUnitTest, lintDebug]
+    env:
+      EXACT_SOURCE: '${{ vars.NOVAOS_BUILD109_FOCUS_SOURCE }}'
+      EXACT_TREE: '${{ vars.NOVAOS_BUILD109_FOCUS_TREE }}'
+      TASK: '${{ matrix.task }}'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind exact source and verify wrapper only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXACT_SOURCE" =~ ^[0-9a-f]{40}$ && "$EXACT_TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-list --parents -n1 HEAD)" = "$GITHUB_SHA $EXACT_SOURCE"
+          test "$(git diff --name-only "$EXACT_SOURCE" HEAD)" = ".github/workflows/novaos109-host-preflight.yml"
+          git checkout --detach "$EXACT_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$EXACT_TREE"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with: { distribution: temurin, java-version: '17.0.21+2' }
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: privacy1751-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: privacy1751-${{ runner.os }}-
+      - name: Install approved Android SDK
+        run: bash .github/scripts/prepare_build100_api37_sdk.sh
+      - name: Run host-only verification without keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN OPENAI_API_KEY
+          case "$TASK" in testDebugUnitTest|lintDebug) ;; *) exit 1 ;; esac
+          test "$(git rev-parse HEAD)" = "$EXACT_SOURCE"
+          ./gradlew ":app:$TASK" -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=2 --no-daemon --console=plain
+      - name: Record sanitized test counts
+        if: always()
+        shell: bash
+        run: |
+          python3 -B - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          totals={k:0 for k in ("tests","failures","errors","skipped")}
+          for path in Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              root=ET.parse(path).getroot()
+              for k in totals: totals[k]+=int(root.attrib.get(k,"0"))
+          print("Host test counts:",totals)
+          if os.environ["TASK"]=="testDebugUnitTest" and totals["tests"]==0:
+              raise SystemExit("No host tests observed")
+          PY
