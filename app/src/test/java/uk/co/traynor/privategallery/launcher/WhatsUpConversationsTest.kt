@@ -86,6 +86,24 @@ class WhatsUpConversationsTest {
     private fun row(id: String, time: Long, section: GuardianInboxSection, thread: GuardianConversationKey?) =
         GuardianInboxRow(id, time, section, 0, senderName = "Synthetic sender", conversation = thread)
 
+    @Test fun launcherCapturedBadgeExcludesConcealedPausedReadAndProtectedRows() {
+        val safe = row("safe", 1, GuardianInboxSection.READY, main.copy(conversation = "person-key:safe"))
+            .copy(captureAccount = "MAIN_WHATSAPP", assessment = GuardianAssessment.LOW_RISK,
+                originalAssessment = GuardianAssessment.LOW_RISK)
+        val read = safe.copy(id = "read", time = 2, whatsUpRead = true)
+        val held = safe.copy(id = "held", time = 3, whatsUpHeld = true, section = GuardianInboxSection.PROTECTED)
+        val ambiguous = safe.copy(id = "ambiguous", time = 4, captureAccount = null,
+            conversation = main.copy(conversation = "person-key:ambiguous"))
+        val concealed = safe.copy(id = "concealed", conversation = main.copy(conversation = "person-key:concealed"))
+        val paused = safe.copy(id = "paused", conversation = main.copy(conversation = "person-key:paused"))
+        val dualSafe = safe.copy(id = "dual-safe", captureAccount = "DUAL_MESSENGER", conversation = dual)
+        val rows = listOf(safe, safe, read, held, ambiguous, concealed, paused, dualSafe)
+        val concealment = mapOf("formerly-known-thread" to setOf(concealed.id))
+        assertEquals(2, capturedLauncherUnreadCount(rows, concealment) { it.id == paused.id })
+        assertEquals(0, capturedLauncherUnreadCount(rows, concealment) { true })
+        assertEquals(0, capturedLauncherUnreadCount(emptyList(), emptyMap()) { false })
+    }
+
     @Test fun keepsSeparateAndroidProfilesAndUngroupedCapturesSortedWithStatusOnly() {
         val entries = whatsUpConversationEntries(listOf(
             row("old", 1, GuardianInboxSection.READY, main),

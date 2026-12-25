@@ -26,6 +26,8 @@ internal fun CompanionReminderReview(
     prepareAutomatic: (suspend () -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     openAutomatic: (suspend (String) -> Boolean)? = null,
     recheckAutomatic: (suspend () -> Boolean)? = null,
+    // Only a caller's explicit exact-source 'Review locally' tap may request this.
+    initialExplicitReview: Boolean = false,
 ) {
     val currentAllowed by rememberUpdatedState(canReview)
     val currentPrepare by rememberUpdatedState(prepare)
@@ -106,6 +108,11 @@ internal fun CompanionReminderReview(
     LaunchedEffect(allowedNow) {
         if (!allowedNow) retire()
     }
+    // One-shot per composed exact source. Selection alone still performs no read,
+    // and revocation never restarts the request when access becomes available again.
+    LaunchedEffect(initialExplicitReview) {
+        if (initialExplicitReview && currentAllowed()) startReview(false)
+    }
     val autoNow = allowedNow && automaticOffer && automaticAllowed()
     LaunchedEffect(autoNow) {
         if (autoNow) startReview(true)
@@ -121,7 +128,7 @@ internal fun CompanionReminderReview(
         } else {
             Text(if (automaticOrigin) "Nova Companion found a possible reminder" else "Possible reminder", style = MaterialTheme.typography.labelLarge)
             Text(shown.excerpt(), Modifier.testTag("companion-reminder-excerpt"))
-            Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then review and choose a reminder time.",
+            Text("Nothing has been saved. Transfer only this title to Primary Space, authenticate again, then choose a time and review the keep-until-completed reminder option.",
                 style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = !busy, onClick = {
                 if (!liveAllowed() || busy || suggestion !== shown) return@OutlinedButton

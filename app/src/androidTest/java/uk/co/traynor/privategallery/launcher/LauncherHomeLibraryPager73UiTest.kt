@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -102,6 +103,13 @@ class LauncherHomeLibraryPager73UiTest {
         assertTrue("Applying Christmas Edition renders a different Home background",
             regularPixel != holiday[3, holiday.height / 2])
         captureNovaSystem(if (wide) "christmas-home-inner" else "christmas-home-cover")
+        val count = if (wide) state.inner.pages.size else state.cover.pages.size
+        repeat(count) { pager.performTouchInput { swipeLeft() } }
+        library.assertIsDisplayed()
+        val libraryHoliday = surface.captureToImage().toPixelMap()
+        assertEquals(holiday[3, holiday.height / 2], libraryHoliday[3, libraryHoliday.height / 2])
+        repeat(count) { pager.performTouchInput { swipeRight() } }
+        homeApp(visibleIndex).assertIsDisplayed()
         compose.runOnIdle { state = state.copy(appearance = original.appearance) }
         assertEquals(original.cover, state.cover)
         assertEquals(original.inner, state.inner)
@@ -242,13 +250,13 @@ class LauncherHomeLibraryPager73UiTest {
         library.assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         homeApp(2).assertIsDisplayed()
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
     }
 
     @Test fun coverDrawerShortcutOpensPagerLibraryAndBackReturnsToDrawer() {
         showLauncher()
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-open-library").performClick()
         library.assertIsDisplayed()
         pager.assertIsDisplayed()
@@ -407,7 +415,7 @@ class LauncherHomeLibraryPager73UiTest {
 
         library.performTouchInput { swipeRight() }
         assertEquals(initial, dock.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         dock.assertIsNotDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -422,7 +430,7 @@ class LauncherHomeLibraryPager73UiTest {
         showLauncher()
         val dock = compose.onNodeWithTag("launcher-shared-dock")
         val homeBounds = settledBounds(dock)
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         dock.assertIsNotDisplayed()
 
         compose.mainClock.autoAdvance = false
@@ -439,14 +447,28 @@ class LauncherHomeLibraryPager73UiTest {
     }
 
     @Test fun coverLibraryHonorsSavedDockVisibilityWithoutShowingItInDrawer() {
+        // A saved legacy preference must no longer put the dock on App Library.
         state = state.copy(dockOptions = LauncherDockOptions(showInLibrary = true))
         showLauncher()
         val dock = compose.onNodeWithTag("launcher-shared-dock")
         val homeBounds = dock.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Apps").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-open-notifications").assertDoesNotExist()
         repeat(3) { pager.performTouchInput { swipeLeft() } }
         library.assertIsDisplayed()
+        dock.assertIsNotDisplayed()
+        compose.onNodeWithTag("launcher-library-drawer").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithTag("launcher-library-categories").performTouchInput {
+            swipeDown(startY = height * .18f, endY = height * .82f)
+        }
+        compose.onNodeWithTag("launcher-library-alphabetical-list").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-library-cancel-search").performClick()
+        compose.onNodeWithTag("launcher-library-categories").assertIsDisplayed()
+        library.performTouchInput { swipeRight() }
         assertEquals(homeBounds, dock.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("launcher-library-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
+        compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         dock.assertIsNotDisplayed()
     }
 

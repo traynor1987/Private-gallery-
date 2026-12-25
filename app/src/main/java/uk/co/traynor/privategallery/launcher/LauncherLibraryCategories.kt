@@ -2,6 +2,7 @@ package uk.co.traynor.privategallery.launcher
 
 import android.content.pm.ApplicationInfo
 import java.text.Collator
+import java.util.Locale
 
 internal enum class LauncherCategory(val label: String) {
     SUGGESTIONS("Suggestions"),
@@ -135,7 +136,12 @@ private fun launcherLibraryAppOrder(): Comparator<LauncherApp> {
 private fun launcherPrimaryCategory(app: LauncherApp): LauncherCategory {
     if (app.packageName.startsWith("nova:")) return LauncherCategory.NOVA_OS
     // Android does not define categories for these common app types.
-    knownPackageCategories[app.packageName]?.let { return it }
+    knownPackageCategories[app.packageName.lowercase(Locale.ROOT)]?.let { return it }
+    // A few established brands ship regional variants with different package IDs.
+    // Do not classify arbitrary labels over an explicit Android category (e.g. games).
+    if (app.category == null || app.category == ApplicationInfo.CATEGORY_UNDEFINED) {
+        knownUncategorisedLabels[app.label.trim().lowercase(Locale.ROOT)]?.let { return it }
+    }
     return when (app.category) {
         ApplicationInfo.CATEGORY_GAME -> LauncherCategory.GAMES
         ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_NEWS ->
@@ -148,19 +154,56 @@ private fun launcherPrimaryCategory(app: LauncherApp): LauncherCategory {
     }
 }
 
+private val knownUncategorisedLabels = mapOf(
+    "whoop" to LauncherCategory.HEALTH_FITNESS,
+    "health connect" to LauncherCategory.HEALTH_FITNESS,
+    "garmin connect" to LauncherCategory.HEALTH_FITNESS,
+    "barclays" to LauncherCategory.FINANCE,
+    "lloyds" to LauncherCategory.FINANCE,
+    "halifax" to LauncherCategory.FINANCE,
+    "natwest" to LauncherCategory.FINANCE,
+    "rbs" to LauncherCategory.FINANCE,
+    "royal bank of scotland" to LauncherCategory.FINANCE,
+    "nationwide" to LauncherCategory.FINANCE,
+    "santander" to LauncherCategory.FINANCE,
+    "hsbc uk" to LauncherCategory.FINANCE,
+    "tsb" to LauncherCategory.FINANCE,
+    "monzo" to LauncherCategory.FINANCE,
+    "starling bank" to LauncherCategory.FINANCE,
+    "revolut" to LauncherCategory.FINANCE,
+    "chase uk" to LauncherCategory.FINANCE,
+)
+
 private val knownPackageCategories = mapOf(
     "com.paypal.android.p2pmobile" to LauncherCategory.FINANCE,
     "com.google.android.apps.walletnfcrel" to LauncherCategory.FINANCE,
     "com.samsung.android.spay" to LauncherCategory.FINANCE,
     "com.revolut.revolut" to LauncherCategory.FINANCE,
-    "com.amazon.mShop.android.shopping" to LauncherCategory.SHOPPING,
+    "com.monzo.android" to LauncherCategory.FINANCE,
+    "com.starlingbank.android" to LauncherCategory.FINANCE,
+    "com.barclays.android.barclaysmobilebanking" to LauncherCategory.FINANCE,
+    "com.grppl.android.shell.cmblloydstsb73" to LauncherCategory.FINANCE,
+    "com.grppl.android.shell.halifax" to LauncherCategory.FINANCE,
+    "com.grppl.android.shell.bos" to LauncherCategory.FINANCE,
+    "com.rbs.mobile.android.natwest" to LauncherCategory.FINANCE,
+    "com.rbs.mobile.android.rbs" to LauncherCategory.FINANCE,
+    "co.uk.nationwide.mobilebanking" to LauncherCategory.FINANCE,
+    "uk.co.santander.santanderuk" to LauncherCategory.FINANCE,
+    "uk.co.hsbc.hsbcukmobilebanking" to LauncherCategory.FINANCE,
+    "uk.co.tsb.newmobilebank" to LauncherCategory.FINANCE,
+    "com.chase.intl" to LauncherCategory.FINANCE,
+    "com.amazon.mshop.android.shopping" to LauncherCategory.SHOPPING,
     "com.ebay.mobile" to LauncherCategory.SHOPPING,
     "com.etsy.android" to LauncherCategory.SHOPPING,
     "com.vinted" to LauncherCategory.SHOPPING,
     "com.sec.android.app.shealth" to LauncherCategory.HEALTH_FITNESS,
     "com.google.android.apps.fitness" to LauncherCategory.HEALTH_FITNESS,
-    "com.fitbit.FitbitMobile" to LauncherCategory.HEALTH_FITNESS,
+    "com.fitbit.fitbitmobile" to LauncherCategory.HEALTH_FITNESS,
     "com.strava" to LauncherCategory.HEALTH_FITNESS,
+    "com.whoop.android" to LauncherCategory.HEALTH_FITNESS,
+    "com.google.android.apps.healthdata" to LauncherCategory.HEALTH_FITNESS,
+    "com.garmin.android.apps.connectmobile" to LauncherCategory.HEALTH_FITNESS,
+    "com.myfitnesspal.android" to LauncherCategory.HEALTH_FITNESS,
     "com.android.settings" to LauncherCategory.UTILITIES,
     "com.android.dialer" to LauncherCategory.UTILITIES,
     "com.google.android.dialer" to LauncherCategory.UTILITIES,
@@ -171,7 +214,7 @@ private val knownPackageCategories = mapOf(
     "com.sec.android.app.popupcalculator" to LauncherCategory.UTILITIES,
     "com.google.android.deskclock" to LauncherCategory.UTILITIES,
     "com.sec.android.app.clockpackage" to LauncherCategory.UTILITIES,
-    "com.google.android.GoogleCamera" to LauncherCategory.CREATIVITY,
+    "com.google.android.googlecamera" to LauncherCategory.CREATIVITY,
     "com.sec.android.app.camera" to LauncherCategory.CREATIVITY,
     "com.google.android.apps.photos" to LauncherCategory.CREATIVITY,
     "com.sec.android.gallery3d" to LauncherCategory.CREATIVITY,

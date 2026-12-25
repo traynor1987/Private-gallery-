@@ -464,12 +464,13 @@ class NovaUtilitiesApi37Test {
         showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
         compose.onNodeWithText("Upcoming").performClick()
         // Preserve the roadmap's actual UI coverage under the historical test identity.
-        // Wave E (107) is now the current build, not a future release.
-        compose.onNodeWithText("Planned for Build 108").performScrollTo().assertIsDisplayed()
+        // Build 108 is installed; only the provisional next-build roadmap may be shown.
+        compose.onNodeWithText("Planned for Build 109").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Bug fixes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Design refinements").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Improve existing features based on owner acceptance").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Planned for Build 107").assertDoesNotExist()
+        compose.onNodeWithText("Planned for Build 108").assertDoesNotExist()
         captureNovaSystem("discover-upcoming-inner")
     }
 

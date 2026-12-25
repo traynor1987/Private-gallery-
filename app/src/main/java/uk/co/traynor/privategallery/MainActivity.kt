@@ -3130,9 +3130,10 @@ class MainActivity : FragmentActivity() {
             return
         }
         val item=when(id) {
-            "gallery","photos" -> if (retained.hidden.selected) {
-                uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.VAULT
-            } else uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.GALLERY
+            // Device Gallery is the phone-media route in both spaces. The existing
+            // selection path revokes the old scoped presentation and keeps the
+            // independent Hidden transfer authority; only "vault" selects encrypted media.
+            "gallery","photos" -> uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.GALLERY
             "vault","editor","ai-edit" -> uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.VAULT
             "camera" -> uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.CAMERA
             "evidence" -> uk.co.traynor.privategallery.core.home.HomeLayout.Shortcut.EVIDENCE_LOCKER
@@ -5510,6 +5511,7 @@ internal fun GalleryHome(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .testTag("device-gallery")
             .padding(horizontal = GalleryTokens.MediaGap, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

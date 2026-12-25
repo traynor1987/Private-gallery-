@@ -71,6 +71,11 @@ public final class CompanionMessageReminderPolicy {
         return parse(ownerText);
     }
 
+    /** UI hint for text already lawfully displayed to the owner. Never grants review or save authority. */
+    public static boolean looksActionable(String visibleText) {
+        return parse(() -> visibleText).isPresent();
+    }
+
     private static Optional<Suggestion> parse(Supplier<String> text) {
         final String raw;
         try { raw = text.get(); } catch (RuntimeException unavailable) { return Optional.empty(); }

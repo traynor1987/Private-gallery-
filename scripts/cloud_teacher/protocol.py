@@ -52,6 +52,28 @@ def parse_lesson(text):
     return {**value,'summary':value['summary'].strip()}
 
 
+MESSAGE_INTENTS = ('SHOPPING', 'REMINDER', 'PLANNING', 'SHARED_LINK', 'QUESTION', 'GREETING')
+MESSAGE_SCHEMA = {
+    **LESSON_SCHEMA,
+    'properties': {**LESSON_SCHEMA['properties'],
+                   'intents': {'type': 'array', 'items': {'type':'string','enum':list(MESSAGE_INTENTS)}}},
+    'required': [*LESSON_SCHEMA['required'], 'intents'],
+}
+
+
+def parse_message_analysis(text):
+    value = json.loads(text)
+    if not isinstance(value, dict) or set(value) != set(MESSAGE_SCHEMA['required']):
+        raise ValueError('Invalid message advisory')
+    intents = value['intents']
+    if (not isinstance(intents, list) or len(intents) > len(MESSAGE_INTENTS) or
+        any(not isinstance(intent, str) or intent not in MESSAGE_INTENTS for intent in intents) or
+        len(set(intents)) != len(intents)):
+        raise ValueError('Invalid practical intents')
+    lesson = parse_lesson(json.dumps({key: value[key] for key in LESSON_SCHEMA['required']}))
+    return {**lesson, 'intents': intents}
+
+
 def usage_cost(result, model, max_output_tokens):
     """Reviewed standard text rates; reasoning is a SUBSET of output, not extra.
 

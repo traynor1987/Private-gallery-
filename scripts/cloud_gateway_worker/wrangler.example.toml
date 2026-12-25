@@ -10,6 +10,8 @@ enabled = false
 [vars]
 # Configure finite owner-approved values before enabling paid traffic.
 ANALYSIS_ENABLED = "false"
+# Independent opt-in; manual assistant approval does not enable automatic message analysis.
+MESSAGE_ANALYSIS_ENABLED = "false"
 ALLOWANCE_EXPIRES_UTC = ""
 APPROVED_REQUEST_LIMIT = ""
 CYCLE_LIMIT_MICRO_USD = ""

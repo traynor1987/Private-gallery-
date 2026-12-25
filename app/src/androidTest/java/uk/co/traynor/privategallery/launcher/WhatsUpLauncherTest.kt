@@ -56,7 +56,8 @@ class WhatsUpLauncherTest {
             method == "novaTextGesturesSelectOnlyReadableMessages" ||
             method == "novaDateRangeDraftUsesUkDatesAndCanBeCancelled" ||
             method == "coverSearchFilterReturnAndLockRetireNavigation" ||
-            method == "localSelectionReviewKeepsExactSourceDateAndRetiresOnLock") 398 to 880 else null
+            method == "localSelectionReviewKeepsExactSourceDateAndRetiresOnLock" ||
+            method == "activityCloudWizardIsReachableAndRefusesUnconfiguredProvider") 398 to 880 else null
     }).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -78,10 +79,21 @@ class WhatsUpLauncherTest {
             .setClass(context, NovaLauncherActivity::class.java)
         ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
             home.onActivity { assertTrue(isSecure(it)) }
-            compose.onNodeWithTag("launcher-open-drawer").performClick()
-            compose.onNodeWithTag("launcher-drawer-search").performTextInput("What")
+            // Use the real 108 home pager gesture, not a tap on its footer
+            // (the footer's child page dots consume touch; its drawer action is accessibility-only).
+            val pager = compose.onNodeWithTag("launcher-home-pages")
+            val library = compose.onNodeWithTag("launcher-app-library")
+            val savedLayout = launcher.read()
+            val maxSwipes = maxOf(savedLayout.cover.pages.size, savedLayout.inner.pages.size, 1) + 2
+            repeat(maxSwipes) {
+                if (!library.isDisplayed()) pager.performTouchInput { swipeLeft() }
+            }
+            library.assertIsDisplayed()
+            compose.onNodeWithTag("launcher-library-search").performClick().performTextInput("What")
             val component = LauncherBuiltIn.WHATS_UP.app(context.packageName).component
-            compose.onNodeWithTag("launcher-app-$component").performClick()
+            val result = compose.onNode(hasTestTag("launcher-app-$component") and
+                hasAnyAncestor(hasTestTag("launcher-app-library")))
+            result.assertIsDisplayed().performClick()
             waitForLockScreen()
             compose.onNodeWithText("Readable fixture").assertDoesNotExist()
             compose.onNodeWithText(readableBody).assertDoesNotExist()
@@ -89,7 +101,7 @@ class WhatsUpLauncherTest {
             unlock()
             selectConversation("Readable fixture")
             compose.onNodeWithText(readableBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-hidden-${ordinary.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${ordinary.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-view-${ordinary.id}").performClick()
             waitFor(readableBody)
             compose.onNodeWithText(readableBody).assertIsDisplayed()
@@ -101,16 +113,16 @@ class WhatsUpLauncherTest {
             assertSecureInbox()
             backToConversations()
             selectConversation("Held fixture")
-            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-view-${held.id}").assertDoesNotExist()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-conversation-meter").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText("Nova · Warning", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Guardian · Warning", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).performClick()
+            compose.onNodeWithText(heldBody).assertDoesNotExist()
             assertLosesReaderWhenSystemShadeTakesFocus()
         }
     }
@@ -128,13 +140,16 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
             unlock()
             selectConversation("Link held fixture")
-            compose.onNodeWithTag("whats-up-hidden-${held.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithTag("whats-up-link-${held.id}").assertDoesNotExist()
             backToConversations()
             selectConversation("Link review fixture")
             compose.onNodeWithTag("whats-up-link-${readable.id}").assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-hidden-${readable.id}").performClick()
-            compose.onNodeWithTag("whats-up-view-${readable.id}").performClick()
+            compose.onNodeWithTag("whats-up-expand-${readable.id}", useUnmergedTree = true).performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("whats-up-view-${readable.id}", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            }
+            compose.onNodeWithTag("whats-up-view-${readable.id}", useUnmergedTree = true).performClick()
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithTag("whats-up-link-${readable.id}").fetchSemanticsNodes().size == 1
             }
@@ -685,8 +700,8 @@ class WhatsUpLauncherTest {
             unlock()
             selectConversation("Selection fixture")
             bringMessageIntoView(first.id)
-            gesture(first.id).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            gesture(first.id).assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true).assertDoesNotExist()
             bringMessageIntoView(cooldown.id, hidden = true)
             gesture(cooldown.id).assertDoesNotExist()
             compose.onNodeWithText(cooldownBody).assertDoesNotExist()
@@ -698,10 +713,10 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("2 selected", substring = true).assertIsDisplayed()
             selectByTouch(second.id, hold = false)
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            selectByTouch(first.id, hold = true)
             listOf(first.id, second.id).forEach { id ->
                 bringMessageIntoView(id)
-                gesture(id).assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-nova-select-$id", useUnmergedTree = true).assertDoesNotExist()
             }
             bringMessageIntoView(cooldown.id, hidden = true)
             gesture(cooldown.id).assertDoesNotExist()
@@ -719,8 +734,8 @@ class WhatsUpLauncherTest {
             waitForLockScreen()
             unlock()
             selectConversation("Date range fixture")
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithText("Analyse captured messages").performClick()
+            compose.onNodeWithTag("whats-up-nova-settings").performClick()
+            compose.onNodeWithText("Choose analysis range").performClick()
             compose.onNodeWithText("Custom date range").performClick()
             val open = compose.onNodeWithTag("whats-up-nova-date-range")
             open.performClick()
@@ -751,45 +766,52 @@ class WhatsUpLauncherTest {
         val captured = seed("shortcut:nova-mode", "Nova mode fixture", now, body, now)
         ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
             waitForLockScreen()
-            compose.onNodeWithTag("whats-up-nova-mode").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
             unlock()
             selectConversation("Nova mode fixture")
-            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
+            compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).performClick().assertIsSelected()
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-message-select-gesture-${captured.id}", useUnmergedTree = true)
+                .performTouchInput { longClick() }
+            compose.onNodeWithTag("whats-up-nova-select-${captured.id}", useUnmergedTree = true).assertIsSelected()
             compose.onNodeWithText("1 selected", substring = true).assertIsDisplayed()
             compose.onNodeWithText("Custom date range").performClick()
             compose.onNodeWithTag("whats-up-nova-date-range").performClick()
             compose.onNodeWithTag("whats-up-nova-date-picker").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-date-cancel").performClick()
-            compose.onNodeWithText("Analyse captured messages").performClick()
+            compose.onNodeWithText("Choose analysis range").performClick()
             val question = "What is a kind boundary?"
             compose.onNodeWithTag("whats-up-nova-input").performTextInput(question)
             compose.onNodeWithTag("whats-up-nova-review").performClick()
-            compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
+            compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("whats-up-nova-payload").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("whats-up-nova-payload").assertTextContains(body, substring = true)
             compose.onNodeWithTag("whats-up-nova-reply").assertDoesNotExist()
             val providers = AssistantProviderSelection(context)
             val original = providers.current()
             val next = if (original == AssistantProvider.OPENAI_GATEWAY) AssistantProvider.NOVA_BRAIN
                 else AssistantProvider.OPENAI_GATEWAY
             try {
+                compose.onNodeWithTag("whats-up-nova-settings-during-review").performClick()
                 compose.onNodeWithTag("assistant-provider-picker").performClick()
                 compose.onNodeWithTag("assistant-provider-${next.name}").performClick()
                 assertEquals(next, providers.current())
                 compose.onNodeWithTag("whats-up-nova-approve").assertDoesNotExist()
                 compose.onNodeWithTag("whats-up-nova-input").assertTextContains(question)
                 compose.onNodeWithTag("whats-up-nova-review").performClick()
-                compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(question)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("whats-up-nova-payload").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("whats-up-nova-payload").assertTextContains(body, substring = true)
                 compose.onNodeWithText("Cancel", substring = false).performClick()
             } finally {
                 assertTrue(providers.select(original))
             }
-            compose.onNodeWithTag("whats-up-nova-mode").performClick()
-            compose.onNodeWithTag("whats-up-nova-composer").assertDoesNotExist()
-            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
+            compose.onNodeWithTag("whats-up-nova-tag-${captured.id}", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("guardian-conversation-history").assertIsDisplayed()
         }
     }
@@ -856,10 +878,8 @@ class WhatsUpLauncherTest {
                 compose.onNode(latestBubble, useUnmergedTree = true).assertIsDisplayed()
                 preview("cover-thread")
                 if (isPreview && build >= 104) {
-                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
                     compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
                     preview("cover-nova-conversation")
-                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
                 }
                 val history = compose.onNodeWithTag("guardian-conversation-history")
                 history.performScrollToIndex(12)
@@ -868,13 +888,22 @@ class WhatsUpLauncherTest {
                 backToConversations()
                 selectConversation("Morgan Tate")
                 compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
-                compose.onNodeWithTag("whats-up-hidden-${viewable.id}").performClick()
-                compose.onNodeWithTag("whats-up-view-${viewable.id}").assertIsDisplayed()
+                // The Guardian tag is independently clickable in Build 108; tapping the
+                // centre of the parent bubble can hit the tag rather than message review.
+                history.performScrollToNode(hasTestTag("whats-up-hidden-${viewable.id}"))
+                compose.onNodeWithTag("whats-up-expand-${viewable.id}", useUnmergedTree = true)
+                    .performScrollTo().assertIsDisplayed().performClick()
+                history.performScrollToNode(hasTestTag("whats-up-view-${viewable.id}"))
+                val viewButton = compose.onNodeWithTag("whats-up-view-${viewable.id}", useUnmergedTree = true)
+                viewButton.assertIsDisplayed()
+                compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
                 preview("cover-hidden")
-                compose.onNodeWithTag("whats-up-view-${viewable.id}").performClick()
+                viewButton.performClick()
                 waitFor("Can we talk about yesterday?")
                 compose.onNodeWithTag("whats-up-revealed-bubble").assertIsDisplayed()
+                history.performScrollToNode(hasTestTag("whats-up-hidden-${remainsHidden.id}"))
                 compose.onNodeWithTag("whats-up-hidden-${remainsHidden.id}").assertIsDisplayed()
+                compose.onNodeWithText("After everything I have done for you.").assertDoesNotExist()
                 preview("cover-revealed")
                 backToConversations()
                 compose.onNodeWithTag("whats-up-provider-DUAL_MESSENGER").performClick()
@@ -892,10 +921,8 @@ class WhatsUpLauncherTest {
                 compose.onNodeWithText("Can we talk about yesterday?").assertDoesNotExist()
                 preview("inner-dark")
                 if (isPreview && context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= 104) {
-                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
                     compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
                     preview("inner-nova-conversation")
-                    compose.onNodeWithTag("whats-up-nova-mode").performClick()
                 }
                 if (isPreview) {
                     assertTrue(screenshotPreference.setAllowed(false))
@@ -936,6 +963,19 @@ class WhatsUpLauncherTest {
             providers.forEach { account ->
                 compose.onNodeWithTag("whats-up-provider-$account").assertIsDisplayed()
             }
+            fun assertProviderUnreadTotals() {
+                compose.onNodeWithTag("whats-up-provider-unread-all_messages", useUnmergedTree = true)
+                    .assert(hasText("3") or hasAnyDescendant(hasText("3")))
+                compose.onNodeWithTag("whats-up-provider-unread-MAIN_WHATSAPP", useUnmergedTree = true)
+                    .assert(hasText("2") or hasAnyDescendant(hasText("2")))
+                compose.onNodeWithTag("whats-up-provider-unread-DUAL_MESSENGER", useUnmergedTree = true)
+                    .assert(hasText("1") or hasAnyDescendant(hasText("1")))
+                compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_MESSENGER_ACCOUNT", useUnmergedTree = true)
+                    .assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-provider-unread-$GUARDIAN_PHONE_MESSAGES_ACCOUNT", useUnmergedTree = true)
+                    .assertDoesNotExist()
+            }
+            assertProviderUnreadTotals()
             val conversations = compose.onNodeWithTag("whats-up-conversations").fetchSemanticsNode().boundsInRoot
             val bottomProviders = compose.onNodeWithTag("whats-up-provider-bar").fetchSemanticsNode().boundsInRoot
             assertTrue(bottomProviders.top >= conversations.bottom - 1)
@@ -944,6 +984,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithText("Avery West").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-provider-MAIN_WHATSAPP").performClick().assertIsSelected()
             compose.onNodeWithText("Other identity").assertDoesNotExist()
+            assertProviderUnreadTotals()
             compose.onNodeWithContentDescription("Search conversations").performClick()
             compose.onNodeWithTag("whats-up-search").performTextInput("aVeRy")
             compose.onNodeWithText("Running club").assertDoesNotExist()
@@ -996,6 +1037,31 @@ class WhatsUpLauncherTest {
         }
     }
 
+    @Test fun activityCloudWizardIsReachableAndRefusesUnconfiguredProvider() = fixture {
+        val providers = AssistantProviderSelection(context)
+        val previous = providers.current()
+        assertTrue(providers.select(AssistantProvider.LOCAL_ONLY))
+        try {
+            val now = System.currentTimeMillis()
+            seed("shortcut:cloud-entry", "Cloud entry fixture", now, "Good morning.", now)
+            ActivityScenario.launch<GuardianInboxActivity>(GuardianInboxActivity.whatsUpIntent(context)).use {
+                waitForLockScreen()
+                unlock()
+                compose.onNodeWithContentDescription("What’s Up settings").performClick()
+                compose.onNodeWithTag("whats-up-settings").performScrollToNode(hasTestTag("whats-up-history-open"))
+                compose.onNodeWithTag("whats-up-history-open").performClick()
+                compose.onNodeWithTag("whats-up-cloud-wizard").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("whats-up-cloud-review").assertIsDisplayed()
+                compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag("whats-up-cloud-grant"))
+                compose.onNodeWithTag("whats-up-cloud-grant").assertIsNotEnabled()
+                compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasText("Cloud consent needs a configured remote provider", substring = true))
+                compose.onNodeWithText("Cloud consent needs a configured remote provider", substring = true).assertIsDisplayed()
+            }
+        } finally {
+            assertTrue(providers.select(previous))
+        }
+    }
+
     @Test fun localSelectionReviewKeepsExactSourceDateAndRetiresOnLock() = fixture {
         val providers = AssistantProviderSelection(context)
         val previous = providers.current()
@@ -1019,17 +1085,17 @@ class WhatsUpLauncherTest {
                 waitForLockScreen()
                 unlock()
                 selectConversation("Source review fixture")
-                compose.onNodeWithTag("whats-up-nova-mode").performClick()
+                compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
                 // Navigate to the actual durable source's stable lazy item key, not a conditional
                 // presentation tag whose spelling depends on its current protection/loading state.
                 compose.onNodeWithTag("guardian-conversation-history")
                     .performScrollToKey("message-${first.id}")
                 compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
+                    compose.onAllNodesWithTag("whats-up-message-select-gesture-${first.id}", useUnmergedTree = true)
                         .fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("whats-up-nova-select-${first.id}", useUnmergedTree = true)
-                    .performScrollTo().assertIsDisplayed().performClick()
+                compose.onNodeWithTag("whats-up-message-select-gesture-${first.id}", useUnmergedTree = true)
+                    .performScrollTo().assertIsDisplayed().performTouchInput { longClick() }
                 compose.onNodeWithTag("whats-up-nova-review").assertIsDisplayed().performClick()
                 compose.onNodeWithTag("whats-up-nova-payload").assertTextEquals(body)
                 compose.onNodeWithTag("whats-up-nova-source-dates").assertTextEquals("[E1] $date")

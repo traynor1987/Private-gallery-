@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -24,7 +25,7 @@ class CompanionReminderReview107UiTest {
     @Test fun selectedNotificationPaneRequiresAuthenticationAndSeparateReviewAndTransfer() {
         val authenticated = mutableStateOf(false)
         val allowed = mutableStateOf(false)
-        val row = GuardianInboxRow("synthetic", 100L, GuardianInboxSection.READY, 0L)
+        val row = companionRow("synthetic", 100L)
         var loads = 0
         var reads = 0
         var transfers = 0
@@ -67,6 +68,98 @@ class CompanionReminderReview107UiTest {
         compose.runOnIdle { assertEquals(2, reads); assertEquals(1, transfers); allowed.value = false }
         compose.onNodeWithTag("companion-notification-select").assertDoesNotExist()
         compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+    }
+
+    private fun companionRow(id: String, time: Long) = GuardianInboxRow(id, time, GuardianInboxSection.READY, 0L,
+        assessment = uk.co.traynor.privategallery.core.guardian.GuardianAssessment.LOW_RISK,
+        patterns = emptySet(), partialCapture = false, localModelVersion = 2,
+        assessmentReason = uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason.ROUTINE,
+        practicalIntents = setOf(uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent.SHOPPING))
+
+    @Test fun attentionHandoffWaitsForUnlockThenSelectsExactSourceWithoutBodyRead() {
+        val authenticated = mutableStateOf(false)
+        val other = companionRow("different-synthetic", 500L)
+        val exact = companionRow("exact-synthetic", 100L)
+        var claims = 0
+        var reads = 0
+        compose.setContent {
+            CompanionNotificationReviewPane(
+                authenticated = authenticated.value,
+                canReview = { authenticated.value },
+                unlock = { authenticated.value = true }, close = {},
+                sourceLabel = { if (it.id == exact.id) "Exact source" else "Unrelated source" },
+                load = { listOf(other, exact) },
+                prepare = { _, _ -> reads++; null },
+                open = { _, _ -> error("No owner transfer") },
+                claimAttention = { claims++; exact.id },
+            )
+        }
+        compose.runOnIdle { assertEquals(0,claims); assertEquals(0,reads) }
+        compose.onNodeWithTag("companion-notification-unlock").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("companion-practical-summary").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("This message appears to contain a shopping request.").assertIsDisplayed()
+        compose.onNodeWithTag("companion-notification-select").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1,claims); assertEquals(0,reads) }
+        compose.runOnIdle { authenticated.value = false }
+        compose.onNodeWithTag("companion-practical-summary").assertDoesNotExist()
+    }
+
+    @Test fun staleAttentionSourceDoesNotFallBackToDifferentMessage() {
+        val other = companionRow("different-synthetic", 500L)
+        compose.setContent {
+            CompanionNotificationReviewPane(
+                authenticated = true, canReview = { true }, unlock = {}, close = {},
+                sourceLabel = { "Unrelated source" }, load = { listOf(other) },
+                prepare = { _, _ -> error("No exact source selected") },
+                open = { _, _ -> error("No owner transfer") },
+                claimAttention = { "missing-synthetic" },
+            )
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("companion-attention-unavailable").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("companion-practical-summary").assertDoesNotExist()
+        compose.onNodeWithTag("companion-notification-select").assertIsDisplayed()
+    }
+
+    @Test fun explicitLocalReviewShowsPracticalSummaryButNeverAutomaticallyTransfers() {
+        val allowed = mutableStateOf(true)
+        var reads = 0
+        var transfers = 0
+        val row = GuardianInboxRow("exact-synthetic", 100L, GuardianInboxSection.READY, 0L,
+            assessment = uk.co.traynor.privategallery.core.guardian.GuardianAssessment.LOW_RISK,
+            senderName = "Synthetic sender",
+            patterns = emptySet(),
+            partialCapture = false,
+            localModelVersion = 2,
+            assessmentReason = uk.co.traynor.privategallery.core.guardian.GuardianAssessmentReason.ROUTINE,
+            practicalIntents = setOf(uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent.SHOPPING,
+                uk.co.traynor.privategallery.core.companion.CompanionLocalIntentPolicy.Intent.REMINDER))
+        compose.setContent {
+            CompanionNotificationReviewPane(
+                authenticated = true, canReview = { allowed.value }, unlock = {}, close = {},
+                sourceLabel = { "Synthetic source" }, load = { listOf(row) },
+                prepare = { selected, stillSelected ->
+                    assertEquals(row.id, selected.id)
+                    if (!stillSelected()) null else {
+                        reads++
+                        CompanionMessageReminderPolicy.suggestSelectedNotification(true,true,true,true,false) {
+                            "Can you buy bread?"
+                        }.orElse(null)
+                    }
+                },
+                open = { _, stillSelected -> if (!stillSelected()) false else { transfers++; true } },
+            )
+        }
+        compose.onNodeWithTag("companion-notification-review-now").assertIsDisplayed()
+        compose.onNodeWithTag("companion-practical-summary").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, reads); assertEquals(0, transfers) }
+        compose.onNodeWithTag("companion-notification-review-now").performClick()
+        compose.onNodeWithTag("companion-practical-summary").assertIsDisplayed()
+        compose.onNodeWithText("This message appears to contain a shopping request.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("buy bread").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, reads); assertEquals(0, transfers); allowed.value = false }
+        compose.onNodeWithTag("companion-practical-summary").assertDoesNotExist()
+        compose.onNodeWithTag("companion-reminder-excerpt").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, transfers) }
     }
 
     @Test fun withdrawnAccessRetiresInFlightSuggestionEvenAfterAccessReturns() {

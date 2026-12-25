@@ -209,7 +209,13 @@ internal fun LauncherSettings(
                                 LauncherToggle("Unread carrier badge (What’s Up)", badge) {
                                     LauncherUnreadBadgePreference.set(context, it)
                                 }
-                                Text("Shows local unread SMS/MMS Inbox items on unlocked Home, dock and visible folders only when Nova already holds Android’s SMS role and read permission. Other apps’ unread totals are unavailable. No messages are marked read.",
+                                Text("Shows local unread SMS/MMS Inbox items when Nova already holds Android’s SMS role and read permission. No messages are marked read.",
+                                    style = MaterialTheme.typography.bodySmall)
+                                val capturedBadge = LauncherCapturedUnreadBadgePreference.observe(context)
+                                LauncherToggle("Captured safe unread badge (What’s Up)", capturedBadge) {
+                                    LauncherCapturedUnreadBadgePreference.set(context, it)
+                                }
+                                Text("Counts eligible unread messages captured by Nova on the unlocked launcher, including App Library. Does not read remote unread receipts or expose concealed messages. This mode replaces the carrier badge count to avoid duplicates.",
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             LauncherToggle("Show Home clock and date", state.homeOptions.showHeading) { shown ->
@@ -262,9 +268,6 @@ internal fun LauncherSettings(
                             LauncherToggle("Lock Dock Layout", state.dockOptions.locked) {
                                 actions.save(state.copy(dockOptions = state.dockOptions.copy(locked = it)))
                             }
-                            LauncherToggle("Show Dock on App Library", state.dockOptions.showInLibrary) {
-                                actions.save(state.copy(dockOptions = state.dockOptions.copy(showInLibrary = it)))
-                            }
                             LauncherOptions("Dock Background", LauncherDock.entries.filter { it != LauncherDock.HIDDEN },
                                 state.appearance.dock, { actions.save(state.copy(appearance = state.appearance.copy(dock = it))) })
                             OutlinedButton(onClick = { confirmDockReset = true }, enabled = !protectedBySanctuary) {
@@ -278,7 +281,7 @@ internal fun LauncherSettings(
                             state.workspaceGesture.workspaceShortcutGesture(), {
                             actions.save(state.copy(workspaceGesture = it))
                         })
-                        Text("Swipe down on a Home page or a Nova panel title for Nova Notification Centre. The top edge stays with Android.",
+                        Text("Swipe down on Home or a Nova panel title for Nova Notification Centre. In App Library, pull down on the app categories for the alphabetical list; the strip above search opens Nova notifications. The system status bar stays with Android.",
                             style = MaterialTheme.typography.bodySmall)
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         NovaNavigationHapticsSetting()

@@ -1,0 +1,36 @@
+package uk.co.traynor.privategallery.launcher
+
+import org.junit.Assert.*
+import org.junit.Test
+import uk.co.traynor.privategallery.core.brain.CloudLesson
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
+
+class ScopedMessageAdvisoryUiTest {
+    private fun advisory(
+        assessment: String = "LOW_RISK",
+        uncertainty: String = "LOW",
+        patterns: List<String> = emptyList(),
+        intents: Set<String> = emptySet(),
+    ) = ScopedMessageAdvisory(CloudLesson(assessment, patterns, uncertainty, "Synthetic message summary", null), intents)
+
+    @Test fun lowerConcernRequiresLowUncertaintyAndNoPatternCues() {
+        assertEquals(ScopedAdvisoryConcern.LOWER, advisory().concern())
+        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(uncertainty = "MEDIUM").concern())
+        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(patterns = listOf("GASLIGHTING")).concern())
+        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(assessment = "UNCERTAIN").concern())
+        assertEquals(ScopedAdvisoryConcern.HIGH, advisory(assessment = "UPSETTING", uncertainty = "HIGH").concern())
+    }
+
+    @Test fun practicalCuesAreIndependentFromConcernAndUnknownTagsDoNotRender() {
+        val result = advisory(intents = setOf("SHOPPING", "REMINDER", "not a known intent"))
+        assertEquals(listOf("#reminder", "#shopping"), result.intentTags())
+        assertEquals(ScopedAdvisoryConcern.LOWER, result.concern())
+        assertEquals(emptyList<String>(), result.patternTags())
+    }
+
+    @Test fun sensitivePatternsArePresentedAsPossibleCuesNotFacts() {
+        val result = advisory(patterns = listOf("GASLIGHTING", "EMOTIONAL_PRESSURE", "unknown"))
+        assertEquals(listOf("#possibleEmotionalPressure", "#possibleGaslighting"), result.patternTags())
+        assertEquals(ScopedAdvisoryConcern.CAUTION, result.concern())
+    }
+}

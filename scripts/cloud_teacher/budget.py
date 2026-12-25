@@ -94,7 +94,11 @@ class Budget:
         except ValueError:
             return False
 
-    def begin_request(self, request_id, payload_digest):
+    def begin_request(self, request_id, payload_digest, *, budget_only=False):
+        # Only the separately authorised message route selects persistent budget-only admission.
+        # Legacy manual and automatic-teacher paths retain their original cycle/count restrictions.
+        if type(budget_only) is not bool:
+            raise ValueError("Invalid budget admission mode")
         try:
             key = str(UUID(request_id))
         except (ValueError, TypeError, AttributeError):
@@ -110,11 +114,13 @@ class Budget:
                 return {'decision': 'duplicate' if existing[0] == payload_digest else 'conflict', 'state': existing[1]}
             if db.execute("SELECT 1 FROM budget_metadata WHERE key='halted'").fetchone():
                 return {'decision': 'halted'}
-            if now >= self.expires_at:
-                return {'decision': 'expired'}
-            requests = db.execute('SELECT COUNT(*) FROM request_reservations WHERE cycle=?', (self.cycle,)).fetchone()[0]
-            if self.request_limit is not None and requests >= self.request_limit:
-                return {'decision': 'approved_request_limit_exhausted'}
+            if not budget_only:
+                if now >= self.expires_at:
+                    return {'decision': 'expired'}
+                if self.request_limit is not None:
+                    requests = db.execute('SELECT COUNT(*) FROM request_reservations WHERE cycle=?', (self.cycle,)).fetchone()[0]
+                    if requests >= self.request_limit:
+                        return {'decision': 'approved_request_limit_exhausted'}
             row = db.execute("SELECT total FROM reservations WHERE cycle=?", (self.cycle,)).fetchone()
             total = (row[0] if row else 0) + self.reserve_amount
             if total > self.ceiling:
@@ -173,7 +179,9 @@ class Budget:
             self._validate_totals(db)
             return True
 
-    def status(self):
+    def status(self, *, budget_only=False):
+        if type(budget_only) is not bool:
+            raise ValueError("Invalid budget admission mode")
         with sqlite3.connect(self.database) as db:
             db.execute("BEGIN")
             self._validate_totals(db)
@@ -185,10 +193,10 @@ class Budget:
             measured = db.execute("SELECT COALESCE(SUM(actual),0) FROM request_reservations WHERE state='settled' AND (day BETWEEN ? AND ? OR settled_day BETWEEN ? AND ?)", (month+'-01',month+'-31',month+'-01',month+'-31')).fetchone()[0]
             halted = db.execute("SELECT 1 FROM budget_metadata WHERE key='halted'").fetchone() is not None
             request_count = db.execute('SELECT COUNT(*) FROM request_reservations WHERE cycle=?', (self.cycle,)).fetchone()[0]
-        total, expired = row[0] if row else 0, now >= self.expires_at
+        total, expired = row[0] if row else 0, not budget_only and now >= self.expires_at
         percent = max(min(100,100*total//self.ceiling) if self.ceiling else 100,
                       min(100,100*exposure//self.monthly_limit))
-        return {'cycle':self.cycle, 'expires_at':self.expires_at, 'expired':expired,
+        return {'cycle':self.cycle, 'expires_at':None if budget_only else self.expires_at, 'expired':expired,
                 'funded_allowance_micro_usd':self.funded_allowance,
                 'configured_spending_limit_micro_usd':self.spending_limit,
                 'configured_ceiling_micro_usd':self.ceiling, 'reserved_upper_bound_micro_usd':total,
@@ -202,8 +210,8 @@ class Budget:
                 'unresolved_carry_micro_usd':carry,
                 'legacy_unattributed_micro_usd':legacy,
                 'paid_requests_halted':halted,
-                'approved_request_limit':self.request_limit,
-                'approved_requests_remaining':None if self.request_limit is None else max(0,self.request_limit-request_count),
+                'approved_request_limit':None if budget_only else self.request_limit,
+                'approved_requests_remaining':None if budget_only or self.request_limit is None else max(0,self.request_limit-request_count),
                 'reservation_activity_utc':{'day':day,'month':month,
                     'daily_reserved_micro_usd':daily[0] if daily else 0,
                     'daily_requests':daily[1] if daily else 0,

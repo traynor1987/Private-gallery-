@@ -29,6 +29,27 @@ class LauncherLibrary73Test {
         assertEquals(listOf(unknown), launcherLibraryMatches(groups.values.flatten(), " the office "))
     }
 
+    @Test fun knownBankingAndFitnessAppsUseLocalClassificationWithoutOverridingOwnerChoices() {
+        val whoop = app("com.whoop.android", "WHOOP", ApplicationInfo.CATEGORY_UNDEFINED)
+        val whoopRegional = app("example.regional", "WHOOP")
+        val lloyds = app("com.grppl.android.shell.CMBlloydsTSB73", "Lloyds")
+        val monzo = app("com.monzo.android", "Monzo", ApplicationInfo.CATEGORY_PRODUCTIVITY)
+        val bankRegional = app("example.bank.regional", "NatWest")
+        val unrelatedGame = app("example.game", "WHOOP", ApplicationInfo.CATEGORY_GAME)
+        val unknown = app("example.misc", "Unknown")
+        val apps = listOf(whoop, whoopRegional, lloyds, monzo, bankRegional, unrelatedGame, unknown)
+        val groups = launcherLibraryGroups(apps, categoryOverrides = mapOf(
+            whoopRegional.component to LauncherCategory.UTILITIES,
+        )).associate { it.category to it.apps.toSet() }
+
+        assertEquals(setOf(whoop), groups[LauncherCategory.HEALTH_FITNESS])
+        assertEquals(setOf(lloyds, monzo, bankRegional), groups[LauncherCategory.FINANCE])
+        assertEquals(setOf(whoopRegional), groups[LauncherCategory.UTILITIES])
+        assertEquals(setOf(unrelatedGame), groups[LauncherCategory.GAMES])
+        assertEquals(setOf(unknown), groups[LauncherCategory.OTHER])
+        assertEquals(apps.toSet(), launcherLibraryMatches(groups.values.flatten(), "").toSet())
+    }
+
     @Test fun recentGroupsKeepEligibleIdentityAndOrderAndUseOnlyRecentInstallTimes() {
         val now = 30 * 86_400_000L
         val fresh = app("example.fresh", "Fresh", install = now - 500)

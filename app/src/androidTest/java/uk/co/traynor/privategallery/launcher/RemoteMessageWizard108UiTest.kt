@@ -1,0 +1,76 @@
+package uk.co.traynor.privategallery.launcher
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.AutomaticMessageAnalysisScope
+import uk.co.traynor.privategallery.core.guardian.*
+import java.util.UUID
+
+/** Fictional UI only: injected callbacks never access a gateway or account. */
+class RemoteMessageWizard108UiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun futureConsentDoesNotSendHistoryAndHistoryRequiresSeparateConfirmation() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val row = GuardianInboxRow("synthetic-capture", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.LOW_RISK,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:synthetic"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val entries = whatsUpConversationEntries(listOf(row), false)
+        val id = entries.single().stableId
+        var grant: AutomaticMessageAnalysisScope? = null
+        var grantCount = 0
+        var historyCount = 0
+        var revokeCount = 0
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _ -> error("Not local review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, grant != null) },
+                        grant = { selected, targets, allowed ->
+                            assertEquals(choice, selected)
+                            assertEquals(setOf(id), targets)
+                            assertTrue(allowed())
+                            grantCount++
+                            grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+                                "synthetic-selection", "synthetic-connection", targets)
+                            true
+                        },
+                        revoke = { revokeCount++; grant = null; true },
+                        review = { scope, capture, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(row.id, capture)
+                            assertTrue(allowed())
+                            historyCount++
+                            ScopedMessageDispatchOutcome.SAVED
+                        }))
+            }
+        }
+        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        reveal("whats-up-cloud-grant").assertIsNotEnabled()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, grantCount); assertEquals(0, historyCount) }
+        reveal("whats-up-cloud-grant-consent").performClick()
+        reveal("whats-up-cloud-grant").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, grantCount); assertEquals(0, historyCount) }
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        reveal("whats-up-cloud-history-consent").performClick()
+        reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, historyCount) }
+        reveal("whats-up-cloud-revoke").performClick()
+        compose.runOnIdle { assertEquals(1, revokeCount); assertEquals(1, historyCount) }
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+    }
+}

@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.launcher
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -13,8 +14,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import uk.co.traynor.privategallery.core.messaging.NativeSms
+import uk.co.traynor.privategallery.core.guardian.GuardianCapture
+import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
+import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.GuardianWhatsUpPause
+import uk.co.traynor.privategallery.core.guardian.guardianInboxClock
+import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
 
@@ -72,6 +80,70 @@ internal class LauncherCarrierUnread(private val context: Context) {
     )
 }
 
+/** Independent opt-in for the local, captured archive; not a remote unread receipt. */
+internal object LauncherCapturedUnreadBadgePreference {
+    private const val KEY = "captured-safe-unread-home"
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("nova_launcher_unread_display", Context.MODE_PRIVATE)
+    fun enabled(context: Context) = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+    fun set(context: Context, enabled: Boolean) {
+        if (!enabled || capturedBadgeDisplayAllowed(context))
+            prefs(context).edit().putBoolean(KEY, enabled).apply()
+    }
+
+    @Composable
+    fun observe(context: Context): Boolean {
+        var optedIn by remember(context) { mutableStateOf(enabled(context)) }
+        DisposableEffect(context) {
+            val store = prefs(context)
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY || key == null) optedIn = enabled(context)
+            }
+            store.registerOnSharedPreferenceChangeListener(listener)
+            optedIn = enabled(context)
+            onDispose { store.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        return optedIn
+    }
+}
+
+private fun capturedBadgeDisplayAllowed(context: Context): Boolean = runCatching {
+    val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return@runCatching false
+    context.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+        !keyguard.isDeviceLocked && !keyguard.isKeyguardLocked &&
+        LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+        intelligencePrivateAllowed(context)
+}.getOrDefault(false)
+
+internal class LauncherCapturedUnread(private val context: Context) {
+    private val app = context.applicationContext
+    fun allowed(): Boolean = capturedBadgeDisplayAllowed(app) &&
+        LauncherCapturedUnreadBadgePreference.enabled(app)
+
+    // The archive's existing conversation mapper deduplicates reposts. It never returns
+    // message bodies to this reader; only a scalar count leaves it. Protected, waiting,
+    // concealed, ambiguous and paused captures do not contribute to Home's visible badge.
+    fun count(): Int? = runCatching {
+        if (!allowed()) return@runCatching null
+        val store = GuardianCaptureStore(app)
+        val now = guardianInboxClock(app)
+        val rows = store.whatsUpRows(GuardianCapture.retention(app), now)
+        val concealed = store.whatsUpConcealedConversations()
+        val pause = GuardianWhatsUpPause.current(app)
+        val count = capturedLauncherUnreadCount(rows, concealed) { pause?.blocks(it) == true }
+        count.takeIf { allowed() }
+    }.getOrNull()
+}
+
+internal fun capturedLauncherUnreadCount(
+    rows: List<GuardianInboxRow>, concealed: Map<String, Set<String>>,
+    blocked: (GuardianInboxRow) -> Boolean,
+): Int = whatsUpConversationEntries(rows, showSenders = false)
+    .filterNot { entry -> entry.isConcealed(concealed) || entry.messages.any(blocked) }
+    .sumOf { entry -> entry.messages.count {
+        !it.whatsUpRead && it.captureAccount != null && it.mayShowWhatsUpBody()
+    } }
+
 internal val LocalLauncherUnreadCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
 @Composable
@@ -80,12 +152,14 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val optedIn = LauncherUnreadBadgePreference.observe(context)
-    val active = ordinaryHome && optedIn && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val captured = LauncherCapturedUnreadBadgePreference.observe(context)
+    val active = ordinaryHome && (captured || optedIn) && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val reader = remember(context) { LauncherCarrierUnread(context) }
-    var count by remember(context, active) { mutableStateOf<Int?>(null) }
-    var changed by remember(context, active) { mutableIntStateOf(0) }
+    val capturedReader = remember(context) { LauncherCapturedUnread(context) }
+    var count by remember(context, active, captured) { mutableStateOf<Int?>(null) }
+    var changed by remember(context, active, captured) { mutableIntStateOf(0) }
 
-    DisposableEffect(active, context) {
+    DisposableEffect(active, context, captured) {
         if (!active) onDispose { }
         else {
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -98,7 +172,7 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             }
             // Observing does not request permission; role loss and screen-off invalidate the count.
             val registered = runCatching {
-                if (reader.allowed()) {
+                if (!captured && reader.allowed()) {
                     context.contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
                     context.contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)
                 }
@@ -125,16 +199,29 @@ internal fun rememberLauncherUnreadCounts(ordinaryHome: Boolean): Map<String, In
             }
         }
     }
-    LaunchedEffect(active, changed, reader) {
+    LaunchedEffect(active, captured) {
+        if (active && captured) GuardianCaptureStore.archiveChanges.collectLatest {
+            count = null
+            changed++
+        }
+    }
+    LaunchedEffect(active, captured) {
+        if (active && captured) GuardianWhatsUpPause.state.collectLatest {
+            count = null
+            changed++
+        }
+    }
+    LaunchedEffect(active, changed, reader, capturedReader, captured) {
         if (!active) return@LaunchedEffect
         while (isActive) {
             val epoch = changed
-            val current = withContext(Dispatchers.IO) { reader.count() }
-            if (epoch == changed) count = current?.takeIf { reader.allowed() }
+            // Captured mode takes precedence; combining with carrier totals would double count SMS.
+            val current = withContext(Dispatchers.IO) { if (captured) capturedReader.count() else reader.count() }
+            if (epoch == changed) count = current?.takeIf { if (captured) capturedReader.allowed() else reader.allowed() }
             delay(5_000L)
         }
     }
-    return if (active) count?.takeIf { it > 0 }?.let {
+    return if (active && (!captured || capturedReader.allowed())) count?.takeIf { it > 0 }?.let {
         mapOf(LauncherBuiltIn.WHATS_UP.app(context.packageName).component to it)
     } ?: emptyMap() else emptyMap()
 }

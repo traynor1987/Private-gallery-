@@ -101,6 +101,25 @@ public final class CompanionOutsidePolicyTest {
         check(!CompanionOutsidePolicy.canConfirmStart(new CompanionOutsidePolicy.State(
             true,true,true,true,true,true,true,901000,1000,true),reviewed,selected,15,true));
     }
+    @org.junit.Test public void appContextOnlyForCurrentReviewedForeground(){verifyContext();}
+    public static void verifyContext(){
+        var selected=Set.of("com.google.android.youtube");
+        var active=new CompanionOutsidePolicy.State(true,true,true,true,true,true,true,10000,100);
+        check("YouTube".equals(CompanionOutsidePolicy.foregroundContextLabel(active,selected,"com.google.android.youtube",50)));
+        check(CompanionOutsidePolicy.foregroundContextLabel(active,selected,"com.google.android.apps.youtube.music",50)==null);
+        check(CompanionOutsidePolicy.foregroundContextLabel(active,selected,"com.whatsapp",50)==null);
+        check(CompanionOutsidePolicy.foregroundContextLabel(active,selected,null,50)==null);
+        check(CompanionOutsidePolicy.foregroundContextLabel(active,selected,"com.google.android.youtube",101)==null);
+        var late=new CompanionOutsidePolicy.State(true,true,true,true,true,true,true,10000,1500);
+        check(CompanionOutsidePolicy.foregroundContextLabel(late,selected,"com.google.android.youtube",0)==null);
+        var paused=new CompanionOutsidePolicy.State(true,true,true,true,true,true,true,10000,100,true);
+        check(CompanionOutsidePolicy.foregroundContextLabel(paused,selected,"com.google.android.youtube",50)==null);
+        for(int missing=0;missing<7;missing++){
+            var denied=new CompanionOutsidePolicy.State(missing!=0,missing!=1,missing!=2,missing!=3,
+                missing!=4,missing!=5,missing!=6,10000,100);
+            check(CompanionOutsidePolicy.foregroundContextLabel(denied,selected,"com.google.android.youtube",50)==null);
+        }
+    }
     private static void check(boolean value){if(!value)throw new AssertionError("Outside Companion policy");}
-    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();verifyStartReview();System.out.println("95 outside Companion assertions passed");}
+    public static void main(String[] args){verify();verifyPauseAndDuration();verifyCommands();verifyStartReview();verifyContext();System.out.println("Outside Companion policy assertions passed");}
 }

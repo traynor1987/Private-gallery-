@@ -7,6 +7,9 @@ import android.app.NotificationChannel
 import android.app.Person
 import android.content.ComponentName
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.os.Bundle
 import android.os.Handler
@@ -154,6 +157,33 @@ internal class GuardianNotificationListener : NotificationListenerService() {
     }
 
     private var sanctuaryNotices: Job? = null
+    private var messageAnalysisUnlockReceiverRegistered = false
+    private val messageAnalysisUnlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action in setOf(Intent.ACTION_USER_PRESENT, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_SCREEN_ON) &&
+                connectedListener === this@GuardianNotificationListener) {
+                GuardianMessageAnalysisScheduler.resume(applicationContext)
+            }
+        }
+    }
+
+    private fun registerMessageAnalysisUnlockReceiver() {
+        if (BuildConfig.NOVAOS_TEST_EDITION || messageAnalysisUnlockReceiverRegistered) return
+        runCatching {
+            val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply {
+                addAction(Intent.ACTION_USER_UNLOCKED)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            registerReceiver(messageAnalysisUnlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            messageAnalysisUnlockReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterMessageAnalysisUnlockReceiver() {
+        if (!messageAnalysisUnlockReceiverRegistered) return
+        runCatching { unregisterReceiver(messageAnalysisUnlockReceiver) }
+        messageAnalysisUnlockReceiverRegistered = false
+    }
 
     override fun onListenerConnected() {
         connectedListener = this
@@ -163,11 +193,15 @@ internal class GuardianNotificationListener : NotificationListenerService() {
                 if (session != null) {
                     GuardianSafeNotifications.cancelWhatsUp(applicationContext)
                     GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext)
+                } else if (connectedListener === this@GuardianNotificationListener) {
+                    GuardianMessageAnalysisScheduler.resume(applicationContext)
                 }
             }
         }
         if (SystemClock.elapsedRealtime() >= deadline && probe != null) stopProbe()
         status.value = status.value.copy(connected = true, filter = currentInterruptionFilter)
+        registerMessageAnalysisUnlockReceiver()
+        GuardianMessageAnalysisScheduler.resume(applicationContext)
         if (GuardianCapture.isEnabled(this)) {
             GuardianCapture.refresh(this)
             val cutoff = System.currentTimeMillis() - 30_000
@@ -256,12 +290,14 @@ internal class GuardianNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        unregisterMessageAnalysisUnlockReceiver()
         sanctuaryNotices?.cancel()
         runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
     }
 
     override fun onDestroy() {
+        unregisterMessageAnalysisUnlockReceiver()
         sanctuaryNotices?.cancel()
         runCatching { GuardianSafeNotifications.cancelMessengerDuplicates(applicationContext) }
         disconnect(this)
@@ -1032,7 +1068,7 @@ internal class GuardianNotificationListener : NotificationListenerService() {
         fun hasAccess(context: Context): Boolean = !uk.co.traynor.privategallery.BuildConfig.NOVAOS_TEST_EDITION && context.getSystemService(NotificationManager::class.java)
             ?.isNotificationListenerAccessGranted(ComponentName(context, GuardianNotificationListener::class.java)) == true
 
-        /** A transient listener disconnect must not silently carry automatic consent into a new binding. */
+        /** Remote work requires live binding and currently granted Android access. */
         internal fun hasConnectedAccess(context: Context): Boolean =
             connectedListener != null && status.value.connected && hasAccess(context)
 

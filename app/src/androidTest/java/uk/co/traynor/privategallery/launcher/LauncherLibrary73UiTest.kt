@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -151,7 +152,7 @@ class LauncherLibrary73UiTest {
         }
         val homePage = compose.onNodeWithTag("launcher-home-pages")
         val destination = homePage.fetchSemanticsNode().boundsInRoot.center
-        compose.onNodeWithTag("launcher-open-drawer").performClick()
+        compose.onNodeWithTag("launcher-open-drawer").performSemanticsAction(SemanticsActions.OnClick) { action -> assertTrue(action()) }
         compose.onNodeWithTag("launcher-drawer-search").assertIsDisplayed()
         compose.onNodeWithTag("launcher-open-library").performClick()
         val tile = compose.onNodeWithTag("launcher-app-${apps.first().component}")
@@ -188,6 +189,8 @@ class LauncherLibrary73UiTest {
 
         compose.onNodeWithTag("launcher-library-search").performClick()
         compose.onNodeWithTag("launcher-library-alphabetical-list").assertIsDisplayed()
+        compose.onNodeWithTag("launcher-library-alphabetical-index")
+            .performScrollToNode(hasContentDescription("Jump to Z"))
         compose.onNodeWithContentDescription("Jump to Z").performClick()
         compose.waitUntil(5_000) { compose.onNodeWithTag("launcher-app-${zed.component}").isDisplayed() }
         compose.onNodeWithTag("launcher-library-search").performTextInput("Zed")

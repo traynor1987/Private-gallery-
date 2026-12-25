@@ -64,9 +64,12 @@ import uk.co.traynor.privategallery.core.guardian.GuardianAssessment
 import uk.co.traynor.privategallery.core.guardian.GuardianAlertRouting
 import uk.co.traynor.privategallery.core.guardian.GuardianCapture
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxRow
+import uk.co.traynor.privategallery.core.guardian.LocalHistoryReviewBatch
 import uk.co.traynor.privategallery.core.guardian.GuardianInboxSection
 import uk.co.traynor.privategallery.core.guardian.GuardianNotificationSource
 import uk.co.traynor.privategallery.core.guardian.GuardianTrustedContactKey
+import uk.co.traynor.privategallery.core.guardian.ScopedMessageAdvisory
+import uk.co.traynor.privategallery.core.guardian.eligibleLocalHistoryReview
 import uk.co.traynor.privategallery.core.guardian.mayShowWhatsUpBody
 import uk.co.traynor.privategallery.core.guardian.mayOpenInWhatsUpThread
 import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
@@ -124,11 +127,15 @@ internal fun WhatsUpScreen(
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)? = null,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)? = null,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)? = null,
+    historyReviewEntries: List<WhatsUpConversationEntry> = emptyList(),
+    reviewHistoryBatch: (suspend (Set<String>, () -> Boolean) -> LocalHistoryReviewBatch?)? = null,
     nativeMessagingOptions: (@Composable () -> Unit)? = null,
+    loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)? = null,
+    remoteMessageReview: RemoteMessageReviewActions? = null,
 ) {
     val stream = rememberLazyListState()
     val history = remember(thread?.key) { LazyListState() }
-    val nova = remember(thread?.key) { WhatsUpNovaState() }
+    val nova = remember(thread?.key) { WhatsUpNovaState().apply { enabled = true } }
     val novaHistory = remember(thread?.key) { LazyListState() }
     val threadHistory = if (nova.enabled) novaHistory else history
     var limit by remember(thread?.key) { mutableIntStateOf(PAGE_SIZE) }
@@ -153,6 +160,7 @@ internal fun WhatsUpScreen(
     }
     val showOverview = selectedOverview && thread == null
     var showSettings by remember { mutableStateOf(false) }
+    var showHistoryReview by remember { mutableStateOf(false) }
     LaunchedEffect(thread?.key) {
         if (thread != null && requestedAccount != ALL_MESSAGES) requestedAccount = thread.accountBucket()
     }
@@ -161,10 +169,25 @@ internal fun WhatsUpScreen(
         ?: entries.firstOrNull { it.accountBucket() == MAIN_ACCOUNT }?.accountBucket()
         ?: entries.firstOrNull()?.accountBucket() ?: MAIN_ACCOUNT
     val accountEntries = entries.filter { selectedAccount == ALL_MESSAGES || it.accountBucket() == selectedAccount }
+    // Counts use the authenticated, deduplicated conversation snapshot, not the selected filter.
+    // They represent Nova's locally captured unread messages, not remote service receipts.
+    val unreadByAccount = remember(entries) {
+        val counts = entries.groupingBy { it.accountBucket() }
+            .fold(0) { count, entry -> count + entry.unreadCount }
+        counts + (ALL_MESSAGES to entries.sumOf { it.unreadCount })
+    }
     // Authenticated composition only: keep list navigation while opening a thread on cover,
     // but discard it when switching provider, overview mode, or leaving the authenticated reader.
     val listNavigation = remember(selectedAccount, selectedOverview) { WhatsUpListNavigation() }
-    BackHandler(showSettings || thread != null) { if (showSettings) showSettings = false else onBack() }
+    BackHandler(showHistoryReview || showSettings || thread != null) {
+        if (showHistoryReview) showHistoryReview = false
+        else if (showSettings) showSettings = false else onBack()
+    }
+    if (showHistoryReview && reviewHistoryBatch != null) {
+        WhatsUpHistoryReviewWizard(historyReviewEntries, canChangeAlerts, reviewHistoryBatch,
+            onBack = { showHistoryReview = false }, remote = remoteMessageReview)
+        return
+    }
     if (showSettings) {
         val matched = accountEntries.filter { it.trustKeys.any(trusted::contains) }
         val unavailable = trusted.filter { selectedAccount == ALL_MESSAGES || it.account == selectedAccount } -
@@ -176,6 +199,7 @@ internal fun WhatsUpScreen(
             },
             onAccount = { requestedAccount = it }, onRouting = onRouting, onUntrust = { onTrust(it, false) },
             onForgetTrust = onForgetTrust, canChangeAlerts = canChangeAlerts, onBack = { showSettings = false },
+            onHistoryReview = if (reviewHistoryBatch != null) ({ showHistoryReview = true }) else null,
             nativeMessagingOptions = nativeMessagingOptions)
         return
     }
@@ -188,7 +212,7 @@ internal fun WhatsUpScreen(
                     else Modifier.weight(1f)
                 WhatsUpList(
                     accountEntries,
-                    accounts, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
+                    accounts, unreadByAccount, selectedAccount, thread?.key, stream, listNavigation, failure.takeIf { thread == null },
                     onAccount = { account ->
                         requestedAccount = account
                         if (thread != null) onBack()
@@ -249,6 +273,7 @@ internal fun WhatsUpScreen(
                     prepareAutomaticReminder = prepareAutomaticReminder,
                     recheckAutomaticReminder = recheckAutomaticReminder,
                     openAutomaticReminder = openAutomaticReminder,
+                    loadMessageAdvisories = loadMessageAdvisories,
                 )
             } else if (split) {
                 Box(Modifier.weight(1f).fillMaxHeight().background(whatsUpThreadColor()),
@@ -271,6 +296,7 @@ private class WhatsUpListNavigation {
 private fun WhatsUpList(
     entries: List<WhatsUpConversationEntry>,
     accounts: List<String>,
+    unreadByAccount: Map<String, Int>,
     selectedAccount: String,
     selectedThread: WhatsUpConversationKey?,
     state: LazyListState,
@@ -441,7 +467,7 @@ private fun WhatsUpList(
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
-        WhatsUpProviderBar(accounts, selectedAccount) { account ->
+        WhatsUpProviderBar(accounts, selectedAccount, unreadByAccount) { account ->
             if (account != selectedAccount) {
                 onAccount(account)
                 if (!showOverview) scope.launch { state.scrollToItem(0) }
@@ -453,7 +479,8 @@ private fun WhatsUpList(
 /** Navigation filters captured sources, not conversation types; unavailable sources remain selectable. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String, onAccount: (String) -> Unit) {
+private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String,
+    unreadByAccount: Map<String, Int>, onAccount: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, tonalElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().testTag("whats-up-provider-bar")) {
@@ -487,7 +514,13 @@ private fun WhatsUpProviderBar(accounts: List<String>, selectedAccount: String, 
                         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 1.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                            Icon(symbol, null, Modifier.size(20.dp))
+                            val unread = unreadByAccount[account] ?: 0
+                            BadgedBox(badge = {
+                                if (unread > 0) Badge(
+                                    modifier = Modifier.testTag("whats-up-provider-unread-$account"),
+                                    containerColor = Color(0xFFB91C1C), contentColor = Color.White,
+                                ) { Text(if (unread > 99) "99+" else unread.toString()) }
+                            }) { Icon(symbol, null, Modifier.size(20.dp)) }
                             Text(label, style = MaterialTheme.typography.labelSmall,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -529,6 +562,7 @@ private fun WhatsUpSettings(
     failure: String?, onAccount: (String) -> Unit, onRouting: (GuardianAlertRouting) -> Unit,
     canChangeAlerts: () -> Boolean,
     onUntrust: (WhatsUpConversationEntry) -> Unit, onForgetTrust: (GuardianTrustedContactKey) -> Unit, onBack: () -> Unit,
+    onHistoryReview: (() -> Unit)?,
     nativeMessagingOptions: (@Composable () -> Unit)?,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("whats-up-settings"), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -542,6 +576,13 @@ private fun WhatsUpSettings(
                 WhatsUpOpening.entries.forEach { option ->
                     FilterChip(selected = option == opening, onClick = { onOpening(option) },
                         label = { Text(option.label) })
+                }
+            }
+            if (onHistoryReview != null) {
+                Text("Message Intelligence", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = onHistoryReview, enabled = canChangeAlerts(),
+                    modifier = Modifier.fillMaxWidth().testTag("whats-up-history-open")) {
+                    Text("Review captured history")
                 }
             }
             Text("Notification routing", style = MaterialTheme.typography.titleMedium)
@@ -800,6 +841,7 @@ private fun WhatsUpThread(
     prepareAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> CompanionMessageReminderPolicy.Suggestion?)?,
     recheckAutomaticReminder: (suspend (GuardianInboxRow, String, () -> Boolean) -> Boolean)?,
     openAutomaticReminder: (suspend (GuardianInboxRow, String, String, () -> Boolean) -> Boolean)?,
+    loadMessageAdvisories: (suspend (Set<String>, () -> Boolean) -> Map<String, ScopedMessageAdvisory>)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = history
@@ -836,7 +878,40 @@ private fun WhatsUpThread(
         lifecycle.addObserver(observer)
         onDispose { autoReminders = false; lifecycle.removeObserver(observer) }
     }
-    val sessionNow = sessionAllowed()
+    var advisoryForeground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            advisoryForeground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val currentBodies by rememberUpdatedState(bodies)
+    // Render from current parameters; retain updated callbacks only for asynchronous checks.
+    val advisoryRenderAllowed = nova.enabled && !concealed && canUseNova() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
+    fun advisoryAllowed(): Boolean = nova.enabled && !latestConcealed && latestNovaAccess() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && !nova.datePickerOpen
+    // Keep the read cache around the active history page, not every previously
+    // loaded body. The overlapping window avoids churning while a tag changes item height.
+    val messageIndex = remember(visible) { visible.mapIndexed { index, row -> "message-${row.id}" to index }.toMap() }
+    val advisoryPage by remember(list, messageIndex) {
+        derivedStateOf { (list.layoutInfo.visibleItemsInfo.mapNotNull { messageIndex[it.key as? String] }.minOrNull() ?: 0) / 64 }
+    }
+    val advisoryWindow = visible.drop((advisoryPage * 64 - 64).coerceAtLeast(0)).take(192)
+    val advisoryIds = if (advisoryForeground && advisoryRenderAllowed && loadMessageAdvisories != null) advisoryWindow.asSequence()
+        .filter { eligibleLocalHistoryReview(it) && it.id in bodies && it.id != revealed?.first }
+        .map { it.id }.toSet() else emptySet()
+    val liveAdvisoryIds by rememberUpdatedState(advisoryIds)
+    val advisorySources = visible.filter { it.id in advisoryIds }
+    val advisories = rememberScopedMessageAdvisories(advisoryIds, thread.key to advisorySources,
+        advisoryForeground && advisoryRenderAllowed, allowed = {
+            advisoryAllowed() && advisoryIds == liveAdvisoryIds && advisoryIds.all { id ->
+                id in currentBodies && latestVisible.any { it.id == id && eligibleLocalHistoryReview(it) }
+            }
+        }, load = loadMessageAdvisories)
+    val sessionNow = nova.enabled && !concealed && canUseNova() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && window.isWindowFocused && automaticReminderAllowed()
     LaunchedEffect(sessionNow, autoReminders) {
         while (autoReminders) {
             if (!sessionAllowed()) { autoReminders = false; break }
@@ -920,11 +995,6 @@ private fun WhatsUpThread(
                             overflow = TextOverflow.Ellipsis)
                     }, modifier = Modifier.weight(1f, fill = false))
             }
-            FilterChip(selected = nova.enabled, onClick = {
-                nova.enabled = !nova.enabled
-                if (!nova.enabled) { autoReminders = false; nova.dismiss() }
-            }, label = { Text(if (nova.enabled) "Nova on" else "Nova off", maxLines = 1) },
-                modifier = Modifier.testTag("whats-up-nova-mode"))
             Spacer(Modifier.weight(1f))
             val eligible = thread.messages.filter { it.mayOpenInWhatsUpThread() }
             val canReveal = eligible.any { row ->
@@ -961,6 +1031,7 @@ private fun WhatsUpThread(
                 }
             }
         }
+        if (!concealed) ConversationConcernMeter(thread.messages, advisories)
         if (sessionNow && prepareAutomaticReminder != null && openAutomaticReminder != null && recheckAutomaticReminder != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = autoReminders, onClick = {
@@ -985,8 +1056,8 @@ private fun WhatsUpThread(
             val scope = rememberCoroutineScope()
             LazyColumn(state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().testTag("guardian-conversation-history"),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
                 if (nova.enabled && !concealed) nova.turns.asReversed().forEachIndexed { index, turn ->
                     item(key = "nova-${nova.turns.size - index}") {
                         WhatsUpNovaReply(turn, sourceAccessKey = thread.messages to revealed?.first,
@@ -1024,6 +1095,7 @@ private fun WhatsUpThread(
                                 row.id in selectableIds) ({ toggleNovaSelection(row.id) }) else null,
                             selectedForNova = row.id in nova.selected,
                             showNovaTag = nova.enabled && !concealed,
+                            advisory = advisories[row.id],
                             recommendation = if (adaptiveAuthorized && adaptiveProfile >= 0L) {
                                 row.adaptiveRecommendation(adaptiveSettings, true, adaptiveProfile, recommendationNow)
                             } else null,
@@ -1066,6 +1138,67 @@ private fun WhatsUpThread(
     }
 }
 
+private enum class GuardianConcern108 { LOWER, CAUTION, HIGH, UNKNOWN }
+
+private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when {
+    row.whatsUpHeld || row.section == GuardianInboxSection.COOLING || row.remainingMillis > 0L ||
+        row.section == GuardianInboxSection.PROTECTED || row.assessment == GuardianAssessment.UPSETTING ||
+        row.ownerLabel == GuardianAssessment.UPSETTING || row.originalAssessment == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
+    row.assessment == GuardianAssessment.UNCERTAIN -> GuardianConcern108.CAUTION
+    row.assessment == null -> GuardianConcern108.UNKNOWN
+    row.mayShowWhatsUpBody() -> GuardianConcern108.LOWER
+    else -> GuardianConcern108.CAUTION
+}
+
+/** A distribution of available, local Guardian assessments, not a diagnosis or a relationship score. */
+@Composable
+private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisories: Map<String, ScopedMessageAdvisory>) {
+    val counts = remember(messages) { messages.groupingBy(::guardianConcern108).eachCount() }
+    val lower = counts[GuardianConcern108.LOWER] ?: 0
+    val caution = counts[GuardianConcern108.CAUTION] ?: 0
+    val high = counts[GuardianConcern108.HIGH] ?: 0
+    val unknown = counts[GuardianConcern108.UNKNOWN] ?: 0
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+        .testTag("whats-up-conversation-meter")) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(16.dp), tint = colors.primary)
+            Spacer(Modifier.width(6.dp))
+            Text("Conversation intelligence", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
+        }
+        if (messages.isEmpty() || lower + caution + high == 0) {
+            Text("Insufficient assessment evidence", style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant)
+        } else {
+            Row(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                listOf(lower to Color(0xFF39A86B), caution to Color(0xFFE7AE36),
+                    high to Color(0xFFE34B58), unknown to colors.outlineVariant).forEach { (count, color) ->
+                    if (count > 0) Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Lower concern", style = MaterialTheme.typography.labelSmall)
+                Text("Higher concern", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (advisories.isNotEmpty()) {
+            val cloud = advisories.values.groupingBy { it.concern() }.eachCount()
+            Text("AI advisory · ${advisories.size} nearby readable messages analysed · " +
+                "${cloud[ScopedAdvisoryConcern.CAUTION] ?: 0} caution · ${cloud[ScopedAdvisoryConcern.HIGH] ?: 0} potentially upsetting",
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.testTag("whats-up-cloud-meter"))
+        }
+        if (expanded) Text("$lower lower concern · $caution caution · $high flagged/protected · $unknown unassessed. " +
+            "Based on saved local Guardian metadata, not a diagnosis. Protected messages remain hidden.",
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -1082,6 +1215,7 @@ private fun MessageBubble(
     onSelectForNova: (() -> Unit)? = null,
     selectedForNova: Boolean = false,
     showNovaTag: Boolean = false,
+    advisory: ScopedMessageAdvisory? = null,
     recommendation: AdaptiveGuardianPolicy.Recommendation? = null,
     adaptiveAllowed: () -> Boolean = { false },
     adaptiveDispatch: (suspend (AdaptiveGuardianActionPolicy.Permit, AdaptiveGuardianActionPolicy.Action) -> String?)? = null,
@@ -1098,23 +1232,39 @@ private fun MessageBubble(
     val hidden = body == null && !loading
     val name = if (hidden) "Hidden message" else "Viewed on this device"
     val currentSelection by rememberUpdatedState(onSelectForNova)
+    val concern = guardianConcern108(row)
+    val visibleAdvisory = advisory.takeIf { showNovaTag && body != null && revealed == null &&
+        canShowSafe && eligibleLocalHistoryReview(row) }
+    val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
+    val tint = when {
+        concern == GuardianConcern108.HIGH || visibleAdvisory?.concern() == ScopedAdvisoryConcern.HIGH -> Color(0xFFE34B58)
+        concern == GuardianConcern108.CAUTION || visibleAdvisory?.concern() == ScopedAdvisoryConcern.CAUTION -> Color(0xFFE7AE36)
+        else -> null
+    }.takeIf { showNovaTag }
+    val bubbleColor = if (tint == null) base else lerp(base, tint, .12f)
+    var tagExpanded by remember(row.id, concern, showNovaTag) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
         shape = RoundedCornerShape(topStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (revealed != null) colors.primary else colors.outlineVariant),
-        color = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest,
+        color = bubbleColor,
         contentColor = if (hidden) colors.onSecondaryContainer else colors.onSurface,
     ) {
-        Column(Modifier.widthIn(min = if (hidden) 172.dp else 105.dp).padding(horizontal = 11.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.widthIn(min = if (hidden) 148.dp else 72.dp).padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (sender != null) Text(sender, color = colors.primary, style = MaterialTheme.typography.labelMedium)
-            if (onSelectForNova != null) FilterChip(selected = selectedForNova, onClick = onSelectForNova,
+            if (onSelectForNova != null && selectedForNova) FilterChip(selected = true, onClick = onSelectForNova,
                 label = { Text(if (selectedForNova) "Selected for Nova" else "Select for Nova") },
                 modifier = Modifier.testTag("whats-up-nova-select-${row.id}"))
 
             if (hidden || revealed != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Keep the hidden-message action distinct from the adjacent AI/Guardian tag.
+                // Tapping the tag must not expand or reveal the message.
+                Row(Modifier.then(if (hidden) Modifier.testTag("whats-up-expand-${row.id}")
+                    .clickable(onClickLabel = if (expanded) "Collapse message review" else "Expand message review", onClick = onExpand)
+                    else Modifier), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp), tint = colors.primary)
                     Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
@@ -1138,7 +1288,25 @@ private fun MessageBubble(
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                reminderReview?.invoke(content)
+                if (showNovaTag && !cooling && !row.localHistoryPatterns.isNullOrEmpty()) {
+                    Text(row.localHistoryPatterns.joinToString(" · ") { "Local cue: " + it.label },
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+                if (showNovaTag && !cooling && row.practicalIntents.isNotEmpty()) {
+                    Text(row.practicalIntents.joinToString(" · ") { it.tag() },
+                        Modifier.testTag("whats-up-practical-tags-${row.id}"),
+                        style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
+                visibleAdvisory?.let { value ->
+                    ScopedMessageAdvisoryCard(value, showSummary = tagExpanded)
+                    TextButton(onClick = { tagExpanded = !tagExpanded }, contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag("whats-up-cloud-summary-${row.id}")) {
+                        Text(if (tagExpanded) "Hide AI summary" else "See AI summary", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                // A cloud intent alone cannot grant an action: the existing exact-source
+                // local suggestion and explicit confirmation must still permit the reminder.
+                if (CompanionMessageReminderPolicy.looksActionable(content)) reminderReview?.invoke(content)
             }
             if (hidden && expanded) {
                 val warning = when {
@@ -1164,24 +1332,24 @@ private fun MessageBubble(
                 val warning = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
                     row.assessment == GuardianAssessment.UPSETTING || row.ownerLabel == GuardianAssessment.UPSETTING ||
                     row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
-                val lowRisk = !warning && row.mayShowWhatsUpBody()
+                val lowRisk = concern == GuardianConcern108.LOWER
                 val label = when {
-                    warning -> "Nova · Warning"
-                    lowRisk -> "Nova · Low risk"
-                    row.assessment == null -> "Nova · Not assessed"
-                    else -> "Nova · Caution"
+                    warning -> "Guardian · Warning"
+                    lowRisk -> "Guardian · Low risk"
+                    row.assessment == null -> "Guardian · Not assessed"
+                    else -> "Guardian · Caution"
                 }
-                val bubbleBackground = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
-                val dark = bubbleBackground.luminance() < .35f
+                val dark = bubbleColor.luminance() < .35f
                 val tagColor = when {
                     warning -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
                     lowRisk -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
                     else -> if (dark) Color(0xFFFFD58A) else Color(0xFF795300)
                 }
-                Row(Modifier.testTag("whats-up-nova-tag-${row.id}"),
+                Row(Modifier.testTag("whats-up-nova-tag-${row.id}")
+                    .clickable { tagExpanded = !tagExpanded },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Shield, null, Modifier.size(13.dp), tint = tagColor)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
+                    Icon(Icons.Outlined.Shield, if (lowRisk) label else null, Modifier.size(13.dp), tint = tagColor)
+                    if (!lowRisk || tagExpanded) Text(label, style = MaterialTheme.typography.labelSmall, color = tagColor)
                 }
                 val reason = when (row.assessmentReason) {
                     GuardianAssessmentReason.ROUTINE -> GuardianTagEvidencePolicy.Reason.ROUTINE
@@ -1190,7 +1358,14 @@ private fun MessageBubble(
                     GuardianAssessmentReason.INSUFFICIENT_CONTEXT -> GuardianTagEvidencePolicy.Reason.INSUFFICIENT_CONTEXT
                     null -> null
                 }
-                GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
+                // Pattern hints appear inline for readable messages. The explanation is still
+                // a tap away, and held/hidden content never becomes visible through a tag.
+                if (!cooling && (body != null || (tagExpanded && expanded)) && !row.patterns.isNullOrEmpty()) {
+                    Text(row.patterns.joinToString(" · ") { "#possible" + it.label.lowercase().replace(" ", "").replace("-", "") },
+                        style = MaterialTheme.typography.labelSmall, color = tagColor,
+                        modifier = Modifier.clickable { tagExpanded = !tagExpanded })
+                }
+                if (tagExpanded) GuardianTagEvidenceUi(GuardianTagEvidencePolicy.basis(warning, row.assessment != null,
                     row.ownerLabel != null, row.partialCapture == false, row.localModelVersion == 2,
                     row.assessment == GuardianAssessment.UNCERTAIN, reason))
                 recommendation?.let { proposed ->
