@@ -18,7 +18,7 @@ from novaos_build108_release_assets import BASELINE_SOURCE, baseline_state, requ
 from novaos_build108_rehearsal_pins import CANDIDATE, CANDIDATE_TREE, PREPARATION_EVIDENCE
 
 PR = 142
-PR_ID = 7259247261
+PR_ID = 6038140680
 OWNER_ID = 16270479
 MARKER = ".novaos-build108-rehearsal-approval"
 PRIOR_CONTROLS = "0d1ebeea06343889a6076b734a2d3c9613494133"
