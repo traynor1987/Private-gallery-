@@ -83,6 +83,19 @@ internal class CompanionChatPanel(
     private fun render(state: CompanionChat.State) {
         output.removeAllViews()
         text(chat.providerTitle())
+        if (state.memorySaving) text("Checking encrypted chat memory…")
+        if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.")
+        if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+            if (state.memoryId == null) {
+                text("Optional: remember future chats on this device, shared with Home Ask Nova. Not Primary history or backup.")
+                button("Remember future chats") { chat.enableMemory() }
+                if (state.memoryError) button("Delete saved launcher chat") { chat.disableMemory() }
+            } else {
+                text("Remembering up to 8 exchanges on this device.")
+                button("Turn off & delete memory") { chat.disableMemory() }
+            }
+            if (state.exchanges.isNotEmpty()) button("New chat") { chat.newChat() }
+        }
         if (state.exchanges.isEmpty()) text("Hi — what can I help with? Type a question, paste a message or ask me to set a reminder.")
         state.exchanges.forEach { exchange ->
             text("You: ${exchange.question}")
@@ -106,10 +119,18 @@ internal class CompanionChatPanel(
             text("Waiting for Nova…")
             button("Cancel request") { chat.cancelRequest() }
         }
-        send.isEnabled = !state.busy && state.review == null
+        send.isEnabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null
         input.isEnabled = send.isEnabled
         // Review content remains scrollable in a bounded overlay.
         scroll.post { scroll.smoothScrollTo(0, output.height) }
     }
-    fun retire() { job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire() }
+    fun restore(volatile: List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange>) {
+        chat.restoreRemembered(volatile)
+    }
+    fun retire(): List<uk.co.traynor.privategallery.intelligence.IntelligenceExchange> {
+        val exchanges = chat.current.value.exchanges
+        job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire()
+        return exchanges
+    }
 }
+
