@@ -1541,13 +1541,13 @@ class GuardianInboxActivity : ComponentActivity() {
                                         sendWhatsUpNova(current, request, consent)
                                     },
                                     historyReviewEntries = entries.filterNot(::whatsUpThreadConcealed),
-                                    reviewHistoryBatch = { ids, stillRunning ->
+                                    reviewHistoryBatch = { ids, ownerExpanded, stillRunning ->
                                         withContext(Dispatchers.IO) {
                                             fun authorized() = stillRunning() && canReview() && whatsUpConcealmentLoaded
                                             if (!authorized()) null else runCatching {
                                                 val ctx = applicationContext
                                                 GuardianCaptureStore(ctx).reviewLocalHistoryBatch(
-                                                    ids, GuardianCapture.retention(ctx), guardianInboxClock(ctx), ::authorized)
+                                                    ids, GuardianCapture.retention(ctx), guardianInboxClock(ctx), ::authorized, ownerExpanded = ownerExpanded)
                                             }.getOrNull()
                                         }
                                     },
@@ -1566,11 +1566,25 @@ class GuardianInboxActivity : ComponentActivity() {
                                             }.getOrDefault(emptyMap()).takeIf { authorized() }.orEmpty()
                                         }
                                     },
+                                    loadConversationEvidence = { ids, stillSelected ->
+                                        val current = thread
+                                        if (current == null || ids.isEmpty() || !current.sourceIds.containsAll(ids)) emptyMap()
+                                        else withContext(Dispatchers.IO) {
+                                            val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+                                            fun authorized() = job?.isActive == true && stillSelected() &&
+                                                companionReminderAuthority() && canUseWhatsUpNova(current, withExcerpts = true)
+                                            if (!authorized()) emptyMap() else runCatching {
+                                                GuardianCaptureStore(applicationContext).conversationMessageEvidence(
+                                                    ids, GuardianCapture.retention(applicationContext), guardianInboxClock(applicationContext), ::authorized)
+                                            }.getOrDefault(emptyMap()).takeIf { authorized() }.orEmpty()
+                                        }
+                                    },
                                     remoteMessageReview = RemoteMessageReviewActions(
                                         status = ::remoteMessageReviewStatus,
                                         grant = ::grantRemoteMessageScope,
                                         revoke = ::revokeRemoteMessageScope,
                                         review = ::reviewRemoteMessage,
+                                        plan = ::remoteHistoryPlan,
                                     ),
                                     nativeMessagingOptions = if (currentRole != null &&
                                         (currentRole.canRequest || currentRole.holdsRole || currentRole.needsRecovery)) {
@@ -1914,20 +1928,34 @@ class GuardianInboxActivity : ComponentActivity() {
         runCatching { GuardianCaptureStore(applicationContext).revokeMessageAnalysisScope() }.getOrDefault(false)
     }
 
-    private suspend fun reviewRemoteMessage(scope: AutomaticMessageAnalysisScope, id: String,
+    private suspend fun remoteHistoryPlan(scope: AutomaticMessageAnalysisScope, selected: Set<String>,
+        allSelected: Boolean, includeProtected: Boolean, stillRunning: () -> Boolean):
+        uk.co.traynor.privategallery.core.guardian.HistoryReviewPlan? = withContext(Dispatchers.IO) {
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
+        if (!authorized()) return@withContext null
+        runCatching {
+            val ctx = applicationContext
+            val choice = remoteMessageConnection()?.second ?: return@runCatching null
+            GuardianCaptureStore(ctx).historyReviewPlan(scope, choice, selected, allSelected, includeProtected,
+                GuardianCapture.retention(ctx), guardianInboxClock(ctx), ::authorized)
+        }.getOrNull()
+    }
+
+    private suspend fun reviewRemoteMessage(scope: AutomaticMessageAnalysisScope, id: String, includeProtected: Boolean,
         stillRunning: () -> Boolean): ScopedMessageDispatchOutcome = withContext(Dispatchers.IO) {
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         fun authorized() = job?.isActive == true && stillRunning() && remoteMessageReviewAuthority()
-        if (!authorized()) return@withContext ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+        if (!authorized()) return@withContext ScopedMessageDispatchOutcome.UNAVAILABLE
         runCatching {
             val ctx = applicationContext
             val store = GuardianCaptureStore(ctx)
-            val choice = remoteMessageConnection()?.second ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+            val choice = remoteMessageConnection()?.second ?: return@runCatching ScopedMessageDispatchOutcome.UNAVAILABLE
             val days = GuardianCapture.retention(ctx)
             val candidate = store.messageAnalysisCandidates(scope, choice, setOf(id), days, guardianInboxClock(ctx),
-                ::authorized, incomingOnly = false).singleOrNull() ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+                ::authorized, incomingOnly = false, ownerHistoryProtected = includeProtected).singleOrNull() ?: return@runCatching ScopedMessageDispatchOutcome.NOT_ELIGIBLE
             GuardianMessageAnalysisDispatcher(store).dispatch(scope, candidate.conversationId, candidate.captureId, days,
-                clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection)
+                clock = { guardianInboxClock(ctx) }, ownerAuthorized = ::authorized, currentConnection = ::remoteMessageConnection, ownerHistoryProtected = includeProtected)
         }.getOrDefault(ScopedMessageDispatchOutcome.UNAVAILABLE)
     }
 

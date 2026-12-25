@@ -24,6 +24,7 @@ internal class GuardianMessageAnalysisDispatcher(
         clock: () -> GuardianInboxClock,
         ownerAuthorized: () -> Boolean,
         currentConnection: () -> Pair<NovaBrainConfiguration, AssistantProviderChoice>?,
+        ownerHistoryProtected: Boolean = false,
     ): ScopedMessageDispatchOutcome {
         var attemptedReservation = false
         return try {
@@ -32,18 +33,18 @@ internal class GuardianMessageAnalysisDispatcher(
             fun authorized() = ownerAuthorized() && currentConnection() == (configuration to choice)
             val requestId = UUID.randomUUID().toString()
             val message = store.messageAnalysisBody(scope, choice, conversationId, captureId,
-                requestId, days, clock(), ::authorized) ?: return ScopedMessageDispatchOutcome.NOT_ELIGIBLE
+                requestId, days, clock(), ::authorized, ownerHistoryProtected) ?: return ScopedMessageDispatchOutcome.NOT_ELIGIBLE
             fun permitted() = store.messageAnalysisBody(scope, choice, conversationId, captureId,
-                requestId, days, clock(), ::authorized) == message
+                requestId, days, clock(), ::authorized, ownerHistoryProtected) == message
             val reply = client.analyze(configuration, choice, scope, conversationId, message, requestId,
                 permission = ::permitted, reserve = { amount ->
                     // If the archive write itself throws, its durable outcome may be unknown.
                     attemptedReservation = true
                     store.reserveMessageAnalysis(scope, choice, conversationId, captureId,
-                        message, requestId, amount, days, clock(), ::authorized)
+                        message, requestId, amount, days, clock(), ::authorized, ownerHistoryProtected)
                 })
             if (store.completeMessageAnalysis(scope, choice, conversationId, captureId, message,
-                    requestId, reply, days, clock(), ::authorized)) ScopedMessageDispatchOutcome.SAVED
+                    requestId, reply, days, clock(), ::authorized, ownerHistoryProtected)) ScopedMessageDispatchOutcome.SAVED
             else ScopedMessageDispatchOutcome.UNCONFIRMED
         } catch (_: Exception) {
             if (attemptedReservation) ScopedMessageDispatchOutcome.UNCONFIRMED
