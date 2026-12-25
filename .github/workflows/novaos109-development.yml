@@ -39,4 +39,4 @@ jobs:
       - name: Compile source and tests without signing
         run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false --no-daemon --console=plain
       - name: Run focused JVM regressions
-        run: ./gradlew :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.launcher.ScopedMessageAdvisoryUiTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpHistoryReviewPolicyTest' --no-daemon --console=plain
+        run: ./gradlew :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.launcher.ScopedMessageAdvisoryUiTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpHistoryReviewPolicyTest' --tests 'uk.co.traynor.privategallery.launcher.ConversationConcernPointsTest' --no-daemon --console=plain
