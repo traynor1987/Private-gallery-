@@ -1,0 +1,75 @@
+name: NovaOS 108 isolate exact live Build 107 baseline verification
+on:
+  push:
+    branches: [diagnostic/novaos108-live-baseline-verification-once]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    name: Verify existing Build 107 tag, release assets and original public signer
+    if: ${{ github.repository == 'traynor1987/Private-gallery-' && github.repository_id == '1374324372' && github.actor_id == '16270479' && github.event.sender.id == 16270479 && github.run_attempt == '1' && github.event.created && !github.event.forced && !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", fetch-depth: 0, persist-credentials: false }
+      - name: Compare exact Git references via independent Git and hosted metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git show -s --format=%P HEAD)" == aed34ee7e3f69e29cf5372e7761b76591979e696 ]]
+          [[ "$(git rev-parse 'aed34ee7e3f69e29cf5372e7761b76591979e696^{tree}')" == 96ca2e0f25061e0c64db6eb1883190ae0e6073be ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == .github/workflows/novaos108-live-baseline-verification.yml ]]
+          git fetch --no-tags origin refs/heads/main refs/heads/release-controls/novaos-build101 refs/tags/v2.6.0:refs/tags/v2.6.0
+          expected=ab722d69e95fd9d50c4ec5528220b352e7a3e8af
+          actual=$(git rev-parse 'refs/tags/v2.6.0^{commit}')
+          printf 'Expected baseline=%s actual=%s\n' "$expected" "$actual"
+          test "$actual" = "$expected"
+          test "$(git rev-parse "$actual^{tree}")" = 79eff505cc205ab8d2f2ea688327dd6e2a60c364
+          git worktree add --detach "$RUNNER_TEMP/baseline-controls" fa63065d86fa6aa7eacabded3dbb4d7d13d38448
+          gh api repos/traynor1987/Private-gallery-/releases/latest > "$RUNNER_TEMP/baseline-release.json"
+          gh api repos/traynor1987/Private-gallery-/git/ref/tags/v2.6.0 > "$RUNNER_TEMP/baseline-ref.json"
+          PYTHONPATH="$RUNNER_TEMP/baseline-controls/scripts" python3 -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          from novaos_build101_release_assets import check_published_release
+          root=Path(os.environ["RUNNER_TEMP"])
+          release=json.loads((root/"baseline-release.json").read_bytes())
+          ref=json.loads((root/"baseline-ref.json").read_bytes())
+          check_published_release(release,ref,tag="v2.6.0",source="ab722d69e95fd9d50c4ec5528220b352e7a3e8af",release_id=495469917,code=107,asset_pins={
+              "private-gallery-release.apk":(931570821,222152752,"ec461912f11ddc82731dc784318e81cf3ea7811b27943a2eef08d93c12dafa89"),
+              "private-gallery-release.apk.sha256":(931571391,94,"4ebd54305dbc67023bf6cbbb2590a6992a7d24b03a4f5d37350773624ea01803"),
+              "private-gallery-release.metadata.json":(931571504,249,"4bb75f1e4601dfa5da0a4b493c9d5c9a14522fed4e16c251bb0c683966391ea8")})
+          print("PASS: existing release asset verifier authenticated Build 107")
+          PY
+      - name: Verify public APK bytes and certificate without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/baseline-public"
+          mkdir -m 700 "$root"
+          for name in private-gallery-release.apk private-gallery-release.apk.sha256 private-gallery-release.metadata.json; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 240 --output "$root/$name" "https://github.com/traynor1987/Private-gallery-/releases/download/v2.6.0/$name"
+          done
+          cd "$root"
+          printf '%s  %s\n' ec461912f11ddc82731dc784318e81cf3ea7811b27943a2eef08d93c12dafa89 private-gallery-release.apk 4ebd54305dbc67023bf6cbbb2590a6992a7d24b03a4f5d37350773624ea01803 private-gallery-release.apk.sha256 4bb75f1e4601dfa5da0a4b493c9d5c9a14522fed4e16c251bb0c683966391ea8 private-gallery-release.metadata.json | sha256sum -c
+          cd "$GITHUB_WORKSPACE"
+          PYTHONPATH="$RUNNER_TEMP/baseline-controls/scripts" python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from verify_code80_apk_identity import inspect
+          root=Path(os.environ["RUNNER_TEMP"])/"baseline-public"
+          tools=Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0"
+          digest=inspect(root/"private-gallery-release.apk",tools,107,"2.6.0",signature_min_sdk=24)
+          if digest!="ec461912f11ddc82731dc784318e81cf3ea7811b27943a2eef08d93c12dafa89":
+              raise ValueError("Baseline signed APK digest differs")
+          print("PASS: authentic signed Build 107 baseline inspected using original certificate check")
+          PY
+      - name: Clean public baseline files
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -f "$RUNNER_TEMP/baseline-controls/.git" ]]; then git worktree remove --force "$RUNNER_TEMP/baseline-controls"; fi
+          rm -rf -- "$RUNNER_TEMP/baseline-public" "$RUNNER_TEMP/baseline-release.json" "$RUNNER_TEMP/baseline-ref.json"
