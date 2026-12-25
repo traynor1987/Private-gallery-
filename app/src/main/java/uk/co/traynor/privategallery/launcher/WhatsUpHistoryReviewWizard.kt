@@ -267,8 +267,12 @@ private fun WhatsUpCloudReviewWizard(
         LocalHistoryScope.CONVERSATIONS -> entry.stableId in selected
     } }
     val grantTargets = selectedEntries.mapTo(linkedSetOf()) { it.stableId }
-    val historyTargets = selectedEntries.filter { it.stableId in activeScope?.conversationIds.orEmpty() }
-        .flatMap { it.messages }.filter(::eligibleLocalHistoryReview).distinctBy { it.id }.map { it.id }
+    val selectedCaptures = selectedEntries.flatMap { it.messages }.distinctBy { it.id }
+    val scopedCaptures = selectedEntries.filter { it.stableId in activeScope?.conversationIds.orEmpty() }
+        .flatMap { it.messages }.distinctBy { it.id }
+    val historyTargets = scopedCaptures.filter(::eligibleLocalHistoryReview).map { it.id }
+    val outsideScope = selectedCaptures.size - scopedCaptures.size
+    val excludedCaptures = scopedCaptures.size - historyTargets.size
     val grantConfirmed = grantConsent?.matches(choice, grantTargets) == true
     val historyConfirmed = historyConsent?.matches(activeScope?.id, historyTargets, queue) == true
 
@@ -316,10 +320,10 @@ private fun WhatsUpCloudReviewWizard(
                     when (outcome) {
                         ScopedMessageDispatchOutcome.SAVED -> saved++
                         ScopedMessageDispatchOutcome.NOT_ELIGIBLE -> skipped++
-                        ScopedMessageDispatchOutcome.UNAVAILABLE -> unavailable++
+                        ScopedMessageDispatchOutcome.UNAVAILABLE -> unavailable = 1
                         ScopedMessageDispatchOutcome.UNCONFIRMED -> unconfirmed++
                     }
-                    if (outcome != ScopedMessageDispatchOutcome.UNAVAILABLE) queue = queue.drop(1)
+                    if (outcome != ScopedMessageDispatchOutcome.UNAVAILABLE) { queue = queue.drop(1); unavailable = 0 }
                     if (outcome == ScopedMessageDispatchOutcome.UNAVAILABLE ||
                         outcome == ScopedMessageDispatchOutcome.UNCONFIRMED) {
                         notice = "Review paused. Check provider or remaining configured spending before continuing. Unconfirmed reservations are never retried automatically."
@@ -443,7 +447,8 @@ private fun WhatsUpCloudReviewWizard(
                 HorizontalDivider()
                 Text("Historical cloud review", style = MaterialTheme.typography.titleMedium)
                 Text("Review previous captured messages only on request and within the same saved conversation scope and configured spending cap. Granting automatic consent does not send history.")
-                Text("${historyTargets.size} potentially eligible retained captures (already claimed or excluded captures will be skipped).")
+                Text("${selectedCaptures.size} retained captures in the selected conversations. ${historyTargets.size} potentially eligible for cloud review.")
+                Text("$outsideScope outside active consent · $excludedCaptures protected, unavailable or otherwise excluded. Saved or previously claimed captures may be skipped without another request.", style = MaterialTheme.typography.labelSmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(historyConfirmed, enabled = !busy && activeScope != null, onCheckedChange = { checked ->
                         historyConsent = activeScope?.takeIf { checked }?.let { RemoteHistorySelection(it.id, historyTargets.toList()) }
@@ -458,7 +463,8 @@ private fun WhatsUpCloudReviewWizard(
                     Text(if (queue.isNotEmpty()) "Resume historical cloud review" else "Start historical cloud review")
                 }
                 if (total > 0) {
-                    val processed = saved + skipped + unavailable + unconfirmed
+                    // A temporarily unavailable capture stays in the queue; retrying it must not advance progress.
+                    val processed = (total - queue.size).coerceIn(0, total)
                     Text("$processed of $total checked • $saved saved • $skipped skipped • $unavailable unavailable • $unconfirmed unconfirmed",
                         Modifier.testTag("whats-up-cloud-history-progress"))
                     LinearProgressIndicator(progress = { processed.toFloat() / total }, modifier = Modifier.fillMaxWidth())
