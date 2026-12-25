@@ -353,11 +353,26 @@ private fun FloatingCompanionConversation(allowed: () -> Boolean, onTransferred:
     var input by remember { mutableStateOf("") }
     val state by chat.current.collectAsState()
     LaunchedEffect(chat) {
+        chat.restoreRemembered()
         while (chat.active()) delay(250)
         input = ""
         chat.retire()
     }
     Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
+    if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
+    if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
+    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+        if (state.memoryId == null) {
+            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Not Primary history or backup.",
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
+            if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
+        } else {
+            Text("Remembering up to 8 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+        }
+        if (state.exchanges.isNotEmpty()) TextButton(onClick = chat::newChat) { Text("New chat") }
+    }
     state.exchanges.forEach { exchange ->
         Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
         Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
@@ -389,8 +404,8 @@ private fun FloatingCompanionConversation(allowed: () -> Boolean, onTransferred:
     }
     OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
         label = { Text("Ask Nova or paste a message") }, maxLines = 3,
-        enabled = !state.busy && state.review == null, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
-    Button(enabled = input.isNotBlank() && !state.busy && state.review == null && chat.active(), onClick = {
+        enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
+    Button(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy && state.review == null && chat.active(), onClick = {
         if (chat.active()) {
             val text = input
             input = ""
@@ -398,3 +413,4 @@ private fun FloatingCompanionConversation(allowed: () -> Boolean, onTransferred:
         }
     }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
 }
+
