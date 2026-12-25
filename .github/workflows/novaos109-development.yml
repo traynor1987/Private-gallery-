@@ -36,7 +36,9 @@ jobs:
           restore-keys: privacy1751-${{ runner.os }}-
       - name: Install approved Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
+      - name: Record runner memory
+        run: free -h
       - name: Compile source and tests without signing
-        run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false --no-daemon --console=plain
+        run: ./gradlew compileDebugUnitTestKotlin compileDebugAndroidTestKotlin -Pkotlin.incremental=false -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=2 --no-daemon --console=plain
       - name: Run focused JVM regressions
-        run: ./gradlew :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.launcher.ScopedMessageAdvisoryUiTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpHistoryReviewPolicyTest' --tests 'uk.co.traynor.privategallery.launcher.ConversationConcernPointsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCommandsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest' --no-daemon --console=plain
+        run: ./gradlew :app:testDebugUnitTest --tests 'uk.co.traynor.privategallery.launcher.ScopedMessageAdvisoryUiTest' --tests 'uk.co.traynor.privategallery.launcher.WhatsUpHistoryReviewPolicyTest' --tests 'uk.co.traynor.privategallery.launcher.ConversationConcernPointsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCommandsTest' --tests 'uk.co.traynor.privategallery.intelligence.IntelligenceCloudTest' -Pkotlin.daemon.jvmargs=-Xmx6g --max-workers=2 --no-daemon --console=plain
