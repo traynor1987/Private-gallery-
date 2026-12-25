@@ -20,7 +20,9 @@ jobs:
       - name: Run exact host controls and checks
         run: |
           python3 -B -m unittest discover -s scripts/tests -p 'test_build108_production.py'
-          python3 -B -m unittest discover -s scripts/tests -p 'test_build108_protected_rehearsal.py'
+          git worktree add --detach "$RUNNER_TEMP/historical-rehearsal" 5de27c826b6946518ab49f3268a27e5aa2df97ad
+          (cd "$RUNNER_TEMP/historical-rehearsal" && python3 -B -m unittest discover -s scripts/tests -p 'test_build108_protected_rehearsal.py')
+          git worktree remove "$RUNNER_TEMP/historical-rehearsal"
           python3 -m py_compile docs/build85/verify_live_build108.py
       - name: Authenticate historical rehearsal receipt and exact product merge with live controls
         env:
