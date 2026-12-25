@@ -1,0 +1,115 @@
+package uk.co.traynor.privategallery.core.companion
+
+import android.content.Context
+import android.graphics.Color
+import android.text.InputFilter
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
+
+/** Native input in the actual overlay, rather than a launcher shortcut to another screen. */
+internal class CompanionChatPanel(
+    private val context: Context,
+    private val content: LinearLayout,
+    width: Int,
+    height: Int,
+    private val chat: CompanionChat,
+    scope: CoroutineScope,
+    private val mayAct: () -> Boolean,
+    private val closeAfterTransfer: () -> Unit,
+) {
+    private val output = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val scroll = ScrollView(context).apply {
+        isFillViewport = true
+        addView(output)
+    }
+    private val input = EditText(context).apply {
+        hint = "Ask Nova or paste a message"
+        setTextColor(Color.WHITE)
+        setHintTextColor(Color.LTGRAY)
+        setTextSize(14f)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        filters = arrayOf(InputFilter.LengthFilter(ASSISTANT_QUESTION_LIMIT))
+        maxLines = 3
+    }
+    private val send = Button(context).apply {
+        text = "Ask Nova"
+        isAllCaps = false
+        setOnClickListener {
+            if (mayAct() && chat.active()) {
+                val text = input.text.toString()
+                if (text.isNotBlank()) {
+                    input.text.clear()
+                    chat.send(text)
+                }
+            }
+        }
+    }
+    private val job: Job
+    init {
+        content.addView(scroll, LinearLayout.LayoutParams(width, height))
+        content.addView(input, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
+        content.addView(send, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
+        render(chat.current.value)
+        job = scope.launch {
+            chat.current.collect { state ->
+                if (mayAct()) render(state)
+            }
+        }
+    }
+    private fun text(value: String) {
+        output.addView(TextView(context).apply {
+            text = value
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(8, 6, 8, 6)
+            setTextIsSelectable(false)
+        })
+    }
+    private fun button(label: String, act: () -> Unit) {
+        output.addView(Button(context).apply {
+            text = label
+            isAllCaps = false
+            setOnClickListener { if (mayAct() && chat.active()) act() }
+        })
+    }
+    private fun render(state: CompanionChat.State) {
+        output.removeAllViews()
+        text(chat.providerTitle())
+        if (state.exchanges.isEmpty()) text("Hi — what can I help with? Type a question, paste a message or ask me to set a reminder.")
+        state.exchanges.forEach { exchange ->
+            text("You: ${exchange.question}")
+            text("Nova: ${exchange.answer}")
+        }
+        state.reminder?.let { suggestion ->
+            button("Review & save reminder") {
+                if (openApprovedCompanionReminder(context, suggestion) { mayAct() && chat.active() && chat.current.value.reminder === suggestion }) {
+                    chat.clearReminder()
+                    closeAfterTransfer()
+                }
+            }
+            button("Dismiss reminder") { chat.clearReminder() }
+        }
+        state.review?.let { review ->
+            text("Send exactly this text to ${review.choice.provider.dataRecipients}? Paid limits apply.\n\n${review.payload}")
+            button("Confirm send") { chat.approve(review) }
+            button("Cancel send") { chat.cancelReview() }
+        }
+        if (state.busy) {
+            text("Waiting for Nova…")
+            button("Cancel request") { chat.cancelRequest() }
+        }
+        send.isEnabled = !state.busy && state.review == null
+        input.isEnabled = send.isEnabled
+        // Review content remains scrollable in a bounded overlay.
+        scroll.post { scroll.smoothScrollTo(0, output.height) }
+    }
+    fun retire() { job.cancel(); input.text.clear(); output.removeAllViews(); chat.retire() }
+}

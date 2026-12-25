@@ -1,6 +1,6 @@
 package uk.co.traynor.privategallery.core.companion;
 
-/** Device-local geometry only: normalised vertical position survives resizing/folding.
+/** Device-local geometry only: normalised two-axis position survives resizing/folding.
  * Does not grant overlay permission, expand app scope, or inspect screen content. */
 final class CompanionOverlayPosition {
     private CompanionOverlayPosition() {}
@@ -36,3 +36,4 @@ final class CompanionOverlayPosition {
         return fractionAt(x, available, size, margin) >= .5f;
     }
 }
+

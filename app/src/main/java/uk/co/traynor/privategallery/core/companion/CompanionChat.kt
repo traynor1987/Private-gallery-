@@ -1,0 +1,162 @@
+package uk.co.traynor.privategallery.core.companion
+
+import android.content.Context
+import java.util.Locale
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uk.co.traynor.privategallery.core.brain.AssistantProvider
+import uk.co.traynor.privategallery.core.brain.AssistantProviderChoice
+import uk.co.traynor.privategallery.core.brain.AssistantProviderSelection
+import uk.co.traynor.privategallery.core.brain.NovaBrainConnectionStore
+import uk.co.traynor.privategallery.intelligence.*
+import uk.co.traynor.privategallery.novaos2.LauncherEnvironment
+import uk.co.traynor.privategallery.novaos2.NovaSystemConfig
+import uk.co.traynor.privategallery.novaos2.working.WorkingState
+import org.json.JSONObject
+
+/** Volatile, owner-entered dialogue only. This controller cannot read app/notification
+ * content or task records. Every cloud send uses the current provider's existing
+ * manual restriction, exact payload approval and authenticated request budget. */
+internal class CompanionChat(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val allowed: () -> Boolean,
+) {
+    data class Review(val question: IntelligenceQuestion, val choice: AssistantProviderChoice, val payload: String)
+    data class State(
+        val exchanges: List<IntelligenceExchange> = emptyList(),
+        val review: Review? = null,
+        val reminder: CompanionMessageReminderPolicy.Suggestion? = null,
+        val busy: Boolean = false,
+    )
+    private val providers = AssistantProviderSelection(context.applicationContext)
+    private val preview = OwnerPreviewStore(context.applicationContext)
+    private val state = MutableStateFlow(State())
+    val current = state.asStateFlow()
+    private var request: IntelligenceRequest? = null
+    private var operation: Job? = null
+    @Volatile private var attached = true
+
+    fun active() = attached && runCatching {
+        allowed() && intelligencePrivateAllowed(context) &&
+            LauncherEnvironment.current(context) == LauncherEnvironment.NORMAL &&
+            WorkingState.decode(NovaSystemConfig(context.applicationContext, "working-mode")
+                .read()?.let { JSONObject(it) }).active?.driving != true
+    }.getOrDefault(false)
+    fun providerTitle() = runCatching { providers.current().title }.getOrDefault("Provider unavailable")
+    fun send(raw: String) {
+        if (!active() || state.value.busy || state.value.review != null) return
+        val text = raw.trim().take(ASSISTANT_QUESTION_LIMIT)
+        if (text.isBlank()) return
+        state.value = state.value.copy(reminder = null)
+        val reminder = CompanionMessageReminderPolicy.suggestFloatingOwnerInput(active(), true) { text }.orElse(null)
+        if (reminder != null) {
+            append(IntelligenceExchange(text, "I found a possible reminder: ${reminder.excerpt()}. Want to choose when it is due?"))
+            state.value = state.value.copy(reminder = reminder)
+            return
+        }
+        // Treat an ordinary greeting as conversation, not a request to open a workspace.
+        // Kept text-based so this controller also works with the legacy Help parser.
+        val greeting = text.lowercase(Locale.ROOT).trimEnd('!', '.', '?') in
+            setOf("hello", "hi", "hey", "hey nova", "hello nova", "hi nova", "good morning", "good afternoon", "good evening")
+        if (!greeting) when (val command = intelligenceCommand(text, LocalDate.now())) {
+            IntelligenceCommand.Help -> {
+                append(IntelligenceExchange(text, "Hi! Ask me a question, paste a message for an explanation, or say “Remind me to call the garage”. I never read the app underneath."))
+                return
+            }
+            IntelligenceCommand.Clock -> {
+                append(IntelligenceExchange(text, ZonedDateTime.now().format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM))))
+                return
+            }
+            is IntelligenceCommand.Clarify -> {
+                append(IntelligenceExchange(text, command.instruction))
+                return
+            }
+            is IntelligenceCommand.CreateTask -> {
+                append(IntelligenceExchange(text, "To create a task, use New reminder and confirm its title and date in Primary."))
+                return
+            }
+            is IntelligenceCommand.Ask -> Unit
+            else -> {
+                append(IntelligenceExchange(text, "That action needs the authenticated Nova workspace. Use the relevant tool below. I haven't accessed any private records."))
+                return
+            }
+        }
+        val choice = runCatching { providers.choice() }.getOrNull()
+        if (choice == null || choice.provider == AssistantProvider.LOCAL_ONLY) {
+            append(IntelligenceExchange(text, if (greeting) "Hi! I’m Nova. Local commands are available; no cloud connection was used."
+                else "Local-only is active or the provider is unavailable. I can identify simple reminder requests and answer the time without a network connection."))
+            return
+        }
+        if (!choice.manualAccess.allowsReview()) {
+            append(IntelligenceExchange(text, "Manual cloud questions are denied for this provider. Review AI provider settings."))
+            return
+        }
+        if (choice.provider == AssistantProvider.NOVA_BRAIN && runCatching { preview.isEnabled() }.getOrDefault(true)) {
+            append(IntelligenceExchange(text, "Owner Preview is enabled. Use its isolated synthetic-question screen; no floating request was sent."))
+            return
+        }
+        val previous = state.value.exchanges.takeLastWhile { it.cloud && it.providerChoice == choice }.map { it.question to it.answer }
+        val payload = assistantConversationFollowUp(text, previous, ASSISTANT_QUESTION_LIMIT)
+        state.value = state.value.copy(review = Review(IntelligenceQuestion(text), choice, payload))
+    }
+
+    fun approve(review: Review) {
+        if (!active() || state.value.review !== review || state.value.busy) return
+        if (runCatching { providers.choice() }.getOrNull() != review.choice) {
+            state.value = state.value.copy(review = null)
+            append(IntelligenceExchange(review.question.text, "The provider or access setting changed. Review again."))
+            return
+        }
+        val call = IntelligenceRequest(review.question, review.choice.provider, review.choice)
+        request = call
+        state.value = state.value.copy(review = null, busy = true)
+        operation = scope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    val store = NovaBrainConnectionStore(context, review.choice.provider)
+                    call.execute(read = {
+                        check(review.choice.provider != AssistantProvider.NOVA_BRAIN || !preview.isEnabled())
+                        store.read()
+                    }, allowed = {
+                        active() && providers.choice() == review.choice
+                    }, approvedText = review.payload)
+                }
+                if (active() && request === call && call.active && providers.choice() == review.choice) append(reply)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (active() && request === call) append(IntelligenceExchange(review.question.text,
+                    "The selected provider is unavailable. A submitted request may have been charged."))
+            } finally {
+                if (request === call) {
+                    request = null
+                    state.value = state.value.copy(busy = false)
+                }
+            }
+        }
+    }
+
+    fun cancelReview() { state.value = state.value.copy(review = null) }
+    fun cancelRequest() {
+        request?.cancel()
+        request = null
+        operation?.cancel()
+        operation = null
+        state.value = state.value.copy(busy = false)
+    }
+    fun clearReminder() { state.value = state.value.copy(reminder = null) }
+    fun retire() {
+        attached = false
+        cancelRequest()
+        state.value = State()
+    }
+    private fun append(exchange: IntelligenceExchange) {
+        if (active()) state.value = state.value.copy(exchanges = (state.value.exchanges + exchange).takeLast(8))
+    }
+}

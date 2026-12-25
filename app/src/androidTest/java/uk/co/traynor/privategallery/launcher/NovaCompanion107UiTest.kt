@@ -92,13 +92,38 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
     }
 
+    @Test fun dragUsesBothAxesWithoutLaunchingAnyDestination() {
+        var x = 0f
+        var y = 0f
+        var ended = 0
+        val routes = mutableListOf<CompanionPolicy.Destination>()
+        compose.setContent {
+            NovaCompanion(canNavigate = { true }, onDestination = { routes.add(it) },
+                onMoveBy = { dx, dy -> x += dx; y += dy },
+                onMoveEnd = { ended++ })
+        }
+        compose.onNodeWithTag("nova-companion-bubble").performTouchInput {
+            down(Offset(width * .1f, height * .1f))
+            repeat(4) { moveBy(Offset(width * .15f, height * .15f)) }
+            up()
+        }
+        compose.runOnIdle {
+            assertTrue(x > 0f && y > 0f)
+            assertEquals(1, ended)
+            assertTrue(routes.isEmpty())
+        }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithTag("companion-chat-input").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed() {
         compose.setContent {
             NovaCompanion(canNavigate = { true }, onDestination = { true })
         }
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("How can I help?").assertIsDisplayed()
-        compose.onNodeWithText("Ask Nova").assertIsDisplayed()
+        compose.onNodeWithTag("companion-chat-send").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Fewer tools").performScrollTo().performClick()
@@ -150,7 +175,7 @@ class NovaCompanion107UiTest {
         compose.runOnIdle { foreground.value = true }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("Ask Nova").performScrollTo().performClick()
+        compose.onNodeWithText("Open full Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("New reminder").performScrollTo().performClick()
@@ -167,3 +192,4 @@ class NovaCompanion107UiTest {
         }
     }
 }
+

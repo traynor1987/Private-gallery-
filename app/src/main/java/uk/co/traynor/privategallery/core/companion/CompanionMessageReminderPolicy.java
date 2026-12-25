@@ -71,6 +71,14 @@ public final class CompanionMessageReminderPolicy {
         return parse(ownerText);
     }
 
+    /** Explicit owner-entered floating text only. No Primary or captured-message authority is
+     * implied: this title is only a candidate for a separate authenticated transfer. */
+    static Optional<Suggestion> suggestFloatingOwnerInput(boolean liveSurface, boolean explicitInput,
+            Supplier<String> ownerText) {
+        if (!liveSurface || !explicitInput || ownerText == null) return Optional.empty();
+        return parse(ownerText);
+    }
+
     /** UI hint for text already lawfully displayed to the owner. Never grants review or save authority. */
     public static boolean looksActionable(String visibleText) {
         return parse(() -> visibleText).isPresent();
@@ -91,3 +99,4 @@ public final class CompanionMessageReminderPolicy {
         return Optional.of(new Suggestion(matcher.group(1) + " " + object));
     }
 }
+

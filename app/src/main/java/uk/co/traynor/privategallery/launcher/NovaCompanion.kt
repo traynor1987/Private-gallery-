@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -20,10 +21,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +64,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
@@ -93,6 +99,8 @@ internal fun NovaCompanion(
     modifier: Modifier = Modifier,
     onStartSide: Boolean = false,
     onMoveSide: (() -> Unit)? = null,
+    onMoveBy: ((Float, Float) -> Unit)? = null,
+    onMoveEnd: (() -> Unit)? = null,
     onBubblePositioned: (LayoutCoordinates?) -> Unit = {},
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
     panelMaxHeight: Dp = 440.dp,
@@ -109,7 +117,19 @@ internal fun NovaCompanion(
     val latestMoveSide by rememberUpdatedState(onMoveSide)
     val latestStartSide by rememberUpdatedState(onStartSide)
     val latestRtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
-    val dockGesture = if (onMoveSide != null) Modifier.pointerInput(Unit) {
+    val latestMoveBy by rememberUpdatedState(onMoveBy)
+    val latestMoveEnd by rememberUpdatedState(onMoveEnd)
+    val dockGesture = if (onMoveBy != null) Modifier.pointerInput(Unit) {
+        detectDragGestures(
+            onDragStart = { collapse() },
+            onDragEnd = { latestMoveEnd?.invoke() },
+            onDragCancel = { latestMoveEnd?.invoke() },
+            onDrag = { change, amount ->
+                change.consume()
+                latestMoveBy?.invoke(amount.x, amount.y)
+            },
+        )
+    } else if (onMoveSide != null) Modifier.pointerInput(Unit) {
         var horizontalDrag = 0f
         var startSide = latestStartSide
         var rtl = latestRtl
@@ -228,9 +248,14 @@ internal fun NovaCompanion(
                             Text("Review with Nova")
                         }
                     }
-                    Button(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
+                    FloatingCompanionConversation(
+                        allowed = { attached && expanded && window.isWindowFocused &&
+                            canNavigate(CompanionPolicy.Destination.ASK_NOVA) },
+                        onTransferred = ::collapse,
+                    )
+                    TextButton(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
                         onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
-                        modifier = Modifier.fillMaxWidth()) { Text("Ask Nova") }
+                        modifier = Modifier.fillMaxWidth()) { Text("Open full Ask Nova") }
                     val destinations = listOf(
                         "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
@@ -308,11 +333,68 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
-            Text("Floating assistant on Nova Home. Tap to review or swipe inward to move sides. Outside-app sessions are separately enabled.",
+            Text("Floating assistant on Nova Home. Tap to chat and drag to move. Outside-app sessions are separately enabled.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
         Switch(checked = enabled, onCheckedChange = onChange, enabled = available,
             modifier = Modifier.testTag("nova-companion-setting").semantics { contentDescription = "Enable Nova Companion on Home" })
     }
+}
+
+
+@Composable
+private fun FloatingCompanionConversation(allowed: () -> Boolean, onTransferred: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val liveAllowed by rememberUpdatedState(allowed)
+    val chat = remember(context) { CompanionChat(context, scope) { liveAllowed() } }
+    DisposableEffect(chat) { onDispose { chat.retire() } }
+    var input by remember { mutableStateOf("") }
+    val state by chat.current.collectAsState()
+    LaunchedEffect(chat) {
+        while (chat.active()) delay(250)
+        input = ""
+        chat.retire()
+    }
+    Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
+    state.exchanges.forEach { exchange ->
+        Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
+        Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
+    }
+    state.reminder?.let { suggestion ->
+        OutlinedButton(onClick = {
+            if (chat.active() && openApprovedCompanionReminder(context, suggestion) {
+                chat.active() && chat.current.value.reminder === suggestion
+            }) {
+                chat.clearReminder()
+                onTransferred()
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Review & save reminder") }
+        TextButton(onClick = chat::clearReminder) { Text("Dismiss reminder") }
+    }
+    state.review?.let { review ->
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Column(Modifier.padding(8.dp)) {
+                Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
+                Text(review.payload)
+                Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
+                TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
+            }
+        }
+    }
+    if (state.busy) {
+        Text("Waiting for Nova…")
+        TextButton(onClick = chat::cancelRequest) { Text("Cancel request") }
+    }
+    OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
+        label = { Text("Ask Nova or paste a message") }, maxLines = 3,
+        enabled = !state.busy && state.review == null, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
+    Button(enabled = input.isNotBlank() && !state.busy && state.review == null && chat.active(), onClick = {
+        if (chat.active()) {
+            val text = input
+            input = ""
+            chat.send(text)
+        }
+    }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
 }

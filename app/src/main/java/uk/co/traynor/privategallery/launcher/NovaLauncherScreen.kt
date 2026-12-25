@@ -40,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -73,6 +75,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -540,7 +544,27 @@ private fun LauncherRuntime(
         val screenWidth = constraints.maxWidth
         val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
         var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        var companionOnStart by remember(homeGeneration, isInner, wide) { mutableStateOf(false) }
+        // Persist geometry only, globally normalized to the available travel distance.
+        // The same interior position remains usable across cover, inner and orientation changes.
+        val placement = remember(guardianContext) {
+            guardianContext.getSharedPreferences("nova-companion-home-placement", android.content.Context.MODE_PRIVATE)
+        }
+        fun safeFraction(value: Float, fallback: Float) = if (value.isFinite()) value.coerceIn(0f, 1f) else fallback
+        var companionX by remember(placement) {
+            mutableStateOf(safeFraction(runCatching { placement.getFloat("x", 1f) }.getOrDefault(1f), 1f))
+        }
+        var companionY by remember(placement) {
+            mutableStateOf(safeFraction(runCatching { placement.getFloat("y", .85f) }.getOrDefault(.85f), .85f))
+        }
+        var companionSize by remember(isInner, wide) { mutableStateOf(IntSize.Zero) }
+        val companionMargin = with(LocalDensity.current) { 12.dp.roundToPx() }
+        val companionBubbleSize = with(LocalDensity.current) { 56.dp.roundToPx() }
+        val companionTravelX = (constraints.maxWidth - companionBubbleSize - 2 * companionMargin).coerceAtLeast(1)
+        val companionTravelY = (constraints.maxHeight - companionBubbleSize - 2 * companionMargin).coerceAtLeast(1)
+        val companionOnStart = if (rightToLeft) companionX >= .5f else companionX < .5f
+        fun saveCompanionPlacement() {
+            runCatching { placement.edit().putFloat("x", companionX).putFloat("y", companionY).apply() }
+        }
         var companionBubbleBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
         var companionPanelBounds by remember(homeGeneration, isInner, wide) { mutableStateOf<Rect?>(null) }
         fun companionBounds(child: LayoutCoordinates?): Rect? = runCatching {
@@ -1085,14 +1109,33 @@ private fun LauncherRuntime(
                         signalSurfaceAllowed = { CompanionPolicy.canShow(companionState()) },
                         onSignalReview = companionBridge.openNotificationReminderReview,
                         onMessageAssistant = companionBridge.openMessageAssistant,
-                        modifier = Modifier.align(if (companionOnStart) Alignment.BottomStart else Alignment.BottomEnd)
-                            .padding(start = if (companionOnStart) 16.dp else 0.dp,
-                                end = if (companionOnStart) 0.dp else 16.dp, bottom = 104.dp),
+                        modifier = Modifier.align(AbsoluteAlignment.TopLeft)
+                            .absoluteOffset {
+                                val w = companionSize.width.takeIf { it > 0 } ?: companionBubbleSize
+                                val h = companionSize.height.takeIf { it > 0 } ?: companionBubbleSize
+                                val dx = (constraints.maxWidth - w - 2 * companionMargin).coerceAtLeast(0)
+                                val dy = (constraints.maxHeight - h - 2 * companionMargin).coerceAtLeast(0)
+                                IntOffset(companionMargin + (companionX * dx).roundToInt(),
+                                    companionMargin + (companionY * dy).roundToInt())
+                            }
+                            .onSizeChanged { companionSize = it },
                         onBubblePositioned = { child -> companionBubbleBounds = companionBounds(child) },
                         onPanelPositioned = { child -> companionPanelBounds = companionBounds(child) },
                         panelMaxHeight = companionPanelMaxHeight,
                         onStartSide = companionOnStart,
-                        onMoveSide = { if (CompanionPolicy.canShow(companionState())) companionOnStart = !companionOnStart },
+                        onMoveSide = {
+                            if (CompanionPolicy.canShow(companionState())) {
+                                companionX = if (companionX < .5f) 1f else 0f
+                                saveCompanionPlacement()
+                            }
+                        },
+                        onMoveBy = { dx, dy ->
+                            if (CompanionPolicy.canShow(companionState())) {
+                                companionX = safeFraction(companionX + dx / companionTravelX, companionX)
+                                companionY = safeFraction(companionY + dy / companionTravelY, companionY)
+                            }
+                        },
+                        onMoveEnd = ::saveCompanionPlacement,
                     )
                 }
             }
@@ -2140,3 +2183,4 @@ private suspend fun PagerState.moveForTheme(page: Int, motion: LauncherMotion) {
         LauncherMotion.SMOOTH -> animateScrollToPage(page, animationSpec = tween(motion.milliseconds))
     }
 }
+
