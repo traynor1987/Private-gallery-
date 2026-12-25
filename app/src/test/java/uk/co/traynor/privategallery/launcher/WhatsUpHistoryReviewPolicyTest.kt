@@ -29,4 +29,27 @@ class WhatsUpHistoryReviewPolicyTest {
         assertFalse(eligibleLocalHistoryReview(first.copy(assessment = GuardianAssessment.UPSETTING)))
         assertFalse(eligibleLocalHistoryReview(first.copy(partialCapture = null)))
     }
+
+    @Test fun explicitLocalHistoryConsentIncludesLegacyAndProtectedWithoutAutomaticAdmission() {
+        val base = row("base", "MAIN_WHATSAPP")
+        val history = (0 until 1700).map { index ->
+            base.copy(id = "legacy-$index", partialCapture = null, captureAccount = null,
+                assessment = GuardianAssessment.UPSETTING, section = GuardianInboxSection.PROTECTED,
+                whatsUpHeld = true)
+        }
+        val entries = whatsUpConversationEntries(history + base, false)
+        assertEquals(1, localHistoryTargets(entries, LocalHistoryScope.ALL, emptySet()).ids.size)
+        assertEquals(1701, localHistoryTargets(entries, LocalHistoryScope.ALL, emptySet(), ownerExpanded = true).ids.size)
+        assertTrue(history.none(::eligibleLocalHistoryReview))
+        assertTrue(history.all(::eligibleOwnerLocalHistoryReview))
+    }
+
+    @Test fun durableInventoryResumesOnlyReadyAndExplainsExcluded() {
+        val plan = HistoryReviewPlan(linkedMapOf("new" to HistoryCaptureStatus.READY,
+            "saved" to HistoryCaptureStatus.SAVED, "uncertain" to HistoryCaptureStatus.CLAIMED,
+            "secret" to HistoryCaptureStatus.SENSITIVE, "hidden" to HistoryCaptureStatus.CONCEALED))
+        assertEquals(listOf("new"), plan.pending)
+        assertEquals(1, plan.counts[HistoryCaptureStatus.CLAIMED])
+        assertEquals(5, plan.counts.values.sum())
+    }
 }

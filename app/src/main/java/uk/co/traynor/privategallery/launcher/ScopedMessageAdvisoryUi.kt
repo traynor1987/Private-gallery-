@@ -18,9 +18,9 @@ internal enum class ScopedAdvisoryConcern { LOWER, CAUTION, HIGH, UNKNOWN }
 internal fun ScopedMessageAdvisory.concern(): ScopedAdvisoryConcern = when {
     // Uncertainty alone is not evidence of hostility. Keep it visually neutral.
     lesson.uncertainty == "HIGH" && patternTags().isEmpty() -> ScopedAdvisoryConcern.UNKNOWN
+    lesson.assessment == "LOW_RISK" -> ScopedAdvisoryConcern.LOWER
     lesson.assessment == "UPSETTING" && patternTags().isNotEmpty() -> ScopedAdvisoryConcern.HIGH
     patternTags().isNotEmpty() -> ScopedAdvisoryConcern.CAUTION
-    lesson.assessment == "LOW_RISK" -> ScopedAdvisoryConcern.LOWER
     else -> ScopedAdvisoryConcern.UNKNOWN
 }
 
@@ -36,7 +36,7 @@ internal fun ScopedMessageAdvisory.intentTags(): List<String> = intents.sorted()
     }
 }
 
-internal fun ScopedMessageAdvisory.patternTags(): List<String> = lesson.patterns.sorted().mapNotNull {
+internal fun ScopedMessageAdvisory.patternTags(): List<String> = if (lesson.assessment == "LOW_RISK") emptyList() else lesson.patterns.sorted().mapNotNull {
     when (it) {
         "GASLIGHTING" -> "#possibleGaslighting"
         "EMOTIONAL_PRESSURE" -> "#possibleEmotionalPressure"
@@ -126,3 +126,4 @@ internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSumm
         }
     }
 }
+
