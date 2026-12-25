@@ -1158,6 +1158,14 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisorie
     val caution = counts[GuardianConcern108.CAUTION] ?: 0
     val high = counts[GuardianConcern108.HIGH] ?: 0
     val unknown = counts[GuardianConcern108.UNKNOWN] ?: 0
+    val localPoints = remember(messages) {
+        conversationConcernTotal(messages.map { row ->
+            if (row.assessmentReason == GuardianAssessmentReason.CONCERNING_CUE &&
+                row.assessment == GuardianAssessment.UPSETTING && row.ownerLabel != GuardianAssessment.LOW_RISK)
+                row.patterns.orEmpty().map { it.name }
+            else emptyList()
+        })
+    }
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1170,6 +1178,8 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisorie
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                 if (expanded) "Hide assessment details" else "Show assessment details", Modifier.size(20.dp))
         }
+        Text("$localPoints concern points · retained local evidence", style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.testTag("whats-up-conversation-points"))
         if (messages.isEmpty() || lower + caution + high == 0) {
             Text("Insufficient assessment evidence", style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
@@ -1188,13 +1198,17 @@ private fun ConversationConcernMeter(messages: List<GuardianInboxRow>, advisorie
         }
         if (advisories.isNotEmpty()) {
             val cloud = advisories.values.groupingBy { it.concern() }.eachCount()
-            Text("AI advisory · ${advisories.size} nearby readable messages analysed · " +
+            val cloudPoints = conversationConcernTotal(advisories.values.map {
+                if (it.concern() in setOf(ScopedAdvisoryConcern.CAUTION, ScopedAdvisoryConcern.HIGH)) it.lesson.patterns
+                else emptyList()
+            })
+            Text("AI advisory · $cloudPoints points in ${advisories.size} nearby readable messages · " +
                 "${cloud[ScopedAdvisoryConcern.CAUTION] ?: 0} caution · ${cloud[ScopedAdvisoryConcern.HIGH] ?: 0} potentially upsetting",
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag("whats-up-cloud-meter"))
         }
         if (expanded) Text("$lower lower concern · $caution caution · $high flagged/protected · $unknown unassessed. " +
-            "Based on saved local Guardian metadata, not a diagnosis. Protected messages remain hidden.",
+            "Normal and unassessed messages add zero; protection is separate. Points use the strongest available cue per message and are not a diagnosis. Nearby AI evidence is shown separately; protected messages remain hidden.",
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
