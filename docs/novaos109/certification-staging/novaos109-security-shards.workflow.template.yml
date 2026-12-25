@@ -103,7 +103,7 @@ jobs:
         run: python3 -B scripts/novaos_security_shard_runtime.py retain-prepare
       - name: Verify retained exact Build 109 case and fixture inventory
         run: |
-          python3 -B scripts/verify_novaos107_retained_inventory.py app/build/security-inputs/plan.json \
+          python3 -B scripts/novaos_build109_coverage.py app/build/security-inputs/plan.json \
             --source "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" --run "$GITHUB_RUN_ID" \
             > app/build/full99/retained-inventory.json
       - name: Retain shared security inputs

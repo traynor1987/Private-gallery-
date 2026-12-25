@@ -221,8 +221,8 @@ def plan_directory(root, source, tree, run):
     if build in (106, 109):
         regressions = build106_cases(regressions)
     if build == 109:
-        from verify_novaos107_retained_inventory import RECORD, required_current_inventory
-        android, jvm, _ = required_current_inventory(RECORD.read_bytes())
+        from novaos_build109_coverage import required_inventory, migrate_jvm
+        android, jvm, _ = required_inventory()
         from novaos107_qualified_preview_metadata import CASES, JVM_CASES
         # Preserve the immutable historical pin and require all already-reviewed
         # V23 focused cases and later camera/notification tests in fresh discovery.
@@ -246,7 +246,7 @@ def plan_directory(root, source, tree, run):
         v23_jvm |= set(qualification["focused"]["jvm_cases"])
         history = baseline()
         regressions = {"android": sorted((set(regressions["android"]) | set(android) | v23_android) - set(history["android"])),
-                       "jvm": sorted((set(regressions["jvm"]) | jvm | v23_jvm) - set(history["jvm"]))}
+                       "jvm": sorted((migrate_jvm(regressions["jvm"]) | jvm | v23_jvm) - set(history["jvm"]))}
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
     if build in (102, 103, 104):
@@ -264,10 +264,10 @@ def plan_directory(root, source, tree, run):
         plan["product_tree"] = scope["product_tree"]
     if build == 109:
         from novaos_build109_scope import scope_pin
-        from verify_novaos107_retained_inventory import RECORD, verify_candidate
+        from novaos_build109_coverage import verify_candidate
         scope = scope_pin(REPO, source, tree,
                           authenticated_preview=root / OUT / "focused-preview.json")
-        verify_candidate(RECORD.read_bytes(), json.dumps(plan).encode(), source, tree, int(run))
+        verify_candidate(json.dumps(plan).encode(), source, tree, int(run))
         from novaos_build107_package_receipt import from_reviewed_checkout
         receipt = root / OUT / "photo-package-verification.json"
         from_reviewed_checkout(REPO, root / APP, receipt, scope)
