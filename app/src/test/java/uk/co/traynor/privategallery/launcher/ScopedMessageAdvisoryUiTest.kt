@@ -13,12 +13,13 @@ class ScopedMessageAdvisoryUiTest {
         intents: Set<String> = emptySet(),
     ) = ScopedMessageAdvisory(CloudLesson(assessment, patterns, uncertainty, "Synthetic message summary", null), intents)
 
-    @Test fun lowerConcernRequiresLowUncertaintyAndNoPatternCues() {
+    @Test fun uncertaintyAloneIsNotAConcernCue() {
         assertEquals(ScopedAdvisoryConcern.LOWER, advisory().concern())
-        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(uncertainty = "MEDIUM").concern())
+        assertEquals(ScopedAdvisoryConcern.LOWER, advisory(uncertainty = "MEDIUM").concern())
         assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(patterns = listOf("GASLIGHTING")).concern())
-        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(assessment = "UNCERTAIN").concern())
-        assertEquals(ScopedAdvisoryConcern.HIGH, advisory(assessment = "UPSETTING", uncertainty = "HIGH").concern())
+        assertEquals(ScopedAdvisoryConcern.UNKNOWN, advisory(assessment = "UNCERTAIN").concern())
+        assertEquals(ScopedAdvisoryConcern.UNKNOWN, advisory(assessment = "UPSETTING", uncertainty = "HIGH").concern())
+        assertEquals(ScopedAdvisoryConcern.HIGH, advisory(assessment = "UPSETTING", patterns = listOf("INSULT")).concern())
     }
 
     @Test fun practicalCuesAreIndependentFromConcernAndUnknownTagsDoNotRender() {
