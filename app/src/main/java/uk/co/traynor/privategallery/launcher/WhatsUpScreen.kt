@@ -1144,10 +1144,10 @@ private fun guardianConcern108(row: GuardianInboxRow): GuardianConcern108 = when
     row.whatsUpHeld || row.section == GuardianInboxSection.COOLING || row.remainingMillis > 0L ||
         row.section == GuardianInboxSection.PROTECTED || row.assessment == GuardianAssessment.UPSETTING ||
         row.ownerLabel == GuardianAssessment.UPSETTING || row.originalAssessment == GuardianAssessment.UPSETTING -> GuardianConcern108.HIGH
-    row.assessment == GuardianAssessment.UNCERTAIN -> GuardianConcern108.CAUTION
+    row.assessment == GuardianAssessment.UNCERTAIN -> GuardianConcern108.UNKNOWN
     row.assessment == null -> GuardianConcern108.UNKNOWN
     row.mayShowWhatsUpBody() -> GuardianConcern108.LOWER
-    else -> GuardianConcern108.CAUTION
+    else -> GuardianConcern108.UNKNOWN
 }
 
 /** A distribution of available, local Guardian assessments, not a diagnosis or a relationship score. */
@@ -1236,13 +1236,25 @@ private fun MessageBubble(
     val visibleAdvisory = advisory.takeIf { showNovaTag && body != null && revealed == null &&
         canShowSafe && eligibleLocalHistoryReview(row) }
     val base = if (hidden) colors.secondaryContainer else colors.surfaceContainerLowest
+    // A saved cloud reassessment supersedes a provisional local color for readable
+    // messages. Owner labels and actual protection remain independent and unchanged.
+    val protected = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
+        row.section == GuardianInboxSection.PROTECTED
+    val displayConcern = if (!protected && row.ownerLabel == null && visibleAdvisory != null)
+        when (visibleAdvisory.concern()) {
+            ScopedAdvisoryConcern.HIGH -> GuardianConcern108.HIGH
+            ScopedAdvisoryConcern.CAUTION -> GuardianConcern108.CAUTION
+            ScopedAdvisoryConcern.LOWER -> GuardianConcern108.LOWER
+            ScopedAdvisoryConcern.UNKNOWN -> GuardianConcern108.UNKNOWN
+        } else concern
     val tint = when {
-        concern == GuardianConcern108.HIGH || visibleAdvisory?.concern() == ScopedAdvisoryConcern.HIGH -> Color(0xFFE34B58)
-        concern == GuardianConcern108.CAUTION || visibleAdvisory?.concern() == ScopedAdvisoryConcern.CAUTION -> Color(0xFFE7AE36)
+        protected -> null
+        displayConcern == GuardianConcern108.HIGH -> Color(0xFFE34B58)
+        displayConcern == GuardianConcern108.CAUTION -> Color(0xFFE7AE36)
         else -> null
     }.takeIf { showNovaTag }
     val bubbleColor = if (tint == null) base else lerp(base, tint, .12f)
-    var tagExpanded by remember(row.id, concern, showNovaTag) { mutableStateOf(false) }
+    var tagExpanded by remember(row.id, displayConcern, showNovaTag) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.widthIn(max = 440.dp).then(if (hidden) Modifier.clickable(onClick = onExpand) else Modifier)
             .testTag(when { hidden -> "whats-up-hidden-${row.id}"; revealed != null -> "whats-up-revealed-bubble"; else -> "whats-up-message-${row.id}" }),
@@ -1332,16 +1344,18 @@ private fun MessageBubble(
                 val warning = row.whatsUpHeld || cooling || row.remainingMillis > 0L ||
                     row.assessment == GuardianAssessment.UPSETTING || row.ownerLabel == GuardianAssessment.UPSETTING ||
                     row.originalAssessment == GuardianAssessment.UPSETTING || row.section == GuardianInboxSection.PROTECTED
-                val lowRisk = concern == GuardianConcern108.LOWER
+                val lowRisk = displayConcern == GuardianConcern108.LOWER
                 val label = when {
-                    warning -> "Guardian · Warning"
+                    protected -> "Guardian · Protected"
+                    displayConcern == GuardianConcern108.HIGH -> "Guardian · Warning"
                     lowRisk -> "Guardian · Low risk"
-                    row.assessment == null -> "Guardian · Not assessed"
+                    displayConcern == GuardianConcern108.UNKNOWN -> "Guardian · Not enough evidence"
                     else -> "Guardian · Caution"
                 }
                 val dark = bubbleColor.luminance() < .35f
                 val tagColor = when {
-                    warning -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
+                    protected || displayConcern == GuardianConcern108.UNKNOWN -> colors.onSurfaceVariant
+                    displayConcern == GuardianConcern108.HIGH -> if (dark) Color(0xFFFFB4AB) else Color(0xFF9B2924)
                     lowRisk -> if (dark) Color(0xFF89EFC0) else Color(0xFF086647)
                     else -> if (dark) Color(0xFFFFD58A) else Color(0xFF795300)
                 }
