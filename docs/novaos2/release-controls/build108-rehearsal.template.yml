@@ -1,0 +1,233 @@
+# Marker-free retry with exact retained production APK and dual-version Notes/Tasks fixture.
+# Exact named upload action boundaries prevent overlap at rounded GitHub step seconds.
+# Marker-free preflight authenticates the certified candidate and preparation receipts.
+# This rehearsal lane uses the existing original signer and retains only its verified receipt.
+name: NovaOS Build 108 receipt-only rehearsal
+on:
+  push:
+    branches: [release-controls/novaos-build101]
+    paths:
+      - .github/workflows/novaos-release-approval.yml
+      - .novaos-build108-rehearsal-approval
+permissions: {}
+concurrency:
+  group: novaos-build108-owner-rehearsal
+  cancel-in-progress: false
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  preflight:
+    name: Identify approval or verify live Build 108 controls
+    if: >-
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      owner_marker_present: ${{ steps.route.outputs.owner_marker_present }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Require the reviewed admission and hosted interfaces
+        run: |
+          test -s scripts/novaos_build108_rehearsal_admission.py
+          test -s scripts/novaos_build108_rehearsal_inputs.py
+          test -s scripts/novaos_build104_receipts.py
+          test -s scripts/novaos_build108_rehearsal_runtime.py
+          test -s scripts/novaos_build108_rehearsal_pins.py
+      - name: Host checks of the runtime-proven focus and welcome adaptation
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p 'test_build108_protected_rehearsal.py'
+      - name: Determine whether the exact Git tree contains an owner marker
+        id: route
+        run: |
+          markers=$(git ls-tree --name-only HEAD -- .novaos-build108-rehearsal-approval)
+          if [[ -n "$markers" ]]; then
+            printf 'owner_marker_present=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'owner_marker_present=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the deployed controls and reused evidence
+        if: steps.route.outputs.owner_marker_present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/novaos_build108_rehearsal_admission.py . --preflight
+  authenticate_owner:
+    name: Authenticate the exact owner approval commit
+    needs: preflight
+    if: >-
+      needs.preflight.outputs.owner_marker_present == 'true' &&
+      github.repository_id == '1374324372' && github.repository == 'traynor1987/Private-gallery-' &&
+      github.ref == 'refs/heads/release-controls/novaos-build101' && github.event_name == 'push' &&
+      github.actor_id == '16270479' && github.event.sender.id == 16270479 &&
+      github.triggering_actor == 'traynor1987' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      stage: ${{ steps.verify.outputs.stage }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate owner, independent audit and tested source
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos108-authentication"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build108_rehearsal_admission.py . "$root/intake.json"
+          python3 -B - "$root/intake.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1]) as source:
+              stage = json.load(source)["stage"]
+          if stage != "populated-rehearsal":
+              raise SystemExit("Expected receipt-only Build 108 rehearsal authorization")
+          print("stage=" + stage)
+          PY
+  protected_upgrade:
+    name: Build 108 receipt-only populated rehearsal
+    needs: authenticate_owner
+    if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal' && needs.authenticate_owner.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: novaos-build100-original-key-rehearsal
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - name: Authenticate the protected job and owner approval commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos108-intake"
+          mkdir -m 0700 -- "$root"
+          python3 -B scripts/novaos_build108_rehearsal_admission.py . "$root/intake.json"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Prepare the authentic public baseline and tooling on the clean signing runner
+        run: |
+          bash .github/scripts/prepare_build100_api37_sdk.sh
+          set -euo pipefail
+          root="$RUNNER_TEMP/novaos108-intake"
+          git fetch --no-tags origin refs/heads/main refs/heads/review/novaos108-exact-certified-product
+          [[ "$(git rev-parse 'aed34ee7e3f69e29cf5372e7761b76591979e696^{tree}')" == 96ca2e0f25061e0c64db6eb1883190ae0e6073be ]]
+          [[ "$(git rev-parse 'ab722d69e95fd9d50c4ec5528220b352e7a3e8af^{tree}')" == 79eff505cc205ab8d2f2ea688327dd6e2a60c364 ]]
+          git merge-base --is-ancestor ab722d69e95fd9d50c4ec5528220b352e7a3e8af aed34ee7e3f69e29cf5372e7761b76591979e696
+          git worktree add --detach "$root/source" aed34ee7e3f69e29cf5372e7761b76591979e696
+          mkdir -m 0700 "$root/baseline"
+          for name in private-gallery-release.apk private-gallery-release.apk.sha256 private-gallery-release.metadata.json; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 240 --output "$root/baseline/$name" "https://github.com/traynor1987/Private-gallery-/releases/download/v2.6.0/$name"
+          done
+          python3 -B scripts/verify_android17_sdk.py "$ANDROID_HOME" "$root/sdk.json"
+          PYTHONPATH=scripts python3 -B - "$root" <<'PY'
+          from pathlib import Path
+          import os,sys
+          from novaos_build108_release_assets import BASELINE_SHA256,verify_assets
+          verify_assets(Path(sys.argv[1])/"baseline",Path(os.environ["ANDROID_HOME"])/"build-tools/36.0.0",BASELINE_SHA256,baseline=True)
+          PY
+          python3 -B scripts/verify_backup_exclusions.py --project "$root/source"
+      - name: Authenticate and verify the exact unsigned preparation artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/novaos_build108_rehearsal_inputs.py collect "$RUNNER_TEMP/novaos108-intake"
+      - name: Recheck the owner approval and exact unsigned inputs
+        id: authorize
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          root="$RUNNER_TEMP/novaos108-intake"
+          python3 -B scripts/novaos_build108_rehearsal_admission.py . "$root/intake.json" --recheck
+          python3 -B - "$root" <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          root = Path(sys.argv[1])
+          receipt = json.loads((root / "intake.json").read_bytes())
+          def git(*args):
+              return subprocess.check_output(["git", "-C", str(root / "source"), *args], text=True).strip()
+          if (git("rev-parse", "HEAD") != receipt["build_source"] or git("rev-parse", "HEAD^{tree}") != receipt["tree"]
+              or receipt["stage"] != "populated-rehearsal"
+              or git("status", "--porcelain", "--untracked-files=all", "--ignored=matching")):
+              raise SystemExit("Build 108 signing checkout differs from the approved pristine tree")
+          PY
+          python3 -B scripts/novaos_build108_rehearsal_inputs.py check "$root"
+          printf 'authorized=true\n' >> "$GITHUB_OUTPUT"
+      - name: Sign with the original production certificate
+        if: steps.authorize.outputs.authorized == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PRIVATE_GALLERY_SIGNING_KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE_BASE64:?Missing original signer}" "${STORE_PASSWORD:?Missing signer password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
+          root="$RUNNER_TEMP/novaos108-intake"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          umask 077
+          signer=$(mktemp -d "$root/key.XXXXXXXX")
+          trap 'rm -rf -- "$signer"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signer/original.jks"
+          unset KEYSTORE_BASE64
+          keytool -exportcert -keystore "$signer/original.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" -file "$signer/cert.der" >/dev/null
+          test "$(sha256sum "$signer/cert.der" | cut -d ' ' -f 1)" = 94f2bfc6567f26d067d29077111cfd0ce86d38263c642ad115e43365f05b0d17
+          "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false --out "$root/candidate.apk" "$root/transfer/app-unsigned.apk"
+          "$tools/apksigner" sign --ks "$signer/original.jks" --ks-pass env:STORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --min-sdk-version 24 --v1-signing-enabled false --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false --out "$root/instrumentation.apk" "$root/transfer/compiled-instrumentation.apk"
+          chmod 0400 "$root/candidate.apk" "$root/instrumentation.apk"
+      - name: Verify both signed payloads match the prepared bytes and original certificate
+        run: python3 -B scripts/novaos_build108_rehearsal_inputs.py signed "$RUNNER_TEMP/novaos108-intake"
+      - name: Enable disposable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - name: Exercise populated Build 107 to 108 update
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          PRODUCTION_UPGRADE: '1'
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          avd-name: novaos108-original-key-upgrade
+          force-avd-creation: true
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8G
+          disable-animations: false
+          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -feature -HardwareDecoder
+          script: python3 -B scripts/novaos_build108_rehearsal_runtime.py "$RUNNER_TEMP/novaos108-intake" "$ANDROID_HOME/build-tools/36.0.0"
+      - name: Retain only the populated rehearsal receipt
+        if: needs.authenticate_owner.outputs.stage == 'populated-rehearsal'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: novaos-build108-rehearsal-receipt
+          path: ${{ runner.temp }}/novaos108-intake/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove disposable key, APK and device files
+        if: always()
+        run: |
+          root="$RUNNER_TEMP/novaos108-intake"
+          trap 'rm -rf -- "$root"' EXIT
+          if [[ -f "$root/source/.git" ]]; then git worktree remove --force -- "$root/source"; fi
+          if [[ -n "${ANDROID_AVD_HOME:-}" ]]; then
+            rm -rf -- "$ANDROID_AVD_HOME/novaos108-original-key-upgrade.avd" "$ANDROID_AVD_HOME/novaos108-original-key-upgrade.ini"
+          fi
