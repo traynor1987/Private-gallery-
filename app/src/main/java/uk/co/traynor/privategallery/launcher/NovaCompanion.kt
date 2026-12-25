@@ -363,7 +363,7 @@ private fun FloatingCompanionConversation(allowed: () -> Boolean, onTransferred:
     if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
     if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
         if (state.memoryId == null) {
-            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Not Primary history or backup.",
+            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.",
                 style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
             if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }

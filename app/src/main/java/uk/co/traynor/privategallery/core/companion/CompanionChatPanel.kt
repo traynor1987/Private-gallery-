@@ -87,7 +87,7 @@ internal class CompanionChatPanel(
         if (state.memoryError) text("Chat memory unavailable. Nothing new was saved.")
         if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
             if (state.memoryId == null) {
-                text("Optional: remember future chats on this device, shared with Home Ask Nova. Not Primary history or backup.")
+                text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.")
                 button("Remember future chats") { chat.enableMemory() }
                 if (state.memoryError) button("Delete saved launcher chat") { chat.disableMemory() }
             } else {

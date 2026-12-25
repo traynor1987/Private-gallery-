@@ -796,7 +796,7 @@ private fun IntelligenceContent(
                 if (launcherMemoryId == null) {
                     TextButton(enabled = !busy && confirmation == null, onClick = {
                         confirm("Remember future launcher chats on this device?",
-                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 8 exchanges, not Primary or Hidden history, no backup. Existing unsaved text is not copied.", "Remember future chats") {
+                            "Approved cloud exchanges and owner-entered Companion conversations are shared between Home Ask Nova and Companion. Encrypted, up to 8 exchanges, not Primary or Hidden history. Backup is a separate Primary opt-in. Existing unsaved text is not copied.", "Remember future chats") {
                             runWork("Could not enable encrypted launcher chat memory.", { launcherMemory.enable() }) {
                                 launcherMemoryId = it.id
                                 chat = it.exchanges
