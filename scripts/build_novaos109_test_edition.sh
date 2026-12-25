@@ -41,8 +41,8 @@ bash scripts/prepare_novaos109_test_edition_assets.sh "$input" "$tmp/approved-as
 args=(--init-script "$RUNNER_TEMP/novaos100-compose-seed.gradle"
       -PnovaosTestEditionJourney=true -PnovaosJourneyVariant=rehearsalEdition
       "-PnovaPhotoModelApprovedAssets=$tmp/approved-assets" "-PnovaPhotoOwnedRuntimeAar=$aar" -Pkotlin.incremental=false
-      --no-daemon --console=plain --max-workers=2
-      -Pkotlin.daemon.jvmargs=-Xmx6g)
+      --no-daemon --console=plain --max-workers=1
+      -Pkotlin.daemon.jvmargs=-Xmx4g)
 # Refuse stale artifacts rather than silently reuse an unrelated APK.
 [[ ! -e app/build/outputs/apk/rehearsalEdition && ! -e app/build/outputs/apk/androidTest/rehearsalEdition && ! -e app/build/reports/lint-results-rehearsalEdition.xml ]]
 # The shared admission verifier is non-signing; prove it can run without any
