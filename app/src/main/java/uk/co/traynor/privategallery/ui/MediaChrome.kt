@@ -51,22 +51,40 @@ fun MediaHeader(
     onSort: (uk.co.traynor.privategallery.core.ui.MediaSort)->Unit = {},
     showTitle:Boolean=true,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical=4.dp)) {
-     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to collections") }
-        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-            if(showTitle)Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-     }
-     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+    // The workspace already provides the page title. Keep the count and actions
+    // on one row when they fit; narrow screens or large text retain a wrapped layout.
+    val actionCount = listOf(sort != null, onSearch != null, onAdd != null,
+        onGenerate != null, onLock != null, onMenu != null).count { it }
+    val actions: @Composable () -> Unit = {
         if (sort != null) MediaSortButton(sort,onSort)
         if (onSearch != null) IconButton(onClick = onSearch) { Icon(Icons.Default.Search, if (searchActive) "Search vault, filter active" else "Search vault", tint = if(searchActive) MaterialTheme.colorScheme.primary else LocalContentColor.current) }
         if (onAdd != null) IconButton(onClick = onAdd) { Icon(Icons.Default.Add, "Add media") }
         if (onGenerate != null) IconButton(onClick = onGenerate) { Icon(Icons.Default.AutoAwesome, "Create image") }
         if (onLock != null) IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Lock Vault") }
         if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Default.MoreVert, "$title menu") }
-     }
+    }
+    val label: @Composable () -> Unit = {
+        if(showTitle)Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val compact = maxWidth >= (actionCount * 48 + (if (onBack != null) 48 else 0) + (if (showTitle) 148 else 110) * fontScale).dp
+        if (compact) {
+            Row(Modifier.fillMaxWidth().testTag("media-header-compact"), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to collections") }
+                Column(Modifier.weight(1f).padding(start = 4.dp)) { label() }
+                actions()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().testTag("media-header-wrapped")) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to collections") }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) { label() }
+                }
+                if (actionCount > 0) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+            }
+        }
     }
 }
 
