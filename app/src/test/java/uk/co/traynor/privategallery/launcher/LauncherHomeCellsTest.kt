@@ -7,8 +7,8 @@ class LauncherHomeCellsTest {
     @org.junit.Test fun homeFitsRowsWhenThereIsSpaceForCompactTiles() {
         val appearance = LauncherAppearance()
         org.junit.Assert.assertEquals(80f, launcherFittedHomeRowHeight(appearance, 400f, 5, 1f), .01f)
-        org.junit.Assert.assertEquals(96f, launcherFittedHomeRowHeight(appearance, 250f, 5, 1f), .01f)
-        org.junit.Assert.assertEquals(96f, launcherFittedHomeRowHeight(appearance, 400f, 5, 1.6f), .01f)
+        org.junit.Assert.assertEquals(50f, launcherFittedHomeRowHeight(appearance, 250f, 5, 1f), .01f)
+        org.junit.Assert.assertEquals(80f, launcherFittedHomeRowHeight(appearance, 400f, 5, 1.6f), .01f)
     }
 
     private val mail = LauncherItem.App("com.example.mail/.Main")
@@ -34,6 +34,35 @@ class LauncherHomeCellsTest {
         assertTrue(state.cover.pageCells.isEmpty())
         assertEquals(items, state.cover.pages.last())
         assertEquals(widgets, state.widgets)
+    }
+
+    @Test fun fixedPresetsAndOverflowPreserveLegacyShortcutsAndWidgetBindings() {
+        val expected = listOf(4 to 4, 4 to 5, 5 to 5, 5 to 6)
+        assertEquals(expected, LauncherGrid.entries.map { it.columns(false) to it.rows })
+        assertEquals(expected, LauncherGrid.entries.map { it.columns(true) to it.rows })
+        val oldPages = List(12) { page -> List(48) { cell ->
+            LauncherItem.App("com.example.app"+page+"x"+cell+"/.Main")
+        } }
+        val bindings = List(MAX_LAUNCHER_WIDGETS) { clock.copy(id = it + 1) }
+        val original = NovaLauncherState(
+            cover = LauncherLayout(pages = oldPages, startPage = 5),
+            appearance = LauncherAppearance(grid = LauncherGrid.SPACIOUS), widgets = bindings,
+        )
+        val fixed = checkNotNull(original.fixedHomePages())
+        assertEquals(oldPages.flatten().toSet(), fixed.cover.pages.flatten().toSet())
+        assertEquals(oldPages.flatten().size, fixed.cover.pages.flatten().size)
+        assertEquals(bindings.map { it.id to it.provider }, fixed.widgets.map { it.id to it.provider })
+        assertTrue(fixed.cover.pages.size > oldPages.size)
+        assertTrue(fixed.cover.startPage > original.cover.startPage)
+        fixed.cover.pages.indices.forEach { page ->
+            val geometry = fixed.homePage(false, page)
+            assertEquals(LauncherCellGrid(4, 4), geometry.grid)
+            assertTrue(geometry.occupied().all { it in geometry.grid })
+            geometry.occupied().forEachIndexed { i, rect ->
+                assertFalse(geometry.occupied().drop(i + 1).any(rect::overlaps))
+            }
+        }
+        assertEquals(fixed, fixed.fixedHomePages())
     }
 
     @Test fun droppedShortcutKeepsEmptyCellsAndCannotDisplaceAWidgetOrLockedDock() {
@@ -80,14 +109,14 @@ class LauncherHomeCellsTest {
         val state = NovaLauncherState(
             separateDisplays = false,
             cover = LauncherLayout(pages = listOf(listOf(mail)), pageCells = mapOf(0 to listOf(LauncherCell(2, 2)))),
-            inner = LauncherLayout(pages = listOf(listOf(maps)), pageCells = mapOf(0 to listOf(LauncherCell(5, 4)))),
+            inner = LauncherLayout(pages = listOf(listOf(maps)), pageCells = mapOf(0 to listOf(LauncherCell(3, 4)))),
         )
         assertEquals(state.homePage(false, 0), state.homePage(true, 0))
         val moved = state.placeShortcut(true, mail, LauncherSlot(0, 0),
             LauncherDrop(LauncherSlot(0, 1), cell = LauncherCell(0, 1)))
         assertEquals(state.inner, moved.inner)
         assertEquals(LauncherCell(0, 1), moved.homePage(false, 0).shortcuts.single().cell)
-        assertEquals(LauncherCell(5, 4), moved.copy(separateDisplays = true).homePage(true, 0).shortcuts.single().cell)
+        assertEquals(LauncherCell(3, 4), moved.copy(separateDisplays = true).homePage(true, 0).shortcuts.single().cell)
     }
 
     @Test fun pageReorderAndCleanupUndoKeepWidgetIdsAndSparseCoordinates() {
@@ -110,3 +139,4 @@ class LauncherHomeCellsTest {
         assertEquals(LauncherCell(0, 0), placed.homePage(false, 1).widgets.getValue(clock.id).cell)
     }
 }
+

@@ -16,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -44,12 +43,14 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -677,10 +678,12 @@ private fun LauncherRuntime(
             }
         }
 
-        val unreadCounts = rememberLauncherUnreadCounts(surface == LauncherSurface.HOME && !launcherProtected &&
+        // Counts are one privacy-gated source for Home, dock, open folders and the App Library.
+        // The Companion's settled-page gate is not an unread-display permission.
+        val unreadSurface = surface in setOf(LauncherSurface.HOME, LauncherSurface.DRAWER, LauncherSurface.LIBRARY)
+        val unreadCounts = rememberLauncherUnreadCounts(unreadSurface && !launcherProtected &&
             sanctuaryStatus == null && environment == LauncherEnvironment.NORMAL && !guardianSelected &&
-            !intelligenceSelected && !lensArmed && folder == null && homeFolder == null &&
-            companionPagerGate?.invoke() == true)
+            !intelligenceSelected && !lensArmed)
         CompositionLocalProvider(LocalNotificationSwipe provides openNotifications, LocalLauncherUnreadCounts provides unreadCounts) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { rootCoordinates = it }.launcherIconPointer(
             gestures,
@@ -1275,8 +1278,6 @@ internal fun LauncherHome(
             contentDescription = "Home controls paused while Nova Lens is active"
         } else Modifier)) {
         val compact = maxHeight < 530.dp
-        val homeWidth = maxWidth.value
-        val homeHeight = maxHeight.value
         val largeLandscape = wide && compact
         val builtin = when (appearance.wallpaper) {
             LauncherWallpaper.OCEAN -> "Aurora"
@@ -1284,13 +1285,18 @@ internal fun LauncherHome(
             LauncherWallpaper.PLUM -> "Dusk"
             LauncherWallpaper.DEVICE -> null
         }
-        val seasonalHome = !atGuardian && !atIntelligence
-        if (!seasonalHome || appearance.christmasPalette == LauncherChristmasPalette.OFF) {
-            if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f)))
-            else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+        // The backdrop belongs to the pager, not to each page. A reversible library
+        // fraction avoids snapping wallpaper/snow or leaving the background blurred.
+        val libraryFraction = if (libraryPage == null) 0f else
+            (pager.currentPage + pager.currentPageOffsetFraction - (libraryIndex - 1)).coerceIn(0f, 1f)
+        Box(Modifier.fillMaxSize().blur(12.dp * libraryFraction)) {
+            if (appearance.christmasPalette == LauncherChristmasPalette.OFF) {
+                if (builtin == null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .37f + .15f * libraryFraction)))
+                else WallpaperSurface(Wallpaper(builtin = builtin), context.filesDir, Modifier.fillMaxSize())
+            }
+            LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(),
+                animate = !protectedBySanctuary && !normalControlsPaused && gestures.drag == null)
         }
-        if (seasonalHome) LauncherChristmasWallpaper(appearance, Modifier.fillMaxSize(),
-            animate = !protectedBySanctuary && !normalControlsPaused && !pager.isScrollInProgress && gestures.drag == null)
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
             .background(Color.Black.copy(alpha = .54f)))
 
@@ -1308,17 +1314,28 @@ internal fun LauncherHome(
                         }
                     },
                     userScrollEnabled = gestures.drag == null && !normalControlsPaused,
+                    // Intelligence/Guardian still receive active=false until settled; no
+                    // private reads or launch capability are granted merely by precomposition.
+                    beyondViewportPageCount = 1,
                 ) { page ->
                     if (page == intelligenceIndex) {
-                        intelligencePage?.invoke(atIntelligence)
+                        Box(Modifier.fillMaxSize().then(if (atIntelligence) Modifier else Modifier.clearAndSetSemantics {})) {
+                            intelligencePage?.invoke(atIntelligence)
+                        }
                         return@HorizontalPager
                     }
                     if (page == guardianIndex) {
-                        guardianPage?.invoke(atGuardian)
+                        Box(Modifier.fillMaxSize().then(if (atGuardian) Modifier else Modifier.clearAndSetSemantics {})) {
+                            guardianPage?.invoke(atGuardian)
+                        }
                         return@HorizontalPager
                     }
                     if (page == libraryIndex) {
-                        Box(Modifier.fillMaxSize()) { libraryPage?.invoke(goBackFromLibrary) }
+                        Box(Modifier.fillMaxSize().then(if (atLibrary) Modifier else Modifier.clearAndSetSemantics {})) {
+                            CompositionLocalProvider(LocalLauncherPagerPageActive provides atLibrary) {
+                                libraryPage?.invoke(goBackFromLibrary)
+                            }
+                        }
                         return@HorizontalPager
                     }
                     val index = page - firstHome
@@ -1330,7 +1347,8 @@ internal fun LauncherHome(
                         val inner = wide && state.separateDisplays
                         actions.addWidgetAt?.invoke(inner, index) ?: actions.addWidget(inner)
                     }
-                    Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 26.dp else 14.dp)) {
+                    Column(Modifier.fillMaxSize().then(if (activePage) Modifier else Modifier.clearAndSetSemantics {})
+                        .padding(horizontal = if (wide) 26.dp else 14.dp)) {
                         Box {
                             if (state.homeOptions.showHeader) {
                                 LauncherHeader(protectedBySanctuary, actions, { onDrawer(true) }, onSettings,
@@ -1376,11 +1394,10 @@ internal fun LauncherHome(
                                 open = reminderWidgetOpen,
                             )
                         }
-                        val pageScroll = rememberScrollState()
                         val widgetTouch = remember { WidgetTouchOrigin() }
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().novaNotificationSwipe(
                             enabled = activePage && gestures.drag == null && gestures.menu == null,
-                            atTop = { !pageScroll.canScrollBackward && !pager.isScrollInProgress },
+                            atTop = { !pager.isScrollInProgress },
                             widgetTouch = widgetTouch,
                         )) {
                             if (activePage) {
@@ -1398,29 +1415,15 @@ internal fun LauncherHome(
                             }
                             val pageHeight = maxHeight
                             val geometry = remember(state, wide, index) { state.homePage(wide, index) }
-                            val expandedFolders = widgets.isEmpty() && index !in layout.pageCells &&
-                                items.any { it is LauncherItem.SmartFolder } &&
-                                smartFolderPresentation.expands(homeWidth, homeHeight, items)
                             val showClock = state.homeOptions.showHeading && index == layout.startPage
                             val content: @Composable (Modifier) -> Unit = { modifier ->
                                 BoxWithConstraints(modifier.fillMaxWidth()) {
-                                    val gestureHeight = if (widgets.isEmpty() && !expandedFolders) 56.dp else 72.dp
-                                    val fittedCellHeight = if (widgets.isEmpty() && !expandedFolders && items.isNotEmpty()) {
-                                        val height = launcherFittedHomeRowHeight(
-                                            appearance, maxHeight.value - gestureHeight.value, geometry.grid.rows,
-                                            LocalDensity.current.fontScale,
-                                        )
-                                        height.dp
-                                    } else launcherHomeRowHeight(appearance).dp
-                                    val scroll = pageScroll
-                                    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
-                                    val direction = if (activePage) gestures.scrollDirection(index, threshold) else 0
-                                    LaunchedEffect(direction, scroll) {
-                                        if (direction == 0) return@LaunchedEffect
-                                        delay(240)
-                                        while (scroll.scrollBy(direction * threshold / 4f) != 0f) delay(24)
-                                    }
-                                    Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                                    val gestureHeight = 32.dp.coerceAtMost(maxHeight / 5)
+                                    val fittedCellHeight = launcherFittedHomeRowHeight(
+                                        appearance, (maxHeight - gestureHeight).value, geometry.grid.rows,
+                                        LocalDensity.current.fontScale,
+                                    ).dp
+                                    Column(Modifier.fillMaxWidth().clipToBounds()) {
                                         val drawWidget: @Composable (LauncherWidget) -> Unit = { widget ->
                                             key(widget.id) {
                                                 val permitted = !protectedBySanctuary || apps.values.any { app ->
@@ -1432,14 +1435,7 @@ internal fun LauncherHome(
                                                 }
                                             }
                                         }
-                                        if (expandedFolders) {
-                                            LauncherHomeGrid(
-                                                items, geometry.grid.columns, appearance, apps, decisions, onItem,
-                                                gestures = gestures, slots = items.indices.map { LauncherSlot(index, it) },
-                                                smartMembers = smartMembers, visible = ::visible, onFolder = onFolder,
-                                                expandedSmartFolders = expandedFolders,
-                                            )
-                                        } else if (items.isNotEmpty() || widgets.isNotEmpty()) {
+                                        if (items.isNotEmpty() || widgets.isNotEmpty()) {
                                             LauncherSpatialPage(
                                                 index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                                 gestures.takeIf { activePage }, onItem, onFolder,
@@ -1456,6 +1452,7 @@ internal fun LauncherHome(
                                                 index, geometry, items, widgets, appearance, apps, decisions, ::visible, smartMembers,
                                                 gestures.takeIf { activePage }, onItem, onFolder,
                                                 renderWidget = {}, renderStack = {}, onEdit = { homeMenu = true },
+                                                rowHeight = fittedCellHeight,
                                             )
                                             LauncherHomeGestureArea(activeGesture, { openWorkspace() }, { editLayout() },
                                                 { openDrawer(false) }, Modifier.matchParentSize().testTag("launcher-home-gestures"),
@@ -1771,10 +1768,11 @@ private fun LauncherSpatialPage(
             .size(cellWidth * rect.span.columns, cellHeight * rect.span.rows)
         items.forEachIndexed { index, item ->
             val slot = LauncherSlot(page, index)
-            if (visible(item)) Box(bounds(geometry.shortcuts[index]), contentAlignment = Alignment.Center) {
+            if (visible(item)) Box(bounds(geometry.shortcuts[index]).clipToBounds(), contentAlignment = Alignment.Center) {
                 LauncherTile(item, appearance, apps, decisions, {
                     if (item is LauncherItem.Folder && onFolder != null) onFolder(item, slot) else onItem(item)
                 }, compact = fitted, showLabel = appearance.labels, labelLines = if (fitted) 1 else 2,
+                    iconSizeLimit = (cellHeight - if (appearance.labels) 24.dp else 6.dp).coerceAtLeast(1.dp),
                     gestures = gestures, origin = LauncherIconOrigin(item, slot), smartMembers = smartMembers,
                     folderMembers = { folder -> folder.apps.filter { visible(LauncherItem.App(it)) }.mapNotNull(apps::get) })
             }
@@ -1782,7 +1780,7 @@ private fun LauncherSpatialPage(
         val stack = widgets.filter { it.id in geometry.legacyWidgetStack }
         stack.firstOrNull()?.let { widget ->
             geometry.widgets[widget.id]?.let { rect ->
-                Box(bounds(rect)) { renderStack(stack) }
+                Box(bounds(rect).clipToBounds()) { renderStack(stack) }
             }
         }
         LauncherLiveWidgets(
@@ -1883,6 +1881,7 @@ internal fun LauncherTile(
     fullTileIcon: Boolean = false,
     folderMembers: (LauncherItem.Folder) -> List<LauncherApp> = { folder -> folder.apps.mapNotNull(apps::get) },
     labelLines: Int = 2,
+    iconSizeLimit: Dp? = null,
 ) {
     val app = (item as? LauncherItem.App)?.let { apps[it.component] }
     val blocked = app?.let { decisions.forLauncherApp(it)?.canLaunch == false } == true
@@ -1934,8 +1933,9 @@ internal fun LauncherTile(
                 LauncherIconSize.MEDIUM -> 56.dp
                 LauncherIconSize.LARGE -> 68.dp
             }
-            val size = if (fullTileIcon) minOf(maxWidth, maxHeight)
-                else minOf(if (compact) target * .85f else target, (maxWidth - 6.dp).coerceAtLeast(28.dp))
+            val requestedSize = if (fullTileIcon) minOf(maxWidth, maxHeight)
+                else minOf(if (compact) target * .85f else target, (maxWidth - 6.dp).coerceAtLeast(1.dp))
+            val size = minOf(requestedSize, iconSizeLimit ?: requestedSize)
             val folderPrefs = if (item is LauncherItem.Folder || item is LauncherItem.SmartFolder)
                 appearance.studio.folder ?: LauncherFolderAppearance() else null
             val folderVisual = folderPrefs?.let { launcherFolderTileVisual(appearance, it, fullTileIcon) }
@@ -1946,7 +1946,8 @@ internal fun LauncherTile(
             }
             val shape = if (cornerFraction == .50f) CircleShape
                 else RoundedCornerShape(size * cornerFraction)
-            val nativeArtwork = app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS
+            val nativeArtwork = (app != null && appearance.iconStyle == LauncherIconStyle.FULL_ICONS) ||
+                item == LauncherItem.Workspace
             val frostedFolder = !blocked && item !is LauncherItem.App &&
                 appearance.christmasPalette != LauncherChristmasPalette.OFF
             val background = folderVisual?.background ?: if (frostedFolder) ChristmasFrost else
@@ -1984,7 +1985,11 @@ internal fun LauncherTile(
                             decisions, appearance, appearance.studio.folder?.previewDensity ?: LauncherFolderPreviewDensity.TWO_BY_TWO,
                             emptyTint = (folderVisual?.foreground ?: Color.White).copy(alpha = .82f),
                         )
-                        LauncherItem.Workspace -> Image(painterResource(R.drawable.nova_identity), null, Modifier.size(size * .69f))
+                        LauncherItem.Workspace -> Image(
+                            painterResource(R.drawable.nova_identity), null,
+                            Modifier.fillMaxSize().clip(shape),
+                            contentScale = ContentScale.Crop,
+                        )
                     }
                     if (blocked) {
                         Box(Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = .4f)))
@@ -1995,11 +2000,13 @@ internal fun LauncherTile(
                     }
                 }
                 if (unread > 0) {
-                    Surface(Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread")
-                        .clearAndSetSemantics { }, shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF8D192A), contentColor = Color.White) {
-                        Text(if (unread > 99) "99+" else unread.toString(), Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                            fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    // Overlay the shared actual count on the artwork, never the label.
+                    Badge(
+                        Modifier.align(Alignment.TopEnd).testTag("launcher-carrier-unread-$unread"),
+                        containerColor = Color(0xFFB51E38), contentColor = Color.White,
+                    ) {
+                        Text(if (unread > 99) "99+" else unread.toString(),
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -2183,4 +2190,5 @@ private suspend fun PagerState.moveForTheme(page: Int, motion: LauncherMotion) {
         LauncherMotion.SMOOTH -> animateScrollToPage(page, animationSpec = tween(motion.milliseconds))
     }
 }
+
 

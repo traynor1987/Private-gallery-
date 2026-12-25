@@ -332,6 +332,7 @@ internal fun <T : Enum<T>> LauncherOptions(
                             LauncherGesture.NOTIFICATIONS -> "Swipe down · Nova Notification Centre"
                             LauncherGesture.SWIPE_DOWN -> "Swipe down · Workspace"
                             LauncherGesture.DOUBLE_TAP -> "Double tap · Workspace"
+                            is LauncherGrid -> "${choice.columns(false)} × ${choice.rows}"
                             is LauncherIconStyle -> choice.label
                             is LauncherLook -> choice.label
                             is LauncherExitMode -> choice.toString()

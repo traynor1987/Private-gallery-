@@ -24,15 +24,10 @@ internal fun launcherFittedHomeRowHeight(
     rows: Int,
     fontScale: Float,
 ): Float {
-    val regular = launcherHomeRowHeight(appearance).toFloat()
-    val icon = when (appearance.iconSize) {
-        LauncherIconSize.SMALL -> 44f
-        LauncherIconSize.MEDIUM -> 56f
-        LauncherIconSize.LARGE -> 68f
-    }
-    val minimum = maxOf(48f, icon * .85f + if (appearance.labels) 26f * fontScale else 8f)
-    val fitted = availableHeight / rows
-    return if (fontScale <= 1.3f && fitted in minimum..regular) fitted else regular
+    require(rows > 0)
+    // Home is a bounded grid, not a scrollable list. Available space includes
+    // the inset, clock, dock and gesture reservations made by its caller.
+    return minOf(launcherHomeRowHeight(appearance).toFloat(), (availableHeight / rows).coerceAtLeast(1f))
 }
 
 internal data class LauncherHomePage(
@@ -52,7 +47,7 @@ internal fun NovaLauncherState.homeGrid(wide: Boolean): LauncherCellGrid {
     return LauncherCellGrid(preset.columns(inner), preset.rows)
 }
 
-/** Projects the saved page to its current grid. Legacy pages can scroll beyond the preset row count. */
+/** Legacy projection is lossless; the store reflows overflow into fixed pages before displaying it. */
 internal fun NovaLauncherState.homePage(wide: Boolean, page: Int): LauncherHomePage {
     val layout = layout(wide)
     val base = homeGrid(wide)
@@ -85,6 +80,89 @@ internal fun NovaLauncherState.homePage(wide: Boolean, page: Int): LauncherHomeP
     val shortcuts = savedShortcuts.map { it ?: next(SHORTCUT_SPAN) }
     val rows = maxOf(base.rows, occupied.maxOfOrNull { it.row + it.span.rows } ?: 0)
     return LauncherHomePage(base.copy(rows = rows), shortcuts, widgetRects, legacyStack)
+}
+
+/**
+ * Reflow only pages whose old placement exceeds the selected fixed grid. Preserve all
+ * shortcut occurrences, existing page order, widget binding IDs and valid saved positions.
+ * New overflow pages are inserted directly after the source page. Return null rather
+ * than silently losing anything if the bounded persisted layout cannot represent it.
+ */
+internal fun NovaLauncherState.fixedHomePages(): NovaLauncherState? {
+    var result = this
+    // The hidden independent layout must also stay valid when shared display mode is used.
+    val source = copy(separateDisplays = true)
+    for (wide in listOf(false, true)) {
+        val original = source.layout(wide)
+        val base = source.homeGrid(wide)
+        val ownedWidgets = source.widgets.filter { it.wide == wide }
+        val pages = mutableListOf<List<LauncherItem>>()
+        val cells = mutableMapOf<Int, List<LauncherCell?>>()
+        val movedWidgets = mutableMapOf<Int, LauncherWidget>()
+        var start = original.startPage
+        original.pages.forEachIndexed { index, items ->
+            val offset = pages.size
+            if (index == original.startPage) start = offset
+            val geometry = source.homePage(wide, index)
+            val pageWidgets = ownedWidgets.filter { it.page == index }
+            val invalidSavedWidget = pageWidgets.any { it.footprint != null && it.footprint !in base }
+            val invalidSavedCell = original.pageCells[index].orEmpty().any { it != null && it.rect() !in base }
+            if (geometry.grid.rows <= base.rows && !invalidSavedWidget && !invalidSavedCell) {
+                pages.add(items)
+                original.pageCells[index]?.let { cells[offset] = it }
+                pageWidgets.forEach { movedWidgets[it.id] = it.copy(page = offset) }
+                return@forEachIndexed
+            }
+            // Reserve widgets before shortcut overflow; a widget is never split between pages.
+            data class Bucket(
+                val occupied: MutableList<LauncherCellRect> = mutableListOf(),
+                val shortcuts: MutableList<LauncherItem> = mutableListOf(),
+                val placement: MutableList<LauncherCell?> = mutableListOf(),
+            )
+            val buckets = mutableListOf(Bucket())
+            fun allocate(span: LauncherCellSpan, old: LauncherCellRect?): Pair<Int, LauncherCellRect> {
+                val preferred = old?.takeIf { base.canPlace(it, buckets[0].occupied) }
+                if (preferred != null) {
+                    buckets[0].occupied.add(preferred)
+                    return 0 to preferred
+                }
+                buckets.forEachIndexed { i, bucket ->
+                    val rect = base.firstVacancy(span, bucket.occupied)
+                    if (rect != null) {
+                        bucket.occupied.add(rect)
+                        return i to rect
+                    }
+                }
+                val rect = checkNotNull(base.firstVacancy(span, emptyList()))
+                buckets.add(Bucket(occupied = mutableListOf(rect)))
+                return buckets.lastIndex to rect
+            }
+            pageWidgets.forEach { widget ->
+                val prior = geometry.widgets.getValue(widget.id)
+                val span = LauncherCellSpan(prior.span.columns.coerceAtMost(base.columns), prior.span.rows.coerceAtMost(base.rows))
+                val (bucket, rect) = allocate(span, prior)
+                movedWidgets[widget.id] = widget.copy(page = offset + bucket, footprint = rect)
+            }
+            items.forEachIndexed { i, item ->
+                val (bucket, rect) = allocate(SHORTCUT_SPAN, geometry.shortcuts[i])
+                buckets[bucket].shortcuts.add(item)
+                buckets[bucket].placement.add(rect.cell)
+            }
+            buckets.forEach { bucket ->
+                if (bucket.placement.isNotEmpty()) cells[pages.size] = bucket.placement.toList()
+                pages.add(bucket.shortcuts.toList())
+            }
+        }
+        if (pages.size > MAX_LAUNCHER_PAGES) return null
+        val next = original.copy(pages = pages, pageCells = cells, startPage = start)
+        val changed = next != original || ownedWidgets.any { movedWidgets[it.id] != it }
+        if (changed) {
+            val widgets = result.widgets.map { movedWidgets[it.id] ?: it }
+            result = if (wide) result.copy(inner = next, widgets = widgets, innerCleanupUndo = null, innerCleanupCells = emptyMap())
+                else result.copy(cover = next, widgets = widgets, coverCleanupUndo = null, coverCleanupCells = emptyMap())
+        }
+    }
+    return result
 }
 
 internal fun LauncherLayout.withPageItems(page: Int, items: List<LauncherItem>, cells: List<LauncherCell?>): LauncherLayout {
@@ -147,7 +225,7 @@ internal fun NovaLauncherState.placeShortcut(
         if (page !in layout(wide).pages.indices || cell.row >= MAX_HOME_CELL_ROWS) return this
         val geometry = homePage(wide, page)
         val sourceIndex = source?.takeIf { it.page == page }?.index
-        if (cell.rect() !in geometry.grid || geometry.widgets.values.any { it.overlaps(cell.rect()) }) return this
+        if (cell.rect() !in homeGrid(wide) || geometry.widgets.values.any { it.overlaps(cell.rect()) }) return this
         val occupant = geometry.shortcuts.indexOf(cell.rect())
         if (occupant >= 0 && occupant != sourceIndex) {
             val items = current.pages[page]
@@ -177,9 +255,11 @@ internal fun NovaLauncherState.placeWidget(
     val existing = widgets.firstOrNull { it.id == widget.id }
     if (existing != null && existing != widget || existing == null && widgets.size >= MAX_LAUNCHER_WIDGETS) return null
     val occupied = geometry.occupied(exceptWidget = widget.id)
-    val placement = if (anchor == null) geometry.grid.firstVacancy(span, occupied)
-        else anchor.rect(span).takeIf { geometry.grid.canPlace(it, occupied) }
+    val grid = (if (widget.wide && !separateDisplays) copy(separateDisplays = true) else this).homeGrid(widget.wide)
+    val placement = if (anchor == null) grid.firstVacancy(span, occupied)
+        else anchor.rect(span).takeIf { grid.canPlace(it, occupied) }
     if (placement == null || placement.row >= MAX_HOME_CELL_ROWS) return null
     val placed = widget.copy(page = page, footprint = placement)
     return copy(widgets = if (existing == null) widgets + placed else widgets.map { if (it.id == widget.id) placed else it })
 }
+

@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -57,7 +58,7 @@ internal fun BoxScope.LauncherLiveWidgets(
                 if (sizes(item).isNotEmpty()) selected = item.id
             })
             CompositionLocalProvider(LocalEditHomeWidget provides edit) {
-                Box(bounds(if (item == widget) preview ?: actual else actual)
+                Box(bounds(if (item == widget) preview ?: actual else actual).clipToBounds()
                     .testTag("launcher-home-widget-${item.id}")) { renderWidget(item) }
             }
         }
