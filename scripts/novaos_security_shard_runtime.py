@@ -242,7 +242,7 @@ def plan_directory(root, source, tree, run):
         qualification = read_json(root / OUT / "focused-preview.json")
         require(qualification.get("full_security_prerequisite_satisfied") is True,
                 "Missing authenticated exact Build109 prerequisite")
-        v23_android |= set(qualification["v4"]["android_cases"]) | set(qualification["focused"]["android_cases"])
+        v23_android |= set(qualification["v4"]["android_cases"]) | set(qualification["focused"]["android_cases"]) | {package + "launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows"}
         v23_jvm |= set(qualification["focused"]["jvm_cases"])
         history = baseline()
         regressions = {"android": sorted((set(regressions["android"]) | set(android) | v23_android) - set(history["android"])),
