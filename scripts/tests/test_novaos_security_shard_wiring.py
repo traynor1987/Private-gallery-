@@ -87,6 +87,9 @@ class WorkflowWiringTests(unittest.TestCase):
     def test_workflow_requires_the_pinned_source_and_preview(self):
         path = REPO / aggregate.WORKFLOW_PATH
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        if workflow["on"] == {"push": {"branches": [aggregate.BUILD109_BRANCH]}}:
+            self.verify_build109_workflow(workflow)
+            return
         self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BRANCH, aggregate.BUILD102_BRANCH, aggregate.BUILD103_BRANCH, aggregate.BUILD104_BRANCH]}})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         jobs = workflow["jobs"]
@@ -115,6 +118,59 @@ class WorkflowWiringTests(unittest.TestCase):
         self.assertEqual(jobs["focused_api37"]["needs"], "prepare")
         for job, required in ((prepare, actions.PREPARE_STEPS), (shard, aggregate.MANDATORY_STEPS)):
             self.assertLessEqual(required, {step.get("name") for step in job["steps"]})
+
+    def verify_build109_workflow(self, workflow):
+        from novaos_build109_scope import REVIEW_SHA256
+        self.assertEqual(workflow["on"], {"push": {"branches": [aggregate.BUILD109_BRANCH]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        jobs = workflow["jobs"]
+        self.assertEqual(set(jobs), {"prepare", "recipient_probe", "shard", "aggregate", *companions.JOBS})
+        prefix = "NOVAOS_BUILD109_"
+        for field in ("SOURCE", "TREE", "SCOPE_SHA256", "SECURITY_REVIEW_SHA256"):
+            self.assertEqual(workflow["env"]["NOVAOS_BUILD109_" + field], "${{ vars." + prefix + field + " }}")
+        common = (
+            "!cancelled()", "github.repository == 'traynor1987/Private-gallery-'",
+            "github.repository_id == '1374324372'", "github.event_name == 'push'",
+            "github.actor_id == '16270479'", "github.ref == 'refs/heads/" + aggregate.BUILD109_BRANCH + "'",
+            "github.sha == vars." + prefix + "SOURCE", "vars." + prefix + "TREE != ''",
+            "vars." + prefix + "SCOPE_SHA256 != ''", "vars." + prefix + "SECURITY_REVIEW_SHA256 != ''",
+            "vars." + prefix + "SECURITY_REVIEW_SHA256 == '" + REVIEW_SHA256 + "'",
+        )
+        extra = {
+            "prepare": ("github.run_attempt == '1'",),
+            "recipient_probe": ("needs.prepare.result == 'success'", "github.run_attempt == '1'"),
+            "shard": ("(needs.prepare.result == 'success' || github.run_attempt != '1')",
+                      "(needs.recipient_probe.result == 'success' || github.run_attempt != '1')"),
+            "aggregate": (),
+        }
+        for name, job in jobs.items():
+            self.assertEqual(job["permissions"], {"contents": "read", "actions": "read"})
+            if name in companions.JOBS:
+                self.assertEqual(job["if"], "${{ false }}")
+            else:
+                expected = "${{ " + " && ".join(common + extra[name]) + " }}"
+                self.assertEqual(" ".join(job["if"].split()), expected)
+        self.assertEqual(jobs["recipient_probe"]["needs"], "prepare")
+        self.assertEqual(jobs["shard"]["needs"], ["prepare", "recipient_probe"])
+        self.assertEqual(jobs["aggregate"]["needs"], ["prepare", "shard"])
+        self.assertEqual(jobs["shard"]["strategy"], {"fail-fast": "false", "matrix": {"shard": [str(i) for i in range(1, 9)]}})
+        for job, required in ((jobs["prepare"], actions.PREPARE_STEPS), (jobs["shard"], aggregate.MANDATORY_STEPS)):
+            self.assertLessEqual(required, {step.get("name") for step in job["steps"]})
+        order = [step.get("name") for step in jobs["prepare"]["steps"]]
+        chain = ["Require verified focused preview", "Verify the exact Build 109 protected scope",
+                 "Prepare exact admitted model and runtime inputs", "Build and check exact-source debug artifacts",
+                 "Run host security gates", "Discover exact APK tests and verify ARM64 runtime",
+                 "Verify and plan shared security inputs", "Verify retained exact Build 109 case and fixture inventory",
+                 "Retain shared security inputs"]
+        self.assertEqual(sorted(chain, key=order.index), chain)
+        probe = [step.get("name") for step in jobs["recipient_probe"]["steps"]]
+        self.assertLess(probe.index("Verify shared security inputs"), probe.index("Run focused recipient diagnostic"))
+        self.assertLess(probe.index("Verify focused recipient execution"), probe.index("Retain recipient diagnostic proof"))
+        for name in extra:
+            checkout = jobs[name]["steps"][0]
+            self.assertEqual(checkout["with"]["persist-credentials"], "false")
+            self.assertEqual(checkout["with"]["fetch-depth"], "0")
+        self.assertEqual(jobs["aggregate"]["steps"][1]["run"], "python3 -B scripts/collect_novaos_security_shards.py aggregate")
 
     def test_repository_and_attempt_guard(self):
         source, tree = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^{tree}"],
@@ -240,7 +296,7 @@ class WorkflowWiringTests(unittest.TestCase):
                 cases = set().union(*classes.values()) if name == "wave-a" else companions.FOCUSED_TESTS[name]
                 (group / "instrumentation.txt").write_text(transcript(cases))
             self.assertEqual(companions.focused_companion(root, receipt, classes, build=102)["wave-a"], len(wave_classes))
-            visual.assert_called_once_with(focused / "wave-a", wave_classes)
+            visual.assert_called_once_with(focused / "wave-a", wave_classes, build=102)
             with self.assertRaisesRegex(ValueError, "Unexpected Android case"):
                 companions.focused_companion(root, receipt, classes, build=101)
             wave = focused / "wave-a" / "instrumentation.txt"
@@ -386,3 +442,4 @@ class ReviewedScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
