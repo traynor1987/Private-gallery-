@@ -1,0 +1,47 @@
+{
+  "all_android_cases": 1668,
+  "decision": "REVIEW_REQUIRED_NOT_CERTIFICATION",
+  "full_proof": {
+    "api_level": 37,
+    "arm64_libtor_sha256": "fd8e57b5fcb76a7c0a9271e93047fef2684072c79aaf3ac03bd1a96507d2a14f",
+    "arm64_runtime_receipt_sha256": "ced674a42254ba15fc6ffb301b06005ad0f779f767912b7985426e04c6f32c07",
+    "backup_restart_boundaries": 8,
+    "broad_cases": 1500,
+    "guardian_checkpoints": 2,
+    "owned_route_cases": 153,
+    "tor_aar_sha256": "baaedefeb420df7b0f393d9e998a1eefdc41d29fa193b3d781e6439074b101b2",
+    "tor_origin_completed_gets": {
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#realMainVpnTorVpnSwitchRetiresOldProcessAndDoesNotRestoreCookies": 1,
+      "uk.co.traynor.privategallery.core.browser.hidden.HiddenPrivateAppsLive178Test#torCatalogueCrudOnionLaunchAndRevocationUseAuthenticatedSeparateProcess": 7
+    },
+    "tor_provenance_sha256": "c9f19d4e9c4f26bdf7495812dd60899610c50891d0340969aa296dc59d3a1643",
+    "tor_refusal_cases": [
+      "uk.co.traynor.privategallery.HiddenMainBrowserLifecycle1762Test#readableSocketRefusesUntilTheSameEndpointListens",
+      "uk.co.traynor.privategallery.TorConnectorCandidateTest#realNativeConnectorRejectsPersistentRefusalAndRecoversAfterListen"
+    ]
+  },
+  "jvm_cases": 1241,
+  "origin_run_id": 51952860302,
+  "origin_source": "f1f04ebbefd8f55f188da3b78431fcec9de6f2ce",
+  "origin_tree": "d2ff9f65f8f7582ffcb923a69b3e3b9a9fa2c834",
+  "original_plan_sha256": "34dbd577ec01d3889893484cf8bcea84fb534d06ae58c5a876386b43369f9936",
+  "original_shards": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "recovered_android_cases": 137,
+  "recovered_shard": 2,
+  "recovery": {
+    "attempt": 1,
+    "controller_sha": "9b8f464baa26db472ae7161cb2e8276f2cace5f7",
+    "decision": "SHARD_ONLY_NOT_CERTIFICATION",
+    "origin_run_id": 51952860302,
+    "run_id": 51979150531
+  },
+  "schema": 1
+}
