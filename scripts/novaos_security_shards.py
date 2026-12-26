@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 import json
+import os
 from pathlib import Path
 import re
 
@@ -29,6 +30,11 @@ NEW_CASE_MS = 12_000
 FIXTURE_OVERHEAD_MS = dict(zip(FIXTURES, (120_000, 120_000, 180_000, 50_000)))
 FIXTURE_OVERHEAD_MS["sms-role"] = 90_000
 NATIVE_FRESH = set(TOR_ORIGINS) | REFUSALS
+BUILD110_BRANCH = "refs/heads/review/novaos-build110-certified-security-v1"
+BUILD110_FRESH = {
+    "uk.co.traynor.privategallery.core.guardian.GuardianHistory110AcceptanceTest#explicitHistoryReviewPersistsAllBatchesAndKeepsHarmIndependentOfNormalMessages",
+    "uk.co.traynor.privategallery.home2.CompanionScheduledReminder110UiTest#confirmedReminderCreatesOneDurableTaskAndUndoCancelsOnlyThatReminder",
+}
 
 
 def baseline(path=BASELINE):
@@ -70,7 +76,7 @@ def measured_android_timings(path=ANDROID_TIMINGS):
     return timings
 
 
-def plan(android, jvm, history, *, android_timings=None):
+def plan(android, jvm, history, *, android_timings=None, fresh=FRESH):
     for platform, cases in (("android", android), ("jvm", jvm)):
         require(history[platform].keys() <= cases, f"Missing Build 100 {platform} coverage: "
                 f"{sorted(history[platform].keys() - cases)}")
@@ -92,7 +98,7 @@ def plan(android, jvm, history, *, android_timings=None):
         return sum(timings.get(case, NEW_CASE_MS) for case in cases)
 
     # Live origin and refusal assertions retain their dedicated, fresh app batches.
-    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, FRESH, limit=65))
+    selections = list(batches(android, fixture_selectors(), dedicated["evidence-locker"] | sms, fresh, limit=65))
     native_batches = [selection for selection in selections if selection in NATIVE_FRESH]
     require(set(native_batches) == NATIVE_FRESH, "Missing native Tor fresh batches")
     work = []
@@ -162,12 +168,15 @@ def build_plan(discovery, jvm_reports, app_apk, test_apk, toolchain, source, tre
             require(required and not required.intersection(history[platform]),
                     f"Build 101 {platform} manifest must identify new regression cases")
             require(required <= cases, f"Missing Build 101 {platform} regression coverage: {sorted(required - cases)}")
+    # The two Build110 state-changing tests each need their own app-data clear.
+    # Scope this requirement to the actual new lane, never historical planners.
+    fresh = FRESH | BUILD110_FRESH if os.environ.get("GITHUB_REF") == BUILD110_BRANCH else FRESH
     return {
         "schema": 1, "source": source, "tree": tree, "run_id": int(run_id),
         "baseline_sha256": sha256_file(BASELINE), "discovery_sha256": sha256_file(discovery),
         "app_sha256": sha256_file(app_apk), "instrumentation_sha256": sha256_file(test_apk),
         "toolchain_sha256": sha256_file(toolchain),
-        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history, android_timings=measured_android_timings()),
+        "jvm_cases": sorted(jvm), "shards": plan(android, jvm, history, android_timings=measured_android_timings(), fresh=fresh),
     }
 
 
@@ -192,4 +201,5 @@ def cli():
 
 if __name__ == "__main__":
     cli()
+
 

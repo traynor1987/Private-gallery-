@@ -1,0 +1,107 @@
+"""Authenticate pinned Build110 qualification metadata; never certifies the full suite."""
+import hashlib, json, stat
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+SOURCE="e2d7cba51e0b90ca0564238a615ea6a92f9b0037"
+TREE="a5cbd2fceccb219356d9ffb84a6277b3758e907b"
+PIN=Path("docs/novaos110/certification-staging/qualification-receipts.json")
+PIN_SHA256="a53c828f7d49e3654599d8c863985036e8714edee42fbd6fa70ce0ffb2f4e1d8"
+def need(ok,message):
+    if not ok: raise ValueError(message)
+def digest(raw): return hashlib.sha256(raw).hexdigest()
+def unique(items):
+    result={}
+    for k,v in items:
+        need(k not in result, "Duplicate JSON key")
+        result[k]=v
+    return result
+def parse(raw): return json.loads(raw,object_pairs_hook=unique)
+def members(payload, record):
+    need(len(payload)==record["size"] and digest(payload)==record["sha256"],"Wrong artifact bytes")
+    with ZipFile(BytesIO(payload)) as z:
+        entries=z.infolist()
+        expected=record["members"]
+        need(len(entries)==len(expected) and {x.filename for x in entries}==set(expected),"Wrong exact artifact members")
+        need(sum(x.file_size for x in entries)<=4*1024*1024,"Oversized metadata")
+        result={}
+        for x in entries:
+            m=expected[x.filename]
+            need(not x.is_dir() and not x.flag_bits&1 and stat.S_IFMT(x.external_attr>>16) in (0,stat.S_IFREG)
+                 and x.file_size==m["size"] and 0<x.file_size<=262144,"Unsafe metadata member")
+            raw=z.read(x)
+            need(digest(raw)==m["sha256"],"Wrong member digest "+x.filename)
+            result[x.filename]=raw
+        return result
+def verify_payloads(pin,payloads):
+    need(pin.get("schema")==1 and pin.get("status")=="REVIEWED_BOUNDED_QUALIFICATION_NOT_CERTIFICATION","Unexpected qualification schema or scope")
+    need(pin["source"]==SOURCE and pin["tree"]==TREE and pin["repository_id"]==1374324372 and pin["owner_id"]==16270479,"Wrong exact frozen product")
+    need(set(payloads)==set(pin["runs"])=={"model","release","development"},"Missing exact qualification bundle")
+    rows={k:members(v,pin["runs"][k]["artifact"]) for k,v in payloads.items()}
+    for k,rr in rows.items():
+        r=pin["runs"][k]
+        source_key="product" if k=="development" else "source"
+        wrapper_key="workflow_commit" if k=="development" else "wrapper"
+        lines=rr["provenance.txt"].decode().splitlines()
+        for line in (f"{source_key}={SOURCE}",f"{source_key}_tree={TREE}",f"run={r['run']}",f"attempt=1",f"{wrapper_key}={r['wrapper']}"):
+            need(line in lines,"Wrong receipt provenance "+k)
+    d=parse(rows["development"]["android-inventory.json"])
+    need(d["count"]==d["required_count"]==44 and d["exact"] is True and d["pass"] is True and len(set(d["expected"]))==len(d["expected"])==44 and len(d["observed"])==44 and sorted(x["case"] for x in d["observed"])==sorted(d["expected"]) and all(x["status"]=="pass" for x in d["observed"]),"Development exact inventory not passed")
+    m=parse(rows["model"]["android-inventory.json"])
+    wa=parse(rows["model"]["android-whats-up.json"])
+    other=parse(rows["model"]["android-other.json"])
+    j=parse(rows["model"]["jvm-inventory.json"])
+    for obj,n in ((m,32),(wa,5),(other,27),(j,13)):
+        need(obj["count"]==len(obj["cases"])==len(set(obj["cases"]))==n and all(obj[x]==0 for x in ("failures","errors","skipped")),"Wrong exact model-equipped inventory")
+    need(sorted(wa["cases"]+other["cases"])==sorted(m["cases"]),"Wrong Android grouping")
+    need(all(digest(rows["model"][name])==h for name,h in j["report_sha256"].items()),"Wrong JVM report bytes")
+    for name in ("network-scope.txt","network-scope-whats-up.txt","network-scope-other.txt"):
+        need(rows["model"][name]==b"fresh emulated device; airplane-mode on; wifi/data off; no API credentials\n","Unexpected model network scope")
+    for k in ("model","release"):
+        need(rows[k]["cleanup.txt"]==b"runner-local binaries and source inputs disposed\n","Missing cleanup")
+    need(rows["model"]["producer-reuse.json"]==rows["release"]["producer-reuse.json"],"Different admitted inputs")
+    u=parse(rows["release"]["unsigned-package-receipt.json"])
+    i=u["identity"]
+    need(u["product_commit"]==SOURCE and u["derivative_commit"]=="98dfd085c11c00951ec8f6f419754597ce6756e4" and u["apk_retained"] is False and i["signed"] is False and i["package"]=="uk.co.traynor.privategallery" and i["versionCode"]==110 and i["versionName"]=="2.6.7" and i["source_manifest_declarations_checked"]==74 and u["status"]=="unsigned-candidate-verified-not-retained","Wrong unsigned package")
+    need(i["expected_manifest_sha256"]=="2e38578f07e94a365a9dcb97ddb4f828bf31b41c73bca16ed3d45a546997e7cc" and i["merged_manifest_contract_sha256"]=="f8491b09023773a0641e7efee42e5847b47ff48deeec1069526be6c925ed3e02","Wrong independent version-only manifest witness")
+    return {"scope":"QUALIFICATION_METADATA_ONLY_NOT_CERTIFICATION","development":{"android_cases":sorted(d["expected"])},"focused":{"android_cases":sorted(m["cases"]),"jvm_cases":sorted(j["cases"])},"release":{"identity":i,"signed":False}}
+
+def authenticate(api,collector,owner,pin):
+    raw=PIN.read_bytes()
+    need(digest(raw)==PIN_SHA256 and parse(raw)==pin,"Unreviewed frozen qualification pin")
+    payloads={}
+    for lane,p in pin["runs"].items():
+        run=api.get(f"actions/runs/{p['run']}")
+        need(run.get("id")==p["run"] and run.get("head_sha")==p["wrapper"] and run.get("head_commit",{}).get("tree_id")==p["wrapper_tree"]
+             and run.get("head_branch")==p["branch"] and run.get("event")=="push" and run.get("workflow_id")==p["workflow_id"]
+             and collector.evidence.matching_path(run.get("path"),p["workflow"],p["branch"])
+             and run.get("run_attempt")==1 and run.get("status")=="completed" and run.get("conclusion")==p["conclusion"]
+             and all(owner(run.get(k)) for k in ("actor","triggering_actor"))
+             and all(collector.same_repository(run.get(k)) for k in ("repository","head_repository")),"Wrong exact run "+lane)
+        registered=api.get(f"actions/workflows/{p['workflow_id']}")
+        need(registered.get("id")==p["workflow_id"] and registered.get("path")==p["workflow"] and registered.get("state")=="active","Wrong workflow registration")
+        commit=api.get(f"git/commits/{p['wrapper']}")
+        need(commit["sha"]==p["wrapper"] and commit["tree"]["sha"]==p["wrapper_tree"]
+             and ("parents" not in p or [x["sha"] for x in commit["parents"]]==p["parents"]),"Wrong exact wrapper commit")
+        if lane in ("model","release"):
+            need("wrapper_delta" in p and bool(p["wrapper_delta"]),"Missing exact wrapper delta")
+            diff=api.get(f"compare/{SOURCE}...{p['wrapper']}")
+            need(p["parents"]==[SOURCE] and diff["status"]=="ahead" and diff["ahead_by"]==1 and diff["behind_by"]==0
+                 and len(diff["files"])==len(p["wrapper_delta"]) and all(not x.get("previous_filename") for x in diff["files"])
+                 and {x["filename"]:[x["status"],x["sha"]] for x in diff["files"]}==p["wrapper_delta"],"Unexpected exact wrapper overlay")
+        jobs=collector.jobs(api,run,1)["jobs"]
+        observed={x["id"]:x for x in jobs}
+        need(set(observed)=={x["id"] for x in p["job"]},"Wrong job inventory")
+        for j in p["job"]:
+            actual=observed[j["id"]]
+            need(actual["name"]==j["name"] and actual["conclusion"]==j["conclusion"] and actual["status"]=="completed"
+                 and [{"name":x["name"],"conclusion":x["conclusion"]} for x in actual["steps"]]==j["steps"],"Wrong job or step outcome")
+        if "artifact" in p:
+            a=p["artifact"]
+            catalog=collector.pages(api,f"actions/runs/{p['run']}/artifacts","artifacts")
+            artifact=collector.artifact_for(catalog,a["name"])
+            need(artifact["id"]==a["id"] and artifact["digest"]=="sha256:"+a["sha256"] and artifact["size_in_bytes"]==a["size"],"Wrong artifact pin")
+            job=observed[p["artifact"]["producer_job"]]
+            payloads[lane]=collector.authenticate_artifact(api,run,job,artifact,a["name"],a["upload"])[0]
+    return verify_payloads(pin,payloads)
+

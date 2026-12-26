@@ -18,7 +18,10 @@ BRANCH = "review/novaos-build101-security"
 BUILD102_BRANCH = "review/novaos-build102-security"
 BUILD103_BRANCH = "review/novaos-build103-security"
 BUILD104_BRANCH = "review/novaos-build104-security"
-SECURITY_BUILDS = {BRANCH: 101, BUILD102_BRANCH: 102, BUILD103_BRANCH: 103, BUILD104_BRANCH: 104}
+BUILD106_BRANCH = "review/novaos-build106-final-recovery-security"
+BUILD109_BRANCH = "review/novaos-build109-certified-security-v3"
+BUILD110_BRANCH = "review/novaos-build110-certified-security-v1"
+SECURITY_BUILDS = {BRANCH: 101, BUILD102_BRANCH: 102, BUILD103_BRANCH: 103, BUILD104_BRANCH: 104, BUILD106_BRANCH: 106, BUILD109_BRANCH: 109, BUILD110_BRANCH: 110}
 AGGREGATE_JOB = "Aggregate Android 17 security shards"
 AGGREGATE_UPLOAD = "Retain aggregate evidence"
 RERUNNABLE = {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}
@@ -118,6 +121,26 @@ def original_attempt_jobs(run, attempts):
                 start = utc_timestamp(job.get("started_at"), f"{name} start")
                 previous_start = utc_timestamp(previous.get("started_at"), f"{name} previous start")
                 previous_end = utc_timestamp(previous.get("completed_at"), f"{name} previous completion")
+                # GitHub may re-materialize a never-executed, gated Build 101
+                # job with a fresh creation/start time and the original skipped
+                # completion time. These three legacy jobs cannot execute on
+                # the Build 109 and Build 110 branches and supply no certification evidence.
+                # Keep the original placeholder, never a synthetic execution.
+                legacy_skips = {
+                    "Build 101 prepared API 37 comparison",
+                    "Build 101 final-four API 37 reproduction",
+                    "Build 101 focused API 37 companion",
+                }
+                if (run["head_branch"] in (BUILD109_BRANCH, BUILD110_BRANCH) and name in legacy_skips
+                        and start > previous_start > previous_end
+                        and all(row.get("status") == "completed" and row.get("conclusion") == "skipped"
+                                and row.get("steps") == [] and row.get("created_at") == row.get("started_at")
+                                and all(key in row and row[key] is None for key in
+                                        ("runner_id", "runner_name", "runner_group_id", "runner_group_name"))
+                                for row in (previous, job))
+                        and all(job.get(key) == previous.get(key) for key in
+                                ("completed_at", "labels"))):
+                    continue
                 if start == previous_start:
                     require(previous["status"] == "completed" and previous_start <= previous_end
                             and all(job.get(key) == previous.get(key) for key in carried_fields),
@@ -196,3 +219,4 @@ def verify(plan_bytes, expected_plan, run, expected_workflow_id, expected_ref, a
                          "artifact_digest": artifact["digest"], "android_cases": len(cases)})
     return {"plan_sha256": plan_digest, **{key: plan[key] for key in BINDINGS},
             "shards": receipts, "jvm_cases": len(plan["jvm_cases"])}
+
