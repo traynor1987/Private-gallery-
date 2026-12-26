@@ -9,12 +9,14 @@ from pathlib import Path
 import re
 from shutil import copy2, copytree
 import subprocess
+import sys
 
 from build99_tor_origin import PATHS as TOR_ORIGINS, PRIVATE_APPS, PRIVATE_APP_RESULT, REFUSALS
 from build99_tor_origin import validate as validate_origin, validate_private_apps_result
 from novaos_build100_evidence import unique_receipt_object
 from novaos_security_shards import REPO, baseline, build_plan, expand, required_regressions
 from novaos_security_shard_evidence import BINDINGS, SECURITY_BUILDS
+from novaos_build106_scope import required_cases as build106_cases, scope_pin as build106_scope_pin
 from verify_android17_media_environment import validate as validate_media
 from verify_build99_arm64_runtime import install as install_apk, uninstall_debug_packages
 from verify_novaos99_full_evidence import (
@@ -30,9 +32,12 @@ TEST = BUILD / "outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 JVM = BUILD / "test-results/testDebugUnitTest"
 MODEL = BUILD / "generated/evidence179Assets/tessdata/eng.traineddata"
 APK_INPUTS = (APP, TEST, APP.with_name("output-metadata.json"), TEST.with_name("output-metadata.json"))
-STAGE = Path("security-inputs")
-SHARD_EVIDENCE = Path("security-shard-evidence")
-SUMMARY = Path("security-aggregate")
+# The Build 109 clean-source gate rejects all untracked checkout files.
+# Keep transient authenticated evidence under the already ignored build root.
+EVIDENCE_ROOT = BUILD if SECURITY_BUILDS.get(os.environ.get("GITHUB_REF", "").removeprefix("refs/heads/")) == 109 else Path(".")
+STAGE = EVIDENCE_ROOT / "security-inputs"
+SHARD_EVIDENCE = EVIDENCE_ROOT / "security-shard-evidence"
+SUMMARY = EVIDENCE_ROOT / "security-aggregate"
 BOM = ("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.3.10")
 BOM_FILES = {
     "kotlin-gradle-plugins-bom-2.3.10.pom": (
@@ -80,9 +85,14 @@ def write_json(path, data):
         output.write("\n")
 
 
-def context(mode):
-    subprocess.run(["bash", "scripts/verify_novaos_security_context.sh", mode], check=True)
-    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104):
+def context(mode, *, collector_bootstrap=False):
+    command = ["bash", "scripts/verify_novaos_security_context.sh", mode]
+    if collector_bootstrap and SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 109:
+        command.append("collector-bootstrap")
+    # Context guards can emit JSON receipts; stdout is reserved for the
+    # machine-readable fixture selector and APK identities. Keep audit output in logs.
+    subprocess.run(command, check=True, stdout=sys.stderr)
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] in (102, 103, 104, 106, 109):
         tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
     else:
         tree = os.environ["NOVAOS_BUILD101_TREE"]
@@ -203,11 +213,40 @@ def verify_build103_cases(regressions, additions):
 def plan_directory(root, source, tree, run):
     build = SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")]
     regressions = required_regressions()
-    for version in range(102, build + 1):
+    for version in range(102, min(build, 104) + 1):
         wave_b = required_regressions(REPO / f"docs/novaos2/review/build{version}-security-regressions.json")
         if version == 104:
             verify_build103_cases(regressions, wave_b)
         regressions = {platform: cases + wave_b[platform] for platform, cases in regressions.items()}
+    if build in (106, 109):
+        regressions = build106_cases(regressions)
+    if build == 109:
+        from novaos_build109_coverage import required_inventory, migrate_jvm
+        android, jvm, _ = required_inventory()
+        from novaos107_qualified_preview_metadata import CASES, JVM_CASES
+        # Preserve the immutable historical pin and require all already-reviewed
+        # V23 focused cases and later camera/notification tests in fresh discovery.
+        package = "uk.co.traynor.privategallery."
+        v23_android = CASES | {
+            package + "core.camera.VaultCaptureAccessTest#primaryMismatchedExistingCaptureKeepsAuthenticatedJournal",
+            package + "core.guardian.GuardianNotificationRetention107Test#onlyTextOnlyAndroidPayloadSupportsOriginalDismissal",
+        }
+        v23_jvm = JVM_CASES | {
+            package + "core.camera.CaptureCallbackGateTest#staleAndDuplicateEventsCannotRetireNewCapture",
+            package + "core.camera.CaptureCallbackGateTest#oneFinalizeWinner",
+            package + "core.guardian.GuardianNotificationRetentionPolicyTest#onlyPlainTextEnvelopeCanBeDismissed",
+            package + "core.guardian.GuardianNotificationRetentionPolicyTest#captionNeverProvesMediaRetention",
+        }
+        # Exact additional 109 cases authenticated before this plan. Retain each
+        # original prior identity and fixture and require every qualifying new case.
+        qualification = read_json(root / OUT / "focused-preview.json")
+        require(qualification.get("full_security_prerequisite_satisfied") is True,
+                "Missing authenticated exact Build109 prerequisite")
+        v23_android |= set(qualification["v4"]["android_cases"]) | set(qualification["focused"]["android_cases"]) | {package + "launcher.RemoteMessageWizard108UiTest#protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows"}
+        v23_jvm |= set(qualification["focused"]["jvm_cases"])
+        history = baseline()
+        regressions = {"android": sorted((set(regressions["android"]) | set(android) | v23_android) - set(history["android"])),
+                       "jvm": sorted((migrate_jvm(regressions["jvm"]) | jvm | v23_jvm) - set(history["jvm"]))}
     plan = build_plan(root / OUT / "discovery.txt", root / JVM, root / APP, root / TEST,
                       root / OUT / "toolchain.json", source, tree, run, required_cases=regressions)
     if build in (102, 103, 104):
@@ -216,6 +255,27 @@ def plan_directory(root, source, tree, run):
         focus = read_json(root / OUT / "focused-preview.json")
         require(focus["protected_scope"] == {"sha256": plan["scope_sha256"], "source": source, "tree": tree},
                 f"Build {build} shard plan has a different protected-scope pin")
+    if build == 106:
+        scope = build106_scope_pin(REPO, source, tree)
+        require(read_json(root / OUT / "focused-preview.json")["protected_scope"] == scope,
+                "Build 106 shard plan has a different protected-scope pin")
+        plan["scope_sha256"] = scope["sha256"]
+        plan["product_source"] = scope["product_source"]
+        plan["product_tree"] = scope["product_tree"]
+    if build == 109:
+        from novaos_build109_scope import scope_pin
+        from novaos_build109_coverage import verify_candidate
+        scope = scope_pin(REPO, source, tree,
+                          authenticated_preview=root / OUT / "focused-preview.json")
+        verify_candidate(json.dumps(plan).encode(), source, tree, int(run))
+        from novaos_build107_package_receipt import from_reviewed_checkout
+        receipt = root / OUT / "photo-package-verification.json"
+        from_reviewed_checkout(REPO, root / APP, receipt, scope)
+        plan.update(scope_sha256=scope["sha256"], product_source=scope["product_source"],
+                    product_tree=scope["product_tree"], model_admission_sha256=scope["model_admission_sha256"],
+                    required_inventory_sha256=scope["required_inventory_sha256"],
+                    runtime_aar_sha256=scope["runtime_aar_sha256"],
+                    model_package_receipt_sha256=sha256_file(receipt))
     return plan
 
 
@@ -225,7 +285,10 @@ def retain_prepare(source, tree, run):
     plan = plan_directory(Path("."), source, tree, run)
     verify_input_hashes(Path("."), plan)
     STAGE.mkdir()
-    for path in (*APK_INPUTS, JVM, MODEL, *[OUT / filename for filename in PREPARE_REPORTS], OUT / "arm64"):
+    reports = PREPARE_REPORTS
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 109:
+        reports += ("photo-package-verification.json", "connected-test-classes.zip", "connected-class-roots.txt")
+    for path in (*APK_INPUTS, JVM, MODEL, *[OUT / filename for filename in reports], OUT / "arm64"):
         copy_proof(path, STAGE)
     compose = Path(os.environ["RUNNER_TEMP"]) / "novaos100-compose-seed"
     verify_compose_seed(compose)
@@ -242,7 +305,14 @@ def verify_input_hashes(root, plan):
 
 def materialize_prepare(root):
     verify_apk_metadata(root)
-    for path in (*APK_INPUTS, MODEL, OUT / "debug-inputs.sha256", OUT / "toolchain.json"):
+    inputs = (*APK_INPUTS, MODEL, OUT / "debug-inputs.sha256", OUT / "toolchain.json")
+    if SECURITY_BUILDS[os.environ["GITHUB_REF"].removeprefix("refs/heads/")] == 109:
+        # receive_prepare independently authenticated the staged prerequisite and
+        # checked its exact scope; downstream shard gates consume this same receipt.
+        inputs += (OUT / "focused-preview.json",)
+        from novaos107_connected_classes import ARCHIVE, restore
+        restore(root / ARCHIVE)
+    for path in inputs:
         require(not path.exists(), "Shared input would overwrite an existing file")
         path.parent.mkdir(parents=True, exist_ok=True)
         copy2(root / path, path)
@@ -447,6 +517,8 @@ def main():
     prepare = args.operation in ("compose", "capture-toolchain", "retain-prepare")
     if args.operation in ("install", "verify-toolchain"):
         mode = os.environ["GITHUB_JOB"]
+        if mode == "recipient_probe":
+            mode = "shard"
         require(mode in {"prepare", "shard", "final_four", "focused_api37", "focused_comparison"},
                 "Unexpected shared APK or toolchain consumer")
     else:
