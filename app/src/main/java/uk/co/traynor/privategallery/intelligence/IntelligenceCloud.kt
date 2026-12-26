@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.intelligence
 
 import java.io.IOException
+import java.math.BigDecimal
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.CancellationException
@@ -34,13 +35,25 @@ internal class IntelligenceCloud(
         val contextLimit: Int = ASSISTANT_QUESTION_LIMIT,
         val manualOnly: Boolean = false,
         val provider: AssistantProvider? = null,
+        val monetaryOnly: Boolean = false,
     ) {
+        // This capability must come from the authenticated assistant endpoint, not the selected model or UI.
+        private fun permitsPaidChat(): Boolean = if (monetaryOnly) {
+            budget.hasBudget && budget.canAnalyzeMoneyOnly && !budget.expired &&
+                budget.monthlyLimit?.let { it in 1L..100_000_000L } == true && budget.approvedRequestsRemaining == null
+        } else budgetAllows(budget)
+
+        val allowanceSummary: String?
+            get() = if (monetaryOnly) budget.remaining?.let { amount ->
+                "\$" + BigDecimal.valueOf(amount, 6).stripTrailingZeros().toPlainString() + " spending allowance remaining"
+            } else budget.approvedRequestsRemaining?.let { "$it approved requests remaining" }
+
         val unavailableMessage: String?
             get() = when {
                 !assistantAvailable -> "The Nova Brain VPS does not advertise cloud chat."
                 budget.staging -> "Nova Brain is in staging. Paid cloud chat is disabled."
                 !budget.analysisEnabled -> "Paid cloud analysis is disabled on the Nova Brain VPS."
-                !budgetAllows(budget) && !allowsDevelopmentCycle() -> "The Nova Brain budget currently blocks paid requests."
+                !permitsPaidChat() && (monetaryOnly || !allowsDevelopmentCycle()) -> "The Nova Brain budget currently blocks paid requests."
                 else -> null
             }
         fun unavailableFor(provider: AssistantProvider?): String? {
@@ -49,7 +62,7 @@ internal class IntelligenceCloud(
                 !manualOnly -> "The gateway did not confirm that automatic uploads are disabled."
                 !assistantAvailable -> "The gateway does not advertise cloud chat."
                 budget.staging || !budget.analysisEnabled -> "Paid cloud analysis is disabled on the gateway."
-                !budgetAllows(budget) -> "The gateway budget currently blocks paid requests."
+                !permitsPaidChat() -> "The gateway budget currently blocks paid requests."
                 else -> null
             }
         }
@@ -85,7 +98,8 @@ internal class IntelligenceCloud(
             val policy = it.optJSONObject("cloud_teacher")
             val manualOnly = policy?.opt("manual_only") == true && policy.opt("automatic_uploads") == false &&
                 policy.opt("automatic_analysis_enabled") == false
-            Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly, provider)
+            Status(it.opt("assistant_available") == true, CloudTeacherStatus.parse(it), budgetAllows, limit, manualOnly, provider,
+                monetaryOnly = it.opt("assistant_budget_only") == true)
         }
     }
 
@@ -111,6 +125,7 @@ internal class IntelligenceCloud(
                     response.getString("request_id") == UUID.fromString(requestId).toString() &&
                     response.get("provider_billing_verified") == false)
                 require(CloudTeacherStatus.parse(response).model == status.budget.model)
+                require(!status.monetaryOnly || response.opt("assistant_budget_only") == true)
                 response.getString("answer").trim().also { answer ->
                     require(answer.length in 1..4000 && answer.none { it.code < 32 && it !in "\n\t" })
                 }
@@ -132,7 +147,12 @@ internal class IntelligenceCloud(
                 val reason = runCatching { JSONObject(response.body.decodeToString()).optString("error") }.getOrNull()
                 val failure = when (response.code) {
                     401, 403 -> CloudFailure.AUTHENTICATION
-                    402 -> CloudFailure.BUDGET
+                    402 -> when (reason) {
+                        "monthly_limit_exhausted" -> CloudFailure.MONTHLY_LIMIT
+                        "approved_request_limit_exhausted" -> CloudFailure.APPROVED_LIMIT
+                        "expired" -> CloudFailure.EXPIRED
+                        else -> CloudFailure.BUDGET
+                    }
                     404 -> if (paid) CloudFailure.DISABLED else CloudFailure.INVALID_STATUS
                     409 -> CloudFailure.ALREADY_RESERVED
                     429 -> CloudFailure.RATE_LIMIT

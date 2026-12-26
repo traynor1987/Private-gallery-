@@ -66,6 +66,7 @@ class IntelligenceLauncherUiTest {
     private fun swipeIntoBriefing(layoutTag: String) {
         val pager = compose.onNodeWithTag("launcher-home-pages")
         compose.onNodeWithTag("launcher-guardian-home").assertIsDisplayed()
+        compose.onNodeWithTag("intelligence-incoming-briefing").assertDoesNotExist()
         // Hold the gesture open. A test that waits for the fling to finish misses the blank page.
         pager.performTouchInput {
             down(Offset(width * .05f, center.y))
@@ -294,7 +295,12 @@ class IntelligenceLauncherUiTest {
         show()
         compose.onNodeWithContentDescription("Nova Intelligence page").performClick()
         compose.onNodeWithText("Ask Nova").performClick()
+        // Greeting is a conversational request for the selected Nova Brain provider,
+        // not Help. It needs the same explicit consent as other cloud questions.
         send("Hello Nova")
+        compose.onNodeWithText("Send one question to Nova Brain Server?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        send("Help")
         compose.onNodeWithText("Try “My day”", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Send question").assertDoesNotExist()
         send("What is a rainbow?")

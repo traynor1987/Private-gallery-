@@ -13,12 +13,15 @@ class ScopedMessageAdvisoryUiTest {
         intents: Set<String> = emptySet(),
     ) = ScopedMessageAdvisory(CloudLesson(assessment, patterns, uncertainty, "Synthetic message summary", null), intents)
 
-    @Test fun lowerConcernRequiresLowUncertaintyAndNoPatternCues() {
+    @Test fun uncertaintyAloneIsNotAConcernCue() {
         assertEquals(ScopedAdvisoryConcern.LOWER, advisory().concern())
-        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(uncertainty = "MEDIUM").concern())
-        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(patterns = listOf("GASLIGHTING")).concern())
-        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(assessment = "UNCERTAIN").concern())
-        assertEquals(ScopedAdvisoryConcern.HIGH, advisory(assessment = "UPSETTING", uncertainty = "HIGH").concern())
+        assertEquals(ScopedAdvisoryConcern.LOWER, advisory(patterns = listOf("INSULT")).concern())
+        assertTrue(advisory(patterns = listOf("INSULT")).patternTags().isEmpty())
+        assertEquals(ScopedAdvisoryConcern.LOWER, advisory(uncertainty = "MEDIUM").concern())
+        assertEquals(ScopedAdvisoryConcern.CAUTION, advisory(assessment = "UNCERTAIN", patterns = listOf("GASLIGHTING")).concern())
+        assertEquals(ScopedAdvisoryConcern.UNKNOWN, advisory(assessment = "UNCERTAIN").concern())
+        assertEquals(ScopedAdvisoryConcern.UNKNOWN, advisory(assessment = "UPSETTING", uncertainty = "HIGH").concern())
+        assertEquals(ScopedAdvisoryConcern.HIGH, advisory(assessment = "UPSETTING", patterns = listOf("INSULT")).concern())
     }
 
     @Test fun practicalCuesAreIndependentFromConcernAndUnknownTagsDoNotRender() {
@@ -29,8 +32,9 @@ class ScopedMessageAdvisoryUiTest {
     }
 
     @Test fun sensitivePatternsArePresentedAsPossibleCuesNotFacts() {
-        val result = advisory(patterns = listOf("GASLIGHTING", "EMOTIONAL_PRESSURE", "unknown"))
+        val result = advisory(assessment = "UNCERTAIN", patterns = listOf("GASLIGHTING", "EMOTIONAL_PRESSURE", "unknown"))
         assertEquals(listOf("#possibleEmotionalPressure", "#possibleGaslighting"), result.patternTags())
         assertEquals(ScopedAdvisoryConcern.CAUTION, result.concern())
     }
 }
+

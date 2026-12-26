@@ -44,6 +44,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import uk.co.traynor.privategallery.BuildConfig
 import uk.co.traynor.privategallery.core.evidence.EvidenceAccess
 import uk.co.traynor.privategallery.core.home2.SpaceContext
 import uk.co.traynor.privategallery.core.ui.AppTheme
@@ -464,13 +465,17 @@ class NovaUtilitiesApi37Test {
         showUtilities(true, mutableListOf(), NovaSystemId.DISCOVER)
         compose.onNodeWithText("Upcoming").performClick()
         // Preserve the roadmap's actual UI coverage under the historical test identity.
-        // Build 108 is installed; only the provisional next-build roadmap may be shown.
-        compose.onNodeWithText("Planned for Build 109").performScrollTo().assertIsDisplayed()
+        // The APK's source build (including historical debug upgrade fixtures) determines
+        // the next provisional build. Do not derive the expectation from the roadmap JSON.
+        val sourceBuild = BuildConfig.NOVAOS_SOURCE_BUILD
+        compose.onNodeWithText("Planned for Build ${sourceBuild + 1}").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Bug fixes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Design refinements").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Improve existing features based on owner acceptance").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Planned for Build 107").assertDoesNotExist()
         compose.onNodeWithText("Planned for Build 108").assertDoesNotExist()
+        compose.onNodeWithText("Planned for Build $sourceBuild").assertDoesNotExist()
+        compose.onNodeWithText("Plans can change before release.").performScrollTo().assertIsDisplayed()
         captureNovaSystem("discover-upcoming-inner")
     }
 

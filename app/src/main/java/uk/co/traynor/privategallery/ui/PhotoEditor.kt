@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,8 @@ fun PhotoEditor(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val security = novaSecurityActions()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val consent = remember { AiConsentStore(context) }
@@ -248,7 +252,14 @@ fun PhotoEditor(
             message = uk.co.traynor.privategallery.core.hidden.HiddenRemotePolicy.message; return
         }
         if (capability == AiCapability.COMBINE_PHOTOS && (referenceBytes == null || referencePreview == null)) { message = "Choose a second photo from this vault."; return }
-        if (resolved.processing == AiProcessing.CLOUD && (!sessionConsent || (capability == AiCapability.COMBINE_PHOTOS && !combineConsent))) { showConsent = true; return }
+        if (resolved.processing == AiProcessing.CLOUD && (!sessionConsent || (capability == AiCapability.COMBINE_PHOTOS && !combineConsent))) {
+            // Consent is a separate decision, not another prompt field. Release the IME so
+            // the consent disclosure and both actions can be read on the smallest viewport.
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            showConsent = true
+            return
+        }
         if (!resolved.ready) { message = resolved.availabilityLabel; return }
         val instruction = if (capability == AiCapability.OBJECT_REMOVAL && prompt.isBlank()) "Remove the selected object and preserve the rest of the image." else if (capability == AiCapability.COMBINE_PHOTOS) CombinePrompt.compose(prompt, preserveProportions) else prompt.trim()
         if (instruction.length > 4000) { message = "Your prompt and composition guidance exceed 4,000 characters. Shorten the prompt or disable proportions guidance; your text has not been changed."; return }

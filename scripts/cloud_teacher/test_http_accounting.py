@@ -176,12 +176,30 @@ class HttpAccountingTest(unittest.TestCase):
             code, body = self.send(identity, **request)
             self.assertEqual(code, 200)
             self.assertEqual(body['source'], 'assistant_prediction')
+            self.assertTrue(body['assistant_budget_only'])
+            self.assertIsNone(body['budget']['approved_requests_remaining'])
             self.assertEqual(body['answer'], 'A short poetic form.')
             self.assertNotIn('lesson', body)
             self.assertEqual(self.send(identity, **request)[0], 409)
             self.assertEqual(self.send(identity)[0], 409)
             upstream.assert_called_once()
         self.assertEqual(self.server.budget.status()['reserved_upper_bound_micro_usd'], 321)
+
+    def test_assistant_chat_uses_monetary_budget_beyond_legacy_count_and_expiry(self):
+        self.server.budget = Budget(Path(self.directory.name)/'budget.db', 'test', 90, 1_000_000,
+                                    102000, limit=600000, monthly_limit=408000,
+                                    clock=lambda:99, request_limit=3)
+        request = {'route': '/assistant/ask', 'message': 'Hi'}
+        with patch('server.answer_question', return_value=AnalysisResult({'summary': 'Hello!'}, 102000)) as upstream:
+            first = str(uuid4())
+            self.assertEqual(self.send(first, **request)[0], 200)
+            self.assertEqual(self.send(first, **request)[0], 409)
+            for _ in range(3):
+                self.assertEqual(self.send(str(uuid4()), **request)[0], 200)
+            self.assertEqual(self.send(str(uuid4()), **request)[0], 402)
+            self.assertEqual(self.send(str(uuid4()))[0], 402)  # Guardian teacher legacy expiry remains.
+            self.assertEqual(upstream.call_count, 4)
+            self.assertEqual(self.server.budget.status(budget_only=True)['monthly_remaining_micro_usd'], 0)
 
     def test_assistant_preflight_does_not_reserve_and_exact_question_reaches_provider(self):
         identity = str(uuid4())
@@ -201,6 +219,7 @@ class HttpAccountingTest(unittest.TestCase):
             with urlopen(request, timeout=5) as response:
                 status = json.load(response)
                 self.assertTrue(status['assistant_available'])
+                self.assertTrue(status['assistant_budget_only'])
                 self.assertEqual(4096, status['assistant_context_max_chars'])
             fake_opener.open.assert_not_called()
             self.assertEqual(0, self.server.budget.status()['reserved_upper_bound_micro_usd'])

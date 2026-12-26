@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -92,13 +94,38 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
     }
 
+    @Test fun dragUsesBothAxesWithoutLaunchingAnyDestination() {
+        var x = 0f
+        var y = 0f
+        var ended = 0
+        val routes = mutableListOf<CompanionPolicy.Destination>()
+        compose.setContent {
+            NovaCompanion(canNavigate = { true }, onDestination = { routes.add(it) },
+                onMoveBy = { dx, dy -> x += dx; y += dy },
+                onMoveEnd = { ended++ })
+        }
+        compose.onNodeWithTag("nova-companion-bubble").performTouchInput {
+            down(Offset(width * .1f, height * .1f))
+            repeat(4) { moveBy(Offset(width * .15f, height * .15f)) }
+            up()
+        }
+        compose.runOnIdle {
+            assertTrue(x > 0f && y > 0f)
+            assertEquals(1, ended)
+            assertTrue(routes.isEmpty())
+        }
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        compose.onNodeWithTag("nova-companion-bubble").performClick()
+        compose.onNodeWithTag("companion-chat-input").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun primaryAssistantActionsRemainVisibleWhileSecondaryToolsStartCollapsed() {
         compose.setContent {
             NovaCompanion(canNavigate = { true }, onDestination = { true })
         }
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("How can I help?").assertIsDisplayed()
-        compose.onNodeWithText("Ask Nova").assertIsDisplayed()
+        compose.onNodeWithTag("companion-chat-send").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("More tools").performScrollTo().performClick()
         compose.onNodeWithText("Notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Fewer tools").performScrollTo().performClick()
@@ -106,6 +133,48 @@ class NovaCompanion107UiTest {
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("More tools").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun minimizingKeepsCompletedDialogueOnlyInRamUntilNewChatOrPermissionLoss() {
+        val visible = mutableStateOf(true)
+        val memory = java.io.File(compose.activity.noBackupFilesDir, "nova-launcher-conversation-v1.enc")
+        check(!memory.exists()) { "Offline test requires chat memory to be off" }
+        compose.setContent {
+            if (visible.value) NovaCompanion(canNavigate = { visible.value }, onDestination = { true })
+        }
+        val bubble = compose.onNodeWithTag("nova-companion-bubble")
+        val input = compose.onNodeWithTag("companion-chat-input")
+        fun open() {
+            bubble.performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("Remember future chats").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        fun sendClock() {
+            input.performScrollTo().performTextInput("What time is it?")
+            compose.onNodeWithTag("companion-chat-send").performScrollTo().performClick()
+            compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
+        }
+        open()
+        sendClock()
+        bubble.performClick() // manual minimize, not a navigation or protection change
+        compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
+        compose.onNodeWithText("You: What time is it?").assertDoesNotExist()
+        open()
+        compose.onNodeWithText("You: What time is it?").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Nova: ", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("New chat").performScrollTo().performClick()
+        bubble.performClick()
+        open()
+        compose.onNodeWithText("You: What time is it?").assertDoesNotExist()
+        sendClock()
+        bubble.performClick()
+        compose.runOnIdle { visible.value = false }
+        bubble.assertDoesNotExist()
+        compose.runOnIdle { visible.value = true }
+        open()
+        compose.onNodeWithText("You: What time is it?").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(memory.exists()) }
     }
 
     @Test fun defaultsOffAndPermissionLossDestroysExpandedState() {
@@ -150,7 +219,7 @@ class NovaCompanion107UiTest {
         compose.runOnIdle { foreground.value = true }
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
-        compose.onNodeWithText("Ask Nova").performScrollTo().performClick()
+        compose.onNodeWithText("Open full Ask Nova").performScrollTo().performClick()
         compose.onNodeWithTag("nova-companion-panel").assertDoesNotExist()
         compose.onNodeWithTag("nova-companion-bubble").performClick()
         compose.onNodeWithText("New reminder").performScrollTo().performClick()
@@ -167,3 +236,4 @@ class NovaCompanion107UiTest {
         }
     }
 }
+

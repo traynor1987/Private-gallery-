@@ -71,10 +71,7 @@ unset nova_gateway_token
 
 The preflight checks the Worker identity before sending its owner token.
 Expect authenticated assistant status, `analysis_enabled: false` and
-consent rejection. To enable paid traffic, edit the four allowance values in
-the local `wrangler.toml`: an ISO UTC expiry, a maximum request count, a
-cumulative allowance and a separate UTC monthly allowance, both in
-millionths of a US dollar. Use the figures the owner approves. Each request
+consent rejection. To enable paid traffic, preserve the current configured cumulative allowance and separate UTC monthly allowance (both in millionths of a US dollar). Legacy expiry and request count apply only to legacy routes; Build 109 manual chat and Build 108 automatic message analysis use the persistent monetary policy. Do not change the owner-approved monetary limits. For a first deployment use only figures explicitly approved by the owner. Each request
 holds 264,000 microdollars ($0.264) before dispatch. This deliberately
 conservative reservation uses the published full model context and capped
 standard output. Replays, failed responses and ambiguous outcomes never
@@ -85,11 +82,10 @@ timestamps, reservations and outcome labels.
 Set `ANALYSIS_ENABLED = "true"`, deploy to the same Worker and D1 binding,
 then repeat the verifier above with `--require-gateway` in place of
 `--gateway-preflight`. Android should report
-the gateway authenticated and show its current request allowance. Select
+the gateway authenticated and, on Build 109 with the updated deployment, show its remaining configured monetary allowance. Select
 **OpenAI API gateway** in NovaOS and use **Test connection**, then send one
 owner-approved fictional question and one contextual fictional follow-up.
-Check that both replies are genuine and that the gateway allowance decreases
-by exactly two reservations, with no VPS allowance change. Keep private
+Check that both replies are genuine, that the same D1 ledger contains exactly two distinct settled request IDs and that spending decreases only by their verified usage or conservatively retained reservations, with no VPS allowance change. Do not require two full reservation charges for successful verified usage. Keep private
 messages out of deployment tests.
 
 ## Build 106 production verification
@@ -133,8 +129,7 @@ or OpenAI invoices.
 The separately enabled `/messages/analyze` route uses the same existing D1
 ledger and configured cumulative and monthly monetary limits. Its authenticated
 `/messages/status` reports `message_analysis_budget_only: true`, a null
-request-count allowance and no legacy expiry check. The legacy assistant route
-continues to enforce its existing count and expiry configuration. Explicit
+request-count allowance and no legacy expiry check. Explicit
 `MESSAGE_ANALYSIS_ENABLED = "true"` and overall paid-availability approval
 remain mandatory; no endpoint is enabled by this documentation.
 
@@ -151,3 +146,9 @@ reported tokens, not an independently verified invoice.
 Keep the existing database and monetary configuration. Do not add money,
 reset the ledger or enable live paid tests during source-only verification.
 Any other client/provider charges are outside this gateway ledger.
+
+## Build 109 manual Nova chat budget
+
+The authenticated `/assistant/ask` route advertises `assistant_budget_only: true` and uses the same persistent monetary ledger as message analysis. Legacy request count and expiry settings no longer gate manual chat. The existing cumulative and UTC monthly dollar caps remain in force, along with the explicit `ANALYSIS_ENABLED` setting, owner token, per-request consent, duplicate UUID rejection, reservation and pricing halt. Keep the current D1 database and configured monetary values; updating the app alone cannot change a deployed Worker. Do not deploy or send paid traffic as part of source-only verification.
+
+Manual chat uses the same conservative token-usage settlement as automatic message analysis. Incomplete or unverified usage retains the full reservation; this is not a verified provider invoice.

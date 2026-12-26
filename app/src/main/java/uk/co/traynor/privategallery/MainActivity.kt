@@ -4183,7 +4183,7 @@ class MainActivity : FragmentActivity() {
     private fun moveSelected(uris: List<Uri>, onComplete: (String) -> Unit) =
         transferDeviceMedia(uris, true, { _, _ -> }, onComplete)
 
-    @Composable internal fun PhotoIntelligenceEntry(){
+    @Composable internal fun PhotoIntelligenceEntry(modifier: Modifier = Modifier){
         if(!retained.hidden.selected || retained.primaryGallery || !retained.hidden.authenticated ||
             !retained.hidden.session.isUnlocked || hideContent || !activityResumed || route!=Route.GALLERY)return
         // Only expose when the explicit model packaging stage supplied the files.
@@ -4194,7 +4194,7 @@ class MainActivity : FragmentActivity() {
         }
         if(!provisioned)return
         var review by remember { mutableStateOf<(() -> Boolean)?>(null) }
-        TextButton(onClick={
+        TextButton(modifier = modifier, onClick={
             val hidden=retained.hidden.session
             val auth=hidden.authentication()
             val generation=phoneTransferGeneration
@@ -4205,7 +4205,7 @@ class MainActivity : FragmentActivity() {
                     retained.hidden.session===hidden && hidden.isAuthenticationCurrent(auth)
             }
             if(captured())review=captured
-        }){Text("Offline Photo Intelligence")}
+        }){Text("Offline Photo Intelligence", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)}
         review?.let { current->
             uk.co.traynor.privategallery.core.photointelligence.PhotoDeviceReviewHost(
                 authorityCurrent=current,
@@ -4240,7 +4240,7 @@ class MainActivity : FragmentActivity() {
     /** Vault review is available solely inside the already authenticated
      * Hidden workspace. Primary entry additionally requires its exact independent
      * current key identity; no fallback from Hidden auth to Primary. */
-    @Composable internal fun VaultPhotoIntelligenceEntry(primary:Boolean){
+    @Composable internal fun VaultPhotoIntelligenceEntry(primary:Boolean, modifier: Modifier = Modifier){
         if(!retained.hidden.selected || retained.primaryGallery!=primary || !retained.hidden.authenticated ||
             retained.hidden.visible || !retained.hidden.session.isUnlocked || hideContent || !activityResumed ||
             route!=Route.GALLERY || (primary && (!session.isUnlocked || sessionKey==null)))return
@@ -4250,7 +4250,7 @@ class MainActivity : FragmentActivity() {
         }
         if(!provisioned)return
         var entry by remember { mutableStateOf<VaultPhotoEntry?>(null) }
-        TextButton(onClick={
+        TextButton(modifier = modifier, onClick={
             if(entry==null)runCatching {
                 val hidden=retained.hidden.session
                 val auth=hidden.authority()
@@ -4304,7 +4304,7 @@ class MainActivity : FragmentActivity() {
                     entry=VaultPhotoEntry(source,hiddenCurrent,{false},{},indexAccess=indexFactory)
                 }
             }
-        }){Text(if(primary)"Review Primary Vault photos" else "Review Hidden Vault photos")}
+        }){Text(if(primary)"Review Primary Vault photos" else "Review Hidden Vault photos", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)}
         entry?.let{current->
             DisposableEffect(current){onDispose{current.close()}}
             uk.co.traynor.privategallery.core.photointelligence.PhotoVaultReviewHost(
@@ -5135,8 +5135,10 @@ private fun PrivateGalleryApp(
             Route.GALLERY -> Column(Modifier.fillMaxSize().padding(contentPadding)) {
                 if((!hiddenState.selected || !primaryGallerySelected) && phoneMoveStatus.isNotBlank()) Text(phoneMoveStatus,Modifier.padding(12.dp))
                 if(hiddenState.selected&&!primaryGallerySelected){
-                    metadataActivity?.PhotoIntelligenceEntry()
-                    metadataActivity?.VaultPhotoIntelligenceEntry(false)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        metadataActivity?.PhotoIntelligenceEntry(Modifier.weight(1f))
+                        metadataActivity?.VaultPhotoIntelligenceEntry(false, Modifier.weight(1f))
+                    }
                 }
                 if(hiddenState.selected&&primaryGallerySelected&&primaryPresentation)
                     metadataActivity?.VaultPhotoIntelligenceEntry(true)

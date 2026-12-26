@@ -7,6 +7,7 @@ import java.util.Locale
 internal sealed interface IntelligenceCommand {
     data class Briefing(val day: LocalDate) : IntelligenceCommand
     data object Help : IntelligenceCommand
+    data object Greeting : IntelligenceCommand
     data object Work : IntelligenceCommand
     data object Clock : IntelligenceCommand
     data object Notifications : IntelligenceCommand
@@ -36,7 +37,8 @@ internal fun intelligenceCommand(input: String, today: LocalDate): IntelligenceC
         else -> null
     }
     return when {
-        normal in setOf("hello", "hi", "hey nova", "hello nova", "hi nova", "help", "what can you do") -> IntelligenceCommand.Help
+        normal in setOf("hello", "hi", "hey", "hey nova", "hello nova", "hi nova") -> IntelligenceCommand.Greeting
+        normal in setOf("help", "what can you do") -> IntelligenceCommand.Help
         normal in setOf("work", "my shift", "shift status", "how long have i been working", "how many deliveries have i done") -> IntelligenceCommand.Work
         normal in setOf("date", "time", "what time is it", "what day is it", "what's the time", "what's the date") -> IntelligenceCommand.Clock
         normal in setOf("my day", "daily briefing", "my tasks", "my calendar", "my reminders", "what's my day like", "what have i missed today", "what's on today", "whats on today", "summarise my day", "summarize my day", "today", "briefing") ->

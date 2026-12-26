@@ -32,7 +32,7 @@ class RemoteMessageWizard108UiTest {
         var revokeCount = 0
         compose.setContent {
             MaterialTheme {
-                WhatsUpHistoryReviewWizard(entries, { true }, { _, _ -> error("Not local review") }, {},
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
                     RemoteMessageReviewActions(
                         status = { RemoteMessageReviewStatus(choice, true, grant, grant != null) },
                         grant = { selected, targets, allowed ->
@@ -45,12 +45,19 @@ class RemoteMessageWizard108UiTest {
                             true
                         },
                         revoke = { revokeCount++; grant = null; true },
-                        review = { scope, capture, allowed ->
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertTrue(!includeProtected)
                             assertEquals(grant, scope)
                             assertEquals(row.id, capture)
                             assertTrue(allowed())
                             historyCount++
                             ScopedMessageDispatchOutcome.SAVED
+                        },
+                        plan = { scope, targets, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(setOf(id), targets)
+                            assertTrue(all && !includeProtected && allowed())
+                            HistoryReviewPlan(mapOf(row.id to if (historyCount == 0) HistoryCaptureStatus.READY else HistoryCaptureStatus.SAVED))
                         }))
             }
         }
@@ -72,5 +79,134 @@ class RemoteMessageWizard108UiTest {
         reveal("whats-up-cloud-revoke").performClick()
         compose.runOnIdle { assertEquals(1, revokeCount); assertEquals(1, historyCount) }
         reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+    }
+
+    @Test fun retryDoesNotAdvanceProgressUntilCaptureIsActuallyProcessed() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val row = GuardianInboxRow("synthetic-retry", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.LOW_RISK,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:retry"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val entries = whatsUpConversationEntries(listOf(row), false)
+        val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            "synthetic-selection", "synthetic-connection", setOf(entries.single().stableId))
+        var attempts = 0
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, true) },
+                        grant = { _, _, _ -> error("Already granted") },
+                        revoke = { error("Not revoked") },
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertTrue(!includeProtected)
+                            assertTrue(allowed())
+                            assertEquals(row.id, capture)
+                            attempts++
+                            if (attempts < 3) ScopedMessageDispatchOutcome.UNAVAILABLE else ScopedMessageDispatchOutcome.SAVED
+                        },
+                        plan = { scope, targets, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(grant.conversationIds, targets)
+                            assertTrue(all && !includeProtected && allowed())
+                            HistoryReviewPlan(mapOf(row.id to if (attempts < 3) HistoryCaptureStatus.READY else HistoryCaptureStatus.SAVED))
+                        }))
+            }
+        }
+        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        reveal("whats-up-cloud-history-consent").performClick()
+        repeat(2) {
+            reveal("whats-up-cloud-history-start").performClick()
+            reveal("whats-up-cloud-history-progress").assertTextContains("0 of 1 checked", substring = true)
+        }
+        reveal("whats-up-cloud-history-start").performClick()
+        reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
+        compose.runOnIdle { assertEquals(3, attempts) }
+    }
+
+    @Test fun protectedRemoteHistoryRequiresSeparateConsentAndNeverQueuesExcludedRows() {
+        val choice = AssistantProviderChoice(AssistantProvider.OPENAI_GATEWAY, "synthetic-selection", "synthetic-connection")
+        val row = GuardianInboxRow("synthetic-protected", 10L, GuardianInboxSection.READY, 0L,
+            assessment = GuardianAssessment.UPSETTING,
+            conversation = GuardianConversationKey(GUARDIAN_WHATSAPP, 0L, "person:protected-fixture"),
+            captureAccount = "MAIN_WHATSAPP", partialCapture = false)
+        val entries = whatsUpConversationEntries(listOf(row), false)
+        val grant = AutomaticMessageAnalysisScope.persistent(UUID.randomUUID().toString(), choice.provider,
+            "synthetic-selection", "synthetic-connection", setOf(entries.single().stableId))
+        var submitted = false
+        val excluded = mapOf("fixture-held" to HistoryCaptureStatus.HELD,
+            "fixture-concealed" to HistoryCaptureStatus.CONCEALED,
+            "fixture-paused" to HistoryCaptureStatus.PAUSED,
+            "fixture-partial" to HistoryCaptureStatus.PARTIAL,
+            "fixture-accountless" to HistoryCaptureStatus.UNKNOWN_ACCOUNT,
+            "fixture-sensitive" to HistoryCaptureStatus.SENSITIVE)
+        compose.setContent {
+            MaterialTheme {
+                WhatsUpHistoryReviewWizard(entries, { true }, { _, _, _ -> error("Not local review") }, {},
+                    RemoteMessageReviewActions(
+                        status = { RemoteMessageReviewStatus(choice, true, grant, true) },
+                        grant = { _, _, _ -> error("Already granted") },
+                        revoke = { error("Not revoked") },
+                        review = { scope, capture, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(row.id, capture)
+                            assertTrue(includeProtected && allowed())
+                            assertTrue(!submitted)
+                            submitted = true
+                            ScopedMessageDispatchOutcome.SAVED
+                        },
+                        plan = { scope, targets, all, includeProtected, allowed ->
+                            assertEquals(grant, scope)
+                            assertEquals(grant.conversationIds, targets)
+                            assertTrue(all && allowed())
+                            HistoryReviewPlan(excluded + (row.id to when {
+                                submitted -> HistoryCaptureStatus.SAVED
+                                includeProtected -> HistoryCaptureStatus.READY
+                                else -> HistoryCaptureStatus.PROTECTED
+                            }))
+                        }))
+            }
+        }
+        compose.onNodeWithTag("whats-up-cloud-wizard").performClick()
+        fun reveal(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("whats-up-cloud-review-list").performScrollToNode(hasTestTag(tag))
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        val protectedConsent = "whats-up-cloud-protected-history-consent"
+        val historyConsent = "whats-up-cloud-history-consent"
+        reveal(protectedConsent).assertIsOff()
+        reveal(historyConsent).assertIsOff()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+
+        // General history consent alone may not submit the protected source.
+        reveal(historyConsent).assertIsEnabled().performClick()
+        reveal(protectedConsent).assertIsOff()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(!submitted) }
+
+        // Expanding to otherwise-hidden captures invalidates even prior history consent.
+        reveal(protectedConsent).assertIsOff().performClick().assertIsOn()
+        reveal(historyConsent).assertIsOff()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(!submitted) }
+
+        // Removing the additional consent must also retire the exact history selection.
+        reveal(historyConsent).assertIsEnabled().performClick().assertIsOn()
+        reveal("whats-up-cloud-history-start").assertIsEnabled()
+        reveal(protectedConsent).performClick().assertIsOff()
+        reveal(historyConsent).assertIsOff()
+        reveal("whats-up-cloud-history-start").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(!submitted) }
+
+        reveal(protectedConsent).performClick().assertIsOn()
+        reveal(historyConsent).assertIsOff().performClick().assertIsOn()
+        reveal("whats-up-cloud-history-start").assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(submitted) }
+        reveal("whats-up-cloud-history-progress").assertTextContains("1 of 1 checked", substring = true)
     }
 }

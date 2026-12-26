@@ -49,11 +49,13 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var saved by remember(owner){mutableStateOf(false)}
  var includeHealth by remember(owner){mutableStateOf(false)}
  var includeNovaMemory by remember(owner){mutableStateOf(false)}
+ var includeNovaConversation by remember(owner){mutableStateOf(false)}
  var plan by remember(owner){mutableStateOf<BackupCoordinator.RestorePlan?>(null)}
  var restoreFavourite by remember(plan){mutableStateOf(false)}
  var confirmLauncher by remember(owner){mutableStateOf(false)}
  var confirmDesktop by remember(owner){mutableStateOf(false)}
  var confirmNovaMemory by remember(plan){mutableStateOf(false)}
+ var confirmNovaConversation by remember(plan){mutableStateOf(false)}
  var confirmFull by remember(owner){mutableStateOf(false)}
  var confirmSettings by remember(owner){mutableStateOf(false)}
  var busy by remember(owner){mutableStateOf(false)}
@@ -68,7 +70,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
  var schedule by remember(owner){mutableStateOf("")}
  val closeCallback by rememberUpdatedState(onClose)
  fun clearProgress(){exportProgress=null;exportStage=null}
- fun retire(){clearProgress();job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;includeNovaMemory=false;notice=null;history=null;storage=null;busy=false}
+ fun retire(){clearProgress();job?.cancel();job=null;plan?.close();plan=null;active?.close();active=null;recovery="";selected=null;automaticTree=null;saved=false;includeHealth=false;includeNovaMemory=false;includeNovaConversation=false;notice=null;history=null;storage=null;busy=false}
  fun dismiss(){retire();pending=null;delivered=null;owner.close();closeCallback()}
  fun operation(secret:CharArray?=null,refreshStorage:Boolean=false,afterSuccess:(()->Unit)?=null,progress:MutableStateFlow<BackupProgress?>?=null,block:suspend (BackupCoordinator)->String){
   val captured=active?:return;if(busy)return;busy=true;notice=null;clearProgress();exportProgress=progress
@@ -235,16 +237,23 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
           Text("Include saved Nova message analyses and dedup history")
          }
          Text("Optional encrypted Primary memory. Includes eligible saved summaries, tags and receipt history, not raw messages, credentials or live consent. Requires NovaOS 2.6.5 or compatible newer reader. Automatic backups exclude this section.")
+         Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(includeNovaConversation,{ includeNovaConversation=it },enabled=!busy,modifier=Modifier.testTag("backup-include-nova-conversation"))
+          Text("Include remembered Nova launcher chat")
+         }
+         Text("Separately includes the saved owner-entered questions and Nova replies, if enabled, not private Space chat or cloud permissions. Encrypted with this archive; requires NovaOS 2.6.6 or newer. Automatic backups exclude it.")
         }
         Button(enabled=!busy&&saved&&recovery.isNotBlank(),onClick={
          val secret=recovery.toCharArray();recovery="";val uri=selected!!
          val withHealth = coordinator.owner == "primary" && includeHealth
          val withNovaMemory = coordinator.owner == "primary" && includeNovaMemory
+         val withNovaConversation = coordinator.owner == "primary" && includeNovaConversation
          includeHealth = false
          includeNovaMemory = false
+         includeNovaConversation = false
          val progress=MutableStateFlow<BackupProgress?>(null)
          operation(secret,progress=progress){captured->
-          val receipt=captured.exportWithProgress(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,includeNovaMemory=withNovaMemory,
+          val receipt=captured.exportWithProgress(SafBackupProvider(context,uri,captured.access),secret,includeHealth=withHealth,includeNovaMemory=withNovaMemory,includeNovaConversation=withNovaConversation,
            onProgress={progress.value=it})
           "Destination verified · ${receipt.items} media items · ${backupSizeDisplay(receipt.bytes)}\nSHA-256 ${receipt.sha256}"
          }
@@ -261,6 +270,10 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
        if(candidate.includesNovaMemory) {
         Text("Nova memory · ${candidate.novaMemoryAdvisories} saved advisories · ${candidate.novaMemoryReceipts} dedup receipts",modifier=Modifier.testTag("backup-nova-memory-preview"))
         Text("Only exact readable captures already on this device can reconnect to a saved advisory. Missing, protected, or changed captures are skipped. Restoring Nova memory turns automatic cloud analysis off until you grant consent again.")
+       }
+       if(candidate.includesNovaConversation) {
+        Text("Nova launcher chat · ${candidate.novaConversationTurns} saved turns",modifier=Modifier.testTag("backup-nova-conversation-preview"))
+        Text("Restore into an empty launcher chat only. Restored dialogue is available on the unlocked launcher with memory enabled; no previous provider binding or permission is restored.")
        }
        Text(
         "Media and collections are added as new copies with fresh identifiers, including duplicate filenames. Existing items are preserved. Backed-up Recently Deleted items return as active copies, preventing expiry from deleting recovered data.",
@@ -283,7 +296,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
         Checkbox(restoreFavourite,{restoreFavourite=it},enabled=!busy)
         Text("Use the archived favourite collection only if this Space has none")
        }
-       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher||candidate.includesDesktop||candidate.includesNovaMemory) {
+       if(candidate.media>0||candidate.collections>0||candidate.apps>0||candidate.settings>0||candidate.includesLauncher||candidate.includesDesktop||candidate.includesNovaMemory||candidate.includesNovaConversation) {
         Button(enabled=!busy,onClick={confirmFull=true}){Text("Restore everything in this archive…")}
        }
        OutlinedButton(enabled=!busy&&(candidate.media>0||candidate.collections>0),onClick={
@@ -295,6 +308,9 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
        OutlinedButton(enabled=!busy&&candidate.settings>0,onClick={confirmSettings=true}){Text("Replace supported settings…")}
        if(candidate.includesNovaMemory) {
         OutlinedButton(enabled=!busy,onClick={confirmNovaMemory=true},modifier=Modifier.testTag("backup-restore-nova-memory")){Text("Restore saved Nova memory…")}
+       }
+       if(candidate.includesNovaConversation) {
+        OutlinedButton(enabled=!busy,onClick={confirmNovaConversation=true},modifier=Modifier.testTag("backup-restore-nova-conversation")){Text("Restore remembered Nova chat…")}
        }
        if(candidate.includesDesktop) {
         OutlinedButton(enabled=!busy,onClick={confirmDesktop=true}){Text("Restore Desktop layouts…")}
@@ -385,7 +401,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
   if(confirmFull)PanicHomeAlertDialog(
    onDismissRequest={confirmFull=false},
    title={Text("Restore everything in this archive?")},
-   text={Text("Each included section is applied in order. Settings and Home or Desktop layouts replace the included values. Media is added as new copies at the end. If Nova memory is included, verified receipt history is merged and matching saved advisories attach without restoring live cloud consent. Automatic cloud analysis is turned off. If the restore stops, check the history and resume unfinished sections individually.")},
+   text={Text("Each included section is applied in order. Settings and Home or Desktop layouts replace the included values. Media is added as new copies at the end. If Nova memory is included, verified receipt history is merged and matching saved advisories attach without restoring live cloud consent. Automatic cloud analysis is turned off. Included launcher chat is restored only into an empty launcher conversation, without previous provider permissions. If the restore stops, check the history and resume unfinished sections individually.")},
    confirmButton={TextButton(onClick={
     confirmFull=false
     val candidate=plan?:return@TextButton
@@ -396,7 +412,7 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
       NovaReminders.syncTasks(captured.space,NovaTaskLibrary(captured.space).read().tasks)
       NovaReminders.syncCalendar(captured.space,NovaCalendarLibrary(captured.space).read().events)
      }.isSuccess
-     val summary="Restore verified. Added ${result.mediaCopies} media copies and ${result.appDefinitions} saved app definitions." + (result.novaMemory?.let { " Nova memory: ${it.attachedAdvisories} matched, ${it.skippedAdvisories} skipped, ${it.addedReceipts} dedup receipts added. Cloud consent off." } ?: "")
+     val summary="Restore verified. Added ${result.mediaCopies} media copies and ${result.appDefinitions} saved app definitions." + (result.novaMemory?.let { " Nova memory: ${it.attachedAdvisories} matched, ${it.skippedAdvisories} skipped, ${it.addedReceipts} dedup receipts added. Cloud consent off." } ?: "") + (result.novaConversationTurns?.let { " Nova launcher chat: $it restored turns." } ?: "")
      if(remindersReady)summary else "$summary Reopen Tasks and Calendar to restore their device reminders."
     }
    }){Text("Restore archive")}},
@@ -415,6 +431,17 @@ private data class BackupNotice(val message: String, val failed: Boolean = false
     }
    }){Text("Restore Nova memory")}},
    dismissButton={TextButton(onClick={confirmNovaMemory=false}){Text("Cancel")}},
+  )
+  if(confirmNovaConversation)PanicHomeAlertDialog(
+   onDismissRequest={confirmNovaConversation=false},
+   title={Text("Restore remembered Nova chat?")},
+   text={Text("Restore saved questions and replies into an empty launcher conversation. They will be available while the device is unlocked. Existing nonempty chat is not overwritten; prior provider bindings and cloud consent are not restored. Nothing is sent to a provider.")},
+   confirmButton={TextButton(onClick={
+    confirmNovaConversation=false
+    val candidate=plan?:return@TextButton
+    operation{captured-> "Restored ${captured.restoreNovaConversation(candidate)} launcher chat turns. No previous cloud binding restored." }
+   }){Text("Restore launcher chat")}},
+   dismissButton={TextButton(onClick={confirmNovaConversation=false}){Text("Cancel")}},
   )
   if(confirmDesktop)PanicHomeAlertDialog(
    onDismissRequest={confirmDesktop=false},
@@ -485,6 +512,6 @@ private fun backupStageLabel(stage:BackupWorkStage)=when(stage){
  BackupWorkStage.RESTORING_SETTINGS->"Replacing supported settings"
  BackupWorkStage.RESTORING_LAUNCHER->"Restoring Nova Home layouts"
  BackupWorkStage.RESTORING_DESKTOP->"Restoring Desktop layouts"
- BackupWorkStage.RESTORING_NOVA_MEMORY->"Restoring matching saved Nova memory"
+ BackupWorkStage.RESTORING_NOVA_MEMORY->"Restoring saved Nova memory"
  BackupWorkStage.RESTORING_MEDIA->"Adding media and collections"
 }

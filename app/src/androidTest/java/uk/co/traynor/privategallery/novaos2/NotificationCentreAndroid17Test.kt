@@ -1,6 +1,7 @@
 package uk.co.traynor.privategallery.novaos2
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadata
@@ -201,6 +202,15 @@ class NotificationCentreAndroid17Test {
             compose.waitUntil(12_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
             assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
+            // Dismiss the Android alert without deleting the encrypted Guardian row.
+            val manager = context.getSystemService(NotificationManager::class.java)!!
+            val notice = manager.activeNotifications.single { it.tag?.endsWith(row.id) == true }
+            manager.cancel(notice.tag, notice.id)
+            compose.waitUntil(8_000) {
+                GuardianSafeNotifications.centreWhatsUpPreviews(context).isEmpty() &&
+                    compose.onAllNodesWithText("What’s Up history").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(body).performScrollTo().assertIsDisplayed()
             store.setWhatsUpConversationConcealed(thread, ids, true)
             compose.waitUntil(8_000) { compose.onAllNodesWithText(body).fetchSemanticsNodes().isEmpty() }
             assertFalse(store.whatsUpRows(7, now).single { it.id == row.id }.whatsUpRead)
@@ -318,3 +328,4 @@ class NotificationCentreAndroid17Test {
         instrumentation.uiAutomation.executeShellCommand(command),
     ).bufferedReader().use { it.readText() }
 }
+

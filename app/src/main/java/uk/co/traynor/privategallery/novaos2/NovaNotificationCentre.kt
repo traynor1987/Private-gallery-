@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.AppSettingsAlt
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +49,7 @@ import uk.co.traynor.privategallery.intelligence.IntelligenceGuardian
 import uk.co.traynor.privategallery.intelligence.intelligenceGuardian
 import uk.co.traynor.privategallery.intelligence.intelligencePrivateAllowed
 import uk.co.traynor.privategallery.launcher.GuardianSafeNotifications
+import uk.co.traynor.privategallery.launcher.CentreWhatsUpPreview
 import uk.co.traynor.privategallery.launcher.LauncherBuiltIn
 import uk.co.traynor.privategallery.launcher.forLauncherApp
 import java.time.LocalDate
@@ -59,6 +62,7 @@ private data class NotificationCentreState(
     val connected: Boolean,
     val android: List<CentreAndroidNotice>,
     val previews: List<String>,
+    val history: List<CentreWhatsUpPreview>,
     val guardian: IntelligenceGuardian?,
 )
 
@@ -106,11 +110,14 @@ private fun loadNotificationCentre(context: Context, refreshGuardian: Boolean, p
     val previews = if (active == null) emptyList() else runCatching {
         GuardianSafeNotifications.centreWhatsUpPreviews(context)
     }.getOrDefault(emptyList())
+    val history = if (active == null) emptyList() else runCatching {
+        GuardianSafeNotifications.centreWhatsUpPreviewFeed(context, dismissed = true)
+    }.getOrDefault(emptyList())
     val guardian = if (!refreshGuardian) previous else runCatching {
         val zone = ZoneId.systemDefault()
         intelligenceGuardian(context, LocalDate.now(zone), zone)
     }.getOrNull()
-    return NotificationCentreState(access, active != null, android, previews, guardian)
+    return NotificationCentreState(access, active != null, android, previews, history, guardian)
 }
 
 @Composable
@@ -121,6 +128,8 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
     val active = resumed.isAtLeast(Lifecycle.State.RESUMED) && host.foregroundAllowed()
     val window = LocalActivity.current?.window
     var feed by remember(active) { mutableStateOf<NotificationCentreState?>(null) }
+    var query by remember(active) { mutableStateOf("") }
+    var removed by remember(active) { mutableStateOf(emptySet<String>()) }
     DisposableEffect(window) {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
         val alreadySecure = (window?.attributes?.flags ?: 0) and flag != 0
@@ -156,7 +165,10 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
             subtitle = "Device controls and Quick Launch", onClick = { host.open(NovaSystemId.CONTROL) })
         Text("Swipe from the very top edge for Android’s notification shade.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val current = feed
+        val current = feed.takeIf { active && host.foregroundAllowed() && intelligencePrivateAllowed(context) }
+        if (active) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("notification-centre-search"),
+            label = { Text("Search notifications") }, singleLine = true)
+        fun matches(vararg fields: String?) = query.isBlank() || fields.any { it?.contains(query.trim(), ignoreCase = true) == true }
         val android: @Composable () -> Unit = {
             NovaSystemSection("Android notifications") {
                 when {
@@ -169,19 +181,45 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
                         })
                     !current.connected -> Text("Waiting for Android notification access.")
                     current.android.isEmpty() -> Text("You’re all caught up.")
-                    else -> current.android.forEach { notice ->
-                        ControlInformationCard(notice.app, Icons.Default.Notifications,
-                            notice.title ?: "Active notification", notice.body)
+                    else -> {
+                        val filtered = current.android.filter { matches(it.app, it.title, it.body) }
+                        if (filtered.isEmpty()) Text("No matching notifications.")
+                        filtered.groupBy(CentreAndroidNotice::app).forEach { (app, notices) ->
+                            Text(app, style = MaterialTheme.typography.titleSmall)
+                            notices.forEach { notice ->
+                                ControlInformationCard(notice.title ?: "Active notification", Icons.Default.Notifications,
+                                    notice.body ?: "Android notification")
+                            }
+                        }
                     }
                 }
             }
         }
         val protection: @Composable () -> Unit = {
             NovaSystemSection("What’s Up") {
-                if (current?.previews.isNullOrEmpty()) Text("No safe previews to show.")
-                current?.previews?.forEach { ControlInformationCard("Safe preview", Icons.Default.Sms, it) }
+                val previews = current?.previews.orEmpty().filter { matches("What’s Up", it) }
+                if (previews.isEmpty()) Text("No safe previews to show.")
+                previews.forEach { ControlInformationCard("Safe preview", Icons.Default.Sms, it) }
                 if (!BuildConfig.NOVAOS_TEST_EDITION) {
                     ControlActionCard("Open What’s Up", Icons.Default.Sms, active) { openBuiltIn(LauncherBuiltIn.WHATS_UP) }
+                }
+            }
+            NovaSystemSection("Dismissed safe previews") {
+                val history = current?.history.orEmpty().filter {
+                    it.receipt !in removed && matches("What’s Up", it.text)
+                }
+                if (history.isEmpty()) Text("No available dismissed previews.")
+                history.forEach { preview ->
+                    ControlInformationCard("What’s Up history", Icons.Default.Sms, preview.text)
+                    TextButton(
+                        onClick = {
+                            if (active && host.foregroundAllowed() && intelligencePrivateAllowed(context)) {
+                                GuardianSafeNotifications.forgetCentrePreview(context, preview.receipt)
+                                removed = removed + preview.receipt
+                            }
+                        },
+                        modifier = Modifier.testTag("notification-centre-remove-preview"),
+                    ) { Text("Remove from history") }
                 }
             }
             NovaSystemSection("Guardian protection") {
@@ -204,3 +242,4 @@ internal fun NovaNotificationCentre(host: NovaSystemHost) {
         }
     }
 }
+

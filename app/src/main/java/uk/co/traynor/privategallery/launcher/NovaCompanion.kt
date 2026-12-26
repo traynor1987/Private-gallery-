@@ -3,6 +3,7 @@ package uk.co.traynor.privategallery.launcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -20,10 +21,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +64,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import uk.co.traynor.privategallery.core.companion.CompanionDockPolicy
 import uk.co.traynor.privategallery.core.companion.CompanionPolicy
+import uk.co.traynor.privategallery.core.companion.CompanionChat
+import uk.co.traynor.privategallery.core.companion.companionChatAuthority
+import uk.co.traynor.privategallery.home2.openApprovedCompanionReminder
+import uk.co.traynor.privategallery.intelligence.ASSISTANT_QUESTION_LIMIT
+import uk.co.traynor.privategallery.intelligence.IntelligenceExchange
 
 /** Original Nova orb. Expression is decorative, not a claim about AI or connection state. */
 @Composable
@@ -85,7 +93,7 @@ private fun NovaCompanionCharacter(modifier: Modifier = Modifier, attention: Boo
     }
 }
 
-/** No message content, credentials, conversation data or privilege lives in this floating UI. */
+/** The orb supplies no authority; completed dialogue may survive a manual minimize in RAM only. */
 @Composable
 internal fun NovaCompanion(
     canNavigate: (CompanionPolicy.Destination) -> Boolean,
@@ -93,6 +101,8 @@ internal fun NovaCompanion(
     modifier: Modifier = Modifier,
     onStartSide: Boolean = false,
     onMoveSide: (() -> Unit)? = null,
+    onMoveBy: ((Float, Float) -> Unit)? = null,
+    onMoveEnd: (() -> Unit)? = null,
     onBubblePositioned: (LayoutCoordinates?) -> Unit = {},
     onPanelPositioned: (LayoutCoordinates?) -> Unit = {},
     panelMaxHeight: Dp = 440.dp,
@@ -104,12 +114,53 @@ internal fun NovaCompanion(
     var expanded by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf(false) }
     var moreTools by remember { mutableStateOf(false) }
-    fun collapse() { expanded = false; unavailable = false; moreTools = false }
-    BackHandler(expanded) { collapse() }
+    val context = LocalContext.current
+    val window = LocalWindowInfo.current
+    val liveWindow by rememberUpdatedState(window)
+    val liveCanNavigate by rememberUpdatedState(canNavigate)
+    // These are composition-scoped, never rememberSaveable or a persistent transcript.
+    var attached by remember { mutableStateOf(true) }
+    var panelChat by remember { mutableStateOf<CompanionChat?>(null) }
+    var minimizedDialogue by remember { mutableStateOf(emptyList<IntelligenceExchange>()) }
+    fun mayChat() = runCatching {
+        attached && liveWindow.isWindowFocused && liveCanNavigate(CompanionPolicy.Destination.ASK_NOVA)
+    }.getOrDefault(false)
+    fun mayKeepMinimizedDialogue() = mayChat() &&
+        (minimizedDialogue.isEmpty() || companionChatAuthority(context))
+    fun closePanel(keepDialogue: Boolean) {
+        if (expanded) {
+            // Only completed exchanges survive explicit minimization. Retire the old controller
+            // immediately, cancelling any review/request/reminder and discarding input.
+            minimizedDialogue = if (keepDialogue && mayChat())
+                panelChat?.takeIf { it.active() }?.current?.value
+                    ?.takeIf { it.memoryReady && !it.memorySaving && it.memoryId == null }
+                    ?.exchanges.orEmpty()
+            else emptyList()
+            panelChat?.retire()
+        } else if (!keepDialogue || !mayKeepMinimizedDialogue()) minimizedDialogue = emptyList()
+        expanded = false
+        unavailable = false
+        moreTools = false
+    }
+    fun collapse() = closePanel(keepDialogue = false)
+    fun minimize() = closePanel(keepDialogue = true)
+    BackHandler(expanded) { minimize() }
     val latestMoveSide by rememberUpdatedState(onMoveSide)
     val latestStartSide by rememberUpdatedState(onStartSide)
     val latestRtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
-    val dockGesture = if (onMoveSide != null) Modifier.pointerInput(Unit) {
+    val latestMoveBy by rememberUpdatedState(onMoveBy)
+    val latestMoveEnd by rememberUpdatedState(onMoveEnd)
+    val dockGesture = if (onMoveBy != null) Modifier.pointerInput(Unit) {
+        detectDragGestures(
+            onDragStart = { minimize() },
+            onDragEnd = { latestMoveEnd?.invoke() },
+            onDragCancel = { latestMoveEnd?.invoke() },
+            onDrag = { change, amount ->
+                change.consume()
+                latestMoveBy?.invoke(amount.x, amount.y)
+            },
+        )
+    } else if (onMoveSide != null) Modifier.pointerInput(Unit) {
         var horizontalDrag = 0f
         var startSide = latestStartSide
         var rtl = latestRtl
@@ -128,7 +179,7 @@ internal fun NovaCompanion(
                 val move = latestMoveSide
                 if (move != null && startSide == latestStartSide && rtl == latestRtl &&
                     CompanionDockPolicy.shouldSwap(startSide, rtl, horizontalDrag / density)) {
-                    collapse()
+                    minimize()
                     move()
                 }
                 horizontalDrag = 0f
@@ -136,16 +187,29 @@ internal fun NovaCompanion(
         )
     } else Modifier
     // Accessibility services may hold an old action when Home is removed.
-    var attached by remember { mutableStateOf(true) }
     DisposableEffect(Unit) {
         attached = true
         onDispose {
             attached = false
+            minimizedDialogue = emptyList()
+            panelChat?.retire()
             onBubblePositioned(null)
         }
     }
-    val context = LocalContext.current
-    val window = LocalWindowInfo.current
+    // The Home gate removes this composition on protection, mode, or lifecycle loss.
+    // Window focus can be lost while the orb remains; the volatile dialogue must not survive it.
+    LaunchedEffect(window.isWindowFocused) {
+        while (attached) {
+            if (!mayChat()) {
+                minimizedDialogue = emptyList()
+                panelChat?.retire()
+            } else if (minimizedDialogue.isNotEmpty() && !companionChatAuthority(context)) {
+                // No controller (or conversation-memory read) is started while minimized.
+                minimizedDialogue = emptyList()
+            }
+            delay(250)
+        }
+    }
     val liveSignalSurface by rememberUpdatedState(signalSurfaceAllowed)
     val liveSignalReview by rememberUpdatedState(onSignalReview)
     val signalScope = rememberCoroutineScope()
@@ -191,7 +255,7 @@ internal fun NovaCompanion(
                         NovaCompanionCharacter(Modifier.size(44.dp), attention = signalShown)
                         Spacer(Modifier.size(8.dp))
                         Text("Nova Companion", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = ::collapse) { Text("Close") }
+                        TextButton(onClick = ::minimize) { Text("Close") }
                     }
                     // A live permitted marker is the first thing to review, not another entry in a shortcut grid.
                     // Until the authenticated review opens, never expose source identity, content or counts.
@@ -228,9 +292,19 @@ internal fun NovaCompanion(
                             Text("Review with Nova")
                         }
                     }
-                    Button(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
+                    FloatingCompanionConversation(
+                        allowed = { expanded && mayChat() },
+                        takeMinimizedDialogue = {
+                            val retained = if (mayKeepMinimizedDialogue()) minimizedDialogue else emptyList()
+                            minimizedDialogue = emptyList()
+                            retained
+                        },
+                        onPanelChat = { panelChat = it },
+                        onTransferred = ::collapse,
+                    )
+                    TextButton(enabled = canNavigate(CompanionPolicy.Destination.ASK_NOVA),
                         onClick = { navigate(CompanionPolicy.Destination.ASK_NOVA) },
-                        modifier = Modifier.fillMaxWidth()) { Text("Ask Nova") }
+                        modifier = Modifier.fillMaxWidth()) { Text("Open full Ask Nova") }
                     val destinations = listOf(
                         "New reminder" to CompanionPolicy.Destination.NEW_REMINDER,
                         "Reminders & today" to CompanionPolicy.Destination.BRIEFING,
@@ -279,7 +353,15 @@ internal fun NovaCompanion(
                 }
             }
         }
-        FloatingActionButton(onClick = { if (expanded) collapse() else expanded = true },
+        FloatingActionButton(onClick = {
+            if (attached) {
+                if (expanded) minimize()
+                else {
+                    if (!mayKeepMinimizedDialogue()) minimizedDialogue = emptyList()
+                    expanded = true
+                }
+            }
+        },
             modifier = Modifier.size(56.dp).testTag("nova-companion-bubble")
                 .then(dockGesture)
                 .onGloballyPositioned { onBubblePositioned(it) }
@@ -290,7 +372,7 @@ internal fun NovaCompanion(
                             val move = latestMoveSide
                             if (!attached || move == null) false
                             else {
-                                collapse()
+                                minimize()
                                 move()
                                 true
                             }
@@ -308,7 +390,7 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Nova Companion", style = MaterialTheme.typography.titleMedium)
-            Text("Floating assistant on Nova Home. Tap to review or swipe inward to move sides. Outside-app sessions are separately enabled.",
+            Text("Floating assistant on Nova Home. Tap to chat and drag to move. Outside-app sessions are separately enabled.",
                 style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
@@ -316,3 +398,87 @@ internal fun NovaCompanionSetting(enabled: Boolean, available: Boolean, onChange
             modifier = Modifier.testTag("nova-companion-setting").semantics { contentDescription = "Enable Nova Companion on Home" })
     }
 }
+
+
+@Composable
+private fun FloatingCompanionConversation(
+    allowed: () -> Boolean,
+    takeMinimizedDialogue: () -> List<IntelligenceExchange>,
+    onPanelChat: (CompanionChat?) -> Unit,
+    onTransferred: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val liveAllowed by rememberUpdatedState(allowed)
+    val chat = remember(context) { CompanionChat(context, scope) { liveAllowed() } }
+    DisposableEffect(chat) {
+        onPanelChat(chat)
+        onDispose {
+            onPanelChat(null)
+            chat.retire()
+        }
+    }
+    var input by remember { mutableStateOf("") }
+    val state by chat.current.collectAsState()
+    LaunchedEffect(chat) {
+        chat.restoreRemembered(takeMinimizedDialogue())
+        while (chat.active()) delay(250)
+        input = ""
+        chat.retire()
+    }
+    Text(chat.providerTitle(), style = MaterialTheme.typography.labelMedium)
+    if (state.memorySaving) Text("Checking encrypted chat memory…", style = MaterialTheme.typography.bodySmall)
+    if (state.memoryError) Text("Chat memory unavailable. Nothing new was saved.", style = MaterialTheme.typography.bodySmall)
+    if (state.memoryReady && !state.memorySaving && !state.busy && state.review == null) {
+        if (state.memoryId == null) {
+            Text("Optional: remember future chats on this device, shared with Home Ask Nova. Separate from Primary history. Backup is a separate Primary opt-in.",
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = chat::enableMemory) { Text("Remember future chats") }
+            if (state.memoryError) TextButton(onClick = chat::disableMemory) { Text("Delete saved launcher chat") }
+        } else {
+            Text("Remembering up to 8 exchanges on this device.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = chat::disableMemory) { Text("Turn off & delete memory") }
+        }
+        if (state.exchanges.isNotEmpty()) TextButton(onClick = chat::newChat) { Text("New chat") }
+    }
+    state.exchanges.forEach { exchange ->
+        Text("You: ${exchange.question}", style = MaterialTheme.typography.bodySmall)
+        Text("Nova: ${exchange.answer}", style = MaterialTheme.typography.bodyMedium)
+    }
+    state.reminder?.let { suggestion ->
+        OutlinedButton(onClick = {
+            if (chat.active() && openApprovedCompanionReminder(context, suggestion) {
+                chat.active() && chat.current.value.reminder === suggestion
+            }) {
+                chat.clearReminder()
+                onTransferred()
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Review & save reminder") }
+        TextButton(onClick = chat::clearReminder) { Text("Dismiss reminder") }
+    }
+    state.review?.let { review ->
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Column(Modifier.padding(8.dp)) {
+                Text("Send this exact text to ${review.choice.provider.dataRecipients}? Paid limits apply.")
+                Text(review.payload)
+                Button(onClick = { chat.approve(review) }) { Text("Confirm send") }
+                TextButton(onClick = chat::cancelReview) { Text("Cancel send") }
+            }
+        }
+    }
+    if (state.busy) {
+        Text("Waiting for Nova…")
+        TextButton(onClick = chat::cancelRequest) { Text("Cancel request") }
+    }
+    OutlinedTextField(input, onValueChange = { if (chat.active()) input = it.take(ASSISTANT_QUESTION_LIMIT) },
+        label = { Text("Ask Nova or paste a message") }, maxLines = 3,
+        enabled = state.memoryReady && !state.memorySaving && !state.busy && state.review == null, modifier = Modifier.fillMaxWidth().testTag("companion-chat-input"))
+    Button(enabled = input.isNotBlank() && state.memoryReady && !state.memorySaving && !state.busy && state.review == null && chat.active(), onClick = {
+        if (chat.active()) {
+            val text = input
+            input = ""
+            chat.send(text)
+        }
+    }, modifier = Modifier.fillMaxWidth().testTag("companion-chat-send")) { Text("Ask Nova") }
+}
+

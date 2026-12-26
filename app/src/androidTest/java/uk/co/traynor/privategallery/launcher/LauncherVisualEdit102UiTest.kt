@@ -111,11 +111,16 @@ class LauncherVisualEdit102UiTest {
         openEditor(store.read())
         compose.onNodeWithText("Inner").performClick()
         assertEquals(0, populated.inner.startPage)
-        editCell(0, 0).performClick()
-        editCell(7, 4).performClick()
+        // Build 109's inner COMPACT grid is five columns by six rows. Move the
+        // shortcut to its far corner, still exercising a non-default sparse placement.
+        val destination = LauncherCell(4, 5)
+        editCell(0, 0).assertContentDescriptionEquals(music.label).performClick()
+        editCell(destination.column, destination.row).performClick()
 
         val reopened = store.read()
-        assertEquals(populated.copy(inner = populated.inner.copy(pageCells = mapOf(0 to listOf(LauncherCell(7, 4))))), reopened)
+        assertEquals(populated.copy(inner = populated.inner.copy(pageCells = mapOf(0 to listOf(destination)))), reopened)
+        editCell(0, 0).assertContentDescriptionEquals("Empty column 1, row 1")
+        editCell(destination.column, destination.row).assertContentDescriptionEquals(music.label)
     }
 
     private fun openEditor(initial: NovaLauncherState, widgetSizes: ((LauncherWidget) -> List<LauncherCellSpan>)? = null) {

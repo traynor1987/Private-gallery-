@@ -67,7 +67,9 @@ class Connection86Test(unittest.TestCase):
                     self.assertTrue(json.loads(probe.stdout)["manual_only"])
                     server.analysis_enabled = True
                     probe = subprocess.run(command, check=True, capture_output=True, text=True, timeout=15)
-                    self.assertEqual(2, json.loads(probe.stdout)["approved_requests_remaining"])
+                    self.assertIsNone(json.loads(probe.stdout)["approved_requests_remaining"])
+                    self.assertTrue(json.loads(probe.stdout)["assistant_budget_only"])
+                    self.assertEqual(250_000, json.loads(probe.stdout)["remaining_micro_usd"])
                     self.assertEqual(2, server.budget.status()["approved_requests_remaining"])
                     server.automatic_analysis_enabled = True
                     probe = subprocess.run(command, capture_output=True, text=True, timeout=15)

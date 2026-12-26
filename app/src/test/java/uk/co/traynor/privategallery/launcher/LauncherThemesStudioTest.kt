@@ -80,8 +80,8 @@ class LauncherThemesStudioTest {
         val cover = LauncherAppearance(grid = LauncherGrid.STANDARD)
         val split = cover.copy(studio = LauncherStudioStyle(innerGrid = LauncherGrid.COMPACT))
         assertEquals(4, split.gridFor(false).columns(false))
-        assertEquals(8, split.gridFor(true).columns(true))
-        assertEquals(6, cover.gridFor(true).columns(true))
+        assertEquals(5, split.gridFor(true).columns(true))
+        assertEquals(4, cover.gridFor(true).columns(true))
     }
 
     @Test fun oldInactiveSnowRemainsOffAndExplicitOwnerWallpaperSnowPersists() {

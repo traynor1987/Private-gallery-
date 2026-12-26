@@ -13,13 +13,15 @@ import uk.co.traynor.privategallery.core.guardian.GuardianCaptureStore
 
 /** Display-only classification. It cannot make a previously protected capture readable,
  * and no model prediction is treated as a verified safety label or owner decision. */
-internal enum class ScopedAdvisoryConcern { LOWER, CAUTION, HIGH }
+internal enum class ScopedAdvisoryConcern { LOWER, CAUTION, HIGH, UNKNOWN }
 
 internal fun ScopedMessageAdvisory.concern(): ScopedAdvisoryConcern = when {
-    lesson.assessment == "UPSETTING" -> ScopedAdvisoryConcern.HIGH
-    lesson.assessment != "LOW_RISK" || lesson.uncertainty != "LOW" || lesson.patterns.isNotEmpty() ->
-        ScopedAdvisoryConcern.CAUTION
-    else -> ScopedAdvisoryConcern.LOWER
+    // Uncertainty alone is not evidence of hostility. Keep it visually neutral.
+    lesson.uncertainty == "HIGH" && patternTags().isEmpty() -> ScopedAdvisoryConcern.UNKNOWN
+    lesson.assessment == "LOW_RISK" -> ScopedAdvisoryConcern.LOWER
+    lesson.assessment == "UPSETTING" && patternTags().isNotEmpty() -> ScopedAdvisoryConcern.HIGH
+    patternTags().isNotEmpty() -> ScopedAdvisoryConcern.CAUTION
+    else -> ScopedAdvisoryConcern.UNKNOWN
 }
 
 internal fun ScopedMessageAdvisory.intentTags(): List<String> = intents.sorted().mapNotNull {
@@ -34,7 +36,7 @@ internal fun ScopedMessageAdvisory.intentTags(): List<String> = intents.sorted()
     }
 }
 
-internal fun ScopedMessageAdvisory.patternTags(): List<String> = lesson.patterns.sorted().mapNotNull {
+internal fun ScopedMessageAdvisory.patternTags(): List<String> = if (lesson.assessment == "LOW_RISK") emptyList() else lesson.patterns.sorted().mapNotNull {
     when (it) {
         "GASLIGHTING" -> "#possibleGaslighting"
         "EMOTIONAL_PRESSURE" -> "#possibleEmotionalPressure"
@@ -102,10 +104,12 @@ internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSumm
             ScopedAdvisoryConcern.HIGH -> "Nova AI · Potentially upsetting"
             ScopedAdvisoryConcern.CAUTION -> "Nova AI · Caution"
             ScopedAdvisoryConcern.LOWER -> "Nova AI · Lower concern"
+            ScopedAdvisoryConcern.UNKNOWN -> "Nova AI · Insufficient evidence"
         }, style = MaterialTheme.typography.labelMedium, color = when (concern) {
             ScopedAdvisoryConcern.HIGH -> colors.error
             ScopedAdvisoryConcern.CAUTION -> colors.tertiary
             ScopedAdvisoryConcern.LOWER -> colors.primary
+            ScopedAdvisoryConcern.UNKNOWN -> colors.onSurfaceVariant
         })
         if (advisory.restored) Text("Restored saved AI analysis · no new request",
             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -122,3 +126,4 @@ internal fun ScopedMessageAdvisoryCard(advisory: ScopedMessageAdvisory, showSumm
         }
     }
 }
+

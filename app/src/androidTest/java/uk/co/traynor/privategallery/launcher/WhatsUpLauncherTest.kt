@@ -119,7 +119,7 @@ class WhatsUpLauncherTest {
             compose.onNodeWithTag("whats-up-conversation-meter").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-composer").assertIsDisplayed()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText("Guardian · Warning", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Guardian · Protected", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
             compose.onNodeWithTag("whats-up-nova-tag-${held.id}", useUnmergedTree = true).performClick()
             compose.onNodeWithText(heldBody).assertDoesNotExist()
@@ -584,38 +584,71 @@ class WhatsUpLauncherTest {
         ActivityScenario.launch<NovaLauncherActivity>(entry).use { home ->
             home.onActivity { notification(cold).send() }
             waitForLockScreen()
+            val coldReader = checkNotNull(inbox)
             compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            assertSecureInbox()
             compose.onNodeWithText("Use device PIN").performClick()
             compose.waitUntil(15_000) { credentialFocused() }
-            // Back may dismiss the keyboard before it cancels the credential challenge.
-            repeat(3) {
-                if (credentialFocused()) {
-                    shell("input keyevent KEYCODE_BACK")
-                    SystemClock.sleep(500)
+            // Give System UI the same input handoff as unlock(). Rapid global BACK
+            // during the prompt's input-window transition can finish the reader itself.
+            SystemClock.sleep(1_000)
+            check(credentialFocused()) { "System PIN challenge lost focus before cancellation." }
+            fun checkReaderRetained() {
+                instrumentation.runOnMainSync {
+                    check(!coldReader.isFinishing && !coldReader.isDestroyed) {
+                        "The notification reader was dismissed instead of the system credential prompt."
+                    }
                 }
             }
-            check(!credentialFocused()) { "System PIN challenge remained visible after cancellation." }
+            checkReaderRetained()
+            shell("input -d 0 keyevent KEYCODE_BACK")
+            try {
+                compose.waitUntil(5_000) { !credentialFocused() }
+            } catch (_: ComposeTimeoutException) {
+                // First Back may only dismiss the credential keyboard. Retry only
+                // after System UI had time to settle and still owns the input focus.
+                checkReaderRetained()
+                check(credentialFocused()) { "Unexpected system PIN focus transition." }
+                shell("input -d 0 keyevent KEYCODE_BACK")
+                compose.waitUntil(5_000) { !credentialFocused() }
+            }
             waitForLockScreen()
+            assertTrue("Cancellation must return to the original locked notification reader.", inbox === coldReader)
             compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            assertSecureInbox()
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasText("Use device PIN") and isEnabled())
                     .fetchSemanticsNodes(atLeastOneRootRequired = false).size == 1
             }
             unlock(destination = "whats-up-thread")
             compose.onNodeWithText("Cold notification").assertIsDisplayed()
+            compose.onNodeWithText("Active notification").assertDoesNotExist()
+            compose.onNodeWithText("Background notification").assertDoesNotExist()
 
             instrumentation.runOnMainSync { notification(active).send() }
             waitForLockScreen()
             compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            compose.onNodeWithText("Active notification").assertDoesNotExist()
+            compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+            assertSecureInbox()
             unlock(destination = "whats-up-thread")
             compose.onNodeWithText("Active notification").assertIsDisplayed()
+            compose.onNodeWithText("Cold notification").assertDoesNotExist()
+            compose.onNodeWithText("Background notification").assertDoesNotExist()
 
             ActivityScenario.launch<NovaLauncherActivity>(entry).use { resumedHome ->
                 resumedHome.onActivity { notification(background).send() }
                 waitForLockScreen()
                 compose.onNodeWithText("Active notification").assertDoesNotExist()
+                compose.onNodeWithText("Background notification").assertDoesNotExist()
+                compose.onNodeWithTag("whats-up-thread").assertDoesNotExist()
+                assertSecureInbox()
                 unlock(destination = "whats-up-thread")
                 compose.onNodeWithText("Background notification").assertIsDisplayed()
+                compose.onNodeWithText("Cold notification").assertDoesNotExist()
+                compose.onNodeWithText("Active notification").assertDoesNotExist()
                 instrumentation.runOnMainSync { inbox?.finish() }
             }
         }
